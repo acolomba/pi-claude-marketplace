@@ -27,12 +27,23 @@
 //           (TC-8 soft-fail; never reaches the caller as a throw)
 //         - any other throw -> propagate (TC-9)
 //
+// Plugin facts API (SCACHE-01)
+//   openPluginFacts(request) -> { get, add, isCurrent, save }
+//     - keeps what the plugin files of one scope and marketplace say, one fact
+//       for each catalog position, and never a finished row (D-PS-13)
+//     - takes the check values at the open. An entry in memory or in the file
+//       serves only while they are equal, and for ten minutes at most (D-PS-14)
+//     - no failure of the cache file reaches the caller (SCACHE-05)
+//     - a change of what a fact means must raise the format number of the file
+//
 // Invalidation API
 //   invalidateMarketplaceCache(scope, mp) -- memory-only drop
-//   dropMarketplaceCache(path, scope, mp) -- memory drop + unlink (ENOENT silent)
+//   dropMarketplaceCache(path, scope, mp) -- memory drop (the facts too) +
+//                                            unlink (ENOENT silent)
 //
 // Ownership
-//   createCompletionCache() -- owns one private plugin-index memory map.
+//   createCompletionCache() -- owns one private memory map for the plugin index
+//                              and one for the plugin facts.
 //
 // TC-8 discriminator: callers wrap manifest-load failures in
 // ManifestSoftFailError; everything else propagates. The cache module cannot
@@ -43,7 +54,8 @@
 // virtual clock without `t.mock.timers` (Node 23+ feature), keeping the Node
 // floor at 22.
 
-import { readFile, unlink } from "node:fs/promises";
+import { readFile, stat, unlink } from "node:fs/promises";
+import path from "node:path";
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -53,7 +65,6 @@ import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
-import type { narrowProbeError } from "./probe-classifiers.ts";
 import type { Scope } from "./types.ts";
 
 // ---------------------------------------------------------------------------
@@ -137,21 +148,58 @@ export interface PluginIndexRow {
   readonly version?: string;
 }
 
+// ---------------------------------------------------------------------------
+// Plugin facts file (D-PS-13).
+// ---------------------------------------------------------------------------
+
+const PLUGIN_FACT_SCHEMA = Type.Union([
+  Type.Object({ kind: Type.Literal("cold") }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal("failed"),
+      reason: Type.Union([
+        Type.Literal("invalid manifest"),
+        Type.Literal("permission denied"),
+        Type.Literal("source missing"),
+        Type.Literal("unparseable"),
+        Type.Literal("unreadable"),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("resolved"),
+      state: Type.Union([
+        Type.Literal("installable"),
+        Type.Literal("partially-available"),
+        Type.Literal("unavailable"),
+      ]),
+      unsupported: Type.Array(Type.String()),
+      notes: Type.Array(Type.String()),
+      version: Type.Optional(Type.String()),
+    },
+    { additionalProperties: false },
+  ),
+]);
+
 /**
  * What the plugin files of one catalog entry say, as a row needs it: not
  * downloaded, failed with its reason, or resolved. No install record and no
  * config goes into it (D-PS-13).
  */
-export type PluginFact =
-  | { readonly kind: "cold" }
-  | { readonly kind: "failed"; readonly reason: ReturnType<typeof narrowProbeError> }
-  | {
-      readonly kind: "resolved";
-      readonly state: "installable" | "partially-available" | "unavailable";
-      readonly unsupported: readonly string[];
-      readonly notes: readonly string[];
-      readonly version?: string;
-    };
+export type PluginFact = Type.Static<typeof PLUGIN_FACT_SCHEMA>;
+
+const PLUGIN_FACTS_FILE_SCHEMA = Type.Object({
+  schemaVersion: Type.Literal(9),
+  checkedAt: Type.Number(),
+  stamp: Type.String(),
+  // The record must be closed: an open one accepts a key that its pattern refuses.
+  facts: Type.Record(Type.String({ pattern: "^(0|[1-9][0-9]*)$" }), PLUGIN_FACT_SCHEMA, {
+    additionalProperties: false,
+  }),
+});
+const PLUGIN_FACTS_VALIDATOR = Compile(PLUGIN_FACTS_FILE_SCHEMA);
 
 // ---------------------------------------------------------------------------
 // Plugin-index ownership is created per CompletionCache instance below.
@@ -164,8 +212,180 @@ interface PluginIndexMemoryEntry {
   readonly mcpImplementation: ActiveMcpImplementation | undefined;
 }
 
-/** 10-minute TTL safety net for the plugin index (D-03 -- catches concurrent-process changes). */
+/** 10-minute TTL safety net for the plugin index and the plugin facts (D-03 -- catches concurrent-process changes). */
 const PLUGIN_INDEX_TTL_MS = 10 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Plugin facts API.
+// ---------------------------------------------------------------------------
+
+/** The cache file of one scope and marketplace, and the values its facts depend on. */
+export interface PluginFactsRequest {
+  /** The scope's checked `pluginCacheFile` path for the marketplace. */
+  readonly cachePath: string;
+  /** The `manifestPath` of the marketplace record. */
+  readonly catalogPath: string;
+  /** The scope's `pluginClonesDir`. */
+  readonly clonesDirectory: string;
+  readonly marketplaceRoot: string;
+  readonly source: unknown;
+  readonly mcpImplementation: ActiveMcpImplementation;
+}
+
+/** The facts of one scope and marketplace for the check values taken at the open (D-PS-14). */
+export interface PluginFacts {
+  /** Returns the fact that was kept for a catalog position under the same check values. */
+  get(position: number): Promise<PluginFact | undefined>;
+  /** Collects a fact for `save`. */
+  add(position: number, fact: PluginFact): void;
+  /** Takes the check values again and answers whether they are those of the open. */
+  isCurrent(): Promise<boolean>;
+  /** Keeps the added facts in memory and in the file. A failed write is logged only. */
+  save(): Promise<void>;
+}
+
+interface PluginFactsEntry {
+  readonly stamp: string;
+  readonly checkedAt: number;
+  readonly facts: ReadonlyMap<number, PluginFact>;
+}
+
+async function fileIdentity(target: string): Promise<string> {
+  const { ino, size, mtimeNs, ctimeNs } = await stat(target, { bigint: true });
+  return `${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+}
+
+async function clonesIdentity(clonesDirectory: string): Promise<string> {
+  try {
+    return await fileIdentity(clonesDirectory);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return "absent";
+    }
+
+    throw err;
+  }
+}
+
+async function checkValuesOf(request: PluginFactsRequest): Promise<string> {
+  return JSON.stringify([
+    await fileIdentity(request.catalogPath),
+    await clonesIdentity(request.clonesDirectory),
+    request.catalogPath,
+    request.marketplaceRoot,
+    request.source,
+    request.mcpImplementation,
+  ]);
+}
+
+async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry | undefined> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readFile(filePath, "utf8"));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      hookDebugLog(
+        `plugin cache read failed for ${path.basename(filePath)}: ${errorMessage(err)}`,
+        "cache",
+      );
+    }
+
+    return undefined;
+  }
+
+  if (!PLUGIN_FACTS_VALIDATOR.Check(parsed)) {
+    return undefined;
+  }
+
+  return {
+    stamp: parsed.stamp,
+    checkedAt: parsed.checkedAt,
+    facts: new Map(
+      Object.entries(parsed.facts).map(([position, fact]) => [Number(position), fact]),
+    ),
+  };
+}
+
+async function writePluginFactsFile(filePath: string, entry: PluginFactsEntry): Promise<void> {
+  try {
+    await atomicWriteJson(filePath, {
+      schemaVersion: 9 as const,
+      checkedAt: entry.checkedAt,
+      stamp: entry.stamp,
+      facts: Object.fromEntries(entry.facts),
+    });
+  } catch (err) {
+    hookDebugLog(
+      `plugin cache write failed for ${path.basename(filePath)}: ${errorMessage(err)}`,
+      "cache",
+    );
+  }
+}
+
+async function openPluginFactsWithMemory(
+  memPluginFacts: Map<string, PluginFactsEntry>,
+  request: PluginFactsRequest,
+): Promise<PluginFacts> {
+  const { cachePath } = request;
+  const checkedAt = Date.now();
+  const stamp = await checkValuesOf(request);
+  const added = new Map<number, PluginFact>();
+  let loading: Promise<PluginFactsEntry | undefined> | undefined;
+
+  function serves(entry: PluginFactsEntry | undefined): entry is PluginFactsEntry {
+    return (
+      entry?.stamp === stamp &&
+      entry.checkedAt <= checkedAt &&
+      checkedAt - entry.checkedAt <= PLUGIN_INDEX_TTL_MS
+    );
+  }
+
+  async function loadServingEntry(): Promise<PluginFactsEntry | undefined> {
+    const held = memPluginFacts.get(cachePath);
+    if (serves(held)) {
+      return held;
+    }
+
+    const stored = await readPluginFactsFile(cachePath);
+    if (!serves(stored)) {
+      return undefined;
+    }
+
+    memPluginFacts.set(cachePath, stored);
+    return stored;
+  }
+
+  return {
+    async get(position) {
+      loading ??= loadServingEntry();
+      return (await loading)?.facts.get(position);
+    },
+    add(position, fact) {
+      added.set(position, fact);
+    },
+    async isCurrent() {
+      const now = await checkValuesOf(request).catch(() => undefined);
+      return now === stamp;
+    },
+    async save() {
+      if (added.size === 0) {
+        return;
+      }
+
+      // Both tiers: another process may have added facts to the file since.
+      const kept = [memPluginFacts.get(cachePath), await readPluginFactsFile(cachePath)].filter(
+        serves,
+      );
+      const entry: PluginFactsEntry = {
+        stamp,
+        checkedAt: Math.min(checkedAt, ...kept.map((held) => held.checkedAt)),
+        facts: new Map([...kept.flatMap((held) => [...held.facts]), ...added]),
+      };
+      memPluginFacts.set(cachePath, entry);
+      await writePluginFactsFile(cachePath, entry);
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // TC-8 discriminator. Throwing this from a plugin-index rebuild callback
@@ -417,8 +637,13 @@ async function dropMarketplaceCacheWithMemory(
   }
 }
 
-/** Plugin-index cache operations shared by readers and targeted invalidators. */
+/** Plugin cache operations shared by readers and targeted invalidators. */
 export interface CompletionCache {
+  /**
+   * Opens the plugin facts of one scope and marketplace. Rejects when the
+   * catalog or the clones folder cannot be looked at.
+   */
+  openPluginFacts(request: PluginFactsRequest): Promise<PluginFacts>;
   /** Resolves one scoped marketplace's plugin-index rows. */
   getPluginIndex(
     pluginCachePath: string,
@@ -433,10 +658,12 @@ export interface CompletionCache {
   dropMarketplaceCache(pluginCachePath: string, scope: Scope, marketplace: string): Promise<void>;
 }
 
-/** Creates one CompletionCache with private plugin-index memory. */
+/** Creates one CompletionCache with private memory. */
 export function createCompletionCache(): CompletionCache {
   const memPluginIndex = new Map<string, PluginIndexMemoryEntry>();
+  const memPluginFacts = new Map<string, PluginFactsEntry>();
   return {
+    openPluginFacts: (request) => openPluginFactsWithMemory(memPluginFacts, request),
     getPluginIndex: (pluginCachePath, scope, marketplace, rebuild, options) =>
       getPluginIndexWithMemory(
         memPluginIndex,
@@ -449,7 +676,9 @@ export function createCompletionCache(): CompletionCache {
     invalidateMarketplaceCache: (scope, marketplace) => {
       invalidateMarketplaceCacheWithMemory(memPluginIndex, scope, marketplace);
     },
-    dropMarketplaceCache: (pluginCachePath, scope, marketplace) =>
-      dropMarketplaceCacheWithMemory(memPluginIndex, pluginCachePath, scope, marketplace),
+    dropMarketplaceCache: (pluginCachePath, scope, marketplace) => {
+      memPluginFacts.delete(pluginCachePath);
+      return dropMarketplaceCacheWithMemory(memPluginIndex, pluginCachePath, scope, marketplace);
+    },
   };
 }

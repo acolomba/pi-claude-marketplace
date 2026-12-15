@@ -1,9 +1,13 @@
 // orchestrators/plugin/candidate-facts.ts
 //
 // SCACHE-01: the one place that turns a catalog entry's plugin files into a
-// fact. A row is composed from the fact and reads no file of its own.
+// fact, and the one reader and writer of the facts in the status cache. A row
+// is composed from the fact and reads no file of its own.
 
+import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { narrowProbeError } from "../../shared/probe-classifiers.ts";
 
 import { resolveListCandidate } from "./list-candidate-version.ts";
@@ -12,7 +16,7 @@ import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { PluginFact } from "../../shared/completion-cache.ts";
+import type { CompletionCache, PluginFact, PluginFacts } from "../../shared/completion-cache.ts";
 
 /** Where the plugin files of one marketplace record are, and for whom they are read. */
 export interface PluginFactSource {
@@ -29,7 +33,7 @@ export interface PluginFactSource {
  * marketplace. It never rejects: a read that throws gives a `failed` fact. It
  * reads local files only, and a git source with no clone gives `cold` (NFR-5).
  */
-export function pluginFactReader(
+function pluginFactReader(
   source: PluginFactSource,
 ): (entry: ManifestPluginEntry) => Promise<PluginFact> {
   const { locations, marketplace, mcpImplementation } = source;
@@ -57,5 +61,83 @@ export function pluginFactReader(
     } catch (error: unknown) {
       return { kind: "failed", reason: narrowProbeError(error) };
     }
+  };
+}
+
+/** The marketplace record whose catalog is read, and the cache that may hold its facts. */
+export interface CatalogFactsOptions extends PluginFactSource {
+  /** With none, every fact comes from the plugin files and nothing is kept. */
+  readonly completionCache: CompletionCache | undefined;
+  readonly marketplace: ExtensionState["marketplaces"][string];
+}
+
+/** One read of a catalog, with the facts of its entries. */
+export interface CatalogFacts {
+  readonly manifest: MarketplaceManifest;
+  /** Returns the fact of one entry of `manifest`, and never rejects. */
+  readonly factOf: (entry: ManifestPluginEntry) => Promise<PluginFact>;
+  /** Keeps the facts that were read from the plugin files for the next read. */
+  readonly save: () => Promise<void>;
+}
+
+async function openStore(options: CatalogFactsOptions): Promise<PluginFacts | undefined> {
+  const { completionCache, locations, marketplace, mcpImplementation } = options;
+  if (completionCache === undefined) {
+    return undefined;
+  }
+
+  try {
+    return await completionCache.openPluginFacts({
+      cachePath: await locations.pluginCacheFile(marketplace.name),
+      catalogPath: marketplace.manifestPath,
+      clonesDirectory: locations.pluginClonesDir,
+      marketplaceRoot: marketplace.marketplaceRoot,
+      source: marketplace.source,
+      mcpImplementation,
+    });
+  } catch (error: unknown) {
+    hookDebugLog(`plugin cache of ${marketplace.name} not used: ${errorMessage(error)}`, "cache");
+    return undefined;
+  }
+}
+
+/**
+ * Reads the catalog of one marketplace record. A fact comes from the cache
+ * while its check values hold, and from the plugin files otherwise (SCACHE-02).
+ * A cache that cannot be used gives the direct reads (SCACHE-05). A catalog
+ * that does not load throws as `loadMarketplaceManifest` does.
+ */
+export async function readCatalogFacts(options: CatalogFactsOptions): Promise<CatalogFacts> {
+  const store = await openStore(options);
+  const manifest = await loadMarketplaceManifest(options.marketplace.manifestPath);
+  const readFact = pluginFactReader(options);
+
+  // D-PS-14: the store finds a fact by its position in the catalog. When the
+  // catalog changed between the open and the load, the positions are those of
+  // the new catalog and the facts are those of the old one.
+  if (store === undefined || !(await store.isCurrent())) {
+    return { manifest, factOf: readFact, save: () => Promise.resolve() };
+  }
+
+  // By the entry itself, because two entries can have one name.
+  const positions = new Map(manifest.plugins.map((entry, position) => [entry, position]));
+  return {
+    manifest,
+    factOf: async (entry) => {
+      const position = positions.get(entry);
+      if (position === undefined) {
+        return readFact(entry);
+      }
+
+      const kept = await store.get(position);
+      if (kept !== undefined) {
+        return kept;
+      }
+
+      const fact = await readFact(entry);
+      store.add(position, fact);
+      return fact;
+    },
+    save: () => store.save(),
   };
 }

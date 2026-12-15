@@ -27,7 +27,7 @@
 
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -46,6 +46,7 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { narrowUnsupportedKinds } from "../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
   buildInstalledPluginRecord,
@@ -68,6 +69,7 @@ import type {
   ExtensionContext,
   SoftDepStatus,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
@@ -6087,6 +6089,219 @@ test("MREC-03 / D-67-01: --partial leaves out a not-installed sse plugin under p
 
     // assert
     assert.deepStrictEqual(marketplaces, [{ name: "mp1", scope: "user", plugins: [] }]);
+    verify(ctx);
+  });
+});
+
+const CLONED_SOURCE = {
+  kind: "url",
+  raw: "https://example.com/mp1.git",
+  url: "https://example.com/mp1.git",
+} satisfies ParsedSource;
+
+/** A marketplace `mp1` from `source` that offers `beta` 1.0.0, installable and not installed. */
+async function seedBetaCandidate(scope: Scope, cwd: string, source: ParsedSource): Promise<string> {
+  const { scopeRoot } = locationsFor(scope, cwd);
+  await seedMarketplace({
+    scope,
+    scopeRoot,
+    cwd,
+    mpName: "mp1",
+    source,
+    manifest: { name: "mp1", plugins: [{ name: "beta", source: "./beta", version: "1.0.0" }] },
+    installablePluginDirs: ["beta"],
+  });
+  return path.join(scopeRoot, "marketplaces", "mp1");
+}
+
+/** Lists the user scope for pi-mcp-adapter. */
+async function listUserScope(
+  cwd: string,
+  completionCache?: CompletionCache,
+): ReturnType<typeof loadPluginListPayload> {
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+  return loadPluginListPayload({
+    ctx,
+    cwd,
+    scope: "user",
+    mcpImplementation: "adapter",
+    completionCache,
+  });
+}
+
+const BETA_AVAILABLE = [
+  {
+    name: "mp1",
+    scope: "user",
+    plugins: [{ status: "available", name: "beta", version: "1.0.0" }],
+  },
+];
+const BETA_FOLDER_MISSING = [
+  {
+    name: "mp1",
+    scope: "user",
+    plugins: [
+      { status: "unavailable", name: "beta", version: "1.0.0", reasons: ["source missing"] },
+    ],
+  },
+];
+
+test("SCACHE-02: a list of a cloned marketplace repeats its rows after a plugin's folder is gone, in a new process too", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    const completionCache = createCompletionCache();
+    const firstRows = await listUserScope(cwd, completionCache);
+    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+
+    // act
+    const sameProcessRows = await listUserScope(cwd, completionCache);
+    const newProcessRows = await listUserScope(cwd, createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(firstRows, BETA_AVAILABLE);
+    assert.deepStrictEqual(sameProcessRows, BETA_AVAILABLE);
+    assert.deepStrictEqual(newProcessRows, BETA_AVAILABLE);
+  });
+});
+
+test("SCACHE-04: a list reads the plugin files again after the catalog was replaced", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    const completionCache = createCompletionCache();
+    await listUserScope(cwd, completionCache);
+    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+    const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
+    await writeFile(`${manifestPath}.staged`, await readFile(manifestPath));
+    await rename(`${manifestPath}.staged`, manifestPath);
+
+    // act
+    const sameProcessRows = await listUserScope(cwd, completionCache);
+    const newProcessRows = await listUserScope(cwd, createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(sameProcessRows, BETA_FOLDER_MISSING);
+    assert.deepStrictEqual(newProcessRows, BETA_FOLDER_MISSING);
+  });
+});
+
+test("SCACHE-04: a list reads the plugin files again after ten minutes", async (t) => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const listedAt = Date.parse("2026-08-29T12:00:00.000Z");
+    t.mock.timers.enable({ apis: ["Date"], now: listedAt });
+    const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    const completionCache = createCompletionCache();
+    await listUserScope(cwd, completionCache);
+    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+    t.mock.timers.setTime(listedAt + 600_001);
+
+    // act
+    const sameProcessRows = await listUserScope(cwd, completionCache);
+    const newProcessRows = await listUserScope(cwd, createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(sameProcessRows, BETA_FOLDER_MISSING);
+    assert.deepStrictEqual(newProcessRows, BETA_FOLDER_MISSING);
+  });
+});
+
+for (const { caller, source, completionCacheOf } of [
+  {
+    caller: "of a marketplace from a local folder (D-PS-15)",
+    source: pathSource("./mp1-src"),
+    completionCacheOf: createCompletionCache,
+  },
+  {
+    caller: "that passes no cache",
+    source: CLONED_SOURCE,
+    completionCacheOf: () => undefined,
+  },
+]) {
+  test(`a list ${caller} reads the plugin files on every run and leaves no cache file`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const marketplaceRoot = await seedBetaCandidate("user", cwd, source);
+      const completionCache = completionCacheOf();
+      const firstRows = await listUserScope(cwd, completionCache);
+      await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+
+      // act
+      const rows = await listUserScope(cwd, completionCache);
+
+      // assert
+      assert.deepStrictEqual(firstRows, BETA_AVAILABLE);
+      assert.deepStrictEqual(rows, BETA_FOLDER_MISSING);
+      assert.deepStrictEqual(await readdir(locationsFor("user", cwd).extensionRoot), [
+        "state.json",
+      ]);
+    });
+  });
+}
+
+for (const { catalog, catalogText } of [
+  { catalog: "that is not JSON", catalogText: "{" },
+  {
+    catalog: "with a refused name",
+    catalogText: JSON.stringify({
+      name: "claude-plugins-v2",
+      plugins: [{ name: "beta", source: "./beta" }],
+    }),
+  },
+]) {
+  test(`SCACHE-05: a list reports a catalog ${catalog} on every run and leaves no cache file`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+      await writeFile(
+        path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+        catalogText,
+      );
+      const completionCache = createCompletionCache();
+
+      // act
+      const firstRows = await listUserScope(cwd, completionCache);
+      const secondRows = await listUserScope(cwd, completionCache);
+
+      // assert
+      const expectedRows = [
+        { name: "mp1", scope: "user", status: "failed", severity: "error", plugins: [] },
+      ];
+      assert.deepStrictEqual(firstRows, expectedRows);
+      assert.deepStrictEqual(secondRows, expectedRows);
+      assert.deepStrictEqual(await readdir(locationsFor("user", cwd).extensionRoot), [
+        "state.json",
+      ]);
+    });
+  });
+}
+
+test("SCACHE-01: a list keeps the facts of each scope in that scope's cache file", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const projectRoot = await seedBetaCandidate("project", cwd, CLONED_SOURCE);
+    const userRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      completionCache: createCompletionCache(),
+    });
+
+    // assert
+    const catalogPathIn = async (scope: Scope): Promise<unknown> => {
+      const cachePath = await locationsFor(scope, cwd).pluginCacheFile("mp1");
+      const { stamp } = JSON.parse(await readFile(cachePath, "utf8")) as { stamp: string };
+      return (JSON.parse(stamp) as unknown[])[2];
+    };
+
+    const catalogFile = path.join(".claude-plugin", "marketplace.json");
+    assert.strictEqual(await catalogPathIn("project"), path.join(projectRoot, catalogFile));
+    assert.strictEqual(await catalogPathIn("user"), path.join(userRoot, catalogFile));
     verify(ctx);
   });
 });

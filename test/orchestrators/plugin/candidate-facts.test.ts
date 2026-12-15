@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import { pluginMirrorKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
-  pluginFactReader,
+  readCatalogFacts,
+  type CatalogFacts,
+  type CatalogFactsOptions,
   type PluginFactSource,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/candidate-facts.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { InvalidMarketplaceManifestError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { ManifestPluginEntry } from "../../../extensions/pi-claude-marketplace/domain/manifest-lookup.ts";
+import type {
+  CompletionCache,
+  PluginFact,
+} from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
 /** A `third-party` marketplace with an empty folder, read for pi-mcp-adapter. */
 async function thirdPartySource(testContext: TestContext): Promise<PluginFactSource> {
@@ -26,6 +35,27 @@ async function thirdPartySource(testContext: TestContext): Promise<PluginFactSou
   };
 }
 
+/** Reads the source's empty catalog with no cache, so each fact comes from the plugin files. */
+async function directReads(source: PluginFactSource): Promise<CatalogFacts["factOf"]> {
+  const { name, marketplaceRoot } = source.marketplace;
+  const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  await writeFile(manifestPath, JSON.stringify({ name, plugins: [] }));
+  const { factOf } = await readCatalogFacts({
+    ...source,
+    completionCache: undefined,
+    marketplace: {
+      scope: "project",
+      addedFromCwd: marketplaceRoot,
+      manifestPath,
+      lastSuccessfulManifest: "",
+      plugins: {},
+      ...source.marketplace,
+    },
+  });
+  return factOf;
+}
+
 async function writePluginJson(pluginRoot: string, manifest: object): Promise<void> {
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(path.join(pluginRoot, ".claude-plugin", "plugin.json"), JSON.stringify(manifest));
@@ -37,12 +67,12 @@ async function commitMirror(mirrorDirectory: string, filepath: string): Promise<
   return mirror.commitPaths("initial", [filepath]);
 }
 
-describe("pluginFactReader", () => {
+describe("readCatalogFacts from the plugin files", () => {
   test("reads an empty plugin folder as installable with the entry's version", async (testContext) => {
     // arrange
     const source = await thirdPartySource(testContext);
     await mkdir(path.join(source.marketplace.marketplaceRoot, "bare"));
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "bare", source: "./bare", version: "1.0.0" });
@@ -63,7 +93,7 @@ describe("pluginFactReader", () => {
     await mkdir(path.join(source.marketplace.marketplaceRoot, "alpha", "skills"), {
       recursive: true,
     });
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "alpha", source: "./alpha", lspServers: { alpha: {} } });
@@ -81,7 +111,7 @@ describe("pluginFactReader", () => {
     // arrange
     const source = await thirdPartySource(testContext);
     const missingFolder = path.join(source.marketplace.marketplaceRoot, "missing");
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "missing", source: "./missing", defaultEnabled: false });
@@ -102,7 +132,7 @@ describe("pluginFactReader", () => {
       name: "alpha",
       version: "2.0.0",
     });
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "alpha", source: "./alpha", version: "1.0.0" });
@@ -123,7 +153,7 @@ describe("pluginFactReader", () => {
     const pluginRoot = path.join(source.marketplace.marketplaceRoot, "alpha");
     await writePluginJson(pluginRoot, { name: "alpha", version: "2.0.0" });
     await mkdir(path.join(pluginRoot, "skills"));
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({
@@ -147,7 +177,7 @@ describe("pluginFactReader", () => {
     // arrange
     const source = await thirdPartySource(testContext);
     const missingFolder = path.join(source.marketplace.marketplaceRoot, "ghost");
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "ghost", source: "./ghost", version: "1.0.0" });
@@ -165,7 +195,7 @@ describe("pluginFactReader", () => {
     test(`turns a read that throws into a failed fact without the error text under ${mcpImplementation}`, async (testContext) => {
       // arrange
       const source = await thirdPartySource(testContext);
-      const factOf = pluginFactReader({ ...source, mcpImplementation });
+      const factOf = await directReads({ ...source, mcpImplementation });
 
       // act
       const fact = await factOf({ name: "bad/name", source: "./bad" });
@@ -182,7 +212,7 @@ describe("pluginFactReader", () => {
     const mirrorDirectory = await source.locations.pluginCloneDir(pluginMirrorKey(canonicalUrl));
     await writePluginJson(mirrorDirectory, { name: "warm-plugin" });
     const head = await commitMirror(mirrorDirectory, ".claude-plugin/plugin.json");
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "warm-plugin", source: canonicalUrl });
@@ -204,7 +234,7 @@ describe("pluginFactReader", () => {
     const mirrorDirectory = await source.locations.pluginCloneDir(pluginMirrorKey(canonicalUrl));
     await writePluginJson(mirrorDirectory, { name: "warm-plugin", version: "2.0.0" });
     await commitMirror(mirrorDirectory, ".claude-plugin/plugin.json");
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({ name: "warm-plugin", source: canonicalUrl, version: "1.0.0" });
@@ -227,7 +257,7 @@ describe("pluginFactReader", () => {
     await mkdir(mirrorDirectory, { recursive: true });
     await writeFile(path.join(mirrorDirectory, "README.md"), "no plugins here");
     await commitMirror(mirrorDirectory, "README.md");
-    const factOf = pluginFactReader(source);
+    const factOf = await directReads(source);
 
     // act
     const fact = await factOf({
@@ -255,7 +285,7 @@ describe("pluginFactReader", () => {
   ] satisfies readonly ManifestPluginEntry[]) {
     test(`reads ${entry.name} with no clone as not downloaded`, async (testContext) => {
       // arrange
-      const factOf = pluginFactReader(await thirdPartySource(testContext));
+      const factOf = await directReads(await thirdPartySource(testContext));
 
       // act
       const fact = await factOf(entry);
@@ -268,7 +298,7 @@ describe("pluginFactReader", () => {
   test("MREC-03: a git source with no clone stays not downloaded under Pi's built-in MCP", async (testContext) => {
     // arrange
     const source = await thirdPartySource(testContext);
-    const factOf = pluginFactReader({ ...source, mcpImplementation: "builtin" });
+    const factOf = await directReads({ ...source, mcpImplementation: "builtin" });
 
     // act
     const fact = await factOf({ name: "cold-plugin", source: "https://example.com/cold" });
@@ -283,7 +313,7 @@ describe("pluginFactReader", () => {
     await mkdir(path.join(source.marketplace.marketplaceRoot, "alpha", "skills"), {
       recursive: true,
     });
-    const factOf = pluginFactReader({
+    const factOf = await directReads({
       ...source,
       marketplace: { ...source.marketplace, name: "claude-plugins-official" },
     });
@@ -346,7 +376,7 @@ describe("pluginFactReader", () => {
         path.join(pluginRoot, ".mcp.json"),
         JSON.stringify({ mcpServers: { server } }),
       );
-      const factOf = pluginFactReader({ ...source, mcpImplementation });
+      const factOf = await directReads({ ...source, mcpImplementation });
 
       // act
       const fact = await factOf({ name: "alpha", source: "./alpha", version: "1.0.0" });
@@ -361,4 +391,298 @@ describe("pluginFactReader", () => {
       });
     });
   }
+});
+
+type ClonedMarketplace = Omit<CatalogFactsOptions, "completionCache">;
+
+/**
+ * Replaces the catalog as the commands do: a new file renamed over the old one.
+ * The manifest cache tells two catalogs apart by size and time, so a case that
+ * replaces a catalog gives the new one another size.
+ */
+async function writeCatalog(
+  manifestPath: string,
+  plugins: readonly ManifestPluginEntry[],
+): Promise<void> {
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  const stagedPath = `${manifestPath}.staged`;
+  await writeFile(stagedPath, JSON.stringify({ name: "tools", plugins }));
+  await rename(stagedPath, manifestPath);
+}
+
+/** A cloned `tools` marketplace whose folder `good` holds an installable plugin. */
+async function clonedMarketplace(
+  testContext: TestContext,
+  plugins: readonly ManifestPluginEntry[],
+): Promise<ClonedMarketplace> {
+  const { cwd } = await createHermeticEnvironment(testContext, "catalog-facts-");
+  const marketplaceRoot = path.join(cwd, "sources", "tools");
+  const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
+  await writeCatalog(manifestPath, plugins);
+  await writePluginJson(path.join(marketplaceRoot, "good"), { name: "good", version: "1.0.0" });
+  return {
+    locations: locationsFor("project", cwd),
+    marketplace: {
+      name: "tools",
+      scope: "project",
+      source: { kind: "url", raw: "https://example.com/tools.git" },
+      addedFromCwd: cwd,
+      manifestPath,
+      marketplaceRoot,
+      lastSuccessfulManifest: "",
+      plugins: {},
+    },
+    mcpImplementation: "adapter",
+  };
+}
+
+/** Reads the fact of every entry of the catalog, in catalog order, and saves. */
+async function readAllFacts(
+  marketplace: ClonedMarketplace,
+  completionCache: CompletionCache | undefined,
+): Promise<PluginFact[]> {
+  const { manifest, factOf, save } = await readCatalogFacts({ ...marketplace, completionCache });
+  const facts: PluginFact[] = [];
+  for (const entry of manifest.plugins) {
+    facts.push(await factOf(entry));
+  }
+
+  await save();
+  return facts;
+}
+
+const GOOD_FACT: PluginFact = {
+  kind: "resolved",
+  state: "installable",
+  unsupported: [],
+  notes: [],
+  version: "1.0.0",
+};
+
+function missingFolderFact({ marketplace }: ClonedMarketplace, folder: string): PluginFact {
+  return {
+    kind: "resolved",
+    state: "unavailable",
+    unsupported: [],
+    notes: [`source dir does not exist: ${path.join(marketplace.marketplaceRoot, folder)}`],
+  };
+}
+
+describe("readCatalogFacts", () => {
+  test("SCACHE-02: serves a fact it read once after the plugin's folder is gone", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const completionCache = createCompletionCache();
+    const firstFacts = await readAllFacts(marketplace, completionCache);
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+
+    // act
+    const sameCacheFacts = await readAllFacts(marketplace, completionCache);
+    const otherCacheFacts = await readAllFacts(marketplace, createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(firstFacts, [GOOD_FACT]);
+    assert.deepStrictEqual(sameCacheFacts, [GOOD_FACT]);
+    assert.deepStrictEqual(otherCacheFacts, [GOOD_FACT]);
+  });
+
+  test("SCACHE-04: reads the files again after the catalog was replaced", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const completionCache = createCompletionCache();
+    await readAllFacts(marketplace, completionCache);
+    await writeCatalog(marketplace.marketplace.manifestPath, [
+      { name: "good", source: "./renamed" },
+    ]);
+
+    // act
+    const facts = await readAllFacts(marketplace, completionCache);
+
+    // assert
+    assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "renamed")]);
+  });
+
+  test("SCACHE-04: reads the files again after the plugin was cloned", async (testContext) => {
+    // arrange
+    const canonicalUrl = "https://example.com/remote-plugin";
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "remote-plugin", source: canonicalUrl },
+    ]);
+    const completionCache = createCompletionCache();
+    const factsBefore = await readAllFacts(marketplace, completionCache);
+    const mirrorDirectory = await marketplace.locations.pluginCloneDir(
+      pluginMirrorKey(canonicalUrl),
+    );
+    await writePluginJson(mirrorDirectory, { name: "remote-plugin", version: "1.0.0" });
+    await commitMirror(mirrorDirectory, ".claude-plugin/plugin.json");
+
+    // act
+    const facts = await readAllFacts(marketplace, completionCache);
+
+    // assert
+    assert.deepStrictEqual(factsBefore, [{ kind: "cold" }]);
+    assert.deepStrictEqual(facts, [GOOD_FACT]);
+  });
+
+  for (const { change, marketplaceRecord, mcpImplementation } of [
+    {
+      change: "under another record source",
+      marketplaceRecord: { source: { kind: "url", raw: "https://example.com/other.git" } },
+      mcpImplementation: "adapter",
+    },
+    {
+      change: "under another MCP implementation",
+      marketplaceRecord: {},
+      mcpImplementation: "builtin",
+    },
+  ] as const) {
+    test(`SCACHE-04: reads the files again ${change}`, async (testContext) => {
+      // arrange
+      const marketplace = await clonedMarketplace(testContext, [
+        { name: "good", source: "./good" },
+      ]);
+      const completionCache = createCompletionCache();
+      await readAllFacts(marketplace, completionCache);
+      await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+
+      // act
+      const facts = await readAllFacts(
+        {
+          ...marketplace,
+          marketplace: { ...marketplace.marketplace, ...marketplaceRecord },
+          mcpImplementation,
+        },
+        completionCache,
+      );
+
+      // assert
+      assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "good")]);
+    });
+  }
+
+  test("SCACHE-04: a catalog replaced between the open and the load is read from its files", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./good" },
+      { name: "gone", source: "./gone" },
+    ]);
+    const cachePath = await marketplace.locations.pluginCacheFile("tools");
+    const completionCache = createCompletionCache();
+    await readAllFacts(marketplace, completionCache);
+    await rm(cachePath);
+    const racingCache: CompletionCache = {
+      ...completionCache,
+      openPluginFacts: async (request) => {
+        const facts = await completionCache.openPluginFacts(request);
+        await writeCatalog(marketplace.marketplace.manifestPath, [
+          { name: "gone", source: "./gone", description: "moved" },
+          { name: "good", source: "./good" },
+        ]);
+        return facts;
+      },
+    };
+
+    // act
+    const racedFacts = await readAllFacts(marketplace, racingCache);
+    const filesAfterRace = await readdir(path.dirname(cachePath));
+    const nextFacts = await readAllFacts(marketplace, completionCache);
+
+    // assert
+    const expectedFacts = [missingFolderFact(marketplace, "gone"), GOOD_FACT];
+    assert.deepStrictEqual(racedFacts, expectedFacts);
+    assert.deepStrictEqual(filesAfterRace, []);
+    assert.deepStrictEqual(nextFacts, expectedFacts);
+  });
+
+  test("keeps the facts of two entries with one name apart", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "twin", source: "./good" },
+      { name: "twin", source: "./gone" },
+    ]);
+    const completionCache = createCompletionCache();
+    const firstFacts = await readAllFacts(marketplace, completionCache);
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+
+    // act
+    const keptFacts = await readAllFacts(marketplace, completionCache);
+
+    // assert
+    const expectedFacts = [GOOD_FACT, missingFolderFact(marketplace, "gone")];
+    assert.deepStrictEqual(firstFacts, expectedFacts);
+    assert.deepStrictEqual(keptFacts, expectedFacts);
+  });
+
+  test("reads an entry that is not of the loaded catalog from its files", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const completionCache = createCompletionCache();
+    await readAllFacts(marketplace, completionCache);
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+    const { factOf } = await readCatalogFacts({ ...marketplace, completionCache });
+
+    // act
+    const fact = await factOf({ name: "good", source: "./good" });
+
+    // assert
+    assert.deepStrictEqual(fact, missingFolderFact(marketplace, "good"));
+  });
+
+  test("reads the files on every run and keeps nothing without a cache", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const firstFacts = await readAllFacts(marketplace, undefined);
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+
+    // act
+    const facts = await readAllFacts(marketplace, undefined);
+
+    // assert
+    assert.deepStrictEqual(firstFacts, [GOOD_FACT]);
+    assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "good")]);
+    await assert.rejects(() => readdir(marketplace.locations.extensionRoot), { code: "ENOENT" });
+  });
+
+  for (const linkedFolder of ["cache", path.join("cache", "plugins")]) {
+    test(`SCACHE-05 / NFR-10: a linked ${linkedFolder} folder gives the direct facts and no file behind the link`, async (testContext) => {
+      // arrange
+      const logged = captureDebugLog(testContext);
+      const marketplace = await clonedMarketplace(testContext, [
+        { name: "good", source: "./good" },
+      ]);
+      const elsewhere = path.join(marketplace.marketplace.addedFromCwd, "elsewhere");
+      const linkPath = path.join(marketplace.locations.extensionRoot, linkedFolder);
+      await mkdir(elsewhere);
+      await mkdir(path.dirname(linkPath), { recursive: true });
+      await symlink(elsewhere, linkPath);
+
+      // act
+      const facts = await readAllFacts(marketplace, createCompletionCache());
+
+      // assert
+      assert.deepStrictEqual(facts, [GOOD_FACT]);
+      assert.deepStrictEqual(await readdir(elsewhere), []);
+      assert.deepStrictEqual(
+        logged.map((line) => line.split(": ")[0]),
+        ["[cache] plugin cache of tools not used"],
+      );
+    });
+  }
+
+  test("a catalog that is not JSON throws and leaves the kept facts as they were", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const completionCache = createCompletionCache();
+    await readAllFacts(marketplace, completionCache);
+    const cachePath = await marketplace.locations.pluginCacheFile("tools");
+    const savedText = await readFile(cachePath, "utf8");
+    await writeFile(marketplace.marketplace.manifestPath, "{");
+
+    // act & assert
+    await assert.rejects(
+      () => readCatalogFacts({ ...marketplace, completionCache }),
+      InvalidMarketplaceManifestError,
+    );
+    assert.strictEqual(await readFile(cachePath, "utf8"), savedText);
+  });
 });
