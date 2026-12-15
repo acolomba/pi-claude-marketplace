@@ -1,6 +1,7 @@
 ---
 phase: 03-filters-limit-and-speed
-reviewed: 2026-12-14T18:15:00Z
+reviewed: 2026-12-14T23:52:52Z
+pass: 2
 depth: standard
 files_reviewed: 37
 files_reviewed_list:
@@ -42,12 +43,12 @@ files_reviewed_list:
   - test/shared/notification-resolve.test.ts
   - test/shared/notification-wire.test.ts
 findings:
-  critical: 1
-  warning: 1
-  info: 5
-  total: 7
+  critical: 0
+  warning: 0
+  info: 3
+  total: 3
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 3: Code Review Report
@@ -225,5 +226,155 @@ The CONTEXT scenario list did not ask for either one. Still, both are behaviors 
 ---
 
 _Reviewed: 2026-12-14T18:15:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+## Pass 2
+
+**Reviewed:** 2026-12-14T23:52:52Z
+**Depth:** standard
+**Scope:** the fix commits (`git diff 49537c42 HEAD -- . ':(exclude).planning'`, 6 files), then a second look at the whole phase diff (`git diff 38fb7c3c HEAD -- . ':(exclude).planning'`).
+**Status:** clean. No critical or warning is open. Three new info findings.
+
+The frontmatter counts describe what is open after pass 2. The seven pass-1 findings are fixed and not counted again. The necessity rubric was read. No new necessity finding: the binary search's tie rule cannot change the output, because hits that compare equal have one name, marketplace, and scope, and `chosenNames` selects by those alone. But the tie rule adds no code, so there is nothing to remove.
+
+### Pass-1 verdicts
+
+| ID    | Verdict | Evidence |
+| ----- | ------- | -------- |
+| CR-01 | Fixed   | Property check and timings below. No defect added. |
+| WR-01 | Fixed   | `features/plugin/search.feature:799`. The step compares the whole completion set (`completion.steps.ts:25-35`, `deepStrictEqual` against `table.raw()`), so a missing `search` fails it. Its form follows `rules/features.md`. |
+| IN-01 | Fixed   | `docs/json-output.md:422`. The sentence is true. In cut mode the count is `shown + max(0, total - limit)`. A catalog that changes between the passes can lower it (25 found, 15 of 20 composed: 20), but it can never exceed the matches found, because `shown` is capped at the limit. |
+| IN-02 | Fixed   | `search.ts:8-12`. One small point: a chosen name with two catalog entries composes both rows, even when the cut drops one (the WR-02 unit case). So "only the rows shown" is close but not exact. I do not report this as a finding. |
+| IN-03 | Fixed   | `provider.ts:16-17` matches `flagCompletions` (`:124-150`). A verb in `NO_FLAG_VERBS` gets none, and the comment leaves that out, as it did before. |
+| IN-04 | Fixed   | See the containment trace below. |
+| IN-05 | Fixed   | `search.feature:742` and `:762`. Each fails under the break the fixer named. IN-08 notes that the last-wins scenario cannot tell "last" apart from "smallest". |
+
+**CR-01 property check.** I wrote `/tmp/claude-1000/s/148827282301/scratchpad/review-3b/prop.mjs`. It extracts `placeOf` and `firstHits` from the current `search.ts` source and compares them with `[...hits].sort(compareSearchHits).slice(0, limit)`. It ran 30,000 random lists of 0 to 15 hits, with duplicate keys, tied ranks, and names that differ only in case or accent (`a`/`A`, `beta`/`Beta`, `e`/`é`). Limits: 1, 2, 3, 5, n - 1, n, n + 1, 1e20, and Infinity. Result: **268,136 cases, 0 mismatches**. I also read the code against the three rules:
+
+- The tie rule: `compareSearchHits(probe, hit) <= 0` moves `low` past every equal hit, so a new equal hit goes after the hits it ties with.
+- The eviction: `kept.splice(limit)` drops only the last hit, after the insert.
+- The early skip: a full `kept` skips `hit` unless `compareSearchHits(hit, last) < 0`, so a hit equal to the last one kept stays out, as a stable cut requires.
+
+**CR-01 cost.** The comparison counts at n = 5,000 match n·log(limit):
+
+| Input order          | limit 20 | 100    | 500    | 4,999  | 5,000 (full sort) |
+| -------------------- | -------- | ------ | ------ | ------ | ----------------- |
+| all hits equal       | 5,034    | 5,380  | 7,998  | 51,811 | 4,999             |
+| descending (worst)   | 29,949   | 39,773 | 48,989 | 56,810 | 4,999             |
+| random               | 5,562    | 7,969  | 18,513 | 54,520 | 54,959            |
+
+The moves are `splice` shifts of at most `limit` references each.
+
+**CR-01 timings.** I used the pass-1 script (`review-3b/limit-timing.mjs`): the real `createSearchPlugins`, a fake row source, and 5,000 not-installed hits of equal rank for `e`, in seeded random order. The agent dir was a temp `PI_CODING_AGENT_DIR`, and `npm run check` ran at the same time. Three runs:
+
+| Limit | Run 1   | Run 2   | Run 3  | Pass 1 (before the fix) |
+| ----- | ------- | ------- | ------ | ----------------------- |
+| 20    | 122 ms  | 112 ms  | 121 ms | 129-151 ms              |
+| 100   | 127 ms  | 146 ms  | 123 ms | 428 ms                  |
+| 500   | 301 ms  | 303 ms  | 322 ms | 5,232 ms                |
+| 5000  | 1032 ms | 986 ms  | 970 ms | 77,792 ms               |
+| 1e20  | 926 ms  | 1102 ms | 876 ms | 76,911 ms               |
+
+Each tally was correct, for example `5000 matched, 4980 not shown` at limit 20. Nothing is quadratic now. What remains at a large limit is n·log n calls of an uncached `localeCompare`. IN-06 covers it.
+
+**IN-04 trace.** I checked every way the script can start:
+
+- **Parent.** `checkSandbox(false)` refuses an unset or relative `PI_CODING_AGENT_DIR`, any other path, a symlinked `agent` (`lstat`), a non-empty `agent`, and an existing `work`.
+- **Child.** A child additionally needs `work`, `work/home`, and `work/project` to exist.
+- **Both.** `enterSandbox()` runs before the dynamic `import()` of the extension. It sets the normalized `PI_CODING_AGENT_DIR`, sets `HOME` to `work/home`, and moves into `work/project`. The script's static imports are Node built-ins only, and `os.homedir()` reads `HOME` on each call, so nothing reads the real home first.
+- **Spawned children.** They inherit the sandboxed `process.env`.
+- **Child started by hand.** It runs only when a parent's sandbox already exists, and it writes inside it.
+
+One theoretical case remains. If `tmp/pi-uat/search-timing` were a symlink into `~/.pi`, `AGENT` would be the real `~/.pi/agent`. The emptiness check refuses that directory as long as it holds anything.
+
+**Second look at the phase.** Results:
+
+- **Status filters and the fold.** `--installed` alone cuts before it composes. That is sound, because every row `composeInstalledListRow` can return (`installed`, `upgradable`, `disabled`, `partially-installed`, `partially-upgradable`; `list-installed-row.ts:267-322`) passes `shouldShow` under `--installed` (`list-flow.ts:260-268`). So no chosen candidate is filtered out after the cut.
+- **The fold under a cut.** A folded candidate is keyed `("project", mp)`, and its composed row carries `scope: "project"` (`pluginScopeOrFallback`), so the hit and the row agree.
+- **Limit values.** `1e20` and `Infinity` take the sort branch, `matches.slice(0, Infinity)` is the whole list, and `omittedCount` returns 0.
+- **Final ordering.** `searchBlocks` sorts the composed rows once. In cut mode that is at most `limit` rows plus same-name entries, so it costs nothing at the default limit. No quadratic path remains. The repeated full sorts at a large limit or under a file-based filter are IN-06.
+
+### IN-06: A large limit, or a file-based filter, still runs two or three full `localeCompare` sorts
+
+**File:**
+
+- `extensions/pi-claude-marketplace/orchestrators/plugin/search.ts:202-204` (`firstHits`, sort branch) and `:258-261` (`searchBlocks`)
+- `extensions/pi-claude-marketplace/orchestrators/plugin/list-orphan-fold.ts:50-75` (`orderRows`, reached from `list-flow.ts:917`)
+- `extensions/pi-claude-marketplace/shared/compare-name-scope.ts:9` (`compareNames`)
+
+**Issue:** When `limit >= hits.length`, the hits pass through several full sorts:
+
+1. `firstHits` sorts every hit.
+2. The second pass of the row source sorts every composed row by name (`orderRows`).
+3. `searchBlocks` sorts them again by `compareSearchHits`.
+
+The last sort is cheap only when the ranks are equal, because the rows then arrive in name order. Under `--available`, `--unavailable`, `--partial`, or `--remote`, sorts 2 and 3 run over every match. Each sort costs n·log n calls of `a.localeCompare(b, undefined, { sensitivity: "base" })`, which builds collation state on every call.
+
+**How verified:** `review-3b/sorts.mjs` timed each sort over the 5,000 hits of the timing script:
+
+- `firstHits` full sort: 687-823 ms
+- `searchBlocks` over catalog order: 694-799 ms
+- `orderRows`: 635-792 ms
+- `searchBlocks` over name-ordered input: 61-77 ms
+
+`review-3b/coll.mjs` timed one sort of 5,000 names:
+
+- with `localeCompare` and options: 790 ms
+- with one cached `new Intl.Collator(undefined, { sensitivity: "base" })`: 11 ms
+
+The two comparators gave the same sign on 20,000 pairs.
+
+**Why it matters:** No budget covers a large limit (P3-DC-03). On the real catalog, composing the rows costs more than the sorts (`search e --available`: 15 s). Still, about 1.4 to 2 s of the time at `--limit 5000` is spent only on comparisons. `list` pays one of these sorts too.
+
+**Fix:** Cache one collator in `compareNames`, as pass 1 suggested:
+
+```ts
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+export function compareNames(a: string, b: string): number {
+  return NAME_COLLATOR.compare(a, b);
+}
+```
+
+This changes `list`'s comparator too, so it needs a decision row. The order does not change: by ECMA-402, `localeCompare` with these arguments is `new Intl.Collator(undefined, options).compare`. Optionally, in cut mode, `searchBlocks` could order the composed rows by the index of their hit in `chosen`, which drops sort 3.
+
+### IN-07: `--limit` takes its value after `parseArgs` has removed the `--scope` pair, so the error can name a term as the limit's value
+
+**File:** `extensions/pi-claude-marketplace/edge/handlers/plugin/search.ts:40-64` (`scanSearchTokens` reads `parsed.positional`); `extensions/pi-claude-marketplace/edge/args.ts:31-64`
+
+**Issue:** The handler's comment says, "The token after `--limit` is its value whatever it looks like … so it is never a flag or a term." But `parseArgs` first takes `--scope <value>` out of the line. The scan then sees what is left, so the "next token" can be one that was not next on the typed line:
+
+- `search --limit --scope user review` is refused with `Invalid --limit value: "review"`. The value it names is the user's term. The typed line's next token is `--scope`.
+- `search review --limit --scope user 5` is accepted with limit 5 and scope user, although `--limit` is followed by `--scope` on the line.
+
+The reverse order is refused: `search review --scope --limit 5` gives `Invalid --scope value: "--limit"`. So the two flags do not treat each other the same way.
+
+**How verified:**
+
+- `review-3b/pa.mjs`: `parseArgs` returns positional `["review","--limit","5"]` for the second line.
+- `review-3b/handler.mjs` ran the real `makeSearchHandler` on the first line and printed `Invalid --limit value: "review". Must be a whole number, 1 or more.`
+
+**Why it matters:** The error points at the wrong token, and a malformed line is accepted without a word. The impact is small: the user must put `--scope` right after `--limit`.
+
+**Fix:** Pick one:
+
+- Scan `--limit` over the raw token list, before `parseArgs` removes `--scope`.
+- Have `parseArgs` keep a marker of each removed pair, so the scan can see the gap.
+
+The simplest fix is to tokenize once (`tokenizeArgs`) and pass the original index of each positional. Then a `--limit` whose next raw token is `--scope` reports `Invalid --limit value: "--scope"`. Add the two lines above to the refusal table in `test/edge/handlers/plugin/search.test.ts`.
+
+### IN-08: The last-wins scenario cannot tell "the last `--limit` counts" from "the smallest counts"
+
+**File:** `features/plugin/search.feature:762-780`
+
+**Issue:** The scenario runs `search review --limit 9 --limit 2` and expects the two-row cut. The last value (2) is also the smallest. An implementation that keeps the smallest limit, `Math.min(...)`, would pass. The scenario rules out only "first wins" and "largest wins". The unit case `review --limit 1 --limit 5` (`test/edge/handlers/plugin/search.test.ts:142`) does pin last over smallest, so the behavior is covered, though not by the scenario. The cucumber skill asks each scenario to fail under a plausible wrong implementation.
+
+**How verified:** I read the scenario and the handler's `limitOf` (`search.ts:78-81`). The values 9 and 2 give the same result under "last" and "smallest".
+
+**Fix:** Use three values, so that each wrong rule gives another cut. For example, `search review --limit 1 --limit 9 --limit 2` against 5 matches: "last" shows 2 rows, "first" and "smallest" show 1, and "largest" shows 5. Keep the expected two rows and `Plugin search: 5 matched, 3 not shown`.
+
+---
+
+_Reviewed (pass 2): 2026-12-14T23:52:52Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_

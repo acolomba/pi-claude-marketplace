@@ -1139,3 +1139,47 @@ One critical, one warning, and five notes. I sent the notes too: two
 stale comments, one docs sentence that promised more than the code
 does when a catalog changes during a search, the timing script's
 sandbox check, and one scenario for two `--limit` rules.
+
+### P3-DC-29 (Medium, open): a change to the name comparison that `list` also uses
+
+The second review pass showed that the shared name comparison rebuilt
+its sort setup on every call. I changed it to build the setup once
+(`shared/compare-name-scope.ts`). `list`, the search, and the
+reconcile order all use it. The order is the same: 300,000 random name
+pairs compared the same before and after. A sort of 5,000 names takes
+about 11 ms where it took about 790 ms. The executor of the timing
+plan had left this file alone because it is outside the search; I
+changed it anyway, after the review measured it. No third review pass
+looked at this change; the full check did.
+
+### P3-DC-30: a forgotten `--limit` value before `--scope` names the wrong word
+
+`search --limit --scope user review` answers `Invalid --limit value:
+"review"`. The shared parser takes `--scope user` out of the line
+first, so the search sees `review` after `--limit`. The command is
+refused either way. Not fixed (review note IN-07).
+
+### P3-DC-31: two review passes, not three
+
+Pass 2 found no critical and no warning, so the loop ended there. Its
+two small fixes were checked by tests and the full check, not by a
+third pass.
+
+### P3-DC-32: a bug the security audit found was fixed after the audit and the verification
+
+The audit found that a search over one catalog with about 130,000
+matches failed with a stack-size error. I fixed it in one line with a
+test that fails on the earlier code (commit 391c8848). The auditor and
+the verifier did not look at that commit; the full check ran on it.
+
+### P3-DC-33: the timing record holds two runs
+
+The first run is on the code before the review. I ran the script again
+on the reviewed code and added that table: the one-letter search is
+now 89 ms (budget 300). The last one-line fix was not measured again.
+
+### P3-DC-34: the validation sign-off was written by hand
+
+No separate validation agent ran for Phase 3. I marked each row green
+from the executors' reports, the review, and the full check, as in
+Phase 2.

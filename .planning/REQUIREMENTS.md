@@ -15,7 +15,7 @@
 
 ### Search command (SRCH)
 
-- [ ] **SRCH-01**: User can run `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]`. With no `--scope`, it searches both scopes. A search with no term is a usage error.
+- [x] **SRCH-01**: User can run `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]`. With no `--scope`, it searches both scopes. A search with no term is a usage error.
 - [x] **SRCH-02**: A plugin matches when every term appears in its name or its description, ignoring case, as a whole word or as a substring.
 - [x] **SRCH-03**: A quoted term matches a string with spaces as an exact phrase.
 - [x] **SRCH-04**: The search covers every marketplace catalog that the consulted scopes record and every installed plugin, merged by marketplace, scope, and name.
@@ -23,8 +23,8 @@
 - [x] **SRCH-06**: A search with no match reports one info line and no rows. The wording is per discuss.
 - [x] **SRCH-07**: `search` never touches the network. A git-source plugin with no clone shows as `(remote)`, as in `list`.
 - [x] **SRCH-08**: A marketplace whose catalog cannot be read is reported and does not hide the results of the other marketplaces. The form of the report is per discuss.
-- [ ] **SRCH-09**: A search shows at most a default number of rows, and `--limit <n>` sets another number. A cut list says how many matches it left out. The default and the wording are per discuss.
-- [ ] **SRCH-10**: The status filters of `list` (`--installed`, `--available`, `--unavailable`, `--partial`, `--remote`) keep only the matches with that status. Two filters keep the matches of either one, as in `list`.
+- [x] **SRCH-09**: A search shows at most a default number of rows, and `--limit <n>` sets another number. A cut list says how many matches it left out. The default and the wording are per discuss.
+- [x] **SRCH-10**: The status filters of `list` (`--installed`, `--available`, `--unavailable`, `--partial`, `--remote`) keep only the matches with that status. Two filters keep the matches of either one, as in `list`.
 
 ### Ranking (RANK)
 
@@ -52,14 +52,14 @@
 ### Speed (SPD)
 
 - [x] **SPD-01**: A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk.
-- [ ] **SPD-02**: A recorded measurement shows that a search meets a time budget on a large catalog. The budget and the catalog size are per discuss.
+- [x] **SPD-02**: A recorded measurement shows that a search meets a time budget on a large catalog. The budget and the catalog size are per discuss.
 
 ### Command surface (SCMD)
 
-- [ ] **SCMD-01**: `/claude:plugin help` lists `search`, and `/claude:plugin help search` shows its usage.
-- [ ] **SCMD-02**: The completions offer `search` and each of its flags, and the flag catalog is their one source.
+- [x] **SCMD-01**: `/claude:plugin help` lists `search`, and `/claude:plugin help search` shows its usage.
+- [x] **SCMD-02**: The completions offer `search` and each of its flags, and the flag catalog is their one source.
 - [x] **SCMD-03**: In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does.
-- [ ] **SCMD-04**: Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests. Each fails without the change.
+- [x] **SCMD-04**: Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests. Each fails without the change.
 
 ### Documentation (SDOC)
 
@@ -86,7 +86,7 @@
 
 | Requirement | Phase | Status |
 | ----------- | ----- | ------ |
-| SRCH-01 | Phase 3 | Pending |
+| SRCH-01 | Phase 3 | Complete |
 | SRCH-02 | Phase 2 | Complete |
 | SRCH-03 | Phase 2 | Complete |
 | SRCH-04 | Phase 2 | Complete |
@@ -94,8 +94,8 @@
 | SRCH-06 | Phase 2 | Complete |
 | SRCH-07 | Phase 2 | Complete |
 | SRCH-08 | Phase 2 | Complete |
-| SRCH-09 | Phase 3 | Pending |
-| SRCH-10 | Phase 3 | Pending |
+| SRCH-09 | Phase 3 | Complete |
+| SRCH-10 | Phase 3 | Complete |
 | RANK-01 | Phase 2 | Complete |
 | RANK-02 | Phase 2 | Complete |
 | RANK-03 | Phase 2 | Complete |
@@ -111,11 +111,11 @@
 | SIDX-04 | Phase 1 | Complete |
 | SIDX-05 | Phase 1 | Complete |
 | SPD-01 | Phase 1 | Complete |
-| SPD-02 | Phase 3 | Pending |
-| SCMD-01 | Phase 3 | Pending |
-| SCMD-02 | Phase 3 | Pending |
+| SPD-02 | Phase 3 | Complete |
+| SCMD-01 | Phase 3 | Complete |
+| SCMD-02 | Phase 3 | Complete |
 | SCMD-03 | Phase 2 | Complete |
-| SCMD-04 | Phase 3 | Pending |
+| SCMD-04 | Phase 3 | Complete |
 | SDOC-01 | Phase 4 | Pending |
 | SDOC-02 | Phase 4 | Pending |
 | SDOC-03 | Phase 4 | Pending |
