@@ -862,7 +862,7 @@ Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailabl
   --limit <n> shows at most <n> matches, the best first. The default is 20.
 ```
 
-`search` is the only command with its own help topic (SCMD-01). The help prints the usage line of `search` and five lines on how a search works. The last line names the default limit. Severity `info`, sent as an explicit second argument.
+`help` has two topics: `marketplace`, for the marketplace commands, and `search`, the one topic for a single command (SCMD-01). The help prints the usage line of `search` and five lines on how a search works. The last line names the default limit. Severity `info`, sent as an explicit second argument.
 
 ______________________________________________________________________
 
