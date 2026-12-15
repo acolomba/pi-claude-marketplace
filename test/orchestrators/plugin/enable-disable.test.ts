@@ -7999,6 +7999,87 @@ test("WR-02: a re-enabled member's hooks are hydrated into the routing cache wit
   });
 });
 
+test("HSRC-05: a re-enabled member's inline plugin.json hooks reach the routing cache from its staged copy with no /reload", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    await writeFile(
+      path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "b",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ hooks: [{ command: "echo b-inline", type: "command" }], matcher: "" }],
+        },
+      }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(runtime, { readHooksJson }),
+    )({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+      ["echo b-inline"],
+    );
+  });
+});
+
+test("HSRC-05: an enabled plugin's inline plugin.json hooks reach the routing cache from its staged copy with no /reload", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: false }]);
+    await writeFile(
+      path.join(mpRoot, "plugins", "a", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "a",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ hooks: [{ command: "echo a-inline", type: "command" }], matcher: "" }],
+        },
+      }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(runtime, { readHooksJson }),
+    )({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+      ["echo a-inline"],
+    );
+  });
+});
+
 test("D-PG10-10: a re-enabled member's routing entries hold the options of the resolution it enabled", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange

@@ -61,6 +61,7 @@ import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, toDisabledRecord } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -116,6 +117,7 @@ import {
   pluginLayerVerdict,
   resolveCrossScopePluginTarget,
   retiresWorkflowCommand,
+  stagedHooksPath,
   undeclarableMarketplaceRefusal,
   type CrossScopePluginResolution,
   type LedgerDegradationSignals,
@@ -333,8 +335,12 @@ export type EnableDisableHooksRouting = Pick<
   "readAndCachePluginHooks" | "rebuildRoutingTables" | "removePluginConfigFromCache"
 >;
 
+/**
+ * HSRC-05: the hooks of a fresh enable that the router reads after the save,
+ * from the plugin's staged copy. Present exactly when the hooks phase staged
+ * one.
+ */
 interface EnableRouteEffect {
-  readonly hooksJsonPath: string;
   readonly resolvedSource: ReturnType<typeof asAbsolutePluginRoot>;
   /** D-PG10-10: the options of the resolution the enable materialized. */
   readonly options: ResolvedOptions;
@@ -505,9 +511,8 @@ async function materializeEnableRoot(
   const degradedKinds = Array.from(new Set(summary.frontmatterDegradations.map((d) => d.kind)));
   const outcome: MaterializedEnableRoot["outcome"] = {
     kind: "fresh",
-    ...(resolved.hooksConfigPath !== undefined && {
+    ...(resolved.hooksValue !== undefined && {
       addRoutesAfterSave: {
-        hooksJsonPath: path.join(resolved.pluginRoot, resolved.hooksConfigPath),
         resolvedSource: asAbsolutePluginRoot(resolved.pluginRoot),
         options: resolveOptions(resolved.declaredUserConfig),
       },
@@ -950,7 +955,8 @@ interface EnableCascadeHydratableMember {
   readonly name: string;
   readonly marketplace: string;
   readonly pluginRoot: string;
-  readonly hooksConfigPath: string | undefined;
+  /** HSRC-05: whether the member's hooks phase staged a copy of its hooks. */
+  readonly hasStagedHooks: boolean;
   /** D-PG10-10: the options of the resolution the member re-enabled from. */
   readonly options: ResolvedOptions;
 }
@@ -1101,7 +1107,7 @@ function buildEnableCascadeMemberPhase(
         name: member.name,
         marketplace: member.marketplace,
         pluginRoot: summary.resolved.pluginRoot,
-        hooksConfigPath: summary.resolved.hooksConfigPath,
+        hasStagedHooks: summary.resolved.hooksValue !== undefined,
         options: resolveOptions(summary.resolved.declaredUserConfig),
       });
       run.rows.push({
@@ -1999,7 +2005,7 @@ async function addCachedHooks(
   try {
     await hooksRouting.readAndCachePluginHooks({
       cwd: opts.cwd,
-      hooksJsonPath: effect.hooksJsonPath,
+      hooksJsonPath: await stagedHooksPath(locationsFor(scope, opts.cwd), opts.plugin),
       logPrefix: "enable",
       marketplace: opts.marketplace,
       plugin: opts.plugin,
@@ -2029,8 +2035,8 @@ async function addCachedHooksAfterSave(
 }
 
 /**
- * WR-02: publish every re-enabled cascade member's hooks config into the
- * routing cache after state and config are durable, mirroring
+ * WR-02 / HSRC-05: publish every re-enabled cascade member's staged hooks
+ * copy into the routing cache after state and config are durable, mirroring
  * `install-flow.ts::hydrateInstalledHooks` for every install cascade member.
  * A member re-enabled through `buildEnableCascadeMemberPhase` has its
  * `hooks.json` on disk and no routing entry until the next `/reload`
@@ -2045,18 +2051,16 @@ async function hydrateReEnabledMemberHooks(
   scope: Scope,
   members: readonly EnableCascadeHydratableMember[],
 ): Promise<void> {
-  const withHooks = members.flatMap((member) =>
-    member.hooksConfigPath === undefined
-      ? []
-      : [{ member, hooksJsonPath: path.join(member.pluginRoot, member.hooksConfigPath) }],
-  );
+  const withHooks = members.filter((member) => member.hasStagedHooks);
   if (withHooks.length === 0) {
     return;
   }
 
-  // fallow-ignore-next-line code-duplication -- reviewed: enable hydrates hooks exactly as install-flow does, one member at a time through the same routing seam
-  for (const { member, hooksJsonPath } of withHooks) {
+  const locations = locationsFor(scope, opts.cwd);
+  for (const member of withHooks) {
     try {
+      // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
+      const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await hooksRouting.readAndCachePluginHooks({
         cwd: opts.cwd,

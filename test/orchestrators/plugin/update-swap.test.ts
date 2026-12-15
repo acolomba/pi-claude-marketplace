@@ -14,6 +14,7 @@ import {
   createHooksRuntime,
   readHooksJson,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { preparePluginUpdate } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import {
@@ -2999,6 +3000,65 @@ test("HSRC-05: a swap to a version that declares no hooks removes the staged cop
   const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.deepStrictEqual(record?.resources.hooks, []);
   assert.deepStrictEqual(record?.hookEntries, []);
+});
+
+test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks the new plugin.json declares inline", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  await writeFile(
+    path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust(cwd, true);
+  const args = {
+    ...cascadeSwapArgs(cwd),
+    hooksRouting: createHooksRouting(runtime, { readHooksJson }),
+  };
+  const preflight = await preflightOf(args);
+
+  // act
+  await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(
+    runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+    ["echo inline"],
+  );
+});
+
+test("HSRC-05: a swap to a version that declares no hooks drops the plugin's routing entries", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust(cwd, true);
+  const hooksRouting = createHooksRouting(runtime, { readHooksJson });
+  const args = { ...cascadeSwapArgs(cwd), hooksRouting };
+  const stagedPath = path.join(args.locations.hooksDir, "hello", "hooks.json");
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, JSON.stringify(INLINE_PRE_TOOL_USE));
+  await hooksRouting.readAndCachePluginHooks({
+    scope: "project",
+    marketplace: "mp",
+    plugin: "hello",
+    resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
+    hooksJsonPath: stagedPath,
+    cwd,
+    logPrefix: "seed",
+    options: resolveOptions(undefined),
+  });
+  hooksRouting.rebuildRoutingTables();
+  const preflight = await preflightOf(args);
+
+  // act
+  await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
 });
 
 // MGRT-01: a run snapshot whose active MCP implementation is Pi's built-in MCP.

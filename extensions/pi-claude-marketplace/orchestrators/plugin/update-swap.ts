@@ -58,8 +58,6 @@
 // resolveScopeFromState). MUST NOT import from
 // orchestrators/marketplace/{add,remove,list,update,autoupdate}.ts.
 
-import path from "node:path";
-
 import {
   abortPreparedAgents,
   assertAgentCommitTargets,
@@ -137,6 +135,7 @@ import {
   logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
+  stagedHooksPath,
 } from "./shared.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
@@ -983,7 +982,8 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  * hold the PRE-update hooks config and dispatch would fire the old command
  * paths until `/reload`. Mirrors the install / uninstall pattern inside the
  * existing per-plugin lock: drop the old cache entry, repopulate from the
- * just-staged `hooks.json` when present, then rebuild the routing table once.
+ * just-staged copy `<hooksDir>/<plugin>/hooks.json` when the new version has
+ * hooks (HSRC-05), then rebuild the routing table once.
  *
  * Runs on the all-success arm only; an aggregated phase-3 failure leaves the
  * OLD config in place, mirroring the SC#2 compatibility/resolvedSource
@@ -1003,13 +1003,13 @@ async function refreshHooksCacheAfterUpdate(
   const { plugin, marketplace } = args;
   try {
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
-    if (installable.hooksConfigPath !== undefined) {
+    if (installable.hooksValue !== undefined) {
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
         marketplace,
         plugin,
         resolvedSource: asAbsolutePluginRoot(installable.pluginRoot),
-        hooksJsonPath: path.join(installable.pluginRoot, installable.hooksConfigPath),
+        hooksJsonPath: await stagedHooksPath(args.locations, plugin),
         cwd: args.cwd,
         logPrefix: "update",
         options: resolveOptions(installable.declaredUserConfig),
