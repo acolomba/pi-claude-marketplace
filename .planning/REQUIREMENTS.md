@@ -1,13 +1,3 @@
-# Requirements Archive: plugin-search Plugin Search
-
-**Archived:** 2026-12-15
-**Status:** SHIPPED
-**Outcome:** 32 of 33 requirements pass in full. SPD-01 passes in part: a search with `--available`, `--unavailable`, `--partial`, or `--remote` composes every match (D-PS-05). The audit is in [plugin-search-MILESTONE-AUDIT.md](plugin-search-MILESTONE-AUDIT.md).
-
-The next milestone writes a new `.planning/REQUIREMENTS.md`.
-
----
-
 # Requirements: pi-claude-marketplace, milestone plugin-search (Plugin Search)
 
 **Defined:** 2026-12-13

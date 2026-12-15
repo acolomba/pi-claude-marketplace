@@ -474,7 +474,7 @@ the index file is written there. Only someone who can already write the
 extension root can make that link, and the two cache files that existed
 before this milestone behave the same way. The threat is rated medium,
 below the level that blocks a phase, so the run went on. It is recorded as
-open in `.planning/milestones/plugin-search-phases/01-search-index/01-SECURITY.md`. Review question:
+open in `.planning/phases/01-search-index/01-SECURITY.md`. Review question:
 accept the risk, or check the cache directory itself for all three cache
 files?
 
@@ -1135,7 +1135,7 @@ On 5,000 plugins, median of 20 runs, in ms against the budget: narrow
 39 / 150, no match 13 / 150, one letter 151 / 300, narrow with
 `--available` 35 / 300, first search of a session 286 / 500, first
 search after a catalog change 677 / 1,500. The record is
-`.planning/milestones/plugin-search-phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
+`.planning/phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
 
 ### P3-DC-25: some listed behaviors have unit tests but no scenario
 
@@ -1385,3 +1385,46 @@ search itself made no request. Record: `.planning/milestones/plugin-search-UAT.m
 Earlier milestones moved their log to `.planning/milestones/` after the
 maintainer's review. The run left this one in place, because the review has
 not happened and PROJECT.md, STATE.md, and the roadmap link to it.
+
+## Review outcomes (2026-12-15, with the operator)
+
+The operator's decisions in the review of this log. The milestone was
+reopened on 2026-12-15 to carry them out.
+
+- **P1-DC-01, P1-DC-02: decided, drop the index.** The operator chose a plain
+  scan with no MiniSearch dependency and no fuzzy matching. Measured on
+  2026-12-15 with the production modules: the index wins per query only on a
+  rare term (0.25 ms against 2 ms at 5,000 plugins), loses 3 to 5 times on a
+  common term, and its load (317 ms at 5,000) needs about 150 rare-term
+  searches in one session to pay back. Requirements SIDX-01 to SIDX-05 and
+  D-PS-01 go with it.
+- **Fuzzy matching: decided, none.** Upstream has none (see the next entry).
+- **Upstream filter, read from the Claude Code 2.1.322 binary on 2026-12-15**
+  (the VS Code extension's bundled binary; 2.1.346 is compiled and unreadable):
+  the `/plugin` panel filters with one lowercased substring test of the whole
+  typed text. Discover tests name, display name, description, marketplace
+  name, and the names other marketplaces list the plugin under. Installed
+  tests name, display name, description. No tags, no fuzzy, no ranking: the
+  list keeps its order (suggested first, then install count, then name). The
+  D-PS-02 row's sentence "could not be read from the binary" is out of date.
+- **New, decided: match the display name and the marketplace name too**, for
+  parity with upstream's Discover filter. The extension reads no
+  `displayName` today (0 mentions in the source). 15 of 316 entries of
+  claude-plugins-official carry one.
+- **P3-DC-06: decided, keep the 150 ms and 300 ms budgets.** The 500 ms and
+  1,500 ms budgets covered loading and rebuilding the index, and they go
+  with it. Measure again after the change.
+- **P3-DC-22, P3-DC-03, P3-DC-13: decided, filter from the status cache.**
+  The plugin status cache that tab completion fills (name, status, and
+  version for each scope and marketplace, in memory and in a file, 10 minutes
+  at most) becomes the status source of `search` and of `list`. A status
+  filter then reads no plugin's files except for the rows it shows. The
+  operator also asked for a check that every command that changes a plugin's
+  status drops the cache. A first look on 2026-12-15 found no cache call in
+  `fetch`, `enable`, `disable`, and the clone cleanup; the phase's research
+  must confirm each one.
+- **Milestone reopened.** The close commits were undone in one new commit, so
+  the phase folders and REQUIREMENTS.md are back under `.planning/`. This log
+  and the live-run record (`.planning/milestones/plugin-search-UAT.md`) were
+  kept. The run must audit, close, and repeat the live run after the new
+  phases.

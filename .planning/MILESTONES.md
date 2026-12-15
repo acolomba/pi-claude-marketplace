@@ -1,25 +1,5 @@
 # Milestones: pi-claude-marketplace
 
-## plugin-search Plugin Search (Shipped: 2026-12-14)
-
-**Branch:** `features/plugin-search` (not pushed, no PR yet, version not raised; the milestone records closed 2026-12-15).
-
-**Phases completed:** 4 phases, 19 plans, 34 tasks
-
-**Key accomplishments:**
-
-- `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]` prints one list, best match first, of the plugins of every recorded marketplace and of every installed plugin in both scopes. Each row names the plugin as `plugin@marketplace` and otherwise reads like a `list` row.
-- A plugin matches when its name or its description holds every term, with no regard to case. A quoted term matches a string with spaces. A match in the name ranks above a match in the description, and a whole word ranks above a part of a word.
-- A search shows at most 20 rows unless `--limit` sets another number, and its count line tells how many matched and how many it did not show. The five status filters of `list` narrow a search.
-- An installed plugin that its catalog dropped still shows, with `{not in manifest}`. A catalog that cannot be read shows as an error row after the matches, and the other catalogs still answer.
-- Each catalog has a saved MiniSearch index of its names and descriptions. `marketplace add`, `marketplace update`, `plugin update`'s marketplace sync, `marketplace remove`, and `reset` keep it current, and a search rebuilds an index whose catalog changed by hand or from another Pi process.
-- The search uses no network, and `search` is on the NFR-5 list. On a catalog of 5,000 plugins, a later search takes about 40 ms, and a broad one about 90 ms.
-- `help search`, the completions, the output catalog, both READMEs, the CHANGELOG, the JSON reference, the decision rows D-PS-01 to D-PS-09, and the codebase map describe the command. 49 cucumber scenarios prove it in a real headless Pi.
-
-**Closeout:** Audit `tech_debt`, no blockers: 33 requirements (32 pass in full, and SPD-01 passes in part under D-PS-05), 4/4 phases, 14/14 integration points, 9/9 flows; all four phase verifications read `passed` on the closeout tree. `npm run check` exit 0 at `ff950aa6` (2,641 adapter and 249 builtin scenarios). Closed as `verified_closeout`. The open-item scan leaves one dormant seed that this milestone does not touch (SEED-261212-hfz) and carries forward the items that earlier closes acknowledged. Known open: the T-01-02 risk of a linked `cache/` directory (not fixed, not accepted), the slow broad search under a status filter that reads plugin files (D-PS-05), the `(#PR)` placeholder in the CHANGELOG, and the version bump. The unattended run's choices wait for review in [DUBIOUS-CHOICES.md](DUBIOUS-CHOICES.md). The runtime UAT (15 commands in json mode against the public `claude-plugins-official` catalog, the real TUI with the completions, and the timing script on the final tree) found no defect; see [the UAT record](milestones/plugin-search-UAT.md).
-
----
-
 ## new-backwards-compatibility New Backwards Compatibility (Shipped: 2026-12-07)
 
 **Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0).

@@ -2,39 +2,41 @@
 gsd_state_version: "1.0"
 milestone: plugin-search
 milestone_name: Plugin Search
-status: Awaiting next milestone
-stopped_at: Milestone plugin-search closed; not pushed and no PR yet
-last_updated: "2026-12-15T05:11:31.890Z"
-last_activity: 2026-12-15
-last_activity_desc: Milestone plugin-search completed and archived
-state_head: 1f8c6d95eacf0db0308970fc7db4d891dd09accf
+current_phase: 4
+current_phase_name: Documentation
+status: completed
+stopped_at: Phase 4 (Documentation) complete and verified; all 4 phases are complete and the milestone audit is done (tech_debt, no blocker)
+last_updated: "2026-12-15T04:37:34.524Z"
+last_activity: 2026-12-14
+last_activity_desc: Milestone audit done, status tech_debt
+state_head: 1568d3eafa7437686b55ea2b2d228057d8fa9e0b
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 19
   completed_plans: 19
   percent: 100
-current_phase: null
-current_phase_name: null
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-15 when the plugin-search milestone closed)
+See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone started)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the maintainer's review of DUBIOUS-CHOICES.md, the PR, and the next milestone
+**Current focus:** Milestone plugin-search: all 4 phases complete, audit done, milestone close next
 
 ## Current Position
 
-Phase: Milestone plugin-search complete
-Plan: —
-Status: Awaiting next milestone; branch `features/plugin-search` is not pushed and has no PR
-Last activity: 2026-12-15 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
+Phase: 4 of 4 (Documentation)
+Plan: 3 of 3
+Status: All phases complete; milestone audit done (tech_debt, no blocker)
+Last activity: 2026-12-14 — Phase 4 (Documentation) complete: 3 plans, 3 code review passes, security audit, verification passed
+
+Progress: [██████████] 100%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -658,9 +660,10 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-- Review `.planning/DUBIOUS-CHOICES.md`, the choices that the unattended plugin-search run made. Decide T-01-02 (a linked `cache/` directory) first.
-- Push `features/plugin-search` and open the PR; replace `(#PR)` in `CHANGELOG.md`, and decide the version bump.
-- Start the next milestone with `/new-gsd-milestone <name>`.
+
+
+- Discuss Phase 1 (Search Index) of plugin-search with /gsd-discuss-phase 1
+
 
 ## Performance Metrics
 
@@ -1222,12 +1225,6 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
-- plugin-search roadmap created 2026-12-13 (phase numbers reset to 1), from
-  the REQUIREMENTS.md inventory and the handoff brief, with no research:
-  Phase 1 (Search Index), 2 (Search Command), 3 (Filters, Limit, and Speed),
-  4 (Documentation). The index came first because the command stands on it.
-  All four phases completed 2026-12-14 in one unattended run, and the
-  milestone closed 2026-12-15 with the audit at `tech_debt` and no blocker.
 - new-backwards-compatibility roadmap created 2026-12-05 (phase numbers
   reset to 1), from the REQUIREMENTS.md inventory with no research: Phase 1
   (Reset Command), 2 (Reset for Earlier Releases), 3 (Generation Stamp), 4
@@ -1334,13 +1331,6 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ### Blockers/Concerns
 
-- [plugin-search] T-01-02 is open and not accepted: when `cache/` under the
-  extension root is a link, the search index writer and the index removal
-  reach the link's target (`codebase/CONCERNS.md`). The maintainer decides
-  between accepting it and starting the containment walk at the extension
-  root.
-- [plugin-search] The choices of the unattended run wait for review in
-  `.planning/DUBIOUS-CHOICES.md`. Not a blocker for the next milestone.
 - [system-git] Q1 (Phase 2), Q2 (Phase 5), Q7 (Phase 4), and Q10 (Phase 3)
   change what their phase builds. A fallback chosen for Q1 keeps
   `isomorphic-git`, which moves SG-CLS-01 to Out of Scope.
@@ -1465,8 +1455,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T05:30:00.000Z
-Stopped at: Milestone plugin-search closed and archived; not pushed and no PR yet
+Last session: 2026-12-14T14:05:00.000Z
+Stopped at: Phase 4 (Documentation) complete and verified; the milestone audit is next
 Resume file: None
 
 ### Phase 2 completion-helper notes
