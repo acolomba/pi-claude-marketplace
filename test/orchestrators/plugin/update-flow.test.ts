@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -3204,9 +3204,9 @@ test("updateSinglePlugin classifies a version changed after preflight as concurr
   });
 });
 
-test("a hooks source corrupted after intent marking becomes an ordered phase failure", async () => {
+test("a hooks staging refusal after intent marking becomes an ordered phase failure", async () => {
   await withHermeticHome(async () => {
-    const cwd = await createCaseDir("update-hooks-reparse-race-");
+    const cwd = await createCaseDir("update-hooks-staging-race-");
     try {
       // arrange
       const locations = locationsFor("project", cwd);
@@ -3225,20 +3225,16 @@ test("a hooks source corrupted after intent marking becomes an ordered phase fai
         },
         installedVersions: { hello: "1.0.0" },
       });
-      const hooksPath = path.join(
-        seeded.marketplaceRoot,
-        "plugins",
-        "hello",
-        "hooks",
-        "hooks.json",
-      );
+      const outsideDir = path.join(cwd, "outside");
+      mkdirSync(outsideDir);
+      const escapeLink = path.join(seeded.marketplaceRoot, "plugins", "hello", "hooks", "escape");
       const stateWatch = observeStateTransition(
         (state) =>
           state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
             "update-in-progress",
           ) === true,
         () => {
-          writeFileSync(hooksPath, "{ invalid hooks");
+          symlinkSync(outsideDir, escapeLink);
         },
       );
       const { ctx, run, notifications } = makeCtx();
@@ -3257,7 +3253,7 @@ test("a hooks source corrupted after intent marking becomes an ordered phase fai
       assert.equal(notifications.length, 1);
       assert.equal(notifications[0]?.severity, "error");
       assert.match(notifications[0]?.message ?? "", /hooks/);
-      assert.match(notifications[0]?.message ?? "", /re-parse failed/);
+      assert.match(notifications[0]?.message ?? "", /hooks subtree symlink/);
       const record = (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
         "hello"
       ];

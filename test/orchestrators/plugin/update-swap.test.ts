@@ -2947,6 +2947,60 @@ for (const { situation, resources, spec, expectedOutcome } of [
   });
 }
 
+const INLINE_PRE_TOOL_USE = {
+  PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo inline" }] }],
+};
+
+test("HSRC-05: a swap stages the hooks the new plugin.json declares inline", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  await assert.rejects(stat(path.join(pluginRoot, "hooks")), { code: "ENOENT" });
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(args.locations.hooksDir, "hello", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, INLINE_PRE_TOOL_USE);
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(record?.resources.hooks, ["hello"]);
+  assert.deepStrictEqual(record?.hookEntries, [{ event: "PreToolUse", matcher: "" }]);
+});
+
+test("HSRC-05: a swap to a version that declares no hooks removes the staged copy", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const args = cascadeSwapArgs(cwd);
+  const stagedPath = path.join(args.locations.hooksDir, "hello", "hooks.json");
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, JSON.stringify(INLINE_PRE_TOOL_USE));
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  await assert.rejects(stat(stagedPath), { code: "ENOENT" });
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(record?.resources.hooks, []);
+  assert.deepStrictEqual(record?.hookEntries, []);
+});
+
 // MGRT-01: a run snapshot whose active MCP implementation is Pi's built-in MCP.
 function builtinRun(): NotificationRun {
   return runWithSoftDeps({

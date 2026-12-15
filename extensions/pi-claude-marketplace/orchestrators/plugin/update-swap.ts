@@ -58,8 +58,6 @@
 // resolveScopeFromState). MUST NOT import from
 // orchestrators/marketplace/{add,remove,list,update,autoupdate}.ts.
 
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 
 import {
@@ -74,7 +72,6 @@ import {
   commitPreparedCommands,
   prepareStageCommands,
 } from "../../bridges/commands/index.ts";
-import { compileIfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
   abortPreparedMcp,
@@ -95,7 +92,7 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { parseHooksConfig, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
@@ -855,7 +852,7 @@ type PluginStateRecord = PluginPreflight["record"];
  * commit's own verdict: `hookEntries` is undefined exactly when that commit
  * threw, which is also the one place a hooks failure is recorded. On hooks
  * success the slug follows version B's declaration (present when
- * `hooksConfigPath !== undefined`, empty when version B dropped hooks); on
+ * `hooksValue !== undefined`, empty when version B dropped hooks); on
  * hooks failure neither the slug nor the description moves, because the
  * truthful view is "we did not complete the swap".
  *
@@ -902,7 +899,7 @@ function applyPerBridgeResources(
   }
 
   if (hookEntries !== undefined) {
-    sRecord.resources.hooks = installable.hooksConfigPath === undefined ? [] : [plugin];
+    sRecord.resources.hooks = installable.hooksValue === undefined ? [] : [plugin];
     sRecord.hookEntries = [...hookEntries];
   }
 
@@ -1039,7 +1036,7 @@ async function refreshHooksCacheAfterUpdate(
  *    .map(r => r.generatedName)`. Hooks gates on the hooks commit's own
  *    verdict, `hookEntries !== undefined`, which fails exactly when
  *    `failedPhases.has("hooks")` holds, and writes `sRecord.resources.hooks`
- *    and `sRecord.hookEntries` from `installable.hooksConfigPath` /
+ *    and `sRecord.hookEntries` from `installable.hooksValue` /
  *    `hookEntries` instead (see `applyPerBridgeResources`). SC#2: do NOT
  *    gate per-bridge writes on `phase3aFailures.length === 0`; the
  *    independent per-bridge gate is the load-bearing structural contract.
@@ -1143,6 +1140,9 @@ async function finalizeUpdateRecord(
  * partially-deleted file until the user runs reinstall
  * (RECOVERY_PLUGIN_REINSTALL_PREFIX hint).
  *
+ * HSRC-05: the staged copy is the resolver's composed value, so update and
+ * reinstall stage what install stages, with no second read of the plugin.
+ *
  * Returns the supported hook entries version B materialized (D-100-01 /
  * ENBL-10); an empty list means version B declares no hooks (GEN-05).
  */
@@ -1153,30 +1153,20 @@ async function commitUpdateHooks(
   // HTYP-01: before the early return, because a version whose only hooks are
   // of the third result stages no hooks file.
   logHookTypeMismatches(args.plugin, installable.hookTypeMismatches);
-  if (installable.hooksConfigPath === undefined) {
+  if (installable.hooksValue === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
     return [];
-  }
-
-  const raw = await readFile(
-    path.join(installable.pluginRoot, installable.hooksConfigPath),
-    "utf8",
-  );
-  const ifCtx = { homedir: homedir(), cwd: args.cwd, projectRoot: args.cwd };
-  const parsed = parseHooksConfig(raw, ifCtx, compileIfPredicate);
-  if (!parsed.ok) {
-    throw new Error(`hooks.json re-parse failed: ${parsed.reason}`);
   }
 
   await writeHookConfig({
     locations: args.locations,
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
-    hooksValue: parsed.value,
+    hooksValue: installable.hooksValue,
   });
-  // D-100-02 / ENBL-11: `parsed.value` is the supported subset already.
-  return projectHookSummaryEntries(parsed.value);
+  // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.
+  return projectHookSummaryEntries(installable.hooksValue);
 }
 
 /**
