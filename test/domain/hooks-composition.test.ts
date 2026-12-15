@@ -618,16 +618,157 @@ test("propagates a read failure of a named file unchanged", async () => {
   );
 });
 
-test("reads no hooks that the marketplace entry declares", async () => {
+function composedOk(value: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    value,
+    dropped: [],
+    mismatched: [],
+    declaredEvents: Object.keys(value),
+    declaresModule: false,
+    namedFiles: [],
+    ...extra,
+  };
+}
+
+test("HSRC-03 / D-RG2-01: the entry's event replaces the groups of hooks/hooks.json and plugin.json, and another event keeps its groups", async () => {
   // arrange
-  const files = fileTree({});
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({
+      UserPromptSubmit: [commandGroup("echo f")],
+      Stop: [commandGroup("echo g")],
+    }),
+  });
 
   // act
   const composed = await composeHooks(
     {
       pluginRoot: PLUGIN_ROOT,
       pluginName: "alpha",
-      entry: { hooks: { Stop: [commandGroup("echo entry")] } },
+      entry: { hooks: { UserPromptSubmit: [commandGroup("echo e")] } },
+      manifest: { hooks: { UserPromptSubmit: [commandGroup("echo m")] } },
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    composed,
+    composedOk({
+      UserPromptSubmit: [commandGroup("echo e")],
+      Stop: [commandGroup("echo g")],
+    }),
+  );
+});
+
+test("HSRC-03: a replaced event keeps its place, and an event no other source names comes last", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({
+      UserPromptSubmit: [commandGroup("echo f")],
+      Stop: [commandGroup("echo g")],
+    }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: {
+        hooks: {
+          SessionStart: [commandGroup("echo e1")],
+          UserPromptSubmit: [commandGroup("echo e2"), commandGroup("echo e3")],
+        },
+      },
+      manifest: {},
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    composed,
+    composedOk({
+      UserPromptSubmit: [commandGroup("echo e2"), commandGroup("echo e3")],
+      Stop: [commandGroup("echo g")],
+      SessionStart: [commandGroup("echo e1")],
+    }),
+  );
+});
+
+test("HSRC-03: an entry event of [] clears that event", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({
+      UserPromptSubmit: [commandGroup("echo f")],
+      Stop: [commandGroup("echo g")],
+    }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: { hooks: { Stop: [] } }, manifest: {} },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, composedOk({ UserPromptSubmit: [commandGroup("echo f")] }));
+});
+
+for (const hooks of [{}, undefined, null, ""]) {
+  test(`HSRC-03: an entry hooks field of ${JSON.stringify(hooks)} changes nothing beside a plugin.json`, async () => {
+    // arrange
+    const files = fileTree({
+      [STANDARD_FILE]: JSON.stringify({ Stop: [commandGroup("echo f")] }),
+    });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: { hooks }, manifest: {} },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, composedOk({ Stop: [commandGroup("echo f")] }));
+  });
+}
+
+test("HSRC-04: with no plugin.json, the entry's hooks are the plugin's hooks, and hooks/hooks.json is still read", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({
+      UserPromptSubmit: [commandGroup("echo f")],
+      Stop: [commandGroup("echo g")],
+    }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: { hooks: { UserPromptSubmit: [commandGroup("echo e")] } },
+      manifest: null,
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, composedOk({ UserPromptSubmit: [commandGroup("echo e")] }));
+  assert.deepStrictEqual(files.reads, [STANDARD_FILE]);
+});
+
+test("HSRC-04: with no plugin.json, an entry beside a hooks/hooks.json that is not valid JSON refuses the plugin", async () => {
+  // arrange
+  const files = fileTree({ [STANDARD_FILE]: "not-json" });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: { hooks: { UserPromptSubmit: [commandGroup("echo e")] } },
       manifest: null,
     },
     files,
@@ -635,14 +776,114 @@ test("reads no hooks that the marketplace entry declares", async () => {
 
   // assert
   assert.deepStrictEqual(composed, {
+    ok: false,
+    note: `malformed hooks.json: hooks.json is not valid JSON: ${jsonErrorMessage("not-json")}`,
+  });
+});
+
+for (const hooks of [{}, undefined]) {
+  test(`HSRC-04: with no plugin.json, an entry hooks field of ${JSON.stringify(hooks)} leaves the hooks of hooks/hooks.json`, async () => {
+    // arrange
+    const files = fileTree({
+      [STANDARD_FILE]: JSON.stringify({ UserPromptSubmit: [commandGroup("echo f")] }),
+    });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: { hooks }, manifest: null },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(composed, composedOk({ UserPromptSubmit: [commandGroup("echo f")] }));
+  });
+}
+
+for (const { hooks, manifest } of [
+  { hooks: "./extra.json", manifest: {} },
+  { hooks: ["./extra.json"], manifest: {} },
+  { hooks: [], manifest: {} },
+  { hooks: [{ Stop: [commandGroup("echo e")] }], manifest: {} },
+  { hooks: "./extra.json", manifest: null },
+  { hooks: "/plugins/outside.json", manifest: {} },
+  { hooks: "../outside.json", manifest: {} },
+  { hooks: "./dir", manifest: {} },
+  { hooks: "./missing.json", manifest: {} },
+]) {
+  test(`D-CF5-20 / T-02-17: refuses the entry hooks form ${JSON.stringify(hooks)} ${manifest === null ? "with no" : "beside a"} plugin.json, reads no file of it, and keeps the other sources`, async () => {
+    // arrange
+    const files = fileTree({
+      [STANDARD_FILE]: JSON.stringify({ Stop: [commandGroup("echo f")] }),
+      [EXTRA_FILE]: wrapped({ Stop: [commandGroup("echo x")] }),
+      [path.join(PLUGIN_ROOT, "dir")]: "dir",
+      "/plugins/outside.json": wrapped({ Stop: [commandGroup("echo o")] }),
+    });
+
+    // act
+    const composed = await composeHooks(
+      { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: { hooks }, manifest },
+      files,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      composed,
+      composedOk({ Stop: [commandGroup("echo f")] }, { entryFormRefused: true }),
+    );
+    assert.deepStrictEqual(files.reads, [STANDARD_FILE]);
+  });
+}
+
+test("D-RG2-02: refuses the plugin when the entry's inline object fails the hook schema", async () => {
+  // arrange
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({ Stop: [commandGroup("echo f")] }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    {
+      pluginRoot: PLUGIN_ROOT,
+      pluginName: "alpha",
+      entry: { hooks: { SessionStart: "not-an-array" } },
+      manifest: {},
+    },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
+    ok: false,
+    note: "malformed hooks.json: hooks.json failed schema validation: /SessionStart: must be array",
+    refusal: "hooks.json failed schema validation: /SessionStart: must be array",
+  });
+});
+
+test("T-02-18: keeps an entry __proto__ event an own key that drops as an unknown event", async () => {
+  // arrange
+  const files = fileTree({});
+  const hooks: unknown = JSON.parse(
+    '{"__proto__":[{"hooks":[{"type":"command","command":"echo p"}]}],"Stop":[{"hooks":[{"type":"command","command":"echo s"}]}]}',
+  );
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: { hooks }, manifest: {} },
+    files,
+  );
+
+  // assert
+  assert.deepStrictEqual(composed, {
     ok: true,
-    value: {},
-    dropped: [],
+    value: { Stop: [commandGroup("echo s")] },
+    dropped: [{ kind: "event", event: "__proto__" }],
     mismatched: [],
-    declaredEvents: [],
+    declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
     namedFiles: [],
   });
+  assert.ok(composed.ok);
+  assert.strictEqual(Object.getPrototypeOf(composed.value), Object.prototype);
 });
 
 test("partitions the composed map once, so an inline drop and a mismatch are reported", async () => {

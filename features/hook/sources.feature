@@ -431,3 +431,83 @@ Feature: Hook sources
       | plugin status                  | installed                                  |
       | plugin version                 | 1.0.0                                      |
       | severity                       | info                                       |
+
+  Scenario: The marketplace entry's hooks replace the hooks of an event that hooks/hooks.json and plugin.json declare
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event            | matcher |
+      | f-guard | UserPromptSubmit |         |
+    Given the published plugin "demo" of the marketplace "fixtures" declares these hooks inline in its plugin.json, each recording its runs:
+      | name    | event            | matcher |
+      | m-guard | UserPromptSubmit |         |
+    Given the marketplace entry of the plugin "demo" of the marketplace "fixtures" declares these hooks inline, each recording its runs:
+      | name    | event            | matcher |
+      | e-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | e-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A plugin with no plugin.json runs the hooks its marketplace entry declares
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event            | matcher |
+      | f-guard | UserPromptSubmit |         |
+    Given the marketplace entry of the plugin "demo" of the marketplace "fixtures" declares these hooks inline, each recording its runs:
+      | name    | event            | matcher |
+      | e-guard | UserPromptSubmit |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | e-guard   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Info on a plugin whose marketplace entry replaces one event keeps its other events
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher |
+      | f-pre  | PreToolUse  | Bash    |
+      | f-post | PostToolUse | Bash    |
+    Given the marketplace entry of the plugin "demo" of the marketplace "fixtures" declares these hooks inline, each recording its runs:
+      | name  | event      | matcher |
+      | e-pre | PreToolUse | Edit    |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                        |
+      | marketplace details autoupdate | false                                                                              |
+      | marketplace name               | fixtures                                                                           |
+      | marketplace scope              | project                                                                            |
+      | needs reload                   | false                                                                              |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Edit"},{"event":"PostToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                                                               |
+      | plugin components skills       | demo-skill                                                                         |
+      | plugin id                      | demo@fixtures                                                                      |
+      | plugin name                    | demo                                                                               |
+      | plugin reasons                 |                                                                                    |
+      | plugin status                  | available                                                                          |
+      | plugin version                 | 1.0.0                                                                              |
+      | severity                       | info                                                                               |

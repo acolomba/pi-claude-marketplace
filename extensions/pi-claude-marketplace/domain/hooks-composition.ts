@@ -4,8 +4,16 @@
 // field, in the order the manifest declares them (D-CF5-09): a path element
 // gives the groups of the file it names (HSRC-02), and an inline element its
 // own groups. Nothing removes a duplicate here: the run-time dedupe stays the
-// only one (D-CF5-10). One partition runs on the composed map, so the
-// supported, dropped, and mismatched lists describe the whole plugin.
+// only one (D-CF5-10).
+//
+// The inline `hooks` object of the marketplace entry comes last. Beside a
+// `plugin.json`, each event it names replaces the groups of that event, and
+// `[]` clears it (HSRC-03). With no `plugin.json`, an entry that names an
+// event gives the plugin's hooks alone; `hooks/hooks.json` is still read and
+// checked (HSRC-04). The entry's path and array forms are never read: they
+// set `entryFormRefused`, and the other sources still count (D-CF5-20). One
+// partition runs on the composed map, so the supported, dropped, and
+// mismatched lists describe the whole plugin.
 //
 // A source that fails to parse, or a path that Claude Code refuses, refuses
 // the plugin: no hook of it is staged (D-RG2-02). The reads are injected, so
@@ -50,6 +58,8 @@ export type ComposedHooks =
        * to the plugin root, in load order.
        */
       readonly namedFiles: readonly string[];
+      /** D-CF5-20: the entry's `hooks` is a path or an array, which is not read. */
+      readonly entryFormRefused?: true;
     }
   | { readonly ok: false; readonly note: string; readonly refusal?: string };
 
@@ -73,6 +83,10 @@ interface ComposeContext extends ComposeDependencies {
   readonly standardPath: string;
   readonly loaded: Set<string>;
 }
+
+/** The entry's inline events, if any, or whether its form is refused. */
+type EntryOutcome =
+  { readonly ok: true; readonly events?: HooksConfig; readonly formRefused?: true } | Refusal;
 
 /** One manifest element: its hooks, if any, and the file it loaded. */
 type ElementOutcome =
@@ -276,6 +290,43 @@ function mergeEvents(sources: readonly FileHooks[]): HooksConfig {
   return Object.fromEntries(merged);
 }
 
+// D-CF5-20: `undefined`, `null`, and `""` declare nothing. A path or an array
+// is a form Claude Code does not yet load from an entry, so nothing is read.
+// Any other value is an inline event map.
+function entrySource(hooks: unknown, debug: (line: string) => void): EntryOutcome {
+  if (hooks === undefined || hooks === null || hooks === "") {
+    return { ok: true };
+  }
+
+  if (typeof hooks === "string" || Array.isArray(hooks)) {
+    return { ok: true, formRefused: true };
+  }
+
+  const checked = parseHooksValue(hooks, "inline");
+  return checked.ok ? { ok: true, events: checked.events } : refused(checked.reason, debug);
+}
+
+// HSRC-03 / HSRC-04: each event of the entry replaces that event of the
+// composed map. A `Map` keeps a replaced event in its place and appends a new
+// one. With no plugin.json, an entry that names an event starts from nothing.
+function applyEntryEvents(
+  composed: HooksConfig,
+  entryEvents: HooksConfig,
+  hasManifest: boolean,
+): HooksConfig {
+  const events = Object.entries(entryEvents);
+  if (events.length === 0) {
+    return composed;
+  }
+
+  const merged = new Map(hasManifest ? Object.entries(composed) : []);
+  for (const [event, groups] of events) {
+    merged.set(event, groups);
+  }
+
+  return Object.fromEntries(merged);
+}
+
 function declaredEventsOf(events: HooksConfig): string[] {
   return Object.entries(events)
     .filter(([event, groups]) => event.trim().length > 0 && groups.length > 0)
@@ -283,11 +334,13 @@ function declaredEventsOf(events: HooksConfig): string[] {
 }
 
 /**
- * Composes the hooks of `hooks/hooks.json` and of each element of the
- * manifest `hooks` field, then partitions the composed map once (HSRC-01,
- * HSRC-02, D-RG2-01). The standard file is read only when it is a file, and a
- * read error propagates. A source that is not valid JSON or fails the hook
- * schema, and a path that Claude Code refuses, return the note (D-RG2-02).
+ * Composes the hooks of `hooks/hooks.json`, of each element of the manifest
+ * `hooks` field, and of the entry's inline `hooks`, then partitions the
+ * composed map once (HSRC-01 to HSRC-04, D-RG2-01). A `manifest` of `null`
+ * means the plugin has no plugin.json. The standard file is read only when it
+ * is a file, and a read error propagates. A source that is not valid JSON or
+ * fails the hook schema, and a path that Claude Code refuses, return the note
+ * (D-RG2-02).
  */
 export async function composeHooks(
   input: {
@@ -319,9 +372,18 @@ export async function composeHooks(
     return manifest;
   }
 
+  const entry = entrySource(input.entry.hooks, context.debug);
+  if (!entry.ok) {
+    return entry;
+  }
+
   const sources =
     standard.hooks === undefined ? manifest.sources : [standard.hooks, ...manifest.sources];
-  const composed = mergeEvents(sources);
+  const composed = applyEntryEvents(
+    mergeEvents(sources),
+    entry.events ?? {},
+    input.manifest !== null,
+  );
   const partition = partitionHooks(composed);
   return {
     ok: true,
@@ -331,5 +393,6 @@ export async function composeHooks(
     declaredEvents: declaredEventsOf(composed),
     declaresModule: sources.some((source) => source.declaresModule),
     namedFiles: manifest.namedFiles,
+    ...(entry.formRefused && { entryFormRefused: true }),
   };
 }

@@ -20,7 +20,7 @@ import path from "node:path";
 import { MCP_STUB_SERVER } from "./mcp-stub-server.ts";
 import {
   linkPublishedPluginFile,
-  rewritePublishedManifest,
+  setPublishedEntryField,
   writePublishedPluginFile,
   writePublishedPluginFiles,
 } from "./published-marketplace.ts";
@@ -217,24 +217,7 @@ export async function setPublishedEntryMcpServers(
   plugin: string,
   mcpServers: unknown,
 ): Promise<void> {
-  const manifest: unknown = JSON.parse(await readFile(published.manifestPath, "utf8"));
-  const entries: unknown = isRecord(manifest) ? manifest.plugins : undefined;
-  if (!isRecord(manifest) || !Array.isArray(entries)) {
-    throw new Error(`the manifest ${published.manifestPath} has no plugins array`);
-  }
-
-  const offered: readonly unknown[] = entries;
-  if (!offered.some((entry) => isRecord(entry) && entry.name === plugin)) {
-    throw new Error(`the manifest ${published.manifestPath} offers no plugin "${plugin}"`);
-  }
-
-  const plugins = offered.map((entry) =>
-    isRecord(entry) && entry.name === plugin ? { ...entry, mcpServers } : entry,
-  );
-  await rewritePublishedManifest(
-    published,
-    `${JSON.stringify({ ...manifest, plugins }, null, 2)}\n`,
-  );
+  await setPublishedEntryField(published, plugin, "mcpServers", mcpServers);
 }
 
 /**

@@ -3221,11 +3221,9 @@ test("an invalid config layer drops the <autoupdate> marker from an official mar
 // Its ladder tests live in test/shared/probe-classifiers.test.ts, beside
 // the shared classifiers this wrapper delegates to. Nothing is asserted here.
 
-// HOOK-01 / D-CF5-20: the convention file is the only source of command
-// hooks. Hooks that the entry declares are not loaded, so a plugin whose entry
-// declares a `hooks` field lists as partially available with
-// `{unsupported hooks}`.
-test("D-CF5-20: plugin declaring hooks field with no hooks/hooks.json on disk buckets as ⊖ (partially available)", async () => {
+// D-RG2-01 / D-CF5-20: an entry `hooks` field in the array form is not read,
+// so the plugin lists as partially available with `{unsupported hooks}`.
+test("D-RG2-01: a plugin whose entry declares hooks in the array form buckets as ⊖ (partially available)", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");

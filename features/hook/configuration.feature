@@ -38,7 +38,7 @@ Feature: Hook configuration
       | ["./extra/hooks.json", "./more/hooks.json"]                                                                              |
       | ["./extra/hooks.json", { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] }] |
 
-  Scenario: Info on a plugin whose marketplace entry declares hooks names it partially available with unsupported hooks
+  Scenario: Info on a plugin whose marketplace entry declares hooks inline names it available with its hooks
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -61,19 +61,20 @@ Feature: Hook configuration
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info         |
-      | marketplace details autoupdate | false               |
-      | marketplace name               | fixtures            |
-      | marketplace scope              | project             |
-      | needs reload                   | false               |
-      | plugin components resolved     | true                |
-      | plugin components skills       | demo-skill          |
-      | plugin id                      | demo@fixtures       |
-      | plugin name                    | demo                |
-      | plugin reasons                 | unsupported hooks   |
-      | plugin status                  | partially-available |
-      | plugin version                 | 1.0.0               |
-      | severity                       | info                |
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin status                  | available                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
 
   Scenario: A manifest that names the convention hooks file keeps the plugin available
     Given the marketplace "fixtures" is published as a dir source

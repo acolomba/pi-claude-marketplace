@@ -202,6 +202,9 @@ interface MaterializableFields {
   // HSRC-02: each file that a manifest path names and that loaded, relative
   // to the plugin root. The stage step checks each again (NFR-10).
   hooksNamedFiles: Type.TOptional<Type.TArray<Type.TString>>;
+  // D-CF5-20: the marketplace entry's `hooks` is a path or an array, which is
+  // not read, so info explains the forms an entry accepts. Never saved.
+  hooksEntryFormRefused: Type.TOptional<Type.TLiteral<true>>;
   orphanRewake: Type.TOptional<Type.TBoolean>;
   droppedHooks: Type.TOptional<
     Type.TArray<

@@ -99,7 +99,7 @@ import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { HOOK_RECORDER_PATH } from "./hook-recorder.ts";
-import { writePublishedPluginFiles } from "./published-marketplace.ts";
+import { setPublishedEntryField, writePublishedPluginFiles } from "./published-marketplace.ts";
 import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 
 import type { PublishedMarketplace } from "./published-marketplace.ts";
@@ -705,6 +705,20 @@ export async function publishInlineRecordingHooks(
     2,
   );
   await writeRecordingFiles(published, plugin, hooks, { [file]: `${text}\n` });
+}
+
+/**
+ * Declares `hooks` inline, as one event map, in the `hooks` field of the
+ * marketplace entry of the published plugin `plugin`, and writes the scripts
+ * the table writes (HSRC-03, HSRC-04). Every other field of the entry stays.
+ */
+export async function publishEntryRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+): Promise<void> {
+  await writeRecordingFiles(published, plugin, hooks, {});
+  await setPublishedEntryField(published, plugin, "hooks", recordingEventMap(hooks));
 }
 
 /**

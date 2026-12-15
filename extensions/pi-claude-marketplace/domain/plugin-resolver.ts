@@ -200,6 +200,9 @@ function materializableFields(
       hooksDeclaredEvents: partial.hooksDeclaredEvents,
     }),
     ...(partial.hooksNamedFiles !== undefined && { hooksNamedFiles: partial.hooksNamedFiles }),
+    ...(partial.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: partial.hooksEntryFormRefused,
+    }),
     ...(partial.declaredUserConfig !== undefined && {
       declaredUserConfig: partial.declaredUserConfig,
     }),
@@ -905,12 +908,12 @@ async function runStructuralStages(args: {
       { entry, manifest, pluginRoot, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
-    // Step 8b (HOOK-01 / D-57-04, HSRC-01, HSRC-02): compose
-    // `<pluginRoot>/hooks/hooks.json` and each element of the manifest `hooks`
-    // field (an inline object or the file a path names), and either add
-    // `hooks` to supported (parse OK) or flip installable=false with the
-    // parse-failure detail. Hooks files that the entry names are read only
-    // for a hooks module.
+    // Step 8b (HOOK-01 / D-57-04, HSRC-01 to HSRC-04): compose
+    // `<pluginRoot>/hooks/hooks.json`, each element of the manifest `hooks`
+    // field (an inline object or the file a path names), and the entry's
+    // inline `hooks`, and either add `hooks` to supported (parse OK) or flip
+    // installable=false with the parse-failure detail. No file that the entry
+    // names is read (D-CF5-20).
     await resolveHooks(
       { pluginRoot, entry, manifest, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },

@@ -449,6 +449,52 @@ export async function rewritePublishedManifest(
   await changePublication(published, () => writeManifestText(published.manifestPath, text));
 }
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// The published manifest and its `plugins` array. Fails when the manifest
+// has no such array.
+async function readPublishedEntries(
+  published: PublishedMarketplace,
+): Promise<{ readonly manifest: object; readonly entries: readonly unknown[] }> {
+  const manifest: unknown = JSON.parse(await readFile(published.manifestPath, "utf8"));
+  const entries: unknown = isRecord(manifest) ? manifest.plugins : undefined;
+  if (!isRecord(manifest) || !Array.isArray(entries)) {
+    throw new Error(`the manifest ${published.manifestPath} has no plugins array`);
+  }
+
+  return { manifest, entries };
+}
+
+/**
+ * Sets the field `key` of the marketplace entry of `plugin` to `value`, as
+ * written, rewrites the published manifest, and reads the field back. Every
+ * other field of the entry stays. Fails when the manifest offers no plugin of
+ * that name.
+ */
+export async function setPublishedEntryField(
+  published: PublishedMarketplace,
+  plugin: string,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  const isPlugin = (entry: unknown): entry is Readonly<Record<string, unknown>> =>
+    isRecord(entry) && entry.name === plugin;
+  const { manifest, entries } = await readPublishedEntries(published);
+  if (!entries.some(isPlugin)) {
+    throw new Error(`the manifest ${published.manifestPath} offers no plugin "${plugin}"`);
+  }
+
+  const plugins = entries.map((entry) => (isPlugin(entry) ? { ...entry, [key]: value } : entry));
+  await rewritePublishedManifest(
+    published,
+    `${JSON.stringify({ ...manifest, plugins }, null, 2)}\n`,
+  );
+  const written = (await readPublishedEntries(published)).entries.find(isPlugin);
+  assert.deepStrictEqual(written?.[key], value);
+}
+
 function ownedTarget(published: PublishedMarketplace, target: string): string {
   const root = path.resolve(published.root);
   const resolved = path.resolve(target);

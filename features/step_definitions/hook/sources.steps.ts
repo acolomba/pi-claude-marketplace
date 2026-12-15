@@ -1,8 +1,9 @@
 /**
  * @fileoverview Steps about where a plugin declares its hooks: inline in the
- * `hooks` field of its `plugin.json` (HSRC-01), or in a file that field names
- * (HSRC-02), each hook recording its runs as the hooks of `runs.steps.ts` do,
- * and a hooks file that is a symbolic link (D-14).
+ * `hooks` field of its `plugin.json` (HSRC-01), in a file that field names
+ * (HSRC-02), or inline in its marketplace entry (HSRC-03, HSRC-04), each hook
+ * recording its runs as the hooks of `runs.steps.ts` do, and a hooks file
+ * that is a symbolic link (D-14).
  */
 
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import { type DataTable, Given } from "@cucumber/cucumber";
 
 import {
   parseRecordingHooks,
+  publishEntryRecordingHooks,
   publishInlineRecordingHooks,
   publishRecordingHooksFile,
   recordingHooksText,
@@ -25,6 +27,14 @@ Given(
   async function (this: ScenarioWorld, plugin: string, name: string, table: DataTable) {
     const hooks = parseRecordingHooks(table.raw());
     await publishInlineRecordingHooks(this.requirePublished(name), plugin, hooks);
+  },
+);
+
+Given(
+  "the marketplace entry of the plugin {string} of the marketplace {string} declares these hooks inline, each recording its runs:",
+  async function (this: ScenarioWorld, plugin: string, name: string, table: DataTable) {
+    const hooks = parseRecordingHooks(table.raw());
+    await publishEntryRecordingHooks(this.requirePublished(name), plugin, hooks);
   },
 );
 

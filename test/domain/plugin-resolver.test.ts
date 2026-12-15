@@ -413,26 +413,33 @@ describe("resolveStrict", () => {
     );
   });
 
-  // HOOK-01 / D-CF5-20: the convention file is the only source of command
-  // hooks. Hooks that the entry declares are not loaded, so a plugin whose only
-  // component is an entry `hooks` field has nothing to install.
-  test("D-CF5-20 / D-NSC-01: entry declares hooks field but no hooks/hooks.json on disk -> unavailable with contains hooks", async () => {
+  // HSRC-04 / D-RG2-01: with no plugin.json, the entry is the manifest, so its
+  // inline hooks are the plugin's hooks even with no hooks/hooks.json.
+  test("D-RG2-01: an inline entry hooks object with no plugin.json and no hooks/hooks.json resolves installable with its hooks", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, { [localRoot]: "dir" });
+    const hooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
+    };
 
     // act
-    const resolvedPlugin = await resolveStrict(
-      pluginEntry({ source: "./local", hooks: { onLoad: "x" } }),
-      context,
-    );
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local", hooks }), context);
 
     // assert
     assert.deepStrictEqual(resolvedPlugin, {
-      state: "unavailable",
-      installable: false,
+      state: "installable",
+      installable: true,
       name: "p1",
-      notes: ["contains hooks"],
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: hooks,
+      defaultEnabled: true,
     });
   });
 
@@ -699,7 +706,43 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("D-NSC-01: a hooks module in a hooks file the entry names resolves unavailable with contains hooks and contains mod", async () => {
+  test("D-CF5-20: an entry hooks path beside a skill resolves partially available and marks the refused entry form", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "skills")]: "dir",
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(
+      pluginEntry({ source: "./local", hooks: "./hooks/extra.json" }),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "partially-available",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["skills"],
+      unsupported: ["hooks"],
+      notes: [],
+      componentPaths: {
+        skills: ["skills"],
+        commands: [],
+        agents: [],
+        workflows: [],
+      },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksEntryFormRefused: true,
+      defaultEnabled: true,
+    });
+  });
+
+  test("D-NSC-01 / D-CF5-20: an entry hooks path is never read, so a plugin with no other component resolves unavailable with contains hooks", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -723,7 +766,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains hooks", "contains mod"],
+      notes: ["contains hooks"],
     });
   });
 
@@ -5173,13 +5216,11 @@ describe("requireInstallable", () => {
     );
   });
 
-  // NOTINSTALLMSG-01 / PR-6: the resolver writes no note for hooks that the
-  // entry declares besides the convention file (D-CF5-20), or for an sse
-  // server under Pi's built-in MCP (MREC-06). The refusal names the kind
-  // token, so its message does not end at the colon.
-  const entryHooks = {
-    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
-  };
+  // NOTINSTALLMSG-01 / PR-6: the resolver writes no note for an entry hooks
+  // field in the path or array form (D-CF5-20), or for an sse server under
+  // Pi's built-in MCP (MREC-06). The refusal names the kind token, so its
+  // message does not end at the colon.
+  const entryHooks = "./hooks/extra.json";
 
   for (const { op, kind, message } of [
     {
@@ -5193,7 +5234,7 @@ describe("requireInstallable", () => {
       message: 'Plugin "p1" is no longer installable: unsupported hooks',
     },
   ] as const) {
-    test(`NOTINSTALLMSG-01: requireInstallable names unsupported hooks for entry-declared hooks with no note (${op})`, async () => {
+    test(`NOTINSTALLMSG-01: requireInstallable names unsupported hooks for an entry hooks path with no note (${op})`, async () => {
       // arrange
       const resolvedPlugin = await resolveStrict(
         pluginEntry({ source: "./local", hooks: entryHooks }),

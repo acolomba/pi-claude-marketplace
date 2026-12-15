@@ -17,9 +17,10 @@ import type { StatKindReader } from "./resolver-types.ts";
  *
  * `mod` is a hooks module. A hooks file declares one with a
  * non-empty top-level `modules` array. Hooks resolution checks
- * `hooks/hooks.json` and each hooks file that the `hooks` field names by a
- * path, and reports the result as `declaresHookModule`. No plugin field
- * selects this kind.
+ * `hooks/hooks.json` and each hooks file that a `plugin.json` hooks path
+ * names, and reports the result as `declaresHookModule`. It never reads a
+ * file that the marketplace entry names (D-CF5-20). No plugin field selects
+ * this kind.
  *
  * `syntaxHighlighting` adds highlight.js languages to the terminal
  * UI, like `themes`. It and `outputStyles` also count when nested under
