@@ -83,6 +83,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  ModelSelectEvent,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
   SessionBeforeCompactEvent,
@@ -501,6 +502,11 @@ async function loadExtension(
     .times(1);
   when(() => {
     pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("agent settled"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("model_select", It.willCapture<EventListener<ModelSelectEvent>>("model select"));
   })
     .thenReturn()
     .times(1);
