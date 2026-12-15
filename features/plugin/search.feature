@@ -759,7 +759,7 @@ Feature: Plugin search
       Plugin search: 5 matched, 3 not shown
       """
 
-  Scenario: When the limit flag stands twice, the last one counts (SRCH-09)
+  Scenario: When the limit flag stands more than once, the last one counts (SRCH-09)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name     | version |
@@ -770,7 +770,7 @@ Feature: Plugin search
       | review-e | 1.0.0   |
       | deploy   | 1.0.0   |
     Given the marketplace "tools" is added to the user scope
-    When the user runs "/claude:plugin search review --limit 9 --limit 2" in pi's terminal
+    When the user runs "/claude:plugin search review --limit 1 --limit 9 --limit 2" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
       ○ review-a@tools [user] v1.0.0 (available)
