@@ -186,6 +186,13 @@ When(
   },
 );
 
+When(
+  "the user resizes pi's terminal to {int} columns and {int} rows",
+  async function (this: ScenarioWorld, columns: number, rows: number) {
+    await this.requireTuiSession().resize(columns, rows);
+  },
+);
+
 // A scripted turn starts its tool within a second, and the tool's `sleep 3`
 // keeps the run active past the command. The deadline stays below the
 // 30-second step timeout, so a run that never starts its tool or never
