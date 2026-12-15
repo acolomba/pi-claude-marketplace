@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
-import { modelSelectHandlerFor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts";
+import {
+  modelSelectHandlerFor,
+  resumeModelSwitchFor,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -561,4 +566,210 @@ test("HEVT-03: a run whose bridge generation went stale shows no notice", async 
 
   // assert
   assert.deepStrictEqual(noticeTexts(host.capture), []);
+});
+
+// A session that switched to `claude-opus-4-6` and resumed on it, with the
+// context usage `getContextUsage` gives and the models `scoped` names.
+function resumedContext(
+  getContextUsage: ExtensionContext["getContextUsage"] = () => undefined,
+  scoped: readonly string[] = [],
+): ExtensionContext {
+  const sessionManager = SessionManager.inMemory("/sessions");
+  sessionManager.appendModelChange("faux", "faux-1");
+  sessionManager.appendModelChange("faux", "claude-opus-4-6");
+  const models = [model("faux-1"), model("claude-opus-4-6")];
+  return {
+    mode: "rpc",
+    sessionManager,
+    model: model("claude-opus-4-6"),
+    scopedModels: scoped.map((id) => ({ model: model(id) })),
+    modelRegistry: {
+      find: (provider: string, id: string) =>
+        models.find((candidate) => candidate.provider === provider && candidate.id === id),
+      hasConfiguredAuth: () => true,
+    },
+    getContextUsage,
+  } as unknown as ExtensionContext;
+}
+
+// A Pi API whose settings name `defaultModel` of the faux provider.
+function settingsPi(defaultModel: string): ExtensionAPI {
+  return {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel }),
+  } as unknown as ExtensionAPI;
+}
+
+async function resumeAndYield(
+  host: ExtensionAPI,
+  runtime: HooksRuntime,
+  executor: HookExecutor,
+  ctx: ExtensionContext,
+): Promise<unknown> {
+  const check: (ctx: ExtensionContext) => unknown = resumeModelSwitchFor(
+    host,
+    runtime,
+    runtime.currentGeneration(),
+    executor,
+  );
+  const returned = check(ctx);
+  await setImmediate();
+  return returned;
+}
+
+test("D-RG3-04: a resumed session on another model runs the bucket with source resume from the fresh model", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "resumed" }),
+  );
+
+  // act
+  const returned = await resumeAndYield(
+    settingsPi("faux-1"),
+    runtime,
+    executor,
+    resumedContext(() => ({ tokens: 13, contextWindow: 128_000, percent: 1 })),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, calls, values: await runtime.peekModelSwitchSlot()?.run },
+    {
+      returned: undefined,
+      calls: [
+        {
+          pluginId: "watcher",
+          event: {
+            from_model: "faux-1",
+            to_model: "claude-opus-4-6",
+            requested_model: "claude-opus-4-6",
+            source: "resume",
+            context_tokens: 13,
+          },
+        },
+      ],
+      values: ["resumed"],
+    },
+  );
+});
+
+test("D-RG3-04: with scoped models a resumed session switches from the first scoped model", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await resumeAndYield(
+    settingsPi("faux-1"),
+    runtime,
+    executor,
+    resumedContext(undefined, ["claude-haiku-4-5", "claude-opus-4-6"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map((call) => call.event),
+    [
+      {
+        from_model: "claude-haiku-4-5",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "resume",
+      },
+    ],
+  );
+});
+
+test("D-RG3-04: the resume check returns before the hook run settles", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("slow")]);
+  const { executor, calls } = recordingExecutor(() => new Promise<HookExecResult>(() => undefined));
+
+  // act
+  const returned = await resumeAndYield(settingsPi("faux-1"), runtime, executor, resumedContext());
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, started: calls.map((call) => call.pluginId) },
+    { returned: undefined, started: ["slow"] },
+  );
+});
+
+test("HEVT-01: a resumed session on the model a fresh start uses runs no hook and leaves the slot empty", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await resumeAndYield(settingsPi("claude-opus-4-6"), runtime, executor, resumedContext());
+
+  // assert
+  assert.deepStrictEqual(
+    { calls, slot: runtime.peekModelSwitchSlot() },
+    { calls: [], slot: undefined },
+  );
+});
+
+test("D-RG3-04: with no routed hook the resume check reads nothing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([]);
+  const { executor, calls } = recordingExecutor();
+  const unreadable = {
+    getSettings: (): never => {
+      throw new Error("settings read");
+    },
+  } as unknown as ExtensionAPI;
+
+  // act
+  await resumeAndYield(unreadable, runtime, executor, resumedContext());
+
+  // assert
+  assert.deepStrictEqual({ calls, logged }, { calls: [], logged: [] });
+});
+
+test("NFR-2: a failure while reading a stale context is logged and leaves the resume check", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const stale = {
+    getSettings: (): never => {
+      throw new Error("stale context");
+    },
+  } as unknown as ExtensionAPI;
+
+  // act
+  const returned = await resumeAndYield(stale, runtime, executor, resumedContext());
+
+  // assert
+  assert.deepStrictEqual(
+    { returned, calls, logged },
+    {
+      returned: undefined,
+      calls: [],
+      logged: ["[hooks] PostModelSwitch: resume check failed: stale context"],
+    },
+  );
+});
+
+test("HEVT-01: a resume check of an earlier bridge generation runs no hook", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const check = resumeModelSwitchFor(
+    settingsPi("faux-1"),
+    runtime,
+    runtime.currentGeneration(),
+    executor,
+  );
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("PostModelSwitch", [switchEntry("watcher")]);
+
+  // act
+  check(resumedContext());
+  await setImmediate();
+
+  // assert
+  assert.deepStrictEqual(calls, []);
 });

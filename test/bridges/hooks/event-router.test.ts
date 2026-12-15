@@ -916,7 +916,11 @@ function makeContext(
   };
 }
 
-async function makeSessionStartFixture(t: TestContext): Promise<{
+// `arms` are the hooks of the fixture plugin beside its one SessionStart hook.
+async function makeSessionStartFixture(
+  t: TestContext,
+  arms: Parameters<typeof makeConfig>[0] = [],
+): Promise<{
   readonly root: string;
   readonly projectRoot: string;
   readonly sharedPaths: readonly string[];
@@ -930,7 +934,7 @@ async function makeSessionStartFixture(t: TestContext): Promise<{
     await mkdir(hooksDirectory, { recursive: true });
     await writeFile(
       path.join(hooksDirectory, "hooks.json"),
-      JSON.stringify(makeConfig([{ event: "SessionStart", handlers: 1 }])),
+      JSON.stringify(makeConfig([{ event: "SessionStart", handlers: 1 }, ...arms])),
     );
     await saveState(
       loc.extensionRoot,
@@ -4263,6 +4267,174 @@ for (const { reason, source } of [
     ]);
   });
 }
+
+// A model of the faux provider.
+function fauxModel(id: string): NonNullable<ExtensionContext["model"]> {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
+// The router context of a saved session that switched from `faux-1` to
+// `claude-opus-4-6` and holds a prompt, restored on `claude-opus-4-6`.
+function restoredOnOpus(context: ExtensionContext, root: string): ExtensionContext {
+  const sessionManager = SessionManager.inMemory(root, { id: "router-restored-session" });
+  sessionManager.appendModelChange("faux", "faux-1");
+  sessionManager.appendModelChange("faux", "claude-opus-4-6");
+  sessionManager.appendMessage({ role: "user", content: "hello", timestamp: 0 });
+  const models = [fauxModel("faux-1"), fauxModel("claude-opus-4-6")];
+  const restored: Partial<ExtensionContext> = {
+    sessionManager,
+    model: fauxModel("claude-opus-4-6"),
+    scopedModels: [],
+    modelRegistry: {
+      find: (provider: string, id: string) =>
+        models.find((model) => model.provider === provider && model.id === id),
+      hasConfiguredAuth: () => true,
+    } as unknown as ExtensionContext["modelRegistry"],
+  };
+  return new Proxy(context, {
+    get(target, property, receiver): unknown {
+      return Object.hasOwn(restored, property)
+        ? Reflect.get(restored, property)
+        : Reflect.get(target, property, receiver);
+    },
+  });
+}
+
+// Registers the bridge over a session fixture whose plugin also has a
+// PostModelSwitch hook, with settings that name `faux-1` as the default
+// model, and returns its session_start handler, the context of a session
+// restored on `claude-opus-4-6`, and each dispatch's event, scope, and input.
+// A PostModelSwitch hook never settles, so a handler that waited for it
+// would never return.
+async function resumeRouter(t: TestContext): Promise<{
+  readonly sessionStart: (...args: unknown[]) => unknown;
+  readonly context: ExtensionContext;
+  readonly dispatched: readonly string[];
+}> {
+  const { root, projectRoot } = await makeSessionStartFixture(t, [
+    { event: "PostModelSwitch", handlers: 1 },
+  ]);
+  const { pi, registrations } = makeRecordingPi();
+  const host = Object.assign(pi, {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel: "faux-1" }),
+  });
+  const dispatched: string[] = [];
+  await createHooksHydration(createHooksRuntime(), {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+  }).registerHooksBridge(host, {
+    cwd: projectRoot,
+    processStartedAt: 0,
+    executor: (entry, event) => {
+      dispatched.push(`${entry.claudeEvent} ${entry.scope} ${JSON.stringify(event)}`);
+      return entry.claudeEvent === "PostModelSwitch"
+        ? new Promise<HookExecResult>(() => undefined)
+        : Promise.resolve({ kind: "noop" });
+    },
+  });
+  return {
+    sessionStart: registeredHandler(registrations, "session_start"),
+    context: restoredOnOpus(makeContext(projectRoot, root), root),
+    dispatched,
+  };
+}
+
+const RESUME_SWITCH =
+  '{"from_model":"faux-1","to_model":"claude-opus-4-6","requested_model":"claude-opus-4-6","source":"resume"}';
+
+for (const reason of ["resume", "startup"] as const) {
+  test(`D-RG3-04: a session that Pi ${reason === "resume" ? "resumes" : "continues at startup"} on another model runs the PostModelSwitch hooks with source resume after its SessionStart hooks, without waiting for them`, async (t) => {
+    // arrange
+    const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+    // act
+    await sessionStart({ type: "session_start", reason }, context);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // assert
+    assert.deepStrictEqual(dispatched, [
+      'SessionStart project {"source":"resume"}',
+      'SessionStart user {"source":"resume"}',
+      `PostModelSwitch project ${RESUME_SWITCH}`,
+      `PostModelSwitch user ${RESUME_SWITCH}`,
+    ]);
+  });
+}
+
+for (const [reason, source] of [
+  ["fork", "fork"],
+  ["new", "clear"],
+] as const) {
+  test(`D-RG3-04: a ${reason} session start runs no PostModelSwitch hook`, async (t) => {
+    // arrange
+    const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+    // act
+    await sessionStart({ type: "session_start", reason }, context);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // assert
+    assert.deepStrictEqual(dispatched, [
+      `SessionStart project {"source":"${source}"}`,
+      `SessionStart user {"source":"${source}"}`,
+    ]);
+  });
+}
+
+test("D-RG3-04: a resumed pi-subagents child runs no PostModelSwitch hook", async (t) => {
+  // arrange
+  setVariable(t, "PI_SUBAGENT_CHILD", "1");
+  const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+  // act
+  await sessionStart({ type: "session_start", reason: "resume" }, context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(dispatched, []);
+});
+
+test("NFR-2: a resume check whose context throws is logged and the session start returns", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { sessionStart, context, dispatched } = await resumeRouter(t);
+  const stale = new Proxy(context, {
+    get(target, property, receiver): unknown {
+      if (property === "scopedModels") {
+        throw new Error("stale context");
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  await sessionStart({ type: "session_start", reason: "resume" }, stale);
+
+  // assert
+  assert.deepStrictEqual(
+    { dispatched, logged },
+    {
+      dispatched: [
+        'SessionStart project {"source":"resume"}',
+        'SessionStart user {"source":"resume"}',
+      ],
+      logged: ["[hooks] PostModelSwitch: resume check failed: stale context"],
+    },
+  );
+});
 
 const LAUNCH_HEADER_TIME = "2026-11-14T10:00:00.000Z";
 

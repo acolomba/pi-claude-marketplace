@@ -16,7 +16,10 @@
  * model turn, so the runs steps state its runs. A scenario can also switch
  * the model in a terminal Pi that starts beside the profile Pi with the same
  * scripted models, by typing `/model` or by pressing the cycle key there
- * (D-RG3-04).
+ * (D-RG3-04). A scenario that continues a saved session keeps the model Pi
+ * restored for it, and names the default model in the user's settings before
+ * Pi starts, so that a resumed session's PostModelSwitch run has a fresh
+ * model to switch from (D-RG3-04).
  */
 
 import assert from "node:assert/strict";
@@ -101,6 +104,22 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, model: string) {
     await this.usePiWithProfile({ companions: [], models: [model] });
+  },
+);
+
+Given(
+  "pi runs with the scripted model and the extra model {string} and saves its session",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({ companions: [], models: [model], session: "saved" });
+  },
+);
+
+// Pi reads its settings when it starts, so this precedes the profile Pi.
+Given(
+  "the user's pi settings name {string} as the default model",
+  async function (this: ScenarioWorld, model: string) {
+    await this.nameDefaultModelBeforeStart(model);
   },
 );
 
@@ -243,6 +262,27 @@ When(
     const start = await readTurnStart(this.pi, this.profileHarness());
     await this.cycleModel();
     await keepSwitchTurn(this, "cycle_model", start, count);
+  },
+);
+
+// The new Pi keeps the model it restored for the session, and the step waits
+// for the hook runs, because nothing in Pi waits for a resume's
+// PostModelSwitch run (D-RG3-04).
+When(
+  "the user starts pi again, continues the last session on its model, and waits for {int} hook run(s)",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, count: number) {
+    const lengths = await readLogLengths(this.profileHarness());
+    const report = await this.restartPi("continue-session-keeping-model");
+    this.recordResults(report.payloads, "session");
+    this.skills = report.skills;
+    const logs = await waitForSwitchRuns(this, lengths, count);
+    const records = this.pi.recordsSince(0);
+    assert.deepStrictEqual(
+      records.filter((record) => record.type === "extension_error"),
+      [],
+    );
+    this.recordTurn({ prompt: "restart", disposition: "handled", records, logs });
   },
 );
 

@@ -273,7 +273,10 @@ export interface PiProfile {
  * `crashPi()` killed the profile Pi (ASYNC-04); `new-session` starts it again
  * in a new saved session, `continue-session` with `--continue`, and
  * `open-session` and `fork-session` with `--session` and `--fork` on the
- * newest session file of the sandbox's sessions folder (D-PG6-16).
+ * newest session file of the sandbox's sessions folder (D-PG6-16);
+ * `continue-session-keeping-model` continues as `continue-session` does and
+ * keeps the model Pi restored for the session, where every other start
+ * selects `faux-1` (D-RG3-04).
  */
 export type PiRestart =
   | "without-adapter"
@@ -283,6 +286,7 @@ export type PiRestart =
   | "after-crash"
   | "new-session"
   | "continue-session"
+  | "continue-session-keeping-model"
   | "open-session"
   | "fork-session";
 
@@ -304,6 +308,7 @@ export interface OneShotPiLaunch {
 // The restarts whose new session holds the entries of the stopped Pi's session.
 const SESSION_KEEPING_RESTARTS: ReadonlySet<PiRestart> = new Set([
   "continue-session",
+  "continue-session-keeping-model",
   "open-session",
   "fork-session",
 ]);
@@ -339,10 +344,12 @@ export type ProfilePiVariables = Pick<
 >;
 
 // What a profile Pi starts with: its profile, whether it starts with
-// `--no-mcp`, and its session flags.
+// `--no-mcp`, its session flags, and whether it keeps the model Pi starts on
+// instead of selecting `faux-1`.
 interface ProfileLaunch extends Omit<PiProfile, "session"> {
   readonly noMcp?: true;
   readonly session?: PiSessionLaunch;
+  readonly keepSessionModel?: true;
 }
 
 /**
@@ -1143,6 +1150,37 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Names the scripted model's `modelId` as the default model in the sandbox
+   * user's Pi settings, beside any other setting there, before any profile Pi
+   * starts, since Pi reads its settings when it starts (D-RG3-04). The
+   * release removes the two settings it wrote, and the file when nothing else
+   * is left. Fails once a profile Pi has started.
+   */
+  async nameDefaultModelBeforeStart(modelId: string): Promise<void> {
+    if (this.profileHarnessDirectory !== undefined) {
+      throw new Error("a profile Pi already started in this scenario");
+    }
+
+    const file = path.join(currentRun().sandbox.agentDir, "settings.json");
+    const settings = await readSettingsObject(file);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      `${JSON.stringify({ ...settings, defaultProvider: "faux", defaultModel: modelId }, null, 2)}\n`,
+    );
+    this.onRelease(async () => {
+      const {
+        defaultProvider: _provider,
+        defaultModel: _model,
+        ...rest
+      } = await readSettingsObject(file);
+      await (Object.keys(rest).length === 0
+        ? rm(file, { force: true })
+        : writeFile(file, `${JSON.stringify(rest, null, 2)}\n`));
+    });
+  }
+
+  /**
    * Stops this scenario's profile Pi, asserts that its stand-ins stopped, and
    * starts another with the launch that `restart` changes, in the same
    * sandbox, so the trust entry, the script, and the installed plugins stay.
@@ -1604,7 +1642,10 @@ export class ScenarioWorld extends World {
     this.scenarioPi = pi;
     this.profileLaunch = launch;
     this.profileHookGate = hookGate;
-    await this.expectSuccess({ type: "set_model", provider: "faux", modelId: "faux-1" });
+    if (launch.keepSessionModel !== true) {
+      await this.expectSuccess({ type: "set_model", provider: "faux", modelId: "faux-1" });
+    }
+
     await this.expectSuccess({ type: "set_auto_retry", enabled: false });
     // Pi answers a request only after its startup, so the listing holds a
     // command that an extension registers late in startup.
@@ -1615,6 +1656,28 @@ export class ScenarioWorld extends World {
       `the profile Pi runs the MCP implementation ${actual}, but its launch implies ${expected}`,
     );
   }
+}
+
+// The settings object of the Pi settings file `file`, or none when the file
+// does not exist.
+async function readSettingsObject(file: string): Promise<Readonly<Record<string, unknown>>> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {};
+    }
+
+    throw error;
+  }
+
+  const settings: unknown = JSON.parse(text);
+  assert.ok(
+    typeof settings === "object" && settings !== null && !Array.isArray(settings),
+    `${file} holds no settings object`,
+  );
+  return settings as Readonly<Record<string, unknown>>;
 }
 
 // The payloads of the session `pi` is in, when Pi saved its file. Pi writes a
@@ -1673,6 +1736,8 @@ async function restartedLaunch(
       return { ...launch, session: { kind: "saved" } };
     case "continue-session":
       return { ...launch, session: { kind: "continue" } };
+    case "continue-session-keeping-model":
+      return { ...launch, session: { kind: "continue" }, keepSessionModel: true };
     case "open-session":
       return { ...launch, session: { kind: "open", file: await latestSessionFile(sessions) } };
     case "fork-session":

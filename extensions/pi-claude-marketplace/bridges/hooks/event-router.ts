@@ -103,7 +103,7 @@ import {
   type McpServerNamesReader,
 } from "./mcp-server-table.ts";
 import { createHookToolView } from "./mcp-tool-view.ts";
-import { modelSelectHandlerFor } from "./model-switch.ts";
+import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
 import {
@@ -1728,6 +1728,7 @@ async function registerHooksBridgeWith(
         pi,
         opts.executor,
       );
+      const resumeModelSwitch = resumeModelSwitchFor(pi, runtime, generation, opts.executor);
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
       return async (event, ctx) => {
         try {
@@ -1772,6 +1773,12 @@ async function registerHooksBridgeWith(
             const source = claudeSessionStartSource(event.reason, launch);
             lateSessionStart.recordDispatch(source, routingState.getRoutingBucket("SessionStart"));
             await sessionStartHandler({ source }, ctx);
+            // D-RG3-04: Claude Code runs a resumed session's SessionStart
+            // hooks first, then the PostModelSwitch hooks of its restored
+            // model. Nothing waits for them, so the session start never does.
+            if (source === "resume" && dispatchesInCurrentSession("PostModelSwitch")) {
+              resumeModelSwitch(ctx);
+            }
           }
 
           if (!generationIsCurrent()) {

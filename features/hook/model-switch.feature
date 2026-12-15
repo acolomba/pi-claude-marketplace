@@ -1,7 +1,8 @@
 Feature: Hook model switch
 
   A PostModelSwitch hook runs after the user switches the model: with source sdk in RPC mode, and with
-  source command or picker in the terminal. Its matcher is tested against Claude Code's canonical name of
+  source command or picker in the terminal. A continued session whose model is not the one a new session
+  starts on runs it with source resume, after its SessionStart hooks. Its matcher is tested against Claude Code's canonical name of
   the target model, and a model with no such name runs every hook. The context of the last switch's hooks reaches the model with the next request. A scripted
   model with extra models stands in for a real one, and a script hook that records each run stands in for
   a plugin's hook.
@@ -71,6 +72,31 @@ Feature: Hook model switch
     Then the model receives these calls:
       | call | role | text  |
       | 1    | user | hello |
+
+  Scenario: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook
+    Given the user's pi settings name "faux-1" as the default model
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6" and saves its session
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | start  | SessionStart    |         |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    Given the scripted model plays these steps:
+      | reply  |
+      | Hello. |
+    Given the user has prompted "hello"
+    When the user starts pi again, continues the last session on its model, and waits for 2 hook runs
+    Then the hooks record these runs:
+      | event           | session | source | model           | from model | to model        | requested model | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart    | first   | resume | claude-opus-4-6 |            |                 |                 |                | {project dir} | {session file}  | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostModelSwitch | first   | resume |                 | faux-1     | claude-opus-4-6 | claude-opus-4-6 | 1870           | {project dir} | {session file}  | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                                                                           | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: Cycling the model in RPC mode runs the PostModelSwitch hook with source sdk
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"

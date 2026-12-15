@@ -9,8 +9,11 @@
 // `resume` (D-RG3-04). In RPC mode every switch comes from the client, which
 // is Claude Code's `sdk`. In the other modes Pi's `set` reads `command` and its
 // `cycle` reads `picker`; Pi gives `/model`, its model selector, and another
-// extension's `pi.setModel` the same `set`, so all three read `command`. A
-// model that Pi restores from a session runs no hook here.
+// extension's `pi.setModel` the same `set`, so all three read `command`.
+// Pi's `restore` runs no hook. A resumed session runs the hooks with source
+// `resume` after its SessionStart hooks, when `model-resume.ts` finds that
+// the restored model differs from the model a fresh start uses; that run
+// starts here like a switch's, and nothing waits for it (NFR-2).
 //
 // A matcher is tested against Claude Code's canonical name of the target
 // model, and a model with no canonical name runs every hook (D-RG3-01).
@@ -31,6 +34,7 @@ import { errorMessage } from "../../shared/errors.ts";
 
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
+import { resumedModelSwitch } from "./model-resume.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
@@ -44,19 +48,46 @@ const TERMINAL_SOURCES: Readonly<Record<SwitchSource, PostModelSwitchEvent["sour
   cycle: "picker",
 };
 
+// The context tokens of the session, left out when Pi does not know them.
+function contextTokensOf(ctx: ExtensionContext): { readonly context_tokens?: number } {
+  const contextTokens = ctx.getContextUsage()?.tokens;
+  return typeof contextTokens === "number" ? { context_tokens: contextTokens } : {};
+}
+
 function postModelSwitchEvent(
   event: ModelSelectEvent,
   source: PostModelSwitchEvent["source"],
   ctx: ExtensionContext,
 ): PostModelSwitchEvent {
-  const contextTokens = ctx.getContextUsage()?.tokens;
   return {
     ...(event.previousModel === undefined ? {} : { from_model: event.previousModel.id }),
     to_model: event.model.id,
     requested_model: event.model.id,
     source,
-    ...(typeof contextTokens === "number" ? { context_tokens: contextTokens } : {}),
+    ...contextTokensOf(ctx),
   };
+}
+
+function resumedSwitchEvent(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+): PostModelSwitchEvent | undefined {
+  const resumed = resumedModelSwitch({
+    branch: ctx.sessionManager.getBranch(),
+    current: ctx.model,
+    settings: pi.getSettings(),
+    scoped: ctx.scopedModels.map(({ model }) => model),
+    registry: ctx.modelRegistry,
+  });
+  return resumed === undefined
+    ? undefined
+    : {
+        from_model: resumed.from.id,
+        to_model: resumed.to.id,
+        requested_model: resumed.to.id,
+        source: "resume",
+        ...contextTokensOf(ctx),
+      };
 }
 
 function showSwitchNotices(
@@ -76,30 +107,32 @@ function showSwitchNotices(
   showOutcomeNotices(runtime, ctx, pi, "PostModelSwitch", label, outcomes);
 }
 
-function startModelSwitchHooks(
+// Starts the PostModelSwitch run of the switch that `switched` builds, which
+// it builds only when a hook is routed, and puts the run in the slot. A run
+// never rejects: a failure is logged and leaves no context.
+function startSwitchRun(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   executor: HookExecutor | undefined,
-  event: ModelSelectEvent,
   ctx: ExtensionContext,
+  switched: () => PostModelSwitchEvent | undefined,
 ): void {
-  if (event.source === "restore") {
-    return;
-  }
-
   const bucket = runtime.getRoutingBucket("PostModelSwitch");
   if (bucket.length === 0) {
     return;
   }
 
-  const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
-  const switched = postModelSwitchEvent(event, source, ctx);
-  const canonical = canonicalModelName(event.model.id);
+  const event = switched();
+  if (event === undefined) {
+    return;
+  }
+
+  const canonical = canonicalModelName(event.to_model);
   runtime.beginModelSwitch(
     collectBucketOutcomes(
       runtime,
       bucket,
-      switched,
+      event,
       ctx,
       pi,
       (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
@@ -114,6 +147,21 @@ function startModelSwitchHooks(
         return [];
       }),
   );
+}
+
+function startModelSwitchHooks(
+  pi: ExtensionAPI,
+  runtime: HooksRuntime,
+  executor: HookExecutor | undefined,
+  event: ModelSelectEvent,
+  ctx: ExtensionContext,
+): void {
+  if (event.source === "restore") {
+    return;
+  }
+
+  const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
+  startSwitchRun(pi, runtime, executor, ctx, () => postModelSwitchEvent(event, source, ctx));
 }
 
 /**
@@ -135,6 +183,32 @@ export function modelSelectHandlerFor(
       startModelSwitchHooks(pi, runtime, executor, event, ctx);
     } catch (error: unknown) {
       hookDebugLog(`PostModelSwitch: dispatch failed: ${errorMessage(error)}`);
+    }
+  };
+}
+
+/**
+ * The resume check of one bridge generation, which the `session_start`
+ * handler calls after the SessionStart hooks of a resumed session: it starts
+ * the PostModelSwitch hooks with source `resume` when the restored model
+ * differs from the model a fresh start uses, and returns before they finish
+ * (HEVT-01, D-RG3-04).
+ */
+export function resumeModelSwitchFor(
+  pi: ExtensionAPI,
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  executor?: HookExecutor,
+): (ctx: ExtensionContext) => void {
+  return (ctx) => {
+    if (capturedGeneration !== runtime.currentGeneration()) {
+      return;
+    }
+
+    try {
+      startSwitchRun(pi, runtime, executor, ctx, () => resumedSwitchEvent(pi, ctx));
+    } catch (error: unknown) {
+      hookDebugLog(`PostModelSwitch: resume check failed: ${errorMessage(error)}`);
     }
   };
 }
