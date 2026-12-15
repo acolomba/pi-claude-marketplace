@@ -101,7 +101,6 @@ test("HSRC-01: puts the groups of hooks/hooks.json before the inline groups of t
     mismatched: [],
     declaredEvents: ["PreToolUse", "Stop"],
     declaresModule: false,
-    standardFileRead: true,
   });
   assert.deepStrictEqual(files.reads, [STANDARD_FILE]);
 });
@@ -138,7 +137,6 @@ test("HSRC-01: composes the inline objects of a manifest array in array order", 
     mismatched: [],
     declaredEvents: ["SessionStart", "UserPromptSubmit"],
     declaresModule: false,
-    standardFileRead: true,
   });
   assert.ok(composed.ok);
   assert.deepStrictEqual(Object.keys(composed.value), ["SessionStart", "UserPromptSubmit"]);
@@ -168,7 +166,6 @@ test("HSRC-01: keeps two identical groups of two sources side by side", async ()
     mismatched: [],
     declaredEvents: ["Stop"],
     declaresModule: false,
-    standardFileRead: true,
   });
 });
 
@@ -193,7 +190,6 @@ for (const hooks of [undefined, null, "", [], [""], {}, [{}], { Stop: [] }]) {
       mismatched: [],
       declaredEvents: ["Stop"],
       declaresModule: false,
-      standardFileRead: true,
     });
   });
 }
@@ -216,7 +212,6 @@ test("composes no hooks for a plugin with no hooks file and no manifest", async 
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
-    standardFileRead: false,
   });
   assert.deepStrictEqual(files.reads, []);
 });
@@ -243,7 +238,6 @@ test("HSRC-01: composes inline hooks alone when hooks/hooks.json is a directory"
     mismatched: [],
     declaredEvents: ["UserPromptSubmit"],
     declaresModule: false,
-    standardFileRead: false,
   });
   assert.deepStrictEqual(files.reads, []);
 });
@@ -269,7 +263,6 @@ test("reads no hooks file that a manifest path names", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
-    standardFileRead: false,
   });
   assert.deepStrictEqual(files.reads, []);
 });
@@ -296,7 +289,6 @@ test("reads no hooks that the marketplace entry declares", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: false,
-    standardFileRead: false,
   });
 });
 
@@ -329,7 +321,6 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     declaredEvents: ["UserPromptSubmit", "Notification", "SessionStart"],
     declaresModule: false,
-    standardFileRead: true,
   });
 });
 
@@ -351,7 +342,6 @@ test("reports a hooks module that hooks/hooks.json declares", async () => {
     mismatched: [],
     declaredEvents: [],
     declaresModule: true,
-    standardFileRead: true,
   });
 });
 
@@ -376,7 +366,6 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
     mismatched: [],
     declaredEvents: ["__proto__", "Stop"],
     declaresModule: false,
-    standardFileRead: false,
   });
   assert.ok(composed.ok);
   assert.strictEqual(Object.getPrototypeOf(composed.value), Object.prototype);
@@ -414,7 +403,6 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     declaredEvents: ["Notification", "SessionStart"],
     declaresModule: false,
-    standardFileRead: true,
   });
 });
 

@@ -172,7 +172,6 @@ test("NFR-7 + HOOK-01: resolveStrict admits a hook-only plugin (installable: tru
     componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
     mcpServers: {},
     declaredMcpServers: {},
-    hooksConfigPath: "hooks/hooks.json",
     hooksValue: {
       PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "/bin/true" }] }],
     },

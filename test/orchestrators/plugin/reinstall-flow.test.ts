@@ -196,7 +196,7 @@ interface ResourceSet {
   readonly mcp?: boolean;
   /**
    * WR-03: seed `<pluginRoot>/hooks/hooks.json` so reinstall's resolver
-   * advertises `hooksConfigPath` and the shared swap runs the
+   * advertises `hooksValue` and the shared swap runs the
    * cache+rebuild pattern.
    */
   readonly hooksJson?: object;
@@ -384,7 +384,7 @@ async function writePluginTree(
     );
   }
 
-  // WR-03: seed hooks payload so the resolver advertises hooksConfigPath
+  // WR-03: seed hooks payload so the resolver advertises hooksValue
   // and the shared swap exercises the cache+rebuild path.
   if (resources.hooksJson !== undefined) {
     const hooksDir = path.join(pluginRoot, "hooks");

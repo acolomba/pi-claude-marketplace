@@ -519,7 +519,6 @@ describe("resolveStrict", () => {
       componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
       mcpServers: {},
       declaredMcpServers: {},
-      hooksConfigPath: path.join("hooks", "hooks.json"),
       hooksValue: {
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
       },
@@ -841,7 +840,12 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), [
+        "PreToolUse",
+        "PostToolUse",
+        "Stop",
+        "UserPromptSubmit",
+      ]);
       // No partition drop for Stop (or any arm): the supported subset retained
       // everything, so the installable variant carries no droppedHooks.
       assert.strictEqual(resolvedPlugin.droppedHooks, undefined);
@@ -851,9 +855,9 @@ describe("resolveStrict", () => {
 
   // ADMIT-02 (edge: empty): a Stop-only plugin (ralph-wiggum fixture, no other
   // bucket-A event) resolves fully `installable` with a NON-empty supported
-  // subset -- `hooks` in supported, hooksConfigPath recorded. This is the
+  // subset -- `hooks` in supported, hooksValue recorded. This is the
   // counterpoint to the Notification-only empty-subset case below (which drops to
-  // `partially-available` with no hooksConfigPath): a Stop-only config is admitted
+  // `partially-available` with no hooksValue): a Stop-only config is admitted
   // because Stop IS bucket-A, so its subset is non-empty.
   test("ADMIT-02: ralph-wiggum fixture (Stop-only) -> installable with a non-empty supported subset", async () => {
     // arrange
@@ -880,7 +884,7 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["Stop"]);
       assert.strictEqual(resolvedPlugin.droppedHooks, undefined);
       assert.deepStrictEqual(resolvedPlugin.notes, []);
     }
@@ -934,7 +938,7 @@ describe("resolveStrict", () => {
   // PHOOK-02 / D-71-03: a hooks.json that PARSES but drops a non-bucket-A
   // event (here `Notification`) while keeping a supported group resolves the
   // `partially-available` arm, NOT `unavailable`. The kept group still
-  // materializes (hooksConfigPath recorded, `"hooks"` in supported) and the
+  // materializes (hooksValue recorded, `"hooks"` in supported) and the
   // dropped `Notification` is enumerated in droppedHooks. `"hooks"` is
   // intentionally a member of BOTH supported and unsupported (dual membership).
   test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped Notification event -> unsupported", async () => {
@@ -966,7 +970,7 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["PostToolUse"]);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
         { kind: "event", event: "Notification" },
       ]);
@@ -975,7 +979,7 @@ describe("resolveStrict", () => {
 
   // D-71-02 / PHOOK-02: an intra-event matcher mix keeps the clean group and
   // drops only the unsupportable (invalid regex) group. The event survives partially:
-  // `partially-available` with hooksConfigPath recorded and the invalid group
+  // `partially-available` with hooksValue recorded and the invalid group
   // enumerated.
   test("D-71-02: intra-event matcher mix keeps the clean group, drops the invalid group -> unsupported", async () => {
     // arrange
@@ -1006,7 +1010,10 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(
+        resolvedPlugin.hooksValue?.PreToolUse?.map((group) => group.matcher),
+        ["Edit"],
+      );
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
       ]);
@@ -1015,9 +1022,9 @@ describe("resolveStrict", () => {
 
   // D-71-03: a Notification-only config filters to the EMPTY subset. It
   // still resolves `partially-available` (droppedHooks recorded) but stages
-  // nothing: no hooksConfigPath and `"hooks"` is absent from supported (mirrors
+  // nothing: no hooksValue and `"hooks"` is absent from supported (mirrors
   // the LSP-only precedent where a partial install stages nothing).
-  test("D-71-03: Notification-only config (empty subset) -> unsupported, no hooksConfigPath, hooks absent from supported", async () => {
+  test("D-71-03: Notification-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -1047,7 +1054,7 @@ describe("resolveStrict", () => {
         !resolvedPlugin.supported.includes("hooks"),
         `supported must omit hooks: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, undefined);
+      assert.strictEqual(resolvedPlugin.hooksValue, undefined);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
         { kind: "event", event: "Notification" },
       ]);

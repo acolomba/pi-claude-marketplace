@@ -100,8 +100,9 @@ export type HookSummaryEntry =
  *     `<event>(<matcher>)` when a `matcher` is present (matcher-group
  *     granularity for a dropped group / handler, PHOOK-05 / D-71-05) --
  *     with a ` (unsupported)` suffix iff `supported === false`. Produced
- *     by the info-surface lenient reader (resolver did NOT record
- *     `hooksConfigPath`) and by the strict reader's dropped enumeration.
+ *     for the declared events of a plugin whose resolver arm carries no
+ *     `hooksValue`, by the lenient read of an unavailable plugin's
+ *     hooks.json, and by the dropped-hook enumeration.
  *   - tool event (untagged, has `matcher`): `<event>(<matcher>)`.
  *   - non-tool event (untagged, no `matcher`): bare `<event>`.
  * Reads `entry.event` / `entry.matcher` directly -- no re-derivation

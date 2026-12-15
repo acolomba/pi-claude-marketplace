@@ -726,7 +726,7 @@ export async function seedPathMarketplace(opts: {
       );
     }
 
-    // WR-03: seed hooks payload so the resolver advertises hooksConfigPath
+    // WR-03: seed hooks payload so the resolver advertises hooksValue
     // and the update ledger exercises the cache+rebuild path.
     if (spec.hooksJson !== undefined) {
       const hooksDir = path.join(pluginRoot, "hooks");

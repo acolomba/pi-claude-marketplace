@@ -102,7 +102,6 @@ test("records a supported hooks configuration and its relative path", async () =
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo ready" }] }],
     },
@@ -152,7 +151,6 @@ test("keeps command hooks supported beside a declared module", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
     declaresHookModule: true,
   });
@@ -222,7 +220,6 @@ test("keeps supported handlers and reports dropped groups in source order", asyn
       { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
       { kind: "group", event: "PreToolUse", matcher: "(", cond: "regex" },
     ],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] }],
     },
@@ -285,7 +282,6 @@ test("flags orphan rewake fields only in the retained hook subset", async () => 
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: {
       PreToolUse: [
         {
@@ -348,7 +344,6 @@ test("HTYP-01: keeps a command hook supported beside a type mismatch", async () 
     unsupported: [],
     notes: [],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo guard" }] }] },
   });
 });
@@ -440,7 +435,6 @@ test("parallel resolutions keep independent deterministic state", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(droppedResolution, {
@@ -589,7 +583,6 @@ test("reads the convention file once when the manifest names it", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
@@ -727,7 +720,6 @@ for (const { form, hooks } of [
       supported: ["hooks"],
       unsupported: ["hooks"],
       notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
       hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
@@ -750,7 +742,6 @@ test("HSRC-01: composes an inline manifest hooks object after the convention hoo
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
     hooksValue: { PreToolUse: [CONVENTION_GROUP, INLINE_GROUP] },
   });
   assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
@@ -844,7 +835,6 @@ for (const hooks of ["./hooks/hooks.json", "hooks/hooks.json", ["./hooks/hooks.j
       supported: ["hooks"],
       unsupported: [],
       notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
       hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
@@ -888,7 +878,6 @@ for (const { form, hooks } of [
       supported: ["hooks"],
       unsupported: ["hooks"],
       notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
       hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });

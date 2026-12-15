@@ -38,8 +38,6 @@ export type ComposedHooks =
       readonly declaredEvents: readonly string[];
       /** `hooks/hooks.json` declares a hooks module. */
       readonly declaresModule: boolean;
-      /** `hooks/hooks.json` exists and parsed. */
-      readonly standardFileRead: boolean;
     }
   | { readonly ok: false; readonly note: string };
 
@@ -177,6 +175,5 @@ export async function composeHooks(
     mismatched: partition.mismatched,
     declaredEvents: declaredEventsOf(composed),
     declaresModule: standard.hooks?.declaresModule === true,
-    standardFileRead: standard.hooks !== undefined,
   };
 }

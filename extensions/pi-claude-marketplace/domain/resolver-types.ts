@@ -192,7 +192,6 @@ interface MaterializableFields {
   // MREC-01: a `.mcpb` or `.dxt` bundle reference was read; no declared
   // server stands for it.
   mcpBundle: Type.TOptional<Type.TLiteral<true>>;
-  hooksConfigPath: Type.TOptional<Type.TString>;
   // HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
   // source, present when it holds at least one event. It is staged, never
   // saved in the installation record.

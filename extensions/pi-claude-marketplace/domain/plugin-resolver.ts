@@ -122,7 +122,7 @@ interface PartialResolution extends ComponentPathResolution, McpResolution, Hook
 }
 
 function emptyResolution(): PartialResolution {
-  // hooksConfigPath and hooksValue are left absent (not `undefined`) to satisfy
+  // hooksValue is left absent (not `undefined`) to satisfy
   // exactOptionalPropertyTypes; consumers narrow on
   // `partial.hooksValue !== undefined`.
   return {
@@ -193,7 +193,6 @@ function materializableFields(
     // MREC-01: every non-malformed declared server, for the install record.
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
-    ...(partial.hooksConfigPath !== undefined && { hooksConfigPath: partial.hooksConfigPath }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
     ...(partial.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: partial.hooksDeclaredEvents,

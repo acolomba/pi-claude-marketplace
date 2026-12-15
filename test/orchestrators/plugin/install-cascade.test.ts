@@ -420,7 +420,6 @@ test("a materialized member's outcome carries what its own ledger summary report
       orphanRewake: true,
       hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
       pluginRoot: path.join(environment.cwd, "bar-root"),
-      hooksConfigPath: "hooks/hooks.json",
       hooksValue: {
         PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "/bin/true" }] }],
       },

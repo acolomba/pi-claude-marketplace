@@ -18,12 +18,6 @@ import type { StatKindReader } from "./resolver-types.ts";
 export interface HooksResolution extends Pick<ComponentPathResolution, "supported" | "notes"> {
   unsupported: string[];
   /**
-   * Set only when `hooks/hooks.json` exists and the composed value has a
-   * supported hook: the readers that still open that file never open a file
-   * that does not exist.
-   */
-  hooksConfigPath?: string;
-  /**
    * HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
    * source, present when it holds at least one event. Install, update, and
    * reinstall stage this value.
@@ -241,10 +235,6 @@ function recordHooksConfig(
 
   resolution.supported.push("hooks");
   resolution.hooksValue = hooks.value;
-  if (hooks.standardFileRead) {
-    resolution.hooksConfigPath = DEFAULT_HOOKS_RELATIVE_PATH;
-  }
-
   if (hasOrphanRewake(hooks.value)) {
     resolution.orphanRewake = true;
   }

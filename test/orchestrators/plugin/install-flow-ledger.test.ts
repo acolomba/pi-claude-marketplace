@@ -449,7 +449,7 @@ async function writeAgentComponent(pluginRoot: string, agent: SeededAgentSource)
  * `.mcp.json` at the plugin root.
  *
  * WR-03: the hooks fixture seeds `<pluginRoot>/hooks/hooks.json` so the
- * resolver populates `installable.hooksConfigPath` and the install ledger's
+ * resolver populates `installable.hooksValue` and the install ledger's
  * cache-plus-rebuild path actually executes.
  */
 async function writePluginComponents(
@@ -777,7 +777,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
   rawSourceOverride?: unknown;
   /**
    * WR-03: seed a `<pluginRoot>/hooks/hooks.json` payload so the resolver
-   * advertises `hooksConfigPath` and the install/reinstall/update
+   * advertises `hooksValue` and the install/reinstall/update
    * orchestrators run their parsed-config-cache mutation path.
    */
   hooksJson?: object;
