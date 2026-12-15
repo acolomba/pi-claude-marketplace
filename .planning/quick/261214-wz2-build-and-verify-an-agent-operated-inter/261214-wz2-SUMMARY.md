@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 ---
 
 # Interactive TUI harness
@@ -48,7 +48,14 @@ commands retain fixture isolation.
 | Agent CLI smoke | Start, no-op/live/invalid resize, screen, and SIGTERM cleanup passed, exit 0 |
 | Pre-commit fixers and linters, npm-check deferred to commit | Passed, exit 0 |
 | Full `NODE_OPTIONS=--max-old-space-size=6144 npm run check` | Passed, exit 0; adapter 2,591 scenarios / 32,939 steps; builtin 249 scenarios / 3,450 steps; 402 direct-coverage records |
-| Commit hook | Pending |
+| Commit hook | Passed, exit 0, including `npm run check:commit` |
+
+Verified implementation commit: `e767ee552aab68ce12a08a131e1aab2b51f4f71c`.
+The full gate covered the combined workspace. Only planning Markdown changed
+afterward; the completion commit reuses that passing result with unchanged build
+inputs. Final comparison:
+`git diff e767ee55 -- . ':(exclude,glob).planning/**/*.md'` is empty, with no
+untracked executable inputs.
 
 The builtin run used a temporary copy of `cucumber.json` with builtin's tags
 set to `not @adapter-only`, because its normal MCP-only filter excludes browse.
