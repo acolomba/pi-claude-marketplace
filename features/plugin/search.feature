@@ -1,8 +1,8 @@
 Feature: Plugin search
 
-  The search shows the plugins whose name, display name, or description holds every search term,
-  across the marketplaces of both scopes, with the best match first. The scenarios
-  run the real extension in a headless Pi, with local marketplaces.
+  The search shows the plugins whose name, display name, description, or marketplace name
+  holds every search term, across the marketplaces of both scopes, with the best match
+  first. The scenarios run the real extension in a headless Pi, with local marketplaces.
 
   Scenario: A term inside a word matches the plugins that hold it
     Given the marketplace "tools" is published as a dir source
@@ -289,6 +289,27 @@ Feature: Plugin search
           Review helper
 
       Plugin search: 3 matched
+      """
+
+  Scenario: A term matches the marketplace name, which ranks below a description match (SMF-02)
+    Given the marketplace "reviewers" is published as a dir source
+    Given the marketplace "reviewers" offers these plugins:
+      | name   | version |
+      | deploy | 1.0.0   |
+    Given the marketplace "reviewers" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name | version | description   |
+      | lint | 1.0.0   | Reviewer tool |
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ○ lint@tools [user] v1.0.0 (available)
+          Reviewer tool
+      ○ deploy@reviewers [user] v1.0.0 (available)
+
+      Plugin search: 2 matched
       """
 
   Scenario: A catalog whose display name is not text fails, and the other catalogs still match (SMF-01)

@@ -1240,6 +1240,47 @@ test("SMF-01: two entries with one name and one description share the first entr
   verifyBoundary();
 });
 
+test("SMF-02 / D-PS-11: a marketplace-name match sorts below a description match whose name sorts after it", async () => {
+  // arrange
+  const { loadRows, picks } = createRowSource([
+    {
+      pluginScope: "user",
+      mpName: "reviewers",
+      manifest: catalog("reviewers", [{ name: "deploy" }]),
+      rows: [available("deploy")],
+    },
+    {
+      pluginScope: "user",
+      mpName: "tools",
+      manifest: catalog("tools", [{ name: "lint", description: "Reviewer tool" }]),
+      rows: [{ ...available("lint"), description: "Reviewer tool" }],
+    },
+  ]);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: [
+        "○ lint@tools [user] v1.0.0 (available)",
+        "    Reviewer tool",
+        "○ deploy@reviewers [user] v1.0.0 (available)",
+        "",
+        "Plugin search: 2 matched",
+      ].join("\n"),
+    },
+  ]);
+  assert.deepStrictEqual(picks, [
+    [new Set(), new Set()],
+    [new Set(["deploy"]), new Set(["lint"])],
+  ]);
+  verifyBoundary();
+});
+
 test("SRCH-10 / SCAN-01: with --installed alone, ranks only the installed plugins and cuts them to the limit", async () => {
   // arrange
   const installedNames = reviewNames(30);

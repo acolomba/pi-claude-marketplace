@@ -1,6 +1,6 @@
 // `/claude:plugin search`: one ranked list of the plugins whose name, display
-// name, or description holds every term (SRCH-02 to SRCH-05, SMF-01, RANK-01),
-// cut to a limit (SRCH-09).
+// name, description, or marketplace name holds every term (SRCH-02 to
+// SRCH-05, SMF-01, SMF-02, RANK-01), cut to a limit (SRCH-09).
 //
 // The search builds no row of its own. It asks `list`'s row source for the
 // rows of the plugins it selects, so every row equals the row `list` shows for
@@ -9,8 +9,8 @@
 // catalog itself (D-PS-10) and composes no row. The second composes the rows
 // of the chosen hits: only the rows shown when the filters do not depend on
 // plugin files, else every match (SRCH-09, SRCH-10). Each composed row is
-// ranked again by its own name and description and its candidate's display
-// name.
+// ranked again by its own name and description, its candidate's display name,
+// and its marketplace name.
 //
 // NFR-5 / D-PS-03: read-only and network-free, and it writes no file. This
 // module names no git surface, so BLOCK F in `eslint.config.js` lints it like
@@ -86,7 +86,8 @@ function selectionKey(scope: Scope, mpName: string): string {
 
 /**
  * SRCH-02 / SRCH-05: the hits among one call's candidates, the installed ones
- * first. An installed candidate with no catalog entry matches by name only.
+ * first. An installed candidate with no catalog entry matches by its name and
+ * its marketplace name (D-PS-11).
  */
 function candidateHits(
   opts: SearchPluginsOptions,
@@ -106,6 +107,7 @@ function candidateHits(
       name: candidate.name,
       displayName: candidate.displayName,
       description: candidate.description,
+      marketplace: input.mpName,
     });
     return rank === undefined
       ? []
@@ -234,10 +236,11 @@ function recordDisplayNames(
 
 /**
  * SRCH-02 / RANK-01: the composed rows that match, each ranked by its own name
- * and description and the display name recorded under its scope, marketplace,
- * name, and description (SMF-01). A row carries the description of its
- * catalog entry, so two entries with one name are checked and ranked apart; a
- * row with no catalog entry matches by name only (SRCH-05).
+ * and description, the display name recorded under its scope, marketplace,
+ * name, and description (SMF-01), and its marketplace name (SMF-02). A row
+ * carries the description of its catalog entry, so two entries with one name
+ * are checked and ranked apart; a row with no catalog entry matches by its
+ * name and its marketplace name (SRCH-05, D-PS-11).
  */
 function rankedRows(
   terms: readonly string[],
@@ -250,6 +253,7 @@ function rankedRows(
       name: row.name,
       displayName: displayNames.get(displayNameKey(scope, block.name, row.name, row.description)),
       description: row.description,
+      marketplace: block.name,
     });
     return rank === undefined
       ? []

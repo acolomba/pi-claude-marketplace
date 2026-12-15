@@ -1,6 +1,6 @@
 // The match and the rank of plugin search: pure functions of the search terms
-// and of one plugin's name, display name, and description (SRCH-02, SRCH-03,
-// SMF-01, RANK-01 to RANK-04).
+// and of one plugin's name, display name, description, and marketplace name
+// (SRCH-02, SRCH-03, SMF-01, SMF-02, RANK-01 to RANK-04).
 
 import { compareNames } from "../shared/compare-name-scope.ts";
 
@@ -52,13 +52,17 @@ function startsWord(text: string, at: number): boolean {
 export interface SearchRank {
   readonly nameMatches: number;
   readonly wholeWordMatches: number;
+  /** D-PS-11: how many terms match in the name, the display name, or the description. */
+  readonly pluginFieldMatches: number;
 }
 
-/** SRCH-02 / SMF-01: the text of one plugin that a term can match. */
+/** SRCH-02 / SMF-01 / SMF-02: the text of one plugin that a term can match. */
 export interface SearchFields {
   readonly name: string;
   readonly displayName: string | undefined;
   readonly description: string | undefined;
+  /** SMF-02: the recorded marketplace name, the one after `@` in the row. */
+  readonly marketplace: string;
 }
 
 export interface SearchHit {
@@ -104,38 +108,63 @@ function nameFieldMatch(name: string, displayName: string | undefined, term: str
   return inDisplayName === "none" ? inName : inDisplayName;
 }
 
+interface FoldedFields {
+  readonly name: string;
+  readonly displayName: string | undefined;
+  readonly description: string;
+  readonly marketplace: string;
+}
+
+const NO_CREDIT: SearchRank = { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 0 };
+
+// What one folded term adds to the rank, or undefined when no field holds it.
+// SMF-02: a term that only the marketplace name holds adds nothing.
+function termRank(fields: FoldedFields, term: string): SearchRank | undefined {
+  const inName = nameFieldMatch(fields.name, fields.displayName, term);
+  const best = inName === "none" ? fieldMatch(fields.description, term) : inName;
+  if (best === "none") {
+    return fields.marketplace.includes(term) ? NO_CREDIT : undefined;
+  }
+
+  return {
+    nameMatches: inName === "none" ? 0 : 1,
+    wholeWordMatches: best === "whole word" ? 1 : 0,
+    pluginFieldMatches: 1,
+  };
+}
+
 /**
  * SRCH-02 / SRCH-03: the rank key of a plugin that every term matches, or
  * undefined. A term matches when its `toLowerCase()` form is a substring of
- * the lowercased name, display name, or description; a quoted phrase is one
- * term. Each term counts its best class: whole word in the name, substring in
- * the name, whole word in the description, substring in the description. The
- * name class is the better of the name and the display name (D-PS-11).
+ * the lowercased name, display name, description, or marketplace name; a
+ * quoted phrase is one term. Each term counts its best class: whole word in
+ * the name, substring in the name, whole word in the description, substring
+ * in the description, the marketplace name. The name class is the better of
+ * the name and the display name, and a match in the marketplace name earns no
+ * credit (D-PS-11).
  */
 export function rankMatch(terms: readonly string[], fields: SearchFields): SearchRank | undefined {
-  const foldedName = fields.name.toLowerCase();
-  const foldedDisplayName = fields.displayName?.toLowerCase();
-  const foldedDescription = (fields.description ?? "").toLowerCase();
+  const folded: FoldedFields = {
+    name: fields.name.toLowerCase(),
+    displayName: fields.displayName?.toLowerCase(),
+    description: (fields.description ?? "").toLowerCase(),
+    marketplace: fields.marketplace.toLowerCase(),
+  };
   let nameMatches = 0;
   let wholeWordMatches = 0;
+  let pluginFieldMatches = 0;
   for (const term of terms) {
-    const folded = term.toLowerCase();
-    const inName = nameFieldMatch(foldedName, foldedDisplayName, folded);
-    const best = inName === "none" ? fieldMatch(foldedDescription, folded) : inName;
-    if (best === "none") {
+    const added = termRank(folded, term.toLowerCase());
+    if (added === undefined) {
       return undefined;
     }
 
-    if (inName !== "none") {
-      nameMatches += 1;
-    }
-
-    if (best === "whole word") {
-      wholeWordMatches += 1;
-    }
+    nameMatches += added.nameMatches;
+    wholeWordMatches += added.wholeWordMatches;
+    pluginFieldMatches += added.pluginFieldMatches;
   }
 
-  return { nameMatches, wholeWordMatches };
+  return { nameMatches, wholeWordMatches, pluginFieldMatches };
 }
 
 function scopeOrder(scope: Scope): number {
@@ -151,16 +180,18 @@ function compareCodeUnits(a: string, b: string): number {
 }
 
 /**
- * RANK-01 / RANK-04: best rank first, then plugin name, marketplace name,
- * project before user, and last the code units of the two names. Two rows
- * with the same rank, name, marketplace, and scope (two catalog entries with
- * one name) compare equal. The sort is stable, so they keep the catalog order,
- * as in `list`.
+ * RANK-01 / RANK-04: best rank first (more name matches, then more whole-word
+ * matches, then more plugin-field matches, D-PS-11), then plugin name,
+ * marketplace name, project before user, and last the code units of the two
+ * names. Two rows with the same rank, name, marketplace, and scope (two
+ * catalog entries with one name) compare equal. The sort is stable, so they
+ * keep the catalog order, as in `list`.
  */
 export function compareSearchHits(a: SearchHit, b: SearchHit): number {
   return (
     b.rank.nameMatches - a.rank.nameMatches ||
     b.rank.wholeWordMatches - a.rank.wholeWordMatches ||
+    b.rank.pluginFieldMatches - a.rank.pluginFieldMatches ||
     compareNames(a.name, b.name) ||
     compareNames(a.marketplace, b.marketplace) ||
     scopeOrder(a.scope) - scopeOrder(b.scope) ||

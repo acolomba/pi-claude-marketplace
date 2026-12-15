@@ -13,7 +13,7 @@ import type {
 } from "../../extensions/pi-claude-marketplace/domain/search-match.ts";
 
 function fieldsOf(name: string, description: string | undefined): SearchFields {
-  return { name, displayName: undefined, description };
+  return { name, displayName: undefined, description, marketplace: "mp" };
 }
 
 describe("rankMatch", () => {
@@ -22,25 +22,25 @@ describe("rankMatch", () => {
       terms: ["review"],
       name: "code-review",
       description: undefined,
-      rank: { nameMatches: 1, wholeWordMatches: 1 },
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     {
       terms: ["review"],
       name: "reviewer",
       description: undefined,
-      rank: { nameMatches: 1, wholeWordMatches: 0 },
+      rank: { nameMatches: 1, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
     {
       terms: ["review"],
       name: "lint",
       description: "Review a pull request",
-      rank: { nameMatches: 0, wholeWordMatches: 1 },
+      rank: { nameMatches: 0, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     {
       terms: ["review"],
       name: "lint",
       description: "Reviews pull requests",
-      rank: { nameMatches: 0, wholeWordMatches: 0 },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
   ] as const) {
     test(`RANK-02 / RANK-03: ranks ${JSON.stringify(terms)} in ${name} / ${String(description)} as ${JSON.stringify(rank)}`, () => {
@@ -90,7 +90,7 @@ describe("rankMatch", () => {
 
   test("SRCH-02: an empty term list ranks with zero counts", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 0, wholeWordMatches: 0 };
+    const expectedRank: SearchRank = { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 0 };
 
     // act
     const searchRank = rankMatch([], fieldsOf("x", undefined));
@@ -101,7 +101,7 @@ describe("rankMatch", () => {
 
   test("SRCH-02: an empty term ends its scan and matches the name as a substring", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
+    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0, pluginFieldMatches: 1 };
 
     // act
     const searchRank = rankMatch([""], fieldsOf("x", undefined));
@@ -111,8 +111,16 @@ describe("rankMatch", () => {
   });
 
   for (const { terms, name, rank } of [
-    { terms: ["REVIEW"], name: "Code-Review", rank: { nameMatches: 1, wholeWordMatches: 1 } },
-    { terms: ["É"], name: "é-tool", rank: { nameMatches: 1, wholeWordMatches: 1 } },
+    {
+      terms: ["REVIEW"],
+      name: "Code-Review",
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
+    },
+    {
+      terms: ["É"],
+      name: "é-tool",
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
+    },
     {
       terms: [String.fromCodePoint(0xe9)],
       name: `e${String.fromCodePoint(0x301)}-tool`,
@@ -134,7 +142,11 @@ describe("rankMatch", () => {
   for (const name of ["review", "code_review", "code.review", "a/review@x", "c review"]) {
     test(`RANK-03: review is a whole word in ${name}`, () => {
       // arrange
-      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+      const expectedRank: SearchRank = {
+        nameMatches: 1,
+        wholeWordMatches: 1,
+        pluginFieldMatches: 1,
+      };
 
       // act
       const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
@@ -147,7 +159,11 @@ describe("rankMatch", () => {
   for (const name of ["reviewer", "reviewer2", "prereview", "préreview", "𝐀review", "review𝐀"]) {
     test(`RANK-03: review is only a substring in ${name}`, () => {
       // arrange
-      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
+      const expectedRank: SearchRank = {
+        nameMatches: 1,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 1,
+      };
 
       // act
       const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
@@ -186,7 +202,11 @@ describe("rankMatch", () => {
   ]) {
     test(`RANK-03: ${occurrence} is only a substring`, () => {
       // arrange
-      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
+      const expectedRank: SearchRank = {
+        nameMatches: 1,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 1,
+      };
 
       // act
       const searchRank = rankMatch([term], fieldsOf(name, undefined));
@@ -212,7 +232,11 @@ describe("rankMatch", () => {
   ]) {
     test(`RANK-03: review after ${occurrence} is a whole word`, () => {
       // arrange
-      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+      const expectedRank: SearchRank = {
+        nameMatches: 1,
+        wholeWordMatches: 1,
+        pluginFieldMatches: 1,
+      };
 
       // act
       const searchRank = rankMatch(["review"], fieldsOf(name, undefined));
@@ -224,7 +248,7 @@ describe("rankMatch", () => {
 
   test("RANK-03: a whole-word occurrence after an inner one gives the field the whole-word class", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 };
 
     // act
     const searchRank = rankMatch(["review"], fieldsOf("reviewer review", undefined));
@@ -235,7 +259,7 @@ describe("rankMatch", () => {
 
   test("RANK-03: an occurrence that overlaps an earlier one is still tested as a whole word", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 };
 
     // act
     const searchRank = rankMatch(["a-a"], fieldsOf("xa-a-a", undefined));
@@ -249,20 +273,25 @@ describe("rankMatch", () => {
       label: "a letter and a combining mark",
       term: "a",
       unit: `a${String.fromCodePoint(0x301)}`,
-      rank: { nameMatches: 0, wholeWordMatches: 0 },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
-    { label: "one letter", term: "a", unit: "a", rank: { nameMatches: 0, wholeWordMatches: 0 } },
+    {
+      label: "one letter",
+      term: "a",
+      unit: "a",
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 1 },
+    },
     {
       label: "a letter, a combining mark, the term, and a space",
       term: "a",
       unit: `b${String.fromCodePoint(0x301)}a `,
-      rank: { nameMatches: 0, wholeWordMatches: 0 },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
     {
       label: "a combining mark searched for as the term",
       term: String.fromCodePoint(0x301),
       unit: String.fromCodePoint(0x301),
-      rank: { nameMatches: 0, wholeWordMatches: 1 },
+      rank: { nameMatches: 0, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
   ]) {
     test(`RANK-03: a whole-word check costs the same at any position in 200,000 repeats of ${label}`, () => {
@@ -285,7 +314,7 @@ describe("rankMatch", () => {
 
   test("RANK-02: a substring in the name beats a whole word in the description", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0 };
+    const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 0, pluginFieldMatches: 1 };
 
     // act
     const searchRank = rankMatch(["review"], fieldsOf("reviewer", "Review tool"));
@@ -299,7 +328,7 @@ describe("rankMatch", () => {
       terms: ["code review"],
       name: "x",
       description: "Code Review tool",
-      rank: { nameMatches: 0, wholeWordMatches: 1 },
+      rank: { nameMatches: 0, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     { terms: ["code  review"], name: "x", description: "code review", rank: undefined },
     { terms: ["code review"], name: "code-review", description: undefined, rank: undefined },
@@ -318,7 +347,11 @@ describe("rankMatch", () => {
 
   for (const { terms, name, rank } of [
     { terms: ["a.b"], name: "axb", rank: undefined },
-    { terms: ["c++"], name: "c++ tools", rank: { nameMatches: 1, wholeWordMatches: 1 } },
+    {
+      terms: ["c++"],
+      name: "c++ tools",
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
+    },
   ] as const) {
     test(`SRCH-02: the term ${terms[0]} is plain text, not a pattern, in ${name}`, () => {
       // arrange
@@ -338,7 +371,11 @@ describe("rankMatch", () => {
   ]) {
     test(`SRCH-02: the key does not depend on term order for ${JSON.stringify(terms)}`, () => {
       // arrange
-      const expectedRank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 };
+      const expectedRank: SearchRank = {
+        nameMatches: 1,
+        wholeWordMatches: 1,
+        pluginFieldMatches: 2,
+      };
 
       // act
       const searchRank = rankMatch(terms, fieldsOf("lint-tool", "Reviewer of code"));
@@ -366,7 +403,7 @@ describe("rankMatch", () => {
 
   test("SRCH-02: a term listed twice counts twice", () => {
     // arrange
-    const expectedRank: SearchRank = { nameMatches: 2, wholeWordMatches: 2 };
+    const expectedRank: SearchRank = { nameMatches: 2, wholeWordMatches: 2, pluginFieldMatches: 2 };
 
     // act
     const searchRank = rankMatch(["review", "review"], fieldsOf("code-review", undefined));
@@ -377,27 +414,57 @@ describe("rankMatch", () => {
 
   for (const { fields, rank } of [
     {
-      fields: { name: "deploy", displayName: "Review Deployer", description: undefined },
-      rank: { nameMatches: 1, wholeWordMatches: 1 },
+      fields: {
+        name: "deploy",
+        displayName: "Review Deployer",
+        description: undefined,
+        marketplace: "mp",
+      },
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     {
-      fields: { name: "deploy", displayName: "Reviewer Deployer", description: undefined },
-      rank: { nameMatches: 1, wholeWordMatches: 0 },
+      fields: {
+        name: "deploy",
+        displayName: "Reviewer Deployer",
+        description: undefined,
+        marketplace: "mp",
+      },
+      rank: { nameMatches: 1, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
     {
-      fields: { name: "reviewer", displayName: "Code Review", description: undefined },
-      rank: { nameMatches: 1, wholeWordMatches: 1 },
+      fields: {
+        name: "reviewer",
+        displayName: "Code Review",
+        description: undefined,
+        marketplace: "mp",
+      },
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     {
-      fields: { name: "code-review", displayName: "Code Review", description: undefined },
-      rank: { nameMatches: 1, wholeWordMatches: 1 },
+      fields: {
+        name: "code-review",
+        displayName: "Code Review",
+        description: undefined,
+        marketplace: "mp",
+      },
+      rank: { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
     },
     {
-      fields: { name: "deploy", displayName: "Reviewer", description: "Review helper" },
-      rank: { nameMatches: 1, wholeWordMatches: 0 },
+      fields: {
+        name: "deploy",
+        displayName: "Reviewer",
+        description: "Review helper",
+        marketplace: "mp",
+      },
+      rank: { nameMatches: 1, wholeWordMatches: 0, pluginFieldMatches: 1 },
     },
     {
-      fields: { name: "deploy", displayName: "Deployer", description: undefined },
+      fields: {
+        name: "deploy",
+        displayName: "Deployer",
+        description: undefined,
+        marketplace: "mp",
+      },
       rank: undefined,
     },
   ] satisfies { fields: SearchFields; rank: SearchRank | undefined }[]) {
@@ -412,13 +479,65 @@ describe("rankMatch", () => {
       assert.deepStrictEqual(searchRank, expectedRank);
     });
   }
+
+  for (const { label, terms, fields, rank } of [
+    {
+      label: "a term only the marketplace name holds matches with no credit",
+      terms: ["review"],
+      fields: {
+        name: "deploy",
+        displayName: undefined,
+        description: "Ships builds",
+        marketplace: "reviewers",
+      },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 0 },
+    },
+    {
+      label: "a description term counts as a plugin-field match and a marketplace term does not",
+      terms: ["ships", "review"],
+      fields: {
+        name: "deploy",
+        displayName: undefined,
+        description: "Ships builds",
+        marketplace: "reviewers",
+      },
+      rank: { nameMatches: 0, wholeWordMatches: 1, pluginFieldMatches: 1 },
+    },
+    {
+      label: "a whole word of the marketplace name earns no whole-word credit",
+      terms: ["review"],
+      fields: {
+        name: "deploy",
+        displayName: undefined,
+        description: undefined,
+        marketplace: "code-review",
+      },
+      rank: { nameMatches: 0, wholeWordMatches: 0, pluginFieldMatches: 0 },
+    },
+  ] satisfies {
+    label: string;
+    terms: string[];
+    fields: SearchFields;
+    rank: SearchRank;
+  }[]) {
+    test(`SMF-02 / D-PS-11: ${label}`, () => {
+      // arrange
+      const expectedRank = rank;
+
+      // act
+      const searchRank = rankMatch(terms, fields);
+
+      // assert
+      assert.deepStrictEqual(searchRank, expectedRank);
+    });
+  }
 });
 
 function hit(
   name: string,
   marketplace: string,
   scope: SearchHit["scope"],
-  rank: SearchRank = { nameMatches: 1, wholeWordMatches: 1 },
+  rank: SearchRank = { nameMatches: 1, wholeWordMatches: 1, pluginFieldMatches: 1 },
 ): SearchHit {
   return { name, marketplace, scope, rank };
 }
@@ -440,13 +559,56 @@ describe("compareSearchHits", () => {
   for (const { title, first, second } of [
     {
       title: "RANK-02: more name matches come first",
-      first: hit("zeta", "mp", "user", { nameMatches: 1, wholeWordMatches: 0 }),
-      second: hit("alpha", "mp", "user", { nameMatches: 0, wholeWordMatches: 2 }),
+      first: hit("zeta", "mp", "user", {
+        nameMatches: 1,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 2,
+      }),
+      second: hit("alpha", "mp", "user", {
+        nameMatches: 0,
+        wholeWordMatches: 2,
+        pluginFieldMatches: 2,
+      }),
     },
     {
       title: "RANK-03: more whole-word matches come first on equal name matches",
-      first: hit("zeta", "mp", "user", { nameMatches: 1, wholeWordMatches: 1 }),
-      second: hit("alpha", "mp", "user", { nameMatches: 1, wholeWordMatches: 0 }),
+      first: hit("zeta", "mp", "user", {
+        nameMatches: 1,
+        wholeWordMatches: 1,
+        pluginFieldMatches: 1,
+      }),
+      second: hit("alpha", "mp", "user", {
+        nameMatches: 1,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 1,
+      }),
+    },
+    {
+      title:
+        "SMF-02 / D-PS-11: more plugin-field matches come first on equal name and whole-word matches",
+      first: hit("zeta", "mp", "user", {
+        nameMatches: 0,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 1,
+      }),
+      second: hit("alpha", "mp", "user", {
+        nameMatches: 0,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 0,
+      }),
+    },
+    {
+      title: "SMF-02 / D-PS-11: whole-word matches compare before plugin-field matches",
+      first: hit("zeta", "mp", "user", {
+        nameMatches: 0,
+        wholeWordMatches: 1,
+        pluginFieldMatches: 1,
+      }),
+      second: hit("alpha", "mp", "user", {
+        nameMatches: 0,
+        wholeWordMatches: 0,
+        pluginFieldMatches: 2,
+      }),
     },
     {
       title: "RANK-04: equal keys order plugin names without letter case",
@@ -514,7 +676,7 @@ describe("compareSearchHits", () => {
   test("RANK-01 / RANK-04: every permutation of the same hits sorts to one list", () => {
     // arrange
     const expectedOrder = [
-      hit("zeta", "mp", "user", { nameMatches: 2, wholeWordMatches: 0 }),
+      hit("zeta", "mp", "user", { nameMatches: 2, wholeWordMatches: 0, pluginFieldMatches: 2 }),
       hit("Alpha", "mp", "project"),
       hit("Alpha", "mp", "user"),
       hit("alpha", "Mp", "user"),
