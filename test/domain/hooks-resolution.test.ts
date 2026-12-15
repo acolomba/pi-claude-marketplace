@@ -859,6 +859,7 @@ for (const hooks of ["../outside.json", "/plugins/outside.json"]) {
       supported: [],
       unsupported: [],
       notes: [`malformed hooks.json: Path escapes plugin directory: ${hooks} (hooks)`],
+      hooksRefusal: `Path escapes plugin directory: ${hooks} (hooks)`,
     });
     assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
   });
@@ -955,6 +956,7 @@ test("D-RG2-02: an inline manifest element that fails the hook schema refuses th
     supported: [],
     unsupported: [],
     notes: ["malformed hooks.json: hooks.json failed schema validation: /hooks: must be array"],
+    hooksRefusal: "hooks.json failed schema validation: /hooks: must be array",
   });
 });
 

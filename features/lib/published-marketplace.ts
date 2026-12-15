@@ -767,6 +767,35 @@ export async function writePublishedPluginFile(
 }
 
 /**
+ * Makes `file` inside the published plugin `plugin` a symbolic link whose
+ * text is `target`, and returns the path of the link. Only a `dir`
+ * publication takes it, so the plugin is read in place with the link as
+ * written. It refuses a link path outside the plugin; the target may point
+ * anywhere.
+ */
+export async function linkPublishedPluginFile(
+  published: PublishedMarketplace,
+  plugin: string,
+  file: string,
+  target: string,
+): Promise<string> {
+  if (published.kind !== "dir") {
+    throw new Error(`a ${published.kind} publication cannot hold a plugin file link`);
+  }
+
+  const pluginRoot = path.resolve(published.root, "plugins", plugin);
+  const link = path.resolve(pluginRoot, file);
+  const relative = path.relative(pluginRoot, link);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error(`refusing to link ${link} outside the plugin ${pluginRoot}`);
+  }
+
+  await mkdir(path.dirname(link), { recursive: true });
+  await symlink(target, link);
+  return link;
+}
+
+/**
  * Writes every text of `files`, by its path inside the published plugin
  * `plugin`, and creates the directories above it. Unlike
  * `writePublishedPluginFile`, it replaces a file that exists, so a later

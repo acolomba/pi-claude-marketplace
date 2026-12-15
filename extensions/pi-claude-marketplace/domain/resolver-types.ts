@@ -257,6 +257,9 @@ type ResolvedPluginUnavailableSchema = Type.TObject<{
   // HSRC-05 / D-NSC-01: the declared events of a plugin that no supported
   // component makes installable, for the info hooks line.
   hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
+  // HSRC-02 / D-RG2-02: Claude Code's reason for a manifest hooks source it
+  // refuses, which info shows as the first note. Never saved.
+  refusal: Type.TOptional<Type.TString>;
 }>;
 
 /** Type-only schema for the exact three-arm resolver result union. */

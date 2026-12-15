@@ -1,11 +1,12 @@
 /**
  * @fileoverview Steps about where a plugin declares its hooks: inline in the
  * `hooks` field of its `plugin.json` (HSRC-01), or in a file that field names
- * (HSRC-02), each hook recording its runs as the hooks of `runs.steps.ts` do.
+ * (HSRC-02), each hook recording its runs as the hooks of `runs.steps.ts` do,
+ * and a hooks file that is a symbolic link (D-14).
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readlink } from "node:fs/promises";
 
 import { type DataTable, Given } from "@cucumber/cucumber";
 
@@ -15,6 +16,7 @@ import {
   publishRecordingHooksFile,
   recordingHooksText,
 } from "../../lib/hook-files.ts";
+import { linkPublishedPluginFile } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -43,5 +45,13 @@ Given(
       hooks,
     );
     assert.strictEqual(await readFile(written, "utf8"), recordingHooksText(hooks));
+  },
+);
+
+Given(
+  "the hooks file {string} of the published plugin {string} of the marketplace {string} is a symbolic link to {string}",
+  async function (this: ScenarioWorld, file: string, plugin: string, name: string, target: string) {
+    const link = await linkPublishedPluginFile(this.requirePublished(name), plugin, file, target);
+    assert.strictEqual(await readlink(link), target);
   },
 );

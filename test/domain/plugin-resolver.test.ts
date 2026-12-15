@@ -592,7 +592,7 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("HSRC-02 / D-RG2-02: a plugin.json that names a missing hooks file resolves unavailable with the path note", async () => {
+  test("HSRC-02 / D-RG2-02: a plugin.json that names a missing hooks file resolves unavailable with the path note and Claude Code's reason", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -611,6 +611,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "p1",
       notes: ["malformed hooks.json: Path not found: ./extra/hooks.json (hooks)"],
+      refusal: "Path not found: ./extra/hooks.json (hooks)",
     });
   });
 
@@ -971,7 +972,7 @@ describe("resolveStrict", () => {
 
   // D-57-04 parse-fail second arm: structurally-malformed JSON (valid syntax,
   // wrong shape per HOOKS_VALIDATOR) also flips installable: false.
-  test("D-57-04: hooks/hooks.json with structural-shape mismatch -> notInstallable", async () => {
+  test("D-57-04 / D-RG2-02: hooks/hooks.json with structural-shape mismatch -> notInstallable with no refusal", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -986,10 +987,14 @@ describe("resolveStrict", () => {
     const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
 
     // assert
-    assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, [
-      "malformed hooks.json: hooks.json failed schema validation: /PreToolUse: must be array",
-    ]);
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [
+        "malformed hooks.json: hooks.json failed schema validation: /PreToolUse: must be array",
+      ],
+    });
   });
 
   // PHOOK-02 / D-71-03: a hooks.json that PARSES but drops a non-bucket-A

@@ -33,6 +33,12 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * loaded, relative to the plugin root. The stage step checks each again.
    */
   hooksNamedFiles?: string[];
+  /**
+   * HSRC-02 / D-RG2-02: Claude Code's reason for a manifest hooks element it
+   * refuses, for the first note of info. Absent when `hooks/hooks.json`
+   * itself fails. Never saved.
+   */
+  hooksRefusal?: string;
   orphanRewake?: boolean;
   droppedHooks?: DroppedHook[];
   /**
@@ -206,6 +212,10 @@ export async function resolveHooks(
   );
   if (!hooks.ok) {
     input.resolution.notes.push(hooks.note);
+    if (hooks.refusal !== undefined) {
+      input.resolution.hooksRefusal = hooks.refusal;
+    }
+
     return true;
   }
 

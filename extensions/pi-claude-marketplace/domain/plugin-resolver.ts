@@ -137,13 +137,14 @@ function emptyResolution(): PartialResolution {
 
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
-// nothing to install, its declared hook events (HSRC-05); never spreads
+// nothing to install, its declared hook events (HSRC-05), or, for a refused
+// manifest hooks source, Claude Code's reason (HSRC-02); never spreads
 // `pluginRoot` / component lists / `componentPaths` / `mcpServers` so NFR-7
 // holds by construction.
 function unavailable(
   name: string,
   notes: string[],
-  extras?: { readonly hooksDeclaredEvents?: string[] },
+  extras?: { readonly hooksDeclaredEvents?: string[]; readonly hooksRefusal?: string },
 ): ResolvedPluginUnavailable {
   return {
     state: "unavailable",
@@ -153,6 +154,7 @@ function unavailable(
     ...(extras?.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: extras.hooksDeclaredEvents,
     }),
+    ...(extras?.hooksRefusal !== undefined && { refusal: extras.hooksRefusal }),
   };
 }
 
@@ -974,7 +976,8 @@ function decideResolution(
   metadata: PluginMetadata,
 ): ResolvedPlugin {
   if (structuralDirty) {
-    return unavailable(name, partial.notes);
+    const { hooksRefusal } = partial;
+    return unavailable(name, partial.notes, hooksRefusal === undefined ? {} : { hooksRefusal });
   }
 
   if (partial.unsupported.length === 0) {

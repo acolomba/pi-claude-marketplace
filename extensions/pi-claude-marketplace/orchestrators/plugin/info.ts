@@ -874,6 +874,8 @@ interface ResolvedHookFields {
    * declared events, such as one a malformed source refused.
    */
   readonly lenientHooksFile?: true;
+  /** HSRC-02 / D-RG2-02: carried by the stand-in of an unavailable plugin only. */
+  readonly refusal?: string;
 }
 
 /**
@@ -1047,6 +1049,10 @@ async function composeResolvedComponents(
  * its event comes last, in declaration order. Only the materializable arms
  * carry the list, so an unavailable plugin gets no such note.
  *
+ * HSRC-02 / D-RG2-02: Claude Code's reason for a manifest hooks source it
+ * refuses comes first. It holds the path as the manifest writes it, and an
+ * absolute path is reduced, so no path of the machine is shown (T-02-13).
+ *
  * RMV-04: an installed row takes only `notes` from here, because its workflow
  * names come from its record.
  */
@@ -1060,6 +1066,7 @@ async function previewFileAdvisories(
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    readonly refusal?: string;
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
   const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
@@ -1074,6 +1081,7 @@ async function previewFileAdvisories(
   return {
     workflows: workflows.names,
     notes: [
+      ...(resolved.refusal === undefined ? [] : [redactAbsolutePaths(resolved.refusal)]),
       ...refusedListedSkillPathMessages(resolved.refusedListedSkillPaths).map((message) =>
         redactAbsolutePaths(message),
       ),
@@ -2346,12 +2354,16 @@ function asDeclaredList(raw: unknown): readonly unknown[] {
 /**
  * HSRC-05 / INFO-05: the hook fields of an unavailable plugin's stand-in. The
  * declared events of a plugin with nothing to install (D-NSC-01) give its
- * hooks line; any other unavailable plugin keeps the lenient file read.
+ * hooks line; any other unavailable plugin keeps the lenient file read. The
+ * reason for a refused manifest hooks source rides along (HSRC-02).
  */
 function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHookFields {
-  return resolved.hooksDeclaredEvents === undefined
-    ? { lenientHooksFile: true }
-    : { hooksDeclaredEvents: resolved.hooksDeclaredEvents };
+  return {
+    ...(resolved.hooksDeclaredEvents === undefined
+      ? { lenientHooksFile: true }
+      : { hooksDeclaredEvents: resolved.hooksDeclaredEvents }),
+    ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+  };
 }
 
 /**

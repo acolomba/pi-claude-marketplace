@@ -26,7 +26,11 @@ import {
 
 import type { StatKindReader } from "./resolver-types.ts";
 
-/** The composed hooks of a plugin, or the note that refuses it. */
+/**
+ * The composed hooks of a plugin, or the note that refuses it. A refusal of a
+ * manifest element also carries `refusal`, Claude Code's reason without the
+ * note's prefix, which info shows (HSRC-02, D-RG2-02).
+ */
 export type ComposedHooks =
   | {
       readonly ok: true;
@@ -47,9 +51,9 @@ export type ComposedHooks =
        */
       readonly namedFiles: readonly string[];
     }
-  | { readonly ok: false; readonly note: string };
+  | { readonly ok: false; readonly note: string; readonly refusal?: string };
 
-type Refusal = Extract<ComposedHooks, { ok: false }>;
+type Refusal = Required<Extract<ComposedHooks, { ok: false }>>;
 
 interface FileHooks {
   readonly events: HooksConfig;
@@ -81,7 +85,7 @@ const STANDARD_FILE = path.join("hooks", "hooks.json");
 // `parseHooksConfig` writes it.
 function refused(reason: string, debug: (line: string) => void): Refusal {
   debug(reason);
-  return { ok: false, note: `malformed hooks.json: ${reason}` };
+  return { ok: false, note: `malformed hooks.json: ${reason}`, refusal: reason };
 }
 
 // Parses the text of a hooks file in `form`. `notJson` words a JSON failure.
@@ -307,7 +311,7 @@ export async function composeHooks(
   };
   const standard = await readStandardFile(context);
   if (!standard.ok) {
-    return standard;
+    return { ok: false, note: standard.note };
   }
 
   const manifest = await manifestSources(context, input.manifest?.hooks);

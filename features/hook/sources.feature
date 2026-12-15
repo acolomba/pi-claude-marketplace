@@ -312,3 +312,93 @@ Feature: Hook sources
       | plugin status                  | available                                                                                                                 |
       | plugin version                 | 1.0.0                                                                                                                     |
       | severity                       | info                                                                                                                      |
+
+  Scenario: Info on a plugin whose named hooks file has no hooks wrapper shows Claude Code's reason
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./extra/hooks.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "extra/hooks.json" with this text:
+      """
+      { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                            |
+      | marketplace details autoupdate | false                                                                                  |
+      | marketplace name               | fixtures                                                                               |
+      | marketplace scope              | project                                                                                |
+      | needs reload                   | false                                                                                  |
+      | plugin components resolved     | true                                                                                   |
+      | plugin components skills       | demo-skill                                                                             |
+      | plugin id                      | demo@fixtures                                                                          |
+      | plugin name                    | demo                                                                                   |
+      | plugin notes                   | hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both |
+      | plugin reasons                 | unsupported hooks                                                                      |
+      | plugin status                  | unavailable                                                                            |
+      | plugin version                 | 1.0.0                                                                                  |
+      | severity                       | info                                                                                   |
+
+  Scenario: Info on a plugin whose manifest hooks path leaves the plugin shows Claude Code's reason
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./../x.json" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                        |
+      | marketplace details autoupdate | false                                              |
+      | marketplace name               | fixtures                                           |
+      | marketplace scope              | project                                            |
+      | needs reload                   | false                                              |
+      | plugin components resolved     | true                                               |
+      | plugin components skills       | demo-skill                                         |
+      | plugin id                      | demo@fixtures                                      |
+      | plugin name                    | demo                                               |
+      | plugin notes                   | Path escapes plugin directory: ./../x.json (hooks) |
+      | plugin reasons                 | unsupported hooks                                  |
+      | plugin status                  | unavailable                                        |
+      | plugin version                 | 1.0.0                                              |
+      | severity                       | info                                               |
+
+  Scenario: Info on a plugin whose manifest hooks path is a symbolic link shows the escape reason
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "hooks": "./link.json" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "extra.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] } }
+      """
+    Given the hooks file "link.json" of the published plugin "demo" of the marketplace "fixtures" is a symbolic link to "extra.json"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                        |
+      | marketplace details autoupdate | false                                              |
+      | marketplace name               | fixtures                                           |
+      | marketplace scope              | project                                            |
+      | needs reload                   | false                                              |
+      | plugin components resolved     | true                                               |
+      | plugin components skills       | demo-skill                                         |
+      | plugin id                      | demo@fixtures                                      |
+      | plugin name                    | demo                                               |
+      | plugin notes                   | Path escapes plugin directory: ./link.json (hooks) |
+      | plugin reasons                 | unsupported hooks                                  |
+      | plugin status                  | unavailable                                        |
+      | plugin version                 | 1.0.0                                              |
+      | severity                       | info                                               |

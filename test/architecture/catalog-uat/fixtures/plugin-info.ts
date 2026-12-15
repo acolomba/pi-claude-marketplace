@@ -281,6 +281,30 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG2-02: Claude Code's reason for a refused manifest hooks source is
+    // the first note. Free text: the reason stays `unsupported hooks`.
+    "unavailable-with-hooks-source-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: ["Path not found: ./extra/hooks.json (hooks)"],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

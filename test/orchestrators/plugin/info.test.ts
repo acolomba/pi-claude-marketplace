@@ -5790,6 +5790,86 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
   });
 });
 
+// HSRC-02 / D-RG2-02: a manifest hooks source that Claude Code refuses makes
+// the plugin unavailable, and info shows Claude Code's reason as the first
+// note, before the advisories of the plugin's files.
+async function seedRefusedHooksSource(
+  home: string,
+  cwd: string,
+  hooks: string,
+): Promise<{ readonly mpRoot: string; readonly pluginDir: string }> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "hook-kit", source: "./hook-kit", version: "1.0.0" }],
+    },
+    installablePluginDirs: ["hook-kit"],
+  });
+  const pluginDir = path.join(mpRoot, "hook-kit");
+  await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+  await writeFile(
+    path.join(pluginDir, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hook-kit", version: "1.0.0", hooks }),
+    "utf8",
+  );
+  return { mpRoot, pluginDir };
+}
+
+test("HSRC-02 / D-RG2-02: info shows Claude Code's reason for a refused hooks source as the first note", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { mpRoot } = await seedRefusedHooksSource(home, cwd, "./extra/hooks.json");
+    await seedWorkflowScripts(mpRoot, "hook-kit", {
+      "roll.js":
+        'export const meta = { name: "roll", description: "rolls" };\n' +
+        "export function run() {\n  return Math.random();\n}\n",
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: Path not found: ./extra/hooks.json (hooks)",
+          '    note: workflow script "roll.js" in "workflows" will be refused: roll.js calls ' +
+            "`Math.random`, which the workflow engine refuses as nondeterministic",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source redacted", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, path.join(home, "secret", "hooks.json"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: Path escapes plugin directory: hooks.json (hooks)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // RSTA-01 / RSTA-04 / RSTA-05 / RSTA-06 / D-80-04 / NFR-5: git-source plugins
 // on the info surface. A NOT-installed git plugin (url / github / git-subdir)
@@ -9481,6 +9561,46 @@ test("a warm unavailable git plugin lists conventional component directories exa
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    Unavailable warm plugin.",
           "    skills: bravo",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02 / D-RG2-02: a warm unavailable git plugin shows Claude Code's reason for a refused hooks source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/refused-hooks";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: cloneUrl, version: "1.0.0" }],
+      },
+    });
+    await seedWarmMirror({
+      scope: "user",
+      cwd,
+      cloneUrl,
+      pluginJson: { name: "alpha", hooks: "./../x.json" },
+      componentDirs: ["skills/bravo"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          "    skills: bravo",
+          "    note: Path escapes plugin directory: ./../x.json (hooks)",
         ].join("\n"),
       },
     ]);

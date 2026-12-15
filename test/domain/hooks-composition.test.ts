@@ -346,6 +346,7 @@ for (const raw of ["/abs.json", "../x.json", "./sub/../../x.json"]) {
     assert.deepStrictEqual(composed, {
       ok: false,
       note: `malformed hooks.json: Path escapes plugin directory: ${raw} (hooks)`,
+      refusal: `Path escapes plugin directory: ${raw} (hooks)`,
     });
     assert.deepStrictEqual(files.reads, []);
     assert.deepStrictEqual(files.debugLines, [`Path escapes plugin directory: ${raw} (hooks)`]);
@@ -372,6 +373,7 @@ test("HSRC-02 / D-14: refuses a manifest path through a symbolic link, even one 
   assert.deepStrictEqual(composed, {
     ok: false,
     note: "malformed hooks.json: Path escapes plugin directory: ./link.json (hooks)",
+    refusal: "Path escapes plugin directory: ./link.json (hooks)",
   });
   assert.deepStrictEqual(files.reads, []);
 });
@@ -399,6 +401,7 @@ for (const { description, nodes } of [
     assert.deepStrictEqual(composed, {
       ok: false,
       note: "malformed hooks.json: Path not found: ./extra.json (hooks)",
+      refusal: "Path not found: ./extra.json (hooks)",
     });
     assert.deepStrictEqual(files.reads, []);
   });
@@ -532,7 +535,11 @@ for (const { description, text, reason } of [
     );
 
     // assert
-    assert.deepStrictEqual(composed, { ok: false, note: `malformed hooks.json: ${reason}` });
+    assert.deepStrictEqual(composed, {
+      ok: false,
+      note: `malformed hooks.json: ${reason}`,
+      refusal: reason,
+    });
     assert.deepStrictEqual(files.debugLines, [reason]);
   });
 }
@@ -779,6 +786,7 @@ test("D-RG2-02: refuses the plugin when an inline element fails the hook schema"
   assert.deepStrictEqual(composed, {
     ok: false,
     note: "malformed hooks.json: hooks.json failed schema validation: /SessionStart: must be array",
+    refusal: "hooks.json failed schema validation: /SessionStart: must be array",
   });
   assert.deepStrictEqual(files.debugLines, [
     "hooks.json failed schema validation: /SessionStart: must be array",
