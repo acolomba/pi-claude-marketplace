@@ -1013,6 +1013,33 @@ test("HEVT-02: lists the matcher mismatches of every hooks source in composed or
   ]);
 });
 
+test("T-03-27: a PostModelSwitch pattern whose test throws composes and gives no matcher mismatch", async () => {
+  // arrange
+  const tooLarge = `${"a".repeat(50_000)}.`;
+  const files = fileTree({
+    [STANDARD_FILE]: JSON.stringify({
+      PostModelSwitch: [
+        commandGroup("echo before", "gpt-5.*"),
+        commandGroup("echo large", tooLarge),
+        commandGroup("echo after", "gemini-.*"),
+      ],
+    }),
+  });
+
+  // act
+  const composed = await composeHooks(
+    { pluginRoot: PLUGIN_ROOT, pluginName: "alpha", entry: {}, manifest: null },
+    files,
+  );
+
+  // assert
+  assert.ok(composed.ok);
+  assert.deepStrictEqual(composed.matcherMismatched, [
+    { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    { event: "PostModelSwitch", matcher: "gemini-.*" },
+  ]);
+});
+
 test("reports a hooks module that hooks/hooks.json declares", async () => {
   // arrange
   const files = fileTree({ [STANDARD_FILE]: JSON.stringify({ modules: ["./register.ts"] }) });

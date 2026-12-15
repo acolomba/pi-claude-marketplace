@@ -136,27 +136,20 @@ export function canonicalModelName(modelId: string): string | undefined {
 const PATTERN_TESTS_LIMIT_MS = 500;
 
 // Tests each pattern of `sources` in order against `names` and pushes onto
-// `verdicts`, as it goes, whether the pattern selects none of them.
+// `verdicts`, as it goes, whether the pattern selects none of them. A pattern
+// whose test throws, such as one too large for the engine, gets no verdict,
+// and the patterns after it are still tested.
 const SELECTS_NO_NAME = new Script(
-  "for (const source of sources) { const pattern = new RegExp(source); verdicts.push(!names.some((name) => pattern.test(name))); }",
+  "for (const source of sources) { let verdict; try { const pattern = new RegExp(source); verdict = !names.some((name) => pattern.test(name)); } catch {} verdicts.push(verdict); }",
 );
 
-function isTimeLimitError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT"
-  );
-}
-
 // The verdict of each regular expression of `sources` that its test reached
-// within `limitMs`, in order: whether it selects no name of the table. A
+// within the time limit, in order: whether it selects no name of the table. A
 // pattern of a plugin can backtrack without end, so all of them run in one
-// context of their own under one time limit. A pattern the run did not reach
-// has no verdict, and no verdict is not a proved mismatch. Any other failure
-// is a bug, so it is thrown.
-function patternVerdicts(sources: readonly string[], limitMs: number): readonly unknown[] {
+// context of their own under one time limit, which no `catch` in the script
+// can stop. A pattern the run did not reach has no verdict, and no verdict is
+// not a proved mismatch. No failure of the run fails the caller's resolve.
+function patternVerdicts(sources: readonly string[]): readonly unknown[] {
   const verdicts: unknown[] = [];
   if (sources.length === 0) {
     return verdicts;
@@ -165,12 +158,10 @@ function patternVerdicts(sources: readonly string[], limitMs: number): readonly 
   try {
     SELECTS_NO_NAME.runInNewContext(
       { sources, names: CLAUDE_MODEL_NAMES.map((entry) => entry.name), verdicts },
-      { timeout: limitMs },
+      { timeout: PATTERN_TESTS_LIMIT_MS },
     );
-  } catch (error) {
-    if (!isTimeLimitError(error)) {
-      throw error;
-    }
+  } catch {
+    // The time limit ended the run: the patterns not yet tested keep no verdict.
   }
 
   return verdicts;
@@ -181,21 +172,15 @@ function patternVerdicts(sources: readonly string[], limitMs: number): readonly 
  * one plugin, that select no name of the table, so that their hooks run only
  * for a model that Claude Code has no name for. A pattern that does not
  * compile selects no name. The regular expressions are tested in order in one
- * run, and a pattern that the run has not reached when `limitMs`, by default
- * 500 ms, passes is not listed.
+ * run of at most 500 ms. A pattern that the run has not reached when the time
+ * is up, or whose test throws, is not listed.
  */
-export function matchersMatchingNoModelName(
-  rawMatchers: readonly string[],
-  limitMs = PATTERN_TESTS_LIMIT_MS,
-): ReadonlySet<string> {
+export function matchersMatchingNoModelName(rawMatchers: readonly string[]): ReadonlySet<string> {
   const matchers = [...new Set(rawMatchers)].map((raw) => ({ raw, parsed: parseNameMatcher(raw) }));
   const patterns = matchers.flatMap(({ raw, parsed }) =>
     parsed.kind === "regex" ? [{ raw, source: parsed.pattern.source }] : [],
   );
-  const verdicts = patternVerdicts(
-    patterns.map(({ source }) => source),
-    limitMs,
-  );
+  const verdicts = patternVerdicts(patterns.map(({ source }) => source));
   return new Set([
     ...patterns.filter((_, index) => verdicts[index] === true).map(({ raw }) => raw),
     ...matchers

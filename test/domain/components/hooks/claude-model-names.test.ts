@@ -431,14 +431,15 @@ describe("matchersMatchingNoModelName", () => {
     );
   });
 
-  test("D-RG3-02: an error other than the time limit is thrown", () => {
+  test("T-03-27: a pattern whose test throws has no verdict, and the patterns around it are still tested", () => {
     // arrange
-    const zeroLimit = 0;
+    const tooLarge = `${"a".repeat(50_000)}.`;
+    const matchers = ["gpt-5.*", tooLarge, "claude-opus-4-[0-9]", "gemini-.*"];
 
     // act
-    const testing = (): unknown => matchersMatchingNoModelName(["gpt-5.*"], zeroLimit);
+    const matchesNone = matchersMatchingNoModelName(matchers);
 
     // assert
-    assert.throws(testing, { code: "ERR_OUT_OF_RANGE" });
+    assert.deepStrictEqual([...matchesNone], ["gpt-5.*", "gemini-.*"]);
   });
 });
