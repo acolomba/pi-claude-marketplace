@@ -117,7 +117,7 @@ function cascadeMember(overrides: Partial<CascadeMemberOutcome> = {}): CascadeMe
     declaresMcp: false,
     declaresWorkflows: false,
     pluginRoot: "/market/plugins/dep",
-    hooksConfigPath: undefined,
+    hasStagedHooks: false,
     options: resolveOptions(undefined),
     fellBackToCurrentCopy: false,
     reEnabledFromRecord: false,
@@ -373,7 +373,7 @@ describe("row outcomes", () => {
           name: "app",
           marketplace: "mp",
           pluginRoot: "/market/plugins/app",
-          hooksConfigPath: undefined,
+          hasStagedHooks: false,
           options: resolveOptions(undefined),
         },
       ],
@@ -668,11 +668,64 @@ describe("promotion", () => {
 
     // assert
     assert.deepStrictEqual(
-      promotion?.materialized.map(({ key, options }) => ({ key, options })),
-      [{ key: "app@mp", options: resolveOptions(userConfig) }],
+      promotion?.materialized.map(({ key, options, hasStagedHooks }) => ({
+        key,
+        options,
+        hasStagedHooks,
+      })),
+      [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
     );
     assert.strictEqual(promotion?.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
+  });
+
+  test("HSRC-05: marks a re-materialized dependency whose plugin.json declares hooks inline as one that staged hooks", async (t) => {
+    // arrange
+    const { cwd, locations } = await tempLocations(t, "install-results-promotion-hooks-");
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ provenance: "dependency", enabled: false });
+    record.resolvedSource = path.join(cwd, "market", "plugins", "app");
+    const marketplace = await seedMarketplaceRecord({
+      cwd,
+      marketplace: "market",
+      plugins: { app: record },
+      scope: "project",
+    });
+    await writeFile(
+      path.join(record.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "app",
+        hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+      }),
+    );
+    const state: ExtensionState = {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: { mp: { ...marketplace, name: "mp" } },
+    };
+
+    // act
+    const promotion = await promoteDependencyRecord({
+      opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+      state,
+      locations,
+      orchestrated: true,
+      config: {
+        current: { schemaVersion: 1 },
+        other: { schemaVersion: 1 },
+        targetIsLocal: false,
+      },
+      capture: { rollbackPartials: [], version: undefined },
+      transaction: { runPhases, withLockedStateTransaction },
+      sink: { mcpConfigNotices: [] },
+      env: {},
+      removalOps: REMOVAL_OPS,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      promotion?.materialized.map(({ key, hasStagedHooks }) => ({ key, hasStagedHooks })),
+      [{ key: "app@mp", hasStagedHooks: true }],
+    );
   });
 
   test("D-P3-13 / D-MB-06: re-materializes a disabled dependency with an sse server under Pi's built-in MCP without --partial", async (t) => {

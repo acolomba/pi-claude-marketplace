@@ -65,6 +65,7 @@ import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   loadTargetLayers,
   resolveInstallMarketplaceSource,
+  stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
 import { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
@@ -388,10 +389,11 @@ async function prepareRootDeclarationPreview(args: {
 }
 
 /**
- * What hydrating a materialized member's hooks needs to know about it: where
- * it landed and the hooks config it declared there. Every cascade member
- * carries this; the D-04-07 promotion builds it for the one record it
- * re-materializes.
+ * HSRC-05: fills the hook router with each materialized member that staged
+ * hooks, from its staged copy under the command's own scope, as the load
+ * does. Every cascade member carries what this needs; the D-04-07 promotion
+ * builds it for the one record it re-materializes. A failed fill is a debug
+ * line and never fails the command that committed the state.
  */
 export async function hydrateInstalledHooks(args: {
   readonly hooksRouting: InstallHooksRouting;
@@ -399,17 +401,16 @@ export async function hydrateInstalledHooks(args: {
   readonly cwd: string;
   readonly members: readonly HydratableMember[];
 }): Promise<void> {
-  const withHooks = args.members.flatMap((member) =>
-    member.hooksConfigPath === undefined
-      ? []
-      : [{ member, hooksJsonPath: path.join(member.pluginRoot, member.hooksConfigPath) }],
-  );
+  const withHooks = args.members.filter((member) => member.hasStagedHooks);
   if (withHooks.length === 0) {
     return;
   }
 
-  for (const { member, hooksJsonPath } of withHooks) {
+  const locations = locationsFor(args.scope, args.cwd);
+  for (const member of withHooks) {
     try {
+      // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
+      const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,

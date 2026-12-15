@@ -421,6 +421,9 @@ test("a materialized member's outcome carries what its own ledger summary report
       hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
       pluginRoot: path.join(environment.cwd, "bar-root"),
       hooksConfigPath: "hooks/hooks.json",
+      hooksValue: {
+        PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "/bin/true" }] }],
+      },
     },
   };
   const fooBase = unmaterializedSummary(locations, environment.cwd, closureMember("foo"));
@@ -472,7 +475,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresMcp: false,
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "bar-root"),
-      hooksConfigPath: "hooks/hooks.json",
+      hasStagedHooks: true,
       options: resolveOptions(undefined),
       discoveryWarnings: [
         {
@@ -493,7 +496,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresMcp: { kind: "mcp", runEvery: "adapter" },
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
-      hooksConfigPath: undefined,
+      hasStagedHooks: false,
       options: resolveOptions(undefined),
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,

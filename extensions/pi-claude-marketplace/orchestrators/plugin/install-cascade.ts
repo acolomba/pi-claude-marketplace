@@ -449,9 +449,9 @@ export interface CascadeMemberOutcome extends Pick<
   readonly declaresMcp: McpDependency | false;
   readonly declaresWorkflows: boolean;
   /**
-   * Where the member materialized, the hooks config it declared relative to
-   * that root -- `undefined` when it declared none -- and the options of its
-   * resolution (D-PG10-10).
+   * Where the member materialized, whether its hooks phase staged a copy of
+   * its composed hooks (HSRC-05), and the options of its resolution
+   * (D-PG10-10).
    *
    * Carried so the caller can hydrate a member's hooks into the routing table
    * the way it already hydrates the requesting plugin's: a dependency whose
@@ -463,7 +463,7 @@ export interface CascadeMemberOutcome extends Pick<
    * path or an option value.
    */
   readonly pluginRoot: string;
-  readonly hooksConfigPath: string | undefined;
+  readonly hasStagedHooks: boolean;
   readonly options: ResolvedOptions;
   /** D-PL10-16: the member's own discovery notes, omitted when it raised none. */
   readonly discoveryWarnings?: readonly DiscoveryWarning[];
@@ -1269,7 +1269,7 @@ function recordMaterializedMember(
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,
-    hooksConfigPath: summary.resolved.hooksConfigPath,
+    hasStagedHooks: summary.resolved.hooksValue !== undefined,
     options: resolveOptions(summary.resolved.declaredUserConfig),
     ...(summary.discoveryWarnings.length > 0 && {
       discoveryWarnings: summary.discoveryWarnings,

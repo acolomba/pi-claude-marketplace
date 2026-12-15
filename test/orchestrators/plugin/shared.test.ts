@@ -45,6 +45,7 @@ import {
   resolvePluginVersion,
   resolveTagPinnedPluginVersion,
   retiresWorkflowCommand,
+  stagedHooksPath,
   sweepWorkflowsStaging,
   undeclarableMarketplaceRefusal,
   writeAdoptingConfigEntries,
@@ -66,6 +67,7 @@ import {
   PluginInBaseLayerOnlyError,
   PluginInLocalLayerOnlyError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -3876,5 +3878,64 @@ describe("hookTypeMismatchText", () => {
       'hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
         "Claude Code does not run prompt hooks on SessionStart",
     );
+  });
+});
+
+describe("stagedHooksPath", () => {
+  test("HSRC-05: names the plugin's staged hooks copy under the scope's hooks directory", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+
+      // act
+      const hooksJsonPath = await stagedHooksPath(locations, "demo");
+
+      // assert
+      assert.strictEqual(hooksJsonPath, path.join(locations.hooksDir, "demo", "hooks.json"));
+    });
+  });
+
+  test("NFR-10: refuses a plugin name that holds a path separator", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+
+      // act & assert
+      await assert.rejects(
+        () => stagedHooksPath(locations, "../demo"),
+        (error: unknown) => {
+          assert.ok(error instanceof Error);
+          assert.strictEqual(
+            error.message,
+            'plugin name "../demo" must not contain path separators.',
+          );
+          return true;
+        },
+      );
+    });
+  });
+
+  test("NFR-10: refuses a staged copy that a symlink leads out of the hooks directory", async () => {
+    await withTempScopes(async ({ cwd, root }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      const outside = path.join(root, "outside");
+      await mkdir(locations.hooksDir, { recursive: true });
+      await mkdir(outside);
+      await symlink(outside, path.join(locations.hooksDir, "demo"));
+
+      // act & assert
+      await assert.rejects(
+        () => stagedHooksPath(locations, "demo"),
+        (error: unknown) => {
+          assert.ok(error instanceof SymlinkRefusedError);
+          assert.strictEqual(error.linkPath, path.join(locations.hooksDir, "demo"));
+          assert.strictEqual(error.linkTarget, outside);
+          assert.strictEqual(error.parent, locations.hooksDir);
+          assert.strictEqual(error.child, path.join(locations.hooksDir, "demo", "hooks.json"));
+          return true;
+        },
+      );
+    });
   });
 });

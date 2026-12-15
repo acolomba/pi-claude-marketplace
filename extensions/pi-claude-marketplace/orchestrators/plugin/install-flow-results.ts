@@ -88,7 +88,7 @@ export interface ResultInstallOptions extends CascadeInstallOptions {
 
 export type HydratableMember = Pick<
   CascadeMemberOutcome,
-  "key" | "name" | "marketplace" | "pluginRoot" | "hooksConfigPath" | "options"
+  "key" | "name" | "marketplace" | "pluginRoot" | "hasStagedHooks" | "options"
 >;
 
 /**
@@ -406,7 +406,7 @@ export async function promoteDependencyRecord(
         name: plugin,
         marketplace,
         pluginRoot: summary.resolved.pluginRoot,
-        hooksConfigPath: summary.resolved.hooksConfigPath,
+        hasStagedHooks: summary.resolved.hooksValue !== undefined,
         options: resolveOptions(summary.resolved.declaredUserConfig),
       },
     ],

@@ -35,6 +35,7 @@ import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/sou
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { WORKFLOW_SCRIPT_MAX_BYTES } from "../../../extensions/pi-claude-marketplace/domain/workflow-script.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import { hydrateInstalledHooks } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts";
 import { runInstallLedger } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { createInstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -19653,3 +19654,154 @@ for (const rootFails of [false, true]) {
     });
   });
 }
+
+interface RecordingHooksRouting {
+  readonly routing: InstallHooksRouting;
+  readonly reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][];
+  readonly rebuilds: { count: number };
+}
+
+function recordingHooksRouting(): RecordingHooksRouting {
+  const reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][] = [];
+  const rebuilds = { count: 0 };
+  return {
+    reads,
+    rebuilds,
+    routing: {
+      readAndCachePluginHooks: (opts) => {
+        reads.push(opts);
+        return Promise.resolve();
+      },
+      rebuildRoutingTables: () => {
+        rebuilds.count += 1;
+      },
+      removePluginConfigFromCache: () => {
+        throw new Error("a router fill removes no cached config");
+      },
+    },
+  };
+}
+
+test("HSRC-05: an install fills the router from the staged copy of each member that staged hooks", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-staged-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const options = resolveOptions(undefined);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        options,
+      },
+      {
+        key: "dep@mp",
+        name: "dep",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/dep",
+        hasStagedHooks: false,
+        options,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(reads, [
+    {
+      scope: "project",
+      marketplace: "mp",
+      plugin: "app",
+      resolvedSource: "/market/plugins/app",
+      hooksJsonPath: path.join(locationsFor("project", cwd).hooksDir, "app", "hooks.json"),
+      cwd,
+      logPrefix: "install",
+      options,
+    },
+  ]);
+  assert.strictEqual(rebuilds.count, 1);
+});
+
+test("HSRC-05: an install whose members staged no hooks leaves the router alone", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-none-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "dep@mp",
+        name: "dep",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/dep",
+        hasStagedHooks: false,
+        options: resolveOptions(undefined),
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual({ reads, rebuilds: rebuilds.count }, { reads: [], rebuilds: 0 });
+});
+
+test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a debug line, and the other members still fill", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-escape-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const hooksDir = locationsFor("project", cwd).hooksDir;
+  await mkdir(hooksDir, { recursive: true });
+  await mkdir(path.join(cwd, "outside"));
+  await symlink(path.join(cwd, "outside"), path.join(hooksDir, "evil"));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const logged = captureDebugLog(t);
+  const options = resolveOptions(undefined);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "evil@mp",
+        name: "evil",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/evil",
+        hasStagedHooks: true,
+        options,
+      },
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        options,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    reads.map(({ plugin, hooksJsonPath }) => ({ plugin, hooksJsonPath })),
+    [{ plugin: "app", hooksJsonPath: path.join(hooksDir, "app", "hooks.json") }],
+  );
+  assert.strictEqual(rebuilds.count, 1);
+  assert.deepStrictEqual(logged, [
+    "[hooks] install: post-save cache/routing mutation failed for evil@mp: " +
+      "hooks staged copy contains symlink evil -> outside (parent: hooks, target: hooks.json).",
+  ]);
+});

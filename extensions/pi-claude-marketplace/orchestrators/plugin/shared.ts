@@ -22,6 +22,7 @@ import {
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
+import { assertSafeName } from "../../domain/name.ts";
 import { parsePluginSource } from "../../domain/source.ts";
 import {
   computeHashVersion,
@@ -55,6 +56,7 @@ import { notify } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 import {
   crossScopeFlag,
   marketplaceInOtherScope,
@@ -222,6 +224,21 @@ export function ledgerHookReasons(
     ...(signals.orphanRewake === true ? (["orphan rewake"] as const) : []),
     ...(signals.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
   ];
+}
+
+/**
+ * HSRC-05 / NFR-10: the path of a plugin's staged hooks copy,
+ * `<hooksDir>/<plugin>/hooks.json`. Every router fill after install, enable,
+ * or update reads this path, as the load does, so the router holds the
+ * composed hooks of every source. The hooks bridge keeps its own write path
+ * private (D-57-03). The name must be safe, and the path must stay inside the
+ * scope's hooks directory.
+ */
+export async function stagedHooksPath(locations: ScopedLocations, plugin: string): Promise<string> {
+  assertSafeName(plugin, "plugin name");
+  const target = path.join(locations.hooksDir, plugin, "hooks.json");
+  await assertPathInside(locations.hooksDir, target, "hooks staged copy");
+  return target;
 }
 
 /**
