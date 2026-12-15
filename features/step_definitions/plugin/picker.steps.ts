@@ -30,7 +30,7 @@ async function openPickerInTerminal(
   command: string,
   columns?: number,
 ): Promise<void> {
-  const tui = await world.startTuiSession("none", columns);
+  const tui = world.startedTuiSession() ?? (await world.startTuiSession("none", columns));
   await openPicker(tui, expandTokens(command, world.tokens));
 }
 

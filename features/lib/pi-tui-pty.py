@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import json
 import pty
 import select
 import signal
@@ -15,32 +16,37 @@ from collections.abc import Sequence
 
 
 READY_PREFIX = "PI_TUI_PTY_READY"
-ROWS = 40
+DEFAULT_ROWS = 40
 DEFAULT_COLUMNS = 120
-USAGE = "usage: pi-tui-pty.py [--columns N] -- command [argument ...]"
+USAGE = "usage: pi-tui-pty.py [--columns N] [--rows N] -- command [argument ...]"
 
 
-def parse_arguments(arguments: Sequence[str]) -> tuple[int, list[str]]:
-    """Return the terminal's columns and the command to run."""
+def parse_arguments(arguments: Sequence[str]) -> tuple[int, int, list[str]]:
+    """Return the terminal size and the command to run."""
     columns = DEFAULT_COLUMNS
+    rows = DEFAULT_ROWS
     rest = list(arguments)
-    if len(rest) >= 2 and rest[0] == "--columns":
-        if not rest[1].isdecimal() or int(rest[1]) == 0:
+    while len(rest) >= 2 and rest[0] in ("--columns", "--rows"):
+        if not rest[1].isdecimal() or not (2 if rest[0] == "--columns" else 1) <= int(rest[1]) <= 500:
             raise ValueError(USAGE)
-        columns = int(rest[1])
+        if rest[0] == "--columns":
+            columns = int(rest[1])
+        else:
+            rows = int(rest[1])
         rest = rest[2:]
     if len(rest) < 2 or rest[0] != "--":
         raise ValueError(USAGE)
-    return columns, rest[1:]
+    return columns, rows, rest[1:]
 
 
-def set_terminal_size(file_descriptor: int, columns: int) -> None:
-    size = struct.pack("HHHH", ROWS, columns, 0, 0)
+def set_terminal_size(file_descriptor: int, columns: int, rows: int) -> None:
+    size = struct.pack("HHHH", rows, columns, 0, 0)
     fcntl.ioctl(file_descriptor, termios.TIOCSWINSZ, size)
 
 
 def relay(master: int, child: int) -> int:
     stdin_open = True
+    pending = b""
     while True:
         readable = [master]
         if stdin_open:
@@ -60,9 +66,24 @@ def relay(master: int, child: int) -> int:
         if stdin_open and sys.stdin.fileno() in ready:
             input_bytes = os.read(sys.stdin.fileno(), 65_536)
             if input_bytes:
-                os.write(master, input_bytes)
+                pending += input_bytes
+                while b"\n" in pending:
+                    line, pending = pending.split(b"\n", 1)
+                    request = json.loads(line)
+                    if request["type"] == "input":
+                        os.write(master, request["text"].encode())
+                    elif request["type"] == "resize":
+                        columns, rows = request["columns"], request["rows"]
+                        if not all(type(n) is int and 1 <= n <= 500 for n in (columns, rows)) or columns < 2:
+                            raise ValueError("invalid terminal size")
+                        set_terminal_size(master, columns, rows)
+                        os.kill(child, signal.SIGWINCH)
+                        os.write(sys.stderr.fileno(), f"PI_TUI_PTY_RESIZED {columns} {rows}\n".encode())
+                    else:
+                        raise ValueError("unknown PTY request")
             else:
                 stdin_open = False
+                os.kill(child, signal.SIGTERM)
 
         completed, status = os.waitpid(child, os.WNOHANG)
         if completed == child:
@@ -81,12 +102,12 @@ def relay(master: int, child: int) -> int:
 
 
 def main(arguments: Sequence[str]) -> int:
-    columns, command = parse_arguments(arguments)
+    columns, rows, command = parse_arguments(arguments)
     master, slave = pty.openpty()
     try:
         if not os.isatty(slave):
             raise RuntimeError("the allocated PTY slave is not interactive")
-        set_terminal_size(slave, columns)
+        set_terminal_size(slave, columns, rows)
         child = os.fork()
         if child == 0:
             os.close(master)

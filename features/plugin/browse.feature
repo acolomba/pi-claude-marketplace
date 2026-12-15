@@ -5,6 +5,39 @@ Feature: Plugin browse
   mode and read its JSON results. In a real terminal the picker opens, and a driver reads its rows
   from the screen and chooses or cancels as the user does.
 
+  Scenario: Add a local marketplace and install through a resized browser
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | lint | 2.0.0   |
+    Given the marketplace "user-tools" is published as a dir source
+    Given the marketplace "user-tools" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/extras --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● extras [project] (added)
+      """
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name   | source                     |
+      | extras | {home}/marketplaces/extras |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "extras [project]" in the plugin picker
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    Then the plugin picker shows the screen "Plugins in extras [project]" with these rows:
+      | label            | description |
+      | [available] lint | 2.0.0       |
+    When the user chooses "[available] lint" in the plugin picker
+    When the user chooses "Install" in the plugin picker
+    When the user chooses "Project" in the plugin picker
+    Then the installation record of the project scope holds these plugins:
+      | id          | version | enabled |
+      | lint@extras | 2.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id          |
+      | lint@extras |
+    Then the config and installation record bytes of the user scope are unchanged
+
   Scenario: Browsing outside the terminal UI is refused with a pointer to list
     When the user runs "/claude:plugin browse"
     Then the result has these fields:
