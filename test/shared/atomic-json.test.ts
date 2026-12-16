@@ -251,6 +251,17 @@ test("removes the temporary file of a cache document when the rename fails", asy
   assert.deepStrictEqual(await readdir(directory), ["cache.json"]);
 });
 
+test("reports the write error of a cache document when the cleanup fails too", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-cleanup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "cache.json");
+  await mkdir(`${filePath}.name-1.tmp`);
+
+  // act + assert
+  await assert.rejects(() => writeCacheJson(filePath, {}, () => "name-1"), { code: "EEXIST" });
+});
+
 test("gives each write of a cache document its own temporary name", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-concurrent-"));

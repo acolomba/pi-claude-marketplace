@@ -13,9 +13,9 @@
 // same update operations factory the extension entry point binds for `update`
 // (D-26).
 //
-// The two read commands are bound as values rather than behind a factory: no
-// caller has an owner to bind into them. Info takes none, and a caller passes
-// the status cache with each search (SCACHE-01).
+// Fetch, info, and search are bound as values rather than behind a factory: no
+// caller has an owner to bind into them. A caller passes the status cache with
+// each search (SCACHE-01).
 
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 

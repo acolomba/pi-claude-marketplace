@@ -65,7 +65,8 @@ export async function writeCacheJson(
     await writeFile(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
     await rename(temporaryPath, filePath);
   } catch (err) {
-    await rm(temporaryPath, { force: true });
+    // The write's own error is the one to report, not a failed cleanup.
+    await rm(temporaryPath, { force: true }).catch(() => undefined);
     throw err;
   }
 }

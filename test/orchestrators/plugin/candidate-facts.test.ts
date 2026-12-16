@@ -234,8 +234,9 @@ describe("readCatalogFacts from the plugin files", () => {
   });
 
   for (const mcpImplementation of ["adapter", "builtin", "none"] as const) {
-    test(`turns a read that throws into a failed fact without the error text under ${mcpImplementation}`, async (testContext) => {
+    test(`turns a read that throws into a failed fact and logs the error text under ${mcpImplementation}`, async (testContext) => {
       // arrange
+      const logged = captureDebugLog(testContext);
       const source = await thirdPartySource(testContext);
       const factOf = await directReads({ ...source, mcpImplementation });
 
@@ -244,6 +245,8 @@ describe("readCatalogFacts from the plugin files", () => {
 
       // assert
       assert.deepStrictEqual(fact, { kind: "failed", reason: "unreadable" });
+      assert.strictEqual(logged.length, 1);
+      assert.match(logged[0] ?? "", /^\[cache\] plugin files of bad\/name not read: \S/);
     });
   }
 

@@ -20,7 +20,8 @@ import { createManifestCache } from "./manifest-cache.ts";
 
 /**
  * MM-1: `marketplace.json` shape. Required: string `name`, array `plugins`.
- * Optional: boolean `strict` (default true per MM-5), `owner.name`.
+ * Optional: boolean `strict` (default true per MM-5), `owner.name`. The loader
+ * also refuses a plugin name that repeats (D-PS-16).
  *
  * The schema only validates the `strict` field's presence and type. No
  * consumer branches on it: `resolveStrict` is the one resolution path, so a

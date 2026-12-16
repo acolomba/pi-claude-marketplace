@@ -12,8 +12,8 @@
 // adds the facts that a run needed and the cache did not have.
 //
 //   - Check: each open takes the check values: the catalog file, the root
-//     folder of the marketplace, the folder of the plugin clones, the
-//     marketplace record, and the MCP implementation. An entry in memory or in
+//     folder of the marketplace, the folder of the plugin clones, the source in
+//     the marketplace record, and the MCP implementation. An entry in memory or in
 //     the file serves only while they are equal, and for ten minutes at most
 //     (D-PS-14). So no command's correctness depends on a drop. The root folder
 //     shows a refresh that moved the checkout away and put it back: a plugin

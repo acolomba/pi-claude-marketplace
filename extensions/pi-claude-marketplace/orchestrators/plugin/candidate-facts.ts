@@ -59,6 +59,7 @@ export function pluginFactReader(
         ...(candidate.version !== undefined && { version: candidate.version }),
       };
     } catch (error: unknown) {
+      hookDebugLog(`plugin files of ${entry.name} not read: ${errorMessage(error)}`, "cache");
       return { kind: "failed", reason: narrowProbeError(error) };
     }
   };
