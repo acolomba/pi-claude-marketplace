@@ -373,3 +373,18 @@ a model turn at all?
 | 026  | meta-name-extraction                | standard   | Given a Claude workflow script, when meta.name is extracted statically with acorn rather than by regex or filename, then confirm it survives comment/string decoys, reports its failure modes precisely, and matches upstream command naming on real plugin scripts | ✓ VALIDATED       | pi-extension, workflows, naming, parser, prototype |
 | 027  | workflow-engine-3-10-1-recheck      | standard   | Given the workflows-milestone claims measured against @quintinshaw/pi-dynamic-workflows 3.5.1, when the same probes are re-driven against 3.10.1, then determine which claims survive the six-minor engine drift and which need regrading | ✓ VALIDATED       | pi-extension, workflows, engine-drift, re-verification |
 | 028  | model-free-harness                  | standard   | Given kit@fixtures with every component kind installed in a headless RPC Pi with its companions, when each kind is checked through host surfaces and Pi's faux model, then every kind is verifiable without an authenticated LLM | ✓ VALIDATED       | cucumber, rpc, faux-model, components, companions |
+
+## Terminal browser design
+
+### plugin-browser-terminal
+
+Move the approved browser sketch into a real terminal, inspect Claude Code's
+current interactive plugin interface, and have a separate agent review parity.
+Keep the user-approved decisions TUI-S01–TUI-S18 and the Pi scope, configuration,
+partial-support and iconography differences. Remove the local-path download
+advice. Make routine design decisions autonomously and retain uncertain choices
+in an untracked scratchpad.
+
+| # | Idea | Name | Type | Validates | Verdict | Tags |
+| --- | --- | --- | --- | --- | --- | --- |
+| 029 | plugin-browser-terminal | plugin-browser-terminal | standard | Real PTY and Pi-host input, cell layout, pagination, mouse controls and upstream design review | PARTIAL — mechanics verified; fixture operations, not production replacement | tui, prototype, claude-parity, xterm |

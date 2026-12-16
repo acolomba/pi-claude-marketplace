@@ -1,0 +1,120 @@
+---
+spike: 029
+idea: plugin-browser-terminal
+name: plugin-browser-terminal
+type: standard
+validates: "Given the browser design, when it runs in a real terminal, keyboard, mouse, resizing and all operation routes remain usable."
+verdict: PARTIAL
+related: [006, 007, 028]
+tags: [tui, prototype, claude-parity, xterm]
+---
+
+# Plugin browser terminal prototype
+
+## Requirements
+
+Preserve TUI-S01 through TUI-S18 in `../../sketches/MANIFEST.md`.
+Remove the local-path download advice. Run in a real terminal, inspect current
+Claude Code, then obtain a separate agent's review against live evidence and docs.
+Make routine decisions autonomously; record uncertainty in the untracked
+`../../sketches/DECISION-SCRATCHPAD.md`.
+
+## Research
+
+The installed Pi terminal package provides normalized keyboard input and ANSI
+width measurement. The existing `features/lib/pi-tui-pty.py` provides a real PTY
+and resize protocol. xterm.js 6.0.0 is already installed. Its `onData`, `write`
+and `resize` APIs provide a live viewer without an added dependency.
+Reference: https://xtermjs.org/docs/api/terminal/classes/terminal/ (2026-12-16).
+
+| Approach | Result |
+| --- | --- |
+| Port more HTML controls | Does not validate terminal input, cell layout or mouse reporting. |
+| Pi terminal component in a real PTY | Selected; usable directly in a terminal and through xterm.js. |
+
+## How to run
+
+`node .planning/spikes/029-plugin-browser-terminal/terminal.mjs`
+
+Or start the local browser viewer:
+`node .planning/spikes/029-plugin-browser-terminal/serve.mjs`
+
+All operations use disposable in-memory fixtures. No real plugins are changed.
+
+## Investigation trail
+
+- Started from the accepted HTML design and command-to-screen inventory.
+- Reused the repository PTY transport, with a native terminal renderer.
+- Claude Code is now 2.1.348, superseding the earlier 2.1.346 observation.
+
+## Results
+
+Terminal input, layout, mouse controls and Pi-host integration verified. The independent review is complete; operation effects remain fixtures.
+
+## Interactive use
+
+The viewer prints a loopback URL. Open it and choose Browser prototype,
+105 messages, Empty setup, Operation failure, or Claude Code. The outer controls
+resize the real PTY. Use Restart after Escape closes a session. All scripts run
+from the repository root and use its existing dependencies.
+
+To try the same component inside Pi:
+
+```sh
+pi -e .planning/spikes/029-plugin-browser-terminal/terminal.mjs
+```
+
+Then run `/browser-prototype`. This command is a fixture and does not replace
+`/claude:plugin browse`. Its Reload action closes the fixture; it does not reload
+real plugins.
+
+Claude inspection uses the installed `/opt/homebrew/bin/claude` and macOS
+`sandbox-exec`. It creates a temporary home, configuration, cache, project and
+45-plugin local marketplace. Network and real Claude credentials are blocked.
+The first run can show trust and dummy-key prompts. These concern only the fixture.
+Stopping the server removes the Claude fixture and preserves session recordings
+in the temporary artifact directory printed at startup.
+
+Computer/Ghostty control is unavailable in this session. The recorded observations
+are from a real Claude PTY rendered in xterm.js. See `DESIGN-REVIEW.md` for evidence
+and the full command coverage audit.
+
+## Verification
+
+```sh
+node --test .planning/spikes/029-plugin-browser-terminal/verify.mjs
+node .planning/spikes/029-plugin-browser-terminal/verify-pi.mjs
+node .planning/spikes/029-plugin-browser-terminal/verify-browser.mjs <viewer-url>
+```
+
+The browser check uses Playwright's installed Chromium. Set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` when the browser binary is elsewhere.
+
+Verified on 2026-12-16:
+
+- 14 focused checks: adaptive pagination, all 105 messages reachable, row/page
+  movement, drag bounds, resize focus, 10-second/next-interaction feedback,
+  scope/layer independence, pruning default, partial installs, query semantics,
+  scoped installations, actual retry intent, and batch command targets.
+- Real xterm keyboard and mouse: type/search, detail/install, disable, feedback,
+  Page Down, one-row arrow clicks, thumb dragging, 24/32/40-row resizing; no browser errors.
+- Real Pi host: load extension, open custom overlay, type/filter, open details,
+  capture the screen and exit. The existing Pi harness owns cleanup.
+- Independent Claude review: local installs, selections, scoped details,
+  enablement, marketplace management, errors and paging. Version 2.1.348.
+
+No production source, dependency or CI input changed. These checks validate the
+prototype; they are not the production `npm run check` gate.
+
+## Design status
+
+The terminal mechanics and host integration are verified. The verdict remains
+PARTIAL because operation effects are simulated. Full progress/cancellation,
+partial bulk failure, duplicate marketplace scope identities, inheritance,
+import choices, prune dependency effects and reset reconstruction need production
+behavioral scenarios and further fixtures. The separate options screen is the
+current choice. The untracked scratchpad records uncertain decisions.
+
+The original status glyphs are retained. The logo uses the exact 16×12 bitmap in
+an 8×3 Braille fallback. `PI_BROWSER_LOGO=octant` selects the denser octant form;
+that form still requires font verification in Ghostty.

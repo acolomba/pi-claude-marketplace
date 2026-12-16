@@ -1,0 +1,1428 @@
+/** Interactive design fixture. Run directly, or load as a Pi extension. */
+import { pathToFileURL } from "node:url";
+import { tokenizeArgs } from "../../../extensions/pi-claude-marketplace/edge/args.ts";
+import {
+  rankMatch,
+  compareSearchHits,
+} from "../../../extensions/pi-claude-marketplace/domain/search-match.ts";
+import { completionFlagEntries } from "../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
+import {
+  ProcessTerminal,
+  matchesKey,
+  decodePrintableKey,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
+
+const ESC = "\x1b[";
+const reset = `${ESC}0m`;
+const cyan = (s) => `${ESC}38;5;117m${s}${reset}`;
+const muted = (s) => `${ESC}38;5;245m${s}${reset}`;
+const red = (s) => `${ESC}38;2;255;82;82m${s}${reset}`;
+const inverse = (s) => `${ESC}7m${s}${reset}`;
+const tabs = ["Search", "Installed", "Marketplaces", "Changes", "Messages", "Settings"];
+const official = "claude-plugins-official";
+const bitmap = [
+  "################",
+  "#..............#",
+  "#..............#",
+  "#...##########.#",
+  "#...##.##.####.#",
+  "#.##########...#",
+  "#.##########...#",
+  "#....##..##....#",
+  "#....##..##....#",
+  "#....##..##....#",
+  "#..............#",
+  "################",
+];
+const octants = ["𜵊🮂𜶮𜶮𜶮𜶮𜶮𜶘", "▌𜴳𜶫𜵯𜶩𜵰🮂▐", "𜷀▂𜶵𜶰𜶵𜶰▂𜷕"];
+const braille = Array.from({ length: 3 }, (_, r) =>
+  Array.from({ length: 8 }, (_, c) => {
+    const bits = [
+      [0, 3],
+      [1, 4],
+      [2, 5],
+      [6, 7],
+    ];
+    let value = 0;
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 2; x++)
+        if (bitmap[r * 4 + y][c * 2 + x] === "#") value |= 1 << bits[y][x];
+    return String.fromCodePoint(0x2800 + value);
+  }).join(""),
+);
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const currentChoice = (app) =>
+  app.page === "operation" || app.page === "autoapply" || app.page === "add";
+const icon = (p) =>
+  p.installed
+    ? p.enabled === false
+      ? "◍"
+      : p.partial
+        ? "◉"
+        : "●"
+    : p.remote
+      ? "◌"
+      : p.blocked
+        ? "⊘"
+        : p.partial
+          ? "⊖"
+          : "○";
+
+export class BrowserPrototype {
+  constructor(
+    redraw = () => {},
+    close = () => {},
+    size = () => ({ columns: 100, rows: 32 }),
+    scenario = "mixed",
+  ) {
+    this.redraw = redraw;
+    this.close = close;
+    this.size = size;
+    this.capturesViewportInput = true;
+    this.tab = 0;
+    this.page = "root";
+    this.stack = [];
+    this.cursor = 0;
+    this.offset = 0;
+    this.focus = -1;
+    this.query = "";
+    this.marketQuery = "";
+    this.scopes = Object.fromEntries(tabs.map((t) => [t, "all"]));
+    this.markets = Array.from({ length: 31 }, (_, i) => ({
+      name: i === 0 ? "community-tools" : `marketplace-${String(i).padStart(2, "0")}`,
+      scope: i % 2 ? "user" : "project",
+      source: `example/team-${i}`,
+      auto: false,
+    }));
+    this.plugins = this.markets.map((m, i) => ({
+      name:
+        i === 0
+          ? "review-kit"
+          : i === 1
+            ? "formatter"
+            : i === 2
+              ? "research-tools"
+              : i === 3
+                ? "language-tools"
+                : `tool-${String(i).padStart(2, "0")}`,
+      market: m.name,
+      scope: m.scope,
+      description:
+        i === 0
+          ? "Review changes with skills and agents. LSP components are unsupported."
+          : i === 2
+            ? "Remote manifest; fetch to inspect components."
+            : `Skills and commands from ${m.name}.`,
+      partial: i === 0,
+      remote: i === 2,
+      blocked: i === 3,
+      installed: i === 1,
+      enabled: true,
+    }));
+    this.installations = new Map(
+      this.plugins
+        .filter((p) => p.installed)
+        .map((p) => [`${p.name}@${p.market}:${p.scope}`, { ...p }]),
+    );
+    this.selectedMarkets = new Set(this.markets.map((m) => m.name));
+    this.statusFilters = new Set();
+    this.selected = new Set();
+    this.messages = [];
+    this.pending = ["project"];
+    this.reloadScopes = new Set();
+    this.autoapply = {};
+    this.target = {
+      scope: "project",
+      local: false,
+      partial: false,
+      map: false,
+      prune: true,
+      keep: false,
+      dry: false,
+    };
+    this.notice = null;
+    this.timer = null;
+    this.editing = null;
+    this.source = "";
+    this.failNext = false;
+    this.events = [];
+    this.logo = process.env.PI_BROWSER_LOGO === "octant" ? octants : braille;
+    if (scenario === "messages") {
+      this.tab = 4;
+      this.messages = Array.from({ length: 105 }, (_, i) => ({
+        id: i,
+        text: `${i % 5 === 0 ? "Catalog refresh failed" : "Plugin operation completed"} ${i + 1}`,
+        scope: i % 2 ? "user" : "project",
+        error: i % 5 === 0,
+        command: "/claude:plugin update",
+        time: new Date().toISOString(),
+      }));
+    }
+    if (scenario === "failure") this.failNext = true;
+    if (scenario === "empty") {
+      this.markets = [];
+      this.plugins = [];
+      this.installations.clear();
+      this.selectedMarkets.clear();
+      this.pending = [];
+    }
+  }
+  invalidate() {}
+  log(kind, detail) {
+    this.events.push({ time: new Date().toISOString(), kind, ...detail });
+  }
+  dispose() {
+    clearTimeout(this.timer);
+  }
+  dismissNotice() {
+    clearTimeout(this.timer);
+    this.notice = null;
+  }
+  notify(text, error = false, command = "", intent = null) {
+    this.dismissNotice();
+    this.notice = { text, error };
+    this.messages.unshift({
+      id: Date.now(),
+      text,
+      error,
+      scope: this.target.scope || "all",
+      command,
+      intent,
+      time: new Date().toISOString(),
+    });
+    this.log("operation", { text, error, command });
+    this.timer = setTimeout(() => {
+      this.notice = null;
+      this.redraw();
+    }, 10000);
+    this.timer.unref?.();
+    this.redraw();
+  }
+  go(page, extra = {}) {
+    this.stack.push({
+      page: this.page,
+      cursor: this.cursor,
+      offset: this.offset,
+      focus: this.focus,
+      extra: this.detail,
+    });
+    this.page = page;
+    this.detail = extra;
+    this.cursor = 0;
+    this.offset = 0;
+    this.focus = -1;
+    this.editing = null;
+  }
+  back() {
+    if (this.editing) {
+      this.editing = null;
+      return;
+    }
+    const previous = this.stack.pop();
+    if (previous) {
+      this.page = previous.page;
+      this.cursor = previous.cursor;
+      this.offset = previous.offset;
+      this.focus = previous.focus;
+      this.detail = previous.extra;
+    } else this.close();
+  }
+  switchTab(index) {
+    this.tab = (index + tabs.length) % tabs.length;
+    this.page = "root";
+    this.stack = [];
+    this.cursor = 0;
+    this.offset = 0;
+    this.focus = -1;
+    this.editing = null;
+  }
+  action(label, run, description = "") {
+    return { label, run, description, toggle: label.startsWith("[x]") || label.startsWith("[ ]") };
+  }
+  choice(label, object, key, values) {
+    return {
+      label: () =>
+        `${label}: ${values.map(([value, name]) => `(${object[key] === value ? "x" : " "}) ${name}`).join("  ")}`,
+      run: () => {
+        object[key] = values[(values.findIndex(([v]) => v === object[key]) + 1) % values.length][0];
+      },
+      shift: (direction) => {
+        object[key] =
+          values[
+            (values.findIndex(([v]) => v === object[key]) + direction + values.length) %
+              values.length
+          ][0];
+      },
+      choice: true,
+    };
+  }
+  toggle(label, key) {
+    return {
+      label: () => `[${this.target[key] ? "x" : " "}] ${label}`,
+      run: () => {
+        this.target[key] = !this.target[key];
+      },
+      toggle: true,
+    };
+  }
+  options(local = true) {
+    return [
+      this.choice("Scope", this.target, "scope", [
+        ["project", "Project (this repository)"],
+        ["user", "User (all projects)"],
+      ]),
+      ...(local
+        ? [
+            this.choice("Configuration", this.target, "local", [
+              [false, "Base"],
+              [true, "Local"],
+            ]),
+          ]
+        : []),
+    ];
+  }
+  filtered(items) {
+    const scope = this.scopes[tabs[this.tab]];
+    return items.filter((x) => scope === "all" || x.scope === scope || x.scope === "all");
+  }
+  text(item) {
+    return typeof item.label === "function" ? item.label() : item.label;
+  }
+  controls() {
+    if (this.page !== "root" && this.page !== "filters") return [];
+    if (this.page === "filters")
+      return [
+        this.action(`Search marketplaces: ${this.marketQuery || "type / to search"}`, () => {
+          this.editing = "marketQuery";
+        }),
+      ];
+    const result = [];
+    if (this.tab < 3)
+      result.push(
+        this.action(`Search: ${this.query || "type / to search"}`, () => {
+          this.editing = "query";
+        }),
+      );
+    if (this.tab < 5)
+      result.push(
+        this.choice("Scope", this.scopes, tabs[this.tab], [
+          ["all", "All"],
+          ["project", "Project"],
+          ["user", "User"],
+        ]),
+      );
+    const button = (label, run) => result.push(this.action(label, run));
+    if (this.tab === 0) {
+      button("Filters", () => this.go("filters"));
+      if (this.selected.size)
+        button(`Install selected (${this.selected.size})`, () =>
+          this.openOperation(
+            "install",
+            this.plugins.filter((p) => this.selected.has(this.pluginId(p))),
+          ),
+        );
+    }
+    if (this.tab === 1) button("Actions", () => this.go("bulk"));
+    if (this.tab === 2) {
+      button("Add marketplace", () => {
+        this.source = "";
+        this.go("add");
+      });
+      button("Actions", () => this.go("market-bulk"));
+    }
+    if ((this.tab === 0 || this.tab === 2) && !this.markets.some((m) => m.name === official))
+      button("Add official marketplace", () => this.openOperation("bootstrap"));
+    if (this.tab === 4 && this.messages.length)
+      button("Clear messages", () => this.go("clear-messages"));
+    return result;
+  }
+  openOperation(operation, subject, allScopes = false) {
+    this.target = {
+      scope: subject?.installed
+        ? subject.scope
+        : operation.startsWith("marketplace") && subject?.scope
+          ? subject.scope
+          : "user",
+      local: false,
+      partial: false,
+      map: false,
+      keep: false,
+      prune: true,
+      dry: false,
+    };
+    if (allScopes) this.target.scope = undefined;
+    this.go("operation", { operation, subject, allScopes });
+  }
+  pluginId(p) {
+    return `${p.name}@${p.market}`;
+  }
+  pluginView(p, scope) {
+    const record = scope
+      ? this.installations.get(`${this.pluginId(p)}:${scope}`)
+      : [...this.installations.values()].find((r) => this.pluginId(r) === this.pluginId(p));
+    return { ...p, ...record, installed: !!record, scope: record?.scope || p.scope };
+  }
+  pluginRows() {
+    const rows =
+      this.tab === 1
+        ? [...this.installations.values()].map((p) => ({ ...p, installed: true }))
+        : this.plugins.map((p) =>
+            this.pluginView(p, this.scopes.Search === "all" ? undefined : this.scopes.Search),
+          );
+    const terms = tokenizeArgs(this.query).map((t) => t.value);
+    if (!terms.length) return rows;
+    return rows
+      .map((p) => ({
+        ...p,
+        marketplace: p.market,
+        rank: rankMatch(terms, {
+          name: p.name,
+          displayName: p.displayName,
+          description: p.description,
+          marketplace: p.market,
+        }),
+      }))
+      .filter((p) => p.rank)
+      .sort(compareSearchHits);
+  }
+  rootItems() {
+    if (this.tab <= 1)
+      return this.filtered(this.pluginRows())
+        .filter(
+          (p) =>
+            (this.tab !== 0 || this.selectedMarkets.has(p.market)) &&
+            (this.tab !== 0 ||
+              !this.statusFilters.size ||
+              [
+                p.installed
+                  ? "installed"
+                  : !p.remote && !p.blocked && !p.partial
+                    ? "available"
+                    : "",
+                p.partial ? "partial" : "",
+                p.remote ? "remote" : "",
+                p.blocked ? "unavailable" : "",
+              ].some((s) => this.statusFilters.has(s))),
+        )
+        .map((p) => ({
+          ...this.action(
+            `${this.tab === 0 ? (p.installed || p.blocked ? "    " : `[${this.selected.has(this.pluginId(p)) ? "x" : " "}] `) : ""}${icon(p)} ${p.name}  @${p.market}  · ${p.scope}`,
+            () => this.go("plugin", { plugin: p }),
+            p.description,
+          ),
+          select: () => {
+            if (this.tab === 1) {
+              this.openOperation(p.enabled === false ? "enable" : "disable", p);
+              this.execute();
+            } else if (!p.installed && !p.blocked) {
+              const id = this.pluginId(p);
+              if (this.selected.has(id)) this.selected.delete(id);
+              else this.selected.add(id);
+            }
+          },
+        }));
+    if (this.tab === 2)
+      return this.filtered(this.markets)
+        .filter((m) => m.name.includes(this.query))
+        .map((m) =>
+          this.action(`${m.name}  · ${m.scope}`, () => this.go("market", { market: m }), m.source),
+        );
+    if (this.tab === 3)
+      return [
+        ...(this.pending.length > 1
+          ? [
+              this.action("Apply all pending changes", () =>
+                this.openOperation("apply", undefined, true),
+              ),
+            ]
+          : []),
+        ...this.pending
+          .filter((scope) => this.scopes.Changes === "all" || this.scopes.Changes === scope)
+          .map((scope) =>
+            this.action(
+              `Apply ${scope} changes`,
+              () => {
+                this.target.scope = scope;
+                this.pending = this.pending.filter((s) => s !== scope);
+                this.reloadScopes.add(scope);
+                this.notify(
+                  `Applied ${scope} changes. Reload to activate.`,
+                  false,
+                  `/claude:plugin apply --scope ${scope}`,
+                );
+              },
+              "1 declared plugin awaiting application",
+            ),
+          ),
+        ...(this.reloadScopes.size
+          ? [this.action("Reload now", () => this.reload(), "Activate applied changes in Pi")]
+          : []),
+      ];
+    if (this.tab === 4)
+      return this.filtered(this.messages).map((m) =>
+        this.action(
+          `${m.error ? "⊘" : "●"} ${m.text}  · ${m.scope}`,
+          () => this.go("message", { message: m }),
+          m.command,
+        ),
+      );
+    return [
+      this.action(
+        "Autoapply",
+        () => {
+          this.target.scope = "user";
+          this.target.local = false;
+          this.go("autoapply");
+        },
+        "Choose scope and configuration layer",
+      ),
+      this.action("Import Claude configuration", () => this.openOperation("import")),
+      this.action("Import Claude configuration · both scopes", () =>
+        this.openOperation("import", undefined, true),
+      ),
+      this.action(
+        "Reset affected scopes",
+        () => this.openOperation("reset", undefined, true),
+        "Preview which scopes need recovery",
+      ),
+      this.action(
+        "Reset scope",
+        () => this.openOperation("reset"),
+        "Remove generated state and rebuild the chosen scope",
+      ),
+      this.action(
+        "Reload now",
+        () => this.reload(),
+        "Reload Pi even when no plugin changes are pending",
+      ),
+      this.action("Help", () => this.go("help")),
+    ];
+  }
+  items() {
+    const d = this.detail || {};
+    if (this.page === "root") return this.rootItems();
+    if (this.page === "plugin") {
+      const p = d.plugin;
+      return [
+        ...(p.installed
+          ? [
+              this.action(p.enabled === false ? "Enable plugin" : "Disable plugin", () =>
+                this.openOperation(p.enabled === false ? "enable" : "disable", p),
+              ),
+              this.action("Update now", () => this.openOperation("update", p)),
+              this.action("Reinstall", () => this.openOperation("reinstall", p)),
+              this.action("Uninstall", () => this.openOperation("uninstall", p)),
+              this.action("Install in another scope", () => {
+                this.openOperation("install", p);
+                this.target.scope = p.scope === "project" ? "user" : "project";
+              }),
+            ]
+          : !p.blocked
+            ? [this.action("Install", () => this.openOperation("install", p))]
+            : []),
+        this.action(p.remote ? "Fetch and inspect" : "Fetch", () =>
+          this.openOperation(p.remote ? "info --fetch" : "fetch", p),
+        ),
+        ...(!p.remote
+          ? [this.action("Components and support", () => this.go("components", { plugin: p }))]
+          : []),
+        this.action("Back to plugins", () => this.back()),
+      ];
+    }
+    if (this.page === "components") {
+      const p = d.plugin;
+      return [
+        this.action("Skills · supported", () => {}, "Review instructions and reusable prompts"),
+        this.action("Agents · supported", () => {}, "Claude agents translated to Pi agents"),
+        ...(p.partial
+          ? [
+              this.action(
+                "⊖ LSP servers · unsupported",
+                () => {},
+                "Install supported components with the Partial option.",
+              ),
+            ]
+          : []),
+      ];
+    }
+    if (this.page === "market") {
+      const m = d.market;
+      return [
+        this.action("Browse plugins", () => {
+          this.selectedMarkets = new Set([m.name]);
+          this.switchTab(0);
+        }),
+        ...[
+          "marketplace update",
+          "update",
+          "fetch",
+          "reinstall",
+          "marketplace autoupdate",
+          "marketplace noautoupdate",
+          "marketplace remove",
+        ].map((op) =>
+          this.action(
+            {
+              "marketplace update": "Refresh catalog",
+              update: "Update plugins",
+              fetch: "Fetch plugins",
+              reinstall: "Reinstall plugins",
+              "marketplace autoupdate": "Enable automatic updates",
+              "marketplace noautoupdate": "Disable automatic updates",
+              "marketplace remove": "Remove marketplace",
+            }[op],
+            () => this.openOperation(op, m),
+          ),
+        ),
+      ];
+    }
+    if (this.page === "filters")
+      return [
+        this.action("Select all marketplaces", () => {
+          this.selectedMarkets = new Set(this.markets.map((m) => m.name));
+        }),
+        this.action("Clear marketplace selection", () => this.selectedMarkets.clear()),
+        ...["installed", "available", "unavailable", "partial", "remote"].map((s) => ({
+          label: () =>
+            `[${this.statusFilters.has(s) ? "x" : " "}] ${s[0].toUpperCase() + s.slice(1)}`,
+          run: () =>
+            this.statusFilters.has(s) ? this.statusFilters.delete(s) : this.statusFilters.add(s),
+          toggle: true,
+        })),
+        ...this.markets
+          .filter((m) => m.name.includes(this.marketQuery))
+          .map((m) => ({
+            label: () => `[${this.selectedMarkets.has(m.name) ? "x" : " "}] ${m.name} · ${m.scope}`,
+            run: () =>
+              this.selectedMarkets.has(m.name)
+                ? this.selectedMarkets.delete(m.name)
+                : this.selectedMarkets.add(m.name),
+            toggle: true,
+          })),
+        this.action("Done", () => {
+          this.back();
+          this.offset = 0;
+          this.cursor = 0;
+        }),
+      ];
+    if (this.page === "operation") {
+      const op = d.operation;
+      const fixed = op === "bootstrap";
+      return [
+        ...(fixed
+          ? [
+              this.action(
+                "Add the official marketplace in User scope",
+                () => {},
+                "Download the official catalog.",
+              ),
+            ]
+          : d.allScopes
+            ? [
+                this.action(
+                  op === "reset"
+                    ? "Affected scopes: Project and User"
+                    : "Targets: Project and User",
+                  () => {},
+                  op === "reset"
+                    ? "No incompatible generations in this fixture; reset covers both."
+                    : "One operation using the command’s no-scope behavior.",
+                ),
+                ...(["update", "reinstall"].includes(op) ? this.options().slice(1) : []),
+              ]
+            : this.options(
+                ![
+                  "fetch",
+                  "info --fetch",
+                  "prune",
+                  "reset",
+                  "import",
+                  "apply",
+                  "marketplace update",
+                ].includes(op),
+              )),
+        ...(["install", "update"].includes(op)
+          ? [
+              this.toggle("Allow unsupported components and collisions (Partial)", "partial"),
+              this.toggle("Map Claude models to Pi models", "map"),
+            ]
+          : []),
+        ...(["uninstall", "reset"].includes(op) ? [this.toggle("Keep plugin data", "keep")] : []),
+        ...(op === "uninstall" ? [this.toggle("Prune unused dependencies", "prune")] : []),
+        ...(op === "prune" ? [this.toggle("Preview only (dry run)", "dry")] : []),
+        this.action(
+          `${["uninstall", "reset", "marketplace remove"].includes(op) ? "Confirm " : ""}${this.operationLabel(op)}`,
+          () => this.execute(),
+        ),
+        this.action("Cancel", () => this.back()),
+      ];
+    }
+    if (this.page === "add")
+      return [
+        this.action(
+          `Source: ${this.source || "owner/repo, Git URL, catalog URL or local path"}`,
+          () => {
+            this.editing = "source";
+          },
+        ),
+        ...this.options(),
+        this.action("Add marketplace", () => {
+          if (!this.source.trim()) {
+            this.notify("Enter a marketplace source.", true);
+            return;
+          }
+          this.detail = { operation: "marketplace add", subject: this.source };
+          this.execute();
+        }),
+        this.action("Cancel", () => this.back()),
+      ];
+    if (this.page === "bulk")
+      return [
+        ...["update", "fetch", "reinstall"].flatMap((op) => [
+          this.action(this.operationLabel(op) + " plugins in one scope", () =>
+            this.openOperation(op),
+          ),
+          this.action(this.operationLabel(op) + " all plugins · both scopes", () =>
+            this.openOperation(op, undefined, true),
+          ),
+        ]),
+        this.action("Prune unused dependencies", () => this.openOperation("prune")),
+      ];
+    if (this.page === "market-bulk")
+      return ["marketplace update", "marketplace autoupdate", "marketplace noautoupdate"].map(
+        (op) =>
+          this.action(this.operationLabel(op) + " · all marketplaces", () =>
+            this.openOperation(op),
+          ),
+      );
+    if (this.page === "autoapply")
+      return [
+        ...this.options(),
+        this.action(
+          `[${this.autoapply[`${this.target.scope}:${this.target.local}`] ? "x" : " "}] Autoapply`,
+          () => {
+            const key = `${this.target.scope}:${this.target.local}`;
+            this.autoapply[key] = !this.autoapply[key];
+            this.notify(
+              `Autoapply ${this.autoapply[key] ? "on" : "off"} for ${this.target.scope}.`,
+              false,
+              `/claude:plugin autoapply ${this.autoapply[key] ? "on" : "off"} --scope ${this.target.scope}${this.target.local ? " --local" : ""}`,
+            );
+          },
+        ),
+        this.action("Back", () => this.back()),
+      ];
+    if (this.page === "message") {
+      const m = d.message;
+      return [
+        this.action(m.text, () => {}),
+        ...m.command
+          .split("\n")
+          .filter(Boolean)
+          .map((command) => this.action(command, () => {})),
+        ...(m.intent?.detail.subject?.market
+          ? [
+              this.action("Open plugin", () =>
+                this.go("plugin", {
+                  plugin: this.pluginView(m.intent.detail.subject, m.intent.target.scope),
+                }),
+              ),
+            ]
+          : []),
+        ...(m.intent?.detail.subject?.name && !m.intent.detail.subject.market
+          ? [
+              this.action("Open marketplace", () =>
+                this.go("market", { market: m.intent.detail.subject }),
+              ),
+            ]
+          : []),
+        ...(m.error && m.intent
+          ? [
+              this.action("Retry", () => {
+                this.back();
+                this.go("operation", m.intent.detail);
+                this.target = { ...m.intent.target };
+                this.execute();
+              }),
+            ]
+          : []),
+        this.action("Dismiss message", () => {
+          this.messages = this.messages.filter((x) => x !== m);
+          this.back();
+        }),
+      ];
+    }
+    if (this.page === "clear-messages")
+      return [
+        this.action("Clear all message history", () => {
+          this.messages = [];
+          this.back();
+        }),
+        this.action("Cancel", () => this.back()),
+      ];
+    if (this.page === "help")
+      return [
+        this.action(
+          "Navigation",
+          () => {},
+          "← → tabs · ↑ ↓ rows · Enter open · Escape back · Tab controls",
+        ),
+        this.action(
+          "Search and choices",
+          () => {},
+          "/ search · Space select/toggle · ← → change radio choice",
+        ),
+        this.action(
+          "Long lists",
+          () => {},
+          "Page Up/Down page · Home/End bounds · scrollbar arrows one row · drag thumb",
+        ),
+        this.action(
+          "Plugin states",
+          () => {},
+          "● installed · ○ available · ◍ disabled · ◌ remote · ◉ partially installed · ⊖ partially available · ⊘ unavailable",
+        ),
+        ...[
+          "bootstrap",
+          "list",
+          "info",
+          "search",
+          "install",
+          "update",
+          "fetch",
+          "reinstall",
+          "enable",
+          "disable",
+          "uninstall",
+          "prune",
+          "pending",
+          "apply",
+          "reset",
+          "autoapply",
+          "import",
+          "reload",
+          "marketplace add",
+          "marketplace remove",
+          "marketplace info",
+          "marketplace list",
+          "marketplace update",
+          "marketplace autoupdate",
+          "marketplace noautoupdate",
+        ].map((op) => this.action(op, () => this.go("command-help", { operation: op }))),
+      ];
+    if (this.page === "command-help")
+      return [
+        this.action(
+          `/claude:plugin ${d.operation}${this.signature(d.operation)}`,
+          () => {},
+          d.operation === "search"
+            ? "Every term must match name, display name, description or marketplace; quotes group a phrase."
+            : "Read views offer All, Project and User. Writes use an explicit scope or the command’s no-scope behavior.",
+        ),
+        ...completionFlagEntries(d.operation).map((flag) =>
+          this.action(
+            flag.name,
+            () => {},
+            flag.name === "--limit"
+              ? flag.description + " The browser provides pagination instead."
+              : flag.description,
+          ),
+        ),
+        ...(!["bootstrap", "reload"].includes(d.operation)
+          ? [
+              this.action(
+                "--scope user|project",
+                () => {},
+                "Read filters default to All. Configuration Base / Local is independent of scope.",
+              ),
+            ]
+          : []),
+        this.action("Back", () => this.back()),
+      ];
+    return [];
+  }
+  signature(op) {
+    if (["install", "uninstall", "enable", "disable", "info"].includes(op))
+      return " <plugin>@<marketplace>";
+    if (["update", "fetch", "reinstall"].includes(op))
+      return " [<plugin>@<marketplace> | @<marketplace>]";
+    if (op === "search") return " <term>...";
+    if (op === "list") return " [<marketplace>]";
+    if (op === "autoapply") return " [on|off]";
+    if (op === "marketplace add") return " <source>";
+    if (["marketplace remove", "marketplace info"].includes(op)) return " <name>";
+    if (["marketplace update", "marketplace autoupdate", "marketplace noautoupdate"].includes(op))
+      return " [name]";
+    return "";
+  }
+  operationLabel(op) {
+    return (
+      {
+        "info --fetch": "Fetch and inspect",
+        bootstrap: "Add official marketplace",
+        "marketplace add": "Add marketplace",
+        "marketplace remove": "Remove marketplace",
+        "marketplace update": "Refresh catalogs",
+        "marketplace autoupdate": "Enable automatic updates",
+        "marketplace noautoupdate": "Disable automatic updates",
+      }[op] || op[0].toUpperCase() + op.slice(1)
+    );
+  }
+  commandFor(op, subject, t) {
+    let command = `/claude:plugin ${op}`;
+    if (typeof subject === "string") command += ` ${JSON.stringify(subject)}`;
+    else if (subject?.market) command += ` ${subject.name}@${subject.market}`;
+    else if (subject?.name)
+      command += ` ${op.startsWith("marketplace ") ? "" : "@"}${subject.name}`;
+    if (op !== "bootstrap" && t.scope) command += ` --scope ${t.scope}`;
+    if (t.local) command += " --local";
+    if (t.partial) command += " --partial";
+    if (t.map) command += " --map-model";
+    if (t.keep) command += " --keep-data";
+    if (op === "uninstall" && t.prune) command += " --prune";
+    if (t.dry) command += " --dry-run";
+    return command;
+  }
+  execute() {
+    const { operation: op, subject } = this.detail;
+    const t = this.target;
+    const intent = { detail: { ...this.detail }, target: { ...t } };
+    const command = (Array.isArray(subject) ? subject : [subject])
+      .map((s) => this.commandFor(op, s, t))
+      .join("\n");
+    const targets = Array.isArray(subject)
+      ? subject
+      : subject?.market
+        ? [subject]
+        : this.plugins.filter((p) => !subject || p.market === subject.name);
+    if (this.failNext) {
+      this.failNext = false;
+      this.notify("Operation failed. Open Messages to inspect and retry.", true, command, intent);
+      return;
+    }
+    if (op === "install" && targets.some((p) => p.partial) && !t.partial) {
+      this.notify(
+        "This plugin has unsupported components. Select Partial to continue.",
+        true,
+        command,
+      );
+      return;
+    }
+    if (["install", "update"].includes(op) && targets.some((p) => p.blocked)) {
+      this.notify(
+        "An unavailable plugin cannot be installed. Review its support details.",
+        true,
+        command,
+      );
+      return;
+    }
+    if (
+      ["uninstall", "enable", "disable", "reinstall", "update"].includes(op) &&
+      subject?.market &&
+      !this.installations.has(`${this.pluginId(subject)}:${t.scope}`)
+    ) {
+      this.notify(`Plugin is not installed in ${t.scope} scope.`, true, command);
+      return;
+    }
+    if (op === "bootstrap") {
+      this.markets.push({
+        name: official,
+        scope: "user",
+        source: "anthropics/claude-plugins-official",
+        auto: false,
+      });
+      this.selectedMarkets.add(official);
+      this.plugins.unshift({
+        name: "frontend-design",
+        market: official,
+        scope: "user",
+        description: "Design and implement interfaces.",
+        enabled: true,
+      });
+    } else if (op === "marketplace add") {
+      const name = String(subject).split("/").filter(Boolean).at(-1);
+      this.markets.push({ name, scope: t.scope, source: subject, auto: false });
+      this.selectedMarkets.add(name);
+    } else if (op === "marketplace remove") {
+      this.markets = this.markets.filter((m) => m !== subject);
+      this.selectedMarkets.delete(subject.name);
+    } else if (op === "marketplace autoupdate" || op === "marketplace noautoupdate")
+      this.markets
+        .filter((m) => (!subject || m === subject) && m.scope === t.scope)
+        .forEach((m) => (m.auto = op === "marketplace autoupdate"));
+    else if (op === "import") {
+      for (const scope of t.scope ? [t.scope] : ["project", "user"])
+        if (!this.pending.includes(scope)) this.pending.push(scope);
+    } else if (op === "apply") {
+      for (const scope of t.scope ? [t.scope] : ["project", "user"]) {
+        this.pending = this.pending.filter((s) => s !== scope);
+        this.reloadScopes.add(scope);
+      }
+    } else if (op === "reset") {
+      for (const [key, p] of this.installations)
+        if (!t.scope || p.scope === t.scope) this.installations.delete(key);
+      for (const scope of t.scope ? [t.scope] : ["project", "user"]) this.reloadScopes.add(scope);
+    } else if (op !== "prune" && !op.startsWith("marketplace")) {
+      for (const p of targets)
+        for (const scope of t.scope ? [t.scope] : ["project", "user"]) {
+          const id = `${this.pluginId(p)}:${scope}`,
+            record = this.installations.get(id);
+          if (op === "uninstall") this.installations.delete(id);
+          else if ((op === "enable" || op === "disable") && record)
+            record.enabled = op === "enable";
+          else if (op === "fetch" || op === "info --fetch") {
+            const catalog = this.plugins.find((c) => this.pluginId(c) === this.pluginId(p));
+            if (catalog) catalog.remote = false;
+          } else if (op === "install" || record)
+            this.installations.set(id, {
+              ...p,
+              installed: true,
+              scope,
+              local: t.local,
+              enabled: true,
+            });
+        }
+      if (!["fetch", "info --fetch"].includes(op))
+        for (const scope of t.scope ? [t.scope] : ["project", "user"]) this.reloadScopes.add(scope);
+    }
+    this.selected.clear();
+    this.back();
+    if (this.page === "plugin") {
+      this.detail.plugin = this.pluginView(this.detail.plugin, t.scope);
+    }
+    this.notify(`${this.operationLabel(op)}${t.dry ? " preview" : ""} completed.`, false, command);
+  }
+  reload() {
+    this.reloadScopes.clear();
+    this.log("reload", {});
+    this.close();
+  }
+  header() {
+    if (this.page === "root") return tabs[this.tab];
+    if (this.page === "operation")
+      return (
+        this.operationLabel(this.detail.operation) +
+        (this.detail.subject?.name ? ` · ${this.detail.subject.name}` : "")
+      );
+    return (
+      {
+        filters: "Filters",
+        plugin: "Plugin details",
+        market: "Marketplace details",
+        add: "Add marketplace",
+        bulk: "Plugin actions",
+        "market-bulk": "Marketplace actions",
+        autoapply: "Autoapply",
+        message: "Message",
+        components: "Components and support",
+        "clear-messages": "Clear messages",
+        "command-help": "Command help",
+        help: "Help",
+      }[this.page] || this.page
+    );
+  }
+  render(width = this.size().columns) {
+    const height = this.size().rows;
+    this.width = width;
+    this.height = height;
+    this.hits = [];
+    if (width < 44 || height < 16)
+      return [
+        cyan("Plugin browser"),
+        `Resize to at least 44 columns × 16 rows.`,
+        `Current: ${width} × ${height}. Escape closes.`,
+      ]
+        .slice(0, height)
+        .map((l) => truncateToWidth(l, width));
+    const lines = [];
+    const put = (text, run) => {
+      if (run) this.hits.push({ x: 0, y: lines.length, width: width - 1, run });
+      lines.push(truncateToWidth(text, width - 1));
+    };
+    put(cyan("Plugins") + muted("  · terminal design fixture"));
+    let tabLine = "";
+    for (let i = 0; i < tabs.length; i++) {
+      const n =
+        i === 4 && this.messages.length
+          ? `${tabs[i]} (${this.messages.length > 100 ? "100+" : this.messages.length})`
+          : tabs[i];
+      const text = ` ${n} `;
+      if (visibleWidth(tabLine) + text.length > width - 1) {
+        put(tabLine);
+        tabLine = "";
+      }
+      this.hits.push({
+        x: visibleWidth(tabLine),
+        y: lines.length,
+        width: text.length,
+        run: () => this.switchTab(i),
+      });
+      tabLine += i === this.tab ? inverse(text) : text;
+    }
+    put(tabLine);
+    put(muted("─".repeat(width - 1)));
+    put(cyan(this.header()) + (this.editing ? muted(" · Enter done / Escape cancel") : ""));
+    this.activeControls = this.controls();
+    for (let i = 0; i < this.activeControls.length; i++) {
+      const item = this.activeControls[i];
+      put(
+        (this.focus === i ? cyan("❯ ") : "  ") +
+          (this.focus === i ? inverse(this.text(item)) : this.text(item)),
+        () => {
+          this.focus = i;
+          item.run();
+          this.cursor = 0;
+          this.offset = 0;
+        },
+      );
+    }
+    if (this.page === "plugin") {
+      const p = this.detail.plugin;
+      put(`${icon(p)} ${p.name}@${p.market}`);
+      put(
+        muted(
+          `Status: ${p.installed ? (p.enabled === false ? "disabled" : p.partial ? "partially installed" : "installed") : p.remote ? "remote" : p.blocked ? "unavailable" : p.partial ? "partially available" : "available"} · ${p.installed ? "Scope" : "Marketplace scope"}: ${p.scope} · Version: 1.0.0`,
+        ),
+      );
+      if (p.partial) put("⊖ LSP unsupported · skills and agents supported");
+    }
+    if (this.page === "market") {
+      const m = this.detail.market;
+      put(`${m.name} · ${m.scope}`);
+      put(muted(`Source: ${m.source}`));
+      put(
+        muted(
+          `${this.plugins.filter((p) => p.market === m.name).length} plugins · ${[...this.installations.values()].filter((p) => p.market === m.name).length} installed · automatic updates ${m.auto ? "on" : "off"}`,
+        ),
+      );
+    }
+    const footerRows = 3 + (this.notice ? 1 : 0) + (this.reloadScopes.size ? 1 : 0);
+    this.listTop = lines.length;
+    this.listHeight = Math.max(1, height - lines.length - footerRows);
+    this.activeItems = this.items();
+    this.cursor = clamp(this.cursor, 0, Math.max(0, this.activeItems.length - 1));
+    const rendered = this.activeItems.map((item) => [
+      ...wrapTextWithAnsi(this.text(item), width - 6),
+      ...(item.description
+        ? wrapTextWithAnsi(muted(item.description), width - 8)
+            .slice(0, 2)
+            .map((s) => "  " + s)
+        : []),
+    ]);
+    const rowHeight = Math.max(1, ...rendered.map((row) => row.length));
+    this.rowHeight = rowHeight;
+    this.capacity = Math.max(1, Math.floor(this.listHeight / rowHeight));
+    this.maxOffset = Math.max(0, this.activeItems.length - this.capacity);
+    this.offset = clamp(this.offset, 0, this.maxOffset);
+    if (this.focus === -1) {
+      if (this.cursor < this.offset) this.offset = this.cursor;
+      if (this.cursor >= this.offset + this.capacity)
+        this.offset = clamp(this.cursor - this.capacity + 1, 0, this.maxOffset);
+    }
+    const count = Math.min(this.capacity, this.activeItems.length - this.offset);
+    const trackSize = Math.max(1, this.listHeight - 2);
+    const thumbSize = Math.max(
+      1,
+      Math.floor((trackSize * this.capacity) / Math.max(this.activeItems.length, 1)),
+    );
+    this.thumbTravel = trackSize - thumbSize;
+    this.thumbStart =
+      1 + Math.round(this.maxOffset ? (this.offset / this.maxOffset) * this.thumbTravel : 0);
+    this.thumbSize = thumbSize;
+    for (let row = 0; row < this.listHeight; row++) {
+      const relative = Math.floor(row / rowHeight),
+        index = this.offset + relative,
+        sub = row % rowHeight;
+      let line = "";
+      if (relative < count) {
+        const text = rendered[index][sub] || "";
+        line =
+          (sub === 0 ? (this.focus === -1 && this.cursor === index ? cyan("❯ ") : "  ") : "  ") +
+          (sub === 0 && this.focus === -1 && this.cursor === index ? cyan(text) : text);
+        if (sub === 0)
+          this.hits.push({
+            x: 0,
+            y: lines.length,
+            width: width - 3,
+            run: () => {
+              if (this.cursor === index && this.focus === -1) this.activeItems[index].run();
+              else {
+                this.cursor = index;
+                this.focus = -1;
+              }
+            },
+          });
+      } else if (!this.activeItems.length && row === 0) line = muted("  No matching items.");
+      line += " ".repeat(Math.max(0, width - 2 - visibleWidth(line)));
+      if (this.activeItems.length > this.capacity)
+        line += cyan(
+          row === 0
+            ? "▲"
+            : row === this.listHeight - 1
+              ? "▼"
+              : row >= this.thumbStart && row < this.thumbStart + thumbSize
+                ? "█"
+                : "│",
+        );
+      put(line);
+    }
+    const total = this.activeItems.length;
+    const range = total ? `${this.offset + 1}–${this.offset + count} of ${total}` : "0 items";
+    put(
+      muted(range) +
+        `   ${this.offset > 0 ? "‹ Previous" : "          "}   ${this.offset < this.maxOffset ? "Next ›" : ""}`,
+    );
+    this.hits.push(
+      {
+        x: range.length + 3,
+        y: lines.length - 1,
+        width: 10,
+        run: () => this.scroll(-this.capacity),
+      },
+      {
+        x: range.length + 16,
+        y: lines.length - 1,
+        width: 6,
+        run: () => this.scroll(this.capacity),
+      },
+    );
+    if (this.reloadScopes.size) put(cyan("Changes applied. Reload now [r]"), () => this.reload());
+    if (this.notice)
+      put((this.notice.error ? red : cyan)(`${this.notice.error ? "⊘" : "●"} ${this.notice.text}`));
+    const help = this.editing
+      ? "Type to edit · Backspace delete · Enter done · Esc done"
+      : this.page === "filters"
+        ? "↑ ↓ navigate · Space toggle · / search marketplaces"
+        : currentChoice(this)
+          ? "↑ ↓ navigate · ← → choose · Space toggle · Enter confirm"
+          : this.page === "root" && this.tab === 0
+            ? `↑ ↓ navigate · Space select · ${this.selected.size ? "i install " + this.selected.size : "Enter details"} · / search`
+            : this.page === "root" && this.tab === 1
+              ? "↑ ↓ navigate · Space enable/disable · Enter details · / search"
+              : "↑ ↓ navigate · Enter select · ← → tabs";
+    put(muted(width < 70 ? "↑↓ move · Enter select · Space toggle" : help));
+    put(
+      muted(
+        width < 70
+          ? `Tab controls · PgUp/Dn page · Esc ${this.page === "root" ? "close" : "back"}`
+          : `Tab controls · PgUp/PgDn page · Esc ${this.page === "root" ? "close" : "back"} · ? help`,
+      ),
+    );
+    // Composite the bitmap behind controls; occupied text cells always win.
+    for (let row = 0; row < 3; row++) {
+      const index = 3 + row,
+        line = lines[index] || "",
+        used = visibleWidth(line),
+        start = width - 9;
+      if (used <= start) lines[index] = line + " ".repeat(start - used) + red(this.logo[row]);
+    }
+    return lines.slice(0, height);
+  }
+  scroll(step) {
+    this.offset = clamp(this.offset + step, 0, this.maxOffset);
+    this.cursor = clamp(
+      this.cursor,
+      this.offset,
+      Math.min(this.activeItems.length - 1, this.offset + this.capacity - 1),
+    );
+  }
+  move(step) {
+    this.cursor = clamp(this.cursor + step, 0, Math.max(0, this.activeItems.length - 1));
+    if (this.cursor < this.offset) this.offset = this.cursor;
+    if (this.cursor >= this.offset + this.capacity) this.offset = this.cursor - this.capacity + 1;
+  }
+  mouse(data) {
+    const m = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/.exec(data);
+    if (!m) return false;
+    const [, bs, xs, ys, end] = m,
+      b = Number(bs),
+      x = Number(xs) - 1,
+      y = Number(ys) - 1;
+    if (end === "m") {
+      this.drag = null;
+      return true;
+    }
+    if (b === 64 || b === 65) {
+      this.scroll(b === 64 ? -1 : 1);
+      return true;
+    }
+    if (this.drag && b === 32) {
+      const fraction = (y - this.listTop - 1 - this.drag.grab) / Math.max(1, this.thumbTravel);
+      this.offset = clamp(Math.round(fraction * this.maxOffset), 0, this.maxOffset);
+      this.cursor = clamp(this.cursor, this.offset, this.offset + this.capacity - 1);
+      return true;
+    }
+    if (b !== 0) return true;
+    if (
+      x === this.width - 2 &&
+      y >= this.listTop &&
+      y < this.listTop + this.listHeight &&
+      this.maxOffset > 0
+    ) {
+      const relative = y - this.listTop;
+      if (relative === 0) this.scroll(-1);
+      else if (relative === this.listHeight - 1) this.scroll(1);
+      else if (relative >= this.thumbStart && relative < this.thumbStart + this.thumbSize)
+        this.drag = { grab: relative - this.thumbStart };
+      else {
+        this.offset = clamp(
+          Math.round(((relative - 1) / Math.max(1, this.thumbTravel)) * this.maxOffset),
+          0,
+          this.maxOffset,
+        );
+        this.cursor = this.offset;
+      }
+      return true;
+    }
+    const hit = this.hits.find((h) => y === h.y && x >= h.x && x < h.x + h.width);
+    hit?.run();
+    return true;
+  }
+  handleMouse(event) {
+    if (event.type === "move" || event.type === "click") return { handled: true };
+    const button =
+      event.type === "wheel" ? (event.wheelDelta < 0 ? 64 : 65) : event.type === "drag" ? 32 : 0;
+    this.dismissNotice();
+    this.mouse(
+      `\x1b[<${button};${event.x + 1};${event.y + 1}${event.type === "release" ? "m" : "M"}`,
+    );
+    this.redraw();
+    return { handled: true, capture: !!this.drag, focus: true, render: true };
+  }
+  handleInput(data) {
+    if (/^\x1b\[[?\d;]*[cR]$/.test(data)) return;
+    this.dismissNotice();
+    this.log("input", { input: data });
+    if (this.mouse(data)) {
+      this.redraw();
+      return;
+    }
+    if (matchesKey(data, "ctrl+c")) {
+      this.close();
+      return;
+    }
+    if (matchesKey(data, "escape")) {
+      this.back();
+      this.redraw();
+      return;
+    }
+    if (this.editing) {
+      if (matchesKey(data, "enter")) this.editing = null;
+      else if (matchesKey(data, "backspace")) this[this.editing] = this[this.editing].slice(0, -1);
+      else {
+        const pasted = data.replace(/^\x1b\[200~/, "").replace(/\x1b\[201~$/, "");
+        const text =
+          decodePrintableKey(data) ?? (!/[\x00-\x1f\x7f]/.test(pasted) ? pasted : undefined);
+        if (text) this[this.editing] += text;
+      }
+      this.offset = 0;
+      this.cursor = 0;
+      this.redraw();
+      return;
+    }
+    const current =
+      this.focus === -1 ? this.activeItems?.[this.cursor] : this.activeControls?.[this.focus];
+    if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
+      const n = this.activeControls.length + 1;
+      this.focus = ((this.focus + 1 + (matchesKey(data, "tab") ? 1 : -1) + n) % n) - 1;
+    } else if (matchesKey(data, "up") || matchesKey(data, "down")) {
+      const step = matchesKey(data, "up") ? -1 : 1;
+      if (this.focus === -1) this.move(step);
+      else this.focus = clamp(this.focus + step, 0, this.activeControls.length - 1);
+    } else if (matchesKey(data, "left") || matchesKey(data, "right")) {
+      const step = matchesKey(data, "left") ? -1 : 1;
+      if (current?.choice) {
+        current.shift(step);
+        if (this.focus !== -1) {
+          this.cursor = 0;
+          this.offset = 0;
+        }
+      } else this.switchTab(this.tab + step);
+    } else if (matchesKey(data, "pageUp") || matchesKey(data, "pageDown"))
+      this.scroll(matchesKey(data, "pageUp") ? -this.capacity : this.capacity);
+    else if (matchesKey(data, "home")) {
+      this.cursor = 0;
+      this.offset = 0;
+    } else if (matchesKey(data, "end")) {
+      this.cursor = Math.max(0, this.activeItems.length - 1);
+      this.offset = this.maxOffset;
+    } else if (matchesKey(data, "enter")) current?.run();
+    else if (data === " ") {
+      if (current?.select) current.select();
+      else if (current?.toggle || current?.choice) current.run();
+    } else if (data === "/") {
+      if (this.page === "root" && this.tab < 3) this.editing = "query";
+      else if (this.page === "filters") this.editing = "marketQuery";
+    } else if (data === "?") this.go("help");
+    else if (data === "f" && this.page === "root" && this.tab === 0) this.go("filters");
+    else if (data === "i" && this.page === "root" && this.tab === 0 && this.selected.size)
+      this.openOperation(
+        "install",
+        this.plugins.filter((p) => this.selected.has(this.pluginId(p))),
+      );
+    else if (data === "r" && this.reloadScopes.size) this.reload();
+    this.redraw();
+  }
+}
+
+// Pi extension entry: the same render/input component can be tried inside Pi.
+export default function registerPrototype(pi) {
+  pi.registerCommand("browser-prototype", {
+    description: "Try the fixture plugin browser",
+    handler: async (_args, ctx) => {
+      await ctx.ui.custom(
+        (tui, _theme, _keys, done) => {
+          const app = new BrowserPrototype(
+            () => tui.requestRender(),
+            () => {
+              app.dispose();
+              done();
+            },
+            () => ({ columns: tui.terminal.columns, rows: tui.terminal.rows }),
+          );
+          return app;
+        },
+        { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
+      );
+    },
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const terminal = new ProcessTerminal();
+  let finished = false;
+  const app = new BrowserPrototype(
+    () => {
+      if (!finished)
+        terminal.write(
+          `${ESC}H` +
+            app
+              .render()
+              .map((line) => line + `${ESC}K`)
+              .join("\r\n") +
+            `${ESC}J`,
+        );
+    },
+    () => {
+      if (finished) return;
+      finished = true;
+      app.dispose();
+      terminal.write(`${ESC}?1000l${ESC}?1002l${ESC}?1006l${ESC}?25h${ESC}?1049l`);
+      terminal.stop();
+      process.exit(0);
+    },
+    () => ({ columns: terminal.columns, rows: terminal.rows }),
+    process.argv[2],
+  );
+  terminal.start(
+    (data) => app.handleInput(data),
+    () => app.redraw(),
+  );
+  terminal.write(`${ESC}?1049h${ESC}?25l${ESC}?1000h${ESC}?1002h${ESC}?1006h`);
+  app.redraw();
+  process.once("SIGTERM", () => app.close());
+  process.once("SIGINT", () => app.close());
+}
