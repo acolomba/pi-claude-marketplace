@@ -70,6 +70,23 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated | hook matcher mismatch | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Updating to a version that adds only a SubagentStop hook names the missing pi-subagents
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher |
+      | guard | SubagentStop |         |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated | requires pi-subagents | project | 1.0.0 | 1.1.0 |
+
   Scenario: Fetch and update classify an unknown network error alike
     Given the git repository "unknown" holds these plugins:
       | name    | version | path |

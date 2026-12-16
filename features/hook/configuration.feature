@@ -381,6 +381,34 @@ Feature: Hook configuration
       | plugin version                 | 1.0.0                                                |
       | severity                       | info                                                 |
 
+  Scenario: Info on a plugin with SubagentStart and SubagentStop hooks names pi-subagents missing while pi does not load it
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher       |
+      | start | SubagentStart | demo:reviewer |
+      | stop  | SubagentStop  | demo:reviewer |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                          |
+      | marketplace details autoupdate | false                                                |
+      | marketplace name               | fixtures                                             |
+      | marketplace scope              | project                                              |
+      | needs reload                   | false                                                |
+      | plugin components hooks        | [{"event":"SubagentStart"},{"event":"SubagentStop"}] |
+      | plugin components resolved     | true                                                 |
+      | plugin components skills       | demo-skill                                           |
+      | plugin id                      | demo@fixtures                                        |
+      | plugin name                    | demo                                                 |
+      | plugin reasons                 |                                                      |
+      | plugin requires                | [{"companion":"pi-subagents","missing":true}]        |
+      | plugin status                  | available                                            |
+      | plugin version                 | 1.0.0                                                |
+      | severity                       | info                                                 |
+
   Scenario: A plugin whose only hook listens to SubagentStop installs without --partial
     Given pi runs with the scripted model and these companions:
       | companion    |
