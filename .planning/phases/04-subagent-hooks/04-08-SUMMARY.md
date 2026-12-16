@@ -319,3 +319,43 @@ The full check found that a later child's SubagentStart could run before an earl
 - **The launch does not check that `subagent_launch` is pi-subagents' tool.** It waits only for ends that the lifecycle follows under the parent call, and only a proved pi-subagents workflow call has them.
 - **A running row waits for every end of its workflow call.** In a `parallel` workflow, a child that starts while a sibling ends waits for that end. Claude Code has no parallel form like this.
 - **A start that an end asks for does not wait.** If `right` ends before its start ran, its SubagentStart can run before SubagentStop of `left`. The coordinator required this rule, because waiting could make two ends wait for each other.
+
+### Third follow-up: a child that ends before an update shows it running
+
+The full check failed on the anchored chain scenario: the second child ran its PreToolUse for `Agent` but neither SubagentStart nor StopFailure (`/tmp/claude-1000/s/146450685420/scratchpad/check-04-fix.log`).
+
+**Cause, confirmed.** The lifecycle started a workflow child only at a running row with `activity`, and followed no child it had not seen that way. pi-subagents adds `activity` only to the rows it sends while the child's in-process progress is `running`, and it sends rows at most every 100 ms. The right child fails at its second model call, so its window is short. Rows recorded in a real run on a quiet machine: the right child showed `activity` once, 34 ms before its `failed` row (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-rows.log`). Three more runs, each under 36 busy loops on 28 cores, passed, with windows of 38 to 57 ms. So the failure needs a slower machine than these runs gave. Two new unit cases failed on the old code with no event at all (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-chain-red-unit.txt`).
+
+**Keys, from the pi-subagents 0.89.2 source.** Each child of a workflow runs through `runs.run(key, ...)`. The same `key` is the `key` of its `subagent_launch` input (`workflowChildLaunchArgs`), the `childId` of its rows (`workflowChildSummary`), and the `workflowKey` of its `results` entry. pi-subagents compiles `tasks` and the named `parallel` workflow to keys `task-<n>`, a `chain` to `step-<n>` (`step-<n>-<m>` for a parallel step), `/run` to `run`, and `/prompt-workflow` to `prompt-<n>-<name>`. A script names its own keys. Keys are unique in one workflow run: a second `runs.run` with a used key gets the first launch (`scripted-workflow.js`, `seenKeys` and `launches`). A child that a resumed workflow reuses from its journal, or reattaches to, returns before the launch approval, so it has no launch. A child with `resume` on its item passes the approval with its own key and runs as a new child. A nested workflow runs in the child's own session, so its launches and rows reach that session's handlers and not the parent's. A `runs.host` command step has no launch and no row.
+
+**What changed (`subagent-lifecycle.ts`).**
+- At the `tool_result` of a `subagent_launch` call that is pi-subagents' own, did not fail, has a `parentToolCallId`, and names a `key` and a non-empty `agent`, the lifecycle records the agent under the parent call. A blocked or refused launch fails, so it starts nothing.
+- A row that shows the end of a child with no entry starts that child, just before its end event, when the child has a launch record and the row's `runId` is a run that pi-subagents did not announce on `subagent:async-started`. The claim is made as the update arrives, before any await, so the next launch waits for it.
+- At the workflow's result, a launched child that no row reported starts and ends at its `results` entry by the same rule.
+- A running row without `activity` still starts nothing. A runner child's launch row can arrive before pi-subagents announces its run (the launch observer runs before `runAsyncPath` emits the event), so only an end row is a sure sign: a runner child's run is announced when the runner starts, before the child can end.
+- A child with no launch record, under an allowlist without `subagent_launch`, keeps the old rule.
+- The launches live in the entry of the workflow call, so the 64-call cap bounds them, and pi-subagents' 64 children per run bound one call.
+
+**Proof of the runner sign.** The real runner scenario (`features/plugin/subagent-child.feature`, "Each runner child of a foreground workflow ...") passed with the change (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-runner-green.txt`). With the background-run check removed from the new rule, it failed: the main session ran SubagentStart and SubagentStop for the runner children, which run their own (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-runner-mutation.txt`). A real run with a temporary log showed that the launch results reach the lifecycle under the parent call (`call_4`), after the child's first running row and before its end row (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-launches.log`).
+
+**No new scenario.** A chain whose second child makes no tool call before it fails passed its ordered step in two runs on the old code, so the child still showed `activity` there, and the scenario was not kept. The anchored chain scenario is the behavioral proof; its red run is the full check's.
+
+**Runs of the anchored chain scenario, after the fix** (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-chain-run-1.txt` to `-10.txt`). The load came from 36 `timeout 70` busy loops that the script started before each loaded run; each ended on its own, and the script waited for them. The load average is the one-minute value when the run started, before the loops raised it.
+
+| Run | Load | Load average at start | Result | Cucumber time |
+| --- | --- | --- | --- | --- |
+| 1 | none | 1.22 | passed | 38 s |
+| 2 | none | 2.47 | passed | 38 s |
+| 3 | none | 2.68 | passed | 39 s |
+| 4 | none | 2.94 | passed | 38 s |
+| 5 | none | 2.70 | passed | 37 s |
+| 6 | none | 2.63 | passed | 38 s |
+| 7 | 36 loops | 5.24 | passed | 73 s |
+| 8 | 36 loops | 23.54 | passed | 72 s |
+| 9 | 36 loops | 28.49 | passed | 72 s |
+| 10 | 36 loops | 28.94 | passed | 75 s |
+
+**Questionable decisions:**
+- **A launched child that ends before any `activity` starts at its end.** Its SubagentStart runs after the child has finished, just before its end event. A running row cannot start it, because no sure sign tells an in-process child from a runner child at that row.
+- **The launch is recorded when the tool result says it passed.** A `tool_result` handler of an extension that runs after this one could still turn the result into an error; pi-subagents would then not start the child, and the record would stay unused. The case was not seen.
+- **The earlier decision "A child first seen in an end row is not followed" is reversed** for a child with a launch record.

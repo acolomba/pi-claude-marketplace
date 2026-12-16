@@ -28,11 +28,17 @@
 // the parent starts it as it starts a single child; a child in a background
 // runner never shows it and runs its own events, and the parent also stands
 // aside for each run id that pi-subagents announced as a background run. A
-// child ends at the first update that shows its end state, as in Claude Code,
-// where each child ends when it finishes: `completed` runs SubagentStop and
-// `failed` runs StopFailure, with the text or the error of the last assistant
-// message of its session file, since the update holds neither; any other end
-// state runs nothing. The end is claimed as the update arrives, before the
+// child that ends within pi-subagents' 100 ms update step never shows
+// `activity`, so a child whose `subagent_launch` call passed is also followed
+// from its first end row, or from its `results` entry, when that row or entry
+// names a run that pi-subagents did not announce: a runner child's run is
+// announced when its runner starts, before it can end. A child with no passed
+// launch call, under an allowlist without `subagent_launch`, keeps the
+// `activity` rule. A child ends at the first update that shows its end
+// state, as in Claude Code, where each child ends when it finishes:
+// `completed` runs SubagentStop and `failed` runs StopFailure, with the text
+// or the error of the last assistant message of its session file, since the
+// update holds neither; any other end state runs nothing. The end is claimed as the update arrives, before the
 // other rows and before any await, so later updates and the result end the
 // child once, and it waits for a start in progress. As in Claude Code, where
 // the next Agent call follows the end of the previous child, a child that
@@ -122,6 +128,13 @@ interface ChildEntry {
 
 // T-04-27: the most calls the observer follows at once.
 const MAX_CALLS = 64;
+
+// One followed call: the entries of its children by child id, and the agent
+// of each child whose `subagent_launch` call passed, by the child's key.
+interface FollowedCall {
+  readonly children: Map<string, ChildEntry>;
+  readonly launches: Map<string, string>;
+}
 
 // The key of a single call's own entry among the entries of its call.
 const SINGLE_CHILD = "";
@@ -229,9 +242,8 @@ export function createSubagentLifecycle(
   isBackgroundRun: (runId: string) => boolean = () => false,
   readHeaderId: (file: string) => Promise<string | undefined> = readSessionHeaderId,
 ): SubagentLifecycle {
-  // The entries of each followed call, by child id; a single call's entry has
-  // the key `SINGLE_CHILD`.
-  const calls = new Map<string, Map<string, ChildEntry>>();
+  // Each followed call; a single call's entry has the key `SINGLE_CHILD`.
+  const calls = new Map<string, FollowedCall>();
   // HEVT-07: the ends in progress of each workflow call.
   const ending = new Map<string, Set<Promise<void>>>();
   const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
@@ -272,22 +284,28 @@ export function createSubagentLifecycle(
   }
 
   function entryOf(toolCallId: string, childId: string): ChildEntry | undefined {
-    return calls.get(toolCallId)?.get(childId);
+    return calls.get(toolCallId)?.children.get(childId);
+  }
+
+  function callFor(toolCallId: string): FollowedCall {
+    const known = calls.get(toolCallId);
+    if (known !== undefined) {
+      return known;
+    }
+
+    const [oldest] = calls.keys();
+    if (oldest !== undefined && calls.size >= MAX_CALLS) {
+      calls.delete(oldest);
+      hookDebugLog(`SubagentStart: dropped the oldest foreground call of ${MAX_CALLS}`);
+    }
+
+    const call: FollowedCall = { children: new Map(), launches: new Map() };
+    calls.set(toolCallId, call);
+    return call;
   }
 
   function entryFor(toolCallId: string, childId: string): ChildEntry {
-    let children = calls.get(toolCallId);
-    if (children === undefined) {
-      const [oldest] = calls.keys();
-      if (oldest !== undefined && calls.size >= MAX_CALLS) {
-        calls.delete(oldest);
-        hookDebugLog(`SubagentStart: dropped the oldest foreground call of ${MAX_CALLS}`);
-      }
-
-      children = new Map();
-      calls.set(toolCallId, children);
-    }
-
+    const { children } = callFor(toolCallId);
     const known = children.get(childId);
     if (known !== undefined) {
       return known;
@@ -495,17 +513,67 @@ export function createSubagentLifecycle(
     for (const child of workflowChildrenOf(details)) {
       const state = textOf(child, "state");
       const childId = textOf(child, "childId");
-      const entry = childId === undefined ? undefined : entryOf(event.toolCallId, childId);
-      if (state === undefined || !END_STATES.has(state) || entry?.workflow === undefined) {
+      if (state === undefined || !END_STATES.has(state) || childId === undefined) {
         continue;
       }
 
-      if (entry.ended !== true) {
+      const entry =
+        entryOf(event.toolCallId, childId) ?? launchedEntry(event.toolCallId, childId, child);
+      if (entry?.workflow !== undefined && entry.ended !== true) {
         ends.push(claimEnd(event.toolCallId, entry, child, state, ctx));
       }
     }
 
     return ends;
+  }
+
+  // HEVT-07: the agent that the passed `subagent_launch` call of a child
+  // names, when `runId` is a run that pi-subagents did not announce as a
+  // background run.
+  function launchedAgent(
+    call: FollowedCall | undefined,
+    childId: string,
+    runId: string | undefined,
+  ): string | undefined {
+    return runId === undefined || isBackgroundRun(runId) ? undefined : call?.launches.get(childId);
+  }
+
+  // HEVT-07: follows, from its first row, a launched child that no row
+  // showed running, or answers `undefined`.
+  function launchedEntry(
+    toolCallId: string,
+    childId: string,
+    child: Fields,
+  ): ChildEntry | undefined {
+    const runId = textOf(child, "runId");
+    const agentType = launchedAgent(calls.get(toolCallId), childId, runId);
+    if (agentType === undefined) {
+      return undefined;
+    }
+
+    const entry = entryFor(toolCallId, childId);
+    entry.workflow = { toolCallId, childId, runId };
+    entry.agentType = agentType;
+    return entry;
+  }
+
+  // HEVT-07: records the child that a passed `subagent_launch` call of a
+  // workflow call names. A blocked or refused call starts no child.
+  async function noteLaunch(event: ToolResultEvent): Promise<void> {
+    const { key, agent } = event.input;
+    if (
+      event.isError ||
+      event.parentToolCallId === undefined ||
+      typeof key !== "string" ||
+      typeof agent !== "string" ||
+      agent === "" ||
+      !(await tools.agentTool(SUBAGENT_LAUNCH_TOOL_NAME)) ||
+      !current()
+    ) {
+      return;
+    }
+
+    callFor(event.parentToolCallId).launches.set(key, agent);
   }
 
   // HEVT-07: ends a workflow child at the update that shows its end state.
@@ -647,16 +715,28 @@ export function createSubagentLifecycle(
   // HEVT-07: ends the children of a workflow call that the observer follows
   // and that no update ended.
   async function endWorkflow(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
-    const followed = calls.get(event.toolCallId)?.values() ?? [];
+    const call = calls.get(event.toolCallId);
     calls.delete(event.toolCallId);
-    const children = [...followed].filter((entry) => entry.ended !== true);
-
     const details = fieldsOf(event.details);
-    if (children.length === 0 || typeof details.asyncId === "string") {
+    if (call === undefined || typeof details.asyncId === "string") {
       return;
     }
 
     const results = Array.isArray(details.results) ? details.results.map(fieldsOf) : [];
+    const children = [...call.children.values()].filter((entry) => entry.ended !== true);
+    for (const childId of call.launches.keys()) {
+      const result = results.find(({ workflowKey }) => workflowKey === childId);
+      const runId = result === undefined ? undefined : textOf(result, "runId");
+      const agentType = launchedAgent(call, childId, runId);
+      if (!call.children.has(childId) && agentType !== undefined) {
+        children.push({
+          claim: "none",
+          agentType,
+          workflow: { toolCallId: event.toolCallId, childId, runId },
+        });
+      }
+    }
+
     await Promise.all(
       children.map((entry) =>
         endWorkflowChild(
@@ -673,6 +753,11 @@ export function createSubagentLifecycle(
     event: ToolResultEvent,
     ctx: ExtensionContext,
   ): Promise<HookToolFacts> {
+    if (event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+      await noteLaunch(event);
+      return {};
+    }
+
     if (!(await isAgentCall(event.toolName, event.input))) {
       if (current()) {
         await endWorkflow(event, ctx);

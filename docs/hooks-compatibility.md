@@ -383,7 +383,7 @@ In the main session, the two events only observe. The child has already started 
 These limits apply in the main session:
 
 - A foreground child that fails before any live update reports it runs no event. A foreground child that succeeds before any update starts it runs `SubagentStart` at the result, just before `SubagentStop`.
-- An in-process workflow child that ends before an update shows it running runs neither event.
+- pi-subagents sends an update at most every 100 ms, so a short child can end before any update shows it running. Such a child starts at the first update that shows its end, or at the workflow's result, just before its end event, when its `subagent_launch` call passed and pi-subagents did not announce its run as a background run. Under a tool allowlist without `subagent_launch`, it runs neither event (SAGAP-07).
 - A final text whose last line in the session file is longer than 1 MiB is left out of `last_assistant_message`.
 - The bridge follows at most 64 foreground calls at a time. A workflow call counts once, with all its in-process children. The bridge drops the oldest call with a debug line.
 
@@ -420,7 +420,7 @@ A plugin that you installed with an earlier release keeps a staged hooks copy wi
 Each gap below has a drafted request for pi-subagents in the backlog. The drafts are not sent.
 
 - **SAGAP-01, control of a foreground child.** A foreground child loads no ambient extension, this one included. So start context cannot reach it, a `SubagentStop` block cannot keep it running, and its own tool calls run no plugin hook.
-- **SAGAP-02, an end for each workflow child.** pi-subagents gives no end event for each child of a workflow. The bridge ends an in-process child at the live update that shows its end. That update holds neither the child's final text nor its error, so both come from the child's session file. A started child whose end no update reports, and that has no matching entry in the result, gets neither `SubagentStop` nor `StopFailure`. A failed workflow's result lists no child.
+- **SAGAP-02, an end for each workflow child.** pi-subagents gives no start or end event for each child of a workflow. The bridge starts an in-process child at the first live update that shows it running, or, after its `subagent_launch` call, at the first one that shows its end. It ends the child at the live update that shows its end. That update holds neither the child's final text nor its error, so both come from the child's session file. A started child whose end no update reports, and that has no matching entry in the result, gets neither `SubagentStop` nor `StopFailure`. A failed workflow's result lists no child.
 - **SAGAP-03, approval in runners.** A workflow that a background child starts asks for no `subagent_launch` approval, so no guard sees its children.
 - **SAGAP-04, the identity of a delegation.** A delegation through `prompt-template:subagent:request` makes no tool call, and its start event and updates name no child session. So a foreground delegation runs neither event in the main session. Its background children run their own.
 - **SAGAP-05, the child id at a background launch.** The launch result and `subagent:async-started` carry the run id but not the child's session id. So a background launch's `tool_response` has no `agentId`.
