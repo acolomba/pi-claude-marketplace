@@ -34,7 +34,11 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 
 ### Build verification
 
-Read `.agents/skills/local-verification/SKILL.md` when planning or running checks. A build input is a file that a build or a CI job reads. When a staged file is a build input, the pre-commit hook runs `npm run check:commit`. It runs the static checks, the unit tests that have no source pair, and direct coverage for the staged source-test pairs. It runs all pairs when the commit stages shared test support, the test tooling, or a dependency file. A passing hook is not a full verdict, and it cannot satisfy a GSD gate. GSD gates run `npm run check` on the combined tree: the post-merge gate of each wave, the phase gate, the merge gate, and the final PR or release handoff. `npm run check` runs what pull request CI runs, except the e2e tests and ESLint with an empty cache. A merge does not run the hook. So a quick task that commits a build input runs `npm run check` in the main checkout after its worktree is merged, before the task finishes. A gate can reuse a passing result for the same inputs, as the skill defines. This project policy governs the TypeScript and GSD skill instructions.
+Read `.agents/skills/local-verification/SKILL.md` when planning or running checks. The `build_inputs` paths in `.github/workflows/ci.yml` define which files count as build inputs. When a staged file is a build input, the pre-commit hook runs `npm run check:commit`. It runs the static checks, the unit tests that have no source pair, and direct coverage for the staged source-test pairs. It runs all pairs when the commit stages shared test support, the test tooling, or a dependency file. A passing hook cannot satisfy a GSD gate.
+
+At final PR handoff, require `npm run check` only if the full PR diff against its base changes a build input. Every release requires the full check, regardless of which files changed.
+
+GSD's post-merge wave, phase, and merge gates run `npm run check` on the combined tree. It runs what pull request CI runs, except the e2e tests and ESLint with an empty cache. A merge does not run the hook. So a quick task that commits a build input runs `npm run check` in the main checkout after its worktree is merged, before the task finishes. A gate can reuse a passing result for the same inputs, as the skill defines. This project policy governs the TypeScript and GSD skill instructions.
 
 ### Behavioral tests
 
