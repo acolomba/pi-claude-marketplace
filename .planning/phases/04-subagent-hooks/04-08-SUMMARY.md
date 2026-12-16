@@ -217,3 +217,57 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 - Files exist: every path in key-files.
 - Commits exist on the branch: 9803cf65, 7fc6ebdb, 5f9960df.
 - `commits: 3` is `git rev-list --count 8f63ed7e..5f9960df`.
+
+## Follow-up: end each workflow child when it finishes
+
+The coordinator asked, after the plan, for each in-process workflow child to end when that child finishes, as in Claude Code, and not at the workflow's result.
+
+### Probe result
+
+Probe R8a ran the fixture's real foreground workflow as a two-step `chain` and as `parallel`, once with every child answering and once with the first child getting the HTTP 400 answer. `04-RESEARCH.md` records it beside R8.
+
+- Each child's end state (`completed` or `failed`) arrives in a live update of the workflow call. In the chain it arrives before the next child's `subagent_launch`, and in every run it arrives before the outer `tool_execution_end`. Pi awaits the update handlers before the tool result.
+- The end row holds `childId`, `state`, `runId`, and `sessionFile`, with no `agent` and no `activity`. A later update can show the child `running` with `activity` again, so the first end state wins.
+- A failed workflow returns `isError: true` with empty details. The chain stops at the failed step. In `parallel`, the other child completes and its row says `completed`.
+- The last assistant message of the session file of a completed child holds the text "Done.", which equals the result's `finalOutput` "Done.". No difference was found. A failed child's last assistant message has empty content, `stopReason: "error"`, and `errorMessage` "400: ..." from the stub.
+
+So the end state arrives in time, and the change went ahead.
+
+### What changed
+
+- `subagent-lifecycle.ts`: a followed workflow child ends at the first update that shows an end state. `completed` runs SubagentStop and `failed` runs StopFailure. `paused`, `stopped`, `rejected`, and `detached` run nothing. The end is claimed before the first await, so overlapping updates and the result end a child once. A start in progress is awaited first, so the order stays start, then end. The result ends only a child that no update ended. The two comments that cited R9 now cite HEVT-07.
+- `bounded-read.ts`: `readFileTail`, a bounded read of a file's end with the checks of `readFileHead`.
+- New `child-last-message.ts`: `readChildLastMessage` reads at most 1 MiB from the end of the child's session file. It skips the line that the read starts inside, and returns the joined text blocks and the `errorMessage` of the last assistant message. A file that does not read gives nothing: the field is left out, and the error classifies as for an empty text. Neither text goes into a debug line.
+- Fixture and steps: `runRealSubagentWorkflow` takes a shape, `parallel` or `chain`. A `chain` turns pi-subagents' workflow scripts off. The children's session files now come from the update rows, because a failed workflow's result names no child. A new step compares, in order, only the runs of SubagentStart, SubagentStop, and StopFailure.
+- Scenario: the in-process workflow scenario now runs a two-step chain. `left` answers and `right` fails. In order: SubagentStart and SubagentStop of `left`, then SubagentStart and StopFailure of `right`, all in the main session. The full any-order table has no SubagentStop for `right`. No error text is pinned.
+
+### Commits
+
+- dfffd1bf docs(planning): record when a workflow child end reaches the parent
+- 0b18a5af fix(hooks): end each workflow child when that child finishes
+- 75690e87 docs(planning): end a workflow child at its update in the rulings
+
+### Red evidence
+
+Before the lifecycle change, the new scenario failed at the ordered step: the runs were SubagentStart `left`, SubagentStart `right`, and nothing else. SubagentStop `left` and StopFailure `right` were missing. Output: `/tmp/claude-1000/s/146450685420/scratchpad/04-08f-red.txt`. Green after the change: `/tmp/claude-1000/s/146450685420/scratchpad/04-08f-green.txt`. Mutation checks of the lifecycle unit tests: removing the end claim, the result's skip of an ended child, or the rule that only `completed` and `failed` run an event each failed four or more cases.
+
+### Verification
+
+- Typecheck, ESLint on the changed files, `npm run check:features`, and `npm run fallow` passed.
+- 100% direct coverage for `subagent-lifecycle`, `child-last-message`, and `bounded-read`.
+- Rule 13: `test/index.test.ts`, `event-router`, `child-root-session`, and `agent-tool-source` tests: 442 passed.
+- `npm run test:cucumber:profile -- --profile adapter features/plugin/subagent-child.feature`: 26 scenarios passed in 72 s (load 7.58 before and 7.35 after). Output: `/tmp/claude-1000/s/146450685420/scratchpad/04-08f-feature.txt`.
+
+### CI time
+
+The changed scenario took 34.6 s of cucumber time (40 s wall). The parallel form it replaced took about 33.6 s, so it adds about 1 s to the adapter lifecycle leg (254 s). The longer leg is still the components leg at 446 s, and 1.5 times 446 s is 669 s, under the 20-minute timeout.
+
+### Questionable decisions
+
+- **The in-process scenario now runs a `chain`, not `parallel`.** The order of a child's end against the next child's start shows only in a chain. The in-process lane of the named `parallel` workflow keeps unit proof only. The runner scenario still runs `parallel`.
+- **The ordered step compares only the child events.** SubagentStop of `left` runs at its end update, while the next launch's `PreToolUse` for `Agent` can run at the same time. So the step leaves the other events to the any-order table.
+- **A child first seen in an end row is not followed.** This matches the rule that a child never seen with `activity` never starts.
+- **The 64-entry cap can drop an ended child.** With more than 64 followed children, a stale `running` row of a dropped, ended child could start it again. Below the cap this cannot happen.
+- **The text blocks are joined with no separator.** This matched `finalOutput` in the probe, which had one text block. A child whose last message holds more than one text block was not probed.
+- **The error comes from `errorMessage` whatever the `stopReason`.** Only a `failed` row reads it.
+- **A last assistant line longer than 1 MiB gives nothing.** The field is left out.
