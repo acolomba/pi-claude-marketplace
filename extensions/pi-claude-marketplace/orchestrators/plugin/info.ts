@@ -1321,6 +1321,24 @@ function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
   return { row, mcpDependency: false };
 }
 
+/** An `(unavailable)` row whose reason `narrowProbeError` classifies from a probe throw. */
+function probeErrorRow(
+  err: unknown,
+  pluginName: string,
+  version: string | undefined,
+  description: string | undefined,
+): ComposedRow {
+  const reasons: readonly ContentReason[] = [narrowProbeError(err)];
+  return withoutMcpDependency({
+    status: "unavailable",
+    name: pluginName,
+    ...(version !== undefined && { version }),
+    ...(description !== undefined && { description }),
+    reasons,
+    componentsResolved: false,
+  });
+}
+
 /**
  * Build a `PluginInfoMessage` for ONE scope-record pair. Branches:
  *   (a) Manifest read failure -> `(failed) {<reason>}` row, reason
@@ -2951,15 +2969,7 @@ async function buildNotInstalledPathRow(
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
-    const reasons: readonly ContentReason[] = [narrowProbeError(err)];
-    return withoutMcpDependency({
-      status: "unavailable",
-      name: pluginName,
-      ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
-      reasons,
-      componentsResolved: false,
-    });
+    return probeErrorRow(err, pluginName, version, description);
   }
 }
 
@@ -3279,15 +3289,7 @@ async function buildNotInstalledRow(opts: {
     // `"unreadable"` here would diverge from the list surface for the
     // same `EACCES` / `ENOENT` failures. No `resolved` value exists, so
     // there are no `componentPaths` to enumerate.
-    const reasons: readonly ContentReason[] = [narrowProbeError(err)];
-    return withoutMcpDependency({
-      status: "unavailable",
-      name: pluginName,
-      ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
-      reasons,
-      componentsResolved: false,
-    });
+    return probeErrorRow(err, pluginName, version, description);
   }
 
   // VER-02: a resolved path tree shows its declared version (plugin.json, then
