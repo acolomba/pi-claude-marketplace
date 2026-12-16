@@ -808,6 +808,61 @@ describe("adaptToolCallResult", () => {
     });
   });
 
+  for (const { label, input, updatedInput } of [
+    {
+      label: "another agent for a workflow child",
+      input: { workflowRunId: "call-0", key: "task-1", agent: "demo:reviewer", task: "Review." },
+      updatedInput: { prompt: "Review.", subagent_type: "demo:linter" },
+    },
+    {
+      label: "a new task for a resumed workflow child",
+      input: { workflowRunId: "call-0", key: "task-1", resume: "child-1", task: "Go on." },
+      updatedInput: { prompt: "Stop here." },
+    },
+  ]) {
+    test(`ignores ${label} with the notice and keeps the input (HMAT-03)`, async () => {
+      // arrange
+      const capture = createJsonCapture();
+      const event = {
+        type: "tool_call",
+        toolCallId: "call-launch",
+        toolName: "Agent",
+        input: { ...input },
+        hookAgentCall: "launch",
+      } satisfies ToolCallEvent & HookToolFacts;
+      const context: HookAdapterContext = {
+        ...adapterContext(guardEntry()),
+        ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+        pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+      };
+
+      // act
+      const adaptation = await adaptToolCallResult(
+        { kind: "mutate", updatedInput },
+        event,
+        context,
+      );
+
+      // assert
+      assert.strictEqual(adaptation, undefined);
+      assert.deepStrictEqual(event.input, input);
+      assert.deepStrictEqual(capture.entries, [
+        {
+          customType: "claude-plugin",
+          payload: {
+            schemaVersion: 1,
+            origin: { kind: "hook" },
+            kind: "hook-notice",
+            severity: "info",
+            needsReload: false,
+            text: "PreToolUse:Agent ignored input rewrite (field)",
+          },
+        },
+      ]);
+      capture.assertValid();
+    });
+  }
+
   test("names an ignored Agent rewrite Agent in its notice (D-RG4-03)", async () => {
     // arrange
     const capture = createJsonCapture();

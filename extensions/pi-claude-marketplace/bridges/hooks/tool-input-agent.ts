@@ -12,6 +12,8 @@ import type { DecodedToolInput } from "./tool-input.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 
+type AgentCallKind = NonNullable<HookToolFacts["hookAgentCall"]>;
+
 function record(input: unknown): input is Input {
   return input !== null && typeof input === "object" && !Array.isArray(input);
 }
@@ -52,14 +54,39 @@ const REWRITE_KEYS = new Set([
   "description",
 ]);
 
-function rewriteValuesValid(candidate: Input): boolean {
+function optionalOf(value: unknown, type: "boolean" | "string"): boolean {
+  return value === undefined || typeof value === type;
+}
+
+// A launch may name no agent, so its rewrite may leave `subagent_type` out.
+function rewriteValuesValid(candidate: Input, kind: AgentCallKind): boolean {
   return (
     typeof candidate.prompt === "string" &&
-    typeof candidate.subagent_type === "string" &&
-    (candidate.run_in_background === undefined ||
-      typeof candidate.run_in_background === "boolean") &&
-    (candidate.model === undefined || typeof candidate.model === "string")
+    (kind === "launch"
+      ? optionalOf(candidate.subagent_type, "string")
+      : typeof candidate.subagent_type === "string") &&
+    optionalOf(candidate.run_in_background, "boolean") &&
+    optionalOf(candidate.model, "string")
   );
+}
+
+// The fields of a Claude-form input other than `prompt` and `description`.
+function fieldsBesideTask(input: Input): Input {
+  return Object.fromEntries(
+    Object.entries(input).filter(([key]) => key !== "prompt" && key !== "description"),
+  );
+}
+
+// HMAT-03: pi-subagents reads back only the task of a freshly launched
+// workflow child, so a launch rewrite may change only `prompt`, and only
+// when the launch does not resume a child. `description` is dropped.
+function launchRewrite(originalInput: Record<string, unknown>, candidate: Input): DecodedToolInput {
+  const others = fieldsBesideTask(toAgentToolInput(originalInput));
+  if ("resume" in originalInput || !isDeepStrictEqual(fieldsBesideTask(candidate), others)) {
+    return { kind: "ignored", category: "field" };
+  }
+
+  return accepted({ ...originalInput, task: candidate.prompt });
 }
 
 function withOptional(native: Record<string, unknown>, key: string, value: unknown): void {
@@ -77,10 +104,15 @@ function withOptional(native: Record<string, unknown>, key: string, value: unkno
  * removing its key, and every other key kept. `description` is accepted and
  * dropped. A rewrite equal to the input hooks were given keeps the original
  * object (D-RG4-03).
+ *
+ * HMAT-03: for a `launch` call, the rewrite may change only `prompt`, which
+ * replaces only `task`, and only when the launch holds no `resume`. Any
+ * other change is ignored as `field`.
  */
 export function decodeAgentToolInput(
   originalInput: Record<string, unknown>,
   candidate: unknown,
+  kind: NonNullable<HookToolFacts["hookAgentCall"]>,
 ): DecodedToolInput {
   if (!record(candidate)) {
     return { kind: "ignored", category: "shape" };
@@ -94,8 +126,12 @@ export function decodeAgentToolInput(
     return accepted(originalInput);
   }
 
-  if (!rewriteValuesValid(candidate)) {
+  if (!rewriteValuesValid(candidate, kind)) {
     return { kind: "ignored", category: "value" };
+  }
+
+  if (kind === "launch") {
+    return launchRewrite(originalInput, candidate);
   }
 
   const native: Record<string, unknown> = {

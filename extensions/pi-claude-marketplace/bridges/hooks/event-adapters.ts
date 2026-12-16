@@ -352,7 +352,7 @@ async function adaptToolCallMutation(
             context.ctx.cwd,
             homedir(),
           )
-        : decodeAgentToolInput(event.input, result.updatedInput);
+        : decodeAgentToolInput(event.input, result.updatedInput, event.hookAgentCall);
     if (decoded.kind === "accepted") {
       if (decoded.input !== event.input) {
         replaceToolCallInput(event, decoded.input);

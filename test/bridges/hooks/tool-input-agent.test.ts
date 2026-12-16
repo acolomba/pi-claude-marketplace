@@ -93,12 +93,16 @@ describe("decodeAgentToolInput (D-RG4-03)", () => {
     const original = { ...ORIGINAL };
 
     // act
-    const decoded = decodeAgentToolInput(original, {
-      prompt: "Review the README.",
-      subagent_type: "demo:reviewer",
-      run_in_background: false,
-      model: "faux/one",
-    });
+    const decoded = decodeAgentToolInput(
+      original,
+      {
+        prompt: "Review the README.",
+        subagent_type: "demo:reviewer",
+        run_in_background: false,
+        model: "faux/one",
+      },
+      "single",
+    );
 
     // assert
     assert.deepStrictEqual(decoded, { kind: "accepted", input: original });
@@ -152,7 +156,7 @@ describe("decodeAgentToolInput (D-RG4-03)", () => {
       const original = { ...ORIGINAL };
 
       // act
-      const decoded = decodeAgentToolInput(original, candidate);
+      const decoded = decodeAgentToolInput(original, candidate, "single");
 
       // assert
       assert.deepStrictEqual(decoded, { kind: "accepted", input: expected });
@@ -199,7 +203,126 @@ describe("decodeAgentToolInput (D-RG4-03)", () => {
   ]) {
     test(`ignores a rewrite with ${label} as ${category}`, () => {
       // act
-      const decoded = decodeAgentToolInput({ ...ORIGINAL }, candidate);
+      const decoded = decodeAgentToolInput({ ...ORIGINAL }, candidate, "single");
+
+      // assert
+      assert.deepStrictEqual(decoded, { kind: "ignored", category });
+    });
+  }
+
+  const LAUNCH = {
+    workflowRunId: "run-1",
+    key: "task-1",
+    agent: "demo:reviewer",
+    task: "Review the README.",
+    cwd: "/work",
+    output: "/work/review.md",
+  };
+
+  for (const { label, original, candidate, expected } of [
+    {
+      label: "replaces only the task of a fresh launch and keeps every other key (HMAT-03)",
+      original: LAUNCH,
+      candidate: { prompt: "Review the LICENSE.", subagent_type: "demo:reviewer" },
+      expected: { ...LAUNCH, task: "Review the LICENSE." },
+    },
+    {
+      label: "drops a description of a fresh launch (HMAT-03)",
+      original: LAUNCH,
+      candidate: {
+        prompt: "Review the LICENSE.",
+        subagent_type: "demo:reviewer",
+        description: "License review",
+      },
+      expected: { ...LAUNCH, task: "Review the LICENSE." },
+    },
+    {
+      label: "takes a task for a fresh launch that names no agent (HMAT-03)",
+      original: { workflowRunId: "run-1", key: "step-2", task: "Review the README." },
+      candidate: { prompt: "Review the LICENSE." },
+      expected: { workflowRunId: "run-1", key: "step-2", task: "Review the LICENSE." },
+    },
+  ]) {
+    test(label, () => {
+      // arrange
+      const input = { ...original };
+
+      // act
+      const decoded = decodeAgentToolInput(input, candidate, "launch");
+
+      // assert
+      assert.deepStrictEqual(decoded, { kind: "accepted", input: expected });
+      assert.deepStrictEqual(input, original);
+    });
+  }
+
+  test("gives back the original object of a resumed launch for a rewrite equal to the encoded input (HMAT-03)", () => {
+    // arrange
+    const original = { workflowRunId: "run-1", key: "task-1", resume: "child-1", task: "Go on." };
+
+    // act
+    const decoded = decodeAgentToolInput(original, { prompt: "Go on." }, "launch");
+
+    // assert
+    assert.deepStrictEqual(decoded, { kind: "accepted", input: original });
+    assert.strictEqual(decoded.kind === "accepted" && decoded.input, original);
+  });
+
+  for (const { label, original, candidate, category } of [
+    {
+      label: "another agent",
+      original: LAUNCH,
+      candidate: { prompt: "Review the README.", subagent_type: "demo:linter" },
+      category: "field",
+    },
+    {
+      label: "a background run",
+      original: LAUNCH,
+      candidate: {
+        prompt: "Review the README.",
+        subagent_type: "demo:reviewer",
+        run_in_background: true,
+      },
+      category: "field",
+    },
+    {
+      label: "a model",
+      original: LAUNCH,
+      candidate: {
+        prompt: "Review the README.",
+        subagent_type: "demo:reviewer",
+        model: "faux/two",
+      },
+      category: "field",
+    },
+    {
+      label: "no agent",
+      original: LAUNCH,
+      candidate: { prompt: "Review the LICENSE." },
+      category: "field",
+    },
+    {
+      label: "a new task for a resumed child",
+      original: { workflowRunId: "run-1", key: "task-1", resume: "child-1", task: "Go on." },
+      candidate: { prompt: "Stop here." },
+      category: "field",
+    },
+    {
+      label: "a prompt that is not text",
+      original: LAUNCH,
+      candidate: { prompt: 1, subagent_type: "demo:reviewer" },
+      category: "value",
+    },
+    {
+      label: "a key of pi-subagents' own",
+      original: LAUNCH,
+      candidate: { prompt: "p", subagent_type: "demo:reviewer", key: "task-2" },
+      category: "field",
+    },
+  ]) {
+    test(`ignores a launch rewrite with ${label} as ${category} (HMAT-03)`, () => {
+      // act
+      const decoded = decodeAgentToolInput({ ...original }, candidate, "launch");
 
       // assert
       assert.deepStrictEqual(decoded, { kind: "ignored", category });
