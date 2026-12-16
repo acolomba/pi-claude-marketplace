@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The new Pi Claude Marketplace logo in the README adapts to light and dark themes on GitHub and npm. (#378)
+
 - The README gives each marketplace and plugin command its own heading, and its demo now shows `/claude:plugin search`. (#377)
 
 - New `/claude:plugin search <term>...` command lists the plugins whose name, display name, description, or marketplace name matches, from every configured marketplace. (#374)
