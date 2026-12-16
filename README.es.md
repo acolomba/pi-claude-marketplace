@@ -458,6 +458,8 @@ Para conservar solo las coincidencias con un estado concreto, usa las opciones d
 
 Una búsqueda no usa la red. Solo lee los mercados que ya están en tu máquina. También encuentra un complemento instalado que su mercado ya no incluye.
 
+`list` y `search` recuerdan durante unos minutos lo que leyeron sobre los complementos de un mercado. Por eso, un segundo `list` de un mercado grande es mucho más rápido. Cuando un comando cambia un complemento, el siguiente `list` o `search` muestra el cambio de inmediato. `list` y `search` leen cada vez un mercado de una carpeta local, así que tus propios cambios también se ven de inmediato. Después de uno de esos cambios, el autocompletado de argumentos todavía puede usar el estado anterior del complemento durante unos minutos.
+
 Muestra detalles de un complemento.
 
 ```text

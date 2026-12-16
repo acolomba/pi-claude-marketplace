@@ -8,6 +8,9 @@
   - The best matches come first, and a search shows up to 20 plugins unless `--limit <n>` sets another number.
   - `--installed`, `--available`, `--unavailable`, `--partial`, and `--remote` keep only the matches with that status, as in `list`.
   - A search uses no network, and it also finds installed plugins that their marketplace no longer lists.
+  - `list`, and a search with a status flag, answer much faster on a large marketplace after their first run.
+  - Tab completion offers the right plugins at once after a command changes them and after a broken catalog is repaired.
+  - A `cache` folder that is a symbolic link no longer leads a command to write or delete files outside the extension's own folder.
 
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
 

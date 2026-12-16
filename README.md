@@ -458,6 +458,8 @@ To keep only the matches with a given status, use the status flags of `list`. A 
 
 A search does not use the network. It reads only the marketplaces that are already on your machine. It also finds an installed plugin that its marketplace no longer lists.
 
+`list` and `search` remember for a few minutes what they read about the plugins of a marketplace. So a second `list` of a large marketplace is much faster. When a command changes a plugin, the next `list` or `search` shows the change at once. `list` and `search` read a marketplace from a local folder each time, so your own edits also show at once. After such an edit, argument completion can still use the old state of the plugin for a few minutes.
+
 Show details for one plugin.
 
 ```text
