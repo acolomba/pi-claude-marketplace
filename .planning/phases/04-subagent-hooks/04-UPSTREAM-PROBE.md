@@ -154,6 +154,24 @@ Other rules:
 - Plugin agent frontmatter `hooks` (Stop, SubagentStop, PreToolUse) were ignored `[probe]` p8, as `[docs]` sub-agents.md:239 says. A user agent's frontmatter hooks ran, and its frontmatter `Stop` ran as `hook_event_name: "SubagentStop"`; the debug log read "Registered 3 frontmatter hook(s) from agent 'fmagent'" `[probe]` p8, `[docs]` hooks.md:711. The agents bridge already drops agent-level `hooks` for this reason `[repo extensions/pi-claude-marketplace/bridges/agents/convert.ts:1265-1266]`.
 - The built-in `web-fetch` subagent runs these two events only from managed settings `[docs]` hooks.md:2785, 2825.
 
+### The error type of an HTTP 400 (p14 to p17)
+
+Four runs on 2026-12-16 used the p10 sandbox (`unshare -rnm`, a tmpfs over the operator's home, `env -i` with a throwaway `HOME` and `CLAUDE_CONFIG_DIR`, a loopback stub, a dummy `ANTHROPIC_API_KEY`, no request off the machine). Each had `StopFailure`, `SubagentStop`, and `PostToolUseFailure` command hooks in `--settings` that log their stdin. In a main-session run the stub answered every model call with an HTTP 400. In a subagent run it gave the main session one `Agent` call (`subagent_type` `general-purpose`, `run_in_background` false) and answered each call of the child with the 400. Two bodies:
+
+- real: `{"type":"error","error":{"type":"invalid_request_error","message":"probe stub error"}}`, the form of the Anthropic API. The p3 run used this body too.
+- bare: `{"error":{"message":"probe stub error"}}`, the body of the earlier pi-subagents probe (R3), whose child error reads `400: {"message":"probe stub error"}`.
+
+| Run | Lane | Body | Model calls | `StopFailure` stdin |
+|---|---|---|---|---|
+| p14 | main | real | 4 (retries) | `error: "unknown"`, `last_assistant_message: "API Error: 400 probe stub error"` |
+| p15 | main | bare | 4 (retries) | `error: "unknown"`, `last_assistant_message: "API Error: 400 probe stub error"` |
+| p16 | subagent | real | 1 main, 8 child | in the child: `error: "unknown"`, `agent_id`, `agent_type: "general-purpose"`, the same `last_assistant_message`; then `PostToolUseFailure(Agent)` with `"Agent terminated early due to an API error: API Error: 400 probe stub error (error type unknown, HTTP 400, ...)"`; then the main session's own `StopFailure`, `error: "unknown"` |
+| p17 | subagent | bare | 1 main, 8 child | as p16 |
+
+`[probe]` p14 to p17. No run fired `SubagentStop`. So Claude Code 2.1.347 gives `unknown` for a 400 with this message in both lanes and with both bodies. Neither the status nor the `invalid_request_error` type of the body makes it `invalid_request`.
+
+The bridge's `classifyStopFailure` gives `invalid_request` for each of these texts, because its table maps any `400` and the words `invalid request` to that type `[repo extensions/pi-claude-marketplace/bridges/hooks/payloads/stop-failure.ts]` (D-88-02). The difference exists in the main session too, so it is older than this phase: it comes from the D-88-02 table, which D-BG-304 pins with the message `Invalid request (400)` and P3-DC-04 keeps as it is. The probe shows one message only. It does not show which 400s Claude Code calls `invalid_request`, so it cannot give a correct table. The bridge keeps its table; the review fix report names the difference.
+
 ## 6. Handler types, timeouts, async
 
 | Event | Handler types | Evidence |
