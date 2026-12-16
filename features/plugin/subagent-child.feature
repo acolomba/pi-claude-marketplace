@@ -558,11 +558,12 @@ Feature: Plugin subagent child
       | Stop             |           | none           |
 
   @mcp
-  Scenario: A real background child runs SubagentStart once and its context reaches its first request
+  Scenario: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name          | event         | matcher     | form   | on reentry | output                                                                                              |
       | start-context | SubagentStart | demo:runner | script |            | {"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Use the house style."}} |
       | start-other   | SubagentStart | demo:other  |        |            |                                                                                                     |
+      | stop-check    | SubagentStop  | demo:runner | script | allow      | {"decision":"block","reason":"Add a summary line."}                                                 |
     When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
       | name   | background | tools | tool calls |
       | runner | true       |       | bash       |
@@ -570,14 +571,21 @@ Feature: Plugin subagent child
       | agent       | mode       | state    | runner process | session |
       | demo:runner | background | complete | recorded       | first   |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
-      | session | event         | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
-      | main    | SubagentStart |           | demo:runner | first    | session file of main | main                   |
-      | main    | PreToolUse    | Bash      | demo:runner | first    | session file of main | main                   |
-      | main    | PostToolUse   | Bash      | demo:runner | first    | session file of main | main                   |
+      | session | event         | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | stop hook active | agent transcript path |
+      | main    | SubagentStart |           | demo:runner | first    | session file of main | main                   |                  |                       |
+      | main    | PreToolUse    | Bash      | demo:runner | first    | session file of main | main                   |                  |                       |
+      | main    | PostToolUse   | Bash      | demo:runner | first    | session file of main | main                   |                  |                       |
+      | main    | SubagentStop  |           | demo:runner | first    | session file of main | main                   | false            | session file of first |
+      | main    | SubagentStop  |           | demo:runner | first    | session file of main | main                   | true             | session file of first |
     Then each real child's first request holds these user texts:
       | session | text                                                        |
       | first   | Task: [pg3-task-demo:runner]: run the tools.                |
       | first   | SubagentStart hook additional context: Use the house style. |
+    Then each real child's last request holds these user texts:
+      | session | text                                                        |
+      | first   | Task: [pg3-task-demo:runner]: run the tools.                |
+      | first   | SubagentStart hook additional context: Use the house style. |
+      | first   | Stop hook feedback:\nAdd a summary line.                    |
     Then the main session's hooks record these runs for its control prompt:
       | event            | tool name | child identity |
       | SessionStart     |           | none           |

@@ -28,11 +28,20 @@
 // once the run stops. An `agent_end` before it means that the run went on,
 // and the reason is dropped. A StopFailure hook shows neither.
 //
+// A pi-subagents child runs SubagentStop where a main session runs Stop
+// (HEVT-06, D-RG4-04). The lane is a parameter of the one stop path: the
+// SubagentStop lane reads its own bucket, runs the groups whose matcher fires
+// on the child's agent type (HEVT-08), and sends the child's fields, while
+// the block, the cap, the continuation, and the held stop reason stay shared.
+// Its `additionalContext` goes back as `SubagentStop hook additional context:
+// <text>`, and its notices carry the label `SubagentStop:<agent type>`.
+//
 // Every handler carries the captured-generation guard so a stale closure from
 // a prior `/reload` cannot fire against rebuilt routing tables;
 // `resetSettleState` clears the cache cell in `registerHooksBridge` for the
 // same reason.
 
+import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice, notifyStopHookOverrideCap } from "../../shared/notification-dispatch.ts";
@@ -44,7 +53,7 @@ import {
   matcherFiresOnClosedSetValue,
   showHookNotice,
 } from "./dispatch.ts";
-import { hookSaysText, hookStoppedText } from "./hook-labels.ts";
+import { hookMatchLabel, hookSaysText, hookStoppedText } from "./hook-labels.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { STOP_OVERRIDE_CAP, type HooksRuntime } from "./runtime.ts";
 
@@ -65,6 +74,8 @@ import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { StopFailureEvent } from "./payloads/stop-failure.ts";
 import type { StopEvent } from "./payloads/stop.ts";
+import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
+import type { RoutingEntry } from "./routing-state.ts";
 
 /**
  * Custom-message type of the hidden entry that carries the Stop hooks'
@@ -76,6 +87,21 @@ const STOP_BLOCK_CUSTOM_TYPE = "claude-hook-stop-block" as const;
 
 /** One entry that a boundary handler may append to the boundary's entries. */
 type BoundaryEntry = NonNullable<AgentBeforeSettleEventResult["entries"]>[number];
+
+/**
+ * The event a stop boundary runs: Stop in a main session, or SubagentStop in
+ * a pi-subagents child, with the id of the child's Pi session, pi-subagents'
+ * name of its agent, and its own session file when it has one (HEVT-06,
+ * D-RG4-04, D-RG4-05).
+ */
+export type StopLane =
+  | { readonly event: "Stop" }
+  | {
+      readonly event: "SubagentStop";
+      readonly agentId: string;
+      readonly agentType: string;
+      readonly agentTranscriptPath?: string;
+    };
 
 /** The feedback a Stop run sends back, and the plugin it names. */
 interface StopContinuation {
@@ -188,8 +214,9 @@ export function beforeSettleHandlerFor(
 ): (
   event: AgentBeforeSettleEvent,
   ctx: ExtensionContext,
+  lane: StopLane,
 ) => Promise<AgentBeforeSettleEventResult | undefined> {
-  return async (event, ctx) => {
+  return async (event, ctx, lane) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
       return undefined;
     }
@@ -209,7 +236,7 @@ export function beforeSettleHandlerFor(
     try {
       const continuation = await runStopBoundary(
         runtime,
-        last,
+        { last, lane },
         capturedGeneration,
         ctx,
         pi,
@@ -229,7 +256,7 @@ export function beforeSettleHandlerFor(
 // however the bucket ends (D-PG5-06).
 async function runStopBoundary(
   runtime: HooksRuntime,
-  last: AssistantMessage,
+  ending: StopEnding,
   capturedGeneration: number,
   ctx: ExtensionContext,
   pi: ExtensionAPI,
@@ -238,7 +265,7 @@ async function runStopBoundary(
   const run = openNotificationRun(pi, { kind: "hook" });
   runtime.openStopBoundary();
   try {
-    return await runStopBucket(runtime, last, capturedGeneration, ctx, pi, run, executor);
+    return await runStopBucket(runtime, ending, capturedGeneration, ctx, pi, run, executor);
   } finally {
     runtime.closeStopBoundary();
   }
@@ -257,7 +284,7 @@ function stopBlockDraft({ parts, pluginId }: StopContinuation): BoundaryEntry {
 }
 
 /**
- * `agent_settled` dispatcher: first shows the stop reason that the boundary
+ * `agent_settled` dispatcher: first shows the stop notice that the boundary
  * held, because the run stopped (D-PG5-13). Then it reads the cached last
  * assistant message and gates on `stopReason` (STOP-01). `error` / `length` route to the
  * StopFailure observation-only arm (SFAIL-01, D-PG5-03); `stop` runs nothing,
@@ -288,13 +315,9 @@ export function settleHandlerFor(
       return;
     }
 
-    const heldReason = runtime.takeHeldStopReason();
-    if (heldReason !== undefined) {
-      showStopNotice(
-        ctx,
-        openNotificationRun(pi, { kind: "hook" }),
-        hookStoppedText("Stop", heldReason),
-      );
+    const heldNotice = runtime.takeHeldStopReason();
+    if (heldNotice !== undefined) {
+      showStopNotice(ctx, openNotificationRun(pi, { kind: "hook" }), heldNotice);
     }
 
     // One-shot consumption: clear the cache so a spurious second `agent_settled`
@@ -365,33 +388,42 @@ function nonEmpty(text: string | undefined): string | undefined {
   return text === undefined || text === "" ? undefined : text;
 }
 
-// What one Stop hook sends back: its block reason, then its own
+// The text of one `additionalContext` value: Stop sends it as feedback, and
+// SubagentStop with its own label, as Claude Code does (HEVT-06).
+function contextText(lane: StopLane, context: string): string {
+  return lane.event === "Stop"
+    ? `Stop hook feedback:\n${context}`
+    : `SubagentStop hook additional context: ${context}`;
+}
+
+// What one hook sends back: its block reason, then its own
 // `additionalContext`, each when present.
-function feedbackTexts(result: HookExecResult): string[] {
-  const texts = result.kind === "block" ? [result.reason ?? ""] : [];
+function feedbackTexts(lane: StopLane, result: HookExecResult): string[] {
+  const texts = result.kind === "block" ? [`Stop hook feedback:\n${result.reason ?? ""}`] : [];
   const context = nonEmpty(result.additionalContext);
-  return context === undefined ? texts : [...texts, context];
+  return context === undefined ? texts : [...texts, contextText(lane, context)];
 }
 
 /**
- * D-CF5-11 / D-CF5-13 / D-CF5-25: the feedback the Stop hooks send back to the
- * model, one `Stop hook feedback:\n<text>` part per value in routing order. A
- * hook that neither blocks nor adds context adds no part. The plugin is the
- * first hook that adds one, or `undefined` when none does; it names the
- * continuation entry and the cap notice.
+ * D-CF5-11 / D-CF5-13 / D-CF5-25: the feedback the hooks send back to the
+ * model, one part per value in routing order: `Stop hook feedback:\n<text>`
+ * for a block reason, and a context as `contextText` writes it. A hook that
+ * neither blocks nor adds context adds no part. The plugin is the first hook
+ * that adds one, or `undefined` when none does; it names the continuation
+ * entry and the cap notice.
  */
-function stopFeedback(outcomes: readonly BucketOutcome[]): {
+function stopFeedback(
+  lane: StopLane,
+  outcomes: readonly BucketOutcome[],
+): {
   readonly parts: PiTextContentBlock[];
   readonly pluginId: string | undefined;
 } {
   return {
     parts: outcomes.flatMap(({ result }) =>
-      feedbackTexts(result).map((text) => ({
-        type: "text" as const,
-        text: `Stop hook feedback:\n${text}`,
-      })),
+      feedbackTexts(lane, result).map((text) => ({ type: "text" as const, text })),
     ),
-    pluginId: outcomes.find(({ result }) => feedbackTexts(result).length > 0)?.entry.pluginId,
+    pluginId: outcomes.find(({ result }) => feedbackTexts(lane, result).length > 0)?.entry.pluginId,
   };
 }
 
@@ -413,26 +445,33 @@ function showStopNoticeWith(show: () => void): void {
   }
 }
 
+// The label of a lane's notices: `Stop`, or `SubagentStop:<agent type>`.
+function laneLabel(lane: StopLane): string {
+  return lane.event === "Stop" ? "Stop" : hookMatchLabel(lane.event, lane.agentType);
+}
+
 /**
- * HOOK-05 / D-CF5-14 / D-PG5-10: show the user each Stop hook's non-empty
- * `systemMessage` as `Stop says: <text>`, in routing order, then the failure
- * notices of the Stop hooks that failed without blocking, through the run the
- * settle handler opened. A notice never reaches the model.
+ * HOOK-05 / D-CF5-14 / D-PG5-10: show the user each hook's non-empty
+ * `systemMessage` as `<label> says: <text>`, in routing order, then the
+ * failure notices of the hooks that failed without blocking, through the run
+ * the settle handler opened. A notice never reaches the model.
  */
 function showStopNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   run: NotificationRun,
+  lane: StopLane,
   outcomes: readonly BucketOutcome[],
 ): void {
+  const label = laneLabel(lane);
   for (const { result } of outcomes) {
     const message = nonEmpty(result.systemMessage);
     if (message !== undefined) {
-      showStopNotice(ctx, run, hookSaysText("Stop", message));
+      showStopNotice(ctx, run, hookSaysText(label, message));
     }
   }
 
-  for (const notice of failureNotices("Stop", "Stop", outcomes)) {
+  for (const notice of failureNotices(lane.event, label, outcomes)) {
     showStopNoticeWith(() => {
       showHookNotice(runtime, notice, (text) => {
         notifyHookNotice(ctx, run, text);
@@ -441,18 +480,61 @@ function showStopNotices(
   }
 }
 
-// D-PG5-13: keeps the `stopReason` of the first stopping Stop hook for
+// D-PG5-13: keeps the notice of the first stopping hook's `stopReason` for
 // `agent_settled`, which shows it to the user and never to the model. Claude
 // Code shows no line for a missing or empty reason.
-function holdStopReason(runtime: HooksRuntime, stopReason: string | undefined): void {
+function holdStopReason(
+  runtime: HooksRuntime,
+  lane: StopLane,
+  stopReason: string | undefined,
+): void {
   const reason = nonEmpty(stopReason);
   if (reason !== undefined) {
-    runtime.holdStopReason(reason);
+    runtime.holdStopReason(hookStoppedText(laneLabel(lane), reason));
   }
 }
 
+/** A `stop` ending and the lane its boundary runs. */
+interface StopEnding {
+  readonly last: AssistantMessage;
+  readonly lane: StopLane;
+}
+
+// The event the lane's hooks get. STOP-07: the next payload after a bridge
+// continuation carries `stop_hook_active: true`, so the hook can see that it
+// runs inside a bridge-driven continuation loop.
+function laneEvent(
+  runtime: HooksRuntime,
+  { last, lane }: StopEnding,
+): StopEvent | SubagentStopEvent {
+  const shared = {
+    last_assistant_message: renderAssistantText(last),
+    stop_hook_active: runtime.isStopHookActive(),
+  };
+  if (lane.event === "Stop") {
+    return shared;
+  }
+
+  return {
+    agent_id: lane.agentId,
+    agent_type: lane.agentType,
+    ...shared,
+    ...(lane.agentTranscriptPath === undefined
+      ? {}
+      : { agent_transcript_path: lane.agentTranscriptPath }),
+  };
+}
+
+// Every Stop group runs; a SubagentStop group runs when its matcher fires on
+// the child's agent type (HEVT-08).
+function laneFires(lane: StopLane): (entry: RoutingEntry) => boolean {
+  return lane.event === "Stop"
+    ? () => true
+    : (entry) => matcherFiresOnCommandName(entry.matcher, lane.agentType);
+}
+
 /**
- * Run the Stop bucket and adapt the collected outcomes over the full
+ * Run the lane's bucket and adapt the collected outcomes over the full
  * `HookExecResult` union (STOP-03..06). Because D-88-05 makes Stop precedence
  * AGGREGATE (any `continue:false` suppresses continuation regardless of
  * another hook's block), the bucket is collected without a short-circuit,
@@ -481,32 +563,26 @@ function holdStopReason(runtime: HooksRuntime, stopReason: string | undefined): 
  */
 async function runStopBucket(
   runtime: HooksRuntime,
-  last: AssistantMessage,
+  ending: StopEnding,
   capturedGeneration: number,
   ctx: ExtensionContext,
   pi: ExtensionAPI,
   run: NotificationRun,
   executor?: HookExecutor,
 ): Promise<StopContinuation | undefined> {
-  const bucket = runtime.getRoutingBucket("Stop");
+  const { lane } = ending;
+  const bucket = runtime.getRoutingBucket(lane.event);
   if (bucket.length === 0) {
     return undefined;
   }
 
-  const event: StopEvent = {
-    last_assistant_message: renderAssistantText(last),
-    // STOP-07: the NEXT Stop payload after a bridge continuation carries
-    // `stop_hook_active: true` so the hook can see it is running inside a
-    // bridge-driven continuation loop.
-    stop_hook_active: runtime.isStopHookActive(),
-  };
   const outcomes = await collectBucketOutcomes(
     runtime,
     bucket,
-    event,
+    laneEvent(runtime, ending),
     ctx,
     pi,
-    () => true,
+    laneFires(lane),
     executor,
   );
 
@@ -516,7 +592,7 @@ async function runStopBucket(
     return undefined;
   }
 
-  showStopNotices(runtime, ctx, run, outcomes);
+  showStopNotices(runtime, ctx, run, lane, outcomes);
 
   // STOP-06 / D-88-05: any continue:false suppresses continuation. This is a
   // non-continuation outcome, so it resets the consecutive continuation
@@ -527,7 +603,7 @@ async function runStopBucket(
       `settle: continue:false from ${stop.entry.pluginId} suppresses Stop continuation; ` +
         `stopReason=${stop.result.stopReason ?? "<none>"}`,
     );
-    holdStopReason(runtime, stop.result.stopReason);
+    holdStopReason(runtime, lane, stop.result.stopReason);
     runtime.recordStopNonReentry();
     return undefined;
   }
@@ -536,7 +612,7 @@ async function runStopBucket(
   // in one continuation, which funnels through the shared bounded lane once,
   // so a block loop and a pure-additionalContext loop count toward the
   // STOP-07 cap alike (D-88-08).
-  const { parts, pluginId } = stopFeedback(outcomes);
+  const { parts, pluginId } = stopFeedback(lane, outcomes);
   if (pluginId !== undefined) {
     return continuesBounded(runtime, ctx, run, pluginId) ? { parts, pluginId } : undefined;
   }

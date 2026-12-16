@@ -122,6 +122,7 @@ import {
   inputResetHandlerFor,
   resetSettleState,
   settleHandlerFor,
+  type StopLane,
 } from "./settle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
@@ -213,6 +214,35 @@ const CHILD_ROOT_DIAGNOSTIC =
 
 function dispatchesInCurrentSession(event: BucketAEvent): boolean {
   return !isSubagentChild(process.env) || CHILD_EVENT_POLICY[event] === "dispatch";
+}
+
+// HEVT-06 / D-RG4-04: a main session's stop boundary runs Stop. A child whose
+// identity is known runs SubagentStop as itself, with its own session file
+// when Pi keeps one, and any other child runs neither. A context that cannot
+// be read runs nothing (NFR-2).
+function stopLaneOf(runtime: HooksRuntime, ctx: ExtensionContext): StopLane | undefined {
+  if (dispatchesInCurrentSession("Stop")) {
+    return { event: "Stop" };
+  }
+
+  try {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const identity = runtime.childIdentityFor(sessionId);
+    if (identity.kind !== "known") {
+      return undefined;
+    }
+
+    const file = ctx.sessionManager.getSessionFile();
+    return {
+      event: "SubagentStop",
+      agentId: sessionId,
+      agentType: identity.agentType,
+      ...(file === undefined ? {} : { agentTranscriptPath: file }),
+    };
+  } catch (error: unknown) {
+    hookDebugLog(`SubagentStop: session read failed: ${errorMessage(error)}`);
+    return undefined;
+  }
 }
 
 const NO_LAUNCH_FACTS: SessionLaunchFacts = { holdsMessages: false, forkedByThisLaunch: false };
@@ -1967,7 +1997,8 @@ async function registerHooksBridgeWith(
   // message; agent_before_settle runs the Stop bucket on a `stop` ending and
   // agent_settled the StopFailure bucket on an `error` or `length` ending
   // (STOP-01, D-PG5-01, D-PG5-03). A pi-subagents child runs no Stop hook
-  // (D-PG3-04), and its boundary handler leaves the cache for agent_settled.
+  // (D-PG3-04): a child whose identity is known runs SubagentStop on the same
+  // boundary (HEVT-06), and any other child leaves the cache for agent_settled.
   // agent_end also marks the agent idle, so a compaction after the run ends
   // holds its context for the next prompt, and keeps the follow-up texts
   // while Pi still queues user input for a retried run (HKRL-03).
@@ -1985,8 +2016,10 @@ async function registerHooksBridgeWith(
     "agent_before_settle",
     bind((generation) => {
       const handler = beforeSettleHandlerFor(runtime, generation, pi, opts.executor);
-      return (event, ctx) =>
-        dispatchesInCurrentSession("Stop") ? handler(event, ctx) : Promise.resolve(undefined);
+      return (event, ctx) => {
+        const lane = stopLaneOf(runtime, ctx);
+        return lane === undefined ? Promise.resolve(undefined) : handler(event, ctx, lane);
+      };
     }),
   );
   pi.on(

@@ -2426,6 +2426,7 @@ async function subagentStartFixture(
   }: SubagentStartOptions = {},
 ): Promise<{
   readonly runtime: HooksRuntime;
+  readonly registrations: readonly RecordedRegistration[];
   readonly handler: (...args: unknown[]) => unknown;
   readonly context: ExtensionContext;
   readonly calls: SubagentStartCall[];
@@ -2474,6 +2475,7 @@ async function subagentStartFixture(
 
   return {
     runtime,
+    registrations,
     handler: registeredHandler(registrations, "before_agent_start"),
     context,
     calls,
@@ -2779,6 +2781,159 @@ test(
 
     // assert
     assert.strictEqual(message, undefined);
+  },
+);
+
+// Ends the run of the child the fixture started with `stop`, then runs its
+// stop boundary, and returns what the boundary resolved to.
+async function settleChildRun(
+  registrations: readonly RecordedRegistration[],
+  context: ExtensionContext,
+): Promise<unknown> {
+  await registeredHandler(registrations, "agent_end")(
+    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason: "stop" }] },
+    context,
+  );
+  return registeredHandler(registrations, "agent_before_settle")(
+    { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
+    context,
+  );
+}
+
+for (const { title, sessionFile, transcriptPath } of [
+  {
+    title: "its own session file",
+    sessionFile: "/sessions/router-child.jsonl",
+    transcriptPath: { agent_transcript_path: "/sessions/router-child.jsonl" },
+  },
+  {
+    title: "no transcript path for a session with no file",
+    sessionFile: undefined,
+    transcriptPath: {},
+  },
+]) {
+  test(
+    `HEVT-06: a known child's stop boundary runs SubagentStop as itself with ${title}, and no Stop hook`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { runtime, registrations, handler, context, calls, launcherFile } =
+        await subagentStartFixture(t, {
+          answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+        });
+      runtime.setRoutingBucket("SubagentStart", []);
+      runtime.setRoutingBucket("Stop", [routeEntry("Stop", "", "main-stop", "/router")]);
+      runtime.setRoutingBucket("SubagentStop", [
+        {
+          ...subagentStartEntry("child-stop", "demo:runner", "/router"),
+          claudeEvent: "SubagentStop",
+        },
+        {
+          ...subagentStartEntry("other-stop", "demo:other", "/router"),
+          claudeEvent: "SubagentStop",
+        },
+      ]);
+      const sessionContext = Object.assign(Object.create(context) as ExtensionContext, {
+        sessionManager: Object.assign(Object.create(context.sessionManager) as object, {
+          getSessionFile: () => sessionFile,
+        }),
+      });
+      await handler(RUNNER_TURN, sessionContext);
+
+      // act
+      const boundaryResult = await settleChildRun(registrations, sessionContext);
+
+      // assert
+      assert.deepStrictEqual(
+        { boundaryResult, calls },
+        {
+          boundaryResult: {
+            entries: [
+              {
+                type: "custom_message",
+                customType: "claude-hook-stop-block",
+                content: [{ type: "text", text: "Stop hook feedback:\nAdd a summary line." }],
+                display: false,
+                details: { pluginId: "child-stop" },
+              },
+            ],
+            continue: true,
+          },
+          calls: [
+            {
+              pluginId: "child-stop",
+              event: {
+                agent_id: "router-child",
+                agent_type: "demo:runner",
+                last_assistant_message: "answer",
+                stop_hook_active: false,
+                ...transcriptPath,
+              },
+              sessionId: "main-session",
+              transcriptPath: launcherFile,
+            },
+          ],
+        },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-06: a child whose identity is unknown runs no SubagentStop and leaves the cached ending",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, registrations, context, calls } = await subagentStartFixture(t, {
+      answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+    });
+    runtime.setRoutingBucket("SubagentStop", [
+      { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+    ]);
+
+    // act
+    const boundaryResult = await settleChildRun(registrations, context);
+
+    // assert
+    assert.deepStrictEqual({ boundaryResult, calls }, { boundaryResult: undefined, calls: [] });
+    assert.strictEqual(runtime.takeLastAssistant()?.stopReason, "stop");
+  },
+);
+
+test(
+  "NFR-2: a child's stop boundary whose session cannot be read runs nothing and writes one debug line",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, registrations, handler, context, calls } = await subagentStartFixture(t, {
+      answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+    });
+    runtime.setRoutingBucket("SubagentStart", []);
+    runtime.setRoutingBucket("SubagentStop", [
+      { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+    ]);
+    await handler(RUNNER_TURN, context);
+    const unreadable = Object.create(context, {
+      sessionManager: {
+        get(): never {
+          throw new Error("stale session");
+        },
+      },
+    }) as ExtensionContext;
+    const logged = captureDebugLog(t);
+
+    // act
+    const boundaryResult = await settleChildRun(registrations, unreadable);
+
+    // assert
+    assert.deepStrictEqual(
+      { boundaryResult, calls, logged },
+      {
+        boundaryResult: undefined,
+        calls: [],
+        logged: ["[hooks] SubagentStop: session read failed: stale session"],
+      },
+    );
   },
 );
 

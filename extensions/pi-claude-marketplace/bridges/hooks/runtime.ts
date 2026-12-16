@@ -182,12 +182,13 @@ export interface HooksRuntime {
    */
   readonly takeStopEnding: () => AssistantMessage | undefined;
   /**
-   * D-PG5-13: keeps the `stopReason` of a Stop hook's `continue: false`
-   * until the run is known to stop. Pi decides whether the run goes on only
-   * after every boundary handler, so the bridge cannot know at its own turn.
+   * D-PG5-13: keeps the notice of the `stopReason` of a Stop or SubagentStop
+   * hook's `continue: false` until the run is known to stop. Pi decides
+   * whether the run goes on only after every boundary handler, so the bridge
+   * cannot know at its own turn.
    */
   readonly holdStopReason: (reason: string) => void;
-  /** D-PG5-13: takes the held `stopReason`, or `undefined` when none is held. */
+  /** D-PG5-13: takes the held notice, or `undefined` when none is held. */
   readonly takeHeldStopReason: () => string | undefined;
   /** D-PG5-06: marks the Stop boundary handler as running its hooks. */
   readonly openStopBoundary: () => void;

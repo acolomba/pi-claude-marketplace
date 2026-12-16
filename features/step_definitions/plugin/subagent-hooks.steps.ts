@@ -131,6 +131,8 @@ interface RealChildSession {
   readonly pid: number | undefined;
   // Every user text of the child's first request, when the run kept them.
   readonly firstUserTexts?: readonly string[];
+  // Every user text of the child's last request, when the run kept them.
+  readonly lastUserTexts?: readonly string[];
 }
 
 // The main session as a run of real children records it in the turn, and
@@ -151,6 +153,13 @@ const REAL_CHILD_COLUMNS = [
   ["agent id", (run: HookRun) => run.stdin.agent_id],
   ["transcript path", (run: HookRun) => run.stdin.transcript_path],
   ["CLAUDE_CODE_SESSION_ID", (run: HookRun) => run.environment.CLAUDE_CODE_SESSION_ID],
+] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
+
+// The stdin members of a child's end that a table of the runs step may state
+// after `REAL_CHILD_COLUMNS`, both or neither (HEVT-06).
+const REAL_CHILD_END_COLUMNS = [
+  ["stop hook active", (run: HookRun) => run.stdin.stop_hook_active],
+  ["agent transcript path", (run: HookRun) => run.stdin.agent_transcript_path],
 ] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
 
 const CHILD_ORDINALS: readonly string[] = ["first", "second", "third", "fourth"];
@@ -471,7 +480,7 @@ When(
       ...(asyncByDefault !== "unset" && { asyncByDefault: asyncByDefault === "true" }),
     });
     const sessions = observed.children.map(
-      ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts }) => ({
+      ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts, lastUserTexts }) => ({
         generation: 1,
         agent: agent ?? "",
         mode,
@@ -480,6 +489,7 @@ When(
         sessionFile,
         pid,
         ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
+        ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
       }),
     );
     recordRealChildren(this, "real children", observed.hookRuns, sessions, {
@@ -650,11 +660,15 @@ Then(
     const ordinals = childOrdinals(sessions);
     const names = realSessionNames(sessions, realMainSession(this));
     const isChild = (run: HookRun): boolean => ordinals.has(String(run.stdin.agent_id));
+    const [header = [], ...stated] = table.raw();
+    const columns =
+      header.length === REAL_CHILD_COLUMNS.length
+        ? REAL_CHILD_COLUMNS
+        : [...REAL_CHILD_COLUMNS, ...REAL_CHILD_END_COLUMNS];
     const rows = runs
       .filter(isChild)
-      .map((run) => REAL_CHILD_COLUMNS.map(([, read]) => stdinCell(read(run), names)))
+      .map((run) => columns.map(([, read]) => stdinCell(read(run), names)))
       .sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
-    const [header = [], ...stated] = table.raw();
     assert.deepStrictEqual(
       [header, ...rows],
       [
@@ -664,7 +678,7 @@ Then(
     );
     assert.deepStrictEqual(
       header,
-      REAL_CHILD_COLUMNS.map(([column]) => column),
+      columns.map(([column]) => column),
     );
     const named = runs
       .filter((run) => !isChild(run))
@@ -692,17 +706,43 @@ Then(
   },
 );
 
-// Each child session's user texts of its first request to the provider, by
-// its launch-order ordinal, in order (HEVT-05).
+// The user texts that `texts` picks of each child session's requests, by
+// the session's launch-order ordinal, in order, under the step's header.
+function requestTextRows(
+  world: ScenarioWorld,
+  texts: (session: RealChildSession) => readonly string[] | undefined,
+): string[][] {
+  const sessions = realChildSessions(world);
+  const ordinals = childOrdinals(sessions);
+  return [
+    ["session", "text"],
+    ...sessions.flatMap((session) =>
+      (texts(session) ?? []).map((text) => [ordinals.get(session.sessionId ?? "") ?? "", text]),
+    ),
+  ];
+}
+
+// Each child session's user texts of its first request to the provider
+// (HEVT-05).
 Then(
   "each real child's first request holds these user texts:",
   function (this: ScenarioWorld, table: DataTable) {
-    const sessions = realChildSessions(this);
-    const ordinals = childOrdinals(sessions);
-    const rows = sessions.flatMap(({ sessionId, firstUserTexts }) =>
-      (firstUserTexts ?? []).map((text) => [ordinals.get(sessionId ?? "") ?? "", text]),
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ firstUserTexts }) => firstUserTexts),
+      table.raw(),
     );
-    assert.deepStrictEqual([["session", "text"], ...rows], table.raw());
+  },
+);
+
+// Each child session's user texts of its last request to the provider
+// (HEVT-06).
+Then(
+  "each real child's last request holds these user texts:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ lastUserTexts }) => lastUserTexts),
+      table.raw(),
+    );
   },
 );
 

@@ -241,6 +241,8 @@ export interface DetachedChildObservation {
   readonly sessionFile?: string;
   /** Every user text of the child's first request to the provider, in order. */
   readonly firstUserTexts?: readonly string[];
+  /** Every user text of the child's last request to the provider, in order. */
+  readonly lastUserTexts?: readonly string[];
 }
 
 /** What the concurrent runner reported about one child session. */
@@ -897,9 +899,9 @@ function assertCallsAnswered(
 
 // Has the main Pi's model call `subagent` for `agent`, and returns what
 // pi-subagents reported of the child once the main Pi settled, with the user
-// texts of the child's first request, after asserting that the child was
-// offered and answered each of its `calls`. A foreground child's agent is the
-// one the tool result names.
+// texts of the child's first and last requests, after asserting that the
+// child was offered and answered each of its `calls`. A foreground child's
+// agent is the one the tool result names.
 async function launchChild(
   run: MainRun,
   agent: string,
@@ -924,8 +926,12 @@ async function launchChild(
         };
   await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
   assertCallsAnswered(run, agent, calls);
-  const first = run.provider.requests.find(({ marker }) => marker === taskMarker(agent));
-  return first === undefined ? child : { ...child, firstUserTexts: first.userTexts };
+  const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
+  const [first] = requests;
+  const last = requests.at(-1);
+  return first === undefined || last === undefined
+    ? child
+    : { ...child, firstUserTexts: first.userTexts, lastUserTexts: last.userTexts };
 }
 
 // What the run observed of the main Pi and the hooks, after asserting that
