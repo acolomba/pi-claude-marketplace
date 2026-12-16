@@ -10,6 +10,7 @@
   - A search uses no network, and it also finds installed plugins that their marketplace no longer lists.
   - `list`, and a search with a status flag, answer much faster on a large marketplace after their first run.
   - Tab completion offers the right plugins at once after a command changes them and after a broken catalog is repaired.
+  - A marketplace whose catalog lists two plugins with the same name now fails to load with `{invalid manifest}`.
   - A `cache` folder that is a symbolic link no longer leads a command to write or delete files outside the extension's own folder.
 
 - Internal: agents can now operate the interactive terminal and inspect screenshots with an isolated test harness. (#373)

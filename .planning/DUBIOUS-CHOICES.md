@@ -21,19 +21,8 @@ You reviewed the choices of Phases 1 to 4 on 2026-12-15 (see "Review
 outcomes"), so this list holds only what came after that review. The status
 words in the older entries were not changed.
 
-### High
-
-- **P6-DC-01:** you agreed that the status cache holds the whole row. It
-  holds what the plugin files say, and each run adds the installed and
-  enabled state. A whole row would have to be thrown away after every
-  install, enable, or disable, and the next filtered search on 5,000 plugins
-  would then take about 15 seconds. Confirm this, or ask for whole rows.
-
 ### Medium
 
-- **P5-DC-08:** two entries of one catalog with the same name and the same
-  description share their display names in a search (D-PS-11). This is a
-  rare case. Confirm it.
 - **P6-DC-11:** a hostile project can still guess the temporary file names
   of `state.json` and the other saved files. The cache is fixed. The rest is
   in the backlog as ATOMICTMP-01.
@@ -1497,7 +1486,11 @@ use. The run took it out. The search now ignores a display name that is
 not text, and the plugin works as it did before the field was read. The
 backlog entry ENTRYSTUB-01 holds the parity question for every field.
 
-### P5-DC-08 (Low, open): two equal entries rank alike
+### P5-DC-08 (Low, closed): two equal entries rank alike
+
+Replaced on 2026-12-16 by a maintainer decision: a catalog that lists two
+plugins with one name is refused (D-PS-16). The text below describes the
+removed rule.
 
 The search finds a row's display name by scope, marketplace, plugin name,
 and description. If a catalog lists two entries that share all four, both
@@ -1540,7 +1533,9 @@ run adds none. The check of the search itself, which writes no file, stays.
 
 ## Phase 6: Shared Status Cache
 
-### P6-DC-01 (High, open): the cache holds what plugin files say, not whole rows
+### P6-DC-01 (High, closed): the cache holds what plugin files say, not whole rows
+
+Confirmed by the maintainer on 2026-12-16.
 
 This changes your answer of 2026-12-15 ("the cache holds the whole row").
 A whole row also depends on `state.json` and the config files, so each

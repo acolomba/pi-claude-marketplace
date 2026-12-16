@@ -15,7 +15,7 @@
 - `list`, `search`, the plugin browser, the LLM tool, and tab completion read one status cache. It checks itself on every read, so each of them is right after every command, also in a second Pi process. `list` on 5,000 plugins takes about 100 ms with a current cache.
 - The search uses no network, and `search` is on the NFR-5 list.
 
-**Closeout:** Audit `tech_debt`, no blockers: 42/42 active requirements (5 retired), 6/6 phases, 11/11 integration seams, 13/13 flows. `npm run check` exit 0 at `5b3652b0` (2,656 adapter and 249 builtin scenarios). First closed on 2026-12-15, and reopened the same day after the maintainer's review of the decision log. Known open: two choices for the maintainer (P6-DC-01 and P5-DC-08 in [DUBIOUS-CHOICES.md](DUBIOUS-CHOICES.md)), the guessable temporary name of the general file writer (ATOMICTMP-01). The maintainer kept version 0.24.0. The open-item scan also lists one dormant seed that this milestone does not touch (SEED-261212-hfz).
+**Closeout:** Audit `tech_debt`, no blockers: 42/42 active requirements (5 retired), 6/6 phases, 11/11 integration seams, 13/13 flows. `npm run check` exit 0 at `5b3652b0` (2,656 adapter and 249 builtin scenarios). First closed on 2026-12-15, and reopened the same day after the maintainer's review of the decision log. On 2026-12-16 the maintainer confirmed P6-DC-01 and replaced P5-DC-08 by the refusal of a catalog that repeats a plugin name (D-PS-16). Known open: the guessable temporary name of the general file writer (ATOMICTMP-01). The maintainer kept version 0.24.0. The open-item scan also lists one dormant seed that this milestone does not touch (SEED-261212-hfz).
 
 ---
 

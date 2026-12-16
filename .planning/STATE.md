@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone c
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the maintainer's two open choices, the merge of PR #374, and the next milestone
+**Current focus:** Milestone plugin-search complete; awaiting the merge of PR #374 and the next milestone
 
 ## Current Position
 
@@ -666,7 +666,6 @@ archived milestone artifacts.
 
 
 
-- Decide P6-DC-01 and P5-DC-08 in `.planning/DUBIOUS-CHOICES.md`.
 - Merge PR #374 when its checks pass and SonarCloud reports no new issue.
 - Start the next milestone with `/new-gsd-milestone <name>`.
 
