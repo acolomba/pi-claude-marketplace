@@ -40,6 +40,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { HookExecutor } from "./dispatch.ts";
 import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
+import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { HooksRuntime } from "./runtime.ts";
 import type { StopLane } from "./settle.ts";
 
@@ -52,8 +53,14 @@ export interface AgentToolCheck {
 export interface SubagentLifecycle {
   /** Notes the facts of one progress update, and starts its child when they suffice. */
   readonly onUpdate: (event: ToolExecutionUpdateEvent, ctx: ExtensionContext) => Promise<void>;
-  /** Ends the child of one result, before the result's PostToolUse hooks run. */
-  readonly beforeToolResult: (event: ToolResultEvent, ctx: ExtensionContext) => Promise<void>;
+  /**
+   * Ends the child of one result, before the result's PostToolUse hooks run,
+   * and gives the facts of the child that its Agent response names (HMAT-01).
+   */
+  readonly beforeToolResult: (
+    event: ToolResultEvent,
+    ctx: ExtensionContext,
+  ) => Promise<HookToolFacts>;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -64,6 +71,8 @@ interface ChildEntry {
   agentId?: string;
   agentType?: string;
   sessionFile?: string;
+  durationMs?: number;
+  toolCount?: number;
 }
 
 // T-04-27: the most calls the observer follows at once.
@@ -88,6 +97,33 @@ function failureClass(error: unknown): string {
 function textOf(fields: Fields, key: string): string | undefined {
   const value = fields[key];
   return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function countOf(fields: Fields, key: string): number | undefined {
+  const value = fields[key];
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+// Keeps the totals of the newest progress snapshot that names them.
+function noteProgress(entry: ChildEntry, progress: Fields): void {
+  const durationMs = countOf(progress, "durationMs");
+  const toolCount = countOf(progress, "toolCount");
+  if (durationMs !== undefined) {
+    entry.durationMs = durationMs;
+  }
+
+  if (toolCount !== undefined) {
+    entry.toolCount = toolCount;
+  }
+}
+
+// HMAT-01: the facts of a child that its Agent response names.
+function childFacts({ agentId, durationMs, toolCount }: ChildEntry): HookToolFacts {
+  return {
+    ...(agentId === undefined ? {} : { hookAgentId: agentId }),
+    ...(durationMs === undefined ? {} : { hookAgentDurationMs: durationMs }),
+    ...(toolCount === undefined ? {} : { hookAgentToolCount: toolCount }),
+  };
 }
 
 /**
@@ -242,41 +278,47 @@ export function createSubagentLifecycle(
 
     const details = fieldsOf(fieldsOf(event.partialResult).details);
     const entry = entryFor(event.toolCallId);
-    noteResult(entry, firstOf(details.results), textOf(firstOf(details.progress), "sessionFile"));
+    const progress = firstOf(details.progress);
+    noteResult(entry, firstOf(details.results), textOf(progress, "sessionFile"));
+    noteProgress(entry, progress);
     await start(entry, event.toolCallId, ctx);
   }
 
-  async function beforeToolResult(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
+  async function beforeToolResult(
+    event: ToolResultEvent,
+    ctx: ExtensionContext,
+  ): Promise<HookToolFacts> {
     if (!(await isAgentCall(event.toolName, event.input)) || !current()) {
-      return;
+      return {};
     }
 
     const entry = entries.get(event.toolCallId) ?? { claim: "none" };
     entries.delete(event.toolCallId);
     const details = fieldsOf(event.details);
     if (typeof details.asyncId === "string" || event.isError) {
-      return;
+      return {};
     }
 
     const result = firstOf(details.results);
     noteResult(entry, result, undefined);
+    noteProgress(entry, firstOf(details.progress));
     const { agentType, sessionFile } = entry;
     if (agentType === undefined || sessionFile === undefined) {
       hookDebugLog(`SubagentStop: the result of tool call ${event.toolCallId} names no child`);
-      return;
+      return childFacts(entry);
     }
 
     const agentId = await start(entry, event.toolCallId, ctx);
-    if (agentId === undefined || !current()) {
-      return;
+    if (agentId !== undefined && current()) {
+      await stop(
+        { agentId, agentType, sessionFile },
+        textOf(result, "finalOutput"),
+        event.toolCallId,
+        ctx,
+      );
     }
 
-    await stop(
-      { agentId, agentType, sessionFile },
-      textOf(result, "finalOutput"),
-      event.toolCallId,
-      ctx,
-    );
+    return childFacts(entry);
   }
 
   return {
@@ -291,11 +333,12 @@ export function createSubagentLifecycle(
     },
     async beforeToolResult(event, ctx) {
       try {
-        await beforeToolResult(event, ctx);
+        return await beforeToolResult(event, ctx);
       } catch (error: unknown) {
         hookDebugLog(
           `SubagentStop: the result of tool call ${event.toolCallId} failed (${failureClass(error)})`,
         );
+        return {};
       }
     },
   };

@@ -106,6 +106,7 @@ import { createHookToolView } from "./mcp-tool-view.ts";
 import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
+import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import {
   createRoutingStateOperations,
   PROMPT_CONTEXT_EVENTS,
@@ -1971,8 +1972,8 @@ async function registerHooksBridgeWith(
     bindWithMode((generation) => {
       const handler = toolResultCompositeHandler(runtime, generation, pi, opts.executor, tools);
       return async (event, ctx) => {
-        await subagents.beforeToolResult(event, ctx);
-        return handler(event, ctx);
+        const facts = await subagents.beforeToolResult(event, ctx);
+        return handler(withToolFacts(event, facts), ctx);
       };
     }),
   );

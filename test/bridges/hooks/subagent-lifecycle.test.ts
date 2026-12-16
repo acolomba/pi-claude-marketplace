@@ -116,7 +116,11 @@ async function sessionFile(directory: string, id: string): Promise<string> {
 
 function update(
   toolCallId: string,
-  fields: { readonly agent?: string; readonly sessionFile?: string },
+  fields: {
+    readonly agent?: string;
+    readonly sessionFile?: string;
+    readonly totals?: Readonly<Record<string, unknown>>;
+  },
   args: unknown = CALL,
 ): ToolExecutionUpdateEvent {
   return {
@@ -129,7 +133,9 @@ function update(
       details: {
         mode: "single",
         results: [{ agent: fields.agent, task: "[prompt redacted]" }],
-        progress: [{ sessionFile: fields.sessionFile, durationMs: 1200, toolCount: 2 }],
+        progress: [
+          { sessionFile: fields.sessionFile, durationMs: 1200, toolCount: 2, ...fields.totals },
+        ],
       },
     },
   };
@@ -808,4 +814,155 @@ describe("beforeToolResult", () => {
     // assert
     assert.deepStrictEqual(noticeTexts(host.capture), []);
   });
+});
+
+describe("the facts of a child (HMAT-01)", () => {
+  test("HMAT-01: gives the child's id and the totals of its last update", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-1", { totals: { durationMs: 3400, toolCount: 5 } }),
+      host.context,
+    );
+
+    // act
+    const facts = await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(facts, {
+      hookAgentId: "child-1",
+      hookAgentDurationMs: 3400,
+      hookAgentToolCount: 5,
+    });
+  });
+
+  test("HMAT-01: a later update without valid totals keeps the totals before it", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-1", { totals: { durationMs: -1, toolCount: 2.5 } }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-1", { totals: { durationMs: "3400", toolCount: Number.MAX_SAFE_INTEGER + 1 } }),
+      host.context,
+    );
+
+    // act
+    const facts = await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(facts, {
+      hookAgentId: "child-1",
+      hookAgentDurationMs: 1200,
+      hookAgentToolCount: 2,
+    });
+  });
+
+  test("HMAT-01: the result's own progress gives the totals when no update came", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const details = {
+      mode: "single",
+      results: [{ agent: "demo:plain", sessionFile: file, finalOutput: "Done." }],
+      progress: [{ durationMs: 800, toolCount: 1 }],
+    };
+
+    // act
+    const facts = await lifecycle.beforeToolResult(result("call-1", details), host.context);
+
+    // assert
+    assert.deepStrictEqual(facts, {
+      hookAgentId: "child-1",
+      hookAgentDurationMs: 800,
+      hookAgentToolCount: 1,
+    });
+  });
+
+  test("HMAT-01: a result with no update and no readable header gives no fact", async (t) => {
+    // arrange
+    const file = path.join(await sessionDirectory(t), "missing.jsonl");
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    const facts = await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(facts, {});
+  });
+
+  test("HMAT-01: a result that names no child keeps the totals of its updates", async () => {
+    // arrange
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(update("call-1", {}), host.context);
+
+    // act
+    const facts = await lifecycle.beforeToolResult(
+      result("call-1", { mode: "single" }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(facts, { hookAgentDurationMs: 1200, hookAgentToolCount: 2 });
+  });
+
+  for (const { label, event, tools } of [
+    {
+      label: "a background launch",
+      event: result("call-1", { mode: "single", asyncId: "run-1" }),
+      tools: OWN_TOOL,
+    },
+    { label: "a failed call", event: result("call-1", {}, true), tools: OWN_TOOL },
+    {
+      label: "another tool",
+      event: { ...result("call-1", {}), toolName: "bash" } as ToolResultEvent,
+      tools: OWN_TOOL,
+    },
+    {
+      label: "a tool check that fails",
+      event: result("call-1", {}),
+      tools: {
+        agentTool: () => Promise.reject(new Error("x")),
+      } satisfies AgentToolCheck,
+    },
+  ]) {
+    test(`HMAT-01: ${label} gives no fact`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+      await lifecycle.onUpdate(
+        update("call-1", { agent: "demo:plain", sessionFile: file }),
+        host.context,
+      );
+
+      // act
+      const facts = await lifecycle.beforeToolResult(event, host.context);
+
+      // assert
+      assert.deepStrictEqual(facts, {});
+    });
+  }
 });

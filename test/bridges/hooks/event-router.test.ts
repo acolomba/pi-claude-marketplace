@@ -68,6 +68,7 @@ import type {
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { McpServerNamesReader } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
+import type { HookToolFacts } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/tool-event-facts.ts";
 import type {
   HooksRuntime,
   HooksRuntimeChildEntry,
@@ -4589,7 +4590,7 @@ function foregroundChildEvents(sessionFile: string): {
   };
 }
 
-test("HEVT-05: an update of a foreground child runs SubagentStart, and its result runs SubagentStop before PostToolUse", async (t) => {
+test("HEVT-05 / HMAT-01: an update of a foreground child runs SubagentStart, and its result runs SubagentStop, then PostToolUse with the child id", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-foreground-child-");
   const cwd = path.join(root, "project");
@@ -4607,10 +4608,16 @@ test("HEVT-05: an update of a foreground child runs SubagentStart, and its resul
     getCommands: (): SlashCommandInfo[] => [],
   });
   const ran: string[] = [];
+  const responses: unknown[] = [];
   await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
     cwd,
-    executor: (entry) => {
+    executor: (entry, event) => {
       ran.push(entry.claudeEvent);
+      if (entry.claudeEvent === "PostToolUse") {
+        const { toolName, hookAgentId } = event as ToolResultEvent & HookToolFacts;
+        responses.push({ toolName, hookAgentId });
+      }
+
       return Promise.resolve({ kind: "noop" });
     },
   });
@@ -4634,6 +4641,7 @@ test("HEVT-05: an update of a foreground child runs SubagentStart, and its resul
   assert.strictEqual(updateOutput, undefined);
   assert.deepStrictEqual(ranAtUpdate, ["SubagentStart"]);
   assert.deepStrictEqual(ran, ["SubagentStart", "SubagentStop", "PostToolUse"]);
+  assert.deepStrictEqual(responses, [{ toolName: "Agent", hookAgentId: "child-session" }]);
 });
 
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {

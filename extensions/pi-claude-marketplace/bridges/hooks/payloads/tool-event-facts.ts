@@ -23,6 +23,12 @@ export interface HookToolFacts {
    * so the hooks see Claude Code's `Agent` call. It adds no stdin member.
    */
   readonly hookAgentCall?: "single";
+  /** HMAT-01: the id of the call's foreground child, from its session header. */
+  readonly hookAgentId?: string;
+  /** HMAT-01: the milliseconds the child ran, from its last progress update. */
+  readonly hookAgentDurationMs?: number;
+  /** HMAT-01: the tool calls the child made, from its last progress update. */
+  readonly hookAgentToolCount?: number;
 }
 
 /**

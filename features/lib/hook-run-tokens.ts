@@ -21,6 +21,11 @@
  * `{pi pid}`; any other value stays raw, so a wrong pid fails the table
  * (HVAR-01).
  *
+ * In the `tool_response` of an Agent call, a `totalDurationMs` that is a
+ * non-negative integer reads as `{milliseconds}` too, and its `agentId`, the
+ * session id of the foreground child, reads as a session ordinal like the
+ * top-level session fields (HMAT-01).
+ *
  * In an `error`, every lowercase UUID reads as `{uuid}` and the `uid-<n>` of
  * the user who runs the suite as `uid-{uid}`: pi-subagents names a failed
  * child's run and its output file by random ids, under a temporary directory
@@ -28,6 +33,21 @@
  */
 
 import type { HookRun } from "./hook-recorder.ts";
+
+/** The `agentId` of a run's Agent `tool_response`, the child's session id (HMAT-01). */
+export function agentResponseSession(stdin: Readonly<Record<string, unknown>>): string | undefined {
+  const response = stdin.tool_response;
+  if (response === null || typeof response !== "object" || !("agentId" in response)) {
+    return undefined;
+  }
+
+  return typeof response.agentId === "string" ? response.agentId : undefined;
+}
+
+/** `text` with each non-negative integer `totalDurationMs` read as `{milliseconds}`. */
+export function projectAgentTotals(text: string): string {
+  return text.replaceAll(/"totalDurationMs":\d+(?![\d.eE])/gu, '"totalDurationMs":{milliseconds}');
+}
 
 /** The token of one stdin member, or `undefined` for a member that has none. */
 export type HookRunTokenOf = (key: string, value: unknown) => string | undefined;

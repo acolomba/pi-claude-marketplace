@@ -91,3 +91,15 @@ test("carries the Agent call fact on the copy (D-RG4-02)", () => {
   // assert
   assert.deepStrictEqual(withFacts, { ...resultEvent(), hookAgentCall: "single" });
 });
+
+test("gives no stdin member for the facts of a foreground child (HMAT-01)", () => {
+  // act
+  const fields = toolFactFields({
+    hookAgentId: "child-session",
+    hookAgentDurationMs: 1200,
+    hookAgentToolCount: 2,
+  });
+
+  // assert
+  assert.deepStrictEqual(fields, {});
+});

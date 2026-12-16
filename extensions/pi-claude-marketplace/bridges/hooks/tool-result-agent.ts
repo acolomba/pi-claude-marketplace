@@ -30,17 +30,26 @@ function firstResult(details: Fields): Fields {
   return record(first) ? first : {};
 }
 
-function completedResponse(event: ToolResultEvent, details: Fields): Record<string, unknown> {
+// HMAT-01: the child's id and totals come from the facts the parent's
+// observer of the child gives the event, in Claude Code's field order.
+function completedResponse(
+  event: ToolResultEvent & HookToolFacts,
+  details: Fields,
+): Record<string, unknown> {
   const result = firstResult(details);
   const agentType = stringField(result, "agent");
   const text = stringField(result, "finalOutput");
   const resolvedModel = stringField(result, "model");
+  const { hookAgentId, hookAgentDurationMs, hookAgentToolCount } = event;
   return {
     status: "completed",
     ...promptField(event),
+    ...(hookAgentId === undefined ? {} : { agentId: hookAgentId }),
     ...(agentType === undefined ? {} : { agentType }),
     ...(text === undefined ? {} : { content: [{ type: "text", text }] }),
     ...(resolvedModel === undefined ? {} : { resolvedModel }),
+    ...(hookAgentDurationMs === undefined ? {} : { totalDurationMs: hookAgentDurationMs }),
+    ...(hookAgentToolCount === undefined ? {} : { totalToolUseCount: hookAgentToolCount }),
   };
 }
 

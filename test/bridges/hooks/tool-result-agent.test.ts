@@ -48,6 +48,77 @@ describe("agentToolResponse (D-RG4-03)", () => {
     });
   });
 
+  test("HMAT-01: names the child's id and totals in Claude Code's field order", () => {
+    // arrange
+    const event = {
+      ...agentResult(CALL, {
+        mode: "single",
+        results: [
+          {
+            agent: "demo:reviewer",
+            finalOutput: "The README has no problems.",
+            model: "faux/scripted",
+            usage: { input: 10, output: 5 },
+            totalTokens: 15,
+            outputFile: "/tmp/out.md",
+          },
+        ],
+      }),
+      hookAgentId: "child-session",
+      hookAgentDurationMs: 1200,
+      hookAgentToolCount: 2,
+    };
+
+    // act
+    const response = agentToolResponse(event);
+
+    // assert
+    assert.deepStrictEqual(Object.entries(response ?? {}), [
+      ["status", "completed"],
+      ["prompt", "Review the README."],
+      ["agentId", "child-session"],
+      ["agentType", "demo:reviewer"],
+      ["content", [{ type: "text", text: "The README has no problems." }]],
+      ["resolvedModel", "faux/scripted"],
+      ["totalDurationMs", 1200],
+      ["totalToolUseCount", 2],
+    ]);
+  });
+
+  test("HMAT-01: a zero total is named", () => {
+    // act
+    const response = agentToolResponse({
+      ...agentResult(CALL, { results: [] }),
+      hookAgentDurationMs: 0,
+      hookAgentToolCount: 0,
+    });
+
+    // assert
+    assert.deepStrictEqual(response, {
+      status: "completed",
+      prompt: "Review the README.",
+      totalDurationMs: 0,
+      totalToolUseCount: 0,
+    });
+  });
+
+  test("HMAT-01: a background launch names no child id or total", () => {
+    // act
+    const response = agentToolResponse({
+      ...agentResult({ ...CALL, async: true }, { asyncId: "run-1" }),
+      hookAgentId: "child-session",
+      hookAgentDurationMs: 1200,
+      hookAgentToolCount: 2,
+    });
+
+    // assert
+    assert.deepStrictEqual(response, {
+      isAsync: true,
+      status: "async_launched",
+      prompt: "Review the README.",
+    });
+  });
+
   const STATUS_ONLY = { status: "completed", prompt: "Review the README." };
 
   for (const { label, input, details, expected } of [

@@ -41,7 +41,13 @@ import {
   recordingHooksText,
 } from "../../lib/hook-files.ts";
 import { HOOK_LIFECYCLE_LOG, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
-import { hookRunTokens, projectHookError, projectPiPid } from "../../lib/hook-run-tokens.ts";
+import {
+  agentResponseSession,
+  hookRunTokens,
+  projectAgentTotals,
+  projectHookError,
+  projectPiPid,
+} from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectSessionFile } from "../../lib/saved-sessions.ts";
 import { isRunning } from "../../lib/turn-records.ts";
@@ -68,11 +74,12 @@ const STDIN_COLUMNS: Readonly<Record<string, string>> = {
   session_id: "session",
 };
 
-// Names each session id by the order it first appears in, across the runs.
+// Names each session id, the child id of an Agent response included, by the
+// order it first appears in, across the runs.
 function sessionOrdinals(runs: readonly HookRun[]): Map<string, string> {
   const ordinals = new Map<string, string>();
-  for (const run of runs) {
-    const session = run.stdin.session_id;
+  const sessions = runs.flatMap(({ stdin }) => [stdin.session_id, agentResponseSession(stdin)]);
+  for (const session of sessions) {
     if (typeof session === "string" && !ordinals.has(session)) {
       const ordinal = SESSION_ORDINALS[ordinals.size];
       assert.ok(ordinal !== undefined, `more sessions than ${SESSION_ORDINALS.length}`);
@@ -114,9 +121,10 @@ function runRecord(
       const stated =
         key === "transcript_path" ? projectSessionFile(value, run.stdin.session_id, tokens) : value;
       const shown = tokenOf(key, stated) ?? cell(stated, tokens, ordinals);
+      const projected = key === "tool_response" ? projectAgentTotals(shown) : shown;
       return [
         STDIN_COLUMNS[key] ?? key.replaceAll("_", " "),
-        key === "error" ? projectHookError(shown, process.getuid?.() ?? -1) : shown,
+        key === "error" ? projectHookError(projected, process.getuid?.() ?? -1) : projected,
       ] as const;
     }),
     ["arguments", projectTokens("text", run.arguments.join(" "), tokens)],
