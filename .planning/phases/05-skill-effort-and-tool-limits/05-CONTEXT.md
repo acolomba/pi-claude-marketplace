@@ -93,7 +93,7 @@ These rulings answer the questions above. Where `05-RESEARCH.md` differs, the ru
 - **R7, `Agent(<type>)`.** Refused after `PreToolUse`, with `Agent type '<type>' has been denied by permission rule 'Agent(<type>)' from command.` Claude Code then runs `PostToolUseFailure`. Pi gives no result event for a blocked call, so here none runs (Pi capability gap, D-RG-02).
 - **R8, `Skill`.** It refuses the two ways in which the model starts a plugin skill or command: `run_plugin_command` and the read of a staged `SKILL.md`. The bare name gives `Permission to use Skill has been denied.`, and `Skill(<name>)` gives `Skill execution blocked by permission rules`. Pi's own skills and typed skills are untouched.
 - **R9, MCP text.** The text names the tool as the model called it.
-- **R10, proxy call.** While a limit on an MCP tool is open, a proxy call whose target cannot be resolved is refused.
+- **R10, proxy call.** pi-mcp-adapter accepts many spellings of a tool, so a proxy call is refused unless it is shown not to be the limited tool. It passes when `input.server` names another server, when `input.tool` carries the prefix of another server, or, for a limit on one tool, when no accepted spelling of `input.tool` ends in that tool's own name. A bare name under a limit on a whole server is refused. Plain calls of unrelated servers therefore still work.
 - **R11, children.** The research found no lane for children. There is one. A background runner copies Pi's environment (`async-execution.js`, `runnerEnv`), and this extension loads in each of its child sessions. While a record with limits is open, the main Pi sets one environment variable with the limits, `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and removes it when the record closes.
   - The extension reads it in its factory, and only under `PI_SUBAGENT_CHILD=1`, so a `pi` that a Bash command starts ignores it. The limits then hold for the whole life of the child, as in Claude Code, and they reach nested children and the children of a workflow with no change of any call.
   - pi-subagents' own option for this, `extensionBindings`, is not used: an agent with an external runner refuses a launch that carries it, and a workflow's launch call has no such field.
@@ -106,6 +106,7 @@ These rulings answer the questions above. Where `05-RESEARCH.md` differs, the ru
 - **R13, two calls in one message.** When the model reads a `SKILL.md` and calls a limited tool in the same message, the second call is not limited. Pi judges both calls before the read returns. Accepted.
 - **R14, `MODEL_MAP`.** It stays in `convert.ts`. Phase 7 lifts it. The roadmap note says so now.
 - **R15, evidence.** The research probed Claude Code 2.1.348, and the first probe 2.1.347. `docs/research/claude-skill-run-settings.md` names the version of each run.
+- **R16, details from the code map.** `isMcpProxyCall` moves to `domain/` beside `looksLikeCutAdapterToolName`. The pending start is keyed on the text after `finishedTransform`, which can add a zero-width space. The close at `agent_settled` is registered after the bridge, so a `StopFailure` hook still reads the skill's level; the heal and the early refusal are registered before it. `compileIfPredicate` passes everything that it cannot read, so the limit compiler detects that answer and refuses the tool.
 
 ### Decisions with an ID
 
