@@ -304,6 +304,47 @@ Feature: Hook agent tool
       | user | task Review the LICENSE. |
     Then no model call holds a user message containing "Review the README."
 
+  Scenario: A PreToolUse hook cannot change the agent of a workflow child, which starts with its own agent
+    Given pi-subagents runs the children of a foreground workflow in pi's own process
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "writer" described as "Writes the files it is given." with this body:
+      """
+      Write the files named in the task.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event         | matcher | form   | output                                                                                                                                                          |
+      | rewrite | PreToolUse    | Agent   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"prompt":"Review the README.","subagent_type":"demo:writer"}}} |
+      | start   | SubagentStart |         |        |                                                                                                                                                                 |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                                                      |
+      |                                 | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]},"async":false} |
+      | The README has no problems.     |          |                                                                                                                |
+      | The reviewer found no problems. |          |                                                                                                                |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the hooks record these runs:
+      | event         | session | tool name | tool use id  | tool input                                                      | agent type    | agent id | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse    | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"} |               |          | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStart | first   |           |              |                                                                 | demo:reviewer | second   | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                           |
+      | info     | PreToolUse:Agent ignored input rewrite (field) |
+    Then the model call 2 receives these messages:
+      | role | text                    |
+      | user | task Review the README. |
+
   Scenario: A PreToolUse hook on Agent stops a tasks child and a chain child before they start
     Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
     Given pi runs with the scripted model and these companions:

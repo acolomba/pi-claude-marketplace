@@ -74,11 +74,16 @@ const STDIN_COLUMNS: Readonly<Record<string, string>> = {
   session_id: "session",
 };
 
-// Names each session id, the child id of an Agent response included, by the
-// order it first appears in, across the runs.
+// Names each session id, the child id of an Agent response and the agent_id
+// of a SubagentStart or SubagentStop run in the main session included, by
+// the order it first appears in, across the runs (D-RG4-05).
 function sessionOrdinals(runs: readonly HookRun[]): Map<string, string> {
   const ordinals = new Map<string, string>();
-  const sessions = runs.flatMap(({ stdin }) => [stdin.session_id, agentResponseSession(stdin)]);
+  const sessions = runs.flatMap(({ stdin }) => [
+    stdin.session_id,
+    agentResponseSession(stdin),
+    stdin.agent_id,
+  ]);
   for (const session of sessions) {
     if (typeof session === "string" && !ordinals.has(session)) {
       const ordinal = SESSION_ORDINALS[ordinals.size];
