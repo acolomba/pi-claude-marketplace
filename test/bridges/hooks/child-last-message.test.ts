@@ -110,3 +110,17 @@ test("HEVT-07: a read of the end of a longer file skips the line it starts insid
   // assert
   assert.strictEqual(last, undefined);
 });
+
+test("HEVT-07: a last assistant line longer than the read bound gives nothing", async (t) => {
+  // arrange
+  const file = await sessionHolding(t, [
+    assistant({ content: [{ type: "text", text: "Earlier." }] }),
+    assistant({ content: [{ type: "text", text: "z".repeat(1_048_576) }] }),
+  ]);
+
+  // act
+  const last = await readChildLastMessage(file);
+
+  // assert
+  assert.strictEqual(last, undefined);
+});
