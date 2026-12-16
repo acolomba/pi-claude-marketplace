@@ -14,15 +14,23 @@
 // registers its tools again. It keeps one answer for its generation: whether
 // pi-mcp-adapter's proxy rule applies. That answer comes from the first probe
 // whose reads all succeed (MHK-02, D-P5-06, D-P5-07, HOOKTOOLREAD-01).
+//
+// The view also answers whether a tool named `subagent` is pi-subagents' own,
+// from the tool's source (D-RG4-01). It reads the tool list only for that
+// name, and its source proof keeps one answer for each source path.
 
+import { SUBAGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
 import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { BUILTIN_MCP_SOURCE_PATH } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { openNotificationSnapshot } from "../../shared/notification-run.ts";
 
+import { createAgentToolSource } from "./agent-tool-source.ts";
+
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionAPI, PiInventory } from "../../platform/pi-api.ts";
+import type { AgentToolSource } from "./agent-tool-source.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
@@ -36,6 +44,11 @@ export interface HookToolView {
    * with none, there is no proxy and the answer is false.
    */
   proxyRuleApplies(): boolean;
+  /**
+   * D-RG4-01: whether the tool the event names `piName` is pi-subagents' own
+   * `subagent` tool, proved by its source and never by its name alone.
+   */
+  agentTool(piName: string): Promise<boolean>;
 }
 
 function asPiNames(piName: string): McpToolIdentity {
@@ -104,11 +117,18 @@ function createReadFailureReporter(): (error: unknown) => void {
  * next call probes again. At `tool_call` time the session is bound, so these
  * reads are not expected to throw.
  *
- * OBS-01: the first failed read of a generation, in `identify` or in a probe,
- * writes one `mcp` debug line. Nothing reaches the user.
+ * D-RG4-01: `agentTool` reads nothing for a name other than `subagent` or
+ * when there is no Pi API. Otherwise it reads the tool list once and asks
+ * `agentSource` about the tool's source path. A tool Pi does not list, and a
+ * read that throws, answer false, so the tool keeps its name.
+ *
+ * OBS-01: the first failed read of a generation, in `identify`, in
+ * `agentTool`, or in a probe, writes one `mcp` debug line. Nothing reaches the
+ * user.
  */
 export function createHookToolView(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands"> | undefined,
+  agentSource: AgentToolSource = createAgentToolSource(),
 ): HookToolView {
   const reportReadFailure = createReadFailureReporter();
   let proxyRule: boolean | undefined;
@@ -149,6 +169,25 @@ export function createHookToolView(
         reportReadFailure(error);
         return asPiNames(piName);
       }
+    },
+    async agentTool(piName) {
+      if (pi === undefined || piName !== SUBAGENT_TOOL_NAME) {
+        return false;
+      }
+
+      let tool: PiTool | undefined;
+      try {
+        tool = pi.getAllTools().find((listed) => listed.name === piName);
+      } catch (error: unknown) {
+        reportReadFailure(error);
+        return false;
+      }
+
+      if (tool === undefined) {
+        return false;
+      }
+
+      return agentSource.isPiSubagents(tool.sourceInfo.path);
     },
   };
 }

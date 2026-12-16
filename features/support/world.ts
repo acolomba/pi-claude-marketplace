@@ -264,6 +264,12 @@ export interface PiProfile {
    * stay those of the sandbox project.
    */
   readonly workingSubdirectory?: string;
+  /**
+   * The tool names the profile Pi starts with as its tool allowlist, which it
+   * passes as `--tools` joined by commas. Pi then lists only those tools
+   * (D-RG4-01).
+   */
+  readonly toolAllowlist?: readonly string[];
 }
 
 /**
@@ -1628,6 +1634,7 @@ export class ScenarioWorld extends World {
       },
       ...(launch.noMcp === true ? { noMcp: true } : {}),
       ...(launch.session === undefined ? {} : { session: launch.session }),
+      ...(launch.toolAllowlist === undefined ? {} : { tools: launch.toolAllowlist }),
     });
     // HAR-05: the profile Pi stops first, so a stand-in that exits when its
     // stdin closes has exited before its pid file is checked. Pi starts each

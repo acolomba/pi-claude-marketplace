@@ -46,6 +46,8 @@
 //   - a tool of Pi's built-in MCP is compared and seen under its server's
 //     registered name, with `-` kept, as Claude Code names it (MHK-01,
 //     D-P5-03).
+//   - a call of pi-subagents' own `subagent` tool that starts one child is
+//     seen as Claude Code's `Agent` call (HMAT-01, D-RG4-01, D-RG4-02).
 //
 // All handlers short-circuit when capturedEpoch != currentEpoch() so a
 // stale closure from a prior load cannot fire against the live routing
@@ -56,6 +58,11 @@ import { homedir } from "node:os";
 
 import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import {
+  AGENT_TOOL_NAME,
+  isAgentSubagentCall,
+  SUBAGENT_TOOL_NAME,
+} from "../../domain/components/hooks/agent-call.ts";
 import {
   claudeFormToolName,
   looksLikeCutAdapterToolName,
@@ -1064,7 +1071,14 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       return undefined as CompositeReturnFor<E>;
     }
 
-    const view = hookEventView(runtime, claudeEvent, event, tools);
+    const agentCheck = preToolUseAgentCheck(claudeEvent, event, tools);
+    const view = hookEventView(
+      runtime,
+      claudeEvent,
+      event,
+      tools,
+      agentCheck === undefined ? false : await agentCheck,
+    );
     if (view === undefined) {
       return undefined as CompositeReturnFor<E>;
     }
@@ -1353,7 +1367,14 @@ export function toolResultCompositeHandler(
     }
 
     const verifiedName = event.isError ? undefined : adapterResultToolName(event.details);
-    const seen = toolEventView(event, tools, () => toolEventMcpLiterals(runtime), verifiedName);
+    const agentCheck = agentToolCheck(event, tools);
+    const seen = toolEventView(
+      event,
+      tools,
+      () => toolEventMcpLiterals(runtime),
+      agentCheck === undefined ? false : await agentCheck,
+      verifiedName,
+    );
     if (seen === undefined) {
       return undefined;
     }
@@ -1625,11 +1646,15 @@ function adapterResultToolName(details: unknown): string | undefined {
  * adapter is the active implementation (D-CF5-12, MHK-02). The shape check
  * comes first, so only a proxy-shaped call asks for the implementation
  * (D-P5-07), and a skipped call reads no tool.
+ *
+ * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
+ * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact.
  */
 function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   event: T,
   tools: HookToolView,
   candidates: () => readonly string[],
+  agentCall: boolean,
   verifiedName?: string,
 ): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
   if (isMcpProxyCall(event) && tools.proxyRuleApplies()) {
@@ -1637,8 +1662,38 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   }
 
   const tool = recoverAdapterToolName(tools.identify(event.toolName), candidates, verifiedName);
+  if (agentCall) {
+    return {
+      event: withToolFacts({ ...event, toolName: AGENT_TOOL_NAME }, { hookAgentCall: "single" }),
+      tool: { ...tool, agentCall: true },
+    };
+  }
+
   const toolName = event.toolName.startsWith("mcp__") ? claudeFormToolName(tool) : event.toolName;
   return { event: toolName === event.toolName ? event : { ...event, toolName }, tool };
+}
+
+/**
+ * HMAT-01: whether a tool event is a call of pi-subagents' own `subagent`
+ * tool (D-RG4-01) that starts one child (D-RG4-02). The input is classified
+ * first, so only such a call asks the view about the tool's source. Every
+ * other event gets `undefined` at once, so its hooks start with no wait.
+ */
+function agentToolCheck(
+  event: ToolCallEvent | ToolResultEvent,
+  tools: HookToolView,
+): Promise<boolean> | undefined {
+  return event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input)
+    ? tools.agentTool(event.toolName)
+    : undefined;
+}
+
+function preToolUseAgentCheck(
+  claudeEvent: CompositeDispatchEvent,
+  event: unknown,
+  tools: HookToolView,
+): Promise<boolean> | undefined {
+  return claudeEvent === "PreToolUse" ? agentToolCheck(event as ToolCallEvent, tools) : undefined;
 }
 
 function hookEventView(
@@ -1646,12 +1701,18 @@ function hookEventView(
   claudeEvent: CompositeDispatchEvent,
   event: unknown,
   tools: HookToolView,
+  agentCall: boolean,
 ): HookEventView | undefined {
   if (claudeEvent !== "PreToolUse") {
     return { event, tool: undefined };
   }
 
-  const seen = toolEventView(event as ToolCallEvent, tools, () => toolEventMcpLiterals(runtime));
+  const seen = toolEventView(
+    event as ToolCallEvent,
+    tools,
+    () => toolEventMcpLiterals(runtime),
+    agentCall,
+  );
   return seen === undefined
     ? undefined
     : { event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)), tool: seen.tool };

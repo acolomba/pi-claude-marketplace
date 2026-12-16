@@ -75,3 +75,19 @@ test("returns the event itself when no fact is set", () => {
   // assert
   assert.strictEqual(withFacts, event);
 });
+
+test("gives no stdin member for the Agent call fact (D-RG4-02)", () => {
+  // act
+  const fields = toolFactFields({ hookAgentCall: "single", hookDurationMs: 12 });
+
+  // assert
+  assert.deepStrictEqual(fields, { duration_ms: 12 });
+});
+
+test("carries the Agent call fact on the copy (D-RG4-02)", () => {
+  // act
+  const withFacts = withToolFacts(resultEvent(), { hookAgentCall: "single" });
+
+  // assert
+  assert.deepStrictEqual(withFacts, { ...resultEvent(), hookAgentCall: "single" });
+});

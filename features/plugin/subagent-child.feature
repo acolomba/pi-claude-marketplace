@@ -598,8 +598,8 @@ Feature: Plugin subagent child
       | main    | Stop             |           | none           |
       | main    | Stop             |           | none           |
       | main    | UserPromptSubmit |           | none           |
-      | main    | PreToolUse       | subagent  | none           |
-      | main    | PostToolUse      | subagent  | none           |
+      | main    | PreToolUse       | Agent     | none           |
+      | main    | PostToolUse      | Agent     | none           |
       | main    | Stop             |           | none           |
       | main    | Stop             |           | none           |
 

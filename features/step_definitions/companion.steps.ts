@@ -2,8 +2,9 @@
  * @fileoverview Steps about the companion extensions of a profile Pi:
  * starting it with the companions a scenario names (HAR-01, D-CF1-15), in a
  * trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
- * project whose name the scenario chooses, and starting it as a pi-subagents
- * background child with no companion (D-BG-10).
+ * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
+ * and starting it as a pi-subagents background child with no companion
+ * (D-BG-10).
  *
  * Each companion loads from the `pi.extensions` entry of its package in the
  * optional peer cache, at the declared floor. A companion that loaded lists
@@ -19,6 +20,7 @@ import path from "node:path";
 import { type DataTable, Given } from "@cucumber/cucumber";
 
 import { isInPeerCache, parseCompanionName, resolveCompanion } from "../lib/companions.ts";
+import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
@@ -31,23 +33,20 @@ import type { ScenarioWorld } from "../support/world.ts";
 const UNTRUSTED_START_TIMEOUT_MS = 2 * PROFILE_PI_START_TIMEOUT_MS;
 
 // Starts the profile Pi with the companions `table` names, trusting the
-// project or not, in `workingSubdirectory` of the project when one is named,
-// and asserts that each companion loaded. The world loads them in a fixed
-// order, whatever order the table names them in (HAR-01).
+// project or not, in `start.workingSubdirectory` of the project when one is
+// named, with `start.toolAllowlist` when one is named, and asserts that each
+// companion loaded. The world loads them in a fixed order, whatever order the
+// table names them in (HAR-01).
 async function startWithCompanions(
   world: ScenarioWorld,
   table: DataTable,
   trust: "trusted" | "untrusted",
-  workingSubdirectory?: string,
+  start: { readonly workingSubdirectory?: string; readonly toolAllowlist?: readonly string[] } = {},
 ): Promise<void> {
   const [header, ...rows] = table.raw();
   assert.deepStrictEqual(header, ["companion"]);
   const names = rows.map(([name]) => parseCompanionName(name ?? ""));
-  await world.usePiWithProfile({
-    companions: names,
-    trust,
-    ...(workingSubdirectory === undefined ? {} : { workingSubdirectory }),
-  });
+  await world.usePiWithProfile({ companions: names, trust, ...start });
   const { response } = await world.pi.request({ type: "get_commands" });
   const commands = listedCommands(response);
   const companions = await Promise.all(names.map((name) => resolveCompanion(name)));
@@ -86,7 +85,26 @@ Given(
   "pi runs in the project subdirectory {string} with the scripted model and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, name: string, table: DataTable) {
-    await startWithCompanions(this, table, "trusted", name);
+    await startWithCompanions(this, table, "trusted", { workingSubdirectory: name });
+  },
+);
+
+// D-RG4-01: Pi lists only the tools the allowlist names, so a companion tool
+// the list leaves out is not in Pi's tool list. The registry probe reports
+// the tools Pi lists.
+Given(
+  "pi runs with the scripted model, the tool allowlist {string}, and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, allowlist: string, table: DataTable) {
+    const toolAllowlist = allowlist.split(",");
+    await startWithCompanions(this, table, "trusted", { toolAllowlist });
+    const { entries } = await this.pi.request({
+      type: "prompt",
+      message: `/${REGISTRY_PROBE_COMMAND}`,
+    });
+    const byName = (left: string, right: string): number => left.localeCompare(right);
+    const listed = readRegistrySnapshot(entries).allTools.map(({ name }) => name);
+    assert.deepStrictEqual(listed.sort(byName), [...toolAllowlist].sort(byName));
   },
 );
 

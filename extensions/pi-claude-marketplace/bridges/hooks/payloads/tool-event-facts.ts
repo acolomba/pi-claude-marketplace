@@ -18,6 +18,11 @@ export interface HookToolFacts {
   readonly hookDurationMs?: number;
   /** The plugin MCP server of the call's tool (D-PG6-07). */
   readonly hookMcpServer?: HookMcpServer;
+  /**
+   * D-RG4-02: set when the call of pi-subagents' own tool starts one child,
+   * so the hooks see Claude Code's `Agent` call. It adds no stdin member.
+   */
+  readonly hookAgentCall?: "single";
 }
 
 /**

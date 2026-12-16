@@ -201,6 +201,8 @@ export interface RpcProfile {
   readonly noMcp?: true;
   /** Starts Pi with a saved session instead of `--no-session` (D-PG6-16). */
   readonly session?: PiSessionLaunch;
+  /** Starts Pi with `--tools` and these names, its tool allowlist. */
+  readonly tools?: readonly string[];
 }
 
 /**
@@ -224,6 +226,8 @@ export interface PiArgumentOptions {
   readonly leadingExtensions?: readonly string[];
   /** Replaces `--no-session` with the flags of a saved session (D-PG6-16). */
   readonly session?: PiSessionLaunch;
+  /** Adds `--tools` with these names joined by commas, Pi's tool allowlist. */
+  readonly tools?: readonly string[];
 }
 
 /** One parsed stdout record, read only through narrowing. */
@@ -370,7 +374,8 @@ export function launchedPiVersion(): string {
 /**
  * Returns the arguments that start the repository's Pi CLI in `mode` with
  * `options.leadingExtensions`, the real extension, and `extraExtensions`, in
- * that load order, and with `--no-mcp` when `options` asks for it. In `json`
+ * that load order, with `--no-mcp` when `options` asks for it, and with
+ * `--tools` when `options` names a tool allowlist. In `json`
  * mode Pi prints each session event as one JSON line on stdout (D-BG-09). It
  * never passes `--no-extensions`, which also removes `builtin:mcp`. Pi runs
  * with `--no-session` unless `options.session` names a saved session.
@@ -387,6 +392,7 @@ export function piArguments(
     "--offline",
     ...sessionFlags(options.session),
     ...(options.noMcp === true ? ["--no-mcp"] : []),
+    ...(options.tools === undefined ? [] : ["--tools", options.tools.join(",")]),
     ...extensions.flatMap((extension) => ["--extension", extension]),
   ];
 }
@@ -450,6 +456,7 @@ export async function startRpcPi(
         ? {}
         : { leadingExtensions: profile.leadingExtensions }),
       ...(profile?.session === undefined ? {} : { session: profile.session }),
+      ...(profile?.tools === undefined ? {} : { tools: profile.tools }),
     },
   );
 }

@@ -48,6 +48,11 @@ export interface McpToolIdentity {
   readonly builtinServer: string | undefined;
   /** D-PG1-08: the full adapter name recovered for this tool. */
   readonly claudeName?: string;
+  /**
+   * D-RG4-01, D-RG4-02: set when the event is a call of pi-subagents' own
+   * `subagent` tool that starts one child, which the hooks see as `Agent`.
+   */
+  readonly agentCall?: true;
 }
 
 /** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */

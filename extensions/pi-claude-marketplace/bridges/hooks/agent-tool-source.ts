@@ -1,0 +1,116 @@
+// bridges/hooks/agent-tool-source.ts
+//
+// D-RG4-01: whether a tool comes from pi-subagents itself, proved by where Pi
+// says the tool came from and not by its name. Another extension can register
+// a tool named `subagent`; such a tool keeps its own name in the hooks. The
+// proof reads only the tool's own package, so it holds when a tool allowlist
+// leaves pi-subagents' other tools out of Pi's tool list.
+//
+// A source path is pi-subagents' own when the nearest `package.json` above it
+// has the name `pi-subagents`, or when it is the path Pi gives the subagent
+// tool of a pi-subagents fan-out child. A source with no readable answer is
+// foreign, with one debug line, so its tool keeps its name. Each path is read
+// once for one view, which lives for one bridge load.
+
+import path from "node:path";
+
+import { hookDebugLog } from "../../shared/debug-log.ts";
+
+import { readFileHead } from "./bounded-read.ts";
+
+import type { FileHead } from "./bounded-read.ts";
+
+/** Answers whether a tool source belongs to pi-subagents (D-RG4-01). */
+export interface AgentToolSource {
+  /** Whether `sourcePath`, a tool's `sourceInfo.path`, is pi-subagents' own. */
+  isPiSubagents(sourcePath: string): Promise<boolean>;
+}
+
+type ReadHead = (file: string, maxBytes: number) => Promise<FileHead>;
+
+// The path Pi gives a tool that pi-subagents' named inline factory registers
+// in a fan-out child.
+const FANOUT_CHILD_SOURCE = "<inline:pi-subagents:fanout-child>";
+
+const PACKAGE_NAME = "pi-subagents";
+
+const PACKAGE_READ_BYTES = 65_536;
+
+type Verdict =
+  "own" | "other package" | "relative path" | "no package.json" | "unreadable package.json";
+
+function packageVerdict(text: string): Verdict {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "unreadable package.json";
+  }
+
+  return typeof parsed === "object" &&
+    parsed !== null &&
+    "name" in parsed &&
+    parsed.name === PACKAGE_NAME
+    ? "own"
+    : "other package";
+}
+
+async function nearestPackageVerdict(directory: string, readHead: ReadHead): Promise<Verdict> {
+  const head = await readHead(path.join(directory, "package.json"), PACKAGE_READ_BYTES);
+  if (head.kind === "absent") {
+    const parent = path.dirname(directory);
+    return parent === directory ? "no package.json" : nearestPackageVerdict(parent, readHead);
+  }
+
+  if (head.kind === "refused" || head.truncated) {
+    return "unreadable package.json";
+  }
+
+  return packageVerdict(head.text);
+}
+
+async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Verdict> {
+  if (sourcePath === FANOUT_CHILD_SOURCE) {
+    return "own";
+  }
+
+  if (!path.isAbsolute(sourcePath)) {
+    return "relative path";
+  }
+
+  return nearestPackageVerdict(path.dirname(sourcePath), readHead);
+}
+
+async function answerFor(sourcePath: string, readHead: ReadHead): Promise<boolean> {
+  const verdict = await sourceVerdict(sourcePath, readHead);
+  if (verdict !== "own" && verdict !== "other package") {
+    hookDebugLog(`agent-tool-source: the tool source ${sourcePath} is foreign: ${verdict}`);
+  }
+
+  return verdict === "own";
+}
+
+/**
+ * D-RG4-01: a source proof that keeps one answer for each path it is asked
+ * about. Creating it reads nothing. A relative path, a path with no
+ * `package.json` above it, and a `package.json` that cannot be read, does not
+ * parse, or holds more than 65,536 bytes answer false with one debug line. A
+ * nearest `package.json` with another name answers false with none.
+ */
+export function createAgentToolSource(
+  readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
+): AgentToolSource {
+  const answers = new Map<string, Promise<boolean>>();
+  return {
+    isPiSubagents(sourcePath) {
+      const known = answers.get(sourcePath);
+      if (known !== undefined) {
+        return known;
+      }
+
+      const answer = answerFor(sourcePath, readHead);
+      answers.set(sourcePath, answer);
+      return answer;
+    },
+  };
+}

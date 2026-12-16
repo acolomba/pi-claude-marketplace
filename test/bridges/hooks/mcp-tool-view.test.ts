@@ -13,6 +13,7 @@ import {
   toolInfo,
 } from "../../platform/pi-inventory-seed.ts";
 
+import type { AgentToolSource } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import type { ExtensionAPI } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 
@@ -346,5 +347,114 @@ test("writes the debug line once for each generation's view (HOOKTOOLREAD-01)", 
     { piName: PI_NAME, builtinServer: undefined },
   ]);
   assert.deepStrictEqual(logged, [READ_FAILURE_LINE, READ_FAILURE_LINE]);
+  verify(pi);
+});
+
+// A source proof that answers `own` for every path and records each path.
+function agentToolSource(own: boolean, asked: string[]): AgentToolSource {
+  return {
+    isPiSubagents: (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve(own);
+    },
+  } satisfies AgentToolSource;
+}
+
+function subagentTool(): ToolInfo {
+  return {
+    ...toolInfo("subagent"),
+    sourceInfo: {
+      origin: "top-level",
+      path: "/peers/pi-subagents/bundle/index.js",
+      scope: "temporary",
+      source: "cli",
+    },
+  } satisfies ToolInfo;
+}
+
+for (const own of [true, false]) {
+  test(`answers ${own} for the subagent tool from the source proof of its path, after one tool read (D-RG4-01)`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([toolInfo("bash"), subagentTool()]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+
+    // act
+    const agentTool = await hookToolView.agentTool("subagent");
+
+    // assert
+    assert.strictEqual(agentTool, own);
+    assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+    verify(pi);
+  });
+}
+
+for (const piName of ["Agent", "subagent_launch", "Subagent", "bash"]) {
+  test(`answers false for the tool ${piName} and reads nothing (D-RG4-01)`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+    // act
+    const agentTool = await hookToolView.agentTool(piName);
+
+    // assert
+    assert.strictEqual(agentTool, false);
+    assert.deepStrictEqual(asked, []);
+    verify(pi);
+  });
+}
+
+test("answers false for the subagent tool when there is no Pi API to read (D-RG4-01)", async () => {
+  // arrange
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(undefined, agentToolSource(true, asked));
+
+  // act
+  const agentTool = await hookToolView.agentTool("subagent");
+
+  // assert
+  assert.strictEqual(agentTool, false);
+  assert.deepStrictEqual(asked, []);
+});
+
+test("answers false for a subagent tool that Pi does not list (D-RG4-01)", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenReturn([toolInfo("bash")]);
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+  // act
+  const agentTool = await hookToolView.agentTool("subagent");
+
+  // assert
+  assert.strictEqual(agentTool, false);
+  assert.deepStrictEqual(asked, []);
+  verify(pi);
+});
+
+test("answers false with one debug line when the tool read throws (D-RG4-01, HOOKTOOLREAD-01)", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools())
+    .thenThrow(new Error("no session"))
+    .times(2);
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+  // act
+  const answers = [
+    await hookToolView.agentTool("subagent"),
+    await hookToolView.agentTool("subagent"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [false, false]);
+  assert.deepStrictEqual(asked, []);
+  assert.deepStrictEqual(logged, [READ_FAILURE_LINE]);
   verify(pi);
 });
