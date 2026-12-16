@@ -5,7 +5,7 @@
 
 - `[docs]`: `code.claude.com/docs/en/hooks.md`, `sub-agents.md`, `hooks-guide.md`, `tools-reference.md`, `changelog.md`, downloaded 2026-12-15. Line numbers are those of the downloaded `.md` files.
 - `[binary-read]`: a string constant in the 2.1.347 binary. The binary holds compiled bytecode, so no code is quoted.
-- `[probe]`: a sandboxed run of the 2.1.347 binary. Setup: `unshare -rnm` (loopback only, and a namespace-local tmpfs mounted over the operator's home, so the probe could not read `~/.claude` or `~/.pi`), `env -i` with a throwaway `HOME` and `CLAUDE_CONFIG_DIR` in a temp tree, `ANTHROPIC_BASE_URL` pointed at a local stub (`http://127.0.0.1:<port>`) that logs every request and answers from a per-run script (a tool call, a text, or an HTTP 400), and a dummy `ANTHROPIC_API_KEY`. The binary ran as `claude -p --input-format stream-json --output-format stream-json --verbose --settings <tmp>/settings.json --plugin-dir <tmp>/plugin --debug-file <tmp>/debug.log`. The fixture held a project agent `reviewer` (`<tmp>/proj/.claude/agents/reviewer.md`), a plugin `probeplug` with the agent `pagent`, and, for one run, a user agent in `<config>/agents`. Hooks were `command` hooks of one Node script that appends its stdin to a log and then logs, prints context, blocks once or always, exits 2, denies, or rewrites, as the run's spec says. Nine runs (p1 to p9). No request left the machine, and no model request reached any account.
+- `[probe]`: a sandboxed run of the 2.1.347 binary. Setup: `unshare -rnm` (loopback only, and a namespace-local tmpfs mounted over the operator's home, so the probe could not read `~/.claude` or `~/.pi`), `env -i` with a throwaway `HOME` and `CLAUDE_CONFIG_DIR` in a temp tree, `ANTHROPIC_BASE_URL` pointed at a local stub (`http://127.0.0.1:<port>`) that logs every request and answers from a per-run script (a tool call, a text, or an HTTP 400), and a dummy `ANTHROPIC_API_KEY`. The binary ran as `claude -p --input-format stream-json --output-format stream-json --verbose --settings <tmp>/settings.json --plugin-dir <tmp>/plugin --debug-file <tmp>/debug.log`. The fixture held a project agent `reviewer` (`<tmp>/proj/.claude/agents/reviewer.md`), a plugin `probeplug` with the agent `pagent`, and, for one run, a user agent in `<config>/agents`. Hooks were `command` hooks of one Node script that appends its stdin to a log and then logs, prints context, blocks once or always, exits 2, denies, or rewrites, as the run's spec says. Nine runs (p1 to p9). No request left the machine, and no model request reached any account. Four later runs (p10 to p13, 2026-12-16) used the same sandbox with a smaller fixture: no agent and no plugin, one `Stop` or `SubagentStop` command hook in `--settings`, the prompt as `claude -p "<text>"` with `--output-format stream-json --verbose`, and a stub that answers "Done.", or for a `SubagentStop` run first gives one `Agent` tool call (`subagent_type` `general-purpose`). The hook blocks on its first run only (`stop_hook_active` false).
 - `[pi-subagents 0.89.2 <file>:<lines>]`: read in `node_modules/.cache/optional-peers/node_modules/pi-subagents/` this session. `<file>` is relative to the package root.
 - `[Pi 1.9.1 <file>:<lines>]`: read in `node_modules/@earendil-works/...` this session.
 - `[repo <file>:<lines>]`: read in this worktree this session.
@@ -113,7 +113,8 @@ Matcher semantics on `probeplug:pagent` `[probe]` p2: fired for no matcher, `""`
 | Output | Effect | Evidence |
 |---|---|---|
 | `decision: "block"` + `reason` | the child continues; it gets a user `<system-reminder>` "Stop hook feedback:\n<reason>", plus a system message "SubagentStop hook blocking error from command: ..." | `[probe]` p2 |
-| exit 2 | continues once; feedback "Stop hook feedback:\n[<command>]: <stderr>" | `[probe]` p5; `[docs]` hooks.md:1081 "Prevents the subagent from stopping" |
+| `decision: "block"` with no `reason` | the child continues; the user text is "Stop hook feedback:\nBlocked by hook", plus a system message "SubagentStop hook blocking error from command: \"<command>\": Blocked by hook" | `[probe]` p12 |
+| exit 2 | continues once; feedback "Stop hook feedback:\n[<command>]: <stderr>" | `[probe]` p5, p13 (stderr `fix it`: "Stop hook feedback:\n[<command>]: fix it"); `[docs]` hooks.md:1081 "Prevents the subagent from stopping" |
 | `hookSpecificOutput.additionalContext` | continues once; feedback is a user `<system-reminder>` "SubagentStop hook additional context: ..." | `[probe]` p5; `[docs]` hooks.md:2856 |
 | `continue: false` with a block | the child ends with no continuation | `[probe]` p5 |
 | plain stdout | no effect, not sent | `[probe]` p5 |
@@ -123,6 +124,15 @@ Matcher semantics on `probeplug:pagent` `[probe]` p2: fired for no matcher, `""`
 | awaited | yes: `SubagentStop` finished before `PostToolUse(Agent)` started | `[probe]` p9 |
 
 A background child can be blocked too `[probe]` p6.
+
+### Stop (main session)
+
+| Output | Effect | Evidence |
+|---|---|---|
+| exit 2, stderr `fix it` | the run continues; the user text is "Stop hook feedback:\n[<command>]: fix it", where `<command>` is the hook's command as declared | `[probe]` p10 |
+| `decision: "block"` with no `reason` | the run continues; the user text is "Stop hook feedback:\nBlocked by hook", plus a system message "Stop hook blocking error from command: \"<command>\": Blocked by hook" | `[probe]` p11 |
+
+In p10 to p13 the user text is inside a `<system-reminder>`, after Claude Code's sentence that the text is a hook's output. The rule is the one `blockMessage` in `[repo extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts:77-85]` writes for the other events: an exit 2 reason follows the bracketed command, and a block with no reason reads "Blocked by hook".
 
 ## 5. Order and count
 
