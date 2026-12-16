@@ -153,6 +153,65 @@ test("HEVT-07: the envelope of a child names its agent type and id before the ef
   ]);
 });
 
+for (const { label, childIdentity } of [
+  {
+    label: "the context's child identity",
+    childIdentity: { agentType: "demo:runner", sessionId: "runner-session" },
+  },
+  { label: "no child identity in the context", childIdentity: undefined },
+]) {
+  test(`HEVT-07: the identity of an observed foreground child takes the place of ${label}`, () => {
+    // arrange
+    const event = {
+      error: "invalid_request",
+      agent_id: "child-session",
+      agent_type: "demo:failer",
+    } satisfies StopFailureEvent;
+    const context = {
+      sessionId: "main-session",
+      transcriptPath: "/sessions/main.jsonl",
+      cwd: "/project-child",
+      ...(childIdentity === undefined ? {} : { childIdentity }),
+    } satisfies TranslationContext;
+
+    // act
+    const stopFailurePayload = translateStopFailure(event, context);
+
+    // assert
+    assert.deepStrictEqual(Object.entries(stopFailurePayload), [
+      ["session_id", "main-session"],
+      ["transcript_path", "/sessions/main.jsonl"],
+      ["cwd", "/project-child"],
+      ["hook_event_name", "StopFailure"],
+      ["error", "invalid_request"],
+      ["agent_type", "demo:failer"],
+      ["agent_id", "child-session"],
+    ]);
+  });
+}
+
+test("HEVT-07: an event that names only a child id keeps the context's child identity", () => {
+  // arrange
+  const context = {
+    sessionId: "main-session",
+    transcriptPath: "/sessions/main.jsonl",
+    cwd: "/project-child",
+    childIdentity: { agentType: "demo:runner", sessionId: "runner-session" },
+  } satisfies TranslationContext;
+
+  // act
+  const stopFailurePayload = translateStopFailure(
+    { error: "unknown", agent_id: "child-session" },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { agent_type: stopFailurePayload.agent_type, agent_id: stopFailurePayload.agent_id },
+    { agent_type: "demo:runner", agent_id: "runner-session" },
+  );
+});
+
 test("preserves an empty transcript path in the complete envelope", () => {
   // arrange
   const event = {

@@ -655,16 +655,31 @@ async function runStopFailure(
   pi: ExtensionAPI,
   executor?: HookExecutor,
 ): Promise<void> {
-  const bucket = runtime.getRoutingBucket("StopFailure");
-  if (bucket.length === 0) {
-    return;
-  }
-
   const errorText = (last.errorMessage ?? "").trim();
   const event: StopFailureEvent = {
     error: classifiedError,
     ...(errorText === "" ? {} : { last_assistant_message: errorText }),
   };
+  await runStopFailureEvent(event, runtime, capturedGeneration, ctx, pi, executor);
+}
+
+/**
+ * Runs the StopFailure bucket observation-only for `event` (SFAIL-01), the
+ * failure of the main session or of a foreground child that the parent
+ * observes (HEVT-07). An empty bucket is a no-op.
+ */
+export async function runStopFailureEvent(
+  event: StopFailureEvent,
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  executor?: HookExecutor,
+): Promise<void> {
+  const bucket = runtime.getRoutingBucket("StopFailure");
+  if (bucket.length === 0) {
+    return;
+  }
 
   // SFAIL-01: observation-only -- run every matching hook for its side effects
   // via the no-short-circuit walker, then discard the collected outcomes. A
@@ -682,7 +697,7 @@ async function runStopFailure(
     event,
     ctx,
     pi,
-    (entry) => matcherFiresOnClosedSetValue(entry, classifiedError),
+    (entry) => matcherFiresOnClosedSetValue(entry, event.error),
     executor,
   );
 

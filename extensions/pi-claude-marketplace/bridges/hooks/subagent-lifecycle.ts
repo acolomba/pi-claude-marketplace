@@ -16,8 +16,11 @@
 //
 // A foreground child has started before its first update and has ended at its
 // result, so the start context and a stop block cannot reach it: each writes
-// one debug line. A launch whose result holds `asyncId` is a background child,
-// which runs both events itself. The observer is not gated by the child event
+// one debug line. A child whose call failed runs StopFailure in place of
+// SubagentStop, with the error of its last update, since the failed result
+// holds no facts; a stopped, interrupted, or detached child runs neither
+// (R9). A launch whose result holds `asyncId` is a background child, which
+// runs its events itself. The observer is not gated by the child event
 // policy: a background child observes its own foreground children.
 
 import {
@@ -29,7 +32,8 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 
 import { readSessionHeaderId } from "./child-root-session.ts";
 import { collectBucketOutcomes } from "./dispatch.ts";
-import { laneFires, showStopNotices } from "./settle.ts";
+import { classifyStopFailure } from "./payloads/stop-failure.ts";
+import { laneFires, runStopFailureEvent, showStopNotices } from "./settle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type {
@@ -73,6 +77,8 @@ interface ChildEntry {
   sessionFile?: string;
   durationMs?: number;
   toolCount?: number;
+  error?: string;
+  halted?: true;
 }
 
 // T-04-27: the most calls the observer follows at once.
@@ -102,6 +108,19 @@ function textOf(fields: Fields, key: string): string | undefined {
 function countOf(fields: Fields, key: string): number | undefined {
   const value = fields[key];
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+// R9: a child that was stopped, interrupted, or detached runs no end event,
+// and the newest error text of a snapshot is the failure of the child.
+function noteEnding(entry: ChildEntry, result: Fields): void {
+  const error = textOf(result, "error");
+  if (error !== undefined) {
+    entry.error = error;
+  }
+
+  if (result.stopped === true || result.interrupted === true || result.detached === true) {
+    entry.halted = true;
+  }
 }
 
 // Keeps the totals of the newest progress snapshot that names them.
@@ -279,9 +298,57 @@ export function createSubagentLifecycle(
     const details = fieldsOf(fieldsOf(event.partialResult).details);
     const entry = entryFor(event.toolCallId);
     const progress = firstOf(details.progress);
-    noteResult(entry, firstOf(details.results), textOf(progress, "sessionFile"));
+    const result = firstOf(details.results);
+    noteResult(entry, result, textOf(progress, "sessionFile"));
+    noteEnding(entry, result);
     noteProgress(entry, progress);
     await start(entry, event.toolCallId, ctx);
+  }
+
+  // HEVT-07: runs StopFailure for a foreground child whose call failed, with
+  // the error of its last update, as the main session's failure is built.
+  // The run only observes, and the error text reaches no debug line.
+  async function fail(
+    child: { readonly agentId: string; readonly agentType: string },
+    error: string | undefined,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    const errorText = (error ?? "").trim();
+    await runStopFailureEvent(
+      {
+        error: classifyStopFailure(errorText, "error"),
+        ...(errorText === "" ? {} : { last_assistant_message: errorText }),
+        agent_id: child.agentId,
+        agent_type: child.agentType,
+      },
+      runtime,
+      capturedGeneration,
+      ctx,
+      pi,
+      executor,
+    );
+  }
+
+  // Ends the child of a result once it has started: SubagentStop for a child
+  // that completed, StopFailure for one that failed.
+  async function end(
+    event: ToolResultEvent,
+    entry: ChildEntry,
+    child: { readonly agentType: string; readonly sessionFile: string },
+    finalOutput: string | undefined,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    const agentId = await start(entry, event.toolCallId, ctx);
+    if (agentId === undefined || !current()) {
+      return;
+    }
+
+    if (event.isError) {
+      await fail({ agentId, agentType: child.agentType }, entry.error, ctx);
+      return;
+    }
+
+    await stop({ agentId, ...child }, finalOutput, event.toolCallId, ctx);
   }
 
   async function beforeToolResult(
@@ -295,30 +362,26 @@ export function createSubagentLifecycle(
     const entry = entries.get(event.toolCallId) ?? { claim: "none" };
     entries.delete(event.toolCallId);
     const details = fieldsOf(event.details);
-    if (typeof details.asyncId === "string" || event.isError) {
+    if (typeof details.asyncId === "string") {
       return {};
     }
 
     const result = firstOf(details.results);
     noteResult(entry, result, undefined);
+    noteEnding(entry, result);
     noteProgress(entry, firstOf(details.progress));
     const { agentType, sessionFile } = entry;
+    if (entry.halted === true) {
+      return {};
+    }
+
     if (agentType === undefined || sessionFile === undefined) {
       hookDebugLog(`SubagentStop: the result of tool call ${event.toolCallId} names no child`);
-      return childFacts(entry);
+    } else {
+      await end(event, entry, { agentType, sessionFile }, textOf(result, "finalOutput"), ctx);
     }
 
-    const agentId = await start(entry, event.toolCallId, ctx);
-    if (agentId !== undefined && current()) {
-      await stop(
-        { agentId, agentType, sessionFile },
-        textOf(result, "finalOutput"),
-        event.toolCallId,
-        ctx,
-      );
-    }
-
-    return childFacts(entry);
+    return event.isError ? {} : childFacts(entry);
   }
 
   return {

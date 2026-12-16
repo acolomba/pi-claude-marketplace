@@ -35,7 +35,7 @@ const OWN_TOOL = {
   agentTool: (piName: string) => Promise.resolve(piName === "subagent"),
 } satisfies AgentToolCheck;
 
-type ChildEvent = "SubagentStart" | "SubagentStop";
+type ChildEvent = "SubagentStart" | "SubagentStop" | "StopFailure";
 
 function hookEntry(pluginId: string, claudeEvent: ChildEvent, rawMatcher = ""): RoutingEntry {
   return {
@@ -120,6 +120,7 @@ function update(
     readonly agent?: string;
     readonly sessionFile?: string;
     readonly totals?: Readonly<Record<string, unknown>>;
+    readonly ending?: Readonly<Record<string, unknown>>;
   },
   args: unknown = CALL,
 ): ToolExecutionUpdateEvent {
@@ -132,7 +133,7 @@ function update(
       content: [{ type: "text", text: "(running...)" }],
       details: {
         mode: "single",
-        results: [{ agent: fields.agent, task: "[prompt redacted]" }],
+        results: [{ agent: fields.agent, task: "[prompt redacted]", ...fields.ending }],
         progress: [
           { sessionFile: fields.sessionFile, durationMs: 1200, toolCount: 2, ...fields.totals },
         ],
@@ -965,4 +966,262 @@ describe("the facts of a child (HMAT-01)", () => {
       assert.deepStrictEqual(facts, {});
     });
   }
+});
+
+// A runtime whose child buckets and StopFailure bucket each hold one hook.
+function failureRuntime(): HooksRuntime {
+  const runtime = childRuntime();
+  runtime.setRoutingBucket("StopFailure", [hookEntry("failure", "StopFailure")]);
+  return runtime;
+}
+
+const FAILED_UPDATE = {
+  agent: "demo:plain",
+  ending: { exitCode: 1, error: " 400: Secret detail \n" },
+};
+
+describe("a failed child (HEVT-07)", () => {
+  test("HEVT-07: a failed call of a started child runs StopFailure with the child's identity and no SubagentStop", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { ...FAILED_UPDATE, sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "failure",
+        event: {
+          error: "invalid_request",
+          last_assistant_message: "400: Secret detail",
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+        },
+      },
+    ]);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("HEVT-07: a failed call whose child never started starts it first", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const file = path.join(directory, "child-1.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { ...FAILED_UPDATE, sessionFile: file }),
+      host.context,
+    );
+    await sessionFile(directory, "child-1");
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "failure"],
+    );
+  });
+
+  test("HEVT-07: a failure with no error text is unknown and has no last message", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs.at(-1), {
+      pluginId: "failure",
+      event: { error: "unknown", agent_id: "child-1", agent_type: "demo:plain" },
+    });
+  });
+
+  test("HEVT-07: a failure whose child header never reads runs no hook", async (t) => {
+    // arrange
+    const file = path.join(await sessionDirectory(t), "missing.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { ...FAILED_UPDATE, sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-07: a failure with no update before it names no child and runs no hook", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStop: the result of tool call call-1 names no child",
+    ]);
+  });
+
+  for (const flag of ["stopped", "interrupted", "detached"]) {
+    for (const isError of [false, true]) {
+      test(`R9: a ${flag} child runs no end event when its call ${isError ? "fails" : "returns"}`, async (t) => {
+        // arrange
+        const file = await sessionFile(await sessionDirectory(t), "child-1");
+        const { executor, runs } = recordingExecutor();
+        const host = noticeHost();
+        const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+        await lifecycle.onUpdate(
+          update("call-1", { agent: "demo:plain", sessionFile: file, ending: { [flag]: true } }),
+          host.context,
+        );
+
+        // act
+        const facts = await lifecycle.beforeToolResult(
+          result("call-1", isError ? {} : completed(file), isError),
+          host.context,
+        );
+
+        // assert
+        assert.deepStrictEqual(
+          { runs: runs.map(({ pluginId }) => pluginId), facts },
+          { runs: ["starter"], facts: {} },
+        );
+      });
+    }
+  }
+
+  test("R9: a result that shows its child detached runs no SubagentStop", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    const details = {
+      mode: "single",
+      results: [{ agent: "demo:plain", sessionFile: file, detached: true }],
+    };
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", details), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("R9: a flag that is not true does not halt the child", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", {
+        agent: "demo:plain",
+        sessionFile: file,
+        ending: { stopped: false, interrupted: "yes", detached: 1 },
+      }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+  });
+
+  test("HEVT-07: two failed calls at once keep their children apart", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { ...FAILED_UPDATE, sessionFile: first }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-2", { agent: "demo:other", sessionFile: second, ending: { error: "429" } }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-2", {}, true), host.context);
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs
+        .filter(({ pluginId }) => pluginId === "failure")
+        .map(({ event }) => {
+          const { error, agent_id } = event as { error: string; agent_id: string };
+          return [agent_id, error];
+        }),
+      [
+        ["child-2", "rate_limit"],
+        ["child-1", "invalid_request"],
+      ],
+    );
+  });
+
+  test("HEVT-07: a bridge load during the start runs no StopFailure", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const host = noticeHost();
+    const runtime = failureRuntime();
+    const ran: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      ran.push(entry.pluginId);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(
+      {
+        ...result("call-1", { results: [{ agent: "demo:plain", sessionFile: file }] }),
+        isError: true,
+      },
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, ["starter"]);
+  });
 });
