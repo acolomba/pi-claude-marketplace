@@ -41,9 +41,9 @@ const USAGE = "Usage: /claude:plugin bootstrap";
 export function makeBootstrapHandler(
   deps: Pick<EdgeDeps, "completionCache" | "gitOps" | "installMissingDependencies">,
 ): SubcommandHandler {
-  // fallow-ignore-next-line code-duplication -- reviewed: bootstrap and import share the same parse-then-reject-positionals prologue on purpose, so each handler reads top to bottom
   return async (args, ctx, run): Promise<void> => {
     let parsed;
+    // fallow-ignore-next-line code-duplication -- reviewed: bootstrap and import share the same parse-then-reject-positionals prologue on purpose, so each handler reads top to bottom
     try {
       parsed = parseArgs(args);
     } catch (err) {
