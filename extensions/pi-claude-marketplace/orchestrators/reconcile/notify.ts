@@ -1508,11 +1508,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized
       // outcome IS an install -- `(installed)` is the truthful surface row.
-      // No dependencies plumbed from EnableDisablePluginOutcome (the orchestrator
-      // doesn't expose declaresAgents / the MCP dependency on the enabled arm);
-      // the empty dependencies array suppresses soft-dep markers, which is the
-      // safe default for a re-materialization that wouldn't change the
-      // companion-extension surface.
+      // `enabledRowFromOutcome` derives the dependencies with `enableRowDependencies`.
       //
       // ENBL-07 / FSTAT-07 / D-66-04: a re-enable that went through the partial
       // gate dropped component kinds, so it takes the `(partially-installed)`
