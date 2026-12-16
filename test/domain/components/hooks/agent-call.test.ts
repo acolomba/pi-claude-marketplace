@@ -40,6 +40,8 @@ describe("isAgentSubagentCall", () => {
     { label: "an empty agent", input: { agent: "", task: "t" } },
     { label: 'agent "null"', input: { agent: "null", task: "t" } },
     { label: "a management action", input: { agent: "x", action: "list" } },
+    { label: "a resume action", input: { agent: "x", action: "resume", id: "r", message: "m" } },
+    { label: "a steer action", input: { agent: "x", action: "steer", id: "r", message: "m" } },
     { label: "a named workflow", input: { agent: "x", workflow: "parallel" } },
     { label: 'workflow "False"', input: { agent: "x", workflow: "False" } },
     { label: "a tasks list with one task", input: { agent: "x", tasks: [{}] } },

@@ -338,9 +338,10 @@ pi-subagents starts subagents through its `subagent` tool. While pi-subagents is
 
 A call of pi-subagents' tool counts as an `Agent` call when it starts exactly one child (D-RG4-02):
 
-- A `subagent` call with an `agent`, and with no `action` and no `workflow`, is an `Agent` call for `PreToolUse`, `PostToolUse`, and `PostToolUseFailure`. A resume of one child counts too.
+- A `subagent` call with an `agent`, and with no `action` and no `workflow`, is an `Agent` call for `PreToolUse`, `PostToolUse`, and `PostToolUseFailure`. pi-subagents refuses a top-level `resume`, so a model resumes a child with `action: "resume"`.
 - Each child of a workflow passes `PreToolUse` as an `Agent` call through the `subagent_launch` call that pi-subagents makes before the child starts. This holds for a workflow script, the named `parallel` workflow, and the `tasks` and `chain` forms that pi-subagents takes when its workflow scripts are off. `subagent_launch` gives `PreToolUse` only, because its result records an approval and not the child's result.
 - A management call (`action`), a call that starts a workflow, a `tasks` run, or a `chain`, and a call with no `agent` keep the tool name `subagent` and their own input, as before. Claude Code has no tool of that shape.
+- `action: "resume"` and `action: "steer"` are management calls too. They keep the name `subagent`, so no `Agent` guard sees the message they send to a child. In Claude Code a resume is the separate tool `SendMessage`, so an `Agent` guard does not see it there either. A workflow launch that resumes a child still passes `PreToolUse` as `Agent`.
 - A call whose input the bridge cannot read counts as an `Agent` call, so a guard still runs.
 
 A `PreToolUse` block or deny stops each counted call: the single child, or the one workflow, `tasks`, or `chain` child whose launch it saw. `updatedInput` applies to a single call. For a workflow child, only a changed `prompt` applies, and only when the launch resumes no child. Any other rewrite of a launch gets the notice of a rewrite that the bridge cannot apply. A rewrite of another `subagent` call, such as a management call, into a call that starts one child gets the same notice and does not apply, because no `Agent` hook saw that call: in Claude Code a rewrite cannot change the tool that runs. A rewrite into a workflow, `tasks`, or `chain` call applies, and each child of it still passes `subagent_launch`, except where [Guards that cannot see a child](#guards-that-cannot-see-a-child) applies (SAGAP-03, SAGAP-07).
@@ -403,11 +404,12 @@ In a background child, `SubagentStop` answers as `Stop` does in a main session (
 
 #### Guards that cannot see a child
 
-A plugin that blocks or rewrites `Agent` calls guards each single `subagent` call. It does not guard these children:
+A plugin that blocks or rewrites `Agent` calls guards each `subagent` call that starts one child. It does not see these:
 
 - **A workflow that a background child starts.** pi-subagents runs the children of that workflow with no `subagent_launch` approval, because its runners do not register that tool. So an `Agent` guard does not see these children and cannot stop them (SAGAP-03).
 - **A workflow, `tasks`, or `chain` child under a tool allowlist without `subagent_launch`.** When the session's tool allowlist leaves `subagent_launch` out, Pi does not register that tool, and pi-subagents starts each child of a workflow, a `tasks` run, or a `chain` with no tool call. No `Agent` guard sees or stops that child (SAGAP-07). To keep the guard, list `subagent_launch` in the allowlist next to `subagent`. A single `subagent` call keeps its guard either way.
-- **A workflow child whose start has no tool call behind it.** pi-subagents asks no tool to approve a workflow child that a schedule tick, an automatic resume, or RPC starts. No `Agent` guard sees those children, and the allowlist remedy does not reach them (SAGAP-07).
+- **A child whose start has no tool call behind it.** pi-subagents asks no tool to approve a workflow child that a schedule tick, an automatic resume, or RPC starts. A single child has no tool call either when RPC `spawn`, the `/run` or `/prompt-workflow` command, or a `prompt-template:subagent:request` delegation starts it. No `Agent` guard sees those children, and the allowlist remedy does not reach them (SAGAP-07). None of them runs `SubagentStart` or `SubagentStop` in the main session, because no tool call reports them there. A single child of RPC `spawn` runs in a background runner and runs its own events there. A child of `/run` or `/prompt-workflow` runs in a runner by default and runs its own events there. It runs in pi's own process, and runs neither event, when `asyncByDefault` is `false`, or for `/run` with workflow scripts off and no `--bg`. A delegation's child always runs in the foreground and runs neither event (SAGAP-04).
+- **A resume or a steer of a child.** `action: "resume"` and `action: "steer"` are management calls of `subagent`, so no `Agent` guard sees the message they send to a child. Claude Code sends such a message through the separate tool `SendMessage`, which no `Agent` guard sees either.
 
 #### The companion marker
 
@@ -425,7 +427,7 @@ Each gap below has a drafted request for pi-subagents in the backlog. The drafts
 - **SAGAP-04, the identity of a delegation.** A delegation through `prompt-template:subagent:request` makes no tool call, and its start event and updates name no child session. So a foreground delegation runs neither event in the main session. Its background children run their own.
 - **SAGAP-05, the child id at a background launch.** The launch result and `subagent:async-started` carry the run id but not the child's session id. So a background launch's `tool_response` has no `agentId`.
 - **SAGAP-06, a foreground child moved to the background.** pi-subagents gives the parent no end of a detached child. So it runs no end event.
-- **SAGAP-07, workflow children with no approval call.** When `subagent_launch` is not among the session's tools, or a start has no tool call behind it, pi-subagents approves each workflow child with no tool call. No extension can see or refuse that child.
+- **SAGAP-07, workflow children with no approval call.** When `subagent_launch` is not among the session's tools, or a start has no tool call behind it, pi-subagents approves each workflow child with no tool call. No extension can see or refuse that child. A single child that RPC `spawn`, `/run`, `/prompt-workflow`, or a delegation starts has no tool call either.
 
 #### Differences from Claude Code
 

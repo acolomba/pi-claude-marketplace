@@ -5865,7 +5865,7 @@ Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream
 
 ## SAGAP-07: workflow children start with no approval call under a tool allowlist without `subagent_launch`
 
-Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). `approveWorkflowChildLaunch` (pi-subagents 0.89.2 `src/extension/subagent-launch-tool.js`) returns at once, with no tool call, when the session's tools do not hold `subagent_launch` or when a start has no tool call behind it. A tool allowlist that leaves `subagent_launch` out unregisters it, so no `Agent` guard sees a workflow, `tasks`, or `chain` child. The user's remedy is to list `subagent_launch` next to `subagent`. The same holds for a start from a schedule tick, an automatic resume, or RPC, which the allowlist remedy does not reach. A single `subagent` call keeps its guard either way.
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). `approveWorkflowChildLaunch` (pi-subagents 0.89.2 `src/extension/subagent-launch-tool.js`) returns at once, with no tool call, when the session's tools do not hold `subagent_launch` or when a start has no tool call behind it. A tool allowlist that leaves `subagent_launch` out unregisters it, so no `Agent` guard sees a workflow, `tasks`, or `chain` child. The user's remedy is to list `subagent_launch` next to `subagent`. The same holds for a start from a schedule tick, an automatic resume, or RPC, which the allowlist remedy does not reach. A single child that RPC `spawn`, `/run`, `/prompt-workflow`, or a `prompt-template:subagent:request` delegation starts has no tool call either, so no `Agent` guard sees it. A single `subagent` call keeps its guard either way.
 
 Drafted request to pi-subagents:
 
