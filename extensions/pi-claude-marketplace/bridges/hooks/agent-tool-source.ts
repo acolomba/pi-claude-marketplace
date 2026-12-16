@@ -10,7 +10,9 @@
 // has the name `pi-subagents`, or when it is the path Pi gives the subagent
 // tool of a pi-subagents fan-out child. A source with no readable answer is
 // foreign, with one debug line, so its tool keeps its name. Each path is read
-// once for one view, which lives for one bridge load.
+// once for one view, which lives for one bridge load, except after a read
+// that failed: that answer serves only the asks that shared the read, and the
+// next ask reads again.
 
 import path from "node:path";
 
@@ -37,7 +39,12 @@ const PACKAGE_NAME = "pi-subagents";
 const PACKAGE_READ_BYTES = 65_536;
 
 type Verdict =
-  "own" | "other package" | "relative path" | "no package.json" | "unreadable package.json";
+  | "own"
+  | "other package"
+  | "relative path"
+  | "no package.json"
+  | "unreadable package.json"
+  | "package.json read failed";
 
 function packageVerdict(text: string): Verdict {
   let parsed: unknown;
@@ -62,7 +69,11 @@ async function nearestPackageVerdict(directory: string, readHead: ReadHead): Pro
     return parent === directory ? "no package.json" : nearestPackageVerdict(parent, readHead);
   }
 
-  if (head.kind === "refused" || head.truncated) {
+  if (head.kind === "refused") {
+    return "package.json read failed";
+  }
+
+  if (head.truncated) {
     return "unreadable package.json";
   }
 
@@ -81,8 +92,7 @@ async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Ve
   return nearestPackageVerdict(path.dirname(sourcePath), readHead);
 }
 
-async function answerFor(sourcePath: string, readHead: ReadHead): Promise<boolean> {
-  const verdict = await sourceVerdict(sourcePath, readHead);
+function answerOf(sourcePath: string, verdict: Verdict): boolean {
   if (verdict !== "own" && verdict !== "other package") {
     hookDebugLog(`agent-tool-source: the tool source ${sourcePath} is foreign: ${verdict}`);
   }
@@ -95,7 +105,11 @@ async function answerFor(sourcePath: string, readHead: ReadHead): Promise<boolea
  * about. Creating it reads nothing. A relative path, a path with no
  * `package.json` above it, and a `package.json` that cannot be read, does not
  * parse, or holds more than 65,536 bytes answer false with one debug line. A
- * nearest `package.json` with another name answers false with none.
+ * nearest `package.json` with another name answers false with none. Asks of
+ * one path at the same time share one read. After a read that failed, such
+ * as a `package.json` that is not a regular file or an open that fails, the
+ * path keeps no answer, so a failure during a reinstall does not turn the
+ * `Agent` guards off until the next load.
  */
 export function createAgentToolSource(
   readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
@@ -108,7 +122,13 @@ export function createAgentToolSource(
         return known;
       }
 
-      const answer = answerFor(sourcePath, readHead);
+      const answer = sourceVerdict(sourcePath, readHead).then((verdict) => {
+        if (verdict === "package.json read failed") {
+          answers.delete(sourcePath);
+        }
+
+        return answerOf(sourcePath, verdict);
+      });
       answers.set(sourcePath, answer);
       return answer;
     },

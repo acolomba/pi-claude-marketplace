@@ -156,20 +156,30 @@ test("D-RG4-01: a source with no package.json up to the root makes the tool fore
   ]);
 });
 
-for (const { label, place } of [
-  { label: "invalid JSON", place: (file: string) => writeFile(file, "{") },
+for (const { label, place, verdict } of [
+  {
+    label: "invalid JSON",
+    place: (file: string) => writeFile(file, "{"),
+    verdict: "unreadable package.json",
+  },
   {
     label: "more than 65,536 bytes",
     place: (file: string) =>
       writeFile(file, `{"name":"pi-subagents","pad":"${"x".repeat(65_536)}"}`),
+    verdict: "unreadable package.json",
   },
-  { label: "a directory", place: (file: string) => mkdir(file) },
+  {
+    label: "a directory",
+    place: (file: string) => mkdir(file),
+    verdict: "package.json read failed",
+  },
   {
     label: "a FIFO",
     place: (file: string) => {
       execFileSync("mkfifo", [file]);
       return Promise.resolve();
     },
+    verdict: "package.json read failed",
   },
 ]) {
   test(`D-RG4-01: a package.json that is ${label} makes the tool foreign, with one debug line`, async (t) => {
@@ -185,10 +195,67 @@ for (const { label, place } of [
     // assert
     assert.strictEqual(own, false);
     assert.deepStrictEqual(logged, [
-      "[hooks] agent-tool-source: the tool source index.js is foreign: unreadable package.json",
+      `[hooks] agent-tool-source: the tool source index.js is foreign: ${verdict}`,
     ]);
   });
 }
+
+test("D-RG4-01: a failed read answers foreign for that ask only, and the next ask reads again", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const files: string[] = [];
+  const source = await packageSource(t, '{"name":"pi-subagents"}');
+  const packageFile = path.join(path.dirname(path.dirname(source)), "package.json");
+  let refusals = 1;
+  const agentToolSource = createAgentToolSource((file, maxBytes) => {
+    files.push(file);
+    if (file === packageFile && refusals > 0) {
+      refusals -= 1;
+      return Promise.resolve({ kind: "refused" });
+    }
+
+    return readFileHead(file, maxBytes);
+  });
+
+  // act
+  const answers = [
+    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.isPiSubagents(source),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [false, true, true]);
+  assert.deepStrictEqual(files, [
+    path.join(path.dirname(source), "package.json"),
+    packageFile,
+    path.join(path.dirname(source), "package.json"),
+    packageFile,
+  ]);
+  assert.deepStrictEqual(logged, [
+    "[hooks] agent-tool-source: the tool source index.js is foreign: package.json read failed",
+  ]);
+});
+
+test("D-RG4-01: two asks of one path at once share one failed read", async (t) => {
+  // arrange
+  const files: string[] = [];
+  const source = await packageSource(t, '{"name":"pi-subagents"}');
+  const agentToolSource = createAgentToolSource((file) => {
+    files.push(file);
+    return Promise.resolve({ kind: "refused" });
+  });
+
+  // act
+  const answers = await Promise.all([
+    agentToolSource.isPiSubagents(source),
+    agentToolSource.isPiSubagents(source),
+  ]);
+
+  // assert
+  assert.deepStrictEqual(answers, [false, false]);
+  assert.deepStrictEqual(files, [path.join(path.dirname(source), "package.json")]);
+});
 
 test("D-RG4-01: keeps the answer for a path, so a second ask reads nothing and writes no second debug line", async (t) => {
   // arrange
