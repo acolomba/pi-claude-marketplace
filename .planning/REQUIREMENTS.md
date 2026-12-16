@@ -7,7 +7,7 @@
 
 **Evidence:** the 2026-12-13 handoff brief. Upstream (Claude Code 2.1.346): `claude plugin --help` lists no search subcommand, and the only search is type-to-filter in the `/plugin` panel, whose matched fields and ordering are not documented. A spike with MiniSearch 7.2.0 in a scratch directory: four fields (`name`, `description`, and a suffix-expanded copy of each for substring matches), boosts name 8, name substring 2, description 2, description substring 0.5, `prefix: true`, `combineWith: "AND"`. At 5,000 synthetic plugins: build 470 ms, serialize 195 ms (2.7 MB of JSON), `loadJSON` 150 ms, worst-case query 25 ms. MiniSearch has no phrase search, so a quoted phrase is an AND of its words plus a check that the phrase appears in the stored name or description. No domain research ran.
 
-**Open decisions:** a requirement that says "per discuss" depends on a question the owning phase answers in discuss and records as a decision. The open questions are: the exact grammar of a result row and whether it shows the description (SROW-01, SROW-03); the default row limit and how a cut list is reported (SRCH-09); the wording of a search with no match (SRCH-06); how an unreadable catalog is reported (SRCH-08); the order of equal matches (RANK-04); and the time budget and catalog size of the measurement (SPD-02).
+**Decisions:** a requirement that says "per discuss" depends on a question the owning phase answered in discuss and recorded as a decision (D-PS-01 to D-PS-15). The questions were: the exact grammar of a result row and whether it shows the description (SROW-01, SROW-03); the default row limit and how a cut list is reported (SRCH-09); the wording of a search with no match (SRCH-06); how an unreadable catalog is reported (SRCH-08); the order of equal matches (RANK-04); and the time budget and catalog size of the measurement (SPD-02).
 
 **Starting design** (replaced on 2026-12-15 by a plain scan, SCAN-01): MiniSearch 7.2.0 (TypeScript, MIT, no dependencies) as a new runtime dependency. One index file per scope and marketplace under the scope's extension root, also held in memory. The `dropMarketplaceCache` call sites of `shared/completion-cache.ts` are the model for the rewrite and the drop. The design is open to refinement in discuss and plan; the requirements below are not.
 
@@ -15,9 +15,9 @@
 
 - The index is removed. Measured on 2026-12-15 with the production modules: a scan of 5,000 plugins takes 2 to 3 ms; the index answers a rare term in 0.25 ms and a common term in 7 to 14 ms, and its load of 317 ms needs about 150 rare-term searches in one session to pay back. SIDX-01 to SIDX-05 are retired, and SCAN-01 to SCAN-03 replace them.
 - A term also matches the display name and the marketplace name, as the filter of Claude Code's `/plugin` panel does (SMF-01 to SMF-03). Read from the Claude Code 2.1.322 binary on 2026-12-15: the panel tests the whole typed text, lowercased, as a substring of the name, the display name, the description, and, on Discover, the marketplace name. It has no fuzzy match, no tags, and no ranking.
-- `list` and `search` read a plugin's status from the cache that the completions fill, and every command that changes a status drops it (SCACHE-01 to SCACHE-06). SPD-01 and SPD-02 are open again, in new words.
+- `list` and `search` read a plugin's status from the cache that the completions fill, and the next read after every command is right (SCACHE-01 to SCACHE-06). Each read checks the cache, so no command has to drop it (D-PS-14). SPD-01 and SPD-02 were opened again, in new words.
 
-New open questions for the discuss steps: the longest term (SCAN-03), which files stamp the cache and its time limit (SCACHE-04).
+The new questions for the discuss steps, both settled: the longest term (SCAN-03, 256 characters, D-PS-12), and which files stamp the cache and its time limit (SCACHE-04, D-PS-14).
 
 ## v1 Requirements
 
@@ -61,8 +61,8 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 
 ### Speed (SPD)
 
-- [ ] **SPD-01** (new words on 2026-12-15): A search reads the files of no plugin that it does not show while the status cache is current, with any status filter. With no status filter, or with `--installed` alone, it composes only the rows it shows; with another status filter it composes the rows of all hits from the cache (D-PS-05, D-PS-13). Before: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk." Phase 3 met that rule only with no status filter or with `--installed` alone (D-PS-05).
-- [ ] **SPD-02** (open again on 2026-12-15): A recorded measurement shows that a search meets a time budget on a large catalog. The budgets are 150 ms for a narrow search and 300 ms for a one-letter search on 5,000 plugins (D-PS-06, kept by the review). The measurement runs again after Phases 5 and 6, and a search with a status filter gets a budget, which is per discuss.
+- [ ] **SPD-01** (new words on 2026-12-15): A search reads the files of no plugin that it does not show while the status cache is current, with any status filter. With no status filter, or with `--installed` alone, it composes only the rows it shows; with another status filter it composes the rows of all hits from the cache (D-PS-05, D-PS-13). A marketplace from a local folder is the exception: its files are read each time (D-PS-15). Before: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk." Phase 3 met that rule only with no status filter or with `--installed` alone (D-PS-05).
+- [ ] **SPD-02** (new words on 2026-12-15): A recorded measurement shows that a search meets a time budget on a large catalog. The budgets are 150 ms for a narrow search and 300 ms for a one-letter search on 5,000 plugins (D-PS-06, kept by the review). The measurement ran again after Phases 5 and 6. With a current status cache, a one-letter search with `--available` has a budget of 150 ms, and a narrow one has 300 ms (D-PS-06).
 
 ### Plain scan (SCAN)
 
@@ -79,9 +79,9 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 ### Status cache (SCACHE)
 
 - [ ] **SCACHE-01**: `list`, `search`, and the completions read a plugin's status from one cache for each scope and marketplace, held in memory and in a file. The code that fills the cache sits below the edge layer.
-- [ ] **SCACHE-02**: The cache holds what a row needs from the plugin's files (its state, unsupported kinds, notes, and version, D-PS-13), so `list` and `search` print a plugin's row with no read of the plugin's files while the cache is current. Each command prints the same rows as before the change.
+- [ ] **SCACHE-02**: The cache holds what a row needs from the plugin's files (its state, unsupported kinds, notes, and version, D-PS-13), so `list` and `search` print a plugin's row with no read of the plugin's files while the cache is current. A marketplace from a local folder is not cached for them (D-PS-15). Each command prints the same rows as before the change.
 - [ ] **SCACHE-03**: After every command that can change a plugin's row, the next read is right, in the same Pi process and in another one. Each read checks the cache, so no command has to drop it (D-PS-14). The commands: `install`, `uninstall`, `update`, `reinstall`, `enable`, `disable`, `fetch`, `prune`, `import`, `apply`, `reset`, a load with `autoapply`, the background autoupdate, and `marketplace add`, `remove`, `update`, and `autoupdate`, with the dependency plugins that each one installs, moves, or removes. For each command, a test shows that the next read is fresh.
-- [ ] **SCACHE-04**: A change that no command of the extension made shows at once when it changes a file that the cache is stamped with, and within the cache's time limit otherwise. The stamped files (the catalog at least) and the time limit are per discuss.
+- [ ] **SCACHE-04**: A change that no command of the extension made shows at once when it changes a file that the cache is stamped with, and within the cache's time limit otherwise. The cache is stamped with the catalog file, the root folder of the marketplace, the folder of the plugin clones, the marketplace record, and the MCP implementation, and the limit is ten minutes (D-PS-14).
 - [ ] **SCACHE-05**: A cache file that is missing, unreadable, or of another format is rebuilt and never fails a command.
 - [ ] **SCACHE-06**: No cache file is written or removed outside the scope's extension root when `cache/` or a folder under it is a link (threat T-01-02 of Phase 1).
 

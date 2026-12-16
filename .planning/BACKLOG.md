@@ -5107,7 +5107,9 @@ Noted 2026-11-05 (mcp-builtin, 02-08 item 9, P2-DC-78). The built-in twin scenar
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-01, D-P6-22). The step `the user requests plugin completions for {string}` calls the completion provider in the test process with the implementation of the scenario's profile (`features/lib/plugin-completions.ts`). So no scenario covers how the registered command reads the implementation from Pi at each lookup (`edge/register.ts`). Only `test/edge/register.test.ts` covers it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: drive one built-in completion scenario through the completion provider that the profile Pi registers, or record the gap as a known limit.
 
-## STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type
+## ~~STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). The cache file no longer lists the implementation names. Its `stamp` is one text, and the implementation is a value inside it.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the completion cache in `shared/completion-cache.ts` lists the stamp values `adapter`, `builtin`, and `none` itself. It does not derive them from `ActiveMcpImplementation`. If a fourth implementation is added, the schema rejects its stamp, and the compiler does not report it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: add a compile-time check that the static type of the stamp schema equals `ActiveMcpImplementation`, or build both from one exported tuple.
 
@@ -5115,13 +5117,15 @@ Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-06, MGRT-01, D-MB-03). In `test/orchestrators/plugin/update-swap.test.ts`, the direct-swap case for Pi's built-in MCP passes a built-in run and `mcpImplementation: "builtin"`. The two values agree, so the test cannot tell which one the swap reads. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: give the case a run that names another implementation, and keep `mcpImplementation: "builtin"`.
 
-## STAMPREQ-01: make the completion cache stamp option required
+## ~~STAMPREQ-01: make the completion cache stamp option required~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). `GetPluginIndexOptions` is gone, and `PluginFactsRequest.mcpImplementation` is required.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-07, P6-PLN-04). `GetPluginIndexOptions.mcpImplementation` in `shared/completion-cache.ts` is optional only so that test fixtures can read a file without a stamp. Every production caller passes it. A later caller that leaves it out still compiles, and its reads rebuild the file each time, because they never match the stamp that production writes. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: make the option required, and stamp the test seeds with `"none"`.
 
-## EDGEDEPSCASES-01: restructure the `loadManifestForMarketplace` test cases
+## EDGEDEPSCASES-01: restructure the `pluginRows` test cases
 
-**Reviewed 2026-12-13** (backlog review). Partly covered. The four blocks are now one `describe("loadManifestForMarketplace")` in `test/orchestrators/edge-deps.test.ts`. Open: the conditional label and the computed title.
+**Reviewed 2026-12-15** (plugin-search). Partly covered. `pluginRows` replaced `loadManifestForMarketplace`, and its cases are in one `describe("pluginRows")` in `test/orchestrators/edge-deps.test.ts`. Open: two labels chosen with a conditional in a loop body, and the title "with N verdict read(s)".
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-09). `test/orchestrators/edge-deps.test.ts` has four top-level `describe` blocks for `loadManifestForMarketplace`, and two of their loops choose a label with a conditional in the loop body. Both break `.agents/skills/typescript-unit-tests/rules/cases.md`. The title "with N verdict read(s)" counts debug lines, which equal the reads only for its legacy-record fixture. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: put the label in each data row, title each row by the lines it logs, and merge the four blocks into one.
 

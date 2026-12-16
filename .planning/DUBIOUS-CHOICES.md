@@ -465,7 +465,7 @@ The security audit and the phase verifier ran while the last full check
 was still running on the same tree. Both only read source and write one
 planning file each, and both were told to run no gate command.
 
-### P1-DC-34 (Medium, open): one security promise of the plan does not fully hold
+### P1-DC-34 (Medium, closed): one security promise of the plan does not fully hold
 
 The plan said a symlink at `cache/` or at `cache/search/` under the
 extension root is refused. The security audit found that only the second
@@ -477,6 +477,9 @@ below the level that blocks a phase, so the run went on. It is recorded as
 open in `.planning/phases/01-search-index/01-SECURITY.md`. Review question:
 accept the risk, or check the cache directory itself for all three cache
 files?
+
+Closed on 2026-12-15: Phase 6 refuses a linked `cache/` folder for every
+cache file (D-PS-14).
 
 ### P1-DC-35 (Low, open): accepted risks were accepted by the plan, not by you
 
@@ -1118,6 +1121,10 @@ cost is about 3 ms for each match that is not installed, so 200
 matches cost about 0.6 seconds. The other choice is to stop reading
 once 20 rows pass and to say `more not shown` with no number, which
 SRCH-09 as written does not allow. Not changed; your call.
+
+Update of 2026-12-15: with the status cache, the same search has a median
+of 113 ms. The long time is left only for the first search with nothing
+cached (15.6 seconds in one run) and for a marketplace from a local folder.
 
 ### P3-DC-23: the one-letter search missed its budget, and the phase changed the search
 
