@@ -448,6 +448,45 @@ describe("row outcomes", () => {
     });
     assert.match(notifications[0]?.message ?? "", /already installed in local layer/u);
   });
+
+  for (const { label, matcher, declaresAgents } of [
+    { label: "names only Agent needs pi-subagents", matcher: "Agent", declaresAgents: true },
+    {
+      label: "names Agent and Bash does not need pi-subagents",
+      matcher: "Agent|Bash",
+      declaresAgents: false,
+    },
+  ]) {
+    test(`HMAT-01 / HMAT-02: a declaration-only install whose stored tool hook matcher ${label}`, () => {
+      // arrange
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({
+        resources: { ...EMPTY_RESOURCES, hooks: ["app"] },
+        hookEntries: [{ event: "PreToolUse", matcher }],
+      });
+
+      // act
+      const outcome = declaredRowOutcome({
+        ctx,
+        run,
+        marketplace: "mp",
+        scope: "project",
+        plugin: "app",
+        record,
+        mcpDependency: false,
+        reason: "already installed in base layer",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          status: outcome.status,
+          declaresAgents: outcome.status === "installed" ? outcome.declaresAgents : undefined,
+        },
+        { status: "installed", declaresAgents },
+      );
+    });
+  }
 });
 
 describe("promotion", () => {
@@ -546,6 +585,54 @@ describe("promotion", () => {
       mcpConfigNotices: [],
     });
   });
+
+  for (const { label, hookEntries, declaresAgents } of [
+    {
+      label: "whose only stored hook listens to SubagentStart needs pi-subagents",
+      hookEntries: [{ event: "SubagentStart" }],
+      declaresAgents: true,
+    },
+    {
+      label: "whose only stored tool hook also names Bash does not need pi-subagents",
+      hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
+      declaresAgents: false,
+    },
+  ]) {
+    test(`HMAT-01 / HMAT-02: an enabled dependency promoted without materializing ${label}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-hooks-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({
+        provenance: "dependency",
+        resources: { ...EMPTY_RESOURCES, hooks: ["app"] },
+        hookEntries,
+      });
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state: stateWith(record),
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        { declaresAgents: promotion?.declaresAgents, materialized: promotion?.materialized },
+        { declaresAgents, materialized: [] },
+      );
+    });
+  }
 
   test("D-P3-10 / D-MB-07: promotes a recorded stdio server as a dependency both implementations run", async (t) => {
     // arrange

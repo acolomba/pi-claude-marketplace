@@ -109,3 +109,11 @@ test("HMAT-02: a plugin with no agent and no hook does not need pi-subagents", (
   // assert
   assert.strictEqual(needed, false);
 });
+
+test("HMAT-02: a plugin with no agent whose hooks commit did not run does not need pi-subagents", () => {
+  // act
+  const needed = needsPiSubagents(0, undefined);
+
+  // assert
+  assert.strictEqual(needed, false);
+});

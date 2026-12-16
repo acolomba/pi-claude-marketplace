@@ -383,7 +383,7 @@ export async function promoteDependencyRecord(
     await declarePromotedPlugin(args, {});
     return {
       version: record.version,
-      declaresAgents: record.resources.agents.length > 0,
+      declaresAgents: needsPiSubagents(record.resources.agents.length, record.hookEntries),
       declaresMcp: await readRecordMcpDependency(
         recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
       ),
@@ -1078,7 +1078,7 @@ export function declaredRowOutcome(args: {
     status: "installed",
     version: record.version,
     resourcesChanged: false,
-    declaresAgents: record.resources.agents.length > 0,
+    declaresAgents: needsPiSubagents(record.resources.agents.length, record.hookEntries),
     declaresMcp: args.mcpDependency,
     declaresWorkflows: record.resources.workflows.length > 0,
   };

@@ -2970,6 +2970,67 @@ for (const { situation, resources, spec, expectedOutcome } of [
   });
 }
 
+for (const { label, previousEntries, hooks, declaresAgents } of [
+  {
+    label:
+      "from a version without hooks to one whose only hook listens to SubagentStart declares agents",
+    previousEntries: [],
+    hooks: { SubagentStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
+    declaresAgents: true,
+  },
+  {
+    label:
+      "from a version whose only hook listens to SubagentStart to one whose tool hook also names Bash declares no agents",
+    previousEntries: [{ event: "SubagentStart" }],
+    hooks: {
+      PreToolUse: [{ matcher: "Agent|Bash", hooks: [{ type: "command", command: "echo guard" }] }],
+    },
+    declaresAgents: false,
+  },
+  {
+    label:
+      "from a version whose only hook listens to SubagentStop to one without hooks declares no agents",
+    previousEntries: [{ event: "SubagentStop" }],
+    hooks: undefined,
+    declaresAgents: false,
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a swap ${label}`, async (t) => {
+    // arrange
+    const cwd = await seedResourcesUpdate(
+      t,
+      { ...NO_RESOURCES, hooks: previousEntries.length > 0 ? ["hello"] : [] },
+      { version: "2.0.0", hasSkill: true },
+    );
+    const locations = locationsFor("project", cwd);
+    const state = await loadState(locations.extensionRoot);
+    const record = state.marketplaces.mp?.plugins.hello;
+    assert.ok(record);
+    record.hookEntries = previousEntries;
+    await saveState(locations.extensionRoot, state);
+    if (hooks !== undefined) {
+      const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+      await mkdir(hooksDir, { recursive: true });
+      await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify({ hooks }));
+    }
+
+    const args = cascadeSwapArgs(cwd);
+    const preflight = await preflightOf(args);
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        partition: outcome.partition,
+        declaresAgents: outcome.partition === "updated" ? outcome.declaresAgents : undefined,
+      },
+      { partition: "updated", declaresAgents },
+    );
+  });
+}
+
 const INLINE_PRE_TOOL_USE = {
   PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo inline" }] }],
 };

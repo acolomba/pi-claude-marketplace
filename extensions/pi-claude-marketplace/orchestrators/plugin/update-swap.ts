@@ -90,6 +90,7 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
@@ -1662,7 +1663,9 @@ export async function swapPluginUpdate(
 
   // Success: WR-04 fields populated for cascade-side RH-5 composition.
   // CMC-13: declaresAgents / declaresWorkflows reflect what was actually
-  // staged, matching reinstall's effective-state contract; D-P3-10:
+  // staged, matching reinstall's effective-state contract. HMAT-01: a hook that
+  // this update committed and that runs only with pi-subagents declares agents
+  // too; a hooks commit that did not run committed no entry. D-P3-10:
   // declaresMcp is the MCP dependency of the candidate's declared servers.
   // resolveRows composes `{requires pi-subagents}`, `{requires pi-mcp-adapter}`,
   // and `{requires pi-dynamic-workflows}` from the command run's snapshot under
@@ -1708,7 +1711,7 @@ export async function swapPluginUpdate(
     ...preflightMove(preflight),
     stagedAgentNames,
     stagedMcpServerNames,
-    declaresAgents: stagedAgentNames.length > 0,
+    declaresAgents: needsPiSubagents(stagedAgentNames.length, hookEntries),
     declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers)),
     // D-10-17a: forwarded from the preflight by a plain assignment, never a
     // conditional spread -- the member is required, so its ABSENCE is

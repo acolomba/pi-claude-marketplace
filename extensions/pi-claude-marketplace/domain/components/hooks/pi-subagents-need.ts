@@ -44,15 +44,18 @@ function hookEntriesNeedPiSubagents(
 /**
  * HMAT-01 / HMAT-02: the `agents` dependency of a plugin, which names
  * pi-subagents: the plugin has an agent, or a staged hook that runs only with
- * pi-subagents.
+ * pi-subagents. `entries` is undefined when no hooks commit ran, which staged
+ * no hook.
  */
 export function needsPiSubagents(
   agentCount: number,
-  entries: readonly {
-    readonly event: string;
-    readonly matcher?: string;
-    readonly supported?: boolean;
-  }[],
+  entries:
+    | readonly {
+        readonly event: string;
+        readonly matcher?: string;
+        readonly supported?: boolean;
+      }[]
+    | undefined,
 ): boolean {
-  return agentCount > 0 || hookEntriesNeedPiSubagents(entries);
+  return agentCount > 0 || hookEntriesNeedPiSubagents(entries ?? []);
 }

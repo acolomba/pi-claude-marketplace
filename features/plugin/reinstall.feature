@@ -293,6 +293,20 @@ Feature: Plugin reinstall
       | marketplace name | marketplace scope | id            | name | status      | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | reinstalled | requires pi-subagents | project | 1.0.0   |
 
+  Scenario: Reinstalling a plugin whose only hook listens to SubagentStart without pi-subagents names the missing companion
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event         | matcher |
+      | started | SubagentStart |         |
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | reinstalled | requires pi-subagents | project | 1.0.0   |
+
   Scenario: Forced reinstall preserves a foreign agent index row
     Given the published plugin "demo" of the marketplace "fixtures" has an agent "helper" that sets a color
     Given the agents index of the project scope records generated name "pi-claude-marketplace-demo-helper" for "demo@fixtures" at "my-notes.md"
