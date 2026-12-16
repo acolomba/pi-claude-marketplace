@@ -519,11 +519,7 @@ describe("readCatalogFacts from the plugin files", () => {
 
 type ClonedMarketplace = Omit<CatalogFactsOptions, "completionCache">;
 
-/**
- * Replaces the catalog as the commands do: a new file renamed over the old one.
- * The manifest cache tells two catalogs apart by size and time, so a case that
- * replaces a catalog gives the new one another size.
- */
+/** Replaces the catalog as the commands do: a new file renamed over the old one. */
 async function writeCatalog(
   manifestPath: string,
   plugins: readonly ManifestPluginEntry[],
@@ -699,7 +695,7 @@ describe("readCatalogFacts", () => {
       openPluginFacts: async (request) => {
         const facts = await completionCache.openPluginFacts(request);
         await writeCatalog(marketplace.marketplace.manifestPath, [
-          { name: "gone", source: "./gone", description: "moved" },
+          { name: "gone", source: "./gone" },
           { name: "good", source: "./good" },
         ]);
         return facts;

@@ -146,7 +146,7 @@ async function loadMarketplaceManifestUncached(
 
 /**
  * Process-lifetime singleton memoizing the seam (D-01: one module-level cache,
- * no reset hook). Keyed per-path by (mtimeMs, size); cold again after /reload.
+ * no reset hook). Keyed per-path by the file identity; cold again after /reload.
  */
 const manifestCache = createManifestCache(loadMarketplaceManifestUncached);
 
@@ -154,7 +154,7 @@ const manifestCache = createManifestCache(loadMarketplaceManifestUncached);
  * NFR-8 / D-14: single domain seam for reading marketplace manifests.
  *
  * Memoized (D-01..D-04): a second read of an unchanged manifest performs only a
- * `stat` and serves the prior parse; a (mtimeMs, size) change reloads; parse/
+ * `stat` and serves the prior parse; a changed file reloads; parse/
  * validate failures are negative-cached and re-thrown as the same Error until
  * the file changes; a stat failure falls through to the loader on every read
  * (D-02). The result is the raw parse returned BY REFERENCE -- callers MUST

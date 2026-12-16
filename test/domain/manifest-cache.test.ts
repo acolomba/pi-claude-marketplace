@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -178,6 +178,64 @@ test("reloads a successful entry after only its modification time changes", asyn
   assert.strictEqual(loadedFirstManifest, firstManifest);
   assert.strictEqual(loadedSecondManifest, secondManifest);
   assert.strictEqual(load.mock.callCount(), 2);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("reloads an entry whose file was replaced by one of the same size and modification time", async (t) => {
+  // arrange
+  const { directory, manifestPath } = await createManifestFile(t);
+  const stagedPath = path.join(directory, "staged.json");
+  await writeFile(stagedPath, "[]", "utf8");
+  const sharedTimestamp = new Date("2026-08-28T10:00:00.000Z");
+  await utimes(manifestPath, sharedTimestamp, sharedTimestamp);
+  await utimes(stagedPath, sharedTimestamp, sharedTimestamp);
+  const firstManifest = { name: "first", plugins: [] };
+  const secondManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  load.mock.mockImplementationOnce(() => Promise.resolve(firstManifest), 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const loadedFirstManifest = await cache.load(manifestPath);
+  await rename(stagedPath, manifestPath);
+  const loadedSecondManifest = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(loadedFirstManifest, firstManifest);
+  assert.strictEqual(loadedSecondManifest, secondManifest);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("does not keep a manifest whose file is replaced by one of the same size and modification time while it is read", async (t) => {
+  // arrange
+  const { directory, manifestPath } = await createManifestFile(t);
+  const stagedPath = path.join(directory, "staged.json");
+  await writeFile(stagedPath, "[]", "utf8");
+  const sharedTimestamp = new Date("2026-08-28T10:00:00.000Z");
+  await utimes(manifestPath, sharedTimestamp, sharedTimestamp);
+  await utimes(stagedPath, sharedTimestamp, sharedTimestamp);
+  const firstManifest = { name: "first", plugins: [] };
+  const secondManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  load.mock.mockImplementationOnce(async () => {
+    await rename(stagedPath, manifestPath);
+    return firstManifest;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const loadedFirstManifest = await cache.load(manifestPath);
+  const loadedSecondManifest = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(loadedFirstManifest, firstManifest);
+  assert.strictEqual(loadedSecondManifest, secondManifest);
   assert.deepStrictEqual(
     load.mock.calls.map((call) => call.arguments),
     [[manifestPath], [manifestPath]],

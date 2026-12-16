@@ -7305,7 +7305,7 @@ test("D-UPD: update on a disabled plugin refreshes version pin BUT keeps resourc
  * separates the two.
  *
  * The version bump rides in the SAME rewrite as the control. The marketplace
- * manifest is served from a process-lifetime cache keyed on `(mtimeMs, size)`,
+ * manifest is served from a process-lifetime cache keyed on the file's identity,
  * so a rewrite the cache declines to notice would leave `update` looking at the
  * OLD entry -- and the enablement assertion below would then pass for the wrong
  * reason, proving nothing. The plugin's own `plugin.json` carries no version
@@ -7425,7 +7425,7 @@ test("DFEN-07 / D-103-10: update against a flipped defaultEnabled moves the vers
  *
  * Every declaration is flipped between the install and the update, and the
  * version bump rides the SAME rewrite, for the reason the single-plugin case
- * above states: a manifest the `(mtimeMs, size)` cache declined to re-read
+ * above states: a manifest the cache declined to re-read
  * would leave the verb looking at the OLD entry, and every enablement
  * assertion here would then pass for the wrong reason.
  */

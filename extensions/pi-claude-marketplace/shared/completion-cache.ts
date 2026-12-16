@@ -37,6 +37,7 @@ import { Compile } from "typebox/compile";
 import { atomicWriteJson } from "./atomic-json.ts";
 import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
+import { fileIdentity } from "./file-identity.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
 import type { Scope } from "./types.ts";
@@ -132,14 +133,9 @@ interface PluginFactsEntry {
   readonly facts: ReadonlyMap<number, PluginFact>;
 }
 
-async function fileIdentity(target: string): Promise<string> {
-  const { ino, size, mtimeNs, ctimeNs } = await stat(target, { bigint: true });
-  return `${ino}:${size}:${mtimeNs}:${ctimeNs}`;
-}
-
 async function clonesIdentity(clonesDirectory: string): Promise<string> {
   try {
-    return await fileIdentity(clonesDirectory);
+    return fileIdentity(await stat(clonesDirectory, { bigint: true }));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return "absent";
@@ -151,7 +147,7 @@ async function clonesIdentity(clonesDirectory: string): Promise<string> {
 
 async function checkValuesOf(request: PluginFactsRequest): Promise<string> {
   return JSON.stringify([
-    await fileIdentity(request.catalogPath),
+    fileIdentity(await stat(request.catalogPath, { bigint: true })),
     await clonesIdentity(request.clonesDirectory),
     request.catalogPath,
     request.marketplaceRoot,
