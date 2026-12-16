@@ -68,6 +68,7 @@ import {
   parseRealChildAgents,
   runConcurrentRealSubagentChildren,
   runRealSubagentChild,
+  runRealSubagentWorkflow,
 } from "../../lib/real-subagent-child.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
@@ -85,7 +86,10 @@ import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
-import type { RealChildFixtureOptions } from "../../lib/real-subagent-child.ts";
+import type {
+  RealChildFixtureOptions,
+  RealChildObservation,
+} from "../../lib/real-subagent-child.ts";
 import type { SubagentHookSessionOptions } from "../../lib/subagent-hook-session.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -262,6 +266,30 @@ async function realChildFixture(world: ScenarioWorld): Promise<RealChildFixtureO
       world.onRelease(release);
     },
   };
+}
+
+// pi-subagents' asyncByDefault as a step names it; `unset` writes no
+// pi-subagents configuration, so pi-subagents' own default applies.
+function asyncByDefaultOption(word: string): { readonly asyncByDefault?: boolean } {
+  assert.ok(["true", "false", "unset"].includes(word), `asyncByDefault is ${word}`);
+  return word === "unset" ? {} : { asyncByDefault: word === "true" };
+}
+
+// The child sessions of a run of real children, in launch order.
+function childSessions(observed: RealChildObservation): RealChildSession[] {
+  return observed.children.map(
+    ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts, lastUserTexts }) => ({
+      generation: 1,
+      agent: agent ?? "",
+      mode,
+      state: state ?? "",
+      sessionId,
+      sessionFile,
+      pid,
+      ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
+      ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
+    }),
+  );
 }
 
 // Keeps a run of real children as the last turn: its hook runs, its child
@@ -470,29 +498,33 @@ When(
   "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:",
   { timeout: FIXTURE_TIMEOUT_MS },
   async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
-    assert.ok(
-      ["true", "false", "unset"].includes(asyncByDefault),
-      `asyncByDefault is ${asyncByDefault}`,
-    );
     const observed = await runRealSubagentChild({
       ...(await realChildFixture(this)),
       agents: parseRealChildAgents(table.raw()),
-      ...(asyncByDefault !== "unset" && { asyncByDefault: asyncByDefault === "true" }),
+      ...asyncByDefaultOption(asyncByDefault),
     });
-    const sessions = observed.children.map(
-      ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts, lastUserTexts }) => ({
-        generation: 1,
-        agent: agent ?? "",
-        mode,
-        state: state ?? "",
-        sessionId,
-        sessionFile,
-        pid,
-        ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
-        ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
-      }),
-    );
-    recordRealChildren(this, "real children", observed.hookRuns, sessions, {
+    recordRealChildren(this, "real children", observed.hookRuns, childSessions(observed), {
+      sessionId: observed.mainSessionId,
+      sessionFile: observed.mainSessionFile,
+      startupSessionId: observed.startupSessionId,
+    });
+  },
+);
+
+// HEVT-07: one `subagent` call of pi-subagents' named `parallel` workflow,
+// with `async: false`, holds a task for each agent; pi-subagents'
+// asyncByDefault decides where each child runs. A child session reads as
+// its agent's ordinal in the table.
+When(
+  "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    const observed = await runRealSubagentWorkflow({
+      ...(await realChildFixture(this)),
+      agents: parseRealChildAgents(table.raw()),
+      ...asyncByDefaultOption(asyncByDefault),
+    });
+    recordRealChildren(this, "real workflow children", observed.hookRuns, childSessions(observed), {
       sessionId: observed.mainSessionId,
       sessionFile: observed.mainSessionFile,
       startupSessionId: observed.startupSessionId,
@@ -743,6 +775,35 @@ Then(
       requestTextRows(this, ({ lastUserTexts }) => lastUserTexts),
       table.raw(),
     );
+  },
+);
+
+// Every hook run of a run of real children, in any order, since the children
+// of one workflow run at once. A session and an agent id read as
+// `realSessionNames` names them, with `startup` for the session Pi started
+// with.
+Then(
+  "the plugin's hooks record these runs in any order:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const main = realMainSession(this);
+    const names = new Map([
+      ...realSessionNames(realChildSessions(this), main),
+      [main.startupSessionId, "startup"],
+    ]);
+    const sorted = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] =>
+      [...rows].sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
+    const [header = [], ...stated] = table.raw();
+    const rows = runs.map((run) => [
+      stdinCell(run.stdin.session_id, names),
+      run.event,
+      stdinCell(run.stdin.tool_name, new Map()),
+      stdinCell(run.stdin.agent_type, new Map()),
+      stdinCell(run.stdin.agent_id, names),
+    ]);
+    assert.deepStrictEqual(header, ["session", "event", "tool name", "agent type", "agent id"]);
+    assert.deepStrictEqual(sorted(rows), sorted(stated));
+    this.markTurnCompared();
   },
 );
 

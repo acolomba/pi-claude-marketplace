@@ -22,6 +22,14 @@
 // (R9). A launch whose result holds `asyncId` is a background child, which
 // runs its events itself. The observer is not gated by the child event
 // policy: a background child observes its own foreground children.
+//
+// A foreground workflow names its children in the `workflowChildren` of its
+// updates. A child that shows `activity` runs in the parent's process, and
+// the parent starts it as it starts a single child; a child in a background
+// runner never shows it and runs its own events. The workflow's result ends
+// each child from the `results` entry whose `workflowKey` is the child's key,
+// by pi-subagents' own success rule (R9, R19). Each workflow child takes one
+// of the observer's entries.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -69,9 +77,11 @@ export interface SubagentLifecycle {
 
 type Fields = Readonly<Record<string, unknown>>;
 
-// What the observer knows of one call's child.
+// What the observer knows of one call's child. A workflow child also keeps
+// its workflow call and its key.
 interface ChildEntry {
   claim: "none" | "starting" | "started";
+  workflow?: { readonly toolCallId: string; readonly childId: string };
   agentId?: string;
   agentType?: string;
   sessionFile?: string;
@@ -123,6 +133,23 @@ function noteEnding(entry: ChildEntry, result: Fields): void {
   }
 }
 
+// R19: pi-subagents' own rule of a failed child (`agent-contract.js`), read
+// after R9's halted cases.
+function failedEnding(entry: ChildEntry, result: Fields): boolean {
+  const { exitCode } = result;
+  return (
+    entry.error !== undefined ||
+    (typeof exitCode === "number" && exitCode !== 0) ||
+    result.timedOut === true
+  );
+}
+
+// The entries of a workflow update's children, as field records.
+function workflowChildrenOf(details: Fields): Fields[] {
+  const { children } = fieldsOf(details.workflowChildren);
+  return Array.isArray(children) ? children.map(fieldsOf) : [];
+}
+
 // Keeps the totals of the newest progress snapshot that names them.
 function noteProgress(entry: ChildEntry, progress: Fields): void {
   const durationMs = countOf(progress, "durationMs");
@@ -168,8 +195,16 @@ export function createSubagentLifecycle(
     );
   }
 
-  function entryFor(toolCallId: string): ChildEntry {
-    const known = entries.get(toolCallId);
+  async function isWorkflowCall(toolName: string, details: Fields): Promise<boolean> {
+    return (
+      toolName === SUBAGENT_TOOL_NAME &&
+      details.mode === "workflow" &&
+      (await tools.agentTool(toolName))
+    );
+  }
+
+  function entryFor(key: string): ChildEntry {
+    const known = entries.get(key);
     if (known !== undefined) {
       return known;
     }
@@ -183,7 +218,7 @@ export function createSubagentLifecycle(
     }
 
     const entry: ChildEntry = { claim: "none" };
-    entries.set(toolCallId, entry);
+    entries.set(key, entry);
     return entry;
   }
 
@@ -290,12 +325,11 @@ export function createSubagentLifecycle(
     }
   }
 
-  async function onUpdate(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void> {
-    if (!(await isAgentCall(event.toolName, event.args)) || !current()) {
-      return;
-    }
-
-    const details = fieldsOf(fieldsOf(event.partialResult).details);
+  async function onSingleUpdate(
+    event: ToolExecutionUpdateEvent,
+    details: Fields,
+    ctx: ExtensionContext,
+  ): Promise<void> {
     const entry = entryFor(event.toolCallId);
     const progress = firstOf(details.progress);
     const result = firstOf(details.results);
@@ -303,6 +337,46 @@ export function createSubagentLifecycle(
     noteEnding(entry, result);
     noteProgress(entry, progress);
     await start(entry, event.toolCallId, ctx);
+  }
+
+  // HEVT-07: follows a workflow child once it shows `activity`, the mark of a
+  // child that runs in the parent's process, and starts it as a single child.
+  async function onWorkflowChild(
+    toolCallId: string,
+    child: Fields,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    const childId = textOf(child, "childId");
+    if (childId === undefined) {
+      return;
+    }
+
+    const key = `${toolCallId}\0${childId}`;
+    if (!entries.has(key) && !Object.hasOwn(child, "activity")) {
+      return;
+    }
+
+    const entry = entryFor(key);
+    entry.workflow = { toolCallId, childId };
+    noteResult(entry, child, undefined);
+    await start(entry, toolCallId, ctx);
+  }
+
+  async function onUpdate(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void> {
+    const details = fieldsOf(fieldsOf(event.partialResult).details);
+    if (await isAgentCall(event.toolName, event.args)) {
+      if (current()) {
+        await onSingleUpdate(event, details, ctx);
+      }
+
+      return;
+    }
+
+    if ((await isWorkflowCall(event.toolName, details)) && current()) {
+      await Promise.all(
+        workflowChildrenOf(details).map((child) => onWorkflowChild(event.toolCallId, child, ctx)),
+      );
+    }
   }
 
   // HEVT-07: runs StopFailure for a foreground child whose call failed, with
@@ -351,11 +425,82 @@ export function createSubagentLifecycle(
     await stop({ agentId, ...child }, finalOutput, event.toolCallId, ctx);
   }
 
+  // R9, R19: ends one workflow child from the `results` entry of its key.
+  async function endWorkflowChild(
+    toolCallId: string,
+    entry: ChildEntry,
+    result: Fields | undefined,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    if (result === undefined) {
+      hookDebugLog(
+        `SubagentStop: the result of tool call ${toolCallId} holds no entry of a workflow child`,
+      );
+      return;
+    }
+
+    noteResult(entry, result, undefined);
+    noteEnding(entry, result);
+    const agentId = entry.halted === true ? undefined : await start(entry, toolCallId, ctx);
+    const { agentType, sessionFile } = entry;
+    if (
+      agentId === undefined ||
+      agentType === undefined ||
+      sessionFile === undefined ||
+      !current()
+    ) {
+      return;
+    }
+
+    if (failedEnding(entry, result)) {
+      await fail({ agentId, agentType }, entry.error, ctx);
+      return;
+    }
+
+    await stop({ agentId, agentType, sessionFile }, textOf(result, "finalOutput"), toolCallId, ctx);
+  }
+
+  // HEVT-07: ends the children of a workflow call that the observer follows.
+  async function endWorkflow(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
+    const children: ChildEntry[] = [];
+    for (const [key, entry] of entries) {
+      if (entry.workflow?.toolCallId === event.toolCallId) {
+        entries.delete(key);
+        children.push(entry);
+      }
+    }
+
+    const details = fieldsOf(event.details);
+    if (children.length === 0 || typeof details.asyncId === "string") {
+      return;
+    }
+
+    const results = Array.isArray(details.results) ? details.results.map(fieldsOf) : [];
+    await Promise.all(
+      children.map((entry) =>
+        endWorkflowChild(
+          event.toolCallId,
+          entry,
+          results.find(({ workflowKey }) => workflowKey === entry.workflow?.childId),
+          ctx,
+        ),
+      ),
+    );
+  }
+
   async function beforeToolResult(
     event: ToolResultEvent,
     ctx: ExtensionContext,
   ): Promise<HookToolFacts> {
-    if (!(await isAgentCall(event.toolName, event.input)) || !current()) {
+    if (!(await isAgentCall(event.toolName, event.input))) {
+      if (current()) {
+        await endWorkflow(event, ctx);
+      }
+
+      return {};
+    }
+
+    if (!current()) {
       return {};
     }
 

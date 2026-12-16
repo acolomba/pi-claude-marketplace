@@ -1271,3 +1271,532 @@ describe("a failed child (HEVT-07)", () => {
     assert.deepStrictEqual(ran, ["starter"]);
   });
 });
+
+const WORKFLOW_CALL = {
+  workflow: "parallel",
+  args: { tasks: [{ agent: "demo:plain", task: "Secret task text." }] },
+  async: false,
+} as const;
+
+// A row of a workflow update's `workflowChildren`; a row with `activity`
+// runs in the parent's process.
+function workflowChild(
+  childId: string,
+  fields: { readonly agent?: string; readonly sessionFile?: string; readonly running?: false },
+): Readonly<Record<string, unknown>> {
+  return {
+    childId,
+    state: "running",
+    runId: `run-${childId}`,
+    agent: fields.agent,
+    sessionFile: fields.sessionFile,
+    ...(fields.running === false ? {} : { activity: { toolCount: 1, durationMs: 900 } }),
+  };
+}
+
+function workflowUpdate(toolCallId: string, details: unknown): ToolExecutionUpdateEvent {
+  return {
+    type: "tool_execution_update",
+    toolCallId,
+    toolName: "subagent",
+    args: WORKFLOW_CALL,
+    partialResult: { content: [{ type: "text", text: "(running...)" }], details },
+  };
+}
+
+function childrenUpdate(
+  toolCallId: string,
+  children: readonly Readonly<Record<string, unknown>>[],
+): ToolExecutionUpdateEvent {
+  return workflowUpdate(toolCallId, {
+    mode: "workflow",
+    results: [],
+    workflowChildren: { version: 1, children },
+  });
+}
+
+function workflowResult(toolCallId: string, details: unknown, isError = false): ToolResultEvent {
+  return { ...result(toolCallId, details, isError), input: WORKFLOW_CALL };
+}
+
+// A `results` entry of a workflow's result for the child of key `workflowKey`.
+function childResult(
+  workflowKey: string,
+  file: string | undefined,
+  ending: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+  return {
+    workflowKey,
+    agent: "demo:plain",
+    exitCode: 0,
+    sessionFile: file,
+    finalOutput: `Secret output of ${workflowKey}.`,
+    ...ending,
+  };
+}
+
+function finished(results: readonly unknown[]): unknown {
+  return { mode: "workflow", results };
+}
+
+function stopEvent(agentId: string, file: string, workflowKey: string): unknown {
+  return {
+    agent_id: agentId,
+    agent_type: "demo:plain",
+    stop_hook_active: false,
+    last_assistant_message: `Secret output of ${workflowKey}.`,
+    agent_transcript_path: file,
+  };
+}
+
+describe("a workflow child (HEVT-07)", () => {
+  test("HEVT-07: an in-process child starts once at the update whose header reads and stops at its result entry", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const snapshot = childrenUpdate("call-1", [
+      workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+    ]);
+    await Promise.all([
+      lifecycle.onUpdate(snapshot, host.context),
+      lifecycle.onUpdate(snapshot, host.context),
+    ]);
+    await lifecycle.onUpdate(snapshot, host.context);
+
+    // act
+    const facts = await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      { pluginId: "stopper", event: stopEvent("child-1", file, "task-1") },
+    ]);
+    assert.deepStrictEqual(facts, {});
+  });
+
+  test("HEVT-07: a child that shows activity before its header reads starts at its result entry", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild("task-1", { agent: "demo:plain" })]),
+      host.context,
+    );
+    const runsBeforeResult = [...runs];
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runsBeforeResult, []);
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+  });
+
+  for (const { label, update: snapshot, tools } of [
+    {
+      label: "a child that never shows activity",
+      update: (file: string) =>
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file, running: false }),
+        ]),
+      tools: OWN_TOOL,
+    },
+    {
+      label: "a child row with no key",
+      update: (file: string) =>
+        childrenUpdate("call-1", [
+          { ...workflowChild("task-1", { agent: "demo:plain", sessionFile: file }), childId: 7 },
+        ]),
+      tools: OWN_TOOL,
+    },
+    {
+      label: "a child of an update that names no children",
+      update: () =>
+        workflowUpdate("call-1", { mode: "workflow", workflowChildren: { children: {} } }),
+      tools: OWN_TOOL,
+    },
+    {
+      label: "a child of another extension's subagent tool",
+      update: (file: string) =>
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+      tools: { agentTool: () => Promise.resolve(false) } satisfies AgentToolCheck,
+    },
+  ]) {
+    test(`HEVT-07: ${label} is never started, even at its result entry`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+      await lifecycle.onUpdate(snapshot(file), host.context);
+
+      // act
+      await lifecycle.beforeToolResult(
+        workflowResult("call-1", finished([childResult("task-1", file)])),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  test("HEVT-07: two children of one call keep their entries apart by key", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: first }),
+        workflowChild("task-2", { agent: "demo:plain", sessionFile: second }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult(
+        "call-1",
+        finished([childResult("task-2", second), childResult("task-1", first)]),
+      ),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.filter(({ pluginId }) => pluginId === "stopper").map(({ event }) => event),
+      [stopEvent("child-1", first, "task-1"), stopEvent("child-2", second, "task-2")],
+    );
+    assert.deepStrictEqual(runs.filter(({ pluginId }) => pluginId === "starter").length, 2);
+  });
+
+  test("HEVT-07: two workflows at once keep children of one key apart by tool call id", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: first }),
+      ]),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      childrenUpdate("call-2", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: second }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-2", finished([childResult("task-1", second)])),
+      host.context,
+    );
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", first)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId, event }) => [pluginId, (event as { agent_id: string }).agent_id]),
+      [
+        ["starter", "child-1"],
+        ["starter", "child-2"],
+        ["stopper", "child-2"],
+        ["stopper", "child-1"],
+      ],
+    );
+  });
+
+  for (const { label, ending, failure } of [
+    {
+      label: "an error",
+      ending: { error: " 400: Secret detail \n" },
+      failure: { error: "invalid_request", last_assistant_message: "400: Secret detail" },
+    },
+    { label: "a non-zero exit code", ending: { exitCode: 1 }, failure: { error: "unknown" } },
+    { label: "a time-out", ending: { timedOut: true }, failure: { error: "unknown" } },
+  ]) {
+    test(`R19: a result entry with ${label} runs StopFailure with the child's identity and no SubagentStop`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+        host.context,
+      );
+
+      // act
+      await lifecycle.beforeToolResult(
+        workflowResult("call-1", finished([childResult("task-1", file, ending)])),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(runs, [
+        { pluginId: "starter", event: START_EVENT },
+        {
+          pluginId: "failure",
+          event: { ...failure, agent_id: "child-1", agent_type: "demo:plain" },
+        },
+      ]);
+    });
+  }
+
+  for (const flag of ["stopped", "interrupted", "detached"]) {
+    test(`R9: a result entry that shows its child ${flag} runs no end event`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+        host.context,
+      );
+
+      // act
+      await lifecycle.beforeToolResult(
+        workflowResult(
+          "call-1",
+          finished([childResult("task-1", file, { [flag]: true, error: "Secret stop." })]),
+        ),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        runs.map(({ pluginId }) => pluginId),
+        ["starter"],
+      );
+    });
+  }
+
+  test("R19: a started child with no result entry runs no end event and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(workflowResult("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStop: the result of tool call call-1 holds no entry of a workflow child",
+    ]);
+  });
+
+  test("HEVT-07: a child whose header never reads runs neither event and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = path.join(await sessionDirectory(t), "missing.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild("task-1", { agent: "demo:plain" })]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the session header of tool call call-1 did not read",
+    ]);
+  });
+
+  test("HEVT-07: a workflow result that holds asyncId runs nothing and forgets the children", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const file = path.join(directory, "child-1.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+    await sessionFile(directory, "child-1");
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", {
+        ...(finished([childResult("task-1", file)]) as object),
+        asyncId: "run-1",
+      }),
+      host.context,
+    );
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("T-04-27: the 65th child of one workflow drops the oldest with one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const children = Array.from({ length: 65 }, (_, index) =>
+      workflowChild(`task-${index}`, { agent: "demo:plain" }),
+    );
+    await lifecycle.onUpdate(childrenUpdate("call-1", children), host.context);
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult(
+        "call-1",
+        finished([childResult("task-0", file), childResult("task-64", file)]),
+      ),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+    assert.deepStrictEqual(logged.slice(0, 1), [
+      "[hooks] SubagentStart: dropped the oldest foreground child of 64",
+    ]);
+    assert.deepStrictEqual(logged.filter((line) => line.includes("dropped")).length, 1);
+  });
+
+  test("HEVT-07: a workflow update that resumes after a later bridge load runs no hook", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const tools = {
+      agentTool: () => {
+        runtime.advanceGeneration();
+        return Promise.resolve(true);
+      },
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(runtime, host.pi, executor, tools);
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-07: a workflow result after a later bridge load runs no hook", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+    runtime.advanceGeneration();
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
+  });
+
+  test("HEVT-07: a bridge load during a workflow child's start at its result keeps SubagentStop from running", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const ran: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      ran.push(entry.pluginId);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild("task-1", { agent: "demo:plain" })]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, ["starter"]);
+  });
+});
