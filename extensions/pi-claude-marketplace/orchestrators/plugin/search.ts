@@ -361,7 +361,7 @@ export function createSearchPlugins(
       ...(opts.scope !== undefined && { scope: opts.scope }),
       mcpImplementation: opts.run.softDeps.mcpImplementation,
       completionCache: opts.completionCache,
-      ...(opts.filters ?? {}),
+      ...opts.filters,
     };
     const first = await rankAllCandidates(loadRows, opts, mode, base);
     const chosen = mode.cutBeforeCompose ? firstHits(first.hits, opts.limit) : first.hits;
