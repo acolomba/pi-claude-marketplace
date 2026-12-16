@@ -49,3 +49,20 @@ Feature: Plugin linked cache
     Then the folder "elsewhere" beside the extension folder of the project scope holds these files:
       | file                  | text                         |
       | plugins/fixtures.json | Not the extension's plugins. |
+
+  Scenario: Install completion offers plugins and writes nothing behind a linked cache folder
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the cache folder of the project scope is a symbolic link to the folder "elsewhere" beside the extension folder, which holds these files:
+      | file      | text                       |
+      | notes.txt | Not the extension's notes. |
+    When the user requests plugin completions for "install --scope project "
+    Then the plugin completion set for "install --scope project " contains these suggestions:
+      | label         | value                                    | description |
+      | demo@fixtures | "install --scope project demo@fixtures " |             |
+    Then the folder "elsewhere" beside the extension folder of the project scope holds these files:
+      | file      | text                       |
+      | notes.txt | Not the extension's notes. |
