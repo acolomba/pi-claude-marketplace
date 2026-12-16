@@ -385,7 +385,7 @@ These limits apply in the main session:
 - A foreground child that fails before any live update reports it runs no event. A foreground child that succeeds before any update starts it runs `SubagentStart` at the result, just before `SubagentStop`.
 - pi-subagents sends an update at most every 100 ms, so a short child can end before any update shows it running. Such a child starts at the first update that shows its end, or at the workflow's result, just before its end event, when its `subagent_launch` call passed and pi-subagents did not announce its run as a background run. Under a tool allowlist without `subagent_launch`, it runs neither event (SAGAP-07).
 - A final text whose last line in the session file is longer than 1 MiB is left out of `last_assistant_message`.
-- The bridge follows at most 64 foreground calls at a time. A workflow call counts once, with all its in-process children. The bridge drops the oldest call with a debug line.
+- The bridge follows at most 64 foreground calls at a time. A workflow call counts once, with all its in-process children. The bridge drops the call that has gone longest without an update, with a debug line.
 
 #### Input and matcher
 
