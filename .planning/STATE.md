@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-07-PLAN.md
-last_updated: "2026-12-16T11:29:36.135Z"
+stopped_at: Completed 04-08-PLAN.md
+last_updated: "2026-12-16T12:39:02.976Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-07-PLAN.md
-state_head: fd2be69c0f6d916ccfca76142d2bcdf2a44ab3f2
+last_activity_desc: Completed 04-08-PLAN.md
+state_head: 86ffa78cf74d4b8a5f67883547df95265395ec1f
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 35
+  completed_plans: 36
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 8 of 11
+Plan: 9 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-07-PLAN.md
+Last activity: 2026-12-16 — Completed 04-08-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -839,6 +839,7 @@ archived milestone artifacts.
 | Phase 04 P05 | 29min | 2 tasks | 10 files |
 | Phase 04 P06 | 85min | 3 tasks | 21 files |
 | Phase 04 P07 | 28min | 2 tasks | 14 files |
+| Phase 04 P08 | 46min | 3 tasks | 12 files |
 
 ## Decisions
 
@@ -1147,6 +1148,9 @@ archived milestone artifacts.
 - [Phase 04]: The foreground Agent response names agentId, totalDurationMs, and totalToolUseCount when the observer has them; totalTokens, usage, and outputFile stay out (HMAT-01, R4)
 - [Phase 04]: Each source-proved subagent_launch call is an Agent call for PreToolUse, with hookAgentCall launch; its result runs no PostToolUse or PostToolUseFailure hook (HMAT-03, D-RG4-02)
 - [Phase 04]: A launch rewrite may change only prompt, and only for a launch with no resume; any other change shows PreToolUse:Agent ignored input rewrite (field) (HMAT-03)
+- [Phase 04]: An in-process workflow child is followed once an update shows it with activity, keyed by the tool call id and its childId, and ends at the results entry whose workflowKey is that key; an error, a non-zero exit code, or a time-out runs StopFailure (HEVT-07, D-RG4-04)
+- [Phase 04]: A workflow child whose run id pi-subagents announced on subagent:async-started runs no parent event; the bus keeps only the id, at most 256 (HEVT-07)
+- [Phase 04]: The adapter legs ran 254 s and 446 s locally; 1.5 times 446 s is under the 20-minute behavioral timeout, which stays (D-CF1-16)
 
 ### mcp-4 decisions
 
@@ -1562,8 +1566,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T11:29:35.524Z
-Stopped at: Completed 04-07-PLAN.md
+Last session: 2026-12-16T12:39:02.329Z
+Stopped at: Completed 04-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

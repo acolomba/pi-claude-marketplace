@@ -288,7 +288,7 @@ Plans:
   3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
   4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
   5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
-**Plans**: 7/11 plans executed
+**Plans**: 8/11 plans executed
 
 Plans:
 
@@ -314,7 +314,7 @@ Plans:
 - [x] 04-07-PLAN.md — Each workflow, `tasks`, and `chain` child passes `PreToolUse` as `Agent`, and a block stops it before it starts, also under a tool allowlist that lists `subagent_launch` (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 04-08-PLAN.md — The two events once for each workflow child, in the main session or in the runner, `StopFailure` for a failed in-process workflow child, and the measured CI time of the new real-child scenarios (wave 8)
+- [x] 04-08-PLAN.md — The two events once for each workflow child, in the main session or in the runner, `StopFailure` for a failed in-process workflow child, and the measured CI time of the new real-child scenarios (wave 8)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 04-09-PLAN.md — `{requires pi-subagents}` for a plugin whose staged hooks need pi-subagents, on the install, list, and info rows (wave 9)
@@ -646,7 +646,7 @@ Plans:
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
-| 4. Subagent Hooks | 7/11 | In Progress | - |
+| 4. Subagent Hooks | 8/11 | In Progress | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |
