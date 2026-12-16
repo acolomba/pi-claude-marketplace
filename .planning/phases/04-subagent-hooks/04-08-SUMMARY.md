@@ -271,3 +271,51 @@ The changed scenario took 34.6 s of cucumber time (40 s wall). The parallel form
 - **The text blocks are joined with no separator.** This matched `finalOutput` in the probe, which had one text block. A child whose last message holds more than one text block was not probed.
 - **The error comes from `errorMessage` whatever the `stopReason`.** Only a `failed` row reads it.
 - **A last assistant line longer than 1 MiB gives nothing.** The field is left out.
+
+### Second follow-up: the order of a workflow's children
+
+The full check found that a later child's SubagentStart could run before an earlier child's SubagentStop had finished (failure 2 of `/tmp/claude-1000/s/146450685420/scratchpad/check-04-w9.log`, under a load of 44 from another session).
+
+**Cause, confirmed.** Pi starts the handler of each update without waiting for the one before, and pi-subagents groups its updates in 100 ms steps, so one update can show the end of `left` and the start of `right`. The lifecycle handled the rows of an update at the same time, and the handlers of two updates in parallel. Nothing ordered the end of one child before the start of the next. Six new unit cases failed on the old code (`/tmp/claude-1000/s/146450685420/scratchpad/04-08g-red-unit-full.txt`). In each, the first child's SubagentStop hook is held open:
+- an update that starts the second child;
+- one update with both rows, in each of the two orders;
+- a held StopFailure;
+- an end whose hooks reject;
+- a bridge load while the second child waits.
+
+**The launch.** A workflow's `subagent_launch` call is a nested tool call. Its `tool_call` event carries Pi's own `parentToolCallId`, the id of the outer `subagent` call (Pi 1.9.1, `ToolCallEventBase` in `extensions/types.d.ts`). The tie is reliable. The input's `workflowRunId` is not always that id: pi-subagents 0.89.2 sets it to `encodeIndexSegment(toolCallId)`, which encodes or hashes an id that is not a portable path segment. In the probe the two were equal (`call_4`). The lifecycle keys the wait by `parentToolCallId`. The red run of the extended scenario on the old code, on a quiet machine, recorded the second PreToolUse for `Agent` before SubagentStop of `left` (`/tmp/claude-1000/s/146450685420/scratchpad/04-08g-chain-red-quiet.txt`). The new router case failed on the old code too (`/tmp/claude-1000/s/146450685420/scratchpad/04-08g-red-router.txt`).
+
+**What changed (`subagent-lifecycle.ts`, `event-router.ts`):**
+- The end of a followed child is claimed as its update arrives, before the other rows and before any await. Each workflow call keeps its ends in progress.
+- A child that starts from a running row waits for the ends in progress of its own workflow call. A start that an end asks for waits for no end, so two ends cannot wait for each other (a unit case runs two of them in one update).
+- The waiters use `Promise.allSettled`, so a failed or rejected end releases them.
+- After a bridge load, a waiting start runs no hook. Its header read finds a newer generation.
+- Two workflow calls do not wait for each other.
+- The router's `tool_call` handler waits for `beforeLaunch`, the ends in progress of the `subagent_launch` call's parent, before the PreToolUse hooks. The wait applies when the plugin has no PreToolUse hook too.
+- The chain scenario's ordered step now also compares the PreToolUse runs for `Agent`: PreToolUse, then SubagentStart and SubagentStop of `left`; then PreToolUse, then SubagentStart and StopFailure of `right`.
+
+**Commit:** f1827853 fix(hooks): start the next workflow child after the previous one ends
+
+**Runs of the anchored chain scenario, after the fix** (`/tmp/claude-1000/s/146450685420/scratchpad/04-08g-chain-g1.txt` to `g5.txt`). The load came from `node -e` loops that I started; each loop ended on its own after 150 s, and the script stopped them after the run.
+
+| Run | Own load processes | Load average after | Result | Wall time |
+| --- | --- | --- | --- | --- |
+| g1 | 0 | 2.14 | passed | 42 s |
+| g2 | 0 | 1.75 | passed | 42 s |
+| g3 | 24 | 17.51 | passed | 57 s |
+| g4 | 28 | 28.44 | passed | 78 s |
+| g5 | 40 | 39.11 | passed | 86 s |
+
+**Verification:**
+- typecheck, ESLint on the changed files, `check:features`, and `npm run fallow`: passed.
+- 100% direct coverage for the `subagent-lifecycle` and `event-router` pairs.
+- `test/index.test.ts`, `event-router`, `subagent-lifecycle`, `child-root-session`, `agent-tool-source`, and `hooks-lifecycle`: 548 passed.
+- Adapter runs: `features/plugin/subagent-child.feature`, 26 scenarios passed in 91 s, and `features/hook/agent-tool.feature`, 9 passed in 62 s. During both runs another session put the load at about 20.
+
+**CI time.** The scenario takes 42 s of wall time on a quiet machine, 2 s more than before. 1.5 times the longer leg (446 s plus 3 s) is about 674 s, still under 20 minutes.
+
+**Questionable decisions:**
+- **The launch waits only for ends that the lifecycle has claimed.** Pi runs the update handlers of the extensions one after another. If an extension loaded before this one holds an update open, this extension may claim the end of `left` only after the next launch has passed. The case was not seen.
+- **The launch does not check that `subagent_launch` is pi-subagents' tool.** It waits only for ends that the lifecycle follows under the parent call, and only a proved pi-subagents workflow call has them.
+- **A running row waits for every end of its workflow call.** In a `parallel` workflow, a child that starts while a sibling ends waits for that end. Claude Code has no parallel form like this.
+- **A start that an end asks for does not wait.** If `right` ends before its start ran, its SubagentStart can run before SubagentStop of `left`. The coordinator required this rule, because waiting could make two ends wait for each other.
