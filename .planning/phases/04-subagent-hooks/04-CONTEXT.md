@@ -94,6 +94,10 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - **R14, the six drafted requests** of the research (G1 to G6) go to `docs/hooks-compatibility.md` as named gaps and to BACKLOG as drafts. Nothing is sent.
 - **R15, `HOOKMATCHRUN-01`** stays in the backlog. The research shows that it changes the match path of every event.
 - **R16, the requirement text.** HMAT-01 named `description` as a field of `tool_input`. pi-subagents has no source for it, so the text now says "the documented fields that pi-subagents can supply" for both sides (D-RG4-03). HMAT-02 was settled on 2.1.347.
+- **R17 (after the plan check): a tool allowlist without `subagent_launch` hides workflow children.** Pi then does not register the tool, and `approveWorkflowChildLaunch` in pi-subagents 0.89.2 approves the child with no `tool_call` (`src/extension/subagent-launch-tool.js`, its own comment says so). No extension can see that child. It is a named pi-subagents gap, SAGAP-07, with a drafted request that is not sent. The hook document says it in plain words, with the remedy: list `subagent_launch` in the allowlist too. One workflow scenario runs under an allowlist that lists both tools, so the remedy is proved. No document says that a guard holds for workflow children under an allowlist without it. The single call still holds (R1).
+- **R18: `tasks` and `chain` are proved, not assumed.** The workflow guard scenarios cover a child of `tasks` and a child of `chain` beside a workflow child. If a `chain` child makes no `subagent_launch` call, the executor stops and reports; the form then becomes a named gap.
+- **R19: R9 also applies to an in-process workflow child.** When the matching `results` entry shows an error, the parent runs `StopFailure` and not `SubagentStop`. Where the entry cannot tell, the document names it under SAGAP-02.
+- **R20: plan size.** The first task of 04-01 is split in two, and the enable, reinstall, update, and promotion sites of the R12 marker get a plan of their own.
 
 ### Decisions with an ID
 

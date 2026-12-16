@@ -4,16 +4,16 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
-status: planning
-stopped_at: Phase 03 complete, ready to plan Phase 04
-last_updated: "2026-12-16T00:21:12.757Z"
+status: executing
+stopped_at: Phase 04 planned (11 plans), ready to execute
+last_updated: "2026-12-16T03:16:25.684Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 03 complete, transitioned to Phase 04
-state_head: 4ad292a7731f192d4f8a317d47406acf50132559
+last_activity_desc: Phase 04 planned in 11 plans
+state_head: af5cc617a517a130512d4e2ee98adc9454d6f315
 progress:
   total_phases: 17
   completed_phases: 3
-  total_plans: 28
+  total_plans: 39
   completed_plans: 28
   percent: 18
 ---
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-14 after runtime-gaps Phase 1)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 3 — Model Switch Hooks
+**Current focus:** Phase 4 — Subagent Hooks
 
 ## Current Position
 
-Phase: 04 — Subagent Hooks
+Phase: 4 (Subagent Hooks) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-15 — Phase 03 complete, transitioned to Phase 04
+Status: Ready to execute
+Last activity: 2026-12-15 — Phase 04 planned in 11 plans
 
 Progress: [██░░░░░░░░] 18%
 

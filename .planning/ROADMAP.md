@@ -288,7 +288,42 @@ Plans:
   3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
   4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
   5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
-**Plans**: TBD
+**Plans**: 11 plans
+
+Plans:
+
+**Wave 1**
+- [ ] 04-01-PLAN.md — A single pi-subagents call reaches the tool hooks as `Agent`, proved by the tool's source, with Claude Code's input and response and a foreign `subagent` tool left alone (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — `Agent` and `Task` as tool matchers, the install that keeps an `Agent` guard, and `if` on `Agent` (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-03-PLAN.md — `SubagentStart` and `SubagentStop` admitted in every table, their payloads, and the name rule made exhaustive (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-04-PLAN.md — A real background child runs `SubagentStart` once, and its context reaches the child's first request (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-05-PLAN.md — The `SubagentStop` lane of the Stop code, and `StopFailure` with the identity of a failed background child (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-06-PLAN.md — The main session observes a foreground child: start, stop, and failure, with the agent id and totals in the response (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-07-PLAN.md — Each workflow, `tasks`, and `chain` child passes `PreToolUse` as `Agent`, and a block stops it before it starts, also under a tool allowlist that lists `subagent_launch` (wave 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 04-08-PLAN.md — The two events once for each workflow child, in the main session or in the runner, `StopFailure` for a failed in-process workflow child, and the measured CI time of the new real-child scenarios (wave 8)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 04-09-PLAN.md — `{requires pi-subagents}` for a plugin whose staged hooks need pi-subagents, on the install, list, and info rows (wave 9)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 04-10-PLAN.md — `{requires pi-subagents}` on the enable, update, and reinstall rows and in the record-based install results, and the marker rule in the output catalog (wave 10)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 04-11-PLAN.md — Decision rows D-RG4-01 to D-RG4-05, the evidence file, the hook docs with the seven named gaps (the allowlist gap among them), BACKLOG, the PRD, the comparisons, and the codebase maps (wave 11)
 
 #### Phase 5: Skill Effort and Tool Limits
 
