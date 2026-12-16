@@ -21,7 +21,7 @@ The next milestone writes a new `.planning/REQUIREMENTS.md`.
 
 **Starting design** (replaced on 2026-12-15 by a plain scan, SCAN-01): MiniSearch 7.2.0 (TypeScript, MIT, no dependencies) as a new runtime dependency. One index file per scope and marketplace under the scope's extension root, also held in memory. The `dropMarketplaceCache` call sites of `shared/completion-cache.ts` are the model for the rewrite and the drop. The design is open to refinement in discuss and plan; the requirements below are not.
 
-**Review of 2026-12-15:** the maintainer reviewed the decision log (`.planning/DUBIOUS-CHOICES.md`) after Phases 1 to 4 and changed three things. Phases 5 and 6 carry them out.
+**Review of 2026-12-15:** the maintainer reviewed the decision log (`.planning/milestones/plugin-search-DUBIOUS-CHOICES.md`) after Phases 1 to 4 and changed three things. Phases 5 and 6 carry them out.
 
 - The index is removed. Measured on 2026-12-15 with the production modules: a scan of 5,000 plugins takes 2 to 3 ms; the index answers a rare term in 0.25 ms and a common term in 7 to 14 ms, and its load of 317 ms needs about 150 rare-term searches in one session to pay back. SIDX-01 to SIDX-05 are retired, and SCAN-01 to SCAN-03 replace them.
 - A term also matches the display name and the marketplace name, as the filter of Claude Code's `/plugin` panel does (SMF-01 to SMF-03). Read from the Claude Code 2.1.322 binary on 2026-12-15: the panel tests the whole typed text, lowercased, as a substring of the name, the display name, the description, and, on Discover, the marketplace name. It has no fuzzy match, no tags, and no ranking.

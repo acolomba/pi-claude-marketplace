@@ -98,7 +98,7 @@ Flows, each proven: add and search; a phrase; the display name and the marketpla
 
 ## Open before the pull request
 
-1. The two choices above (`.planning/DUBIOUS-CHOICES.md`, "Decisions waiting on you").
+1. The two choices above (`.planning/milestones/plugin-search-DUBIOUS-CHOICES.md`, "Decisions waiting on you").
 2. Replace `(#PR)` in CHANGELOG.md with the pull request number.
 3. The project rule: offer the version bump before the pull request.
 4. SonarCloud must report zero new issues on the pull request before it merges.
