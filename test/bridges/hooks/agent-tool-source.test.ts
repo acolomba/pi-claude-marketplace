@@ -237,6 +237,35 @@ test("D-RG4-01: a failed read answers foreign for that ask only, and the next as
   ]);
 });
 
+test("OBS-01: a read that fails at each ask reads again each time and writes one debug line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const files: string[] = [];
+  const source = await packageSource(t, '{"name":"pi-subagents"}');
+  const agentToolSource = createAgentToolSource((file) => {
+    files.push(file);
+    return Promise.resolve({ kind: "refused" });
+  });
+
+  // act
+  const answers = [
+    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.isPiSubagents(source),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [false, false, false]);
+  assert.deepStrictEqual(files, [
+    path.join(path.dirname(source), "package.json"),
+    path.join(path.dirname(source), "package.json"),
+    path.join(path.dirname(source), "package.json"),
+  ]);
+  assert.deepStrictEqual(logged, [
+    "[hooks] agent-tool-source: the tool source index.js is foreign: package.json read failed",
+  ]);
+});
+
 test("D-RG4-01: two asks of one path at once share one failed read", async (t) => {
   // arrange
   const files: string[] = [];

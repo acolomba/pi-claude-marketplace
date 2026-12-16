@@ -9,10 +9,10 @@
 // A source path is pi-subagents' own when the nearest `package.json` above it
 // has the name `pi-subagents`, or when it is the path Pi gives the subagent
 // tool of a pi-subagents fan-out child. A source with no readable answer is
-// foreign, with one debug line, so its tool keeps its name. Each path is read
-// once for one view, which lives for one bridge load, except after a read
-// that failed: that answer serves only the asks that shared the read, and the
-// next ask reads again.
+// foreign, with one debug line for each path and view, so its tool keeps its
+// name. Each path is read once for one view, which lives for one bridge load,
+// except after a read that failed: that answer serves only the asks that
+// shared the read, and the next ask reads again.
 
 import path from "node:path";
 
@@ -92,8 +92,9 @@ async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Ve
   return nearestPackageVerdict(path.dirname(sourcePath), readHead);
 }
 
-function answerOf(sourcePath: string, verdict: Verdict): boolean {
-  if (verdict !== "own" && verdict !== "other package") {
+function answerOf(sourcePath: string, verdict: Verdict, logged: Set<string>): boolean {
+  if (verdict !== "own" && verdict !== "other package" && !logged.has(sourcePath)) {
+    logged.add(sourcePath);
     hookDebugLog(`agent-tool-source: the tool source ${sourcePath} is foreign: ${verdict}`);
   }
 
@@ -109,12 +110,14 @@ function answerOf(sourcePath: string, verdict: Verdict): boolean {
  * one path at the same time share one read. After a read that failed, such
  * as a `package.json` that is not a regular file or an open that fails, the
  * path keeps no answer, so a failure during a reinstall does not turn the
- * `Agent` guards off until the next load.
+ * `Agent` guards off until the next load. Each later ask reads again, and
+ * writes no second debug line for the path (OBS-01).
  */
 export function createAgentToolSource(
   readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
 ): AgentToolSource {
   const answers = new Map<string, Promise<boolean>>();
+  const logged = new Set<string>();
   return {
     isPiSubagents(sourcePath) {
       const known = answers.get(sourcePath);
@@ -127,7 +130,7 @@ export function createAgentToolSource(
           answers.delete(sourcePath);
         }
 
-        return answerOf(sourcePath, verdict);
+        return answerOf(sourcePath, verdict, logged);
       });
       answers.set(sourcePath, answer);
       return answer;
