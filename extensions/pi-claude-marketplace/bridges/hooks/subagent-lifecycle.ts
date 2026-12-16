@@ -53,6 +53,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 import { readChildLastMessage } from "./child-last-message.ts";
 import { readSessionHeaderId } from "./child-root-session.ts";
 import { collectBucketOutcomes } from "./dispatch.ts";
+import { SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { laneFires, runStopFailureEvent, showStopNotices } from "./settle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
@@ -178,9 +179,6 @@ const END_STATES: ReadonlySet<string> = new Set([
   "rejected",
   "detached",
 ]);
-
-// pi-subagents' tool that a workflow calls to approve each child's launch.
-const LAUNCH_TOOL_NAME = "subagent_launch";
 
 // The entries of a workflow update's children, as field records.
 function workflowChildrenOf(details: Fields): Fields[] {
@@ -724,7 +722,7 @@ export function createSubagentLifecycle(
       }
     },
     beforeLaunch(event) {
-      return event.toolName === LAUNCH_TOOL_NAME && event.parentToolCallId !== undefined
+      return event.toolName === SUBAGENT_LAUNCH_TOOL_NAME && event.parentToolCallId !== undefined
         ? endsOf(event.parentToolCallId)
         : undefined;
     },
