@@ -61,7 +61,6 @@ import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/p
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
-import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 interface NotificationCall {
   readonly message: string;
@@ -81,18 +80,16 @@ interface NotificationBoundary {
 }
 
 interface InvalidationCall {
-  readonly marketplace: string;
   readonly path: string;
-  readonly scope: Scope;
 }
 
 function recordingCompletionCache(calls: InvalidationCall[]): CompletionCache {
   const delegate = createCompletionCache();
   return {
     ...delegate,
-    dropMarketplaceCache: async (pluginCachePath, scope, marketplace) => {
-      calls.push({ path: pluginCachePath, scope, marketplace });
-      await delegate.dropMarketplaceCache(pluginCachePath, scope, marketplace);
+    dropMarketplaceCache: async (pluginCachePath) => {
+      calls.push({ path: pluginCachePath });
+      await delegate.dropMarketplaceCache(pluginCachePath);
     },
   };
 }
@@ -371,7 +368,7 @@ test("invalidates committed full removal after persistence and before data hygie
   const delegate = createCompletionCache();
   const completionCache: CompletionCache = {
     ...delegate,
-    dropMarketplaceCache: async (pluginCachePath, scope, name) => {
+    dropMarketplaceCache: async (pluginCachePath) => {
       events.push("plugins");
       assert.deepStrictEqual(await loadState(locations.extensionRoot), {
         schemaVersion: STATE_SCHEMA_VERSION,
@@ -389,10 +386,8 @@ test("invalidates committed full removal after persistence and before data hygie
 
       assert.strictEqual(await pathExists(pluginData), true);
       assert.strictEqual(await pathExists(marketplaceData), true);
-      assert.strictEqual(scope, "project");
-      assert.strictEqual(name, marketplace);
       assert.strictEqual(pluginCachePath, await locations.pluginCacheFile(marketplace));
-      await delegate.dropMarketplaceCache(pluginCachePath, scope, name);
+      await delegate.dropMarketplaceCache(pluginCachePath);
     },
   };
   const notification = notificationBoundary(1);
@@ -465,13 +460,7 @@ test("invalidates a partial removal while retaining failed plugin data", async (
 
   // assert
   assert.strictEqual(outcome, undefined);
-  assert.deepStrictEqual(invalidations, [
-    {
-      marketplace,
-      path: await locations.pluginCacheFile(marketplace),
-      scope: "project",
-    },
-  ]);
+  assert.deepStrictEqual(invalidations, [{ path: await locations.pluginCacheFile(marketplace) }]);
   assert.deepStrictEqual(
     Object.keys(
       (await loadState(locations.extensionRoot)).marketplaces[marketplace]?.plugins ?? {},

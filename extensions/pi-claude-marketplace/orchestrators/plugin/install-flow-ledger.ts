@@ -540,10 +540,9 @@ export interface InstallPlanningOwners extends DependencyMoveOwners {
 export function collectInstallPostCommitWarnings(
   installCtx: InstallLedgerSummary,
   completionCache: CompletionCache,
-  scope: Scope,
   orchestrated: boolean,
 ): Promise<string[]> {
-  return collectPostCommitWarnings(installCtx, completionCache, scope, orchestrated, async () => {
+  return collectPostCommitWarnings(installCtx, completionCache, orchestrated, async () => {
     await mkdir(installCtx.pluginDataDir, { recursive: true });
   });
 }
@@ -1364,7 +1363,6 @@ async function installPluginWithTransaction(
       const postCommitWarnings = await collectInstallPostCommitWarnings(
         installCtx,
         completionCache,
-        scope,
         orchestrated,
       );
 

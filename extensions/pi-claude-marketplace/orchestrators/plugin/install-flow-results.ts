@@ -170,7 +170,6 @@ export async function writeOrchestratedDeclarations(args: {
 export async function collectPostCommitWarnings(
   installCtx: InstallLedgerSummary,
   completionCache: CompletionCache,
-  scope: Scope,
   orchestrated: boolean,
   ensurePluginDataDir: () => Promise<void>,
 ): Promise<string[]> {
@@ -204,11 +203,7 @@ export async function collectPostCommitWarnings(
   // cache file of this marketplace and let the next read rebuild it.
   // A failed drop is not shown in any mode (SCACHE-05).
   try {
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(marketplace),
-      scope,
-      marketplace,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(marketplace));
   } catch (err) {
     hookDebugLog(
       `install: completion-cache drop failed for ${plugin}@${marketplace}: ${errorMessage(err)}`,

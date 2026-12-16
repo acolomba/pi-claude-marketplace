@@ -2676,7 +2676,7 @@ describe("registerClaudePluginCommand", () => {
     });
     assert.deepStrictEqual(
       drop.mock.calls.map((call) => call.arguments),
-      [[pluginCachePath, "user", "claude-plugins-official"]],
+      [[pluginCachePath]],
     );
     verify(ctx);
     verify(ui);
@@ -2740,7 +2740,7 @@ test("a registered marketplace add drops the cache of its marketplace, and the n
   assert.deepStrictEqual(notifications, [{ message: "● registered-add [project] (added)" }]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.deepStrictEqual(candidates, [
@@ -2818,7 +2818,7 @@ test("a registered marketplace remove drops the cache of its marketplace, and a 
   assert.deepStrictEqual(notifications, [{ message: "● registered-remove [project] (removed)" }]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.strictEqual(unrelatedText, "unrelated\n");
@@ -2896,7 +2896,7 @@ test("a registered marketplace update drops the cache of its marketplace, and th
   assert.deepStrictEqual(notifications, [{ message: "● registered-update [project] (updated)" }]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.strictEqual(unrelatedText, "unrelated\n");
@@ -3103,7 +3103,7 @@ test("a registered install drops the cache of its marketplace, and the next comp
   ]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.strictEqual(unrelatedText, "unrelated\n");
@@ -3306,7 +3306,7 @@ test("a registered reinstall drops the cache of its marketplace, and the next co
   ]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.deepStrictEqual(candidates, []);
@@ -3404,7 +3404,7 @@ test("a registered uninstall drops the cache of its marketplace, and the next co
   ]);
   assert.deepStrictEqual(
     drop.mock.calls.map((call) => call.arguments),
-    [[cachePath, "project", marketplace]],
+    [[cachePath]],
   );
   assert.strictEqual(cacheFilePresent, false);
   assert.strictEqual(unrelatedText, "unrelated\n");

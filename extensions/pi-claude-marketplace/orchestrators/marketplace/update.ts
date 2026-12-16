@@ -1015,11 +1015,7 @@ async function refreshOneMarketplace(refresh: RefreshOneArgs): Promise<void> {
   // state.
   if (snapshot.changed) {
     try {
-      await args.completionCache.dropMarketplaceCache(
-        await locations.pluginCacheFile(name),
-        scope,
-        name,
-      );
+      await args.completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name));
     } catch (err) {
       // Intentional non-surfacing (PU-4 / AS-6): this cleanup runs AFTER the
       // durable atomic state save, so a leak here cannot corrupt state. A

@@ -1382,11 +1382,7 @@ export async function settleAddedMarketplace(args: {
 
   // D-03-INV: a cache file of an earlier marketplace with this name is stale.
   try {
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(name),
-      locations.scope,
-      name,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name));
   } catch (err) {
     // Cache-refresh failures are swallowed: there is no clean notification
     // shape for "cache failure after a successful state mutation" and

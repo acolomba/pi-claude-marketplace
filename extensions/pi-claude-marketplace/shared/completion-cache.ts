@@ -24,8 +24,7 @@
 //   - Failures: no failed read or write of the cache file reaches the caller,
 //     and a catalog that cannot be read stores nothing (SCACHE-05).
 //   - Format: a change of what a fact means must raise the format number of the
-//     file. The formats up to 8 held finished rows. A file of another format is
-//     ignored, and the next save replaces it.
+//     file. A file of another format is ignored, and the next save replaces it.
 //
 // The module lives in shared/ because edge/ hands the cache on and
 // orchestrators/ fill and drop it, and edge/ must not import persistence/
@@ -47,7 +46,6 @@ import { canHideNextChange, fileIdentity } from "./file-identity.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
 import type { FileStats } from "./file-identity.ts";
-import type { Scope } from "./types.ts";
 
 // ---------------------------------------------------------------------------
 // Plugin facts file (D-PS-13).
@@ -329,10 +327,10 @@ export interface CompletionCache {
    */
   openPluginFacts(request: PluginFactsRequest): Promise<PluginFacts>;
   /**
-   * Removes the facts of one scoped marketplace from memory and disk. Rejects
+   * Removes the facts at `pluginCachePath` from memory and disk. Rejects
    * when the file exists and cannot be removed.
    */
-  dropMarketplaceCache(pluginCachePath: string, scope: Scope, marketplace: string): Promise<void>;
+  dropMarketplaceCache(pluginCachePath: string): Promise<void>;
 }
 
 /** Creates one CompletionCache with private memory. */

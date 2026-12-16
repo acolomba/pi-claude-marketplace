@@ -190,9 +190,9 @@ function createResetHarness(
     },
     completionCache: {
       ...createCompletionCache(),
-      dropMarketplaceCache: (pluginCachePath, scope, marketplace) => {
-        log.push(`cache drop ${pluginCachePath} ${scope} ${marketplace}`);
-        return marketplace === ports.failingDrop
+      dropMarketplaceCache: (pluginCachePath) => {
+        log.push(`cache drop ${pluginCachePath}`);
+        return path.basename(pluginCachePath, ".json") === ports.failingDrop
           ? Promise.reject(new Error("cache drop denied"))
           : Promise.resolve();
       },
@@ -312,7 +312,7 @@ test("a swept plugin and marketplace leave the routing and completion caches bef
     `sweep project ${projectRoot(cwd)} keepData=false`,
     "route drop project mp p",
     "routes rebuild",
-    `cache drop ${path.join(cacheDir, "plugins", "mp.json")} project mp`,
+    `cache drop ${path.join(cacheDir, "plugins", "mp.json")}`,
     "resync",
     "rebuild project",
     `load ${projectRoot(cwd)}`,
@@ -341,8 +341,8 @@ test("a cache drop that fails is logged and the reset goes on (SCACHE-05)", asyn
   assert.deepStrictEqual(harness.log, [
     `sweep project ${root} keepData=false`,
     "routes rebuild",
-    `cache drop ${path.join(pluginCaches, "first.json")} project first`,
-    `cache drop ${path.join(pluginCaches, "second.json")} project second`,
+    `cache drop ${path.join(pluginCaches, "first.json")}`,
+    `cache drop ${path.join(pluginCaches, "second.json")}`,
     "resync",
     "rebuild project",
     `load ${root}`,

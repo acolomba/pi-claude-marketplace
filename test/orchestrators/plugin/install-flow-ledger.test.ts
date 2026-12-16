@@ -235,8 +235,6 @@ const filesystemPromises = createRequire(import.meta.url)(
 
 interface ObservedCompletionDrop {
   readonly cacheFilePath: string;
-  readonly marketplace: string;
-  readonly scope: string;
 }
 
 function observeRetryBridgeSchedule(
@@ -404,11 +402,11 @@ function observeCompletionDrops(
   t.mock.method(
     completionCache,
     "dropMarketplaceCache",
-    async (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-      const drop = { cacheFilePath, marketplace, scope };
+    async (cacheFilePath: string): Promise<void> => {
+      const drop = { cacheFilePath };
       await beforeDrop?.(drop);
       calls.push(drop);
-      await originalDrop(cacheFilePath, scope, marketplace);
+      await originalDrop(cacheFilePath);
     },
   );
   return calls;
@@ -8331,21 +8329,17 @@ test("retry proof: install: completion-cache maintenance failure stays installed
       const firstSchedule: string[] = [];
       let cacheFault = true;
       const originalDrop = completionCache.dropMarketplaceCache.bind(completionCache);
-      t.mock.method(
-        completionCache,
-        "dropMarketplaceCache",
-        async (target: string, scope: Scope, marketplace: string) => {
-          assert.strictEqual(target, cacheFilePath);
-          firstSchedule.push(
-            cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
-          );
-          if (cacheFault) {
-            throw new Error("cache maintenance denied");
-          }
+      t.mock.method(completionCache, "dropMarketplaceCache", async (target: string) => {
+        assert.strictEqual(target, cacheFilePath);
+        firstSchedule.push(
+          cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
+        );
+        if (cacheFault) {
+          throw new Error("cache maintenance denied");
+        }
 
-          await originalDrop(target, scope, marketplace);
-        },
-      );
+        await originalDrop(target);
+      });
 
       const manifestBytes = await readFile(manifestPath, "utf8");
       const { ctx, notifications, run } = makeCtx();
@@ -8434,8 +8428,8 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       t.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-          cacheDrops.push({ cacheFilePath, marketplace, scope });
+        (cacheFilePath: string): Promise<void> => {
+          cacheDrops.push({ cacheFilePath });
           return Promise.reject(new Error("cache maintenance denied"));
         },
       );
@@ -8466,8 +8460,6 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(
@@ -8713,9 +8705,7 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
       });
 
       // assert
-      assert.deepStrictEqual(cacheDrops, [
-        { cacheFilePath: pluginCachePath, marketplace: "mp", scope: "project" },
-      ]);
+      assert.deepStrictEqual(cacheDrops, [{ cacheFilePath: pluginCachePath }]);
       assert.equal(await pathExists(pluginCachePath), false);
       assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     } finally {
@@ -16197,8 +16187,6 @@ test("retry proof: install: state commit race after staged work retries from unc
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(notifications, []);
@@ -17250,10 +17238,9 @@ test("MISS-01 / D-09-05: the entry point installs the missing dependency and its
         await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
       assert.equal((await loadConfig(locations.baseConfigJsonPath)).status, "absent");
       assert.equal((await loadConfig(locations.localConfigJsonPath)).status, "absent");
-      assert.deepStrictEqual(
-        cacheDrops.map((drop) => drop.marketplace),
-        ["mp"],
-      );
+      assert.deepStrictEqual(cacheDrops, [
+        { cacheFilePath: await locations.pluginCacheFile("mp") },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

@@ -256,12 +256,8 @@ describe("collectPostCommitWarnings", () => {
     });
 
     // act
-    const warnings = await collectPostCommitWarnings(
-      summary,
-      createCompletionCache(),
-      "project",
-      false,
-      () => Promise.resolve(),
+    const warnings = await collectPostCommitWarnings(summary, createCompletionCache(), false, () =>
+      Promise.resolve(),
     );
 
     // assert
@@ -289,12 +285,8 @@ describe("collectPostCommitWarnings", () => {
     const logged = captureDebugLog(t);
 
     // act
-    const warnings = await collectPostCommitWarnings(
-      summary,
-      completionCache,
-      "project",
-      true,
-      () => Promise.reject(new Error("mkdir denied")),
+    const warnings = await collectPostCommitWarnings(summary, completionCache, true, () =>
+      Promise.reject(new Error("mkdir denied")),
     );
 
     // assert

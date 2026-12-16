@@ -204,7 +204,6 @@ function dropRoutes(
 async function dropCompletionCaches(
   completionCache: ResetRunOptions["completionCache"],
   locations: ScopedLocations,
-  scope: Scope,
   swept: EarlierStateView,
 ): Promise<void> {
   for (const { name } of swept.marketplaces) {
@@ -212,7 +211,7 @@ async function dropCompletionCaches(
       // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
       const pluginCachePath = await locations.pluginCacheFile(name);
       // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-      await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
+      await completionCache.dropMarketplaceCache(pluginCachePath);
     } catch (err) {
       hookDebugLog(`post-reset cache drop failed: ${errorMessage(err)}`);
     }
@@ -263,7 +262,7 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
 
   if (result.kind === "swept") {
     dropRoutes(opts.hooksRouting, scope, result.view);
-    await dropCompletionCaches(opts.completionCache, locations, scope, result.view);
+    await dropCompletionCaches(opts.completionCache, locations, result.view);
   }
 
   return { scope, locations, result };

@@ -5212,7 +5212,7 @@ test("drops a changed target after persistence and before its plugin cascade", a
     });
     assert.strictEqual(await pathExists(pluginCachePath), false);
     assert.strictEqual(drop.mock.callCount(), 1);
-    assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [pluginCachePath, "project", "official"]);
+    assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [pluginCachePath]);
   });
 });
 
@@ -5564,10 +5564,7 @@ test("all-target update drops the cache files of changed targets in project-befo
     assert.strictEqual(await pathExists(targetPaths.userAlpha), false);
     assert.deepStrictEqual(
       drop.mock.calls.map((call) => call.arguments),
-      [
-        [targetPaths.projectAlpha, "project", "alpha"],
-        [targetPaths.userAlpha, "user", "alpha"],
-      ],
+      [[targetPaths.projectAlpha], [targetPaths.userAlpha]],
     );
   });
 });
@@ -6264,7 +6261,7 @@ test("silently retains a failed changed-target cache cleanup and preserves later
     );
     assert.deepStrictEqual(git.calls, []);
     assert.strictEqual(drop.mock.callCount(), 1);
-    assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [pluginCachePath, "project", "cache-mp"]);
+    assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [pluginCachePath]);
   });
 });
 

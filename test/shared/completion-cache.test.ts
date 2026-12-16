@@ -856,13 +856,11 @@ describe("dropMarketplaceCache", () => {
     // arrange
     const directory = await mkdtemp(path.join(os.tmpdir(), "completion-drop-plugin-missing-"));
     const cachePath = path.join(directory, "missing.json");
-    const scope = "project";
-    const marketplace = "missing-drop-index";
     const cache = createCompletionCache();
     t.after(() => rm(directory, { recursive: true, force: true }));
 
     // act
-    await cache.dropMarketplaceCache(cachePath, scope, marketplace);
+    await cache.dropMarketplaceCache(cachePath);
 
     // assert
     await assert.rejects(() => readFile(cachePath, "utf8"), { code: "ENOENT" });
@@ -871,8 +869,6 @@ describe("dropMarketplaceCache", () => {
   test("propagates a non-ENOENT plugin cache unlink error", async (t) => {
     // arrange
     const directory = await mkdtemp(path.join(os.tmpdir(), "completion-drop-plugin-error-"));
-    const scope = "user";
-    const marketplace = "unlink-error-index";
     const cache = createCompletionCache();
     t.after(() => rm(directory, { recursive: true, force: true }));
     // A directory cannot be unlinked; the platform-specific errno this raises
@@ -884,7 +880,7 @@ describe("dropMarketplaceCache", () => {
 
     // act & assert
     await assert.rejects(
-      () => cache.dropMarketplaceCache(directory, scope, marketplace),
+      () => cache.dropMarketplaceCache(directory),
       (error: unknown) => {
         assert.ok(error instanceof Error);
         assert.strictEqual((error as NodeJS.ErrnoException).code, expectedCode);
@@ -905,7 +901,7 @@ describe("dropMarketplaceCache", () => {
     await saveFact(cache, otherRequest, 0, COLD);
 
     // act
-    await cache.dropMarketplaceCache(request.cachePath, "project", "tools");
+    await cache.dropMarketplaceCache(request.cachePath);
 
     // assert
     assert.strictEqual(await readFact(cache, request, 0), undefined);

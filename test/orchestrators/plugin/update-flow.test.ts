@@ -5361,14 +5361,12 @@ test("successful update finalizes routes before dropping only its captured cache
       const drop = testContext.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        async (...args: Parameters<typeof dropMarketplaceCache>) => {
-          const [, , marketplace] = args;
+        async (cachePath: string) => {
           const state = await loadState(locations.extensionRoot);
           events.push(
             `cache-dropped:${state.marketplaces.mp?.plugins.hello?.version ?? "missing"}`,
           );
-          assert.strictEqual(marketplace, "mp");
-          await dropMarketplaceCache(...args);
+          await dropMarketplaceCache(cachePath);
         },
       );
       const operations = createPluginUpdateOperations(hooksRouting, completionCache);
@@ -5403,7 +5401,7 @@ test("successful update finalizes routes before dropping only its captured cache
       assert.strictEqual(await readFile(unrelatedPath, "utf8"), "unrelated\n");
       assert.deepStrictEqual(events, ["routes-finalized", "cache-dropped:1.0.1"]);
       assert.strictEqual(drop.mock.callCount(), 1);
-      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath, "project", "mp"]);
+      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

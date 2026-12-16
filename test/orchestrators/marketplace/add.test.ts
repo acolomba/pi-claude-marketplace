@@ -258,8 +258,6 @@ const completionCachesByGitOps = new WeakMap<GitOps, ReturnType<typeof createCom
 
 interface CompletionInvalidationCall {
   readonly cachePath: string;
-  readonly scope: "project" | "user";
-  readonly marketplace: string;
 }
 
 interface CompletionCacheRecorderOptions {
@@ -277,14 +275,14 @@ function createCompletionCacheRecorder(options: CompletionCacheRecorderOptions =
 
   const cache: CompletionCache = {
     ...delegate,
-    async dropMarketplaceCache(cachePath, scope, marketplace) {
-      calls.push({ cachePath, scope, marketplace });
+    async dropMarketplaceCache(cachePath) {
+      calls.push({ cachePath });
       await options.onCall?.();
       if (options.fails === true) {
         throw new Error("plugin cache hygiene failed");
       }
 
-      await delegate.dropMarketplaceCache(cachePath, scope, marketplace);
+      await delegate.dropMarketplaceCache(cachePath);
     },
   };
 
@@ -3335,8 +3333,6 @@ test("drops the plugin cache once and only after the add is durable", async () =
     assert.deepStrictEqual(recorder.calls, [
       {
         cachePath: await locations.pluginCacheFile("valid-marketplace"),
-        scope: "project",
-        marketplace: "valid-marketplace",
       },
     ]);
     assert.deepStrictEqual(notifications, [
@@ -3483,10 +3479,9 @@ test("swallows a failed cache drop without rewriting the durable add", async () 
       (await readdir(locations.scopeRoot, { recursive: true })).sort(),
       committedTree,
     );
-    assert.deepStrictEqual(
-      recorder.calls.map((call) => call.marketplace),
-      ["valid-marketplace"],
-    );
+    assert.deepStrictEqual(recorder.calls, [
+      { cachePath: await locations.pluginCacheFile("valid-marketplace") },
+    ]);
     assert.strictEqual(await pathExists(await locations.sourceCloneDir("valid-marketplace")), true);
     assert.deepStrictEqual(notifications, [
       { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
