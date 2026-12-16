@@ -61,6 +61,12 @@ List plugins available for installation:
 /claude:plugin list --available
 ```
 
+Search for a plugin:
+
+```text
+/claude:plugin search feature
+```
+
 Install a plugin:
 
 ```text
@@ -331,6 +337,8 @@ This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in 
 
 ### Marketplace
 
+#### marketplace add
+
 Add a marketplace from a GitHub repository `owner/repo` shorthand.
 
 ```text
@@ -371,12 +379,16 @@ Add a marketplace local to the current project with `--scope project`. The defau
 /claude:plugin marketplace add upstash/context7 --scope project
 ```
 
+#### marketplace list
+
 List configured marketplaces.
 
 ```text
 /claude:plugin marketplace list
 /claude:plugin marketplace ls
 ```
+
+#### marketplace info
 
 Show details for one marketplace.
 
@@ -385,12 +397,16 @@ Show details for one marketplace.
 /claude:plugin marketplace info context7-marketplace --scope user
 ```
 
+#### marketplace update
+
 Update one marketplace. If you omit the name, the command updates all marketplaces.
 
 ```text
 /claude:plugin marketplace update context7-marketplace
 /claude:plugin marketplace update
 ```
+
+#### marketplace remove
 
 Remove a marketplace and uninstall its plugins. A dependency that another plugin still needs stays installed.
 
@@ -399,7 +415,7 @@ Remove a marketplace and uninstall its plugins. A dependency that another plugin
 /claude:plugin marketplace rm context7-marketplace
 ```
 
-### Autoupdate
+#### marketplace autoupdate
 
 Autoupdate is a setting for each marketplace. It controls what happens when the marketplace updates:
 
@@ -418,12 +434,16 @@ If a marketplace has no autoupdate setting, autoupdate is off. Official Claude m
 
 ### Plugin
 
+#### plugin browse
+
 Browse plugins interactively across configured marketplaces. In interactive mode, running bare `/claude:plugin` also opens the browser.
 
 ```text
 /claude:plugin browse
 /claude:plugin
 ```
+
+#### plugin list
 
 List plugins available for installation. Omit the marketplace name to list across configured marketplaces.
 
@@ -442,29 +462,31 @@ Filter the list by plugin status, installed, available for installation, partial
 /claude:plugin list --unavailable
 ```
 
+#### plugin search
+
 Search the plugins of every configured marketplace. A plugin matches when each term is in its name, display name, description, or marketplace name. To search for a phrase, put it in quotes. The best matches come first.
 
 ```text
-/claude:plugin search review
-/claude:plugin search "code review"
+/claude:plugin search context7
+/claude:plugin search "documentation lookup"
 ```
 
-To keep only the matches with a given status, use the status flags of `list`. A search shows up to 20 plugins. Use `--limit` to show a different number of plugins, and `--scope` to search one scope only.
+Similar to `list`, filter the search results by plugin status, installed, available for installation, partially available (not all features supported), remote (a plugin in a remote repository not yet fetched), or unavailable to install. Use `--limit` to show a different number of results, and `--scope` to search a single scope.
 
 ```text
 /claude:plugin search review --available
 /claude:plugin search review --limit 5 --scope project
 ```
 
-A search does not use the network. It reads only the marketplaces that are already on your machine. It also finds an installed plugin that its marketplace no longer lists.
-
-`list` and `search` remember for a few minutes what they read about the plugins of a marketplace. So a second `list` of a large marketplace is much faster. When a command changes a plugin, the next `list` or `search` shows the change at once. `list` and `search` read a marketplace from a local folder each time, so your own edits also show at once. After such an edit, argument completion can still use the old state of the plugin for a few minutes.
+#### plugin info
 
 Show details for one plugin.
 
 ```text
 /claude:plugin info context7@context7-marketplace
 ```
+
+#### plugin install
 
 Install a plugin with the `<plugin>@<marketplace>` format.
 
@@ -478,7 +500,9 @@ Install in the project scope instead of the user scope.
 /claude:plugin install context7@context7-marketplace --scope project
 ```
 
-A plugin can declare the other plugins it needs. The install adds them too, into the same scope. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+A plugin can declare other plugins it needs. The install adds them too, into the same scope. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+
+#### plugin update
 
 Update one installed plugin, every installed plugin from one marketplace, or all installed plugins.
 
@@ -490,6 +514,8 @@ Update one installed plugin, every installed plugin from one marketplace, or all
 
 > [!NOTE]
 > Agent definitions in plugins can name a preferred model for the agent, for example "sonnet" or "opus". This extension discards these models by default. To map them to Pi models as a best effort, use the `--map-model` option with `install` and `update`. It maps `sonnet`, `opus`, `haiku`, `fable`, `best`, and `opusplan`, with or without `[1m]`, to the models that Claude Code 2.1.328 selects on the Anthropic API, for example `claude-sonnet-5-5`. It keeps full `claude-` model IDs. An agent with `model: inherit` always gets `model: ""`, with or without `--map-model`. So it runs on the session's model, also in a workflow step. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
+
+#### plugin reinstall
 
 Reinstall one installed plugin, every installed plugin from one marketplace, or all installed plugins.
 
@@ -505,6 +531,8 @@ Limit reinstall to one scope with `--scope user` or `--scope project`. The flag 
 /claude:plugin reinstall --scope project
 /claude:plugin reinstall @context7-marketplace --scope user
 ```
+
+#### plugin uninstall
 
 Uninstall a plugin.
 
@@ -524,7 +552,9 @@ Also remove the dependencies that no remaining plugin needs with `--prune`.
 /claude:plugin uninstall context7@context7-marketplace --prune
 ```
 
-You can uninstall a plugin that another installed plugin needs. Its row names the enabled dependents as `{dependents unsatisfied}`. The next `/claude:plugin apply` installs the plugin again as a dependency, because the dependents still declare it. If that install fails, `apply` disables those dependents. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+You can uninstall a plugin that another installed plugin needs, and the next `/claude:plugin apply` installs the plugin again as a dependency. If that install fails, `apply` disables those dependents. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+
+#### plugin prune
 
 To remove orphaned dependency installs without naming a plugin to uninstall, run `prune`. It selects the user scope by default. Use `--scope project` to select the project scope.
 
@@ -547,6 +577,8 @@ Reload Pi after changes. Neither `/reload` nor `/claude:plugin apply` prunes orp
 ```text
 /reload
 ```
+
+#### plugin reload
 
 Reload Pi with a command: `/claude:plugin reload`. In Pi's terminal, it does what `/reload` does. Over RPC, which has no `/reload`, it is how you reload. A one-shot run refuses it, because its next run loads the changes. While Pi works on a prompt, the command refuses and reloads nothing. Run it again when the prompt is done.
 
@@ -586,7 +618,7 @@ The `/claude:plugin install` command automatically fetches a remote plugin.
 
 ### Bootstrap
 
-Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `claude-plugins-official`, in the user scope. Autoupdate is on by default for this marketplace. If the marketplace is already added, bootstrap does not change its [autoupdate](#autoupdate) setting.
+Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `claude-plugins-official`, in the user scope. Autoupdate is on by default for this marketplace. If the marketplace is already added, bootstrap does not change its [autoupdate](#marketplace-autoupdate) setting.
 
 ```text
 /claude:plugin bootstrap
