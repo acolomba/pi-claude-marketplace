@@ -166,3 +166,7 @@ _Verifier: Claude (gsd-verifier)_
 ## Restamp after the milestone audit (ff950aa6)
 
 The milestone audit added four scenarios to `features/plugin/search.feature` (a search after a marketplace update, after a marketplace remove, after a reset, and after a hand edit of a local catalog), in commit `ff950aa6`. The commit changes no other file, and no scenario that this report relies on changed. The orchestrator regenerated `covered_digest` for that one covered file and did not run the verifier again. `npm run check` on `ff950aa6` is the evidence that the tree still passes.
+
+## Note of 2026-12-16
+
+Phases 5 and 6 rewrote the documents for the scan and the status cache. Files that this report covers changed after it, and it was not repeated. The behavior that is still in force was checked on the final code by the Phase 6 verification, the integration check of the milestone audit, and `npm run check`.

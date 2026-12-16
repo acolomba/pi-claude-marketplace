@@ -244,3 +244,7 @@ _Verifier: Claude (gsd-verifier)_
 ## Gate result added by the orchestrator
 
 The full `npm run check` on the final tree, commit `3440058a`, exited 0 on 2026-12-14: 2,613 scenarios passed under the adapter profile and 249 under the builtin profile. No build input changed after that commit.
+
+## Note of 2026-12-16
+
+Phase 5 replaced the index with a scan and added two match fields, and Phase 6 added the status cache. Files that this report covers changed after it, and it was not repeated. The behavior that is still in force was checked on the final code by the Phase 6 verification, the integration check of the milestone audit, and `npm run check`.

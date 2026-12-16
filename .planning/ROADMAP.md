@@ -91,8 +91,9 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   SCMD-04, in Phase 3, checks the whole set.
 - **No network (NFR-5).** `search` reads local files only: each catalog,
   `state.json`, the config files, and what the shown rows need. A scenario shows that the git host receives no request.
-- **Containment and atomic writes (NFR-10, NFR-1).** The search writes no file
-  (Phase 5). The status cache of Phase 6 sits under
+- **Containment and atomic writes (NFR-10, NFR-1).** The search keeps no index
+  file (Phase 5). The status cache of Phase 6 is the one file that it writes.
+  It sits under
   `<scopeRoot>/pi-claude-marketplace/` and is written through
   `shared/atomic-json.ts`.
 - **Upstream parity.** Claude Code 2.1.346 has no search subcommand. Its only

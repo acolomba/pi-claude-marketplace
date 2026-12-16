@@ -130,3 +130,7 @@ No gap blocks the roadmap goal. All five success criteria hold in the code and i
 
 _Verified: 2026-12-15_
 _Verifier: Claude (gsd-verifier)_
+
+## Note of 2026-12-16
+
+Phase 6 added the status cache under the search. Files that this report covers changed after it, and it was not repeated. The behavior that is still in force was checked on the final code by the Phase 6 verification, the integration check of the milestone audit, and `npm run check`.

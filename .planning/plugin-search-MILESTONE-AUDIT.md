@@ -1,167 +1,110 @@
 ---
 milestone: plugin-search
-audited: 2026-12-15T06:30:00Z
+audited: 2026-12-16T07:00:00Z
 status: tech_debt
 scores:
-  requirements: 32/33
-  phases: 4/4
-  integration: 14/14
-  flows: 9/9
+  requirements: 42/42
+  phases: 6/6
+  integration: 11/11
+  flows: 13/13
 gaps:
   requirements: []
   integration: []
   flows: []
-partial_requirements:
-  - id: "SPD-01"
-    status: "partial"
-    phase: "1 (index half), 2 and 3 (row half)"
-    claimed_by_plans: ["01-04-PLAN.md"]
-    completed_by_plans: []
-    verification_status: "passed"
-    evidence: "With no status filter, or with --installed alone, the search composes only the rows it shows (orchestrators/plugin/search.ts, firstHits before the second pass). With --available, --unavailable, --partial, or --remote it composes every match and cuts after (D-PS-05, DUBIOUS-CHOICES P3-DC-03, MA-DC-03). REQUIREMENTS.md keeps the requirement's first wording and marks it Complete."
-stale_verifications: []
+retired_requirements: ["SIDX-01", "SIDX-02", "SIDX-03", "SIDX-04", "SIDX-05"]
 pending_human:
-  - id: "04-HV-1"
-    phase: "04-documentation"
-    item: "The language of the README passage on search, and that README.es.md says the same thing in good Spanish. The code blocks are identical in both files; a machine did not judge the prose."
+  - id: "P6-DC-01"
+    phase: "06-shared-status-cache"
+    item: "The cache holds what the plugin files say and not whole rows (D-PS-13). The maintainer had agreed to whole rows. Confirm or reverse."
+  - id: "P5-DC-08"
+    phase: "05-plain-scan-and-match-fields"
+    item: "Two entries of one catalog with the same name and description share their display names (D-PS-11). Confirm or reverse."
 tech_debt:
-  - phase: 01-search-index
+  - phase: 05-plain-scan-and-match-fields
     items:
-      - "T-01-02 (medium, open, not accepted): a symlink at <extensionRoot>/cache/ is followed, so a search, a marketplace add or update, apply, import, bootstrap, and the background update can write the index file outside the scope, and a marketplace removal can delete one there. The containment walk of searchIndexFile starts at the cache directory. .planning/codebase/CONCERNS.md holds the full entry. Below the blocking threshold of the security gate."
-      - "An index that cannot be written or dropped fails silently for the user: the failure goes to the debug log only (SIDX-03, by design)."
-  - phase: 02-search-command
+      - "No row shows the display name that a term matched (DISPLAYNAME-01)."
+  - phase: 06-shared-status-cache
     items:
-      - "P2-DC-19: the JSON form of a search row (plugin-search payload) is new public surface, settled by the autonomous run; D-PS-07 says it can change until a release ships it."
-      - "P2-DC-16, P2-DC-46, P2-DC-60: smaller decisions of the autonomous run that wait for the operator (DUBIOUS-CHOICES.md, 'Decisions waiting on you')."
-  - phase: 03-filters-limit-and-speed
+      - "The first filtered search with no cache takes about 15.6 s on 5,000 plugins. A change under plugin-clones/ empties the cache of every marketplace in the scope (P6-DC-08)."
+      - "`search e --available` takes 113 to 140 ms of its 150 ms budget."
+      - "The writer of state.json and the other saved files uses a temporary name that can be computed (F-06-02, ATOMICTMP-01). The status cache is fixed. Older than this milestone, medium, not accepted."
+      - "Old facts can show for ten minutes at most in the cases of P6-DC-10 and P6-DC-12."
+      - "dropMarketplaceCache takes two parameters that it does not use, and one comment in marketplace/add.ts is out of date (MA-DC-04)."
+  - phase: documentation
     items:
-      - "P3-DC-22: `search e --available` takes about 14.5 s on a catalog of 5,000 plugins, because a status filter composes every match. The row has no time budget (D-PS-06)."
-      - "The timing record (03-MEASUREMENT.md) measured commit 497b6346. The later commits were not measured again: 391c8848 (one push per hit), the documentation phase, and the audit scenarios. None changes the search path except 391c8848."
-      - "P3-DC-11, P3-DC-30: `--limit` takes the next word as its value, so `search --limit --scope user review` names the wrong word in its error."
-      - "P3-DC-29: the name comparison that `list` and reconcile share now builds one Intl.Collator at module load. Same order (300,000 random pairs, 0 differences); no review pass read that commit."
-      - "P3-DC-01, P3-DC-06: the default limit of 20 and the time budgets (150, 300, 500, 1,500 ms) were chosen by the autonomous run."
-  - phase: 04-documentation
-    items:
-      - "The CHANGELOG entry's top line ends with the placeholder `(#PR)`. Replace it when the pull request exists (P4-DC-01)."
-      - "04-REVIEW.md ends with status issues_found: the third and last review pass left two warnings and one note, which the orchestrator fixed with no further review (P4-DC-11)."
-      - "The seven usage-error fixtures of the catalog's search section hold typed messages. Two scenario rows and the contract test bind them to the catalog block, not to the argument parser (P4-DC-10)."
-      - "Three older false statements in the Usage errors part of docs/output-catalog.md were corrected in passing; the generic `Subcommands: ...` usage block that no code prints is still shown there (04-01-SUMMARY, 'Left as found')."
+      - "The CHANGELOG entry ends with the placeholder (#PR) (P4-DC-01)."
   - phase: audit
     items:
-      - "The `marketplace remove` scenario does not guard the index delete: the rows of a removed marketplace come from the scope's records. Only test/orchestrators/marketplace/remove.test.ts proves the delete (MA-DC-01)."
-      - "No behavioral scenario runs a search after plugin update's marketplace sync replaced a checkout. A unit test covers the refresh (test/orchestrators/plugin/update-flow.test.ts)."
+      - "The verification reports of Phases 1 to 5 were not repeated after the later phases changed their files. Each has a note (MA-DC-05)."
+      - "Nothing was tested on macOS or Windows."
 nyquist:
-  compliant_phases: ["01-search-index", "02-search-command", "03-filters-limit-and-speed", "04-documentation"]
+  compliant_phases: ["01-search-index", "02-search-command", "03-filters-limit-and-speed", "04-documentation", "05-plain-scan-and-match-fields", "06-shared-status-cache"]
   partial_phases: []
-  not_validated_phases: []
   missing_phases: []
   overall: compliant
 ---
 
 # Milestone plugin-search: audit
 
-**Status: tech_debt.** No blocker. Every requirement is delivered, one of them in part by a recorded decision. The debts below need the operator's review before or after the close.
+**Status: tech_debt.** No blocker. All 42 active requirements are delivered. Two choices wait for the maintainer.
 
-The audit ran at `ff950aa6`. `npm run check` exits 0 on that commit: 2,641 scenarios under the adapter profile and 249 under the builtin profile.
+This audit replaces the one of 2026-12-15, which described the search index. The maintainer reviewed the decision log on that day, and Phases 5 and 6 changed the design: a plain scan in place of the index, two more match fields, and one status cache for `list`, `search`, the browser, the LLM tool, and tab completion.
 
-## What the milestone delivers
+`npm run check` exits 0 at `5b3652b0`: 2,656 scenarios under the adapter profile and 249 under the builtin profile.
 
-`/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]` prints one ranked list of the plugins whose name or description holds every term, across the marketplaces of both scopes, merged with the installed plugins. It uses no network. A saved index per catalog (MiniSearch) narrows the candidates, and the commands that change a catalog keep it current.
+## Requirements
 
-## Requirements (3-source cross-reference)
+| Requirements | Phase | Proof | Final |
+| --- | --- | --- | --- |
+| SRCH-02..08, RANK-01..04, SROW-01..04, SCMD-03 | 2 | 02-VERIFICATION, and 4,800 equal searches after the index was removed (Phase 5) | satisfied |
+| SRCH-01, SRCH-09, SRCH-10, SCMD-01, SCMD-02, SCMD-04 | 3 | 03-VERIFICATION | satisfied |
+| SROW-05, SDOC-01..03 | 4 | 04-VERIFICATION; the later text under SDOC-04 | satisfied |
+| SCAN-01..03, SMF-01..03 | 5 | 05-VERIFICATION, 05-VALIDATION | satisfied |
+| SCACHE-01..06, SPD-01, SPD-02, SCMD-05, SDOC-04 | 6 | 06-VERIFICATION, 06-VALIDATION, 06-MEASUREMENT | satisfied |
+| SIDX-01..05 | 1 | - | retired with the index |
 
-Sources: the traceability table of REQUIREMENTS.md, the requirements table of each phase's VERIFICATION.md, and the `requirements_completed` field of each SUMMARY.md.
-
-| Requirements | Phase | REQUIREMENTS.md | VERIFICATION.md | SUMMARY frontmatter | Final |
-| --- | --- | --- | --- | --- | --- |
-| SIDX-01..05 | 1 | Complete | passed | listed | satisfied |
-| SPD-01 | 1, 2, 3 | Complete | passed (index half in Phase 1; row half carried to Phase 2) | not listed | **partial** (see below) |
-| SRCH-02..08, RANK-01..04, SROW-01..04, SCMD-03 | 2 | Complete | passed | listed | satisfied |
-| SRCH-01, SRCH-09, SRCH-10, SPD-02, SCMD-01, SCMD-02, SCMD-04 | 3 | Complete | passed | listed | satisfied |
-| SROW-05, SDOC-01..03 | 4 | Complete | passed | listed | satisfied |
-
-33 requirements: 32 satisfied, 1 partial, 0 unsatisfied, 0 orphaned.
-
-**SPD-01, partial.** The requirement says: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk."
-
-- With no status filter, or with `--installed` alone, this holds. The search keeps the best `limit` hits, then composes only those rows.
-- With `--available`, `--unavailable`, `--partial`, or `--remote`, it does not hold. The status of a match depends on its plugin files, so the search composes every match, then filters, counts, and cuts. This keeps `<m> matched, <n> not shown` exact.
-- Decision row D-PS-05 in PROJECT.md records the choice, made by the autonomous run. REQUIREMENTS.md still shows the first wording.
-- For the operator: change the wording of SPD-01 to match D-PS-05, or change the behavior (for example, an estimated count under a status filter). Until then the measured cost is P3-DC-22.
+47 requirements: 42 satisfied, 5 retired, 0 unsatisfied, 0 orphaned. SPD-01, partial in the first audit, now holds with every status filter.
 
 ## Phases
 
-| Phase | Plans | Verification | Validation | Security | Code review |
-| --- | --- | --- | --- | --- | --- |
-| 1. Search Index | 5/5 | passed | validated, compliant | 0 open; T-01-02 open below the threshold | findings fixed |
-| 2. Search Command | 4/4 | passed 12/12, re-verified at `d4aa9abf` | validated, compliant | 0 open | 3 passes, findings fixed or decided |
-| 3. Filters, Limit, and Speed | 7/7 | passed 38/38, re-verified at `d4aa9abf` | validated, compliant | 0 open (16/16 closed) | 2 passes, clean |
-| 4. Documentation | 3/3 | passed 18/18 | validated, compliant | 0 open (9/9 closed) | 3 passes; the last findings fixed with no further review |
+| Phase | Plans | Verification | Security | Code review |
+| --- | --- | --- | --- | --- |
+| 1. Search Index | 5/5 | passed, then its result was removed by Phase 5 | T-01-02, then open, is closed by Phase 6 | findings fixed |
+| 2. Search Command | 4/4 | passed 12/12 | 0 open | findings fixed or decided |
+| 3. Filters, Limit, and Speed | 7/7 | passed 38/38 | 0 open | clean |
+| 4. Documentation | 3/3 | passed 18/18 | 0 open | findings fixed |
+| 5. Plain Scan and Match Fields | 6/6 | 5/5, one choice for the maintainer | 0 open | 2 passes, findings fixed |
+| 6. Shared Status Cache | 10/10 | 7/7, one choice for the maintainer | 0 open; the three findings of the audit are fixed for the cache | 2 passes, findings fixed |
 
-The reports of Phases 2 and 3 were out of date, because later phases changed files they cover. A verifier checked each again on the final tree. After the audit added four scenarios to `features/plugin/search.feature`, the orchestrator regenerated the fingerprints of the Phase 3 and Phase 4 reports and added a note to each (MA-DC-02).
+## Integration (gsd-integration-checker, at `5b3652b0`)
 
-## Integration (gsd-integration-checker, at `d4aa9abf`, completed by the orchestrator)
+No broken link, no unused new export, and no leftover of the index in source, scripts, package files, or user documents. The checker ran 21 test files and 228 scenarios. Its own probe made 13 reads after each of 16 steps in two loads of the extension and compared them with a load that had no cache: no difference.
 
-The checker found no broken link and no orphaned export. It reported 12 links as wired and 2 as partly checked, because it did not open two files. Both are covered by other evidence:
+| Link | Status |
+| --- | --- |
+| Router, handler, `searchPlugins`, `loadPluginListPayload` | wired |
+| One flag catalog for the handler, the completions, and the help | wired |
+| Status filters shared by `list` and `search` | wired |
+| Catalog `displayName` to `rankMatch`, in both passes | wired |
+| One cache object for every reader (`index.ts`) | wired |
+| Catalog, check values, facts, rows | wired |
+| No cache for a local folder in `list` and `search` (D-PS-15) | wired |
+| Cache path check at the open and before the save (SCACHE-06) | wired |
+| Rows to text, JSON, schema, and documents | wired |
+| The state-generation gate refuses `search` | wired |
+| No network (NFR-5, D-PS-03) | wired |
 
-| Link | Status | Evidence |
-| --- | --- | --- |
-| Router, handler, orchestrator | wired | `router.ts`, `register.ts`, `operations.ts` (`searchPlugins = createSearchPlugins(searchIndexStore)`) |
-| State-generation gate applies to `search` | wired | `edge/state-generation-gate.ts` exempts a fixed set that does not hold `search` |
-| The index narrows only the candidates that are not installed | wired | `search.ts` (`candidateHits`); an index that does not open keeps every candidate |
-| `marketplace add`, `update`, plugin update's sync refresh the index | wired | `add.ts:1406`, `update.ts:1031`, `update-flow.ts:385`, each with a unit test |
-| `marketplace remove` and `reset` drop the index | wired | `remove.ts:1226`, `reset.ts:216`, each with a unit test |
-| The `select` hook of `loadPluginListPayload` | wired | `list-flow.ts`; `list`, `browse`, and the LLM tool pass no selection and are unchanged |
-| The status filters are shared by `list` and `search` | wired | `flag-catalog.ts` (`STATUS_FILTER_FLAG_ENTRIES`) |
-| `--limit` to the tally, the text, and the JSON form | wired | `search.feature` (the limit scenarios, text and JSON); `test/architecture/json-output-docs.test.ts` passes on the schema and the document |
-| Help and completions | wired | `help.test.ts`, the completion scenarios of `search.feature` |
-| NFR-5, D-PS-03 | wired | `search.ts` is outside `NETWORK_SEAMS`; two scenarios assert that the git host receives no request |
-| The catalog's search section is bound to fixtures | wired | the Phase 4 verifier ran the catalog tests: 15 states, each rendered through the real helpers |
-
-End-to-end flows:
-
-| Flow | Status | Proof |
-| --- | --- | --- |
-| A. Add a marketplace, search, ranked row | proven | `search.feature:7`, `:369` |
-| B. An installed plugin that its catalog dropped | proven | `search.feature:30` |
-| C. Update a marketplace with a changed catalog, then search | proven | `search.feature:802`, added by the audit, with a failing run on a stale index |
-| D. Remove a marketplace, then search | proven for the command flow | `search.feature:852`, added by the audit; the index delete itself is proven by `remove.test.ts` only |
-| E. A status filter with a limit | proven | `search.feature:785` |
-| F. A catalog that cannot be read | proven | `search.feature:528` |
-| G. JSON mode | proven | `search.feature:347`, `:699` |
-| H. Both scopes record the marketplace | proven | `search.feature:369` |
-| I. Reset, then search | proven | `search.feature:899`, added by the audit, with a failing run |
-| A hand edit of a local catalog, then search (SIDX-04) | proven | `search.feature:935`, added by the audit, with a failing run on a stale index |
-
-Before the audit, flows C, D, and I were proven only in halves: a unit test for the refresh or the drop, and a separate search. Commit `ff950aa6` adds the four scenarios (MA-DC-01).
-
-## Nyquist coverage
-
-| Phase | VALIDATION.md | Compliant |
-| --- | --- | --- |
-| 1 | validated | true |
-| 2 | validated | true |
-| 3 | validated | true |
-| 4 | validated | true |
+Flows, each proven: add and search; a phrase; the display name and the marketplace name; the limit in text and JSON; no match; the usage errors; `help search`; a catalog that cannot be read; an installed plugin that its catalog dropped; the status filters; a read after each command in two loads; reset and search; a linked `cache/` folder.
 
 ## Open before the pull request
 
-1. Replace `(#PR)` in CHANGELOG.md with the pull request number.
-2. The project rule: offer the version bump (`package.json`, `package-lock.json`, `sonar-project.properties`) before the pull request.
-3. SonarCloud must report zero new issues on the pull request before it merges.
-
-## For the operator's review
-
-`.planning/DUBIOUS-CHOICES.md` lists every decision the autonomous run made that a reviewer may want to reverse. The ones with the most weight:
-
-- **T-01-02**: the symlinked `cache/` directory. Not fixed and not accepted. A fix moves the start of the containment walk to the extension root for the cache paths.
-- **SPD-01 and D-PS-05**: a status filter composes every match (see above), and the cost on a large catalog (P3-DC-22).
-- **P3-DC-01 and P3-DC-06**: the default limit of 20 and the time budgets.
-- **P2-DC-19 and D-PS-07**: the JSON form of a search row.
-- **P3-DC-11**: `--limit` takes the next word as its value.
-- **P1-DC-01, P1-DC-02**: the first decisions on the index (its file place and format).
+1. The two choices above (`.planning/DUBIOUS-CHOICES.md`, "Decisions waiting on you").
+2. Replace `(#PR)` in CHANGELOG.md with the pull request number.
+3. The project rule: offer the version bump before the pull request.
+4. SonarCloud must report zero new issues on the pull request before it merges.
 
 ## Deliberately carried
 
-- `search` in one marketplace only (SRCH-F1), type-to-filter in `browse`, and an LLM tool for search are out of scope by the operator's decision of 2026-12-13.
+- A search of one marketplace only (SRCH-F1), type-to-filter in `browse`, and an LLM tool for search are out of scope by the decision of 2026-12-13.
+- Backlog: ARGQUOTE-01, CATALOGCTRL-01, DISPLAYNAME-01, ENTRYSTUB-01, ATOMICTMP-01.
 - No time gate runs in `npm run check`. An operator runs `test/live-uat/search-timing.mjs` (D-PS-06).

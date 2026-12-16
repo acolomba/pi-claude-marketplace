@@ -145,3 +145,7 @@ No gaps. Phase 1 delivers a per-scope, per-marketplace search index of names and
 
 _Verified: 2026-12-14_
 _Verifier: Claude (gsd-verifier)_
+
+## Note of 2026-12-16
+
+Phase 5 removed the search index that this report describes, and SIDX-01 to SIDX-05 are retired. The report is a record of the code at its commit. Files that this report covers changed after it, and it was not repeated. The behavior that is still in force was checked on the final code by the Phase 6 verification, the integration check of the milestone audit, and `npm run check`.

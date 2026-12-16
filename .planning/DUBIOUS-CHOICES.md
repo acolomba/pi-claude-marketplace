@@ -17,63 +17,38 @@ copy as `.planning/DUBIOUS-CHOICES.md`, as earlier milestones did.
 
 ## Decisions waiting on you
 
+You reviewed the choices of Phases 1 to 4 on 2026-12-15 (see "Review
+outcomes"), so this list holds only what came after that review. The status
+words in the older entries were not changed.
+
 ### High
 
-- **P1-DC-01:** a plain scan is faster than the search index, and the run
-  built the index anyway because you decided on a library.
-- **P1-DC-02:** the library only narrows the candidates. The run's own code
-  decides what matches and how it ranks.
-- **P1-DC-34 with P2-DC-55:** a link at a scope's `cache/` folder sends
-  the search index file outside the scope, and `search` now triggers
-  that write. A cloned repository could ship such a link in `.pi/`.
-  Not fixed, not accepted.
-
-- **P3-DC-22:** a one-letter search with `--available` (or another status
-  filter) takes 14 seconds on 5,000 plugins, because the search reads
-  every match's files to count exactly.
-- **P3-DC-01:** a search shows 20 rows unless `--limit` says otherwise.
-- **P3-DC-06:** the time budgets (150, 300, 500, and 1,500 ms on 5,000
-  plugins) are the run's own numbers.
-- **P1-DC-34, still open at the close:** the linked `cache/` risk
-  (T-01-02) is the one item that the run neither fixed nor accepted.
-  Decide it before the PR merges.
+- **P6-DC-01:** you agreed that the status cache holds the whole row. It
+  holds what the plugin files say, and each run adds the installed and
+  enabled state. A whole row would have to be thrown away after every
+  install, enable, or disable, and the next filtered search on 5,000 plugins
+  would then take about 15 seconds. Confirm this, or ask for whole rows.
 
 ### Medium
 
-- **P3-DC-03 with P3-DC-13:** with a status filter other than
-  `--installed`, the search reads the files of every match to keep the
-  `not shown` count exact. It is slower on a broad search.
-- **P3-DC-11:** `--limit` takes the next word as its value, even a flag.
-- **P2-DC-60:** a very long search term is still slow (only the user's
-  own term can cause it).
-- **P2-DC-19:** the JSON form of a search (matches and failed catalogs in
-  two lists) becomes a public contract.
-- **P2-DC-46:** an apostrophe in a term changes the terms silently.
-- **P2-DC-16:** catalog text reaches the terminal with its control
-  characters, in `list` and in `search`.
-- **P4-DC-05 with MA-DC-03:** SPD-01 ("compose rows only for the hits")
-  holds only with no status filter or with `--installed` alone. The
-  requirement is marked complete, and D-PS-05 records the limit.
-- **P3-DC-29:** the search fix builds the name collator once, in code that
-  `list` and other commands share.
-- **P3-DC-15:** what the timing script counts as one search, and where it
-  runs.
-- **P3-DC-11 with P3-DC-30:** `--limit` takes the next word as its value,
-  so a forgotten value before `--scope` names the wrong word.
-- **MC-DC-05:** `search "code review"` does not rank the plugin
-  `code-review` first, because the name has a hyphen and the phrase has a
-  space. Found in the live run.
+- **P5-DC-08:** two entries of one catalog with the same name and the same
+  description share their display names in a search (D-PS-11). This is a
+  rare case. Confirm it.
+- **P6-DC-11:** a hostile project can still guess the temporary file names
+  of `state.json` and the other saved files. The cache is fixed. The rest is
+  in the backlog as ATOMICTMP-01.
+- **P6-DC-06:** a filtered search on 5,000 plugins has a budget of 150 ms,
+  and it takes 113 to 140 ms. The first one, with no cache, takes about 15
+  seconds and has no budget.
+- **P6-DC-03:** `list` and `search` do not cache a marketplace from a local
+  folder, because you edit those files by hand.
+- **P5-DC-01, P5-DC-02:** a term has at most 256 characters, and a match in
+  the marketplace name alone ranks last.
 
 ### Low, but needed before the PR
 
 - **P4-DC-01:** the CHANGELOG entry ends with `(#PR)`. Replace it when the
   PR has a number.
-- **P4-DC-09:** the documentation phase exported one constant from
-  production code (`SEARCH_HELP`) so the catalog fixture can import it.
-- **P4-DC-11 and MA-DC-02:** the last review findings were fixed, and two
-  verification reports were restamped, with no further reviewer run.
-- **MC-DC-06:** the live run pressed Enter into Pi's own sign-in prompt
-  twice by mistake. Nothing was signed in.
 
 ## Session-level choices
 
@@ -1655,3 +1630,17 @@ whose clock is more than two seconds behind; and P6-DC-10.
 
 A plugin whose version text is longer than 256 characters is read from its
 files on each run. This keeps a hostile marketplace from filling the cache.
+
+### MA-DC-04 (Low, open): two small leftovers stay in the code
+
+`dropMarketplaceCache` takes a scope and a marketplace name that it no longer
+needs. A comment in `marketplace/add.ts` says the cache is stale after a
+failed removal, but each read checks the cache now. Neither changes what the
+code does, so the run left them.
+
+### MA-DC-05 (Low, open): older verification reports were not repeated
+
+Phases 5 and 6 changed files that the reports of Phases 1 to 5 cover. The run
+added a note to each report and did not verify those phases again. The
+Phase 6 verification, the integration check, and the full check ran on the
+final code.
