@@ -14,7 +14,7 @@ export interface RunSettings {
 }
 
 /** An effort word trimmed and in lower case, with Claude Code's `med` read as `medium`. */
-function effortWord(raw: string): string {
+export function effortWord(raw: string): string {
   const lower = raw.trim().toLowerCase();
   return lower === "med" ? "medium" : lower;
 }

@@ -5,6 +5,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { registerRunSettings } from "../../extensions/pi-claude-marketplace/edge/run-settings.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { piModel } from "../platform/pi-model-seed.ts";
 
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
@@ -12,6 +13,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
   MessageStartEvent,
+  PiModel,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type Listener<E> = (event: E, ctx: ExtensionContext) => void;
@@ -35,8 +37,8 @@ function recordingRecord(fault?: () => never): {
       expect: (text) => {
         called(`expect ${text}`);
       },
-      messageStarted: (text) => {
-        called(`message started ${text}`);
+      messageStarted: (text, model) => {
+        called(`message started ${text} on ${model?.id ?? "no model"}`);
       },
       start: () => {
         called("start");
@@ -90,6 +92,15 @@ function register(record: RunRecord): {
   };
 }
 
+/** A context that a user message start reads its model from once. */
+function modelContext(model: PiModel | undefined): ExtensionContext {
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.model)
+    .thenReturn(model)
+    .times(1);
+  return ctx;
+}
+
 function userMessage(content: string | { type: "text"; text: string }[]): MessageStartEvent {
   return { type: "message_start", message: { role: "user", content, timestamp: 1 } };
 }
@@ -109,14 +120,14 @@ for (const { label, content } of [
   test(`FMRUN-01: passes the ${label} of a user message to the record`, () => {
     // arrange
     const { record, calls } = recordingRecord();
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const ctx = modelContext(piModel(true));
     const { pi, messageStart } = register(record);
 
     // act
     messageStart(userMessage(content), ctx);
 
     // assert
-    assert.deepStrictEqual(calls, ["message started <skill>review</skill>"]);
+    assert.deepStrictEqual(calls, ["message started <skill>review</skill> on faux-1"]);
     verify(pi);
     verify(ctx);
   });
@@ -125,7 +136,7 @@ for (const { label, content } of [
 test("FMRUN-01: leaves out the image parts of a user message", () => {
   // arrange
   const { record, calls } = recordingRecord();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = modelContext(undefined);
   const { messageStart } = register(record);
   const event: MessageStartEvent = {
     type: "message_start",
@@ -143,7 +154,8 @@ test("FMRUN-01: leaves out the image parts of a user message", () => {
   messageStart(event, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["message started look"]);
+  assert.deepStrictEqual(calls, ["message started look on no model"]);
+  verify(ctx);
 });
 
 test("FMRUN-01: an assistant message start reaches no record", () => {
@@ -198,14 +210,15 @@ test("NFR-2: a message start whose record throws returns with one debug line", (
   const { record, calls } = recordingRecord(() => {
     throw new RangeError("no level");
   });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = modelContext(undefined);
   const { messageStart } = register(record);
 
   // act
   messageStart(userMessage("go"), ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["message started go"]);
+  assert.deepStrictEqual(calls, ["message started go on no model"]);
+  verify(ctx);
   assert.deepStrictEqual(diagnostics, ["[run-settings] message_start failed: RangeError"]);
 });
 

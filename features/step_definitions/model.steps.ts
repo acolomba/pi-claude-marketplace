@@ -135,6 +135,20 @@ Given(
   },
 );
 
+// D-RG5-02: the extra model reasons too, and its thinking level map marks the
+// named level as one it lacks.
+Given(
+  "pi runs with a scripted model that reasons and the extra model {string} that lacks the thinking level {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string, level: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      reasoningModel: true,
+      models: [{ id: model, thinkingLevelMap: { [level]: null } }],
+    });
+  },
+);
+
 // HEVT-01: the scripted model also registers the named model, so a scenario
 // can switch to it.
 Given(

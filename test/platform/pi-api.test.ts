@@ -14,6 +14,8 @@ import {
   parseFrontmatter,
   readToolReturns,
   softDepStatus,
+  supportedThinkingLevels,
+  thinkingLevelAtOrBelow,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 import {
@@ -24,6 +26,7 @@ import {
   foreignMcpTool,
   forkAdapterCommand,
 } from "./pi-inventory-seed.ts";
+import { piModel } from "./pi-model-seed.ts";
 
 import type * as PiBoundary from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type * as Peer from "@earendil-works/pi-coding-agent";
@@ -1122,6 +1125,75 @@ describe("softDepStatus", () => {
 
       // assert
       assert.deepStrictEqual({ status, lines }, { status: expectedStatus, lines: expectedLines });
+    });
+  }
+});
+
+describe("supportedThinkingLevels", () => {
+  for (const { label, model, levels } of [
+    { label: "a model that does not reason", model: piModel(false), levels: ["off"] },
+    {
+      label: "a model that reasons with no map",
+      model: piModel(true),
+      levels: ["off", "minimal", "low", "medium", "high"],
+    },
+    {
+      label: "a model whose map nulls low",
+      model: piModel(true, { low: null }),
+      levels: ["off", "minimal", "medium", "high"],
+    },
+    {
+      label: "a model whose map gives xhigh and max",
+      model: piModel(true, { xhigh: "xhigh", max: "max" }),
+      levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+    },
+  ] as const) {
+    test(`D-RG5-02: lists the levels of ${label}`, () => {
+      // act
+      const supported = supportedThinkingLevels(model);
+
+      // assert
+      assert.deepStrictEqual(supported, levels);
+    });
+  }
+});
+
+describe("thinkingLevelAtOrBelow", () => {
+  for (const { label, model, level, chosen } of [
+    { label: "a supported level", model: piModel(true), level: "high", chosen: "high" },
+    {
+      label: "a level the model lacks, as the nearest lower one",
+      model: piModel(true, { low: null }),
+      level: "low",
+      chosen: "minimal",
+    },
+    {
+      label: "max on a model without it, as high",
+      model: piModel(true),
+      level: "max",
+      chosen: "high",
+    },
+    {
+      label: "a level with only off below it, as none",
+      model: piModel(true, { minimal: null, low: null }),
+      level: "low",
+      chosen: undefined,
+    },
+    { label: "off, as none", model: piModel(true), level: "off", chosen: undefined },
+    {
+      label: "a level on a model that does not reason, as none",
+      model: piModel(false),
+      level: "high",
+      chosen: undefined,
+    },
+    { label: "a level with no model, as none", model: undefined, level: "low", chosen: undefined },
+  ] as const) {
+    test(`D-RG5-02: chooses ${label}`, () => {
+      // act
+      const result = thinkingLevelAtOrBelow(model, level);
+
+      // assert
+      assert.strictEqual(result, chosen);
     });
   }
 });

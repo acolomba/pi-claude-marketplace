@@ -14,6 +14,7 @@
 
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
+import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
@@ -708,8 +709,7 @@ function mapEffort(rawEffort: string | undefined): {
     return { emit: undefined, warning: undefined };
   }
 
-  const lower = rawEffort.trim().toLowerCase();
-  const level = lower === "med" ? "medium" : lower;
+  const level = effortWord(rawEffort);
   if (THINKING_VALUES.has(level)) {
     return { emit: level, warning: undefined };
   }

@@ -95,6 +95,69 @@ export type ExtensionMode = ExtensionContext["mode"];
 /** Pi's thinking level union, derived from its API because the root omits the alias. */
 export type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 
+/** Pi's model, derived from its context because the root omits the alias. */
+export type PiModel = NonNullable<ExtensionContext["model"]>;
+
+/** Pi's thinking levels, lowest first, as pi-ai orders them. */
+const THINKING_LEVELS: readonly ThinkingLevel[] = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+/**
+ * D-RG5-02: the thinking levels `model` supports, a copy of pi-ai's
+ * `getSupportedThinkingLevels`, which the extension does not import. A model
+ * that does not reason supports `off` only, a `null` map entry drops its
+ * level, and `xhigh` and `max` need a map entry.
+ */
+// fallow-ignore-next-line unused-export -- the pi-ai conformance test compares this copy with pi-ai's own function
+export function supportedThinkingLevels(
+  model: Pick<PiModel, "reasoning" | "thinkingLevelMap">,
+): readonly ThinkingLevel[] {
+  if (!model.reasoning) {
+    return ["off"];
+  }
+
+  return THINKING_LEVELS.filter((level) => {
+    const mapped = model.thinkingLevelMap?.[level];
+    if (mapped === null) {
+      return false;
+    }
+
+    if (level === "xhigh" || level === "max") {
+      return mapped !== undefined;
+    }
+
+    return true;
+  });
+}
+
+/**
+ * D-RG5-02: the highest level above `off` that `model` supports at or below
+ * `level`, or `undefined` with no model or when no such level is left. It
+ * never answers `off`: a skill that asks for effort does not turn thinking
+ * off. Pi's own clamp goes up first, so a caller with no answer leaves the
+ * choice to Pi.
+ */
+export function thinkingLevelAtOrBelow(
+  model: PiModel | undefined,
+  level: ThinkingLevel,
+): ThinkingLevel | undefined {
+  if (model === undefined) {
+    return undefined;
+  }
+
+  const supported = supportedThinkingLevels(model);
+  return THINKING_LEVELS.slice(1, THINKING_LEVELS.indexOf(level) + 1)
+    .filter((candidate) => supported.includes(candidate))
+    .at(-1);
+}
+
 /**
  * MSEL-01: the MCP implementations a plugin's MCP servers can run under:
  * pi-mcp-adapter, or Pi's own built-in MCP.

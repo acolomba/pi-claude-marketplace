@@ -249,8 +249,9 @@ export interface PiProfile {
   readonly reasoningModel?: true;
   /**
    * The models the scripted model registers after `faux-1`, so a scenario can
-   * switch the model to one of them (HEVT-01). A model is an id, or an id with
-   * a prompt cache and prices (D-RG3-03). The profile writes the scripted
+   * switch the model to one of them (HEVT-01). A model is an id, an id with a
+   * prompt cache and prices (D-RG3-03), or an id with a thinking level map
+   * (D-RG5-02). The profile writes the scripted
    * model's file into the harness directory before Pi starts, and the
    * scenario's release removes it.
    */

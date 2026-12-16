@@ -49,6 +49,10 @@ for (const { label, frontmatter } of [
     label: "only inherits an effort",
     frontmatter: Object.create({ effort: "high" }) as Record<string, unknown>,
   },
+  {
+    label: "sets the effort under a __proto__ key",
+    frontmatter: JSON.parse('{"__proto__": {"effort": "high"}}') as Record<string, unknown>,
+  },
 ]) {
   test(`FMRUN-01: gives no settings for a frontmatter that ${label}`, () => {
     // act

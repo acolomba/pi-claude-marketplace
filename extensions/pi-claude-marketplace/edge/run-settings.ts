@@ -29,13 +29,13 @@ function logFailure(event: string, err: unknown): void {
  * leaves a handler (NFR-2).
  */
 export function registerRunSettings(pi: ExtensionAPI, record: RunRecord): void {
-  pi.on("message_start", (event) => {
+  pi.on("message_start", (event, ctx) => {
     if (event.message.role !== "user") {
       return;
     }
 
     try {
-      record.messageStarted(messageText(event.message.content));
+      record.messageStarted(messageText(event.message.content), ctx.model);
     } catch (err) {
       logFailure("message_start", err);
     }

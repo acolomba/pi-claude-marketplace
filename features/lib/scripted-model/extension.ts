@@ -283,19 +283,34 @@ const EXTRA_MODELS_SCHEMA = Type.Array(
       },
       { additionalProperties: false },
     ),
+    Type.Object(
+      {
+        id: Type.String(),
+        thinkingLevelMap: Type.Record(Type.String(), Type.Union([Type.String(), Type.Null()])),
+      },
+      { additionalProperties: false },
+    ),
   ]),
 );
 
 const EXTRA_MODELS_VALIDATOR = Compile(EXTRA_MODELS_SCHEMA);
 
 /**
- * A model the scripted model registers after `faux-1`: its id, or its id with
+ * A model the scripted model registers after `faux-1`: its id, its id with
  * its prompt cache lifetimes in seconds and its prices in US dollars per
- * million tokens (HEVT-01, D-RG3-03).
+ * million tokens (HEVT-01, D-RG3-03), or its id with Pi's thinking level map,
+ * where `null` marks a level the model lacks (D-RG5-02).
  */
 export type ScriptedExtraModel = Type.Static<typeof EXTRA_MODELS_SCHEMA>[number];
 
-type PromptCache = Exclude<ScriptedExtraModel, string>["promptCache"];
+type PricedModel = Extract<ScriptedExtraModel, { readonly promptCache: unknown }>;
+
+type PromptCache = PricedModel["promptCache"];
+
+type ThinkingLevelMap = Extract<
+  ScriptedExtraModel,
+  { readonly thinkingLevelMap: unknown }
+>["thinkingLevelMap"];
 
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -316,14 +331,19 @@ function fauxModel(
 }
 
 function extraFauxModel(model: ScriptedExtraModel): FauxModelDefinition {
-  return typeof model === "string"
-    ? fauxModel(model, model)
-    : fauxModel(model.id, model.id, model.cost);
+  if (typeof model === "string") {
+    return fauxModel(model, model);
+  }
+
+  return "cost" in model
+    ? fauxModel(model.id, model.id, model.cost)
+    : fauxModel(model.id, model.id);
 }
 
 interface FauxModels {
   readonly definitions: readonly FauxModelDefinition[];
   readonly promptCaches: ReadonlyMap<string, PromptCache>;
+  readonly thinkingLevelMaps: ReadonlyMap<string, ThinkingLevelMap>;
 }
 
 // The faux models: `faux-1` alone, or `faux-1` and the listed models, with
@@ -343,7 +363,16 @@ function fauxModels(harness: string): FauxModels | undefined {
     definitions: [fauxModel("faux-1", "Faux Model"), ...models.map(extraFauxModel)],
     promptCaches: new Map(
       models.flatMap((model) =>
-        typeof model === "string" ? [] : [[model.id, model.promptCache] as const],
+        typeof model !== "string" && "promptCache" in model
+          ? [[model.id, model.promptCache] as const]
+          : [],
+      ),
+    ),
+    thinkingLevelMaps: new Map(
+      models.flatMap((model) =>
+        typeof model !== "string" && "thinkingLevelMap" in model
+          ? [[model.id, model.thinkingLevelMap] as const]
+          : [],
       ),
     ),
   };
@@ -423,6 +452,7 @@ export default function scriptedModel(pi: ExtensionAPI): void {
       withContextUsage(faux.streamSimple(model, context, options)),
     models: faux.models.map((model) => {
       const promptCache = models?.promptCaches.get(model.id);
+      const thinkingLevelMap = models?.thinkingLevelMaps.get(model.id);
       return {
         id: model.id,
         name: model.name,
@@ -432,6 +462,7 @@ export default function scriptedModel(pi: ExtensionAPI): void {
         contextWindow: model.contextWindow,
         maxTokens: model.maxTokens,
         ...(promptCache === undefined ? {} : { promptCache }),
+        ...(thinkingLevelMap === undefined ? {} : { thinkingLevelMap }),
       };
     }),
   });

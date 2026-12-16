@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { createRunRecord } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type {
   ExtensionAPI,
@@ -12,10 +13,14 @@ type LevelPort = Pick<ExtensionAPI, "getThinkingLevel" | "setThinkingLevel">;
 
 /**
  * A session level that the record reads and sets, with every level it set in
- * `set` and the count of its reads in `reads()`. `choose` stands for the user
+ * `set` and the count of its reads in `reads()`. `keep` stands for Pi's clamp:
+ * the level Pi keeps for a level it is set to. `choose` stands for the user
  * picking a level.
  */
-function sessionLevel(level: ThinkingLevel): {
+function sessionLevel(
+  level: ThinkingLevel,
+  keep: (next: ThinkingLevel) => ThinkingLevel = (next) => next,
+): {
   readonly pi: LevelPort;
   readonly set: ThinkingLevel[];
   readonly reads: () => number;
@@ -32,7 +37,7 @@ function sessionLevel(level: ThinkingLevel): {
       },
       setThinkingLevel: (next) => {
         set.push(next);
-        current = next;
+        current = keep(next);
       },
     },
     set,
@@ -62,7 +67,7 @@ describe("messageStarted", () => {
     record.expect("<skill>review</skill>", { effort: "high" });
 
     // act
-    record.messageStarted("<skill>review</skill>");
+    record.messageStarted("<skill>review</skill>", undefined);
 
     // assert
     assert.deepStrictEqual(level.set, ["high"]);
@@ -76,7 +81,7 @@ describe("messageStarted", () => {
     record.expect("<skill>review</skill>", { effort: "high" });
 
     // act
-    record.messageStarted("<skill>review</skill>\n[image 1]");
+    record.messageStarted("<skill>review</skill>\n[image 1]", undefined);
 
     // assert
     assert.deepStrictEqual(level.set, ["high"]);
@@ -89,7 +94,7 @@ describe("messageStarted", () => {
     record.expect("<skill>review</skill>", { effort: "high" });
 
     // act
-    record.messageStarted("Thanks.");
+    record.messageStarted("Thanks.", undefined);
     record.settle();
 
     // assert
@@ -101,11 +106,11 @@ describe("messageStarted", () => {
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
     record.expect("<skill>review</skill>", { effort: "high" });
-    record.messageStarted("<skill>review</skill>");
+    record.messageStarted("<skill>review</skill>", undefined);
     level.choose("low");
 
     // act
-    record.messageStarted("<skill>review</skill>");
+    record.messageStarted("<skill>review</skill>", undefined);
 
     // assert
     assert.deepStrictEqual(level.set, ["high"]);
@@ -120,7 +125,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" });
+    record.start({ effort: "high" }, undefined);
     record.settle();
 
     // assert
@@ -133,7 +138,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: undefined });
+    record.start({ effort: undefined }, undefined);
     record.settle();
 
     // assert
@@ -146,8 +151,8 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" });
-    record.start({ effort: "low" });
+    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "low" }, undefined);
     const during = level.pi.getThinkingLevel();
     record.settle();
 
@@ -162,7 +167,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" });
+    record.start({ effort: "high" }, undefined);
 
     // act
     record.settle();
@@ -176,7 +181,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" });
+    record.start({ effort: "high" }, undefined);
     level.choose("low");
 
     // act
@@ -191,7 +196,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" });
+    record.start({ effort: "high" }, undefined);
     record.settle();
     level.choose("xhigh");
 
@@ -211,7 +216,73 @@ describe("settle", () => {
     record.settle();
 
     // act
-    record.messageStarted("<skill>review</skill>");
+    record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, []);
+  });
+});
+
+describe("start for a model", () => {
+  test("D-RG5-02: sets the nearest lower level that the model supports", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "low" }, piModel(true, { low: null }));
+
+    // assert
+    assert.deepStrictEqual(level.set, ["minimal"]);
+  });
+
+  test("D-RG5-02: sets the effort itself when the model supports no lower level above off", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "low" }, piModel(true, { minimal: null, low: null }));
+
+    // assert
+    assert.deepStrictEqual(level.set, ["low"]);
+  });
+
+  test("D-RG5-02: sets no level when the nearest supported level is the current one", () => {
+    // arrange
+    const level = sessionLevel("minimal");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "low" }, piModel(true, { low: null }));
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.set, []);
+  });
+
+  test("D-RG5-02: restores the session level when the level Pi kept is still current", () => {
+    // arrange
+    const level = sessionLevel("high", (next) => (next === "low" ? "medium" : next));
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "low" }, piModel(true, { minimal: null, low: null }));
+
+    // act
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.set, ["low", "high"]);
+    assert.strictEqual(level.pi.getThinkingLevel(), "high");
+  });
+
+  test("D-RG5-02: a pending start runs for the model of its user message", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.expect("<skill>review</skill>", { effort: "high" });
+
+    // act
+    record.messageStarted("<skill>review</skill>", piModel(true, { high: null }));
 
     // assert
     assert.deepStrictEqual(level.set, []);
