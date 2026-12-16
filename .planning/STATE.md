@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Phase 05 planned, ready to execute
-last_updated: "2026-12-16T22:42:23.265Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-12-16T23:33:19.194Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 8e7525e44560aa35baefe528ad11b6a48b14a1ad
+state_head: 0ddfceade50348aa46f8abcc93a3267da47cedbc
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 40
+  completed_plans: 41
   percent: 24
 ---
 
@@ -844,6 +844,7 @@ archived milestone artifacts.
 | Phase 04 P10 | 23min | 2 tasks | 11 files |
 | Phase 04 P11 | 37min | 3 tasks | 15 files |
 | Phase 04 P12 | 35min | 2 tasks | 11 files |
+| Phase 05 P01 | 47min | 3 tasks | 32 files |
 
 ## Decisions
 
@@ -1162,6 +1163,9 @@ archived milestone artifacts.
 - [Phase 04]: The subagent hook event row is partial (⚠), because the main session only observes a foreground child
 - [Phase 04]: SAGAP-02 keeps only what is still open: the end update holds no text or error, and a child whose end no update shows has no end signal
 - [Phase 04]: Background workflow children are observed through the run's status.json, read every 500 ms on an unref'd timer; the reads stop after 20 misses, at an end state, at a bridge load, or at the call cap (HEVT-07)
+- [Phase 05]: A skill or command effort that the model lacks goes down to the nearest supported level above off; with none, the record sets the effort and Pi's own clamp chooses (D-RG5-02)
+- [Phase 05]: The run record keeps the level Pi kept after setThinkingLevel, so the end of the run restores the session level only while that level is current (D-RG5-02)
+- [Phase 05]: ${CLAUDE_EFFORT} in a skill or command body is the parsed frontmatter effort, else the session level (FMRUN-01)
 
 ### mcp-4 decisions
 
@@ -1577,8 +1581,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T21:29:22.774Z
-Stopped at: Phase 05 planned, ready to execute
+Last session: 2026-12-16T23:33:18.411Z
+Stopped at: Completed 05-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

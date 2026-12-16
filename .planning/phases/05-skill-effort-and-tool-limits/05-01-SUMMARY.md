@@ -297,3 +297,7 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
   can differ from the kept level, and the end of the run then leaves it. The plan does not ask
   for this handler; RESEARCH Pattern 3 names it as an open question.
 - The new run-effort scenarios use the adapter profile only, as the plan's verify blocks do.
+
+## Self-Check: PASSED
+
+Every created file listed above exists, and the commits 8bbad3b5, a2621db9, fb2e2d4d, and 0ddfcead are ancestors of HEAD. No task commit deleted a file.
