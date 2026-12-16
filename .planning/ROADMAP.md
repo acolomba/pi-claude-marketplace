@@ -288,7 +288,7 @@ Plans:
   3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
   4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
   5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
-**Plans**: 4/11 plans executed
+**Plans**: 5/11 plans executed
 
 Plans:
 
@@ -305,7 +305,7 @@ Plans:
 - [x] 04-04-PLAN.md — A real background child runs `SubagentStart` once, and its context reaches the child's first request (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-05-PLAN.md — The `SubagentStop` lane of the Stop code, and `StopFailure` with the identity of a failed background child (wave 5)
+- [x] 04-05-PLAN.md — The `SubagentStop` lane of the Stop code, and `StopFailure` with the identity of a failed background child (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 04-06-PLAN.md — The main session observes a foreground child: start, stop, and failure, with the agent id and totals in the response (wave 6)
@@ -646,7 +646,7 @@ Plans:
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
-| 4. Subagent Hooks | 4/11 | In Progress | - |
+| 4. Subagent Hooks | 5/11 | In Progress | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |

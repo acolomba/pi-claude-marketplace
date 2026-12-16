@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-04-PLAN.md
-last_updated: "2026-12-16T07:59:48.770Z"
+stopped_at: Completed 04-05-PLAN.md
+last_updated: "2026-12-16T08:52:11.823Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-04-PLAN.md
-state_head: 2e9ed95bba6f28db3c5a7f938e499020c2245f44
+last_activity_desc: Completed 04-05-PLAN.md
+state_head: b79f27f4c5e2aeb421fd7a955c890929a49de128
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 32
+  completed_plans: 33
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 5 of 11
+Plan: 6 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-04-PLAN.md
+Last activity: 2026-12-16 — Completed 04-05-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -836,6 +836,7 @@ archived milestone artifacts.
 | Phase 04 P02 | 33 min | 2 tasks | 10 files |
 | Phase 04 P03 | 42 min | 2 tasks | 30 files |
 | Phase 04 P04 | 47min | 2 tasks | 12 files |
+| Phase 04 P05 | 29min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -1137,6 +1138,8 @@ archived milestone artifacts.
 - [Phase 04]: SubagentStart runs once per child session per bridge load, claimed before the first await of before_agent_start; a run that a rewake started takes no claim (HEVT-05, D-RG4-04)
 - [Phase 04]: The exit 2 stderr of a SubagentStart hook shows as a hook error notice, as Claude Code's docs say; a JSON block decision and continue false are ignored with one debug line
 - [Phase 04]: The SubagentStart lane tests each matcher with matcherFiresOnCommandName on agent_type and does not read MATCHED_NAME_FIELDS, which only entryFires reads
+- [Phase 04]: A known pi-subagents child runs SubagentStop at agent_before_settle on a stop ending through the Stop path with a lane parameter; the held stop notice carries the lane's label (HEVT-06, D-RG4-04)
+- [Phase 04]: A pi-subagents child runs StopFailure with agent_type and agent_id and no SubagentStop on an error or length ending (HEVT-07)
 
 ### mcp-4 decisions
 
@@ -1552,8 +1555,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T07:59:48.177Z
-Stopped at: Completed 04-04-PLAN.md
+Last session: 2026-12-16T08:52:11.180Z
+Stopped at: Completed 04-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
