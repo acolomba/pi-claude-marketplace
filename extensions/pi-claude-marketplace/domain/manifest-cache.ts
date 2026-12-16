@@ -33,15 +33,20 @@
 // during the load is read again by the next call, and its outcome is never kept
 // (WR-01, SCACHE-04).
 //
-// Residual risk (accepted): a rewrite in place that keeps the size, within one
-// step of the file system's clock, leaves the identity as it was and serves a
-// stale entry. The extension replaces a catalog through a rename, which gives it
-// another inode, so only an edit by hand can do this. This is an OWNED
-// limitation, not a silent bug -- content hashing is a deliberate non-goal.
+// On a file system that stores whole seconds, a second change in the same step
+// can leave the identity as it was: `marketplace remove` and then `marketplace
+// add` can give the new catalog the inode of the old one, and git or an edit can
+// rewrite the catalog of a local folder in place. So an outcome that was read in
+// such a step is not kept (D-PS-14, `canHideNextChange`).
+//
+// Residual risk (accepted): the rule needs a file system clock that is less than
+// two seconds behind the clock of this process, and a file system with finer
+// times can also give two changes in one clock tick the same time. Content
+// hashing is a deliberate non-goal.
 
 import { stat } from "node:fs/promises";
 
-import { fileIdentity } from "../shared/file-identity.ts";
+import { canHideNextChange, fileIdentity } from "../shared/file-identity.ts";
 
 /**
  * Discriminated on `ok`: a positive outcome guarantees `value` (D-03
@@ -69,7 +74,7 @@ export type ManifestLoader = (manifestPath: string) => Promise<unknown>;
  * CACHE-05) by reference (D-03) after a single `stat` -- never a file-content
  * read (CACHE-06). A miss or a changed file reloads, and the outcome is stored
  * under the stat taken before the load only when the file did not change during
- * the load (WR-01).
+ * the load (WR-01) and its next change must show (D-PS-14).
  *
  * The Map is keyed by `manifestPath` (a per-path entry struct, NOT a composite
  * key with the identity); the last write per path wins.
@@ -81,6 +86,7 @@ export function createManifestCache(load: ManifestLoader): {
 
   return {
     async load(manifestPath: string): Promise<unknown> {
+      const checkedAt = Date.now();
       let identity: string;
       try {
         identity = fileIdentity(await stat(manifestPath, { bigint: true }));
@@ -109,9 +115,14 @@ export function createManifestCache(load: ManifestLoader): {
       }
 
       // WR-01: an outcome of a file that changed or vanished during the load
-      // goes to this caller only.
+      // goes to this caller only, and so does one that the next change could
+      // leave under the same identity (D-PS-14).
       const after = await stat(manifestPath, { bigint: true }).catch(() => undefined);
-      if (after !== undefined && fileIdentity(after) === identity) {
+      if (
+        after !== undefined &&
+        fileIdentity(after) === identity &&
+        !canHideNextChange(after, checkedAt)
+      ) {
         entries.set(manifestPath, { identity, ...outcome });
       }
 

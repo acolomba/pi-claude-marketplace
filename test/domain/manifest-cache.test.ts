@@ -251,6 +251,53 @@ test("does not keep a manifest that was read while another folder stood in the p
   assert.strictEqual(manifestAfterSwap, ownManifest);
 });
 
+for (const { verb, age, ageMs, loads } of [
+  { verb: "loads again", age: "less than two seconds", ageMs: 1_999, loads: 2 },
+  { verb: "keeps", age: "two seconds", ageMs: 2_000, loads: 1 },
+]) {
+  test(`D-PS-14: ${verb} a manifest whose time is a whole second, ${age} before the read`, async (t) => {
+    // arrange
+    const { manifestPath } = await createManifestFile(t);
+    const seconds = Math.ceil(Date.now() / 1000) + 60;
+    await utimes(manifestPath, seconds, seconds);
+    t.mock.timers.enable({ apis: ["Date"], now: seconds * 1000 + ageMs });
+    const load = t.mock.fn<ManifestLoader>(() => Promise.resolve({ name: "tools", plugins: [] }));
+    const cache = createManifestCache(load);
+
+    // act
+    const manifests = [await cache.load(manifestPath), await cache.load(manifestPath)];
+
+    // assert
+    assert.deepStrictEqual(manifests, [
+      { name: "tools", plugins: [] },
+      { name: "tools", plugins: [] },
+    ]);
+    assert.strictEqual(load.mock.callCount(), loads);
+  });
+}
+
+test("D-PS-14: a slow load does not make a whole-second time old enough", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const seconds = Math.ceil(Date.now() / 1000) + 60;
+  await utimes(manifestPath, seconds, seconds);
+  t.mock.timers.enable({ apis: ["Date"], now: seconds * 1000 });
+  const firstManifest = { name: "first", plugins: [] };
+  const secondManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  load.mock.mockImplementationOnce(() => {
+    t.mock.timers.setTime(seconds * 1000 + 2_000);
+    return Promise.resolve(firstManifest);
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const manifests = [await cache.load(manifestPath), await cache.load(manifestPath)];
+
+  // assert
+  assert.deepStrictEqual(manifests, [firstManifest, secondManifest]);
+});
+
 test("rethrows an unchanged negative entry by identity", async (t) => {
   // arrange
   const { manifestPath } = await createManifestFile(t);
