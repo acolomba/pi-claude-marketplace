@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: plugin-search
 milestone_name: Plugin Search
-current_phase: 6
-current_phase_name: Shared Status Cache
-status: executing
-stopped_at: Phase 6 (Shared Status Cache) complete; the milestone audit is next
+current_phase: null
+current_phase_name: null
+status: Awaiting next milestone
+stopped_at: Milestone plugin-search closed; not pushed and no PR yet
 last_updated: "2026-12-16T12:00:00.000Z"
 last_activity: 2026-12-16
-last_activity_desc: Phase 6 complete, milestone audit next
-state_head: a4946c0db0122fbb2f0acec296e56d3400f9e682
+last_activity_desc: Milestone plugin-search completed and archived
+state_head: 210f51b3a2ed1e1a6e0df62c8c7a8863555df141
 progress:
   total_phases: 6
   completed_phases: 6
@@ -22,19 +22,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-13 when the plugin-search milestone started)
+See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone closed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search, Phase 6 (Shared Status Cache): complete, milestone audit next
+**Current focus:** Milestone plugin-search complete; awaiting the maintainer's two open choices, the PR, and the next milestone
 
 ## Current Position
 
-Phase: 6 of 6 (Shared Status Cache)
-Plan: 10 of 10 executed
-Status: Phase complete, ready for the milestone audit
-Last activity: 2026-12-16 — Phase 6 (Shared Status Cache) complete: 10 plans, 2 code review passes, security audit, verification 7 of 7
+Phase: Milestone plugin-search complete
+Plan: —
+Status: Awaiting next milestone; branch `features/plugin-search` is not pushed and has no PR
+Last activity: 2026-12-16 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
 
 Progress: [██████████] 100%
 
@@ -662,7 +662,9 @@ archived milestone artifacts.
 
 
 
-- Discuss Phase 1 (Search Index) of plugin-search with /gsd-discuss-phase 1
+- Decide P6-DC-01 and P5-DC-08 in `.planning/DUBIOUS-CHOICES.md`.
+- Push `features/plugin-search` and open the PR; replace `(#PR)` in `CHANGELOG.md`, and decide the version bump.
+- Start the next milestone with `/new-gsd-milestone <name>`.
 
 
 ## Performance Metrics
@@ -1456,7 +1458,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-16T12:00:00.000Z
-Stopped at: Phase 6 (Shared Status Cache) complete; the milestone audit is next
+Stopped at: Milestone plugin-search closed and archived; not pushed and no PR yet
 Resume file: None
 
 ### Phase 2 completion-helper notes

@@ -2,6 +2,35 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: plugin-search -- Plugin Search
+
+**Completed:** 2026-12-16 on `features/plugin-search` (first closed 2026-12-15, then reopened; not pushed, no PR yet)
+**Phases:** 6 | **Plans:** 35 | **Requirements:** 42/42 active, 5 retired | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 13/13)
+
+### What Was Built
+
+- `/claude:plugin search <term>...`, one ranked list over every recorded catalog and every installed plugin, with the status filters of `list`, `--limit`, and no network use.
+- One status cache for `list`, `search`, the plugin browser, the LLM tool, and tab completion. It holds what the plugin files say and checks itself on every read.
+
+### What Worked
+
+- **The search reuses `list`'s row source.** A `select` hook on `loadPluginListPayload` gave the search the statuses and reasons of `list` with no second row builder.
+- **Check on read in place of drop on write.** The research found seven steps that changed a status and dropped nothing. A check on every read made each of them right at once, also in a second Pi process.
+- **Compare with a build that has no cache.** The reviewer, the coverage auditor, the verifier, and the integration checker each ran the same commands with and without the cache. That found or ruled out stale rows faster than reading the code.
+- **Break the code to test the test.** Each scenario and each freshness case was run against a planted fault.
+
+### What Was Inefficient
+
+- **An index was built and then removed.** The first phase measured that a plain scan was faster and still built the index, because the brief named a library. The question should have gone to the maintainer then.
+- **The milestone closed twice.** The decision log was reviewed after the first close, and the review added two phases.
+- **The security audit came after the code review,** so its fixes needed one more full check of 15 minutes.
+
+### Key Lessons
+
+- When a measurement contradicts a decision in the brief, ask before building on the decision.
+- Review the log of open choices before the milestone closes, not after.
+- A cache is easier to get right when no command's correctness depends on a drop.
+
 ## Milestone: new-backwards-compatibility -- New Backwards Compatibility
 
 **Completed:** 2026-12-07 on `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0)
@@ -1393,6 +1422,7 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | mcp-builtin | 6 | A frozen foundation phase, then four parallel child sessions with parent lines; two cucumber profiles for two MCP implementations; read-time verdicts from neutral records; every phase re-verified on the combined tree at the close |
 | parity-gaps | 11 | A PRD as the requirement source with its open decisions answered per phase; two child branches for disjoint code areas; a maintainer decision review before the audit; the cucumber suite in place of the manual runtime UAT |
 | integration-rescope | 9 | Integration cases moved to cucumber only after a reverted break fails the replacement; a written test charter; a parity gap found by a moved case fixed in an inserted phase with upstream evidence |
+| plugin-search | 6 | One status cache that checks itself on every read, in place of drops after each command; an index built, measured, and removed; one unattended run with a log of unsure choices |
 
 ### Cumulative Quality
 
@@ -1415,6 +1445,7 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | mcp-builtin | 1,603 adapter + 133 builtin scenarios | Every MCP scenario under both implementations; 31/31 requirements; all 6 phase verifications current on the closeout tree (Phase 2 `human_needed`) |
 | parity-gaps | 2,100 adapter + 204 builtin scenarios | 376 direct-coverage records; 42/42 requirements; all 11 phase verifications current on the closeout tree (Phase 5 `human_needed` on A9) |
 | integration-rescope | 2,285 adapter + 260 builtin scenarios, 236 int | 376 direct-coverage records; 22/22 requirements; `test/integration/` from 45 files to 28; seven phase verifications stale-overridden at the close |
+| plugin-search | 2,656 adapter + 249 builtin scenarios | 26 two-process freshness cases; each new scenario run red against a planted fault; 42/42 active requirements |
 
 ### Top Lessons (Verified Across Milestones)
 

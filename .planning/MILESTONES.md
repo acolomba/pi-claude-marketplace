@@ -1,5 +1,24 @@
 # Milestones: pi-claude-marketplace
 
+## plugin-search Plugin Search (Shipped: 2026-12-16)
+
+**Branch:** `features/plugin-search` (not pushed, no PR yet, version not raised).
+
+**Phases completed:** 6 phases, 35 plans
+
+**Key accomplishments:**
+
+- `/claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]` prints one list, best match first, of the plugins of every recorded marketplace and of every installed plugin in both scopes. Each row names the plugin as `plugin@marketplace` and otherwise reads like a `list` row.
+- A plugin matches when each term is in its name, display name, description, or marketplace name, with no regard to case. A quoted term matches a string with spaces. Claude Code's `/plugin` filter reads the same four fields.
+- A search shows at most 20 rows unless `--limit` sets another number, and its count line tells how many matched and how many it did not show.
+- The search scans each catalog and keeps no index. The first design had a MiniSearch index, and the maintainer dropped it after a measurement.
+- `list`, `search`, the plugin browser, the LLM tool, and tab completion read one status cache. It checks itself on every read, so each of them is right after every command, also in a second Pi process. `list` on 5,000 plugins takes about 100 ms with a current cache.
+- The search uses no network, and `search` is on the NFR-5 list.
+
+**Closeout:** Audit `tech_debt`, no blockers: 42/42 active requirements (5 retired), 6/6 phases, 11/11 integration seams, 13/13 flows. `npm run check` exit 0 at `5b3652b0` (2,656 adapter and 249 builtin scenarios). First closed on 2026-12-15, and reopened the same day after the maintainer's review of the decision log. Known open: two choices for the maintainer (P6-DC-01 and P5-DC-08 in [DUBIOUS-CHOICES.md](DUBIOUS-CHOICES.md)), the guessable temporary name of the general file writer (ATOMICTMP-01), the `(#PR)` placeholder in the CHANGELOG, and the version bump. The open-item scan also lists one dormant seed that this milestone does not touch (SEED-261212-hfz).
+
+---
+
 ## new-backwards-compatibility New Backwards Compatibility (Shipped: 2026-12-07)
 
 **Branch:** `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0).

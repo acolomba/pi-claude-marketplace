@@ -449,7 +449,7 @@ the index file is written there. Only someone who can already write the
 extension root can make that link, and the two cache files that existed
 before this milestone behave the same way. The threat is rated medium,
 below the level that blocks a phase, so the run went on. It is recorded as
-open in `.planning/phases/01-search-index/01-SECURITY.md`. Review question:
+open in `.planning/milestones/plugin-search-phases/01-search-index/01-SECURITY.md`. Review question:
 accept the risk, or check the cache directory itself for all three cache
 files?
 
@@ -1117,7 +1117,7 @@ On 5,000 plugins, median of 20 runs, in ms against the budget: narrow
 39 / 150, no match 13 / 150, one letter 151 / 300, narrow with
 `--available` 35 / 300, first search of a session 286 / 500, first
 search after a catalog change 677 / 1,500. The record is
-`.planning/phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
+`.planning/milestones/plugin-search-phases/03-filters-limit-and-speed/03-MEASUREMENT.md`.
 
 ### P3-DC-25: some listed behaviors have unit tests but no scenario
 
