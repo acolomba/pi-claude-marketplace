@@ -2,7 +2,7 @@
 phase: 04-subagent-hooks
 reviewed: 2026-12-16T00:00:00Z
 depth: standard
-iteration: 1
+iteration: 2
 files_reviewed: 115
 files_reviewed_list:
   - docs/hooks-compatibility.md
@@ -122,9 +122,9 @@ files_reviewed_list:
   - test/shared/concerns/hooks.test.ts
 findings:
   critical: 0
-  warning: 5
+  warning: 0
   info: 4
-  total: 9
+  total: 4
   necessity: 0
 status: issues_found
 ---
@@ -234,6 +234,101 @@ Or have `nearestPackageVerdict` return a separate `"read failed"` verdict that i
 **File:** `extensions/pi-claude-marketplace/orchestrators/reconcile/notify.ts:1510-1516`
 **Issue:** The comment says no dependencies come from the enable outcome and that "the empty dependencies array suppresses soft-dep markers". But `enabledRowFromOutcome` (line 1056) derives `dependencies` through `enableRowDependencies`, and the block comment at 1026-1033 and `docs/output-catalog.md` say so too. This phase widened that dependency to cover hooks that need pi-subagents, so the stale comment is now wrong in two ways. The text predates this phase, but the brief names it.
 **Fix:** Replace the paragraph with one line that points to `enabledRowFromOutcome`/`enableRowDependencies` (WR-06, HMAT-01).
+
+## Second pass
+
+**Reviewed:** 2026-12-16, fixes `git diff aa48a7d5..d295d096` (commits f080b776 to d295d096, the extra test change 67e79312 included), read against `04-REVIEW-FIX.md`. I ran no tests and changed no repository file.
+
+The frontmatter `findings` counts now hold only the new findings of this pass. All nine first-pass findings are resolved.
+
+### Verdicts on the first-pass findings
+
+- **WR-01: fixed, correct and complete.** `startsUnseenAgentCall` (`event-adapters.ts:381-393`) refuses an accepted rewrite only when all of these hold:
+  - the view saw no Agent call (`hookAgentCall === undefined`);
+  - the tool is named `subagent`;
+  - the decoder returned a new object;
+  - `isAgentSubagentCall` says the new input starts one child;
+  - the tool view proves the tool is pi-subagents' own.
+
+  It shows the notice that every other ignored rewrite shows, `PreToolUse:subagent ignored input rewrite (value)`, through `notifyIgnoredToolInputRewrite`. A foreign tool named `subagent` keeps its rewrite. The proof is asked last, so a rewrite that starts no single child reads no source, and the third unit case pins this: its tool view throws if anything asks.
+
+  I checked the fix report's three claims against the code:
+  - *A rewrite of a counted call cannot start an unseen child.* `decodeAgentToolInput` for `single` keeps every original key and only replaces `task`, `agent`, `async`, and `model`. It refuses any other key (`REWRITE_KEYS`). A counted input has no `action`, `workflow`, non-empty `tasks`/`chain`, or script, and the rewrite cannot add one.
+  - *A rewrite of `subagent_launch` starts nothing unseen.* `launchRewrite` changes only `task`, and only with no `resume`.
+  - *A proof that failed at classification time.* The proof is read again at rewrite time, so a call whose classification proof failed and whose rewrite proof succeeds gets its rewrite refused. That direction is safe.
+
+  One wording gap is left in the docs (R2-IN-03).
+- **WR-02: fixed, correct.**
+  - **Shared read.** `answers.set` runs before any `then` callback can run, so asks of one path that overlap share one read. The second unit case pins this.
+  - **Drop after a failed read.** The `then` callback deletes the entry when the verdict is `package.json read failed`.
+  - **No drop of a newer answer.** The delete always removes the promise that made it. No newer answer can exist for that path while that promise is pending, because every ask in that window gets the pending promise. The delete runs in the same callback that settles it.
+  - A successful `own` answer stays cached, so a call's proof cannot flip from true to false once it has read.
+
+  New side effect: R2-IN-02.
+- **WR-03: fixed.** The three titles cite `HEVT-07`. A search for `\bR([1-9]|1[0-9]|20)\b` over the phase's sources, tests, and features finds nothing.
+- **WR-04: fixed.** The counts are gone from `event-router.ts`, `index.ts`, and `if-field/index.ts`. The remaining text says the same without numbers.
+- **WR-05: fixed.** No fixed sleep remains in `subagent-lifecycle.test.ts` or in the router test (the remaining `setTimeout` uses are `t.mock.timers`).
+
+  The lifecycle tests wait for `begun`, and `readHeaderId` records each header read. The wrong-order start would read its header within the microtasks after the update. The held end begins only after `readChildLastMessage` finishes real file I/O. So the check depends on the event loop's order and not on timing, and the fix report's mutation runs confirm this.
+
+  The router test now compares one ordered list (`SubagentStop begins`, `SubagentStop ends`, `launch approved`) after the release. That is deterministic.
+- **IN-01: fixed.** `NameRuleEvent` is narrowed to `CompositeDispatchEvent`, the record holds only `UserPromptExpansion`, and the comment is correct.
+- **IN-02: fixed.** `subagent-lifecycle.ts` imports `SUBAGENT_LAUNCH_TOOL_NAME`.
+- **IN-03: fixed for the reported cases, with one leftover (R2-IN-01).**
+  - Entries are grouped by call (`calls: Map<toolCallId, Map<childId, entry>>`), and the cap counts calls. One workflow with more than 64 children no longer drops its own children. The 70-child test pins that each child starts once and ends once, and that a stale running row restarts no ended child.
+  - **Order of drops.** `calls.keys()` gives insertion order, and touching a call does not move it, so the cap drops the call that started first.
+  - **Interplay with `ending` and `beforeLaunch`.** Both keep their own map, and a drop does not touch them. An end in progress for a dropped call finishes on the entry it holds, and `beforeLaunch` still waits for it.
+  - **Memory for a call with no result.** It is bounded at 64 calls, each with at most pi-subagents' per-run child budget (default 64, configurable). Pi's `agent-loop.js` sends a `tool_result` for every call it executes, an aborted one included (lines 435-446 and `finalizeExecutedToolCall`). So a call without a result needs a tool execution that never ends.
+
+  The fix still has one gap (R2-IN-01): a dropped call that is still live and gets more updates comes back as a new call.
+
+  Remark, not a finding: `endWorkflow` now also removes a single call's `SINGLE_CHILD` entry. It would run that entry through `endWorkflowChild` if the result's classification ever disagreed with the update's. Before the fix, that entry stayed until the cap dropped it. I found no input on which the update's `args` and the result's `input` classify differently, and a cached `own` answer cannot flip. So I did not count it.
+- **IN-04: fixed.** The paragraph is one line that points to `enabledRowFromOutcome` and `enableRowDependencies`. Leaving out "(WR-06, HMAT-01)" was right. I had suggested WR-06 without checking it: it is a finding number from an earlier review, not a durable ID.
+- **67e79312 (extra test change): correct.** The two ends of one update run at the same time, and nothing defines their order across two different children. The sort only removes that order. The assertion still compares every field of both runs.
+
+### New findings
+
+#### R2-IN-01: A live workflow call that the cap drops comes back as a new call and starts its running children again
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts:278-299` (`entryFor`), `:451-455` (`onWorkflowChild`), `:43-47` (module comment)
+**Issue:** The cap drops the call inserted first, not the call that was idle longest. A long workflow is the oldest call, and it is the one most likely to still be live. If 64 newer calls are in flight, it is dropped while its children run.
+
+The next update of that call holds rows with `activity`. `onWorkflowChild` then finds no entry and creates the call again. That evicts the next oldest call. Each running child gets a fresh entry with claim `none`, so it runs `SubagentStart` a second time. A running child whose next row is already an end row has no entry and no `activity`, so it gets no `SubagentStop`.
+
+The module comment says "an ended child never starts again and a running child keeps its end". That holds only while the call is not dropped. Reaching this case needs more than 64 foreground calls in flight at once: every executed call gets a result, which removes it. So I rate it Info.
+**Fix:** Do either of these:
+- In `entryFor`, move a call to the end of `calls` each time it is touched (`calls.delete(id); calls.set(id, children)`), so the cap drops the call that was idle longest.
+- Keep a small bounded set of dropped call ids, and have `onUpdate` and `claimEnds` ignore those ids instead of re-creating them. One debug line covers it.
+
+Also limit the module comment to calls the observer still follows.
+
+#### R2-IN-02: A `package.json` that can never be read is read again, with a debug line, on every check
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts:72-74, 125-130`
+**Issue:** `package.json read failed` now covers every `refused` read. `bounded-read.ts:29-30, 84-90` reports a directory, a FIFO, and EACCES as `refused`, the same as a temporary EMFILE or EIO. Those three do not go away on their own, but the result is never cached. So every `agentTool` ask walks up from the source and reads the file again, and each read writes `agent-tool-source: ... is foreign: package.json read failed`. That happens on each `subagent` call, update, and result, and each PreToolUse rewrite check.
+
+The cost is small, and the line is debug-only (OBS-01 gate). But the module's earlier contract was one debug line per path. The unit rows for the directory and the FIFO now pin the uncached verdict, so they do not show the repeat.
+**Fix:** Do either of these:
+- Have `readFileHead` tell "not a regular file" apart from an open or read error, and cache the first. EACCES can stay uncached.
+- Keep the re-read, and write the debug line only on the first failure for a path, with a `Set` of logged paths.
+
+#### R2-IN-03: The compatibility page says every child of a rewritten workflow, tasks, or chain call passes `subagent_launch`
+
+**File:** `docs/hooks-compatibility.md:346`
+**Issue:** The new sentence ends "A rewrite into a workflow, `tasks`, or `chain` call applies, and each child of it still passes `subagent_launch`." Under a tool allowlist without `subagent_launch` (SAGAP-07), a child does not pass it, so a `*` hook can still rewrite a management call into a one-element `tasks` call that starts a child no `Agent` hook saw. The same is true in a background runner (SAGAP-03).
+
+The model can make that call itself under the same allowlist, and the page records both gaps at lines 408-409. So this is a wording issue, not a new hole. The fix report names the exceptions, but the page sentence does not.
+**Fix:** End the sentence with "except where [Guards that cannot see a child](#guards-that-cannot-see-a-child) applies (SAGAP-03, SAGAP-07)."
+
+#### R2-IN-04: The threat IDs in this phase's comments and test titles are reused across milestones
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts:123, 139`; `extensions/pi-claude-marketplace/platform/subagent-bus.ts:10-11`; `test/bridges/hooks/subagent-lifecycle.test.ts:634, 1701, 1753` (the `T-04-27:` titles; 859f93fd retitled one and added one)
+**Issue:** `T-04-NN` is the threat ID of a plan's `<threat_model>`, and it contains the phase number. Phase numbers restart with each milestone, so the IDs collide.
+- `T-04-34` means the bus's 256-id bound in `subagent-bus.ts:11`, and the marketplace value that reaches git in `platform/git-process.ts:697`.
+- `T-04-06` already has three meanings in `bridges/agents/convert.ts`, `orchestrators/github-transport.ts`, and `shared/errors.ts`.
+
+The repository already uses this pattern, and the comments rule allows durable spec IDs. These IDs are neither unique nor durable, but I am reporting them only because the second-pass test titles add more of them.
+**Fix:** Cite the requirement each threat entry protects instead (HEVT-05 or HEVT-07 for the cap, OBS-01 for the error class, D-RG4-04 for the bus). Or record a project rule that threat IDs carry the milestone slug.
 
 ---
 
