@@ -88,7 +88,7 @@ function parsePattern(raw: string): PatternMatcher | undefined {
 }
 
 /** The members of an exact list, split on `|` or `,`, trimmed, empty ones dropped. */
-function exactListMembers(raw: string): string[] {
+export function exactListMembers(raw: string): string[] {
   return raw
     .split(/[|,]/)
     .map((token) => token.trim())

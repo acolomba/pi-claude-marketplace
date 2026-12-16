@@ -279,6 +279,7 @@ function unmaterializedSummary(
     stagedCommandNames: [],
     stagedAgentNames: [],
     stagedMcpServerNames: [],
+    hookEntries: [],
     bridgeWarnings: [],
     discoveryWarnings: [],
     agentForeignFailures: [],
@@ -507,6 +508,52 @@ test("a materialized member's outcome carries what its own ledger summary report
     cascade.root,
     fooSummary,
     "the root's summary is handed back as the ledger returned it",
+  );
+});
+
+test("HMAT-01: a member whose staged hook guards only the Agent tool needs pi-subagents", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-cascade-hook-need-");
+  const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
+  const locations = locationsFor("project", environment.cwd);
+  const barSummary: InstallLedgerSummary = {
+    ...unmaterializedSummary(locations, environment.cwd, closureMember("bar")),
+    hookEntries: [{ event: "PreToolUse", matcher: "Agent" }],
+  };
+  const fooSummary: InstallLedgerSummary = {
+    ...unmaterializedSummary(locations, environment.cwd, closureMember("foo")),
+    hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
+  };
+  const seam: InstallCascadeLedgerSeam = {
+    runInstallLedger: (_state, _locations, options) =>
+      Promise.resolve({
+        kind: "installed",
+        summary: options.plugin === "bar" ? barSummary : fooSummary,
+      }),
+    cascadeUnstagePlugin,
+  };
+
+  // act
+  const cascade = await runInstallCascade({
+    state,
+    locations,
+    rootKey: `foo@${MARKETPLACE}`,
+    lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
+    ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set(),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    seam,
+  });
+
+  // assert
+  assert.ok(cascade.kind === "installed");
+  assert.deepStrictEqual(
+    cascade.members.map(({ key, declaresAgents }) => ({ key, declaresAgents })),
+    [
+      { key: `bar@${MARKETPLACE}`, declaresAgents: true },
+      { key: `foo@${MARKETPLACE}`, declaresAgents: false },
+    ],
   );
 });
 

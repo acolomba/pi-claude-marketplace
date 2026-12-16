@@ -180,6 +180,7 @@ function installSummary(args: {
   readonly bridgeWarnings?: InstallLedgerSummary["bridgeWarnings"];
   readonly frontmatterDegradations?: InstallLedgerSummary["frontmatterDegradations"];
   readonly agentForeignFailures?: InstallLedgerSummary["agentForeignFailures"];
+  readonly hookEntries?: InstallLedgerSummary["hookEntries"];
 }): InstallLedgerSummary {
   const pluginRoot = path.join(args.cwd, "market", "plugins", "app");
   return {
@@ -208,6 +209,7 @@ function installSummary(args: {
     stagedAgentNames: [],
     stagedMcpServerNames: [],
     stagedWorkflowNames: [],
+    hookEntries: args.hookEntries ?? [],
     bridgeWarnings: args.bridgeWarnings ?? [],
     discoveryWarnings: args.discoveryWarnings ?? [],
     agentForeignFailures: args.agentForeignFailures ?? [],
@@ -725,6 +727,58 @@ describe("promotion", () => {
     assert.deepStrictEqual(
       promotion?.materialized.map(({ key, hasStagedHooks }) => ({ key, hasStagedHooks })),
       [{ key: "app@mp", hasStagedHooks: true }],
+    );
+  });
+
+  test("HMAT-01: a re-materialized dependency whose only hook listens to SubagentStop needs pi-subagents", async (t) => {
+    // arrange
+    const { cwd, locations } = await tempLocations(t, "install-results-promotion-subagent-");
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ provenance: "dependency", enabled: false });
+    record.resolvedSource = path.join(cwd, "market", "plugins", "app");
+    const marketplace = await seedMarketplaceRecord({
+      cwd,
+      marketplace: "market",
+      plugins: { app: record },
+      scope: "project",
+    });
+    await writeFile(
+      path.join(record.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "app",
+        hooks: { SubagentStop: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+      }),
+    );
+    const state: ExtensionState = {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: { mp: { ...marketplace, name: "mp" } },
+    };
+
+    // act
+    const promotion = await promoteDependencyRecord({
+      opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+      state,
+      locations,
+      orchestrated: true,
+      config: {
+        current: { schemaVersion: 1 },
+        other: { schemaVersion: 1 },
+        targetIsLocal: false,
+      },
+      capture: { rollbackPartials: [], version: undefined },
+      transaction: { runPhases, withLockedStateTransaction },
+      sink: { mcpConfigNotices: [] },
+      env: {},
+      removalOps: REMOVAL_OPS,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        declaresAgents: promotion?.declaresAgents,
+        materialized: promotion?.materialized.map(({ key }) => key),
+      },
+      { declaresAgents: true, materialized: ["app@mp"] },
     );
   });
 

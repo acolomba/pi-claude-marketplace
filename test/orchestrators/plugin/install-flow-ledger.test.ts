@@ -5288,6 +5288,64 @@ test("PI-11 / RH-3: staged agents + a run reporting pi-subagents unloaded -> the
   });
 });
 
+for (const { label, matcher, notification } of [
+  {
+    label: "only the Agent tool carries",
+    matcher: "Agent",
+    notification: {
+      message:
+        "A plugin operation needs attention.\n\n" +
+        "● mp [project]\n" +
+        "  ● hello v0.0.1 (installed) {requires pi-subagents}\n\n" +
+        "/reload to pick up changes",
+      severity: "warning",
+    },
+  },
+  {
+    label: "the Agent tool and another tool carry no",
+    matcher: "Agent|Bash",
+    notification: {
+      message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes",
+    },
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a staged hook whose matcher names ${label} {requires pi-subagents} marker`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-hook-need-"));
+      try {
+        // arrange
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "hello",
+          hooksJson: {
+            hooks: {
+              PreToolUse: [{ matcher, hooks: [{ type: "command", command: "echo x" }] }],
+            },
+          },
+        });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "hello",
+        });
+
+        // assert
+        assert.deepStrictEqual(notifications, [notification]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // PI-12 / ADET-02 -- mcp-adapter not loaded warning
 // ───────────────────────────────────────────────────────────────────────────

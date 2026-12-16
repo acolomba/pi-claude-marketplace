@@ -103,6 +103,7 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
@@ -402,6 +403,11 @@ export interface InstallLedgerSummary {
    * materialization as having placed nothing.
    */
   readonly stagedWorkflowNames: readonly string[];
+  /**
+   * HMAT-01: the hook entries the hooks phase staged, empty when the plugin
+   * stages no hooks, so a row can tell whether a hook needs pi-subagents.
+   */
+  readonly hookEntries: readonly HookSummaryEntry[];
   readonly bridgeWarnings: readonly HygieneWarning[];
   readonly discoveryWarnings: readonly DiscoveryWarning[];
   readonly agentForeignFailures: readonly AgentForeignFailureRow[];
@@ -1106,6 +1112,7 @@ function toInstallLedgerSummary(
     stagedAgentNames: context.stagedAgentNames,
     stagedMcpServerNames: context.stagedMcpServerNames,
     stagedWorkflowNames: context.stagedWorkflowNames,
+    hookEntries: context.hookEntries,
     bridgeWarnings: context.bridgeWarnings,
     discoveryWarnings: context.discoveryWarnings,
     agentForeignFailures: context.agentForeignFailures,
@@ -1815,7 +1822,7 @@ export function installedPluginOutcome(
     status: "installed",
     version: summary.version,
     resourcesChanged: !landedDisabled && stagedAny,
-    declaresAgents: summary.stagedAgentNames.length > 0,
+    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     ...(landedDisabled && { landedDisabled: true as const }),

@@ -1,6 +1,7 @@
 // orchestrators/plugin/install-flow-results.ts
 //
 // Typed install outcome, promotion, declaration, and warning projection.
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
@@ -397,7 +398,7 @@ export async function promoteDependencyRecord(
   await declarePromotedPlugin(args, { enabled: true });
   return {
     version: summary.version,
-    declaresAgents: summary.stagedAgentNames.length > 0,
+    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     materialized: [

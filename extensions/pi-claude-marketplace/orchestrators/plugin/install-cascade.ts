@@ -89,6 +89,7 @@
 // the same site every member's ranges are folded before the intersection
 // (RESV-03).
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import {
   intersectDependencyRanges,
@@ -1265,7 +1266,7 @@ function recordMaterializedMember(
       unsupported: [...summary.resolved.unsupported],
     }),
     ...ledgerDegradationSignals(summary),
-    declaresAgents: summary.stagedAgentNames.length > 0,
+    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,

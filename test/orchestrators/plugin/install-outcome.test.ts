@@ -321,6 +321,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
       cwd: environment.cwd,
       discoveryWarnings: [],
       frontmatterDegradations: [],
+      hookEntries: [],
       locations,
       marketplace: "marketplace",
       mcpConfigNotices: [],
@@ -393,6 +394,21 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
     hookTypeMismatch: true,
     orphanRewake: true,
   });
+  assert.deepStrictEqual(
+    installedPluginOutcome(
+      { ...ledgerOutcome.summary, hookEntries: [{ event: "SubagentStop" }] },
+      [],
+      false,
+    ),
+    {
+      declaresAgents: true,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      resourcesChanged: false,
+      status: "installed",
+      version: "pinned-by-caller",
+    },
+  );
   assert.deepStrictEqual(installedPluginOutcome(richSummary, ["warning"], true), {
     declaresAgents: true,
     declaresMcp: { kind: "mcp", runEvery: "both" },
@@ -1989,6 +2005,8 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
     record?.hookEntries?.map((entry) => entry.event),
     ["SessionStart"],
   );
+  // HMAT-01: the summary carries the staged entries for the row composers.
+  assert.deepStrictEqual(ledgerOutcome.summary.hookEntries, [{ event: "SessionStart" }]);
 });
 
 function captureDebugLines(t: TestContext): string[] {
@@ -4671,6 +4689,7 @@ function summaryDeclaring(
     cwd,
     discoveryWarnings: [],
     frontmatterDegradations: [],
+    hookEntries: [],
     locations,
     marketplace: "marketplace",
     mcpConfigNotices: [],

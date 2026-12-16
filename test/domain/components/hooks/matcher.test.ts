@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  exactListMembers,
   matcherFiresOnCommandName,
   parseMatcher,
   parseNameMatcher,
@@ -314,6 +315,23 @@ describe("parseMatcher", () => {
     // assert
     assert.deepStrictEqual(matcher, { kind: "regex", pattern: /é/ });
   });
+});
+
+describe("exactListMembers", () => {
+  for (const { raw, members } of [
+    { raw: "Agent|Task", members: ["Agent", "Task"] },
+    { raw: " Agent , Task ", members: ["Agent", "Task"] },
+    { raw: "Agent||,Task|", members: ["Agent", "Task"] },
+    { raw: "", members: [] },
+  ]) {
+    test(`splits ${JSON.stringify(raw)} on bars and commas into trimmed, non-empty members`, () => {
+      // act
+      const split = exactListMembers(raw);
+
+      // assert
+      assert.deepStrictEqual(split, members);
+    });
+  }
 });
 
 describe("parseNameMatcher", () => {

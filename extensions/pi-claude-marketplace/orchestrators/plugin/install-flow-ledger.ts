@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
@@ -455,7 +456,10 @@ function droppedKindRowReasons(installCtx: InstallLedgerSummary): readonly Conte
 
 function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepStatus): InstallMsg {
   const { plugin } = installCtx;
-  const declaresAgents = installCtx.stagedAgentNames.length > 0;
+  const declaresAgents = needsPiSubagents(
+    installCtx.stagedAgentNames.length,
+    installCtx.hookEntries,
+  );
   const declaresMcp = mcpDependencyOf(Object.values(installCtx.resolved.declaredMcpServers));
   const declaresWorkflows = installCtx.stagedWorkflowNames.length > 0;
 
