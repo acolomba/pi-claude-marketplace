@@ -722,9 +722,9 @@ Add to PROJECT.md `### Out of Scope` and REQUIREMENTS.md `### v1.14+ Requirement
 - [Claude Code Hooks reference (`code.claude.com/docs/en/hooks`)](https://code.claude.com/docs/en/hooks) -- authoritative for file location, top-level JSON shape, standard fields, per-event stdin/stdout contracts, env vars, exit codes. Fetched 2026-06-13.
 - [Claude Code Hooks guide (`code.claude.com/docs/en/hooks-guide`)](https://code.claude.com/docs/en/hooks-guide) -- authoritative for `if` field semantics (§ "Filter by tool name and arguments with the `if` field"), matcher patterns, lifecycle table, configure-hook-location table. Fetched 2026-06-13.
 - [`anthropics/claude-code` plugins audit at commit `ca9f6045fc90c8244f9e787fb57d54b380f9a27c`](https://github.com/anthropics/claude-code/tree/ca9f6045fc90c8244f9e787fb57d54b380f9a27c/plugins) -- primary source for all five plugin `hooks.json` files in § 6. Each file fetched verbatim via `raw.githubusercontent.com`.
-- \[`@earendil-works/pi-coding-agent` `types.d.ts`\](file:///home/acolomba/pi-claude-marketplace/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts) at the peer-dep version this project targets -- primary source for Pi event payload shapes (`ToolCallEvent`, `ToolResultEvent`, `InputEvent`, etc.). Local file.
-- \[`docs/research/claude-hooks-vs-pi-events.md`\](file:///home/acolomba/pi-claude-marketplace/docs/research/claude-hooks-vs-pi-events.md) -- authority source for upstream event bucket classifications, soft-dep audit, and per-event Pi synthesis approaches. Internal.
-- \[`.planning/REQUIREMENTS.md`\](file:///home/acolomba/pi-claude-marketplace/.planning/REQUIREMENTS.md) -- current v1.13 REQ set; basis for amendment proposals. Internal.
+- `@earendil-works/pi-coding-agent` 0.73.x `dist/core/extensions/types.d.ts`, the peer-dep version this project targeted then -- primary source for Pi event payload shapes (`ToolCallEvent`, `ToolResultEvent`, `InputEvent`, etc.). Local file.
+- [`docs/research/claude-hooks-vs-pi-events.md`](claude-hooks-vs-pi-events.md) -- authority source for upstream event bucket classifications, soft-dep audit, and per-event Pi synthesis approaches. Internal.
+- [`.planning/REQUIREMENTS.md`](../../.planning/REQUIREMENTS.md) -- current v1.13 REQ set; basis for amendment proposals. Internal.
 
 ### Secondary MEDIUM-confidence
 
