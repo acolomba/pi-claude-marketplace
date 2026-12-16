@@ -8,6 +8,7 @@ import { readSessionHeaderId } from "../../../extensions/pi-claude-marketplace/b
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { createSubagentLifecycle } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
+import { WORKFLOW_STATUS_READER } from "../../../extensions/pi-claude-marketplace/bridges/hooks/workflow-status.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -22,6 +23,11 @@ import type {
   AgentToolCheck,
   SubagentLifecycle,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
+import type {
+  WorkflowChildRow,
+  WorkflowStatus,
+  WorkflowStatusReader,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/workflow-status.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -174,6 +180,7 @@ function lifecycleOf(
   tools: AgentToolCheck = OWN_TOOL,
   isBackgroundRun?: (runId: string) => boolean,
   readHeaderId?: (file: string) => Promise<string | undefined>,
+  statusReader?: WorkflowStatusReader,
 ): SubagentLifecycle {
   return createSubagentLifecycle(
     runtime,
@@ -182,7 +189,12 @@ function lifecycleOf(
     tools,
     executor,
     isBackgroundRun,
-    readHeaderId,
+    readHeaderId === undefined && statusReader === undefined
+      ? undefined
+      : {
+          readHeaderId: readHeaderId ?? readSessionHeaderId,
+          statusReader: statusReader ?? WORKFLOW_STATUS_READER,
+        },
   );
 }
 
@@ -3009,5 +3021,621 @@ describe("a launched workflow child that no running row showed (HEVT-07)", () =>
       { pluginId: "starter", event: { agent_id: "child-1", agent_type: "demo:plain" } },
       { pluginId: "stopper", event: stopEvent("child-1", file, "task-1") },
     ]);
+  });
+});
+
+const RUN_DIRECTORY = "/runs/workflow-1";
+
+// The result of pi-subagents' own workflow call `toolCallId` that started
+// its workflow in the background, in the run directory `RUN_DIRECTORY`.
+function backgroundResult(toolCallId: string): ToolResultEvent {
+  return {
+    ...workflowResult(toolCallId, {
+      mode: "workflow",
+      runId: "workflow-1",
+      asyncId: "workflow-1",
+      asyncDir: RUN_DIRECTORY,
+      results: [],
+    }),
+    input: { ...WORKFLOW_CALL, async: true },
+  };
+}
+
+// The row of a background workflow's status for `childId` in `state`.
+function statusRow(childId: string, state: string, file: string): WorkflowChildRow {
+  return { childId, state, runId: `run-${childId}`, agent: "demo:plain", sessionFile: file };
+}
+
+function runningRun(...rows: readonly WorkflowChildRow[]): WorkflowStatus {
+  return { state: "running", rows };
+}
+
+function endedRun(...rows: readonly WorkflowChildRow[]): WorkflowStatus {
+  return { state: "complete", rows };
+}
+
+// A status reader whose reads give `statuses` in turn, then the last one
+// again, and whose waits the case runs one at a time with `nextRead`.
+function scriptedReader(
+  statuses: readonly (WorkflowStatus | undefined)[],
+  read?: (runDirectory: string) => Promise<WorkflowStatus | undefined>,
+): {
+  readonly reader: WorkflowStatusReader;
+  readonly reads: string[];
+  readonly waits: (() => Promise<void>)[];
+  readonly nextRead: () => Promise<void>;
+} {
+  const reads: string[] = [];
+  const waits: (() => Promise<void>)[] = [];
+  const reader: WorkflowStatusReader = {
+    read:
+      read ??
+      ((runDirectory) => {
+        reads.push(runDirectory);
+        return Promise.resolve(statuses[Math.min(reads.length, statuses.length) - 1]);
+      }),
+    wait: (next) => {
+      waits.push(next);
+    },
+  };
+  return {
+    reader,
+    reads,
+    waits,
+    nextRead: async () => {
+      const next = waits.shift();
+      assert.ok(next !== undefined, "a read is timed");
+      await next();
+    },
+  };
+}
+
+function backgroundLifecycle(
+  runtime: HooksRuntime,
+  host: ReturnType<typeof noticeHost>,
+  executor: HookExecutor,
+  reader: WorkflowStatusReader,
+  isBackgroundRun?: (runId: string) => boolean,
+): SubagentLifecycle {
+  return lifecycleOf(runtime, host.pi, executor, OWN_TOOLS, isBackgroundRun, undefined, reader);
+}
+
+describe("a child of a background workflow (HEVT-07)", () => {
+  test("HEVT-07: a child in pi's process starts at the read that shows it running and ends at the read that shows it completed", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      runningRun(statusRow("task-1", "running", file)),
+      runningRun(statusRow("task-1", "completed", file)),
+      endedRun(statusRow("task-1", "completed", file)),
+    ]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+
+    // act
+    const facts = await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+    const readsAtResult = [...status.reads];
+    await status.nextRead();
+    const runsAtStart = [...runs];
+    await status.nextRead();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(facts, {});
+    assert.deepStrictEqual(readsAtResult, []);
+    assert.deepStrictEqual(runsAtStart, [{ pluginId: "starter", event: START_EVENT }]);
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "stopper",
+        event: {
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+          stop_hook_active: false,
+          agent_transcript_path: file,
+          last_assistant_message: "Secret answer.",
+        },
+      },
+    ]);
+    assert.deepStrictEqual(status.reads, [RUN_DIRECTORY, RUN_DIRECTORY, RUN_DIRECTORY]);
+    assert.strictEqual(status.waits.length, 0);
+  });
+
+  test("HEVT-07: a child that the first read shows completed runs SubagentStart, then SubagentStop", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([endedRun(statusRow("task-1", "completed", file))]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+    assert.strictEqual(status.waits.length, 0);
+  });
+
+  test("HEVT-07: the same end state in two reads ends the child once", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      runningRun(statusRow("task-1", "completed", file)),
+      runningRun(statusRow("task-1", "completed", file)),
+      endedRun(statusRow("task-1", "completed", file)),
+    ]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+    await status.nextRead();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+  });
+
+  test("HEVT-07: a failed child runs StopFailure with the error of its session file and no SubagentStop", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", FAILED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      { state: "failed", rows: [statusRow("task-1", "failed", file)] },
+    ]);
+    const lifecycle = backgroundLifecycle(failureRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "failure",
+        event: {
+          error: "invalid_request",
+          last_assistant_message: "400: Secret detail",
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+        },
+      },
+    ]);
+  });
+
+  for (const state of ["paused", "stopped", "rejected", "detached"]) {
+    test(`HEVT-07: a ${state} child runs no end event`, async (t) => {
+      // arrange
+      const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const status = scriptedReader([
+        runningRun(statusRow("task-1", "running", file)),
+        { state: "stopped", rows: [statusRow("task-1", state, file)] },
+      ]);
+      const lifecycle = backgroundLifecycle(failureRuntime(), host, executor, status.reader);
+      await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+      // act
+      await status.nextRead();
+      await status.nextRead();
+
+      // assert
+      assert.deepStrictEqual(
+        runs.map(({ pluginId }) => pluginId),
+        ["starter"],
+      );
+      assert.strictEqual(status.waits.length, 0);
+    });
+  }
+
+  test("HEVT-07: only a child whose step says async false runs, read from the run's status file", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const files = [
+      await endedSessionFile(directory, "child-1", ANSWERED),
+      await endedSessionFile(directory, "child-2", ANSWERED),
+      await endedSessionFile(directory, "child-3", ANSWERED),
+    ];
+    const keys = ["task-1", "task-2", "task-3"];
+    await writeFile(
+      path.join(directory, "status.json"),
+      JSON.stringify({
+        state: "complete",
+        steps: [false, true, undefined].map((async, index) => ({
+          workflowKey: keys[index],
+          async,
+        })),
+        workflowChildren: {
+          children: keys.map((key, index) => ({
+            childId: key,
+            state: "completed",
+            runId: `run-${key}`,
+            agent: "demo:plain",
+            sessionFile: files[index],
+          })),
+        },
+      }),
+    );
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([], WORKFLOW_STATUS_READER.read);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(
+      {
+        ...backgroundResult("call-1"),
+        details: { mode: "workflow", asyncId: "workflow-1", asyncDir: directory, results: [] },
+      },
+      host.context,
+    );
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId, event }) => [
+        pluginId,
+        (event as { readonly agent_id?: unknown }).agent_id,
+      ]),
+      [
+        ["starter", "child-1"],
+        ["stopper", "child-1"],
+      ],
+    );
+  });
+
+  test("HEVT-07: a child whose run id the bus announced runs no event, and a row with no run id runs", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const announced = await endedSessionFile(directory, "child-1", ANSWERED);
+    const loose = await endedSessionFile(directory, "child-2", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      runningRun(statusRow("task-1", "running", announced)),
+      endedRun(statusRow("task-1", "completed", announced), {
+        childId: "task-2",
+        state: "completed",
+        agent: "demo:plain",
+        sessionFile: loose,
+      }),
+    ]);
+    const lifecycle = backgroundLifecycle(
+      childRuntime(),
+      host,
+      executor,
+      status.reader,
+      (runId) => runId === "run-task-1",
+    );
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId, event }) => [
+        pluginId,
+        (event as { readonly agent_id?: unknown }).agent_id,
+      ]),
+      [
+        ["starter", "child-2"],
+        ["stopper", "child-2"],
+      ],
+    );
+  });
+
+  test("HEVT-07: a bridge load between two reads ends the reads and runs nothing more", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const status = scriptedReader([
+      runningRun(statusRow("task-1", "running", file)),
+      endedRun(statusRow("task-1", "completed", file)),
+    ]);
+    const lifecycle = backgroundLifecycle(runtime, host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+    await status.nextRead();
+
+    // act
+    runtime.advanceGeneration();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
+    assert.deepStrictEqual(status.reads, [RUN_DIRECTORY]);
+    assert.strictEqual(status.waits.length, 0);
+  });
+
+  test("HEVT-07: a bridge load during a read runs nothing and ends the reads", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const status = scriptedReader([], () => {
+      runtime.advanceGeneration();
+      return Promise.resolve(endedRun(statusRow("task-1", "completed", file)));
+    });
+    const lifecycle = backgroundLifecycle(runtime, host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.strictEqual(status.waits.length, 0);
+  });
+
+  test("HEVT-07: a bridge load during the tool check of the result follows nothing", async () => {
+    // arrange
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const status = scriptedReader([]);
+    const tools = {
+      agentTool: () => {
+        runtime.advanceGeneration();
+        return Promise.resolve(true);
+      },
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(
+      runtime,
+      host.pi,
+      executor,
+      tools,
+      undefined,
+      undefined,
+      status.reader,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // assert
+    assert.strictEqual(status.waits.length, 0);
+  });
+
+  test("D-RG4-01: the result of a subagent tool that is not pi-subagents' own is not followed", async () => {
+    // arrange
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([]);
+    const tools = { agentTool: () => Promise.resolve(false) } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(
+      childRuntime(),
+      host.pi,
+      executor,
+      tools,
+      undefined,
+      undefined,
+      status.reader,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // assert
+    assert.strictEqual(status.waits.length, 0);
+    assert.deepStrictEqual(status.reads, []);
+  });
+
+  test("HEVT-07: 20 reads in a row that find no status end the reads with one debug line that names no path", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([undefined]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    for (let read = 0; read < 20; read += 1) {
+      await status.nextRead();
+    }
+
+    // assert
+    assert.strictEqual(status.reads.length, 20);
+    assert.strictEqual(status.waits.length, 0);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the status of the background workflow of tool call call-1 did not read 20 times",
+    ]);
+  });
+
+  test("HEVT-07: a status that reads between misses starts the count of misses again", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const misses = Array.from({ length: 19 }, () => undefined);
+    const status = scriptedReader([...misses, runningRun(), ...misses]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    for (let read = 0; read < 39; read += 1) {
+      await status.nextRead();
+    }
+
+    // assert
+    assert.strictEqual(status.waits.length, 1);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("NFR-2: a read that rejects writes one debug line and the reads go on", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([], () => Promise.reject(new TypeError("read failed")));
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.strictEqual(status.waits.length, 1);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the status read of tool call call-1 failed (TypeError)",
+    ]);
+  });
+
+  test("NFR-2: rows whose start rejects write one debug line and the reads go on", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([runningRun(statusRow("task-1", "running", "/runs/child-1"))]);
+    const lifecycle = lifecycleOf(
+      childRuntime(),
+      host.pi,
+      executor,
+      OWN_TOOLS,
+      undefined,
+      () => Promise.reject(new RangeError("header failed")),
+      status.reader,
+    );
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.strictEqual(status.waits.length, 1);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the status rows of tool call call-1 failed (RangeError)",
+    ]);
+  });
+
+  test("HEVT-07: a followed run that the cap drops is read no more", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([runningRun()]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+    for (let call = 2; call <= 65; call += 1) {
+      await lifecycle.beforeToolResult(launchResult(`call-${call}`, "task-1"), host.context);
+    }
+
+    // act
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(status.reads, []);
+    assert.strictEqual(status.waits.length, 0);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: dropped the oldest foreground call of 64",
+    ]);
+  });
+
+  test("HEVT-07: a run whose children all run in a runner drops its launch records when it ends", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([endedRun()]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+    await lifecycle.beforeToolResult(launchResult("call-1", "task-1"), host.context);
+    await status.nextRead();
+
+    // act
+    for (let call = 2; call <= 65; call += 1) {
+      await lifecycle.beforeToolResult(launchResult(`call-${call}`, "task-1"), host.context);
+    }
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("HEVT-07: the launch of the next child reads the status once, then waits for the end it shows", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, steps, begun, release } = heldExecutor("stopper");
+    const host = noticeHost();
+    const status = scriptedReader([endedRun(statusRow(LEFT, "completed", file))]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    const wait = lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1"));
+    const launched = wait?.then(() => [...steps]);
+    await begun;
+    const readsWhileHeld = [...status.reads];
+    release();
+    const stepsAtLaunch = await launched;
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(readsWhileHeld, [RUN_DIRECTORY]);
+    assert.deepStrictEqual(stepsAtLaunch?.at(-1), "stopper child-1 ends");
+    assert.deepStrictEqual(status.reads, [RUN_DIRECTORY]);
+    assert.strictEqual(lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1")), undefined);
+  });
+
+  test("HEVT-07: the launch of a child after a bridge load reads nothing", async () => {
+    // arrange
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const status = scriptedReader([runningRun()]);
+    const lifecycle = backgroundLifecycle(runtime, host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+    runtime.advanceGeneration();
+
+    // act
+    await lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1"));
+
+    // assert
+    assert.deepStrictEqual(status.reads, []);
+  });
+
+  test("HEVT-07: with no child hook routed, a child's start and end run nothing and show nothing", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      runningRun(statusRow("task-1", "running", file)),
+      endedRun(statusRow("task-1", "completed", file)),
+    ]);
+    const lifecycle = backgroundLifecycle(createHooksRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(noticeTexts(host.capture), []);
+    assert.deepStrictEqual(logged, []);
   });
 });

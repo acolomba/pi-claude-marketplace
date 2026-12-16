@@ -53,6 +53,19 @@
 // child never starts again and a running child keeps its end; pi-subagents'
 // own budget of children per run bounds the entries of one call. A dropped
 // call that is still live is followed as a new call at its next update.
+//
+// A background workflow's call ends at once, before its children run, and
+// its result names the run's directory. The observer keeps following such a
+// call of pi-subagents' own tool through the run's status file: one read at
+// a time, half a second apart, on a timer that keeps no process alive. Each
+// read gives the rows of the children whose step runs in pi's process, and
+// those rows start and end their children as a live update's rows do, so the
+// hooks run up to half a second after the child's start or end. The reads
+// stop at the read that shows the run in an end state, when a bridge load
+// starts a new generation, when the cap drops the call, or after
+// `MAX_UNREAD_STATUS` reads in a row that find no status. The launch call of
+// the next child reads the status once before it waits for the ends in
+// progress.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -68,6 +81,7 @@ import { SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { laneFires, runStopFailureEvent, showStopNotices } from "./settle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
+import { WORKFLOW_STATUS_READER } from "./workflow-status.ts";
 
 import type {
   ExtensionAPI,
@@ -81,11 +95,25 @@ import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { HooksRuntime } from "./runtime.ts";
 import type { StopLane } from "./settle.ts";
+import type { WorkflowStatus, WorkflowStatusReader } from "./workflow-status.ts";
 
 /** The proof that a tool is pi-subagents' own `subagent` tool (D-RG4-01). */
 export interface AgentToolCheck {
   readonly agentTool: (piName: string) => Promise<boolean>;
 }
+
+/** How the observer reads the files that pi-subagents writes. */
+export interface SubagentFileReads {
+  /** Reads the id in the header of a child's session file, its `agent_id`. */
+  readonly readHeaderId: (file: string) => Promise<string | undefined>;
+  /** Reads a background workflow's status and times its reads (HEVT-07). */
+  readonly statusReader: WorkflowStatusReader;
+}
+
+const SUBAGENT_FILE_READS: SubagentFileReads = {
+  readHeaderId: readSessionHeaderId,
+  statusReader: WORKFLOW_STATUS_READER,
+};
 
 /** The observer of the foreground children of one bridge generation. */
 export interface SubagentLifecycle {
@@ -140,6 +168,31 @@ interface FollowedCall {
 
 // The key of a single call's own entry among the entries of its call.
 const SINGLE_CHILD = "";
+
+// HEVT-07: the reads in a row that find no status before the observer stops
+// following a background workflow, ten seconds at one read each half second.
+const MAX_UNREAD_STATUS = 20;
+
+// The states of a background workflow's run before it ends.
+const RUN_STATES: ReadonlySet<string> = new Set(["queued", "running"]);
+
+// A background workflow call that the observer follows through its run's
+// status file: the context of its result, the reads in a row that found no
+// status, and the last read in the queue.
+interface FollowedRun {
+  readonly toolCallId: string;
+  readonly runDirectory: string;
+  readonly ctx: ExtensionContext;
+  unread: number;
+  reading: Promise<void>;
+}
+
+// What one status read began: the handling of its rows, which never rejects.
+interface StatusRead {
+  readonly handled: Promise<void>;
+}
+
+const NO_ROWS: StatusRead = { handled: Promise.resolve() };
 
 function fieldsOf(value: unknown): Fields {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -232,8 +285,8 @@ function childFacts({ agentId, durationMs, toolCount }: ChildEntry): HookToolFac
 /**
  * Creates the observer of one bridge generation. Its record of calls starts
  * empty, so a bridge load forgets every child, and a handler that resumes
- * after a later load runs no hook. `readHeaderId` reads the id in the header
- * of a child's session file, which becomes the child's `agent_id`.
+ * after a later load runs no hook. `files` reads the files that pi-subagents
+ * writes for its children and runs.
  */
 export function createSubagentLifecycle(
   runtime: HooksRuntime,
@@ -242,10 +295,13 @@ export function createSubagentLifecycle(
   tools: AgentToolCheck,
   executor?: HookExecutor,
   isBackgroundRun: (runId: string) => boolean = () => false,
-  readHeaderId: (file: string) => Promise<string | undefined> = readSessionHeaderId,
+  files: SubagentFileReads = SUBAGENT_FILE_READS,
 ): SubagentLifecycle {
+  const { readHeaderId, statusReader } = files;
   // Each followed call; a single call's entry has the key `SINGLE_CHILD`.
   const calls = new Map<string, FollowedCall>();
+  // HEVT-07: each background workflow call followed through its status file.
+  const runs = new Map<string, FollowedRun>();
   // HEVT-07: the ends in progress of each workflow call.
   const ending = new Map<string, Set<Promise<void>>>();
   const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
@@ -467,12 +523,13 @@ export function createSubagentLifecycle(
 
   // HEVT-07: follows a workflow child once it shows `activity`, the mark of a
   // child that runs in the parent's process, and starts it as a single child.
-  // A child whose run pi-subagents announced as a background run is not
-  // followed.
+  // A row of a background workflow's status names only such a child. A child
+  // whose run pi-subagents announced as a background run is not followed.
   async function onWorkflowChild(
     toolCallId: string,
     child: Fields,
     ctx: ExtensionContext,
+    inProcess = false,
   ): Promise<void> {
     const childId = textOf(child, "childId");
     const runId = textOf(child, "runId");
@@ -480,7 +537,11 @@ export function createSubagentLifecycle(
       return;
     }
 
-    if (entryOf(toolCallId, childId) === undefined && !Object.hasOwn(child, "activity")) {
+    if (
+      !inProcess &&
+      entryOf(toolCallId, childId) === undefined &&
+      !Object.hasOwn(child, "activity")
+    ) {
       return;
     }
 
@@ -515,17 +576,18 @@ export function createSubagentLifecycle(
     return end;
   }
 
-  // HEVT-07: claims, as the update arrives, the end of each followed child
-  // that a row shows in an end state, and returns the ends it began.
-  function claimEnds(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void>[] {
-    const details = fieldsOf(fieldsOf(event.partialResult).details);
-    if (event.toolName !== SUBAGENT_TOOL_NAME || details.mode !== "workflow" || !current()) {
-      return [];
-    }
-
-    touch(event.toolCallId);
+  // HEVT-07: claims, as the rows arrive, the end of each followed child that
+  // a row shows in an end state, and returns the ends it began. A row of a
+  // background workflow's status follows its child from that row.
+  function claimEndRows(
+    toolCallId: string,
+    children: readonly Fields[],
+    ctx: ExtensionContext,
+    inProcess: boolean,
+  ): Promise<void>[] {
+    touch(toolCallId);
     const ends: Promise<void>[] = [];
-    for (const child of workflowChildrenOf(details)) {
+    for (const child of children) {
       const state = textOf(child, "state");
       const childId = textOf(child, "childId");
       if (state === undefined || !END_STATES.has(state) || childId === undefined) {
@@ -533,13 +595,42 @@ export function createSubagentLifecycle(
       }
 
       const entry =
-        entryOf(event.toolCallId, childId) ?? launchedEntry(event.toolCallId, childId, child);
+        entryOf(toolCallId, childId) ??
+        (inProcess
+          ? inProcessEntry(toolCallId, childId, child)
+          : launchedEntry(toolCallId, childId, child));
       if (entry?.workflow !== undefined && entry.ended !== true) {
-        ends.push(claimEnd(event.toolCallId, entry, child, state, ctx));
+        ends.push(claimEnd(toolCallId, entry, child, state, ctx));
       }
     }
 
     return ends;
+  }
+
+  function claimEnds(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void>[] {
+    const details = fieldsOf(fieldsOf(event.partialResult).details);
+    if (event.toolName !== SUBAGENT_TOOL_NAME || details.mode !== "workflow" || !current()) {
+      return [];
+    }
+
+    return claimEndRows(event.toolCallId, workflowChildrenOf(details), ctx, false);
+  }
+
+  // HEVT-07: follows, from its first row, a child of a background workflow
+  // that no read showed running, unless its run is a background run.
+  function inProcessEntry(
+    toolCallId: string,
+    childId: string,
+    child: Fields,
+  ): ChildEntry | undefined {
+    const runId = textOf(child, "runId");
+    if (runId !== undefined && isBackgroundRun(runId)) {
+      return undefined;
+    }
+
+    const entry = entryFor(toolCallId, childId);
+    entry.workflow = { toolCallId, childId, runId };
+    return entry;
   }
 
   // HEVT-07: the agent that the passed `subagent_launch` call of a child
@@ -727,13 +818,140 @@ export function createSubagentLifecycle(
     await stop({ agentId, agentType, sessionFile }, textOf(result, "finalOutput"), toolCallId, ctx);
   }
 
+  function following(run: FollowedRun): boolean {
+    return runs.get(run.toolCallId) === run && calls.has(run.toolCallId) && current();
+  }
+
+  function unfollow(run: FollowedRun): void {
+    if (runs.get(run.toolCallId) === run) {
+      runs.delete(run.toolCallId);
+      calls.delete(run.toolCallId);
+    }
+  }
+
+  // HEVT-07: gives the rows of one status read to the code of a live
+  // update's rows: the ends are claimed before anything else, and the
+  // returned handling never rejects. A run whose state ended, or whose
+  // status did not read `MAX_UNREAD_STATUS` times in a row, is no longer
+  // followed. No path and no row reaches a debug line.
+  function applyStatus(run: FollowedRun, status: WorkflowStatus | undefined): StatusRead {
+    if (!following(run)) {
+      return NO_ROWS;
+    }
+
+    if (status === undefined) {
+      run.unread += 1;
+      if (run.unread >= MAX_UNREAD_STATUS) {
+        unfollow(run);
+        hookDebugLog(
+          `SubagentStart: the status of the background workflow of tool call ${run.toolCallId} did not read ${MAX_UNREAD_STATUS} times`,
+        );
+      }
+
+      return NO_ROWS;
+    }
+
+    run.unread = 0;
+    const ends = claimEndRows(run.toolCallId, status.rows, run.ctx, true);
+    const starts = status.rows.map((row) => onWorkflowChild(run.toolCallId, row, run.ctx, true));
+    if (!RUN_STATES.has(status.state)) {
+      unfollow(run);
+    }
+
+    return {
+      handled: Promise.all([...starts, ...ends]).then(
+        () => undefined,
+        (error: unknown) => {
+          hookDebugLog(
+            `SubagentStart: the status rows of tool call ${run.toolCallId} failed (${failureClass(error)})`,
+          );
+        },
+      ),
+    };
+  }
+
+  // HEVT-07: reads the run's status once, after the read before it, and
+  // gives what `applyStatus` gives. A read that rejects writes one debug line.
+  function readRun(run: FollowedRun): Promise<StatusRead> {
+    const read = run.reading
+      .then(async () =>
+        following(run) ? applyStatus(run, await statusReader.read(run.runDirectory)) : NO_ROWS,
+      )
+      .catch((error: unknown) => {
+        hookDebugLog(
+          `SubagentStart: the status read of tool call ${run.toolCallId} failed (${failureClass(error)})`,
+        );
+        return NO_ROWS;
+      });
+    run.reading = read.then(() => undefined);
+    return read;
+  }
+
+  // HEVT-07: one timed read of a followed run, whose rows are handled before
+  // the next read is timed.
+  async function tick(run: FollowedRun): Promise<void> {
+    if (following(run)) {
+      const { handled } = await readRun(run);
+      await handled;
+    }
+
+    if (!following(run)) {
+      unfollow(run);
+      return;
+    }
+
+    statusReader.wait(() => tick(run));
+  }
+
+  // HEVT-07: the launch of the next child of a followed run reads the status
+  // once, then waits for the ends in progress.
+  async function readThenEnds(run: FollowedRun): Promise<void> {
+    await readRun(run);
+    await endsOf(run.toolCallId);
+  }
+
+  // HEVT-07: follows the background workflow of a result of pi-subagents'
+  // own workflow call through the status file of the run that it names, with
+  // the result's context. Any other result with `asyncId` forgets its call.
+  async function followRun(
+    event: ToolResultEvent,
+    details: Fields,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    const runDirectory = textOf(details, "asyncDir");
+    if (
+      runDirectory === undefined ||
+      !(await isWorkflowCall(event.toolName, details)) ||
+      !current()
+    ) {
+      calls.delete(event.toolCallId);
+      return;
+    }
+
+    callFor(event.toolCallId);
+    const run: FollowedRun = {
+      toolCallId: event.toolCallId,
+      runDirectory,
+      ctx,
+      unread: 0,
+      reading: Promise.resolve(),
+    };
+    runs.set(event.toolCallId, run);
+    statusReader.wait(() => tick(run));
+  }
+
   // HEVT-07: ends the children of a workflow call that the observer follows
-  // and that no update ended.
+  // and that no update ended, or follows a background workflow.
   async function endWorkflow(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
+    const details = fieldsOf(event.details);
+    if (typeof details.asyncId === "string") {
+      await followRun(event, details, ctx);
+      return;
+    }
+
     const call = calls.get(event.toolCallId);
     calls.delete(event.toolCallId);
-    const details = fieldsOf(event.details);
-    if (call === undefined || typeof details.asyncId === "string") {
+    if (call === undefined) {
       return;
     }
 
@@ -832,9 +1050,13 @@ export function createSubagentLifecycle(
       }
     },
     beforeLaunch(event) {
-      return event.toolName === SUBAGENT_LAUNCH_TOOL_NAME && event.parentToolCallId !== undefined
-        ? endsOf(event.parentToolCallId)
-        : undefined;
+      const parent = event.parentToolCallId;
+      if (event.toolName !== SUBAGENT_LAUNCH_TOOL_NAME || parent === undefined) {
+        return undefined;
+      }
+
+      const run = runs.get(parent);
+      return run === undefined ? endsOf(parent) : readThenEnds(run);
     },
   };
 }

@@ -792,6 +792,28 @@ Feature: Plugin subagent child
       | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |                                     |                  |                       |
       | main    | StopFailure   |           | demo:right | second   | session file of main | main                   | 400: {"message":"stub model error"} |                  |                       |
 
+  Scenario: Each in-process child of a background workflow runs SubagentStart and then SubagentStop once in the main session
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name        | event         | matcher | form | on reentry | output |
+      | child-start | SubagentStart |         |      |            |        |
+      | child-stop  | SubagentStop  |         |      |            |        |
+    When pi-subagents, with its async-by-default setting false, runs from a main pi session one background workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:
+      | name  | background | tools | tool calls |
+      | left  |            | Bash  | bash       |
+      | right |            | Bash  | bash       |
+    Then the plugin's runs of the events that start and end each child come in this order for that child:
+      | session | event         | agent type | agent id |
+      | main    | SubagentStart | demo:left  | first    |
+      | main    | SubagentStop  | demo:left  | first    |
+      | main    | SubagentStart | demo:right | second   |
+      | main    | SubagentStop  | demo:right | second   |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message | stop hook active | agent transcript path  |
+      | main    | SubagentStart |           | demo:left  | first    | session file of main | main                   |                        |                  |                        |
+      | main    | SubagentStop  |           | demo:left  | first    | session file of main | main                   | Done.                  | false            | session file of first  |
+      | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |                        |                  |                        |
+      | main    | SubagentStop  |           | demo:right | second   | session file of main | main                   | Done.                  | false            | session file of second |
+
   Scenario: Each runner child of a foreground workflow runs its own SubagentStart and SubagentStop, and the main session runs neither
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher | form | on reentry | output |
