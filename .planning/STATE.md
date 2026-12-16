@@ -5,10 +5,10 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Phase 04 planned (11 plans), ready to execute
+stopped_at: Phase 04 executing, plan 1 of 11
 last_updated: "2026-12-16T03:16:25.684Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 04 planned in 11 plans
+last_activity_desc: Phase 04 execution started
 state_head: af5cc617a517a130512d4e2ee98adc9454d6f315
 progress:
   total_phases: 17
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 4 (Subagent Hooks) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-15 — Phase 04 planned in 11 plans
+Phase: 4 (Subagent Hooks) — EXECUTING
+Plan: 1 of 11
+Status: Executing Phase 04
+Last activity: 2026-12-15 — Phase 04 execution started
 
 Progress: [██░░░░░░░░] 18%
 
