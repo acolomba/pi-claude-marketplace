@@ -794,27 +794,6 @@ describe("readCatalogFacts", () => {
     assert.deepStrictEqual(facts, [GOOD_FACT]);
   });
 
-  test("keeps the facts of two entries with one name apart", async (testContext) => {
-    // arrange
-    const marketplace = await clonedMarketplace(testContext, [
-      { name: "twin", source: "./plugins/good" },
-      { name: "twin", source: "./plugins/gone" },
-    ]);
-    const completionCache = createCompletionCache();
-    const firstFacts = await readAllFacts(marketplace, completionCache);
-    await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
-      recursive: true,
-    });
-
-    // act
-    const keptFacts = await readAllFacts(marketplace, completionCache);
-
-    // assert
-    const expectedFacts = [GOOD_FACT, MISSING_FOLDER_FACT];
-    assert.deepStrictEqual(firstFacts, expectedFacts);
-    assert.deepStrictEqual(keptFacts, expectedFacts);
-  });
-
   test("reads an entry that is not of the loaded catalog from its files", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [

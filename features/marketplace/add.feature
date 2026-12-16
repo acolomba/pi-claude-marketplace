@@ -571,6 +571,33 @@ Feature: Marketplace add
       | is not valid json          | url         | https://{git host}/acme/tools.git | unparseable      |
       | breaks the manifest schema | url         | https://{git host}/acme/tools.git | invalid manifest |
 
+  Scenario: Adding a marketplace whose manifest names one plugin twice fails as invalid manifest
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "lint", "source": "./plugins/lint", "version": "1.0.0" },
+          { "name": "lint", "source": "./plugins/lint", "version": "2.0.0" }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | A marketplace operation has failed. |
+    Then the result lists these marketplaces:
+      | name                      | scope   | status | reasons          |
+      | {home}/marketplaces/tools | project | failed | invalid manifest |
+    Then the "claude-plugins.json" file of the project scope does not exist
+
   Scenario: Adding a marketplace installs the missing dependency of an installed plugin that it offers
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

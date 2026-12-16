@@ -101,6 +101,20 @@ function normalizeDependencyEntries(raw: unknown): unknown {
 }
 
 /**
+ * D-PS-16: the position of the first entry whose name an earlier entry has, or
+ * -1. A name finds one plugin in every command, so a catalog that repeats one
+ * is malformed.
+ */
+function repeatedNameIndex(plugins: MarketplaceManifest["plugins"]): number {
+  const names = new Set<string>();
+  return plugins.findIndex(({ name }) => {
+    const repeated = names.has(name);
+    names.add(name);
+    return repeated;
+  });
+}
+
+/**
  * NFR-8 / D-14: the sole marketplace.json read+parse+validate. This is the ONLY
  * marketplace.json file read in the repo (CACHE-06) and the injected loader
  * behind the cache. Valid entries retain the RAW JSON.parse value (WR-01),
@@ -139,6 +153,13 @@ async function loadMarketplaceManifestUncached(
       .map((error) => `${error.instancePath || "<root>"}: ${error.message}`)
       .join("");
     throw new InvalidMarketplaceManifestError(`marketplace.json schema invalid: ${detail}`);
+  }
+
+  const repeated = repeatedNameIndex(parsed.plugins);
+  if (repeated !== -1) {
+    throw new InvalidMarketplaceManifestError(
+      `marketplace.json schema invalid: /plugins/${repeated}/name: duplicate plugin name "${parsed.plugins[repeated]?.name}"`,
+    );
   }
 
   return { manifest: parsed, comparisonJson };

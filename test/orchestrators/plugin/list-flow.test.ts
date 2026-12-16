@@ -1707,46 +1707,6 @@ test("FSTAT-02 / FSTAT-04: same-name partially-installed + partially-upgradable 
   });
 });
 
-// USTAT-01 / SNM-11 / D-64-01: two NOT-installed manifest entries that share a
-// name (the manifest schema carries no name-uniqueness constraint) both
-// resolve `partially-available`, so two `(partially-available)` rows land in one
-// block. The in-block sort compares them (byName === 0), invoking `scopeOf` on
-// the `partially-available` status -- the only list-surface producer of that arm.
-test("USTAT-01 / SNM-11: two same-name not-installed partially-available rows exercise the partially-available scope-sort arm", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const userRoot = path.join(home, ".pi", "agent");
-    await seedMarketplace({
-      scope: "user",
-      scopeRoot: userRoot,
-      cwd,
-      mpName: "mp1",
-      manifest: {
-        name: "mp1",
-        plugins: [
-          { name: "dup", source: "./dup", version: "1.0.0", lspServers: { ls: {} } },
-          { name: "dup", source: "./dup", version: "1.0.0", lspServers: { ls: {} } },
-        ],
-      },
-      installablePluginDirs: ["dup/skills"],
-    });
-
-    const { ctx, run, notifications, ui } = makeCtx();
-
-    // act
-    await listPlugins({ ctx, run, cwd, scope: "user" });
-
-    // assert
-    assert.equal(notifications.length, 1);
-    const out = notifications[0]!.message;
-    const matches = out.match(/⊖ dup v1\.0\.0 \(partially-available\) \{lsp\}/g) ?? [];
-    assert.equal(matches.length, 2, out);
-
-    verify(ctx);
-    verify(ui);
-  });
-});
-
 test("LIST-01 / D-67-01: passive (no filter flag) shows every bucket and the not-installed partial row renders the `(partially-available)` byte form", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
@@ -5327,7 +5287,6 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             displayName: "Beta Styler",
             description: "Checks style",
           },
-          { name: "beta", source: "./beta", version: "2.0.0", description: "Lints" },
           { name: "gamma", source: "./gamma", version: "3.0.0", displayName: 1 },
         ],
       },
@@ -5362,7 +5321,6 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             description: "Checks style",
             installed: false,
           },
-          { name: "beta", description: "Lints", installed: false },
           { name: "gamma", description: undefined, installed: false },
         ],
       },
@@ -5374,7 +5332,6 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
       [
         { name: "alpha", description: "Reviews code" },
         { name: "beta", description: "Checks style" },
-        { name: "beta", description: "Lints" },
         { name: "gamma", description: undefined },
       ],
     );

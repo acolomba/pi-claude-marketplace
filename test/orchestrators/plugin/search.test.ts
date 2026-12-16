@@ -312,82 +312,6 @@ test("RANK-01: interleaves the hits of every marketplace and scope in rank order
   verifyBoundary();
 });
 
-test("SRCH-02: of three catalog entries with one name, shows only the entry whose own description matches", async () => {
-  // arrange
-  const { loadRows } = createRowSource([
-    {
-      pluginScope: "user",
-      mpName: "tools",
-      manifest: catalog("tools", [
-        { name: "alpha", description: "Ships builds" },
-        { name: "alpha", description: "Reviews code" },
-        { name: "alpha", description: "Ships tests" },
-      ]),
-      rows: [
-        { ...available("alpha"), description: "Ships builds" },
-        { ...available("alpha"), version: "2.0.0", description: "Reviews code" },
-        { ...available("alpha"), version: "3.0.0", description: "Ships tests" },
-      ],
-    },
-  ]);
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
-
-  // act
-  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["reviews"] });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message: [
-        "○ alpha@tools [user] v2.0.0 (available)",
-        "    Reviews code",
-        "",
-        "Plugin search: 1 matched",
-      ].join("\n"),
-    },
-  ]);
-  verifyBoundary();
-});
-
-test("RANK-03: shows and counts every matching catalog entry of one name, each ranked by its own description", async () => {
-  // arrange
-  const { loadRows } = createRowSource([
-    {
-      pluginScope: "user",
-      mpName: "tools",
-      manifest: catalog("tools", [
-        { name: "alpha", description: "A reviewer" },
-        { name: "alpha", description: "Code review" },
-      ]),
-      rows: [
-        { ...available("alpha"), description: "A reviewer" },
-        { ...available("alpha"), version: "2.0.0", description: "Code review" },
-      ],
-    },
-  ]);
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
-
-  // act
-  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message: [
-        "○ alpha@tools [user] v2.0.0 (available)",
-        "    Code review",
-        "○ alpha@tools [user] v1.0.0 (available)",
-        "    A reviewer",
-        "",
-        "Plugin search: 2 matched",
-      ].join("\n"),
-    },
-  ]);
-  verifyBoundary();
-});
-
 test("SRCH-08: a catalog that cannot be read follows the matches at error severity", async () => {
   // arrange
   const { loadRows } = createRowSource(
@@ -817,8 +741,7 @@ test("SRCH-09: a list exactly as long as the limit has no not-shown part", async
 
 /**
  * The user record of `tools`, in mixed catalog order: two plugins that match
- * `review` by name, then three of equal rank that match by description, one
- * of them in two catalog entries with one name.
+ * `review` by name, then three of equal rank that match by description.
  */
 function toolsWithRankTies(): SeededRecord {
   return {
@@ -830,7 +753,6 @@ function toolsWithRankTies(): SeededRecord {
       { name: "beta", description: "Review gate" },
       { name: "review-a" },
       { name: "audit", description: "Review gate" },
-      { name: "beta", description: "Review gate" },
     ]),
     rows: [
       { ...available("lint"), description: "Review gate" },
@@ -838,7 +760,6 @@ function toolsWithRankTies(): SeededRecord {
       { ...available("beta"), description: "Review gate" },
       available("review-a"),
       { ...available("audit"), description: "Review gate" },
-      { ...available("beta"), version: "2.0.0", description: "Review gate" },
     ],
   };
 }
@@ -850,8 +771,6 @@ const RANK_TIE_LINES = [
   "    Review gate",
   "○ beta@tools [user] v1.0.0 (available)",
   "    Review gate",
-  "○ beta@tools [user] v2.0.0 (available)",
-  "    Review gate",
   "○ lint@tools [user] v1.0.0 (available)",
   "    Review gate",
 ];
@@ -861,34 +780,34 @@ for (const { limit, lines, chosen, tally } of [
     limit: 3,
     lines: RANK_TIE_LINES.slice(0, 4),
     chosen: ["review-a", "review-b", "audit"],
-    tally: "6 matched, 3 not shown",
+    tally: "5 matched, 2 not shown",
   },
   {
     limit: 4,
     lines: RANK_TIE_LINES.slice(0, 6),
     chosen: ["review-a", "review-b", "audit", "beta"],
-    tally: "6 matched, 2 not shown",
+    tally: "5 matched, 1 not shown",
+  },
+  {
+    limit: 5,
+    lines: RANK_TIE_LINES,
+    chosen: ["review-a", "review-b", "audit", "beta", "lint"],
+    tally: "5 matched",
   },
   {
     limit: 6,
     lines: RANK_TIE_LINES,
     chosen: ["review-a", "review-b", "audit", "beta", "lint"],
-    tally: "6 matched",
-  },
-  {
-    limit: 7,
-    lines: RANK_TIE_LINES,
-    chosen: ["review-a", "review-b", "audit", "beta", "lint"],
-    tally: "6 matched",
+    tally: "5 matched",
   },
   {
     limit: 1e20,
     lines: RANK_TIE_LINES,
     chosen: ["review-a", "review-b", "audit", "beta", "lint"],
-    tally: "6 matched",
+    tally: "5 matched",
   },
 ]) {
-  test(`SRCH-09 / RANK-01: with --limit ${limit} of 6 matches with rank ties, selects and shows the first in rank, name, and catalog order`, async () => {
+  test(`SRCH-09 / RANK-01: with --limit ${limit} of 5 matches with rank ties, selects and shows the first in rank and name order`, async () => {
     // arrange
     const { loadRows, picks } = createRowSource([toolsWithRankTies()]);
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
@@ -946,49 +865,6 @@ test("SRCH-09: lists a failed catalog after the rows shown, uncut and uncounted"
       severity: "error",
     },
   ]);
-  verifyBoundary();
-});
-
-test("SRCH-09 / WR-02: selects two matching catalog entries of one name by that name, shows the better one, and counts both", async () => {
-  // arrange
-  const { loadRows, picks } = createRowSource([
-    {
-      pluginScope: "user",
-      mpName: "tools",
-      manifest: catalog("tools", [
-        { name: "beta", description: "Reviews code" },
-        { name: "beta", description: "Review gate" },
-      ]),
-      rows: [
-        { ...available("beta"), description: "Reviews code" },
-        { ...available("beta"), version: "2.0.0", description: "Review gate" },
-      ],
-    },
-  ]);
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
-
-  // act
-  await searchPlugins({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: WORKSPACE,
-    terms: ["review"],
-    limit: 1,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message: [
-        "○ beta@tools [user] v2.0.0 (available)",
-        "    Review gate",
-        "",
-        "Plugin search: 2 matched, 1 not shown",
-      ].join("\n"),
-    },
-  ]);
-  assert.deepStrictEqual(picks, [[new Set()], [new Set(["beta"])]]);
   verifyBoundary();
 });
 
@@ -1166,164 +1042,6 @@ test("SMF-01 / D-PS-11: a display-name match sorts above a description match who
   ]);
   verifyBoundary();
 });
-
-for (const { order, displayNames } of [
-  { order: "the first", displayNames: ["Review Deployer", "Deployer"] },
-  { order: "the second", displayNames: ["Deployer", "Review Deployer"] },
-]) {
-  test(`SMF-01: of two entries with one name and one description, a display-name match of ${order} shows and counts both rows`, async () => {
-    // arrange
-    const { loadRows, picks } = createRowSource([
-      {
-        pluginScope: "user",
-        mpName: "tools",
-        manifest: catalog(
-          "tools",
-          displayNames.map((displayName) => ({
-            name: "deploy",
-            displayName,
-            description: "Ships builds",
-          })),
-        ),
-        rows: [
-          { ...available("deploy"), description: "Ships builds" },
-          { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
-        ],
-      },
-    ]);
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-    const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
-
-    // act
-    await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "○ deploy@tools [user] v1.0.0 (available)",
-          "    Ships builds",
-          "○ deploy@tools [user] v2.0.0 (available)",
-          "    Ships builds",
-          "",
-          "Plugin search: 2 matched",
-        ].join("\n"),
-      },
-    ]);
-    assert.deepStrictEqual(picks, [[new Set()], [new Set(["deploy"])]]);
-    verifyBoundary();
-  });
-}
-
-test("SMF-01: two entries with one name and one description rank with the better of their two matching display names", async () => {
-  // arrange
-  const { loadRows } = createRowSource([
-    {
-      pluginScope: "user",
-      mpName: "tools",
-      manifest: catalog("tools", [
-        { name: "alpha", displayName: "Reviewers" },
-        { name: "deploy", displayName: "Review Deployer", description: "Ships builds" },
-        { name: "deploy", displayName: "Reviewers", description: "Ships builds" },
-      ]),
-      rows: [
-        available("alpha"),
-        { ...available("deploy"), description: "Ships builds" },
-        { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
-      ],
-    },
-  ]);
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const searchPlugins = withDefaultLimit(createSearchPlugins(loadRows));
-
-  // act
-  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd: WORKSPACE, terms: ["review"] });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message: [
-        "○ deploy@tools [user] v1.0.0 (available)",
-        "    Ships builds",
-        "○ deploy@tools [user] v2.0.0 (available)",
-        "    Ships builds",
-        "○ alpha@tools [user] v1.0.0 (available)",
-        "",
-        "Plugin search: 3 matched",
-      ].join("\n"),
-    },
-  ]);
-  verifyBoundary();
-});
-
-for (const { limit, lines, expectedPicks } of [
-  {
-    limit: 20,
-    lines: [
-      "○ deploy@tools [user] v1.0.0 (available)",
-      "    Ships builds",
-      "○ deploy@tools [user] v2.0.0 (available)",
-      "    Ships builds",
-      "○ alpha@tools [user] v1.0.0 (available)",
-      "    code review",
-      "○ beta@tools [user] v1.0.0 (available)",
-      "    code review",
-      "",
-      "Plugin search: 4 matched",
-    ],
-    expectedPicks: [[new Set()], [new Set(["deploy", "alpha", "beta"])]],
-  },
-  {
-    limit: 2,
-    lines: [
-      "○ deploy@tools [user] v1.0.0 (available)",
-      "    Ships builds",
-      "○ deploy@tools [user] v2.0.0 (available)",
-      "    Ships builds",
-      "",
-      "Plugin search: 4 matched, 2 not shown",
-    ],
-    expectedPicks: [[new Set()], [new Set(["deploy"])]],
-  },
-]) {
-  test(`SMF-01 / SRCH-09: with a limit of ${limit}, a match through the second entry's display name shows first, and the tally agrees with the rows`, async () => {
-    // arrange
-    const { loadRows, picks } = createRowSource([
-      {
-        pluginScope: "user",
-        mpName: "tools",
-        manifest: catalog("tools", [
-          { name: "deploy", displayName: "Deployer", description: "Ships builds" },
-          { name: "deploy", displayName: "Review Deployer", description: "Ships builds" },
-          { name: "alpha", description: "code review" },
-          { name: "beta", description: "code review" },
-        ]),
-        rows: [
-          { ...available("deploy"), description: "Ships builds" },
-          { ...available("deploy"), version: "2.0.0", description: "Ships builds" },
-          { ...available("alpha"), description: "code review" },
-          { ...available("beta"), description: "code review" },
-        ],
-      },
-    ]);
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-    const searchPlugins = createSearchPlugins(loadRows);
-
-    // act
-    await searchPlugins({
-      ctx,
-      run: runWithNothingLoaded(),
-      cwd: WORKSPACE,
-      terms: ["review"],
-      limit,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [{ message: lines.join("\n") }]);
-    assert.deepStrictEqual(picks, expectedPicks);
-    verifyBoundary();
-  });
-}
 
 test("SMF-02 / D-PS-11: a marketplace-name match sorts below a description match whose name sorts after it", async () => {
   // arrange

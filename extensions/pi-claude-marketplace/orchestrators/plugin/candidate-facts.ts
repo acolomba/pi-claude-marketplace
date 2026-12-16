@@ -138,7 +138,6 @@ export async function readCatalogFacts(options: CatalogFactsOptions): Promise<Ca
     return { manifest, factOf: readFact, save: () => Promise.resolve() };
   }
 
-  // By the entry itself, because two entries can have one name.
   const positions = new Map(manifest.plugins.map((entry, position) => [entry, position]));
   return {
     manifest,

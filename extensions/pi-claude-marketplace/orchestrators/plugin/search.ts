@@ -8,9 +8,9 @@
 // `list`'s. It asks twice. The first pass ranks every candidate of each
 // catalog itself (D-PS-10) and composes no row. The second composes the rows
 // of the chosen hits: only the rows shown when the filters do not depend on
-// plugin files, else every match (SRCH-09, SRCH-10). Each composed row is
-// ranked again by its own name and description, the display names recorded
-// under its key, and its marketplace name.
+// plugin files, else every match (SRCH-09, SRCH-10). A catalog names each
+// plugin once (D-PS-16), so a composed row takes the rank of the hit with its
+// scope, marketplace, and name.
 //
 // NFR-5 / D-PS-03: read-only and network-free. The only file that a search can
 // write is the status cache of a marketplace, through the row source
@@ -88,126 +88,48 @@ function selectionKey(scope: Scope, mpName: string): string {
   return JSON.stringify([scope, mpName]);
 }
 
-/** SMF-01: the display names of the candidates of each key (`displayNameKey`). */
-type DisplayNames = Map<string, Set<string>>;
-
-/** SMF-01: the key of a candidate's display names. */
-function displayNameKey(
-  scope: Scope,
-  mpName: string,
-  name: string,
-  description: string | undefined,
-): string {
-  return JSON.stringify([scope, mpName, name, description]);
-}
-
 /**
- * SMF-01: records the display name of each candidate of one call that has
- * one. A composed row carries no display name, so the search finds a row's
- * display names by its scope, marketplace, name, and description. Two catalog
- * entries that share all four share their display names.
- */
-function recordDisplayNames(displayNames: DisplayNames, input: SelectInput): void {
-  for (const candidate of input.candidates) {
-    if (candidate.displayName !== undefined) {
-      const key = displayNameKey(
-        input.pluginScope,
-        input.mpName,
-        candidate.name,
-        candidate.description,
-      );
-      displayNames.set(key, (displayNames.get(key) ?? new Set()).add(candidate.displayName));
-    }
-  }
-}
-
-/** The hit of one plugin, or undefined when it does not match. */
-type HitOf = (
-  plugin: { readonly name: string; readonly description?: string | undefined },
-  marketplace: string,
-  scope: Scope,
-) => SearchHit | undefined;
-
-/**
- * SRCH-02 / SMF-01: ranks a plugin with each display name recorded under its
- * key and takes the best hit. Both passes rank this way, so two entries that
- * share a key match, and rank, alike. Each key is ranked once, so a catalog
- * that repeats one entry does not cost the square of its length.
- */
-function hitOfEachKey(terms: readonly string[], displayNames: DisplayNames): HitOf {
-  const hits = new Map<string, SearchHit | undefined>();
-  return ({ name, description }, marketplace, scope) => {
-    const key = displayNameKey(scope, marketplace, name, description);
-    if (!hits.has(key)) {
-      const [best] = [...(displayNames.get(key) ?? [undefined])]
-        .flatMap((displayName) => {
-          const rank = rankMatch(terms, { name, displayName, description, marketplace });
-          return rank === undefined ? [] : [{ name, marketplace, scope, rank }];
-        })
-        .sort(compareSearchHits);
-      hits.set(key, best);
-    }
-
-    return hits.get(key);
-  };
-}
-
-/**
- * SRCH-02 / SRCH-05: the hits among one call's candidates, the installed ones
- * first. An installed candidate with no catalog entry matches by its name and
- * its marketplace name (D-PS-11).
+ * SRCH-02 / SRCH-05 / SMF-01: the hits among one call's candidates. An
+ * installed candidate with no catalog entry matches by its name and its
+ * marketplace name (D-PS-11).
  */
 function candidateHits(
   opts: SearchPluginsOptions,
   mode: SearchMode,
-  input: SelectInput,
-  hitOf: HitOf,
+  { pluginScope: scope, mpName: marketplace, candidates }: SelectInput,
 ): readonly SearchHit[] {
-  if (opts.scope !== undefined && opts.scope !== input.pluginScope) {
+  if (opts.scope !== undefined && opts.scope !== scope) {
     return [];
   }
 
-  const ranked = [
-    ...(mode.rankInstalled ? input.candidates.filter((candidate) => candidate.installed) : []),
-    ...(mode.rankNotInstalled ? input.candidates.filter((candidate) => !candidate.installed) : []),
-  ];
-  return ranked.flatMap((candidate) => {
-    const hit = hitOf(candidate, input.mpName, input.pluginScope);
-    return hit === undefined ? [] : [hit];
-  });
+  return candidates
+    .filter(({ installed }) => (installed ? mode.rankInstalled : mode.rankNotInstalled))
+    .flatMap(({ name, displayName, description }) => {
+      const rank = rankMatch(opts.terms, { name, displayName, description, marketplace });
+      return rank === undefined ? [] : [{ name, marketplace, scope, rank }];
+    });
 }
 
-/**
- * The first pass: every hit of every call, and no row composed. It ranks once
- * the row source has named every candidate, so each hit sees every display
- * name recorded under its key.
- */
+/** The first pass: every hit of every call, and no row composed. */
 async function rankAllCandidates(
   loadRows: typeof loadPluginListPayload,
   opts: SearchPluginsOptions,
   mode: SearchMode,
   base: RowSourceOptions,
 ): Promise<{ readonly hits: readonly SearchHit[]; readonly failed: readonly SearchBlock[] }> {
-  const calls: SelectInput[] = [];
-  const displayNames: DisplayNames = new Map();
+  const hits: SearchHit[] = [];
   const blocks = await loadRows({
     ...base,
     select: (input) => {
-      recordDisplayNames(displayNames, input);
-      calls.push(input);
+      // One push per hit: spreading a catalog of 130,000 matches into one
+      // call overflows the stack.
+      for (const hit of candidateHits(opts, mode, input)) {
+        hits.push(hit);
+      }
+
       return Promise.resolve(new Set());
     },
   });
-  const hitOf = hitOfEachKey(opts.terms, displayNames);
-  const hits: SearchHit[] = [];
-  for (const input of calls) {
-    // One push per hit: spreading a catalog of 130,000 matches into one
-    // call overflows the stack.
-    for (const hit of candidateHits(opts, mode, input, hitOf)) {
-      hits.push(hit);
-    }
-  }
-
   return { hits, failed: blocks.filter((block) => block.status === "failed") };
 }
 
@@ -269,41 +191,32 @@ function chosenNames(chosen: readonly SearchHit[]): ReadonlyMap<string, Readonly
   return names;
 }
 
-/**
- * SRCH-02 / RANK-01: the composed rows that match, each ranked by its own name
- * and description, the display names recorded under its scope, marketplace,
- * name, and description (SMF-01), and its marketplace name (SMF-02). A row
- * carries the description of its catalog entry, so two entries with one name
- * and two descriptions are checked and ranked apart; a row with no catalog
- * entry matches by its name and its marketplace name (SRCH-05, D-PS-11).
- */
-function rankedRows(
-  block: SearchBlock,
-  hitOf: HitOf,
-): { readonly hit: SearchHit; readonly row: SearchRow }[] {
-  return block.plugins.flatMap((row) => {
-    const scope = pluginScopeOrFallback(row, block.scope);
-    const hit = hitOf(row, block.name, scope);
-    return hit === undefined ? [] : [{ hit, row }];
-  });
+/** The key of one plugin's row, which a catalog names once (D-PS-16). */
+function rowKey(scope: Scope, marketplace: string, name: string): string {
+  return JSON.stringify([scope, marketplace, name]);
 }
 
 /**
- * RANK-01: one block of one row per matching row, in rank order, then the
- * failed catalogs in the row source's order. A match whose row the source did
+ * RANK-01: one block of one row per chosen hit, in rank order, then the
+ * failed catalogs in the row source's order. A hit whose row the source did
  * not compose is one `list` does not show either, so it has no row here.
  */
 function searchBlocks(
   blocks: readonly SearchBlock[],
-  hitOf: HitOf,
+  chosen: readonly SearchHit[],
 ): { readonly matches: readonly SearchBlock[]; readonly failed: readonly SearchBlock[] } {
-  const failed = blocks.filter((block) => block.status === "failed");
-  const matches = blocks
-    .filter((block) => block.status !== "failed")
-    .flatMap((block) => rankedRows(block, hitOf))
-    .sort((a, b) => compareSearchHits(a.hit, b.hit))
-    .map(({ hit, row }) => ({ name: hit.marketplace, scope: hit.scope, plugins: [row] }));
-  return { matches, failed };
+  const rows = new Map<string, SearchRow>();
+  for (const block of blocks) {
+    for (const row of block.plugins) {
+      rows.set(rowKey(pluginScopeOrFallback(row, block.scope), block.name, row.name), row);
+    }
+  }
+
+  const matches = [...chosen].sort(compareSearchHits).flatMap((hit) => {
+    const row = rows.get(rowKey(hit.scope, hit.marketplace, hit.name));
+    return row === undefined ? [] : [{ name: hit.marketplace, scope: hit.scope, plugins: [row] }];
+  });
+  return { matches, failed: blocks.filter((block) => block.status === "failed") };
 }
 
 /**
@@ -344,11 +257,6 @@ function omittedCount(total: number, shown: number, limit: number): number {
  * left out. A catalog that changed between the passes can compose fewer; the
  * search shows the rows it has. Otherwise it composes every hit and counts the
  * rows that the row source's filters keep (SRCH-10).
- *
- * SMF-01: each pass records the display names of every candidate, and ranks
- * each candidate and each composed row with every display name recorded under
- * its scope, marketplace, name, and description. So the count and the cut
- * agree with the rows shown.
  */
 export function createSearchPlugins(
   loadRows: typeof loadPluginListPayload = loadPluginListPayload,
@@ -371,17 +279,12 @@ export function createSearchPlugins(
     }
 
     const names = chosenNames(chosen);
-    const displayNames: DisplayNames = new Map();
     const blocks = await loadRows({
       ...base,
-      select: (input) => {
-        recordDisplayNames(displayNames, input);
-        return Promise.resolve(
-          names.get(selectionKey(input.pluginScope, input.mpName)) ?? new Set(),
-        );
-      },
+      select: ({ pluginScope, mpName }) =>
+        Promise.resolve(names.get(selectionKey(pluginScope, mpName)) ?? new Set()),
     });
-    const { matches, failed } = searchBlocks(blocks, hitOfEachKey(opts.terms, displayNames));
+    const { matches, failed } = searchBlocks(blocks, chosen);
     const shown = matches.slice(0, opts.limit);
     const total = mode.cutBeforeCompose ? first.hits.length : matches.length;
     notifySearch(opts, shown, failed, omittedCount(total, shown.length, opts.limit));
