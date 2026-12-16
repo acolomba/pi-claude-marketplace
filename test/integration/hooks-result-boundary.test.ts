@@ -61,6 +61,7 @@ function adapter(result: HookExecResult, incoming: ToolResultEvent): unknown {
     ctx: { cwd: "/work", mode: "print" } as ExtensionContext,
     pi: undefined,
     attributedTo: undefined,
+    tools: { agentTool: () => Promise.resolve(false) },
   };
   return adaptToolResultResult(result, incoming, context);
 }

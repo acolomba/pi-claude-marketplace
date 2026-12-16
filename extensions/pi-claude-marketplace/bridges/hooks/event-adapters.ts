@@ -71,6 +71,10 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import {
+  isAgentSubagentCall,
+  SUBAGENT_TOOL_NAME,
+} from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
@@ -107,6 +111,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookToolView } from "./mcp-tool-view.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { PendingPromptContext, PromptContextEvent, RoutingEntry } from "./routing-state.ts";
@@ -114,15 +119,17 @@ import type { HooksRuntime } from "./runtime.ts";
 
 /**
  * What an adapter knows besides the folded result: the hooks runtime, the
- * Pi context and API of the event, and the routing entry the folded result
- * is attributed to (`undefined` for a fold of noops). The block texts name
- * the attributed entry's command (D-CF5-11).
+ * Pi context and API of the event, the routing entry the folded result is
+ * attributed to (`undefined` for a fold of noops), and the source proof of
+ * pi-subagents' tool (D-RG4-01). The block texts name the attributed entry's
+ * command (D-CF5-11).
  */
 export interface HookAdapterContext {
   readonly runtime: HooksRuntime;
   readonly ctx: ExtensionContext;
   readonly pi: ExtensionAPI | undefined;
   readonly attributedTo: RoutingEntry | undefined;
+  readonly tools: Pick<HookToolView, "agentTool">;
 }
 
 // The provenance a buffered context carries when the fold attributes it to
@@ -353,16 +360,36 @@ async function adaptToolCallMutation(
             homedir(),
           )
         : decodeAgentToolInput(event.input, result.updatedInput, event.hookAgentCall);
-    if (decoded.kind === "accepted") {
-      if (decoded.input !== event.input) {
-        replaceToolCallInput(event, decoded.input);
-      }
-    } else {
+    if (decoded.kind !== "accepted") {
       notifyIgnoredToolInputRewrite(event, context, decoded.category);
+    } else if (await startsUnseenAgentCall(event, decoded.input, context)) {
+      notifyIgnoredToolInputRewrite(event, context, "value");
+    } else if (decoded.input !== event.input) {
+      replaceToolCallInput(event, decoded.input);
     }
   }
 
   return undefined;
+}
+
+// D-RG4-02: the hooks saw a call of pi-subagents' own `subagent` tool that
+// starts no single child, so no `Agent` hook ran on it. A rewrite that makes
+// it start one child would start a child that no `Agent` guard saw, which
+// Claude Code never allows: there a rewrite cannot change the tool that runs.
+// A foreign tool named `subagent` is not pi-subagents', so its rewrite stays
+// as given (D-RG4-01).
+async function startsUnseenAgentCall(
+  event: ToolCallEvent & HookToolFacts,
+  rewritten: Record<string, unknown>,
+  context: HookAdapterContext,
+): Promise<boolean> {
+  return (
+    event.hookAgentCall === undefined &&
+    event.toolName === SUBAGENT_TOOL_NAME &&
+    rewritten !== event.input &&
+    isAgentSubagentCall(rewritten) &&
+    (await context.tools.agentTool(event.toolName))
+  );
 }
 
 // Shows one hook notice from an adapter. With no Pi API there is no run to

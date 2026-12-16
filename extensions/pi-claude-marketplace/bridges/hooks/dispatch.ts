@@ -1143,11 +1143,9 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       Array.isArray(((event as ToolCallEvent).input as Record<string, unknown> | null)?.edits)
     ) {
       return (await runEditPreflight(
-        runtime,
+        { runtime, ctx, pi, tools },
         bucket,
         view,
-        ctx,
-        pi,
         executor,
         capturedGeneration,
       )) as CompositeReturnFor<E>;
@@ -1172,7 +1170,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       showHookNotices(runtime, ctx, pi, postCompactNotices(trigger, folded.outcomes));
     }
 
-    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo };
+    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
     return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
   };
 
@@ -1232,14 +1230,13 @@ async function authorizeEditPairs(
 // Each pair carries its own tool use id, while hook stdin sees one Claude Edit
 // input (D-PG6-05). Pi still receives just the original native tool call.
 async function runEditPreflight(
-  runtime: HooksRuntime,
+  adapterBase: Omit<HookAdapterContext, "attributedTo">,
   bucket: readonly RoutingEntry[],
   view: HookEventView,
-  ctx: ExtensionContext,
-  pi: ExtensionAPI | undefined,
   executor: HookExecutor,
   capturedGeneration: number,
 ): Promise<ToolCallEventResult | undefined> {
+  const { runtime, ctx, pi } = adapterBase;
   const nativeEvent = view.event as ToolCallEvent;
   const batch = editPairViews(nativeEvent.input, ctx.cwd, homedir());
   if (batch === undefined) {
@@ -1288,9 +1285,7 @@ async function runEditPreflight(
   showHookNotices(runtime, ctx, pi, failureNotices("PreToolUse", label, outcomes));
 
   const contextFor = (folded: FoldedBucket): HookAdapterContext => ({
-    runtime,
-    ctx,
-    pi,
+    ...adapterBase,
     attributedTo: folded.attributedTo,
   });
   const decisive =
@@ -1461,6 +1456,7 @@ export function toolResultCompositeHandler(
       ctx,
       pi,
       attributedTo: folded.attributedTo,
+      tools,
     };
     if (folded.result.kind !== "mutate" || view.event.isError) {
       return adaptToolResultResult(folded.result, view.event, adapterContext);

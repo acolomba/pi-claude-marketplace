@@ -95,6 +95,38 @@ Feature: Hook agent tool
       | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | 3    | tool result | subagent returned: The LICENSE has no problems.                                        |
 
+  Scenario: A PreToolUse hook cannot turn another subagent call into an Agent call that no Agent hook saw
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | form   | output                                                                                                                                                                |
+      | rewrite | PreToolUse | *       | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"agent":"demo:reviewer","task":"Review the README.","async":false}}} |
+      | guard   | PreToolUse | Agent   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no review"}}                                              |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply              | tool     | arguments         |
+      |                    | subagent | {"action":"list"} |
+      | Listed the agents. |          |                   |
+    When the user prompts "List the agents."
+    Then no model call holds a user message containing "Review the README."
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input        | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent  | {tool use 1} | {"action":"list"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                              |
+      | info     | PreToolUse:subagent ignored input rewrite (value) |
+
   Scenario: A foreign subagent tool keeps its own name, input, and result in the tool hooks
     Given pi runs with the scripted model and a foreign subagent tool
     Given the marketplace "fixtures" is published as a dir source

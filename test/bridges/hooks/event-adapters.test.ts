@@ -75,12 +75,20 @@ function terminalContext(confirm: ExtensionContext["ui"]["confirm"]): ExtensionC
   return { mode: "tui", ui: { confirm } } as ExtensionContext;
 }
 
+// A tool view whose source proof fails the case when an adapter asks for it.
+const UNASKED_TOOLS: HookAdapterContext["tools"] = {
+  agentTool: () => {
+    throw new Error("no tool source is proved here");
+  },
+};
+
 function adapterContext(attributedTo: RoutingEntry | undefined): HookAdapterContext {
   return {
     runtime: createHooksRuntime(),
     ctx: headlessContext("print"),
     pi: undefined,
     attributedTo,
+    tools: UNASKED_TOOLS,
   };
 }
 
@@ -904,6 +912,109 @@ describe("adaptToolCallResult", () => {
       },
     ]);
     capture.assertValid();
+  });
+
+  test("ignores a rewrite that turns a call of pi-subagents' own subagent tool into one child start, with the notice (D-RG4-02)", async () => {
+    // arrange
+    const capture = createJsonCapture();
+    const asked: string[] = [];
+    const input = { action: "list" };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-list",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+      pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+      tools: {
+        agentTool: (piName) => {
+          asked.push(piName);
+          return Promise.resolve(true);
+        },
+      },
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { agent: "demo:reviewer", task: "Review the README." } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, { action: "list" });
+    assert.deepStrictEqual(asked, ["subagent"]);
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "hook" },
+          kind: "hook-notice",
+          severity: "info",
+          needsReload: false,
+          text: "PreToolUse:subagent ignored input rewrite (value)",
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
+
+  test("applies a rewrite into one child start to a foreign tool named subagent (D-RG4-01)", async () => {
+    // arrange
+    const input: Record<string, unknown> = { action: "list" };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-list",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      tools: { agentTool: () => Promise.resolve(false) },
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { agent: "demo:reviewer", task: "Review the README." } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, { agent: "demo:reviewer", task: "Review the README." });
+  });
+
+  test("applies a rewrite of a subagent call that still starts no single child, with no source read (D-RG4-02)", async () => {
+    // arrange
+    const input: Record<string, unknown> = { action: "list" };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-list",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const updatedInput = {
+      workflow: "parallel",
+      args: { tasks: [{ agent: "demo:reviewer", task: "Review the README." }] },
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, updatedInput);
   });
 });
 
