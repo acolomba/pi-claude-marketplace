@@ -130,7 +130,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 
 - [x] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables (completed 2026-12-14)
 - [x] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code (completed 2026-12-15)
-- [ ] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap
+- [x] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap (completed 2026-12-15)
 - [ ] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs
 - [ ] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends
 - [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
@@ -242,7 +242,7 @@ Plans:
   3. Text that the hook returns, as `additionalContext` or as plain output, reaches the model with the next request. After several switches, only the last target's text is sent (HEVT-03).
   4. A plugin that declares `PreModelSwitch` reports the event as unsupported. That event, and any model-change source that Pi never reports, is a named Pi gap with no request to Pi (D-RG-02; HEVT-01, HEVT-04).
   5. Each behavior has a cucumber scenario that fails without the change.
-**Plans**: 9/9 plans executed
+**Plans**: 9/9 plans complete
 
 Plans:
 
@@ -610,7 +610,7 @@ Plans:
 | --- | --- | --- | --- |
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
-| 3. Model Switch Hooks | 9/9 | In Progress | - |
+| 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
 | 4. Subagent Hooks | 0/0 | Not started | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |

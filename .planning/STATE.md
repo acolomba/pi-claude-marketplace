@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 03
-current_phase_name: Model Switch Hooks
-status: executing
-stopped_at: Completed 03-09-PLAN.md
-last_updated: "2026-12-15T21:22:34.522Z"
+current_phase: 04
+current_phase_name: Subagent Hooks
+status: planning
+stopped_at: Phase 03 complete, ready to plan Phase 04
+last_updated: "2026-12-16T00:21:12.757Z"
 last_activity: 2026-12-15
-last_activity_desc: Completed 03-09, all phase 3 plans executed, ready for the phase verification
-state_head: 299f00c59c5a45412569ba5ad434fb50c86b277e
+last_activity_desc: Phase 03 complete, transitioned to Phase 04
+state_head: 4ad292a7731f192d4f8a317d47406acf50132559
 progress:
   total_phases: 17
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 28
   completed_plans: 28
-  percent: 12
+  percent: 18
 ---
 
 # Project State
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 3 (Model Switch Hooks) — EXECUTING
-Plan: 9 of 9
-Status: Executing; plan 03-09 complete, all 9 plans of phase 3 executed, ready for the phase verification
-Last activity: 2026-12-15 — Completed 03-09 (the model switch evidence file, the PostModelSwitch passage of the compatibility document, D-RG3-01 to D-RG3-05, and the backlog entries HKMS-02 and IMPORTHOOKREASON-01)
+Phase: 04 — Subagent Hooks
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-15 — Phase 03 complete, transitioned to Phase 04
 
-Progress: [█░░░░░░░░░] 12%
+Progress: [██░░░░░░░░] 18%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1539,7 +1539,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-15T21:22:33.555Z
-Stopped at: Completed 03-09-PLAN.md
+Stopped at: Phase 03 complete, ready to plan Phase 04
 Resume file: None
 
 ### Phase 2 completion-helper notes
