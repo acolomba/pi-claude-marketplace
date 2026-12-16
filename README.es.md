@@ -442,6 +442,24 @@ Filtra la lista por estado del complemento: instalado, disponible para instalaci
 /claude:plugin list --unavailable
 ```
 
+Busca complementos en todos los mercados configurados. Un complemento coincide cuando cada término está en su nombre, su nombre para mostrar, su descripción o el nombre de su mercado. Para buscar una frase, ponla entre comillas. Las mejores coincidencias aparecen primero.
+
+```text
+/claude:plugin search review
+/claude:plugin search "code review"
+```
+
+Para conservar solo las coincidencias con un estado concreto, usa las opciones de estado de `list`. Una búsqueda muestra hasta 20 complementos. Usa `--limit` para mostrar otra cantidad de complementos y `--scope` para buscar en un solo ámbito.
+
+```text
+/claude:plugin search review --available
+/claude:plugin search review --limit 5 --scope project
+```
+
+Una búsqueda no usa la red. Solo lee los mercados que ya están en tu máquina. También encuentra un complemento instalado que su mercado ya no incluye.
+
+`list` y `search` recuerdan durante unos minutos lo que leyeron sobre los complementos de un mercado. Por eso, un segundo `list` de un mercado grande es mucho más rápido. Cuando un comando cambia un complemento, el siguiente `list` o `search` muestra el cambio de inmediato. `list` y `search` leen cada vez un mercado de una carpeta local, así que tus propios cambios también se ven de inmediato. Después de uno de esos cambios, el autocompletado de argumentos todavía puede usar el estado anterior del complemento durante unos minutos.
+
 Muestra detalles de un complemento.
 
 ```text

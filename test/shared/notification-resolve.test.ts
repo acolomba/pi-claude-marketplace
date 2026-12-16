@@ -508,6 +508,142 @@ describe("resolveEnvelope", () => {
         tally: { label: "Reconcile", failures: 0, warnings: 0, success: { count: 1 } },
       },
     },
+    {
+      name: "a plugin search resolves its matched tally beside a failed catalog",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+          { name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "error",
+        summary: "A marketplace operation has failed.",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 1,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search keeps the omitted count in its matched tally",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 57, omitted: 37 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 57, verb: "matched", omitted: 37 },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with no omitted count resolves no omitted key",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with an omitted count of 0 resolves no omitted key",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1, omitted: 0 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with no match resolves no tally, omitted count or not",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 0, omitted: 3 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+      },
+    },
   ] satisfies readonly {
     readonly name: string;
     readonly message: NotificationMessage;

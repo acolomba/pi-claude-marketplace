@@ -23,7 +23,7 @@
 // notification run (LLMT-01) -- and every other path promises none.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -39,6 +39,7 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../../extensions/pi-claude-marketplace/platform/git-process.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { adapterCommand, builtinMcpCommand } from "../../platform/pi-inventory-seed.ts";
 import { expectSoftDepProbes } from "../notification-boundary.ts";
@@ -144,6 +145,8 @@ interface SeededMarketplace {
   readonly plugins: readonly SeededPlugin[];
   /** The recorded last-update time; absent means the record carries none. */
   readonly lastUpdatedAt?: string;
+  /** The recorded source; absent means the marketplace's local folder. */
+  readonly source?: { readonly kind: "url"; readonly raw: string };
 }
 
 /** The wire plugin row shape each `details.marketplaces` block carries. */
@@ -251,6 +254,13 @@ function installedRecord(resolvedSource: string, installed: SeededInstall): Plug
   };
 }
 
+function recordedSourceOf(
+  cwd: string,
+  marketplace: SeededMarketplace,
+): MarketplaceRecord["source"] {
+  return marketplace.source ?? { kind: "path", raw: marketplaceRootIn(cwd, marketplace.name) };
+}
+
 async function layoutMarketplace(
   cwd: string,
   scope: Scope,
@@ -303,7 +313,7 @@ async function layoutMarketplace(
   return {
     name: marketplace.name,
     scope,
-    source: { kind: "path", raw: marketplaceRoot },
+    source: recordedSourceOf(cwd, marketplace),
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
@@ -1270,6 +1280,78 @@ describe("registerListPluginsTool", () => {
     });
   }
 
+  test("SCACHE-01: a row comes from the cache that another registration left after its plugin's folder is gone", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "cached-rows");
+    await seedScope(scope.cwd, "project", [
+      {
+        name: "cloned-mp",
+        source: { kind: "url", raw: "https://example.com/cloned-mp.git" },
+        plugins: [{ name: "alpha", manifestVersion: "1.0.0" }],
+      },
+    ]);
+    const registerWithOwnCache = (): RegisteredToolBoundary =>
+      registerToolUnderTest(
+        (pi) => {
+          registerListPluginsTool(pi, createCompletionCache());
+        },
+        { value: scope.cwd, reads: 2 },
+        1,
+      );
+    const first = registerWithOwnCache();
+    const second = registerWithOwnCache();
+    const expectedResult = {
+      content: [
+        { type: "text", text: "Marketplace cloned-mp (project)\n  [available] alpha  1.0.0" },
+      ],
+      details: {
+        marketplaces: [
+          {
+            name: "cloned-mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "available",
+                name: "alpha",
+                id: "alpha@cloned-mp",
+                reasons: [],
+                version: "1.0.0",
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    // act
+    const firstListed = await first.registration.execute(
+      "call-1",
+      {},
+      undefined,
+      undefined,
+      first.ctx,
+    );
+    const cacheFiles = await readdir(
+      path.join(locationsFor("project", scope.cwd).extensionRoot, "cache", "plugins"),
+    );
+    await rm(pluginRootIn(scope.cwd, "cloned-mp", "alpha"), { recursive: true });
+    const listed = await second.registration.execute(
+      "call-2",
+      {},
+      undefined,
+      undefined,
+      second.ctx,
+    );
+
+    // assert
+    assert.deepStrictEqual(firstListed, expectedResult);
+    assert.deepStrictEqual(cacheFiles, ["cloned-mp.json"]);
+    assert.deepStrictEqual(listed, expectedResult);
+    assert.strictEqual(scope.gitProcessRuns(), 0);
+    first.verifyBoundary();
+    second.verifyBoundary();
+  });
+
   test("skips a row whose bucket the filter excludes instead of rendering it", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "skip-bucket");
@@ -2076,7 +2158,13 @@ async function writeOtherGeneration(cwd: string, scope: Scope): Promise<void> {
 describe("GEN-03: the tools refuse while a scope is of another generation", () => {
   for (const { tool, register, probes } of [
     { tool: "pi_claude_marketplace_list", register: registerListMarketplacesTool, probes: 0 },
-    { tool: "pi_claude_marketplace_plugin_list", register: registerListPluginsTool, probes: 1 },
+    {
+      tool: "pi_claude_marketplace_plugin_list",
+      register: (pi: ExtensionAPI, probe?: typeof otherGenerationScopes): void => {
+        registerListPluginsTool(pi, undefined, probe);
+      },
+      probes: 1,
+    },
   ]) {
     // D-NBC-01: while both scopes are of another generation, the project
     // refusal names the reset of both scopes.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 import test from "node:test";
@@ -26,6 +26,7 @@ import {
   createUpdateOperations,
   fetchPlugins,
   getPluginInfo,
+  searchPlugins,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -36,6 +37,7 @@ import {
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { noStatusReaders } from "../../platform/mcp-status-seed.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -1199,4 +1201,31 @@ test("getPluginInfo reports an available plugin through the bound reader capabil
       ].join("\n"),
     },
   ]);
+});
+
+test("SCAN-01: searchPlugins matches by scanning the catalog and writes no file", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "search-operation-");
+  await seedHooksDeclaringPlugin({
+    cwd,
+    marketplace: "mp",
+    plugin: "p1",
+    hooksJson: { PreToolUse: [] },
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const { extensionRoot } = locationsFor("project", cwd);
+  const treeBeforeSearch = (await readdir(extensionRoot, { recursive: true })).sort();
+
+  // act
+  await searchPlugins({ ctx, run: runWithNothingLoaded(), cwd, terms: ["p1"], limit: 20 });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: "○ p1@mp [project] v0.0.1 (available)\n\nPlugin search: 1 matched" },
+  ]);
+  assert.deepStrictEqual(
+    (await readdir(extensionRoot, { recursive: true })).sort(),
+    treeBeforeSearch,
+  );
+  verifyBoundary();
 });

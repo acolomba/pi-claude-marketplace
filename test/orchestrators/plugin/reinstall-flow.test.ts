@@ -7859,9 +7859,9 @@ function createRetryReinstall(schedule: {
   current: string[];
 }): ReturnType<typeof createReinstallPlugin> {
   const delegate = createCompletionCache();
-  const completionCache = createCompletionCacheWithDrop(async (cachePath, scope, marketplace) => {
+  const completionCache = createCompletionCacheWithDrop(async (cachePath) => {
     schedule.current.push("drop:cache");
-    await delegate.dropMarketplaceCache(cachePath, scope, marketplace);
+    await delegate.dropMarketplaceCache(cachePath);
   });
   return createReinstallPlugin(
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
@@ -8936,16 +8936,14 @@ test("retry proof: reinstall: a completion-cache drop failure notes nothing and 
       const activeSchedule = { current: firstSchedule };
       const { removeDataDir, stateTransaction } = observeRetryCollaborators(activeSchedule);
       const delegate = createCompletionCache();
-      const completionCache = createCompletionCacheWithDrop(
-        async (cachePath, scope, marketplace) => {
-          activeSchedule.current.push("drop:cache");
-          if (cacheFault.enabled) {
-            throw new Error(cacheFault.message);
-          }
+      const completionCache = createCompletionCacheWithDrop(async (cachePath) => {
+        activeSchedule.current.push("drop:cache");
+        if (cacheFault.enabled) {
+          throw new Error(cacheFault.message);
+        }
 
-          await delegate.dropMarketplaceCache(cachePath, scope, marketplace);
-        },
-      );
+        await delegate.dropMarketplaceCache(cachePath);
+      });
       const reinstall = createReinstallPlugin(
         createHooksRouting(createHooksRuntime(), { readHooksJson }),
         completionCache,

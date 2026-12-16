@@ -5350,7 +5350,6 @@ test("successful update finalizes routes before dropping only its captured cache
       });
 
       const completionCache = createCompletionCache();
-      const peerCache = createCompletionCache();
       const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
       const events: string[] = [];
       const rebuildRoutingTables = hooksRouting.rebuildRoutingTables.bind(hooksRouting);
@@ -5362,32 +5361,20 @@ test("successful update finalizes routes before dropping only its captured cache
       const drop = testContext.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        async (...args: Parameters<typeof dropMarketplaceCache>) => {
-          const [, , marketplace] = args;
+        async (cachePath: string) => {
           const state = await loadState(locations.extensionRoot);
           events.push(
             `cache-dropped:${state.marketplaces.mp?.plugins.hello?.version ?? "missing"}`,
           );
-          assert.strictEqual(marketplace, "mp");
-          await dropMarketplaceCache(...args);
+          await dropMarketplaceCache(cachePath);
         },
       );
       const operations = createPluginUpdateOperations(hooksRouting, completionCache);
       const targetPath = await locations.pluginCacheFile("mp");
       const unrelatedPath = await locations.pluginCacheFile("other");
-      const staleTarget = [{ name: "stale-target", status: "available" }] as const;
-      const staleUnrelated = [{ name: "stale-unrelated", status: "available" }] as const;
-      const stalePeer = [{ name: "stale-peer", status: "available" }] as const;
-      await completionCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve(staleTarget),
-      );
-      await rm(targetPath, { force: true });
-      await completionCache.getPluginIndex(unrelatedPath, "project", "other", () =>
-        Promise.resolve(staleUnrelated),
-      );
-      await rm(unrelatedPath, { force: true });
-      await peerCache.getPluginIndex(targetPath, "project", "mp", () => Promise.resolve(stalePeer));
-      await rm(targetPath, { force: true });
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, "target\n", "utf8");
+      await writeFile(unrelatedPath, "unrelated\n", "utf8");
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -5400,20 +5387,6 @@ test("successful update finalizes routes before dropping only its captured cache
       });
 
       // assert
-      const freshTarget = [{ name: "fresh-target", status: "available" }] as const;
-      const targetRows = await completionCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve(freshTarget),
-      );
-      const unrelatedRows = await completionCache.getPluginIndex(
-        unrelatedPath,
-        "project",
-        "other",
-        () => Promise.resolve([{ name: "unexpected-unrelated-rebuild", status: "available" }]),
-      );
-      const peerRows = await peerCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve([{ name: "unexpected-peer-rebuild", status: "available" }]),
-      );
-
       assert.deepStrictEqual(notifications, [
         {
           message:
@@ -5424,12 +5397,11 @@ test("successful update finalizes routes before dropping only its captured cache
         (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello?.version,
         "1.0.1",
       );
-      assert.deepStrictEqual(targetRows, freshTarget);
-      assert.deepStrictEqual(unrelatedRows, staleUnrelated);
-      assert.deepStrictEqual(peerRows, stalePeer);
+      assert.strictEqual(await pathExists(targetPath), false);
+      assert.strictEqual(await readFile(unrelatedPath, "utf8"), "unrelated\n");
       assert.deepStrictEqual(events, ["routes-finalized", "cache-dropped:1.0.1"]);
       assert.strictEqual(drop.mock.callCount(), 1);
-      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath, "project", "mp"]);
+      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -7331,7 +7303,7 @@ test("D-UPD: update on a disabled plugin refreshes version pin BUT keeps resourc
  * separates the two.
  *
  * The version bump rides in the SAME rewrite as the control. The marketplace
- * manifest is served from a process-lifetime cache keyed on `(mtimeMs, size)`,
+ * manifest is served from a process-lifetime cache keyed on the file's identity,
  * so a rewrite the cache declines to notice would leave `update` looking at the
  * OLD entry -- and the enablement assertion below would then pass for the wrong
  * reason, proving nothing. The plugin's own `plugin.json` carries no version
@@ -7451,7 +7423,7 @@ test("DFEN-07 / D-103-10: update against a flipped defaultEnabled moves the vers
  *
  * Every declaration is flipped between the install and the update, and the
  * version bump rides the SAME rewrite, for the reason the single-plugin case
- * above states: a manifest the `(mtimeMs, size)` cache declined to re-read
+ * above states: a manifest the cache declined to re-read
  * would leave the verb looking at the OLD entry, and every enablement
  * assertion here would then pass for the wrong reason.
  */

@@ -40,13 +40,13 @@
 //   rows automatically.
 //
 // Standalone-mode emission is a single notify(ctx, run, { marketplaces:
-// [{ ..., plugins: [<row>] }] }) call per orchestration arm. The 5
-// post-state-commit soft-warning sites (mkdir / cache-refresh /
-// agentForeignFailures / bridgeWarnings / PI-13 deps note) are NOT surfaced:
+// [{ ..., plugins: [<row>] }] }) call per orchestration arm. The 4
+// post-state-commit soft-warning sites (mkdir / agentForeignFailures /
+// bridgeWarnings / PI-13 deps note) are NOT surfaced:
 // MarketplaceNotificationMessage has no field for a "soft warning after
 // successful state mutation". The underlying side effects (mkdir /
-// dropMarketplaceCache / agents-bridge foreign-row preservation / bridge
-// cleanup-leak fold / PI-13 detection) STILL RUN (correctness preserved);
+// agents-bridge foreign-row preservation / bridge cleanup-leak fold /
+// PI-13 detection) STILL RUN (correctness preserved);
 // only the user-facing warning surface disappears in standalone mode. The
 // orchestrated-mode `InstallOutcome.postCommitWarnings` branch is preserved:
 // the import cascade caller (orchestrators/import/execute.ts, the

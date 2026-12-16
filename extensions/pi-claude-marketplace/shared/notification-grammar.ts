@@ -13,6 +13,7 @@ import type {
   ResolvedRawSurface,
   ResolvedRow,
   ResolvedTally,
+  ResolvedTallySuccess,
   RowHint,
 } from "./notification-resolve.ts";
 import type {
@@ -111,7 +112,7 @@ const ICON_PARTIALLY_AVAILABLE = "⊖";
  * PL-4 column-66 description truncation. Strings longer than 66 chars are
  * sliced to 63 chars and suffixed with `"..."`, landing exactly at column 66.
  * The column limit applies to the description TEXT; the 4-space indent prefix
- * is NOT counted. File-private; only used in `composePluginLines`.
+ * is NOT counted. File-private; only used in `composeRowTailLines`.
  */
 const DESCRIPTION_MAX_COLS = 66;
 function truncateDescription(s: string): string {
@@ -457,6 +458,22 @@ const PLUGIN_ROW_LAYOUT = {
 } as const satisfies Record<PluginNotificationMessage["status"], PluginRowLayout>;
 
 function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
+  return formatRowTokens(row, row.name, (layout) =>
+    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+  );
+}
+
+/**
+ * A plugin row named by `subject`: the layout's icon, the subject, the scope
+ * bracket `scopeBracket` draws from the layout (`""` for none), the version
+ * slot, the status, and the reasons. The layout is read only after the
+ * missing-policy check, because a diagnostic row's status may have none.
+ */
+function formatRowTokens(
+  row: ResolvedRow,
+  subject: string,
+  scopeBracket: (layout: PluginRowLayout) => string,
+): string {
   if (row.missingPolicy === true) {
     return `${"name" in row ? row.name : "?"} (failed) {internal: no render arm for "${row.status}"}`;
   }
@@ -467,8 +484,8 @@ function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
     row.status === "will install" && row.partial === true ? "will partially install" : row.status;
   return joinTokens([
     layout.icon,
-    row.name,
-    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+    subject,
+    scopeBracket(layout),
     version,
     `(${status})`,
     composeReasons(row.reasons),
@@ -1055,6 +1072,37 @@ export function composeReconcileAppliedBody(marketplaces: readonly ResolvedMarke
 }
 
 /**
+ * SROW-01 / SROW-03 / SRCH-06 / SRCH-08: the body of a plugin search. A block
+ * whose status is `failed` is a catalog that could not be read; every other
+ * block holds one match. Each match prints at column 0 as
+ * `<plugin>@<marketplace> [<scope>]` with `list`'s tokens and the lines `list`
+ * prints under its row, in message order; the failed headers follow after a
+ * blank line. Only a result with neither prints the no-match line, so an
+ * unreadable catalog never reads as a clean miss.
+ */
+export function composePluginSearchBody(marketplaces: readonly ResolvedMarketplace[]): string {
+  const matchLines = marketplaces
+    .filter((mp) => mp.status !== "failed")
+    .flatMap((mp) => composeSearchMatchLines(mp));
+  const failedLines = marketplaces
+    .filter((mp) => mp.status === "failed")
+    .map((mp) => renderMpHeader(mp));
+  const sections = [matchLines, failedLines].filter((lines) => lines.length > 0);
+  if (sections.length === 0) {
+    return "Plugin search: nothing matched.";
+  }
+
+  return sections.map((lines) => lines.join("\n")).join("\n\n");
+}
+
+function composeSearchMatchLines(mp: ResolvedMarketplace): string[] {
+  return mp.plugins.flatMap((row) => [
+    formatRowTokens(row, `${row.name}@${mp.name}`, () => `[${mp.scope}]`),
+    ...composeRowTailLines(row),
+  ]);
+}
+
+/**
  * PL-4: which rows carry the manifest description, as a TOTAL map over the
  * status union so a new variant fails `npm run check` rather than silently
  * losing its description line. The list inventory rows carry it; a cascade
@@ -1188,8 +1236,12 @@ export function composePluginLines<R extends ResolvedRow>(
       : never),
   mpScope: Scope,
 ): string[] {
-  const lines: string[] = [`  ${formatPluginRow(p, mpScope)}`];
+  return [`  ${formatPluginRow(p, mpScope)}`, ...composeRowTailLines(p)];
+}
 
+/** The 4-space lines under a plugin row: description, clone note, hint, and failure. */
+function composeRowTailLines(p: ResolvedRow): string[] {
+  const lines: string[] = [];
   if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
     lines.push(`    ${truncateDescription(p.description)}`);
   }
@@ -1328,16 +1380,20 @@ function tallySentence(tally: ResolvedTally | undefined): string {
   }
 
   if (tally.success !== undefined) {
-    // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
-    const { count, verb } = tally.success;
-    parts.push(
-      verb === undefined
-        ? tallyCategory(count, "success", "successes")
-        : tallyCategory(count, verb, verb),
-    );
+    parts.push(...successParts(tally.success));
   }
 
   return `${tally.label}: ${parts.join(", ")}`;
+}
+
+/** The success part of a tally sentence, then the SRCH-09 `<n> not shown` part. */
+function successParts({ count, verb, omitted }: ResolvedTallySuccess): string[] {
+  // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
+  const success =
+    verb === undefined
+      ? tallyCategory(count, "success", "successes")
+      : tallyCategory(count, verb, verb);
+  return omitted === undefined ? [success] : [success, `${omitted} not shown`];
 }
 
 /**

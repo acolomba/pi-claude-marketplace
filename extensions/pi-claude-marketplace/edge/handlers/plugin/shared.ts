@@ -12,6 +12,7 @@ import { parseCommandArgs } from "../../args-schema.ts";
 import { parseArgs, tokenizeArgs } from "../../args.ts";
 import { passThroughFlagNames } from "../../flag-catalog.ts";
 
+import type { PluginListPayloadOptions } from "../../../orchestrators/plugin/list-flow.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { Scope } from "../../../shared/types.ts";
@@ -200,6 +201,22 @@ export function parseMapModelArgs(
     mapModel: flagged.mapModel,
     partial: flagged.partial,
     ...(parsed.scope !== undefined && { scope: parsed.scope }),
+  };
+}
+
+/** The status filters of a command line as the row source reads them (SRCH-10). */
+export function statusFilterOptions(
+  flags: ReadonlySet<string>,
+): Pick<
+  PluginListPayloadOptions,
+  "installed" | "available" | "unavailable" | "partial" | "remote"
+> {
+  return {
+    ...(flags.has("--installed") && { installed: true }),
+    ...(flags.has("--available") && { available: true }),
+    ...(flags.has("--unavailable") && { unavailable: true }),
+    ...(flags.has("--partial") && { partial: true }),
+    ...(flags.has("--remote") && { remote: true }),
   };
 }
 

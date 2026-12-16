@@ -256,19 +256,15 @@ describe("collectPostCommitWarnings", () => {
     });
 
     // act
-    const warnings = await collectPostCommitWarnings(
-      summary,
-      createCompletionCache(),
-      "project",
-      false,
-      () => Promise.resolve(),
+    const warnings = await collectPostCommitWarnings(summary, createCompletionCache(), false, () =>
+      Promise.resolve(),
     );
 
     // assert
     assert.deepStrictEqual(warnings, ["one resource was skipped"]);
   });
 
-  test("collects every orchestrated maintenance warning in order", async (t) => {
+  test("SCACHE-05: collects every orchestrated maintenance warning in order and only logs a failed cache drop", async (t) => {
     // arrange
     const { cwd, locations } = await tempLocations(t, "install-results-warning-failed-");
     const summary = installSummary({
@@ -289,24 +285,23 @@ describe("collectPostCommitWarnings", () => {
     const logged = captureDebugLog(t);
 
     // act
-    const warnings = await collectPostCommitWarnings(
-      summary,
-      completionCache,
-      "project",
-      true,
-      () => Promise.reject(new Error("mkdir denied")),
+    const warnings = await collectPostCommitWarnings(summary, completionCache, true, () =>
+      Promise.reject(new Error("mkdir denied")),
     );
 
     // assert
     assert.deepStrictEqual(warnings, [
       "discovery first",
       `Plugin "app" installed; data dir creation deferred at ${summary.pluginDataDir}: mkdir denied`,
-      'Plugin "app" installed; completion cache refresh deferred: cache locked',
       'Plugin "app" installed; 1 pre-existing agent file(s) preserved on disk: agent-a: foreign bytes',
       "app/skill-a: bad frontmatter",
       "bridge cleanup deferred",
     ]);
     assert.strictEqual(logged.length, 5);
+    assert.deepStrictEqual(
+      logged.filter((line) => line.includes("cache")),
+      ["[hooks] install: completion-cache drop failed for app@mp: cache locked"],
+    );
   });
 });
 

@@ -1380,23 +1380,14 @@ export async function settleAddedMarketplace(args: {
 }): Promise<void> {
   const { locations, name, completionCache } = args;
 
-  // D-03-INV: the marketplace-names cache for this scope and the plugin index
-  // for the newly recorded marketplace are both stale by construction.
+  // D-03-INV: a cache file of an earlier marketplace with this name is stale.
   try {
-    await completionCache.invalidateMarketplaceNames(
-      locations.marketplaceNamesCacheFile,
-      locations.scope,
-    );
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(name),
-      locations.scope,
-      name,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name));
   } catch (err) {
     // Cache-refresh failures are swallowed: there is no clean notification
     // shape for "cache failure after a successful state mutation" and
     // emitting a second notify() would double severity routing. The state
-    // mutation already succeeded; only the completion-cache is stale.
+    // mutation already succeeded, and each read checks the cache (D-PS-14).
     hookDebugLog(`completion-cache invalidation after add failed: ${errorMessage(err)}`);
   }
 

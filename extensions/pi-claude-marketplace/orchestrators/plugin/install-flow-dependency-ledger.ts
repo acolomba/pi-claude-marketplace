@@ -396,12 +396,7 @@ async function installMissingDependencyWithTransaction(
   }
 
   // D-03-INV: drops the root marketplace's completion cache, same as install.
-  const warnings = await collectInstallPostCommitWarnings(
-    outcome.root,
-    completionCache,
-    scope,
-    true,
-  );
+  const warnings = await collectInstallPostCommitWarnings(outcome.root, completionCache, true);
   const discoveryMessages = new Map(
     outcome.root.discoveryWarnings.map((warning) => [warning.message, warning]),
   );

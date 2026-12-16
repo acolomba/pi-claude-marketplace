@@ -13,10 +13,9 @@
 // same update operations factory the extension entry point binds for `update`
 // (D-26).
 //
-// The two read commands are bound as values rather than behind a factory: they
-// take no routing or completion-cache owner from their caller, so there is
-// nothing left for a caller to supply once the filesystem and status
-// capabilities are bound here.
+// Fetch, info, and search are bound as values rather than behind a factory: no
+// caller has an owner to bind into them. A caller passes the status cache with
+// each search (SCACHE-01).
 
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 
@@ -37,6 +36,7 @@ import { runInstallLedger } from "./install-outcome.ts";
 import { resolveListCandidate } from "./list-candidate-version.ts";
 import { createPrunePlugin } from "./prune.ts";
 import { createReinstallPlugin } from "./reinstall-flow.ts";
+import { createSearchPlugins } from "./search.ts";
 import { loadTargetLayers, writeAdoptingConfigEntries } from "./shared.ts";
 import { createUninstallPlugin, REAL_UNINSTALL_TRANSACTION } from "./uninstall.ts";
 import { createPluginUpdateOperations } from "./update-flow.ts";
@@ -209,6 +209,13 @@ const NODE_PLUGIN_INFO_READER: PluginInfoReader = {
  * the value runs no work of its own -- only invoking it does.
  */
 export const getPluginInfo = createGetPluginInfo(NODE_PLUGIN_INFO_READER);
+
+/**
+ * Searches by scanning the consulted catalogs, and writes nothing but the
+ * status cache that its caller passes (D-PS-03, D-PS-10, SCACHE-01). Reaching
+ * the value runs no work of its own -- only invoking it does.
+ */
+export const searchPlugins = createSearchPlugins();
 
 /**
  * Composes the update operations the extension entry point binds for

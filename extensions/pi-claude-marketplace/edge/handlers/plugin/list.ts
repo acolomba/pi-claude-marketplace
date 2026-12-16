@@ -17,8 +17,9 @@ import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseArgs } from "../../args.ts";
 import { parseFlagNames } from "../../flag-catalog.ts";
 
-import { withParsedArgs } from "./shared.ts";
+import { statusFilterOptions, withParsedArgs } from "./shared.ts";
 
+import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
@@ -33,9 +34,10 @@ const BOOLEAN_FLAGS = parseFlagNames("list");
 /**
  * Factory: returns the async handler, which forwards the router's command run
  * to `listPlugins` (D-05). The run's soft-dependency snapshot feeds the per-row
- * markers of CMC-13 / MSG-SD-1..3.
+ * markers of CMC-13 / MSG-SD-1..3. With a cache, the rows come from the facts
+ * that it holds (SCACHE-01).
  */
-export function makeListHandler(): SubcommandHandler {
+export function makeListHandler(completionCache?: CompletionCache): SubcommandHandler {
   return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run): Promise<void> => {
     // Data-driven scan: a token in BOOLEAN_FLAGS is a recognized filter flag;
     // any other `--` token is an unknown long flag; everything else is a
@@ -73,13 +75,10 @@ export function makeListHandler(): SubcommandHandler {
       ctx,
       run,
       cwd: ctx.cwd,
+      completionCache,
       ...(nonFlagPositionals[0] !== undefined && { marketplace: nonFlagPositionals[0] }),
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
-      ...(filterFlags.has("--installed") && { installed: true }),
-      ...(filterFlags.has("--available") && { available: true }),
-      ...(filterFlags.has("--unavailable") && { unavailable: true }),
-      ...(filterFlags.has("--partial") && { partial: true }),
-      ...(filterFlags.has("--remote") && { remote: true }),
+      ...statusFilterOptions(filterFlags),
     });
   });
 }

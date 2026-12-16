@@ -228,6 +228,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "prune-empty": true,
   "prune-committed-warning": true,
   "reconcile-applied-cascade": true,
+  "plugin-search": true,
 };
 
 test("OUT-08: Reason is the closed 82-entry reason set", () => {
@@ -307,7 +308,7 @@ test("standalone notification kinds include scoped prune outcomes exactly", () =
   const memberCount = Object.keys(NOTIFICATION_KIND_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 10);
+  assert.strictEqual(memberCount, 11);
 });
 
 /**

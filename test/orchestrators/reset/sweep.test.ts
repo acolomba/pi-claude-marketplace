@@ -109,6 +109,7 @@ async function seedPopulatedScope(
     "plugin-clones/k/plugin.txt": "clone",
     "resources/skills/s/SKILL.md": "skill",
     "cache/plugins/mp.json": "{}",
+    "cache/search/mp.json": "{}",
     "agents-index.json": "{}",
     "data/mp/p/f": "plugin data",
     "data/_shared/claude-env-x.env": "X=1",

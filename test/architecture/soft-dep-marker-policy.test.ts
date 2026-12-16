@@ -55,6 +55,7 @@ import { CASCADE_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestr
 import { INSTALL_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import { LIST_CONTEXT as PLUGIN_LIST_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/list.messaging.ts";
 import { REINSTALL_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall.messaging.ts";
+import { SEARCH_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/search.messaging.ts";
 import { UNINSTALL_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.messaging.ts";
 import { UPDATE_CONTEXT as PLUGIN_UPDATE_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update.messaging.ts";
 import {
@@ -75,6 +76,7 @@ const DECLARED_MARKERS = {
   "INSTALL_CONTEXT (plugin/install.messaging.ts)": INSTALL_CONTEXT.rowPolicies,
   "CASCADE_CONTEXT (plugin/install-cascade.messaging.ts)": CASCADE_CONTEXT.rowPolicies,
   "LIST_CONTEXT (plugin/list.messaging.ts)": PLUGIN_LIST_CONTEXT.rowPolicies,
+  "SEARCH_CONTEXT (plugin/search.messaging.ts)": SEARCH_CONTEXT.rowPolicies,
   "FETCH_CONTEXT (plugin/fetch.messaging.ts)": FETCH_CONTEXT.rowPolicies,
   "UPDATE_CONTEXT (plugin/update.messaging.ts)": PLUGIN_UPDATE_CONTEXT.rowPolicies,
   "ENABLE_CONTEXT (plugin/enable-disable.messaging.ts)": ENABLE_CONTEXT.rowPolicies,
@@ -94,6 +96,20 @@ const DECLARED_MARKERS = {
     RECONCILE_APPLIED_CONTEXT.rowPolicies,
   "RESET_APPLIED_CONTEXT (reset/reset.messaging.ts)": RESET_APPLIED_CONTEXT.rowPolicies,
   "CENTRAL_ROW_POLICY (legacy notify)": CENTRAL_ROW_POLICY,
+};
+
+/** SROW-02: `list` and `search` state one policy, so the two rows share it. */
+const LIST_MARKERS = {
+  installed: { markers: true, contentReasons: true },
+  available: { markers: false, contentReasons: true },
+  "partially-available": { markers: false, contentReasons: true },
+  unavailable: { markers: false, contentReasons: true },
+  upgradable: { markers: false, contentReasons: true },
+  "partially-installed": { markers: true, contentReasons: true },
+  "partially-upgradable": { markers: false, contentReasons: true },
+  disabled: { markers: false, contentReasons: true },
+  failed: { markers: false, contentReasons: true },
+  remote: { markers: false, contentReasons: true },
 };
 
 /** SC-5: the independent literal each declared policy is compared with. */
@@ -122,21 +138,8 @@ const MARKER_POLICY_TABLE = [
       updated: { markers: true, contentReasons: true },
     },
   },
-  {
-    name: "LIST_CONTEXT (plugin/list.messaging.ts)",
-    markers: {
-      installed: { markers: true, contentReasons: true },
-      available: { markers: false, contentReasons: true },
-      "partially-available": { markers: false, contentReasons: true },
-      unavailable: { markers: false, contentReasons: true },
-      upgradable: { markers: false, contentReasons: true },
-      "partially-installed": { markers: true, contentReasons: true },
-      "partially-upgradable": { markers: false, contentReasons: true },
-      disabled: { markers: false, contentReasons: true },
-      failed: { markers: false, contentReasons: true },
-      remote: { markers: false, contentReasons: true },
-    },
-  },
+  { name: "LIST_CONTEXT (plugin/list.messaging.ts)", markers: LIST_MARKERS },
+  { name: "SEARCH_CONTEXT (plugin/search.messaging.ts)", markers: LIST_MARKERS },
   {
     name: "FETCH_CONTEXT (plugin/fetch.messaging.ts)",
     markers: {

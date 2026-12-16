@@ -1,15 +1,25 @@
 /**
  * @fileoverview Steps about the state of a scope: the state lock a command
  * takes before it changes the scope, held by a live process or left by one
- * that died (D-BG-11), and the files under the scope's root, which a refused
- * command leaves as they were.
+ * that died (D-BG-11), the files under the scope's root, which a refused
+ * command leaves as they were, and a cache folder that is a symbolic link to
+ * another folder, whose files every command leaves alone (SCACHE-06).
  */
 
 import assert from "node:assert/strict";
-import { readdir, readFile, readlink, rm } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 
-import { Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { holdStateLock, isStateLockHeld, leaveStaleStateLock } from "../lib/state-lock-holder.ts";
 
@@ -36,6 +46,23 @@ async function scopeFiles(world: ScenarioWorld, scope: string): Promise<ScopeFil
     }),
   );
   return files.sort(([left], [right]) => left.localeCompare(right));
+}
+
+// Every file under `folder` with its text, sorted by name, under the header
+// of a files table.
+async function fileTextRows(folder: string): Promise<string[][]> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const rows = await Promise.all(
+    entries
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .map(async (file): Promise<[string, string]> => [
+        path.relative(folder, file),
+        await readFile(file, "utf8"),
+      ]),
+  );
+  rows.sort(([left], [right]) => left.localeCompare(right));
+  return [["file", "text"], ...rows];
 }
 
 Given(
@@ -67,11 +94,39 @@ Given(
   },
 );
 
+// A cloned repository can commit such a link (NFR-10).
+Given(
+  "the cache folder of the {word} scope is a symbolic link to the folder {string} beside the extension folder, which holds these files:",
+  async function (this: ScenarioWorld, scope: string, folder: string, table: DataTable) {
+    const target = path.join(this.scopeRoot(scope), folder);
+    const link = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "cache");
+    this.onRelease(() => rm(target, { recursive: true, force: true }));
+    this.onRelease(() => rm(link, { force: true }));
+    for (const [file = "", text = ""] of table.rows()) {
+      await mkdir(path.dirname(path.join(target, file)), { recursive: true });
+      await writeFile(path.join(target, file), text, { flag: "wx" });
+    }
+
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(path.join("..", folder), link);
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+    assert.deepStrictEqual(await fileTextRows(link), table.raw());
+  },
+);
+
 Then(
   "the files of the {word} scope are unchanged",
   async function (this: ScenarioWorld, scope: string) {
     const remembered = this.rememberedScopeFiles.get(scope);
     assert.ok(remembered !== undefined, `the files of the ${scope} scope were not remembered`);
     assert.deepStrictEqual(await scopeFiles(this, scope), remembered);
+  },
+);
+
+Then(
+  "the folder {string} beside the extension folder of the {word} scope holds these files:",
+  async function (this: ScenarioWorld, folder: string, scope: string, table: DataTable) {
+    const target = path.join(this.scopeRoot(scope), folder);
+    assert.deepStrictEqual(await fileTextRows(target), table.raw());
   },
 );

@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-12-07
+**Analysis Date:** 2026-12-15
 
 ## Test Framework
 
@@ -211,7 +211,8 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
 - `test/e2e/` (`npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
 
 **Live UAT (not a `.test.ts` category):**
-- `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that exercise the extension against a live Pi process end-to-end; run manually via `node test/live-uat/<file>.mjs`, never picked up by any `npm test*` script or import graph
+- `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that check runtime behavior the offline suites cannot. `engine-scratch.mjs` is not a driver: it holds the preconditions that the two workflow canaries share, and they import it. Only `manifest-absence-canary.mjs` starts a live Pi, for its host smoke. The other drivers load the extension or the host workflow engine in a Node process, and `test/live-uat/README.md` says what each one needs; run a driver manually via `node test/live-uat/<file>.mjs`. No `npm test*` script runs one, and no module outside `test/live-uat/` imports one
+- `test/live-uat/search-timing.mjs` needs no live Pi (SPD-02, D-PS-06). It loads the extension in Node with a stand-in for Pi, and its `first` state starts 20 child processes that each load the extension once. It times `/claude:plugin search` and `/claude:plugin list` on a marketplace of 5,000 plugins, cloned from a git repository that the script builds, because `list` and `search` do not cache a marketplace from a local folder (D-PS-15). The states are `empty` (one search before anything is cached), `later` (the cache is current), `first` (the first search of a session), and `changed` (the first search after the catalog changed). It prints the median, the fastest, and the slowest run of each row, and each median against the budget of its row when the row has one. It exits 1 when such a row misses its budget. It refuses to start unless `PI_CODING_AGENT_DIR` is the empty `<repo>/tmp/pi-uat/search-timing/agent` directory. No check runs it, so there is no time gate. `.planning/milestones/plugin-search-phases/06-shared-status-cache/06-MEASUREMENT.md` (2026-12-15, commit `5c10c21d`) gave these medians of 20 runs, with the budget where there is one: later `quartz relay` 34.6 ms (150), later `zzqxj` 23.9 ms (150), later `e` 46.8 ms (300), later `quartz relay --available` 34.5 ms (300), later `e --available` 113.4 ms (150), later `list` 100.2 ms, first `quartz relay` 119.4 ms, changed `quartz relay` 88.4 ms, and changed `e` 142.0 ms. The one run of `e --available` with nothing cached took 15,601.7 ms
 
 ## Common Patterns
 
@@ -235,4 +236,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-12-07*
+*Testing analysis: 2026-12-15*

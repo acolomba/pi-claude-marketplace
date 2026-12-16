@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -16,7 +16,7 @@ Per-command rendered output for each user-visible state. Every output follows th
 
 ### Always-marketplace-header form
 
-Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface.
+Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface. The result of `search` is the one exception: its rows stand at column 0, with no marketplace header (see [Search row shape](#search-row-shape)).
 
 ### Marketplace header shape
 
@@ -38,15 +38,15 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 ```
 
 - `<icon>` -- one of `●` / `○` / `⊘` / `⊖` / `◉` / `◌` / `◍` per the effective-state rule above. The seven characters are the seven `ICON_*` constants `shared/notification-grammar.ts` exports; the COMPAT-01 gate pins each code point and the export count.
-- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above.
-- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket.
+- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above. A `search` row is the exception: it has no header, so it names its marketplace as `<name>@<marketplace>` (see [Search row shape](#search-row-shape)).
+- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
 - `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
 ### Conditional plugin-row scope bracket
 
-The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context.
+The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context. The result of `search` is the exception: every search row carries the bracket, because no header carries the scope (see [Search row shape](#search-row-shape)).
 
 ### Indentation discipline
 
@@ -55,8 +55,27 @@ The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` fie
 - Per-plugin cause-chain trailer (`failed | manual recovery` variants carrying `cause?: Error`) at 4-space indent below the plugin row.
 - `rollbackPartial` child rows on `failed` variants at 4-space indent (each phase: `[<phase>] (rollback failed)`); each phase's optional `cause?: Error` renders a 6-space-indent cause-chain trailer below it.
 - One blank line between marketplace blocks.
+- Exception: the rows of `search` stand at column 0, with the description line at 4-space indent (see [Search row shape](#search-row-shape)).
 
 This 0 / 2 / 4 / 6 ladder is the byte-exact contract `notify()` emits at the `ctx.ui.notify` boundary, captured **before** any markdown/tui display layer. The interactive pi-tui markdown renderer can add a single leading space when it displays the message, so a header may **appear** at one space and plugin rows at three (a "1/3" visual). That appearance is a display-layer artifact, not a renderer deviation: the binding contract is the pre-tui byte ladder above, which `test/architecture/catalog-uat/catalog-contract.test.ts` (byte-equality against this document) and the renderer indent cases in `test/shared/notification-dispatch.test.ts` (explicit leading whitespace inside the expected strings) both lock at 0 / 2 / 4 / 6 (SNM-38 / G-MIL-03, D-25-09 -- refuted: not a renderer bug).
+
+### Search row shape
+
+`/claude:plugin search` prints one ranked list of rows, not a block per marketplace:
+
+```text
+<icon> <plugin>@<marketplace> [<scope>] <version-token>? (<status>) {<reasons>}?
+    <description>
+```
+
+- The rows stand at column 0, with no marketplace header, because the list is ranked across marketplaces.
+- The marketplace of the row follows the plugin name, after `@`.
+- The `[<scope>]` bracket is on every row, also with `--scope`.
+- The icon, the version token, the status, and the reasons are the ones of the `list` row for the same plugin and scope (SROW-02).
+- The description line follows the row when the plugin has a description. It is at a 4-space indent and is cut at 66 characters, as in `list` (SROW-03).
+- A catalog that cannot be read shows its failed marketplace header, such as `⊘ broken [user] (failed)`, after the rows and one blank line (SRCH-08). When a catalog failed, the output starts with the error summary line and a blank line. The summary line is `A marketplace operation has failed.` for one failed catalog and `Some marketplace operations have failed.` for more than one.
+- The tally line reads `Plugin search:`, then the failure count when a catalog failed, then `<m> matched`, then `<n> not shown` only when the limit cut the list (SRCH-09). `<m>` counts every match, also the matches that are not shown.
+- With no row and no failed catalog, the whole output is `Plugin search: nothing matched.` (SRCH-06).
 
 ### Clone transport lines
 
@@ -164,6 +183,8 @@ ______________________________________________________________________
 ## Status token reference
 
 The table below holds ONE row per member of the `PluginStatus` union. Two members that render the same glyph get two rows and the Icon column repeats the character: `(installed)`, `(updated)`, `(reinstalled)`, `(upgradable)`, `(partially-upgradable)` and `(will install)` / `(will enable)` / `(will update)` all render `●`, and each keeps its own row, because the token is what the reader looks up and the glyph alone does not identify it.
+
+A `search` row can carry every token that a `list` plugin row can carry except `(failed)`: `(installed)`, `(partially-installed)`, `(available)`, `(partially-available)`, `(unavailable)`, `(upgradable)`, `(partially-upgradable)`, `(disabled)`, and `(remote)`. It always carries the scope bracket (see [Search row shape](#search-row-shape)). So where a row below says that a token has no scope bracket or shows only on the plugin list, a `search` row is the exception.
 
 | Token                    | Icon | Where it appears                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -601,6 +622,259 @@ Plugin list: 1 success
 ```
 
 A degraded record that is ALSO absent from a manifest that loaded prepends `not in manifest` to the dropped-component kinds (INV-02). The absence reason comes first because it describes the record's relationship to the marketplace, and the kinds describe the install itself; `narrowUnsupportedKinds` stays the sole producer of the kind tokens. The row keeps the `◉` glyph and the `partially-installed` token -- manifest absence is a separate axis from degradation and never changes the status. Severity `info`; no reload-hint (inventory row).
+
+______________________________________________________________________
+
+## `/claude:plugin search <term>...`
+
+Plugin-search surface. The command prints one flat list of the plugins whose name, display name, description, or marketplace name holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
+
+### `search review` -- ranked rows from two marketplaces
+
+<!-- catalog-state: search-ranked -->
+
+```text
+○ code-review@extras [project] v2.0.0 (available)
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+○ review-bot@extras [project] v1.0.0 (available)
+
+Plugin search: 4 matched
+```
+
+All four plugins have `review` as a whole word in their names. So they sort by plugin name, then by marketplace, then by scope (RANK-04). `old-review` is installed but is no longer in its catalog, so it shows the `{not in manifest}` reason of its `list` row. Severity `info`.
+
+### `search "pull request"` -- rows with their description
+
+<!-- catalog-state: search-description -->
+
+```text
+○ code-review@tools [user] v1.0.0 (available)
+    Reviews each pull request for style, test coverage, and missing...
+● review-helper@tools [user] v1.2.0 (installed)
+    Suggests review comments for a pull request.
+
+Plugin search: 2 matched
+```
+
+A row shows the plugin description on the next line, at a four-space indent. It is the description of the `list` row, cut at 66 characters (SROW-03). A quoted phrase is one term, so both plugins have `pull request` in their descriptions. Severity `info`.
+
+### No match
+
+<!-- catalog-state: search-nothing-matched -->
+
+```text
+Plugin search: nothing matched.
+```
+
+With no match, the search prints this one line and no row (SRCH-06). It prints no tally line. Severity `info`.
+
+### A catalog that cannot be read
+
+<!-- catalog-state: search-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ code-review@tools [user] v1.0.0 (available)
+○ reviewer@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 2 matched
+```
+
+The `broken` marketplace cannot read its catalog. Its header row comes after the rows, after one blank line, and none of its plugins shows. The other marketplaces still show their matches. The failure makes the result an error, and the tally counts it (SRCH-08). Severity `error`.
+
+### A cut list
+
+<!-- catalog-state: search-cut -->
+
+```text
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+Plugin search: 57 matched, 37 not shown
+```
+
+Here 57 plugins match, and the default limit of 20 shows the best 20. The tally adds `37 not shown` (SRCH-09). This part shows only when the limit cut the list, so it never reads `0 not shown`. Severity `info`.
+
+### A cut list and a catalog that cannot be read
+
+<!-- catalog-state: search-cut-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 57 matched, 37 not shown
+```
+
+The limit cuts only the rows. A catalog that cannot be read always shows, after the rows, and the tally keeps both parts (SRCH-08, SRCH-09). Severity `error`.
+
+### `search review --installed` -- a status filter
+
+<!-- catalog-state: search-status-filter -->
+
+```text
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+
+Plugin search: 2 matched
+```
+
+A status flag keeps only the matches with that status, as `list` does (SRCH-10). Of the four matches of `search review`, `--installed` keeps the two installed rows. Severity `info`.
+
+### Usage error -- no term
+
+<!-- catalog-state: search-no-term -->
+
+```text
+search requires at least one <term>.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+The handler checks the line before it reads a file. First the shared parser `parseArgs` checks `--scope`, as the two `--scope` states below show. Then the handler reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, a blank term, and a term that is too long. Each usage error prints the usage line of `search` under its message. Severity `error`.
+
+### Usage error -- a blank term
+
+<!-- catalog-state: search-blank-term -->
+
+```text
+Search term must not be empty.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term that is empty or holds only spaces is blank, such as the second term of `search review ''`. Severity `error`.
+
+### Usage error -- a term that is too long
+
+<!-- catalog-state: search-term-too-long -->
+
+```text
+Search term too long: at most 256 characters.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term of more than 256 characters is too long. The handler counts Unicode code points, so a character such as an emoji counts once. A phrase in quotes is one term. The handler checks the length after it checks for a blank term (D-PS-12). The message does not show the term. Severity `error`.
+
+### Usage error -- an unknown flag
+
+<!-- catalog-state: search-unknown-flag -->
+
+```text
+Unknown flag: "--bogus".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+`search review --bogus` names a flag that `search` does not take. Severity `error`.
+
+### Usage error -- `--limit` with no value
+
+<!-- catalog-state: search-limit-no-value -->
+
+```text
+--limit requires a value: a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit`, the line ends after `--limit`. Severity `error`.
+
+### Usage error -- `--limit` with an invalid value
+
+<!-- catalog-state: search-limit-invalid -->
+
+```text
+Invalid --limit value: "ten". Must be a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit ten`, the value is not a whole number of 1 or more. Severity `error`.
+
+### Usage error -- `--scope` with no value
+
+<!-- catalog-state: search-scope-no-value -->
+
+```text
+--scope requires a value: "user" or "project".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --scope`, the line ends after `--scope`. The shared parser `parseArgs` throws this error before the search handler checks the rest of the line. Severity `error`.
+
+### Usage error -- `--scope` with an invalid value
+
+<!-- catalog-state: search-scope-invalid -->
+
+```text
+Invalid --scope value: "team". Must be "user" or "project".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --scope team`, the value is neither `user` nor `project`. `parseArgs` throws this error too. Severity `error`.
+
+### `/claude:plugin help search`
+
+<!-- catalog-state: search-help -->
+
+```text
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+  A plugin matches when each term is in its name, display name, description, or marketplace name. Case does not matter.
+  Quotes make a phrase one term: search "code review".
+  A status flag keeps only the matches with that status, as list shows them.
+  With two or more status flags, a match with any of those statuses stays.
+  --limit <n> shows at most <n> matches, the best first. The default is 20.
+```
+
+`help` has two topics: `marketplace`, for the marketplace commands, and `search`, the one topic for a single command (SCMD-01). The help prints the usage line of `search` and five lines on how a search works. The last line names the default limit. Severity `info`, sent as an explicit second argument.
 
 ______________________________________________________________________
 
@@ -5515,7 +5789,7 @@ Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavai
 ```text
 Too many arguments.
 
-Usage: /claude:plugin help [marketplace]
+Usage: /claude:plugin help [marketplace|search]
 ```
 
 `/claude:plugin reload` refuses with an empty usage block in two cases (RELOADCMD-D1). A one-shot run (print or json mode) gets the first block. A reload while a prompt runs or Pi compacts gets the second, Claude Code's words for its busy refusal.
@@ -5528,7 +5802,7 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
 
-The shared argument parser applies these messages to `list`/`ls`, `pending`, `import`, `bootstrap`, `browse`, `reload`, and `help`. The renderer emits the message and usage blocks with one blank line between them.
+`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 

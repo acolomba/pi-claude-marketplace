@@ -698,7 +698,7 @@ export class InvalidGitHubBaseUrlError extends Error {
  * The original `SyntaxError` (when one originated the failure) is preserved via
  * `Error.cause` so the depth-5 `causeChainTrailer` walker still surfaces the
  * root parse error. The manifest negative-cache (`domain/manifest-cache.ts`)
- * re-throws the SAME instance until the file's (mtimeMs, size) changes -- a
+ * re-throws the SAME instance until the file changes -- a
  * typed instance survives that re-throw unchanged (D-48-B).
  */
 export class InvalidMarketplaceManifestError extends Error {

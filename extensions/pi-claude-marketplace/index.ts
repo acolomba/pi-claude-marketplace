@@ -415,7 +415,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
         }),
     },
   );
-  registerClaudeMarketplaceTools(pi);
+  registerClaudeMarketplaceTools(pi, completionCache);
   registerSkillAliases(pi, pluginNames);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.

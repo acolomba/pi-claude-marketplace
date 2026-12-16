@@ -8,7 +8,9 @@
  * `reconcile-applied-cascade`, and the row steps read both alike. The blocks
  * of an info fan-out are rows too: a `marketplace-info-cascade`'s are
  * marketplace rows, and a `plugin-info-cascade`'s are plugin rows. So are the
- * `plugins` of a `background-update`, one row per updated plugin.
+ * `plugins` of a `background-update`, one row per updated plugin, and the
+ * `plugins` of a `plugin-search`, one row per match. A search's
+ * `marketplaces` are the catalogs it could not read.
  */
 
 import assert from "node:assert/strict";
@@ -115,7 +117,7 @@ export function pluginRowRecords(
     return infoBlockRecords(result.blocks, tokens);
   }
 
-  if (result.kind === "background-update") {
+  if (result.kind === "background-update" || result.kind === "plugin-search") {
     return result.plugins.map((row) => fieldRecord(flatten(row, tokens)));
   }
 
@@ -136,7 +138,10 @@ export function marketplaceRowRecords(
     return infoBlockRecords(result.blocks, tokens);
   }
 
-  requireMarketplaceBlocks(result, "marketplace-info-cascade");
+  if (result.kind !== "plugin-search") {
+    requireMarketplaceBlocks(result, "marketplace-info-cascade");
+  }
+
   return result.marketplaces.map(({ plugins, ...block }) => {
     if (plugins.length > 0) {
       assert.fail(

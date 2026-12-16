@@ -32,7 +32,8 @@ type StandaloneKind =
   | "reconcile-pending-empty"
   | "prune-empty"
   | "prune-committed-warning"
-  | "reconcile-applied-cascade";
+  | "reconcile-applied-cascade"
+  | "plugin-search";
 
 /**
  * Single-source type-predicate for the standalone-dispatched kinds
@@ -53,7 +54,8 @@ function isInfoKind(
     m.kind === "reconcile-pending-empty" ||
     m.kind === "prune-empty" ||
     m.kind === "prune-committed-warning" ||
-    m.kind === "reconcile-applied-cascade"
+    m.kind === "reconcile-applied-cascade" ||
+    m.kind === "plugin-search"
   );
 }
 
@@ -160,6 +162,7 @@ export function computeSeverity(message: NotificationMessage): "warning" | "erro
       case "plugin-info":
         return message.plugin.status === "failed" ? "error" : undefined;
       case "reconcile-applied-cascade":
+      case "plugin-search":
         return cascadeSeverity(message);
       case "prune-committed-warning":
         return "warning";
@@ -337,6 +340,7 @@ export function buildSummaryLine(
       case "plugin-info":
         return message.plugin.status === "failed" ? summaryPhrase(1, "error", "plugin") : "";
       case "reconcile-applied-cascade":
+      case "plugin-search":
         // RECON-04: at error/warning severity reuse the cascade-arm counting
         // helpers over the same per-status `marketplaces` shape; at info
         // severity `resolveEnvelope` does not call buildSummaryLine, so the
@@ -448,6 +452,7 @@ export function shouldEmitReloadHint(message: NotificationMessage): boolean {
       case "marketplace-not-added":
       case "reconcile-pending-empty":
       case "prune-empty":
+      case "plugin-search":
         return false;
       case "prune-committed-warning":
         return true;

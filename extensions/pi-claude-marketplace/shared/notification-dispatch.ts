@@ -31,6 +31,7 @@ import { resolveCommandError } from "./notification-command-error.ts";
 import {
   composeMarketplaceCloneLines,
   composePluginLines,
+  composePluginSearchBody,
   composeReconcileAppliedBody,
   formatEnvelopeArguments,
   formatRawSurface,
@@ -48,6 +49,7 @@ import { toWirePayload } from "./notification-json.ts";
 import {
   presentCascade,
   presentNotification,
+  presentPluginSearch,
   presentReconcileApplied,
   presentUpdateNoOp,
 } from "./notification-present.ts";
@@ -84,6 +86,7 @@ import type {
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
+  PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
   StateGenerationFinding,
@@ -112,6 +115,7 @@ function isStructuredOutcome(presentation: NotificationPresentation): boolean {
     case "prune-empty":
     case "prune-committed-warning":
     case "reconcile-applied-cascade":
+    case "plugin-search":
       return true;
   }
 }
@@ -374,13 +378,13 @@ export function notifyStateGenerationRefused(
  * (RAWS-02).
  *
  * Surfaces post-state-commit warnings (data-dir mkdir deferred,
- * completion-cache refresh deferred, agent foreign-content preserved,
- * bridge-side soft warnings) that have no representation in the
- * `MarketplaceNotificationMessage` cascade body. The reconcile apply pass
- * collects these from `InstallPluginOutcome.postCommitWarnings` across the
- * install bucket and calls this helper once -- a sanctioned exception to the
- * per-cascade single-notify discipline (RECON-04 / IL-2) that mirrors
- * `import/execute.ts`'s `pushDiagnostic` channel.
+ * agent foreign-content preserved, bridge-side soft warnings) that have no
+ * representation in the `MarketplaceNotificationMessage` cascade body. The
+ * reconcile apply pass collects these from
+ * `InstallPluginOutcome.postCommitWarnings` across the install bucket and calls
+ * this helper once -- a sanctioned exception to the per-cascade single-notify
+ * discipline (RECON-04 / IL-2) that mirrors `import/execute.ts`'s
+ * `pushDiagnostic` channel.
  *
  * The producers compose the header, which counts the lines, and redact the
  * lines (D-05). This helper builds the `diagnostic` kind, and the text strategy
@@ -581,6 +585,8 @@ function formatPresentationBody(presentation: NotificationPresentation): string 
       return formatCascadePresentation(presentation);
     case "reconcile-applied-cascade":
       return composeReconcileAppliedBody(presentation.marketplaces);
+    case "plugin-search":
+      return composePluginSearchBody(presentation.marketplaces);
     case "marketplace-info":
       return renderMarketplaceInfo(presentation.message);
     case "plugin-info":
@@ -700,4 +706,14 @@ export function emitReconcileAppliedContextCascade(
   rowPolicies: RowPolicyMap,
 ): void {
   emitPresentation(ctx, run, presentReconcileApplied(run, message, rowPolicies));
+}
+
+/** SROW-02: emits a plugin search under the command's own row policies. */
+export function emitPluginSearchContext(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  message: PluginSearchMessage,
+  rowPolicies: RowPolicyMap,
+): void {
+  emitPresentation(ctx, run, presentPluginSearch(run, message, rowPolicies));
 }

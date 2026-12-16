@@ -540,10 +540,9 @@ export interface InstallPlanningOwners extends DependencyMoveOwners {
 export function collectInstallPostCommitWarnings(
   installCtx: InstallLedgerSummary,
   completionCache: CompletionCache,
-  scope: Scope,
   orchestrated: boolean,
 ): Promise<string[]> {
-  return collectPostCommitWarnings(installCtx, completionCache, scope, orchestrated, async () => {
+  return collectPostCommitWarnings(installCtx, completionCache, orchestrated, async () => {
     await mkdir(installCtx.pluginDataDir, { recursive: true });
   });
 }
@@ -638,8 +637,8 @@ function landingVerdict(
  *   2. PathContainmentError originating in a bridge prepare or undo path is
  *      preserved by `formatRollbackError`: its message becomes `cause` on the
  *      `PluginFailedMessage` and never surfaces as a rollback partial.
- *   3. Post-state-commit pluginDataDir mkdir failure / cache-refresh
- *      failure / agentForeignFailures rows / bridgeWarnings rows /
+ *   3. Post-state-commit pluginDataDir mkdir failure /
+ *      agentForeignFailures rows / bridgeWarnings rows /
  *      PI-13 deps note are DROPPED in standalone mode per D-19-01.
  *      Orchestrated-mode collects them in
  *      `InstallOutcome.postCommitWarnings` for the cascade caller.
@@ -1364,7 +1363,6 @@ async function installPluginWithTransaction(
       const postCommitWarnings = await collectInstallPostCommitWarnings(
         installCtx,
         completionCache,
-        scope,
         orchestrated,
       );
 

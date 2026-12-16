@@ -1239,6 +1239,33 @@ Feature: Marketplace update
       | dir         | user    | breaks the manifest schema | {home}/marketplaces/tools                                 | Failed to update marketplace "tools"., marketplace.json schema invalid: /plugins: must be array                                                                                                                                                                | invalid manifest |
       | file        | user    | is not valid json          | {home}/marketplaces/tools/.claude-plugin/marketplace.json | Failed to update marketplace "tools"., marketplace.json is not valid JSON: SyntaxError: Expected ',' or '}' after property value in JSON at position 56 (line 1 column 57), Expected ',' or '}' after property value in JSON at position 56 (line 1 column 57) | unparseable      |
 
+  Scenario: Updating a marketplace whose manifest names one plugin twice fails and names that plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "lint", "source": "./plugins/lint", "version": "1.0.0" },
+          { "name": "lint", "source": "./plugins/lint", "version": "2.0.0" }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin marketplace update tools"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons          | scope   | leaks | rollback partial | cause chain                                                                                                             | cause truncated |
+      | tools            | project           | failed             | tools | tools | failed | invalid manifest | project |       |                  | Failed to update marketplace "tools"., marketplace.json schema invalid: /plugins/1/name: duplicate plugin name "lint" | false           |
+
   Scenario Outline: A repaired marketplace can be updated again
     Given the marketplace "tools" is published as a <source kind> source
     Given the marketplace "tools" is added to the project scope

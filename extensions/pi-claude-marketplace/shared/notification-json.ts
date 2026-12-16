@@ -163,7 +163,32 @@ function wirePresentation(
         scope: presentation.scope,
         ...(presentation.cause === undefined ? {} : { cause: wireCause(presentation.cause) }),
       };
+    case "plugin-search":
+      return {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        ...wireEnvelope(presentation.envelope, origin),
+        ...wireTallyField(presentation.envelope),
+        ...wireOmittedField(presentation.envelope),
+        plugins: wireSearchRows(presentation.marketplaces),
+        marketplaces: toWireMarketplaces(
+          presentation.marketplaces.filter((mp) => mp.status === "failed"),
+        ),
+      };
   }
+}
+
+/**
+ * SROW-04: the search rows of the match blocks, in message order. Each is the
+ * list row's wire fields plus its marketplace and its scope, which a search
+ * row always carries.
+ */
+function wireSearchRows(marketplaces: readonly ResolvedMarketplace[]) {
+  return marketplaces
+    .filter((mp) => mp.status !== "failed")
+    .flatMap((mp) =>
+      mp.plugins.map((row) => ({ ...wireRow(row, mp), marketplace: mp.name, scope: mp.scope })),
+    );
 }
 
 /**
@@ -327,6 +352,12 @@ export function toWireMarketplaces(
 /** OUT-03: the tally of a cascade-family envelope, when it carries one. */
 function wireTallyField(envelope: ResolvedEnvelope) {
   return envelope.tally === undefined ? {} : { tally: wireTally(envelope.tally) };
+}
+
+/** SRCH-09: the matches a cut search left out, beside the tally and not in it. */
+function wireOmittedField(envelope: ResolvedEnvelope) {
+  const omitted = envelope.tally?.success?.omitted;
+  return omitted === undefined ? {} : { omitted };
 }
 
 /** WR-06: the advisory lines and retained workflows, each when present. */

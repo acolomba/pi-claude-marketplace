@@ -1,20 +1,20 @@
 ---
 gsd_state_version: "1.0"
-milestone: new-backwards-compatibility
-status: Awaiting next milestone
-stopped_at: Milestone new-backwards-compatibility closed; PR
-last_updated: "2026-12-15T14:48:59.163Z"
-last_activity: 2026-12-15
-last_activity_desc: "Completed quick task 261215-cez: Resolve PR #373 interactive TUI review findings"
-state_head: 155c87b9101e9add8d485ec6d57fea68d57f42c0
-milestone_name: New Backwards Compatibility
+milestone: plugin-search
+milestone_name: Plugin Search
 current_phase: null
 current_phase_name: null
+status: Awaiting next milestone
+stopped_at: "Milestone plugin-search closed; PR #374 open"
+last_updated: "2026-12-16T12:00:00.000Z"
+last_activity: 2026-12-16
+last_activity_desc: Milestone plugin-search completed and archived
+state_head: 210f51b3a2ed1e1a6e0df62c8c7a8863555df141
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 74
-  completed_plans: 74
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 35
+  completed_plans: 35
   percent: 100
 ---
 
@@ -22,19 +22,22 @@ progress:
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-05 when the new-backwards-compatibility milestone started)
+See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone closed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone new-backwards-compatibility complete; awaiting the next milestone
+**Current focus:** Milestone plugin-search complete; awaiting the merge of PR #374 and the next milestone
 
 ## Current Position
 
-Phase: Milestone new-backwards-compatibility complete
+Phase: Milestone plugin-search complete
 Plan: —
-Status: Awaiting next milestone; PR #353 merged to main 2026-12-08 (squash `5b2a3900`)
-Last activity: 2026-12-15 - Completed quick task 261215-cez: Resolve PR #373 interactive TUI review findings
+Status: Awaiting next milestone; PR #374 (`features/plugin-search`) is open
+Last activity: 2026-12-16 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
+
+Progress: [██████████] 100%
+
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -663,7 +666,8 @@ archived milestone artifacts.
 
 
 
-- Start the next milestone with /gsd-new-milestone
+- Merge PR #374 when its checks pass and SonarCloud reports no new issue.
+- Start the next milestone with `/new-gsd-milestone <name>`.
 
 
 ## Performance Metrics
@@ -804,6 +808,12 @@ archived milestone artifacts.
 | Phase 01 P06 | 38 min | 3 tasks | 7 files |
 | Phase 01 P07 | 40min | 3 tasks | 9 files |
 | Phase 01 P08 | 20 min | 3 tasks | 5 files |
+| Phase 01 P01 | 27 min | 2 tasks | 14 files |
+| Phase 01 P02 | 13 min | 2 tasks | 4 files |
+| Phase 01 P03 | 15 min | 2 tasks | 5 files |
+| Phase 01 P04 | 12 min | 2 tasks | 7 files |
+| Phase 01 P05 | 3 min | 2 tasks | 0 files |
+| Phase 02 P01 | 25min | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -1037,6 +1047,14 @@ archived milestone artifacts.
 - [Phase 01]: terminalScreen keeps its test-only export through a fallow-ignore-next-line unused-export marker
 - [Phase 01]: Child phases number decisions in per-phase blocks D-BG-N01 to D-BG-N99 (Phase 2 from D-BG-201), departing from D-BG-15's single sequence
 - [Phase 01]: CI behavioral timeouts stay at 15 minutes: local legs 1 m 50 s, 3 m 08 s, 56 s at the Phase 1 head (D-CF1-16)
+- [Phase 01]: D-PS-01: MiniSearch ^7.2.0 is the search library, a candidate filter only; domain/search-index.ts is its sole importer
+- [Phase 01]: Search index envelope schemaVersion stays 1 after the long-word and lone-surrogate rules: nothing shipped the earlier rules, and an index saved under them still keeps the SIDX-01 contract
+- [Phase 01]: Search index store keeps one memory copy per absolute index file path { manifestPath, stamp, index }; open order is stat, memory, file, rebuild (SIDX-04), and a failed save logs and still records the copy
+- [Phase 01]: PUP-2 search index step keys on the swap kind replaced only: refreshFramed returns the locked body's value, and syncOnce rebuilds the index after the scope lock is released (SIDX-03, GLK-04)
+- [Phase 01]: Search index drop never rejects: it deletes the memory copy and the index file in one try (rm with force, no recursive), logs a failure under search-index, and runs in marketplace remove before the partial-removal return and in reset after each swept marketplace's completion-cache drop (SIDX-03, SIDX-05)
+- [Phase 01]: Phase gate reuses the npm run check run at e6a90cec (exit 0, 888 s): the diff from it outside planning Markdown is empty
+- [Phase 02]: rankMatch's word-character patterns are alternations (/(?:\p{L}|\p{N})$/u): V8 misses an astral letter at the end of the text for the class form [\p{L}\p{N}]$
+- [Phase 02]: The occurrence scan of rankMatch stops when a find does not move forward, so an empty term cannot loop; overlapping occurrences are each tested as a whole word
 
 ### mcp-4 decisions
 
@@ -1442,8 +1460,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-08T23:54:47.000Z
-Stopped at: Milestone new-backwards-compatibility closed; PR #353 merged to main
+Last session: 2026-12-16T12:00:00.000Z
+Stopped at: Milestone plugin-search closed and archived; PR #374 open
 Resume file: None
 
 ### Phase 2 completion-helper notes

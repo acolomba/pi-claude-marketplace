@@ -289,6 +289,7 @@ function notificationKindIsExhaustive(message: NotificationMessage): string {
     case "prune-empty":
     case "prune-committed-warning":
     case "reconcile-applied-cascade":
+    case "plugin-search":
       return message.kind;
   }
 

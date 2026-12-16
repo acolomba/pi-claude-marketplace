@@ -74,6 +74,8 @@ import type {
 export interface ResolvedTallySuccess {
   readonly count: number;
   readonly verb?: string;
+  /** SRCH-09: the matches a cut search list left out. */
+  readonly omitted?: number;
 }
 
 /**
@@ -132,7 +134,7 @@ interface TallySource {
   readonly label?: string;
   readonly cardinality?: "single" | "plural";
   readonly marketplaces: readonly MarketplaceNotificationMessage[];
-  readonly tally?: { readonly verb: string; readonly count: number };
+  readonly tally?: { readonly verb: string; readonly count: number; readonly omitted?: number };
 }
 
 /**
@@ -141,9 +143,9 @@ interface TallySource {
  * and a warning or error result carries the D-10 summary sentence.
  * `needsReload` is the RLD-02 OR-reduce of the row stamps; a standalone kind
  * answers false, except the committed prune warning and the
- * `reconcile-applied-cascade` that reads its rows (D-08). Only a cascade and a
- * `reconcile-applied-cascade` carry a tally. APL-04 / D-14: `needsApply` is true only for a cascade whose
- * message sets it.
+ * `reconcile-applied-cascade` that reads its rows (D-08). Only a cascade, a
+ * `reconcile-applied-cascade`, and a `plugin-search` carry a tally. APL-04 /
+ * D-14: `needsApply` is true only for a cascade whose message sets it.
  */
 export function resolveEnvelope(message: NotificationMessage): ResolvedEnvelope {
   const attention = resolveAttention(message);
@@ -153,7 +155,8 @@ export function resolveEnvelope(message: NotificationMessage): ResolvedEnvelope 
   const tally =
     message.kind === undefined ||
     message.kind === "cascade" ||
-    message.kind === "reconcile-applied-cascade"
+    message.kind === "reconcile-applied-cascade" ||
+    message.kind === "plugin-search"
       ? resolveTally(message)
       : undefined;
 
@@ -240,9 +243,13 @@ function resolveTallySuccess(
     // realized transitions only, and a count of 0 contributes nothing: the
     // never-silent no-op headline is the orchestrator's job, so a failure-only
     // cascade stays e.g. `1 failure`.
-    return message.tally.count > 0
-      ? { count: message.tally.count, verb: message.tally.verb }
-      : undefined;
+    const { count, verb, omitted } = message.tally;
+    if (count <= 0) {
+      return undefined;
+    }
+
+    // SRCH-09: a list that is not cut reports no omitted count.
+    return omitted !== undefined && omitted > 0 ? { count, verb, omitted } : { count, verb };
   }
 
   // OUT-03 / OUT-06 / D-03: the default success count covers OPERATION rows.

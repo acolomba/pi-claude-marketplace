@@ -447,6 +447,7 @@ for (const kind of [
   "reconcile-applied-cascade",
   "prune-empty",
   "prune-committed-warning",
+  "plugin-search",
   "usage-error",
   "usage-info",
   "autoapply-status",

@@ -15,26 +15,48 @@
 // re-running the production classification it is checking.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { pluginMirrorKey } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   makeLocationsResolver,
   type MarketplaceStateRecordLike,
+  type PluginIndexRow,
 } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { ManifestSoftFailError } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { InvalidMarketplaceManifestError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { gitTestCheckout, initGitTestCheckout } from "../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { ActiveMcpImplementation } from "../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ExtensionState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type { PluginIndexRow } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+
+type IsExact<Actual, Expected> = [Actual] extends [Expected]
+  ? [Expected] extends [Actual]
+    ? true
+    : false
+  : false;
+
+// Public rows remain closed even if a future change widens status to string.
+void (true satisfies IsExact<
+  PluginIndexRow["status"],
+  | "installed"
+  | "upgradable"
+  | "partially-installed"
+  | "partially-installed-upgradable"
+  | "partially-upgradable"
+  | "available"
+  | "partially-available"
+  | "unavailable"
+  | "remote"
+>);
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PluginRecord = MarketplaceRecord["plugins"][string];
@@ -155,12 +177,13 @@ function marketplaceRecord(
   cwd: string,
   marketplaceName: string,
   plugins: Record<string, PluginRecord>,
+  source?: MarketplaceRecord["source"],
 ): MarketplaceRecord {
   const marketplaceRoot = marketplaceRootIn(cwd, marketplaceName);
   return {
     name: marketplaceName,
     scope: "project",
-    source: { kind: "path", raw: marketplaceRoot },
+    source: source ?? { kind: "path", raw: marketplaceRoot },
     addedFromCwd: cwd,
     manifestPath: manifestPathIn(cwd, marketplaceName),
     marketplaceRoot,
@@ -208,14 +231,16 @@ async function writePluginTree(pluginRoot: string, plugin: FixturePlugin): Promi
 }
 
 /**
- * Lay out a path-source marketplace inside the case's own working directory:
+ * Lay out a marketplace inside the case's own working directory:
  * `marketplace.json`, the declared plugin trees, and the state record that names
- * them. Everything lives under `cwd`, so the case's removal covers it.
+ * them. The record names a local folder, or `source`, whose checkout the folder
+ * then stands for. Everything lives under `cwd`, so the case's removal covers it.
  */
 async function layoutMarketplace(
   cwd: string,
   marketplaceName: string,
   plugins: readonly FixturePlugin[],
+  source?: MarketplaceRecord["source"],
 ): Promise<void> {
   const manifestPath = manifestPathIn(cwd, marketplaceName);
   await mkdir(path.dirname(manifestPath), { recursive: true });
@@ -248,51 +273,14 @@ async function layoutMarketplace(
     }
   }
 
-  await writeStateFile(cwd, [marketplaceRecord(cwd, marketplaceName, records)]);
+  await writeStateFile(cwd, [marketplaceRecord(cwd, marketplaceName, records, source)]);
 }
 
-describe("pluginCachePath", () => {
-  test("derives the project-scope per-marketplace cache file", async (t) => {
-    // arrange
-    const scope = await createHermeticScope(t, "index-project");
-    const resolver = makeLocationsResolver(scope.cwd, "adapter");
-    const expectedCachePath = path.join(
-      scope.cwd,
-      ".pi",
-      "pi-claude-marketplace",
-      "cache",
-      "plugins",
-      "team-mp.json",
-    );
-
-    // act
-    const cachePath = await resolver.pluginCachePath("project", "team-mp");
-
-    // assert
-    assert.strictEqual(cachePath, expectedCachePath);
-  });
-
-  test("derives the user-scope per-marketplace cache file", async (t) => {
-    // arrange
-    const scope = await createHermeticScope(t, "index-user");
-    const resolver = makeLocationsResolver(scope.cwd, "adapter");
-    const expectedCachePath = path.join(
-      scope.home,
-      ".pi",
-      "agent",
-      "pi-claude-marketplace",
-      "cache",
-      "plugins",
-      "team-mp.json",
-    );
-
-    // act
-    const cachePath = await resolver.pluginCachePath("user", "team-mp");
-
-    // assert
-    assert.strictEqual(cachePath, expectedCachePath);
-  });
-});
+/** The files under the project scope's cache folder, or none when it does not exist. */
+async function cacheFilesOf(cwd: string): Promise<readonly string[]> {
+  const cacheDirectory = path.join(cwd, ".pi", "pi-claude-marketplace", "cache");
+  return readdir(cacheDirectory, { recursive: true }).catch(() => []);
+}
 
 describe("loadStateForScope", () => {
   test("projects every recorded marketplace to its plugin records", async (t) => {
@@ -339,7 +327,7 @@ const bucketizerCases = [
     title: "keeps an installed record at the manifest version installed",
     marketplace: "installed-mp",
     plugins: () => [{ name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0" } }],
-    rows: [{ name: "plug", status: "installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "installed" }],
   },
   {
     title: "GV-01: marks a record at a release tag's commit upgradable to the manifest version",
@@ -351,13 +339,13 @@ const bucketizerCases = [
         installed: { version: "1.0.0-0123456789ab", resolvedSha: "0123456789ab".repeat(3) },
       },
     ],
-    rows: [{ name: "plug", status: "upgradable", version: "1.0.0-0123456789ab" }],
+    rows: [{ name: "plug", status: "upgradable" }],
   },
   {
     title: "marks an installed record with a newer manifest version upgradable",
     marketplace: "upgradable-mp",
     plugins: () => [{ name: "plug", manifestVersion: "2.0.0", installed: { version: "1.0.0" } }],
-    rows: [{ name: "plug", status: "upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "upgradable" }],
   },
   {
     title: "GLK-07: keeps a record at its plugin.json version installed when the entry differs",
@@ -370,13 +358,13 @@ const bucketizerCases = [
         installed: { version: "1.0.0" },
       },
     ],
-    rows: [{ name: "plug", status: "installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "installed" }],
   },
   {
     title: "GLK-07: marks a record upgradable to a newer plugin.json version the entry omits",
     marketplace: "plugin-json-newer-mp",
     plugins: () => [{ name: "plug", pluginJsonVersion: "2.0.0", installed: { version: "1.0.0" } }],
-    rows: [{ name: "plug", status: "upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "upgradable" }],
   },
   {
     title: "GLK-07: marks a git record with no mirror upgradable to a newer entry version",
@@ -390,7 +378,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0" },
       },
     ],
-    rows: [{ name: "plug", status: "upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "upgradable" }],
   },
   {
     title: "marks an installed record whose newer candidate is degraded partially upgradable",
@@ -403,7 +391,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0" },
       },
     ],
-    rows: [{ name: "plug", status: "partially-upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-upgradable" }],
   },
   {
     title: "marks a degraded record at the manifest version partially installed",
@@ -415,7 +403,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0", unsupported: ["lspServers"] },
       },
     ],
-    rows: [{ name: "plug", status: "partially-installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-installed" }],
   },
   {
     title:
@@ -428,7 +416,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0", unsupported: ["lspServers"] },
       },
     ],
-    rows: [{ name: "plug", status: "partially-installed-upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-installed-upgradable" }],
   },
   {
     title: "keeps a degraded record with a degraded newer candidate partially installed upgradable",
@@ -441,7 +429,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0", unsupported: ["lspServers"] },
       },
     ],
-    rows: [{ name: "plug", status: "partially-installed-upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-installed-upgradable" }],
   },
   {
     title: "keeps a degraded record whose newer candidate has no plugin tree partially installed",
@@ -454,7 +442,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0", unsupported: ["lspServers"] },
       },
     ],
-    rows: [{ name: "plug", status: "partially-installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-installed" }],
   },
   {
     title: "freezes a disabled record whose manifest version drifted at installed (ENBL-02)",
@@ -466,7 +454,7 @@ const bucketizerCases = [
         installed: { version: "1.0.0", enabled: false },
       },
     ],
-    rows: [{ name: "plug", status: "installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "installed" }],
   },
   {
     title: "freezes a disabled degraded record at installed (ENBL-05)",
@@ -478,31 +466,25 @@ const bucketizerCases = [
         installed: { version: "1.0.0", enabled: false, unsupported: ["lspServers"] },
       },
     ],
-    rows: [{ name: "plug", status: "installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "installed" }],
   },
   {
     title: "keeps an installed record that the manifest no longer declares installed",
     marketplace: "unlisted-install-mp",
     plugins: () => [{ name: "plug", inManifest: false, installed: { version: "1.0.0" } }],
-    rows: [{ name: "plug", status: "installed", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "installed" }],
   },
   {
     title: "offers a not-installed entry with a plugin tree as available",
     marketplace: "available-mp",
     plugins: () => [{ name: "plug", manifestVersion: "3.0.0" }],
-    rows: [{ name: "plug", status: "available", version: "3.0.0" }],
-  },
-  {
-    title: "omits the version of a not-installed entry that declares none",
-    marketplace: "unversioned-mp",
-    plugins: () => [{ name: "plug" }],
     rows: [{ name: "plug", status: "available" }],
   },
   {
     title: "marks a not-installed binaries entry of an official marketplace partially available",
     marketplace: "claude-plugins-official",
     plugins: () => [{ name: "plug", manifestVersion: "3.0.0", declaresBinaries: true }],
-    rows: [{ name: "plug", status: "partially-available", version: "3.0.0" }],
+    rows: [{ name: "plug", status: "partially-available" }],
   },
   {
     title:
@@ -516,19 +498,19 @@ const bucketizerCases = [
         installed: { version: "1.0.0" },
       },
     ],
-    rows: [{ name: "plug", status: "partially-upgradable", version: "1.0.0" }],
+    rows: [{ name: "plug", status: "partially-upgradable" }],
   },
   {
     title: "marks a not-installed entry with an unsupported component partially available",
     marketplace: "unsupported-mp",
     plugins: () => [{ name: "plug", manifestVersion: "3.0.0", declaresUnsupported: true }],
-    rows: [{ name: "plug", status: "partially-available", version: "3.0.0" }],
+    rows: [{ name: "plug", status: "partially-available" }],
   },
   {
     title: "marks a not-installed entry without a plugin tree unavailable",
     marketplace: "missing-tree-mp",
     plugins: () => [{ name: "plug", manifestVersion: "3.0.0", pluginTree: false }],
-    rows: [{ name: "plug", status: "unavailable", version: "3.0.0" }],
+    rows: [{ name: "plug", status: "unavailable" }],
   },
   {
     title: "marks every not-fetched git-source entry remote (RSTA-01)",
@@ -554,9 +536,9 @@ const bucketizerCases = [
       },
     ],
     rows: [
-      { name: "url-plug", status: "remote", version: "1.0.0" },
-      { name: "subdir-plug", status: "remote", version: "1.0.0" },
-      { name: "github-plug", status: "remote", version: "1.0.0" },
+      { name: "url-plug", status: "remote" },
+      { name: "subdir-plug", status: "remote" },
+      { name: "github-plug", status: "remote" },
     ],
   },
   {
@@ -568,14 +550,14 @@ const bucketizerCases = [
       { name: "gamma", manifestVersion: "3.0.0" },
     ],
     rows: [
-      { name: "beta", status: "installed", version: "1.0.0" },
-      { name: "alpha", status: "available", version: "2.0.0" },
-      { name: "gamma", status: "available", version: "3.0.0" },
+      { name: "beta", status: "installed" },
+      { name: "alpha", status: "available" },
+      { name: "gamma", status: "available" },
     ],
   },
 ] satisfies readonly BucketizerCase[];
 
-describe("loadManifestForMarketplace", () => {
+describe("pluginRows", () => {
   for (const { title, marketplace, plugins, rows } of bucketizerCases) {
     test(title, async (t) => {
       // arrange
@@ -585,52 +567,177 @@ describe("loadManifestForMarketplace", () => {
       const expectedRows = rows;
 
       // act
-      const indexRows = await resolver.loadManifestForMarketplace("project", marketplace);
+      const pluginRows = await resolver.pluginRows("project", marketplace, createCompletionCache());
 
       // assert
-      assert.deepStrictEqual(indexRows, expectedRows);
+      assert.deepStrictEqual(pluginRows, expectedRows);
     });
   }
 
-  test("reports a soft failure when the scope has no record for the marketplace", async (t) => {
+  test("gives no rows and logs nothing when the scope has no record for the marketplace", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "absent-record");
     const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const debugLines = captureDebugLog(t);
 
     // act
-    const rejection = resolver.loadManifestForMarketplace("project", "absent-mp");
+    const pluginRows = await resolver.pluginRows("project", "absent-mp", createCompletionCache());
 
     // assert
-    await assert.rejects(rejection, (error: unknown) => {
-      assert.ok(error instanceof ManifestSoftFailError);
-      assert.ok(error.cause instanceof Error);
-      assert.strictEqual(
-        error.cause.message,
-        'Marketplace "absent-mp" has no state record in scope "project".',
-      );
-      return true;
-    });
+    assert.deepStrictEqual(pluginRows, []);
+    assert.deepStrictEqual(debugLines, []);
   });
 
-  test("reports a soft failure when the marketplace manifest is not valid JSON", async (t) => {
+  test("SCACHE-05 / TC-8: a broken catalog gives no rows and stores nothing, and its repair gives them at once", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "broken-manifest");
+    await layoutMarketplace(scope.cwd, "broken-mp", [{ name: "plug", manifestVersion: "1.0.0" }]);
     const manifestPath = manifestPathIn(scope.cwd, "broken-mp");
-    await mkdir(path.dirname(manifestPath), { recursive: true });
+    const validManifest = await readFile(manifestPath, "utf8");
     await writeFile(manifestPath, "{", "utf8");
-    await writeStateFile(scope.cwd, [marketplaceRecord(scope.cwd, "broken-mp", {})]);
     const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const completionCache = createCompletionCache();
+    const debugLines = captureDebugLog(t);
 
     // act
-    const rejection = resolver.loadManifestForMarketplace("project", "broken-mp");
+    const brokenRows = await resolver.pluginRows("project", "broken-mp", completionCache);
+    const cacheFilesWhileBroken = await cacheFilesOf(scope.cwd);
+    await writeFile(manifestPath, validManifest, "utf8");
+    const repairedRows = await resolver.pluginRows("project", "broken-mp", completionCache);
 
     // assert
-    await assert.rejects(rejection, (error: unknown) => {
-      assert.ok(error instanceof ManifestSoftFailError);
-      assert.ok(error.cause instanceof InvalidMarketplaceManifestError);
-      assert.ok(error.cause.cause instanceof SyntaxError);
-      return true;
+    assert.deepStrictEqual(brokenRows, []);
+    assert.deepStrictEqual(cacheFilesWhileBroken, []);
+    assert.deepStrictEqual(repairedRows, [{ name: "plug", status: "available" }]);
+    assert.deepStrictEqual(await cacheFilesOf(scope.cwd), ["plugins", "plugins/broken-mp.json"]);
+    assert.deepStrictEqual(
+      debugLines.map((line) => line.split(" is not valid JSON: ")[0]),
+      ["[completions] broken-mp in the project scope offers no plugin: marketplace.json"],
+    );
+  });
+
+  test("NFR-2: a state file that does not load gives no rows and one log line", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "broken-state");
+    await layoutMarketplace(scope.cwd, "team-mp", [{ name: "plug", manifestVersion: "1.0.0" }]);
+    await writeFile(
+      path.join(scope.cwd, ".pi", "pi-claude-marketplace", "state.json"),
+      "{",
+      "utf8",
+    );
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const debugLines = captureDebugLog(t);
+
+    // act
+    const pluginRows = await resolver.pluginRows("project", "team-mp", createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(pluginRows, []);
+    assert.deepStrictEqual(
+      debugLines.map((line) => line.split(" is not valid JSON: ")[0]),
+      ["[completions] team-mp in the project scope offers no plugin: state.json at state.json"],
+    );
+  });
+
+  for (const { sourceLabel, source } of [
+    {
+      sourceLabel: "a url source",
+      source: { kind: "url", raw: "https://example.test/a.git", url: "https://example.test/a.git" },
+    },
+    { sourceLabel: "a local folder (D-PS-15)", source: undefined },
+  ]) {
+    test(`SCACHE-01: another cache gives the same rows of ${sourceLabel} after the plugin folders are gone`, async (t) => {
+      // arrange
+      const scope = await createHermeticScope(t, "kept-facts");
+      await layoutMarketplace(
+        scope.cwd,
+        "kept-mp",
+        [
+          { name: "held", pluginJsonVersion: "2.0.0", installed: { version: "1.0.0" } },
+          { name: "fresh", manifestVersion: "1.0.0" },
+        ],
+        source,
+      );
+      const resolver = makeLocationsResolver(scope.cwd, "adapter");
+      await resolver.pluginRows("project", "kept-mp", createCompletionCache());
+      await rm(pluginRootIn(scope.cwd, "kept-mp", "held"), { recursive: true });
+      await rm(pluginRootIn(scope.cwd, "kept-mp", "fresh"), { recursive: true });
+
+      // act
+      const pluginRows = await resolver.pluginRows("project", "kept-mp", createCompletionCache());
+
+      // assert
+      assert.deepStrictEqual(pluginRows, [
+        { name: "held", status: "upgradable" },
+        { name: "fresh", status: "available" },
+      ]);
     });
+  }
+
+  test("SCACHE-03: an install record that appears between two lookups of one cache shows in the second", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "new-record");
+    await layoutMarketplace(scope.cwd, "team-mp", [{ name: "plug", manifestVersion: "1.0.0" }]);
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const completionCache = createCompletionCache();
+
+    // act
+    const rowsBefore = await resolver.pluginRows("project", "team-mp", completionCache);
+    await writeStateFile(scope.cwd, [
+      marketplaceRecord(scope.cwd, "team-mp", {
+        plug: pluginRecord(pluginRootIn(scope.cwd, "team-mp", "plug"), { version: "1.0.0" }),
+      }),
+    ]);
+    const rowsAfter = await resolver.pluginRows("project", "team-mp", completionCache);
+
+    // assert
+    assert.deepStrictEqual(rowsBefore, [{ name: "plug", status: "available" }]);
+    assert.deepStrictEqual(rowsAfter, [{ name: "plug", status: "installed" }]);
+  });
+
+  test("SCACHE-04: a plugin that is cloned between two lookups of one cache is available in the second", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "new-clone");
+    const cloneUrl = "https://example.com/plugin";
+    const plugin = { name: "plug", source: cloneUrl, manifestVersion: "1.0.0", pluginTree: false };
+    await layoutMarketplace(scope.cwd, "team-mp", [plugin]);
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const completionCache = createCompletionCache();
+
+    // act
+    const rowsBefore = await resolver.pluginRows("project", "team-mp", completionCache);
+    const clone = await locationsFor("project", scope.cwd).pluginCloneDir(
+      pluginMirrorKey(cloneUrl),
+    );
+    await writePluginTree(clone, plugin);
+    await initGitTestCheckout(clone);
+    await gitTestCheckout(clone).commitAll("plugin");
+    const rowsAfter = await resolver.pluginRows("project", "team-mp", completionCache);
+
+    // assert
+    assert.deepStrictEqual(rowsBefore, [{ name: "plug", status: "remote" }]);
+    assert.deepStrictEqual(rowsAfter, [{ name: "plug", status: "available" }]);
+  });
+
+  test("D-P6-22: one cache gives each MCP implementation its own statuses in turn", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "implementations-in-turn");
+    await layoutMarketplace(scope.cwd, "sse-mp", [
+      { name: "events", manifestVersion: "1.0.0", mcpJson: SSE_MCP_JSON },
+    ]);
+    const adapterResolver = makeLocationsResolver(scope.cwd, "adapter");
+    const builtinResolver = makeLocationsResolver(scope.cwd, "builtin");
+    const completionCache = createCompletionCache();
+
+    // act
+    const adapterRows = await adapterResolver.pluginRows("project", "sse-mp", completionCache);
+    const builtinRows = await builtinResolver.pluginRows("project", "sse-mp", completionCache);
+    const adapterRowsAgain = await adapterResolver.pluginRows("project", "sse-mp", completionCache);
+
+    // assert
+    assert.deepStrictEqual(adapterRows, [{ name: "events", status: "available" }]);
+    assert.deepStrictEqual(builtinRows, [{ name: "events", status: "partially-available" }]);
+    assert.deepStrictEqual(adapterRowsAgain, [{ name: "events", status: "available" }]);
   });
 
   // The servers of a record whose plugin root is outside its sources cannot
@@ -670,13 +777,17 @@ describe("loadManifestForMarketplace", () => {
       ]);
       const resolver = makeLocationsResolver(scope.cwd, "builtin");
       const debugLines = captureDebugLog(t);
-      const expectedRows = [{ name: "events", status, version: "1.0.0" }];
+      const expectedRows = [{ name: "events", status }];
 
       // act
-      const indexRows = await resolver.loadManifestForMarketplace("project", "uncontained-mp");
+      const pluginRows = await resolver.pluginRows(
+        "project",
+        "uncontained-mp",
+        createCompletionCache(),
+      );
 
       // assert
-      assert.deepStrictEqual(indexRows, expectedRows);
+      assert.deepStrictEqual(pluginRows, expectedRows);
       assert.deepStrictEqual(debugLines, logged);
     });
   }
@@ -700,15 +811,15 @@ describe("loadManifestForMarketplace", () => {
       ]);
       const resolver = makeLocationsResolver(scope.cwd, mcpImplementation);
       const expectedRows = [
-        { name: "events", status: sseStatus, version: "1.0.0" },
-        { name: "plain", status: "available", version: "1.0.0" },
+        { name: "events", status: sseStatus },
+        { name: "plain", status: "available" },
       ];
 
       // act
-      const indexRows = await resolver.loadManifestForMarketplace("project", "sse-mp");
+      const pluginRows = await resolver.pluginRows("project", "sse-mp", createCompletionCache());
 
       // assert
-      assert.deepStrictEqual(indexRows, expectedRows);
+      assert.deepStrictEqual(pluginRows, expectedRows);
     });
   }
 
@@ -757,13 +868,17 @@ describe("loadManifestForMarketplace", () => {
         },
       ]);
       const resolver = makeLocationsResolver(scope.cwd, mcpImplementation);
-      const expectedRows = [{ name: "events", status, version: "1.0.0" }];
+      const expectedRows = [{ name: "events", status }];
 
       // act
-      const indexRows = await resolver.loadManifestForMarketplace("project", "sse-record-mp");
+      const pluginRows = await resolver.pluginRows(
+        "project",
+        "sse-record-mp",
+        createCompletionCache(),
+      );
 
       // assert
-      assert.deepStrictEqual(indexRows, expectedRows);
+      assert.deepStrictEqual(pluginRows, expectedRows);
     });
   }
 });

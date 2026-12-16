@@ -1,460 +1,352 @@
 // shared/completion-cache.ts
 //
-// D-03 two-tier (in-memory + file-backed) completion cache. Lives in shared/
-// because both edge/ (read path) and orchestrators/ (invalidation path) must
-// reach it, and the D-v1.0-01-11 import boundary keeps edge/ from importing
-// persistence/ (where state-io / locations live). shared/ is the only home
-// that satisfies BOTH directions.
+// The one status cache of the extension (SCACHE-01), in memory and in one file
+// for each scope and marketplace. `list`, `search`, the plugin browser, the
+// plugin list tool, and the completions read it.
 //
-// shared/ MUST NOT import from any other extension folder (eslint BLOCK C)
-// except platform/ for Pi API types, and this module takes only one type from
-// it (`ActiveMcpImplementation`); the cache module therefore does pure file
-// I/O via shared/atomic-json and receives the rebuild callback (which closes
-// over loadState + loadMarketplaceManifest) from its caller.
+// It holds facts and never a finished row: for each catalog position, what the
+// plugin files of that entry say (D-PS-13). Each reader composes its rows from
+// the facts, the install records, and the config, which it reads on every run.
 //
-// Read API
-//   getPluginIndex(path, scope, marketplace, rebuild, { now?, mcpImplementation? })
-//     - memory hit with the read's stamp AND now() - loadedAt <= 10 minutes
-//       -> return cached
-//     - memory miss, other stamp, OR TTL expiry -> drop memory + read file
-//         - file hit (schema-OK) with the read's stamp AND fresh
-//           (lastRefreshedAt within 10 minutes) -> hydrate memory + return
-//         - file ENOENT/corrupt/schema mismatch/stale -> rebuild path (below)
-//     - rebuild path:
-//         - rebuild() returns rows -> atomicWriteJson (stamped) + hydrate + return
-//         - rebuild() throws ManifestSoftFailError -> atomicWriteJson the
-//           {_loadError} poison row + hydrate memory with [] + return []
-//           (TC-8 soft-fail; never reaches the caller as a throw)
-//         - any other throw -> propagate (TC-9)
+// `orchestrators/plugin/candidate-facts.ts` is the one reader and writer. It
+// adds the facts that a run needed and the cache did not have.
 //
-// Invalidation API
-//   invalidateMarketplaceNames(path, scope) -- unlink (ENOENT silent)
-//   invalidateMarketplaceCache(scope, mp) -- memory-only drop
-//   dropMarketplaceCache(path, scope, mp) -- memory drop + unlink (ENOENT silent)
+//   - Check: each open takes the check values: the catalog file, the root
+//     folder of the marketplace, the folder of the plugin clones, the source in
+//     the marketplace record, and the MCP implementation. An entry in memory or in
+//     the file serves only while they are equal, and for ten minutes at most
+//     (D-PS-14). So no command's correctness depends on a drop. The root folder
+//     shows a refresh that moved the checkout away and put it back: a plugin
+//     that was read in between looked as if its files were missing.
+//   - Coarse clocks: facts that were read in the same clock step as a change
+//     are not kept, because the next change could move no check value
+//     (D-PS-14, `shared/file-identity.ts`).
+//   - Failures: no failed read or write of the cache file reaches the caller,
+//     and a catalog that cannot be read stores nothing (SCACHE-05).
+//   - Format: a change of what a fact means must raise the format number of the
+//     file. A file of another format is ignored, and the next save replaces it.
 //
-// Ownership
-//   createCompletionCache() -- owns one private plugin-index memory map.
-//
-// TC-8 discriminator: callers wrap manifest-load failures in
-// ManifestSoftFailError; everything else propagates. The cache module cannot
-// inspect arbitrary errors to decide softness, so the named exception is the
-// contract.
-//
-// Clock seam (D-03 TTL): GetPluginIndexOptions.now lets tests advance a
-// virtual clock without `t.mock.timers` (Node 23+ feature), keeping the Node
-// floor at 22.
+// The module lives in shared/ because edge/ hands the cache on and
+// orchestrators/ fill and drop it, and edge/ must not import persistence/
+// (D-v1.0-01-11). shared/ MUST NOT import from any other extension folder
+// (eslint BLOCK C) except platform/ for Pi API types, and this module takes
+// only one type from it (`ActiveMcpImplementation`).
 
-import { readFile, unlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, stat, unlink } from "node:fs/promises";
+import path from "node:path";
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import { atomicWriteJson } from "./atomic-json.ts";
+import { writeCacheJson } from "./atomic-json.ts";
 import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
+import { canHideNextChange, fileIdentity } from "./file-identity.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
-import type { Scope } from "./types.ts";
+import type { FileStats } from "./file-identity.ts";
 
 // ---------------------------------------------------------------------------
-// Cache file schemas (D-03 -- drop+rebuild on schemaVersion mismatch).
+// Plugin facts file (D-PS-13).
 // ---------------------------------------------------------------------------
 
-// LIST-02 / D-67-02: the plugin-index cache carries the FINER derived status
-// set so the completion bucketizer can offer the `--partial`-gated candidate sets
-// without a second classifier. WR-02 adds `partially-installed-upgradable` -- a
-// partially-installed row that ALSO has a meaningful (newer, non-unavailable)
-// candidate, so it is offered under `update --partial` (rendered `(partially-installed)`
-// on `list`). The schemaVersion bump makes every stale prior-shape cache (any
-// `schemaVersion` mismatch) drop+rebuild on next read via the existing mismatch
-// path -- no manual migration (T-67-07: the plugin-index cache is an ephemeral
-// optimization cache, NOT the persisted state model). D-75-01: the partial-status
-// literal union rename rode a prior bump in lockstep. PURL-08 / D-03: the 4 -> 5
-// bump drops caches written BEFORE the completion bucketizer learned the
-// git-source short-circuit -- those caches carried not-installed git-source rows
-// misclassified `unavailable`, and dropping them stops the wrong rows outliving
-// the fix. RSTA-03: the 5 -> 6 bump drops caches carrying the OLD not-installed
-// git-source `(available)` classification (a not-fetched git plugin is now
-// `remote`), so pre-fix caches drop+rebuild via the same drop-on-mismatch path.
-// D-P6-22: the 6 -> 7 bump adds the optional `mcpImplementation` stamp, the
-// implementation the rows were classified under. A file stamped for another
-// implementation, or an older unstamped file, drops and rebuilds through the
-// same mismatch path, so rows classified for one implementation are never
-// served after a switch to another. The stamp is absent only when the read
-// named no implementation, and an absent stamp matches only such a read.
-// The stamp is a field, not part of the key or the file name: the cache stays
-// one file per scope and marketplace, so every cache drop unlinks the one
-// `pluginCacheFile` path. The cost is a shared file: Pi processes that read it
-// under different implementations, such as two projects that differ on
-// `builtin:mcp` and complete from one user-scope marketplace, rebuild and
-// rewrite it in turn on each lookup. D-PG10-24: the 7 -> 8 bump drops caches
-// written before a plugin whose options all have a default classified `available`.
-const PLUGIN_INDEX_CACHE_SCHEMA = Type.Object({
-  schemaVersion: Type.Literal(8),
-  lastRefreshedAt: Type.String(),
-  manifestRef: Type.Optional(Type.String()),
-  mcpImplementation: Type.Optional(
-    Type.Union([Type.Literal("adapter"), Type.Literal("builtin"), Type.Literal("none")]),
+const PLUGIN_FACT_SCHEMA = Type.Union([
+  Type.Object({ kind: Type.Literal("cold") }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal("failed"),
+      reason: Type.Union([
+        Type.Literal("invalid manifest"),
+        Type.Literal("permission denied"),
+        Type.Literal("source missing"),
+        Type.Literal("unparseable"),
+        Type.Literal("unreadable"),
+      ]),
+    },
+    { additionalProperties: false },
   ),
-  plugins: Type.Array(
-    Type.Object({
-      name: Type.String(),
-      status: Type.Union([
-        Type.Literal("installed"),
-        Type.Literal("upgradable"),
-        Type.Literal("partially-installed"),
-        Type.Literal("partially-installed-upgradable"),
-        Type.Literal("partially-upgradable"),
-        Type.Literal("available"),
+  Type.Object(
+    {
+      kind: Type.Literal("resolved"),
+      state: Type.Union([
+        Type.Literal("installable"),
         Type.Literal("partially-available"),
         Type.Literal("unavailable"),
-        Type.Literal("remote"),
       ]),
+      unsupported: Type.Array(Type.String()),
+      reasons: Type.Array(
+        Type.Union([
+          Type.Literal("invalid manifest"),
+          Type.Literal("lsp"),
+          Type.Literal("malformed mcp"),
+          Type.Literal("options not set"),
+          Type.Literal("source missing"),
+          Type.Literal("unreadable manifest"),
+          Type.Literal("unsupported component"),
+          Type.Literal("unsupported hooks"),
+          Type.Literal("unsupported mcp"),
+          Type.Literal("unsupported source"),
+        ]),
+      ),
       version: Type.Optional(Type.String()),
-    }),
+    },
+    { additionalProperties: false },
   ),
-  _loadError: Type.Optional(Type.String()),
+]);
+
+/**
+ * What the plugin files of one catalog entry say, as a row needs it: not
+ * downloaded, failed with its reason, or resolved. The reasons of a resolved
+ * plugin say why it is unavailable. No install record and no config goes into a
+ * fact, and the version is its one text that a plugin author writes (D-PS-13).
+ */
+export type PluginFact = Type.Static<typeof PLUGIN_FACT_SCHEMA>;
+
+const PLUGIN_FACTS_FILE_SCHEMA = Type.Object({
+  schemaVersion: Type.Literal(9),
+  checkedAt: Type.Number(),
+  stamp: Type.String(),
+  // The record must be closed: an open one accepts a key that its pattern refuses.
+  facts: Type.Record(Type.String({ pattern: "^(0|[1-9][0-9]*)$" }), PLUGIN_FACT_SCHEMA, {
+    additionalProperties: false,
+  }),
 });
-const PLUGIN_INDEX_VALIDATOR = Compile(PLUGIN_INDEX_CACHE_SCHEMA);
+const PLUGIN_FACTS_VALIDATOR = Compile(PLUGIN_FACTS_FILE_SCHEMA);
+
+/** How long a fact serves, for a change that no check value shows (D-PS-14). */
+const PLUGIN_FACTS_TTL_MS = 10 * 60 * 1000;
+
+/** The longest version that is kept, so that the cache grows only with the catalog (D-PS-14). */
+const LONGEST_KEPT_VERSION = 256;
 
 // ---------------------------------------------------------------------------
-// Public row type (matches the schema's plugins element).
+// Plugin facts API.
 // ---------------------------------------------------------------------------
 
-export interface PluginIndexRow {
-  readonly name: string;
-  // LIST-02 / D-67-02: widened in lockstep with the schema literal union.
-  readonly status:
-    | "installed"
-    | "upgradable"
-    | "partially-installed"
-    | "partially-installed-upgradable"
-    | "partially-upgradable"
-    | "available"
-    | "partially-available"
-    | "unavailable"
-    | "remote";
-  readonly version?: string;
+/** The cache file of one scope and marketplace, and the values its facts depend on. */
+export interface PluginFactsRequest {
+  /** The scope's checked `pluginCacheFile` path for the marketplace. */
+  readonly cachePath: string;
+  /** The `manifestPath` of the marketplace record. */
+  readonly catalogPath: string;
+  /** The scope's `pluginClonesDir`. */
+  readonly clonesDirectory: string;
+  readonly marketplaceRoot: string;
+  readonly source: unknown;
+  readonly mcpImplementation: ActiveMcpImplementation;
 }
 
-// ---------------------------------------------------------------------------
-// Plugin-index ownership is created per CompletionCache instance below.
-// ---------------------------------------------------------------------------
-
-interface PluginIndexMemoryEntry {
-  readonly rows: readonly PluginIndexRow[];
-  readonly loadedAt: number;
-  /** D-P6-22: the implementation the rows were classified under, if the read named one. */
-  readonly mcpImplementation: ActiveMcpImplementation | undefined;
+/** The facts of one scope and marketplace for the check values taken at the open (D-PS-14). */
+export interface PluginFacts {
+  /** Returns the fact that was kept for a catalog position under the same check values. */
+  get(position: number): Promise<PluginFact | undefined>;
+  /** Collects a fact for `save`, unless its version is too long to keep (D-PS-14). */
+  add(position: number, fact: PluginFact): void;
+  /** Takes the check values again and answers whether they are those of the open. */
+  isCurrent(): Promise<boolean>;
+  /**
+   * Keeps the added facts in memory and in the file. A failed write is logged
+   * only. It keeps nothing when a change just after the open could leave the
+   * check values as they were; a later run keeps its facts (D-PS-14).
+   */
+  save(): Promise<void>;
 }
 
-/** 10-minute TTL safety net for the plugin index (D-03 -- catches concurrent-process changes). */
-const PLUGIN_INDEX_TTL_MS = 10 * 60 * 1000;
+interface PluginFactsEntry {
+  readonly stamp: string;
+  readonly checkedAt: number;
+  readonly facts: ReadonlyMap<number, PluginFact>;
+}
 
-// ---------------------------------------------------------------------------
-// TC-8 discriminator. Throwing this from a plugin-index rebuild callback
-// signals "manifest load failed for this marketplace; cache the poison and
-// return empty list -- do NOT surface a throw to the completion path."
-// Any other throw escapes (TC-9 propagation; e.g. state.json read errors).
-// ---------------------------------------------------------------------------
+async function folderStats(folder: string): Promise<FileStats | undefined> {
+  try {
+    return await stat(folder, { bigint: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
 
-export class ManifestSoftFailError extends Error {
-  override readonly cause: unknown;
-  constructor(cause: unknown) {
-    super(`Manifest load failure: ${errorMessage(cause)}`);
-    this.name = "ManifestSoftFailError";
-    this.cause = cause;
+    throw err;
   }
 }
 
-// ---------------------------------------------------------------------------
-// Helpers (private).
-// ---------------------------------------------------------------------------
-
-/** D-P6-22: the key names no implementation; the entry's stamp holds it. */
-function pluginIndexKey(scope: Scope, marketplace: string): string {
-  return `${scope}::${marketplace}`;
+/** The catalog file, the marketplace root, and the clones folder, as they are now. */
+async function checkedStats(
+  request: PluginFactsRequest,
+): Promise<readonly (FileStats | undefined)[]> {
+  return [
+    await stat(request.catalogPath, { bigint: true }),
+    await folderStats(request.marketplaceRoot),
+    await folderStats(request.clonesDirectory),
+  ];
 }
 
-interface PluginIndexFileResult {
-  readonly rows: readonly PluginIndexRow[];
-  readonly lastRefreshedAt: string;
-  /** D-P6-22: the file's implementation stamp, absent when its writer named none. */
-  readonly mcpImplementation: ActiveMcpImplementation | undefined;
-  /**
-   * True when the cache file already contains the TC-8 soft-fail poison row
-   * (_loadError set). The caller should hydrate memory with empty rows and
-   * return [] without invoking rebuild.
-   */
-  readonly isPoisoned: boolean;
+/**
+ * Returns a hash of the check values. The values hold paths and the source
+ * address, which can hold a token, and the file must not copy them (D-PS-14).
+ */
+function stampOf(request: PluginFactsRequest, checked: readonly (FileStats | undefined)[]): string {
+  const values = JSON.stringify([
+    ...checked.map((stats) => (stats === undefined ? "absent" : fileIdentity(stats))),
+    request.catalogPath,
+    request.marketplaceRoot,
+    request.source,
+    request.mcpImplementation,
+  ]);
+  return createHash("sha256").update(values).digest("hex");
 }
 
-async function readPluginIndexFile(filePath: string): Promise<PluginIndexFileResult | undefined> {
-  let raw: string;
+async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry | undefined> {
+  let parsed: unknown;
   try {
-    raw = await readFile(filePath, "utf8");
+    parsed = JSON.parse(await readFile(filePath, "utf8"));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-      hookDebugLog(`plugin-index cache read failed for ${filePath}: ${errorMessage(err)}`);
+      hookDebugLog(
+        `plugin cache read failed for ${path.basename(filePath)}: ${errorMessage(err)}`,
+        "cache",
+      );
     }
 
     return undefined;
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  if (!PLUGIN_FACTS_VALIDATOR.Check(parsed)) {
     return undefined;
   }
 
-  if (!PLUGIN_INDEX_VALIDATOR.Check(parsed)) {
-    return undefined;
-  }
-
-  // Validator narrows `parsed.plugins` to the row shape.
-  const isPoisoned = parsed._loadError !== undefined;
   return {
-    rows: parsed.plugins,
-    lastRefreshedAt: parsed.lastRefreshedAt,
-    mcpImplementation: parsed.mcpImplementation,
-    isPoisoned,
+    stamp: parsed.stamp,
+    checkedAt: parsed.checkedAt,
+    facts: new Map(
+      Object.entries(parsed.facts).map(([position, fact]) => [Number(position), fact]),
+    ),
   };
 }
 
-/** A file serves a read only when it is fresh and stamped for the read's implementation. */
-function pluginIndexFileServes(
-  result: PluginIndexFileResult,
-  mcpImplementation: ActiveMcpImplementation | undefined,
-  now: () => number,
-): boolean {
-  const loadedAt = Date.parse(result.lastRefreshedAt);
-  return (
-    result.mcpImplementation === mcpImplementation &&
-    Number.isFinite(loadedAt) &&
-    now() - loadedAt <= PLUGIN_INDEX_TTL_MS
+async function writePluginFactsFile(filePath: string, entry: PluginFactsEntry): Promise<void> {
+  try {
+    await writeCacheJson(filePath, {
+      schemaVersion: 9 as const,
+      checkedAt: entry.checkedAt,
+      stamp: entry.stamp,
+      facts: Object.fromEntries(entry.facts),
+    });
+  } catch (err) {
+    hookDebugLog(
+      `plugin cache write failed for ${path.basename(filePath)}: ${errorMessage(err)}`,
+      "cache",
+    );
+  }
+}
+
+async function openPluginFactsWithMemory(
+  memPluginFacts: Map<string, PluginFactsEntry>,
+  request: PluginFactsRequest,
+): Promise<PluginFacts> {
+  const { cachePath } = request;
+  const checkedAt = Date.now();
+  const checked = await checkedStats(request);
+  const stamp = stampOf(request, checked);
+  const keepsNothing = checked.some(
+    (stats) => stats !== undefined && canHideNextChange(stats, checkedAt),
   );
-}
+  const added = new Map<number, PluginFact>();
+  let loading: Promise<PluginFactsEntry | undefined> | undefined;
 
-/** D-P6-22: the stamp field a cache file carries, omitted when the read named none. */
-function stampField(mcpImplementation: ActiveMcpImplementation | undefined): {
-  readonly mcpImplementation?: ActiveMcpImplementation;
-} {
-  return mcpImplementation === undefined ? {} : { mcpImplementation };
-}
-
-// ---------------------------------------------------------------------------
-// Read API.
-// ---------------------------------------------------------------------------
-
-export interface GetPluginIndexOptions {
-  /**
-   * Clock injection seam for the 10-min TTL (default: Date.now). Keeps the
-   * Node floor at 22 -- avoids requiring `t.mock.timers` (Node 23+).
-   */
-  readonly now?: () => number;
-  /**
-   * D-P6-22: the MCP implementation the rows are classified under. A memory
-   * entry or a cache file serves only a read with the same value, and a
-   * rebuild stamps it. An absent option is its own stamp, distinct from all
-   * three implementations, and never stands for a default implementation.
-   */
-  readonly mcpImplementation?: ActiveMcpImplementation;
-}
-
-/**
- * Resolve the plugin index for (`scope`, `marketplace`).
- *
- * In-memory hit (within 10-minute TTL, same implementation stamp) serves
- * immediately. After the TTL, or under another stamp, the next call drops the
- * memory entry and re-reads the file (which is cheap). On file miss /
- * corruption / schema mismatch / other stamp, invokes `rebuild` (D-P6-22).
- *
- * TC-8: rebuild throwing ManifestSoftFailError writes a `_loadError` poison
- * row, hydrates memory with `[]`, and returns `[]` (no throw escapes).
- *
- * TC-9: any other rebuild throw propagates verbatim (e.g. state.json error).
- */
-async function getPluginIndexWithMemory(
-  memPluginIndex: Map<string, PluginIndexMemoryEntry>,
-  pluginCachePath: string,
-  scope: Scope,
-  marketplace: string,
-  rebuild: () => Promise<readonly PluginIndexRow[]>,
-  options?: GetPluginIndexOptions,
-): Promise<readonly PluginIndexRow[]> {
-  const now = options?.now ?? Date.now;
-  const mcpImplementation = options?.mcpImplementation;
-  const key = pluginIndexKey(scope, marketplace);
-
-  const memHit = memPluginIndex.get(key);
-  if (memHit !== undefined) {
-    if (
-      memHit.mcpImplementation === mcpImplementation &&
-      now() - memHit.loadedAt <= PLUGIN_INDEX_TTL_MS
-    ) {
-      return memHit.rows;
-    }
-
-    // TTL expired, or the rows were classified for another implementation
-    // (D-P6-22) -- drop memory; fall through to file read.
-    memPluginIndex.delete(key);
+  function serves(entry: PluginFactsEntry | undefined): entry is PluginFactsEntry {
+    return (
+      entry?.stamp === stamp &&
+      entry.checkedAt <= checkedAt &&
+      checkedAt - entry.checkedAt <= PLUGIN_FACTS_TTL_MS
+    );
   }
 
-  const fromFile = await readPluginIndexFile(pluginCachePath);
-  if (fromFile !== undefined) {
-    if (pluginIndexFileServes(fromFile, mcpImplementation, now)) {
-      // Poison rows hydrate as [] without re-running rebuild (TC-8: stay
-      // soft-failed until explicit invalidation, or until the file's own
-      // 10-min TTL expires and the next read falls through to rebuild).
-      if (fromFile.isPoisoned) {
-        memPluginIndex.set(key, { rows: [], loadedAt: now(), mcpImplementation });
-        return [];
-      }
-
-      memPluginIndex.set(key, { rows: fromFile.rows, loadedAt: now(), mcpImplementation });
-      return fromFile.rows;
+  async function loadServingEntry(): Promise<PluginFactsEntry | undefined> {
+    const held = memPluginFacts.get(cachePath);
+    if (serves(held)) {
+      return held;
     }
 
-    // File cache TTL catches status changes made by another Pi process or
-    // by older versions that only invalidated the in-memory entry; a file
-    // stamped for another implementation rebuilds too (D-P6-22).
-    memPluginIndex.delete(key);
-  }
-
-  // Rebuild path: TC-8 discriminator vs. TC-9 propagation.
-  let rows: readonly PluginIndexRow[];
-  try {
-    rows = await rebuild();
-  } catch (err) {
-    if (err instanceof ManifestSoftFailError) {
-      const poison = {
-        schemaVersion: 8 as const,
-        lastRefreshedAt: new Date().toISOString(),
-        ...stampField(mcpImplementation),
-        plugins: [] as PluginIndexRow[],
-        _loadError: errorMessage(err.cause),
-      };
-      await atomicWriteJson(pluginCachePath, poison);
-      hookDebugLog(
-        `plugin-index rebuild soft-failed for ${scope}/${marketplace}; caching poison: ${errorMessage(err.cause)}`,
-      );
-      memPluginIndex.set(key, { rows: [], loadedAt: now(), mcpImplementation });
-      return [];
+    const stored = await readPluginFactsFile(cachePath);
+    if (!serves(stored)) {
+      return undefined;
     }
 
-    // TC-9: state.json error (or any other unexpected throw) -- propagate.
-    throw err;
+    memPluginFacts.set(cachePath, stored);
+    return stored;
   }
 
-  await atomicWriteJson(pluginCachePath, {
-    schemaVersion: 8 as const,
-    lastRefreshedAt: new Date().toISOString(),
-    ...stampField(mcpImplementation),
-    plugins: rows.map((r) => {
-      // Strip undefined version fields so the on-disk shape matches the
-      // schema's Type.Optional convention (omit, not null).
-      if (r.version === undefined) {
-        return { name: r.name, status: r.status };
-      }
-
-      return { name: r.name, status: r.status, version: r.version };
-    }),
-  });
-  memPluginIndex.set(key, { rows, loadedAt: now(), mcpImplementation });
-  return rows;
-}
-
-// ---------------------------------------------------------------------------
-// Invalidation API.
-// ---------------------------------------------------------------------------
-
-/**
- * Unlink the marketplace-names cache file. Names change whenever marketplaces
- * are added or removed; leaving the file intact would retain stale data for
- * older or concurrent completion processes. ENOENT is silent.
- */
-async function invalidateMarketplaceNamesFile(marketplaceNamesCachePath: string): Promise<void> {
-  try {
-    await unlink(marketplaceNamesCachePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
-    }
-
-    throw err;
-  }
-}
-
-/** Drop the in-memory plugin-index entry for (`scope`, `marketplace`). File on disk is left intact. */
-function invalidateMarketplaceCacheWithMemory(
-  memPluginIndex: Map<string, PluginIndexMemoryEntry>,
-  scope: Scope,
-  marketplace: string,
-): void {
-  memPluginIndex.delete(pluginIndexKey(scope, marketplace));
-}
-
-/**
- * Drop the in-memory plugin-index entry AND unlink the cache file. Used when
- * the underlying marketplace is removed (no recovery path -- cache file must
- * not linger). ENOENT on the file is silent (already absent is OK).
- */
-async function dropMarketplaceCacheWithMemory(
-  memPluginIndex: Map<string, PluginIndexMemoryEntry>,
-  pluginCachePath: string,
-  scope: Scope,
-  marketplace: string,
-): Promise<void> {
-  memPluginIndex.delete(pluginIndexKey(scope, marketplace));
-  try {
-    await unlink(pluginCachePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
-    }
-
-    throw err;
-  }
-}
-
-/** Plugin-index cache operations shared by readers and targeted invalidators. */
-export interface CompletionCache {
-  /** Resolves one scoped marketplace's plugin-index rows. */
-  getPluginIndex(
-    pluginCachePath: string,
-    scope: Scope,
-    marketplace: string,
-    rebuild: () => Promise<readonly PluginIndexRow[]>,
-    options?: GetPluginIndexOptions,
-  ): Promise<readonly PluginIndexRow[]>;
-  /** Removes one scoped marketplace from memory while retaining its disk cache. */
-  invalidateMarketplaceCache(scope: Scope, marketplace: string): void;
-  /** Removes one scoped marketplace from memory and disk. */
-  dropMarketplaceCache(pluginCachePath: string, scope: Scope, marketplace: string): Promise<void>;
-  /** Removes one scope's marketplace-names cache file. */
-  invalidateMarketplaceNames(marketplaceNamesCachePath: string, scope: Scope): Promise<void>;
-}
-
-/** Creates one CompletionCache with private plugin-index memory. */
-export function createCompletionCache(): CompletionCache {
-  const memPluginIndex = new Map<string, PluginIndexMemoryEntry>();
   return {
-    getPluginIndex: (pluginCachePath, scope, marketplace, rebuild, options) =>
-      getPluginIndexWithMemory(
-        memPluginIndex,
-        pluginCachePath,
-        scope,
-        marketplace,
-        rebuild,
-        options,
-      ),
-    invalidateMarketplaceCache: (scope, marketplace) => {
-      invalidateMarketplaceCacheWithMemory(memPluginIndex, scope, marketplace);
+    async get(position) {
+      loading ??= loadServingEntry();
+      return (await loading)?.facts.get(position);
     },
-    dropMarketplaceCache: (pluginCachePath, scope, marketplace) =>
-      dropMarketplaceCacheWithMemory(memPluginIndex, pluginCachePath, scope, marketplace),
-    invalidateMarketplaceNames: (marketplaceNamesCachePath) =>
-      invalidateMarketplaceNamesFile(marketplaceNamesCachePath),
+    add(position, fact) {
+      if (fact.kind === "resolved" && (fact.version?.length ?? 0) > LONGEST_KEPT_VERSION) {
+        return;
+      }
+
+      added.set(position, fact);
+    },
+    async isCurrent() {
+      const now = await checkedStats(request).catch(() => undefined);
+      return now !== undefined && stampOf(request, now) === stamp;
+    },
+    async save() {
+      if (added.size === 0 || keepsNothing) {
+        return;
+      }
+
+      // Both tiers: another process may have added facts to the file since.
+      const kept = [memPluginFacts.get(cachePath), await readPluginFactsFile(cachePath)].filter(
+        serves,
+      );
+      const entry: PluginFactsEntry = {
+        stamp,
+        checkedAt: Math.min(checkedAt, ...kept.map((held) => held.checkedAt)),
+        facts: new Map([...kept.flatMap((held) => [...held.facts]), ...added]),
+      };
+      memPluginFacts.set(cachePath, entry);
+      await writePluginFactsFile(cachePath, entry);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Cache drop and owner.
+// ---------------------------------------------------------------------------
+
+/** Plugin cache operations shared by readers and targeted invalidators. */
+export interface CompletionCache {
+  /**
+   * Opens the plugin facts of one scope and marketplace. Rejects when the
+   * catalog, the marketplace root, or the clones folder cannot be looked at. A
+   * folder that does not exist does not reject.
+   */
+  openPluginFacts(request: PluginFactsRequest): Promise<PluginFacts>;
+  /**
+   * Removes the facts at `pluginCachePath` from memory and disk. Rejects
+   * when the file exists and cannot be removed.
+   */
+  dropMarketplaceCache(pluginCachePath: string): Promise<void>;
+}
+
+/** Creates one CompletionCache with private memory. */
+export function createCompletionCache(): CompletionCache {
+  const memPluginFacts = new Map<string, PluginFactsEntry>();
+  return {
+    openPluginFacts: (request) => openPluginFactsWithMemory(memPluginFacts, request),
+    async dropMarketplaceCache(pluginCachePath) {
+      memPluginFacts.delete(pluginCachePath);
+      try {
+        await unlink(pluginCachePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw err;
+        }
+      }
+    },
   };
 }

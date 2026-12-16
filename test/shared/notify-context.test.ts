@@ -12,6 +12,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import {
   notifyReconcileAppliedWithContext,
+  notifySearchWithContext,
   notifyUpdateNoOpWithContext,
   notifyUpdateWithContext,
   notifyWithContext,
@@ -58,6 +59,11 @@ function producerStatusesMustMatch(
   notifyReconcileAppliedWithContext(ctx, run, context, {
     kind: "reconcile-applied-cascade",
     // @ts-expect-error the reconcile producer must match the context's status set
+    marketplaces: rows,
+  });
+  notifySearchWithContext(ctx, run, context, {
+    kind: "plugin-search",
+    // @ts-expect-error the search producer must match the context's status set
     marketplaces: rows,
   });
 }
@@ -414,6 +420,19 @@ for (const { entry, emit, markedMessage, unmarkedMessage } of [
     markedMessage:
       "● official [user]\n  ● alpha (installed) {requires pi-subagents}\n\nPlugin inspect: 1 success",
     unmarkedMessage: "● official [user]\n  ● alpha (installed)\n\nPlugin inspect: 1 success",
+  },
+  {
+    entry: "notifySearchWithContext",
+    emit: (harness, context, rows) => {
+      notifySearchWithContext(harness.ctx, harness.run, context, {
+        kind: "plugin-search",
+        marketplaces: rows,
+        tally: { verb: "matched", count: 1 },
+      });
+    },
+    markedMessage:
+      "● alpha@official [user] (installed) {requires pi-subagents}\n\nPlugin inspect: 1 matched",
+    unmarkedMessage: "● alpha@official [user] (installed)\n\nPlugin inspect: 1 matched",
   },
 ] satisfies readonly {
   entry: string;

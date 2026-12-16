@@ -1,44 +1,27 @@
 // extensions/pi-claude-marketplace/orchestrators/plugin/git-source-probe.ts
 //
-// PURL-08 / D-78-03 / D-78-04 / NFR-5: the SHARED git-source probe module,
-// colocated with `plugin-state-classifier.ts`. Both the `list` orchestrator
-// (`availableRowMessage` / `composeInstalledListRow`) and the completion bucketizer
-// (`orchestrators/edge-deps.ts::loadManifestForMarketplace`) consume THESE
-// helpers so their status buckets never diverge on the same manifest (the
-// divergence class where install completion classifies a git-source entry
-// `unavailable` while `list` renders it `(available)`).
+// PURL-08 / D-78-03 / D-78-04 / NFR-5: the one presence probe for git sources.
+// `list-candidate-version.ts` reads a catalog entry through it, for the facts
+// of `candidate-facts.ts`. `info`, `fetch`, and the install flow call it where
+// they need to know what is on disk before anything is downloaded.
 //
-// The module is fs-only. It imports `pathExists` + `locations.pluginCloneDir`
-// plus the pure `pluginCloneKey` / `parsePluginSource` / `resolveStrict` domain
-// helpers -- it carries no clone-materializing git seam and never spawns git --
-// so `edge-deps.ts` can consume it while BLOCK F in `eslint.config.js`
-// (NFR-5) stays green.
+// The module reads files only. It has no git seam and never starts git, so a
+// module that imports it stays inside BLOCK F in `eslint.config.js` (NFR-5).
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { canonicalCloneUrl, pluginCloneKey, pluginMirrorKey } from "../../domain/clone-key.ts";
-import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
-import {
-  parsePluginSource,
-  type GitBackedSource,
-  type GitHubSource,
-  type GitSubdirSource,
-  type UrlSource,
-} from "../../domain/source.ts";
-import { type ScopedLocations } from "../../persistence/locations.ts";
 import { pathExists, resolveGitSubdirRoot } from "../../shared/fs-utils.ts";
 
-import {
-  classifyManifestEntry,
-  type ManifestEntryClassification,
-} from "./plugin-state-classifier.ts";
-
-import type { MarketplaceManifest } from "../../domain/manifest.ts";
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
-import type { GitPluginRootResult, ResolveContext } from "../../domain/resolver-types.ts";
-
-export type ManifestEntry = MarketplaceManifest["plugins"][number];
+import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
+import type {
+  GitBackedSource,
+  GitHubSource,
+  GitSubdirSource,
+  UrlSource,
+} from "../../domain/source.ts";
+import type { ScopedLocations } from "../../persistence/locations.ts";
 
 /**
  * MIRR-05: read a git mirror's checked-out HEAD sha fs-only, matching the
@@ -187,84 +170,4 @@ export function makePresenceProbe(
 
     return probeShaClone(locations, source, cloneUrl, source.sha);
   };
-}
-
-/**
- * RSTA-01 / RSTA-05 / RSTA-06 / NFR-5: classify a NOT-installed manifest entry
- * into the shared `ManifestEntryClassification` bucket, presence-derived and
- * network-free, as `mcpImplementation` sees it (D-P6-22, MREC-03): every
- * resolved verdict goes through `resolutionFor`, the view `list` applies, so a
- * server only that implementation blocks makes the entry
- * `partially-available`. `remote` and `unavailable` hold for every
- * implementation.
- *
- * A git-source entry (url / git-subdir / github) is classified from its fs-only
- * clone/mirror presence via `makePresenceProbe` (D-80-02):
- *   - COLD (`not-cached`, nothing materialized locally) -> `remote`. The entry
- *     is a valid install target (install performs the fetch), but there is no
- *     local tree to resolve, so it is NOT over-claimed `available`.
- *   - WARM (`materialized`) -> the real three-way resolution against the on-disk
- *     tree via `resolveStrict` with the presence probe injected, viewed for
- *     `mcpImplementation`:
- *     `available` (installable) / `partially-available` / `unavailable`. A
- *     `resolveStrict` throw folds to `unavailable`, and so does a presence-probe
- *     throw (a mirror dir that exists but is corrupt or concurrently modified,
- *     e.g. an unreadable `.git/HEAD`) -- the same verdict the probe would reach
- *     if injected into `resolveStrict`, so one broken mirror degrades one
- *     plugin instead of poisoning the whole marketplace.
- * Manifest pin wins for pinned entries (exact per-sha key or `remote`), even if
- * stale clones of the same URL exist -- inherited from `makePresenceProbe`.
- *
- * Path / npm / unknown sources fall through to `resolveStrict`, the same
- * implementation view, and `classifyManifestEntry`; a `resolveStrict` throw
- * folds to `unavailable`.
- * Every throw folds internally, so `probeManifestEntry` never throws and
- * callers need no local try/catch.
- *
- * Imports only `makePresenceProbe` + `resolveStrict` (both fs-only) -- never the
- * platform/git seam, so read surfaces stay network-free (NFR-5).
- */
-export async function probeManifestEntry(
-  entry: ManifestEntry,
-  marketplaceContext: Pick<
-    ResolveContext,
-    "marketplaceRoot" | "marketplaceName" | "marketplaceSource"
-  >,
-  locations: ScopedLocations,
-  mcpImplementation: ActiveMcpImplementation,
-): Promise<ManifestEntryClassification> {
-  const parsedSource = parsePluginSource(entry.source);
-  if (
-    parsedSource.kind === "url" ||
-    parsedSource.kind === "git-subdir" ||
-    parsedSource.kind === "github"
-  ) {
-    const probe = makePresenceProbe(locations);
-    try {
-      const presence = await probe(parsedSource);
-      if (presence.kind === "not-cached") {
-        return "remote";
-      }
-
-      const ctx: ResolveContext = {
-        ...marketplaceContext,
-        resolveGitPluginRoot: probe,
-      };
-      return classifyManifestEntry(
-        resolutionFor(await resolveStrict(entry, ctx), mcpImplementation),
-      );
-    } catch {
-      // A presence-probe throw (corrupt / concurrently-modified mirror) folds
-      // to `unavailable` exactly like a `resolveStrict` throw would.
-      return "unavailable";
-    }
-  }
-
-  try {
-    return classifyManifestEntry(
-      resolutionFor(await resolveStrict(entry, marketplaceContext), mcpImplementation),
-    );
-  } catch {
-    return "unavailable";
-  }
 }

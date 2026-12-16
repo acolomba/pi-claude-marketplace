@@ -235,8 +235,6 @@ const filesystemPromises = createRequire(import.meta.url)(
 
 interface ObservedCompletionDrop {
   readonly cacheFilePath: string;
-  readonly marketplace: string;
-  readonly scope: string;
 }
 
 function observeRetryBridgeSchedule(
@@ -404,11 +402,11 @@ function observeCompletionDrops(
   t.mock.method(
     completionCache,
     "dropMarketplaceCache",
-    async (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-      const drop = { cacheFilePath, marketplace, scope };
+    async (cacheFilePath: string): Promise<void> => {
+      const drop = { cacheFilePath };
       await beforeDrop?.(drop);
       calls.push(drop);
-      await originalDrop(cacheFilePath, scope, marketplace);
+      await originalDrop(cacheFilePath);
     },
   );
   return calls;
@@ -8311,10 +8309,9 @@ test("Orchestrated-success: success path returns typed outcome, fires no notific
 // ───────────────────────────────────────────────────────────────────────────
 
 test("retry proof: install: completion-cache maintenance failure stays installed and retry is idempotent", async (t) => {
-  // The injected `unlink` refusal is not ENOENT, so dropMarketplaceCache
-  // re-throws and the orchestrator appends the deferral to postCommitWarnings
-  // instead of firing notifyWarning. Cache eviction is optimization-only, so
-  // the install stays committed and the retry is the already-installed arm.
+  // A failed cache drop goes to the debug log only (SCACHE-05), so the outcome
+  // has no warning. The install stays committed, and the retry answers that the
+  // plugin is already installed.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-retry-cache-"));
     try {
@@ -8332,21 +8329,17 @@ test("retry proof: install: completion-cache maintenance failure stays installed
       const firstSchedule: string[] = [];
       let cacheFault = true;
       const originalDrop = completionCache.dropMarketplaceCache.bind(completionCache);
-      t.mock.method(
-        completionCache,
-        "dropMarketplaceCache",
-        async (target: string, scope: Scope, marketplace: string) => {
-          assert.strictEqual(target, cacheFilePath);
-          firstSchedule.push(
-            cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
-          );
-          if (cacheFault) {
-            throw new Error("cache maintenance denied");
-          }
+      t.mock.method(completionCache, "dropMarketplaceCache", async (target: string) => {
+        assert.strictEqual(target, cacheFilePath);
+        firstSchedule.push(
+          cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
+        );
+        if (cacheFault) {
+          throw new Error("cache maintenance denied");
+        }
 
-          await originalDrop(target, scope, marketplace);
-        },
-      );
+        await originalDrop(target);
+      });
 
       const manifestBytes = await readFile(manifestPath, "utf8");
       const { ctx, notifications, run } = makeCtx();
@@ -8379,9 +8372,6 @@ test("retry proof: install: completion-cache maintenance failure stays installed
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
-        postCommitWarnings: [
-          'Plugin "hello" installed; completion cache refresh deferred: cache maintenance denied',
-        ],
         resourcesChanged: true,
         status: "installed",
         version: "0.0.1",
@@ -8438,8 +8428,8 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       t.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-          cacheDrops.push({ cacheFilePath, marketplace, scope });
+        (cacheFilePath: string): Promise<void> => {
+          cacheDrops.push({ cacheFilePath });
           return Promise.reject(new Error("cache maintenance denied"));
         },
       );
@@ -8470,8 +8460,6 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(
@@ -8678,14 +8666,8 @@ test("Orchestrated-agent-foreign: agentForeignFailures -> postCommitWarnings has
 });
 
 test("D-03-INV :: install invalidates plugin cache for the target marketplace", async (t) => {
-  // invalidateMarketplaceCache runs in installPlugin's
-  // post-state-commit window (after the AS-6 pluginDataDir mkdir, before
-  // AS-7 surfaces foreign-content rows). The plugin moves from
-  // status="available" -> status="installed", so the cached plugin index
-  // for this (scope, marketplace) pair MUST be dropped. Memory-only op;
-  // the file is left intact as a rebuild source. Test pattern: pre-warm
-  // memory + delete the on-disk file -> run install -> next read MUST
-  // re-invoke rebuild (proves memory cleared).
+  // The install changes the plugin's row from available to installed, so the
+  // cache drop follows the state save.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-d03inv-"));
     try {
@@ -8700,22 +8682,11 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
         skills: [{ sourceName: "tool" }],
       });
 
-      // Pre-warm the plugin index memory entry.
       const pluginCachePath = await locations.pluginCacheFile("mp");
       const unrelatedCachePath = await locations.pluginCacheFile("unrelated");
-      let rebuildCount = 0;
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "available" }]);
-      });
-      assert.equal(rebuildCount, 1, "pre-test: rebuild invoked on first read");
-      await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-        Promise.resolve([{ name: "peer", status: "available" }]),
-      );
-
-      // Drop the on-disk cache file so the next memory-miss MUST rebuild.
-      await rm(pluginCachePath, { force: true });
-      await rm(unrelatedCachePath, { force: true });
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
+      await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
       const cacheDrops = observeCompletionDrops(t, completionCache, async () => {
         const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
         assert.ok(record !== undefined, "the durable state save must precede cache invalidation");
@@ -8734,21 +8705,9 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
       });
 
       // assert
-      // Memory must be cleared; with file absent, next read invokes rebuild.
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "installed" }]);
-      });
-      assert.equal(rebuildCount, 2, "post-invalidation read re-invokes rebuild");
-      assert.deepStrictEqual(cacheDrops, [
-        { cacheFilePath: pluginCachePath, marketplace: "mp", scope: "project" },
-      ]);
-      assert.deepStrictEqual(
-        await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-          Promise.reject(new Error("the unrelated row must remain cached")),
-        ),
-        [{ name: "peer", status: "available" }],
-      );
+      assert.deepStrictEqual(cacheDrops, [{ cacheFilePath: pluginCachePath }]);
+      assert.equal(await pathExists(pluginCachePath), false);
+      assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -16228,8 +16187,6 @@ test("retry proof: install: state commit race after staged work retries from unc
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(notifications, []);
@@ -17281,10 +17238,9 @@ test("MISS-01 / D-09-05: the entry point installs the missing dependency and its
         await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
       assert.equal((await loadConfig(locations.baseConfigJsonPath)).status, "absent");
       assert.equal((await loadConfig(locations.localConfigJsonPath)).status, "absent");
-      assert.deepStrictEqual(
-        cacheDrops.map((drop) => drop.marketplace),
-        ["mp"],
-      );
+      assert.deepStrictEqual(cacheDrops, [
+        { cacheFilePath: await locations.pluginCacheFile("mp") },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

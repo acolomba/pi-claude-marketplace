@@ -33,6 +33,12 @@ const SUPPORTED_COMPONENT_PATH_FIELDS = {
   workflows: Type.Optional(Type.Unknown()),
 };
 
+// D-PS-11: only the catalog entry declares a display name, where upstream's panel reads it.
+// The search reads it only when it is text, so another value fails no catalog.
+const CATALOG_DISPLAY_NAME_FIELD = {
+  displayName: Type.Optional(Type.Unknown()),
+};
+
 // D-PG10-04: plugin options; `domain/user-config.ts` validates the value.
 const USER_CONFIG_FIELD = {
   userConfig: Type.Optional(Type.Unknown()),
@@ -72,6 +78,7 @@ export const PLUGIN_ENTRY_SCHEMA = Type.Object({
 
   // optional metadata (MM-2)
   ...PLUGIN_METADATA_FIELDS,
+  ...CATALOG_DISPLAY_NAME_FIELD,
 
   // optional supported component-path fields (MM-2: string form preferred;
   // array form is rejected by the resolver per PR-2)

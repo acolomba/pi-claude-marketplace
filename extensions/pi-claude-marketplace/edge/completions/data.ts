@@ -1,13 +1,13 @@
 // edge/completions/data.ts
 //
-// Cache-backed completion data accessors + pure helpers. Two
+// Completion data accessors over the injected resolver + pure helpers. Two
 // responsibilities:
 //
 //   1. Pure helpers:
 //      `buildItem`, `splitCompletionInput`, `extractPositionals`,
 //      `getScopeCompletions`, `getMarketplaceCompletions`.
 //
-//   2. Cache-backed read-through helpers:
+//   2. Accessors that read scoped state and plugin rows on every lookup:
 //      `getMarketplaceNamesAcrossScopes`, `getPluginToMarketplacesMap`,
 //      `getPluginRefCompletions` (status-aware per D-03 corollary).
 //
@@ -16,9 +16,9 @@
 // injection surface is the indirection, and it is declared once in
 // `orchestrators/edge-deps.ts` and republished below under the spelling
 // this module's consumers read (the import is type-only, so edge/ gains no
-// runtime dependency). `register.ts` constructs the resolver from
-// `persistence/locations.ts` + `persistence/state-io.ts` +
-// `domain/manifest.ts` and threads it through `getArgumentCompletions`.
+// runtime dependency). `register.ts` gets the resolver from
+// `makeLocationsResolver` there and threads it, with the cache of the
+// registration, through `getArgumentCompletions`.
 // Tests construct mock resolvers inline.
 //
 // Status filtering per (mode, --partial) -- LIST-02 / D-67-02:
@@ -38,7 +38,6 @@
 //                  install-state exclusion. The info surface accepts any
 //                  known plugin.
 
-import { ManifestSoftFailError } from "../../shared/completion-cache.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -47,13 +46,14 @@ import { SCOPES } from "../../shared/types.ts";
 import type {
   LocationsResolverLike,
   MarketplaceStateRecordLike,
+  PluginIndexRow,
 } from "../../orchestrators/edge-deps.ts";
-import type { CompletionCache, PluginIndexRow } from "../../shared/completion-cache.ts";
+import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
 /**
- * D-67-02 / LIST-02: the installed-inventory cache statuses. A plugin present
+ * D-67-02 / LIST-02: the installed-inventory statuses. A plugin present
  * in state derives one of these finer statuses; the no-`--partial`
  * installed-modes completion candidate set spans the whole group so it
  * covers every installed plugin, regardless of which finer status it holds.
@@ -105,7 +105,7 @@ const PARTIAL_UPDATE_STATUSES: ReadonlySet<PluginIndexRow["status"]> = new Set([
  * plugin does not yet have (or refreshes a mutable mirror), so it offers the
  * warm-or-warmable statuses: `remote` (unmaterialized), plus `available` /
  * `partially-available` / `unavailable` (already-warm rows that a re-fetch
- * refreshes). The completion cache cannot distinguish pinned-warm from
+ * refreshes). A row does not tell pinned-warm from
  * unpinned-warm, so pinned-warm is not excluded here -- it is accepted-if-typed
  * and simply no-ops at execution (D-81-03 option (a)). Installed-family rows
  * never appear (no fetchable status). Not-installed path-source rows DO appear
@@ -129,21 +129,11 @@ export type PluginRefCompletionMode =
 
 /**
  * Injection surface that lets edge/completions reach into persistence/state
- * + domain/manifest WITHOUT importing them (D-v1.0-01-11 / ESLint BLOCK C keeps
- * edge/ from importing persistence/). Constructed by edge/register.ts and
- * threaded through getArgumentCompletions.
- *
- * The two rebuild-callback resolvers (loadStateForScope,
- * loadManifestForMarketplace) MUST throw to signal failure -- the cache layer
- * uses ManifestSoftFailError as the soft-fail discriminator (TC-8). A
- * loadStateForScope failure leaves that scope out of the completions (TC-9 as
- * amended by NFR-2, see `scopeMarketplaces`).
- *
- * Declared once in `orchestrators/edge-deps.ts` as `LocationsResolverLike`,
- * which is what `makeLocationsResolver` returns. BLOCK C forbids
- * orchestrators/ from importing edge/, so the surviving declaration sits on
- * that side and this module republishes it under the spelling its consumers
- * read. There is no second declaration left to keep in sync.
+ * and the catalogs WITHOUT importing them (D-v1.0-01-11 / ESLint BLOCK C keeps
+ * edge/ from importing persistence/). Declared once, with each member's failure
+ * contract, as `LocationsResolverLike` in `orchestrators/edge-deps.ts`, because
+ * BLOCK C forbids orchestrators/ from importing edge/. This module republishes
+ * it under the spelling its consumers read.
  */
 export type LocationsResolver = LocationsResolverLike;
 
@@ -252,8 +242,8 @@ export function getMarketplaceCompletions(
 }
 
 // ---------------------------------------------------------------------------
-// Rebuild closures (private). Wrap manifest failures in ManifestSoftFailError
-// for TC-8; a state.json failure leaves its scope out (TC-9, amended).
+// State reads (private). A state.json failure leaves its scope out (TC-9,
+// amended).
 // ---------------------------------------------------------------------------
 
 /**
@@ -283,38 +273,13 @@ async function rebuildNamesForScope(
   return Object.keys(await scopeMarketplaces(resolver, scope));
 }
 
-async function rebuildPluginIndex(
-  resolver: LocationsResolver,
-  scope: Scope,
-  marketplace: string,
-): Promise<readonly PluginIndexRow[]> {
-  try {
-    return await resolver.loadManifestForMarketplace(scope, marketplace);
-  } catch (err) {
-    // TC-8: signal soft-fail to the cache; the resolver contract is
-    // "loadManifestForMarketplace throws manifest-related errors only", so
-    // any error reaching here is a manifest failure to poison-cache. Pass an
-    // already-classified ManifestSoftFailError through instead of
-    // re-wrapping it, so the cause chain stays one level deep.
-    if (err instanceof ManifestSoftFailError) {
-      throw err;
-    }
-
-    throw new ManifestSoftFailError(err);
-  }
-}
-
 // ---------------------------------------------------------------------------
-// Cache-backed accessors.
+// Accessors.
 // ---------------------------------------------------------------------------
 
 /**
  * Union of marketplace names visible from user + project scopes (deduped). A
  * scope whose state.json does not load adds no name (TC-9, amended).
- *
- * Marketplace-name completion reads state directly instead of trusting the
- * optimization cache. The cache has no TTL, and stale marketplace-name files
- * from an older process/version should not hide valid command targets.
  */
 export async function getMarketplaceNamesAcrossScopes(
   resolver: LocationsResolver,
@@ -392,17 +357,8 @@ async function getInstallPluginToMarketplacesMap(
   for (const source of await sourceMarketplacesForInstall(resolver, targetScope)) {
     // eslint-disable-next-line no-await-in-loop -- bounded by the source marketplaces, one state read each
     const targetInstalled = await installedNamesInTarget(resolver, targetScope, source.marketplace);
-    // eslint-disable-next-line no-await-in-loop -- bounded by the source marketplaces, one path lookup each
-    const cachePath = await resolver.pluginCachePath(source.scope, source.marketplace);
-    // eslint-disable-next-line no-await-in-loop -- bounded by the source marketplaces, one cached index each
-    const rows = await completionCache.getPluginIndex(
-      cachePath,
-      source.scope,
-      source.marketplace,
-      () => rebuildPluginIndex(resolver, source.scope, source.marketplace),
-      { mcpImplementation: resolver.mcpImplementation },
-    );
-
+    // eslint-disable-next-line no-await-in-loop -- bounded by the source marketplaces, one set of rows each
+    const rows = await resolver.pluginRows(source.scope, source.marketplace, completionCache);
     for (const row of rows) {
       if (!allowed.has(row.status) || targetInstalled.has(row.name)) {
         continue;
@@ -423,10 +379,9 @@ async function getInstalledPluginToMarketplacesMap(
   partial: boolean,
 ): Promise<Map<string, string[]>> {
   // D-67-02: the no-`--partial` installed-modes candidate set spans the full
-  // installed inventory. The cache carries the finer derived states
-  // (`upgradable` / `partially-installed` / `partially-upgradable`) where it once
-  // flattened every state-present plugin to `installed`; admitting them all
-  // keeps the no-`--partial` completion BYTE-IDENTICAL to today. With `--partial`
+  // installed inventory. The rows carry the finer derived states
+  // (`upgradable` / `partially-installed` / `partially-upgradable`), and
+  // admitting them all offers every installed plugin. With `--partial`
   // (only ever reached via `update`), narrow to the partial-upgrade candidates
   // (`upgradable` + `partially-upgradable` + `partially-installed-upgradable`) -- plain
   // `installed` / `partially-installed` have no newer candidate to upgrade to.
@@ -437,7 +392,7 @@ async function getInstalledPluginToMarketplacesMap(
 /**
  * Shared scope sweep for the status-filtered candidate maps: walk every
  * marketplace in the requested scopes (both when no explicit `--scope`),
- * read each cached plugin index, and admit every row whose derived status is
+ * read its plugin rows, and admit every row whose derived status is
  * in `allowed` into the plugin -> marketplaces map.
  */
 async function collectPluginToMarketplacesMap(
@@ -449,21 +404,12 @@ async function collectPluginToMarketplacesMap(
   const result = new Map<string, string[]>();
   const scopes: readonly Scope[] =
     explicitScope === undefined ? ["project", "user"] : [explicitScope];
-  // fallow-ignore-next-line code-duplication -- reviewed: the two completion walks mirror the same two-scope loop on purpose; one filters rows by status and the other keeps every row
   for (const scope of scopes) {
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one marketplace list read each
     const names = await marketplaceNamesForScope(resolver, scope);
     for (const mp of names) {
-      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one path lookup each
-      const cachePath = await resolver.pluginCachePath(scope, mp);
-      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one cached index each
-      const rows = await completionCache.getPluginIndex(
-        cachePath,
-        scope,
-        mp,
-        () => rebuildPluginIndex(resolver, scope, mp),
-        { mcpImplementation: resolver.mcpImplementation },
-      );
+      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one set of rows each
+      const rows = await resolver.pluginRows(scope, mp, completionCache);
       for (const row of rows) {
         if (!allowed.has(row.status)) {
           continue;
@@ -510,16 +456,8 @@ async function getInfoPluginToMarketplacesMap(
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one marketplace list read each
     const names = await marketplaceNamesForScope(resolver, scope);
     for (const mp of names) {
-      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one path lookup each
-      const cachePath = await resolver.pluginCachePath(scope, mp);
-      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one cached index each
-      const rows = await completionCache.getPluginIndex(
-        cachePath,
-        scope,
-        mp,
-        () => rebuildPluginIndex(resolver, scope, mp),
-        { mcpImplementation: resolver.mcpImplementation },
-      );
+      // eslint-disable-next-line no-await-in-loop -- bounded by each scope's marketplaces, one set of rows each
+      const rows = await resolver.pluginRows(scope, mp, completionCache);
       for (const row of rows) {
         // NO status filter -- info surfaces every known plugin.
         addMapping(result, row.name, mp);

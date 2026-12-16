@@ -5107,7 +5107,9 @@ Noted 2026-11-05 (mcp-builtin, 02-08 item 9, P2-DC-78). The built-in twin scenar
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-01, D-P6-22). The step `the user requests plugin completions for {string}` calls the completion provider in the test process with the implementation of the scenario's profile (`features/lib/plugin-completions.ts`). So no scenario covers how the registered command reads the implementation from Pi at each lookup (`edge/register.ts`). Only `test/edge/register.test.ts` covers it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: drive one built-in completion scenario through the completion provider that the profile Pi registers, or record the gap as a known limit.
 
-## STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type
+## ~~STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). The cache file no longer lists the implementation names. Its `stamp` is one text, and the implementation is a value inside it.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the completion cache in `shared/completion-cache.ts` lists the stamp values `adapter`, `builtin`, and `none` itself. It does not derive them from `ActiveMcpImplementation`. If a fourth implementation is added, the schema rejects its stamp, and the compiler does not report it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: add a compile-time check that the static type of the stamp schema equals `ActiveMcpImplementation`, or build both from one exported tuple.
 
@@ -5115,13 +5117,15 @@ Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-06, MGRT-01, D-MB-03). In `test/orchestrators/plugin/update-swap.test.ts`, the direct-swap case for Pi's built-in MCP passes a built-in run and `mcpImplementation: "builtin"`. The two values agree, so the test cannot tell which one the swap reads. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: give the case a run that names another implementation, and keep `mcpImplementation: "builtin"`.
 
-## STAMPREQ-01: make the completion cache stamp option required
+## ~~STAMPREQ-01: make the completion cache stamp option required~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). `GetPluginIndexOptions` is gone, and `PluginFactsRequest.mcpImplementation` is required.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-07, P6-PLN-04). `GetPluginIndexOptions.mcpImplementation` in `shared/completion-cache.ts` is optional only so that test fixtures can read a file without a stamp. Every production caller passes it. A later caller that leaves it out still compiles, and its reads rebuild the file each time, because they never match the stamp that production writes. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: make the option required, and stamp the test seeds with `"none"`.
 
-## EDGEDEPSCASES-01: restructure the `loadManifestForMarketplace` test cases
+## EDGEDEPSCASES-01: restructure the `pluginRows` test cases
 
-**Reviewed 2026-12-13** (backlog review). Partly covered. The four blocks are now one `describe("loadManifestForMarketplace")` in `test/orchestrators/edge-deps.test.ts`. Open: the conditional label and the computed title.
+**Reviewed 2026-12-15** (plugin-search). Partly covered. `pluginRows` replaced `loadManifestForMarketplace`, and its cases are in one `describe("pluginRows")` in `test/orchestrators/edge-deps.test.ts`. Open: two labels chosen with a conditional in a loop body, and the title "with N verdict read(s)".
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-09). `test/orchestrators/edge-deps.test.ts` has four top-level `describe` blocks for `loadManifestForMarketplace`, and two of their loops choose a label with a conditional in the loop body. Both break `.agents/skills/typescript-unit-tests/rules/cases.md`. The title "with N verdict read(s)" counts debug lines, which equal the reads only for its legacy-record fixture. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: put the label in each data row, title each row by the lines it logs, and merge the four blocks into one.
 
@@ -5678,3 +5682,23 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-01 research). A parity qu
 Closed 2026-11-23 by quick task 261123-gti (`c099652`, `146a28b`): an async SessionStart answer that the conversation already holds is not added again, as in Claude Code 2.1.295 (raw uncapped texts, nearest SessionStart context, same hook or a synchronous one). The three known gaps are in `docs/hooks-compatibility.md`. The original note follows.
 
 Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionStart hook's answer (`claude-hook-async-response`, sent with `deliverAs: "nextTurn"` and no label, `extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts`) carries no `details` and no SessionStart label, so HKRL-02's duplicate removal does not see it, and it may repeat on every resume. Claude Code 2.1.295 fixed the same repeat upstream ("Fixed an async SessionStart hook's unchanged context being added to the conversation again on every resume"). The work: give the async answer the same `details` shape and apply the resume/fork duplicate removal to it, with a scenario that fails without the change.
+
+## ARGQUOTE-01: an unclosed quote on a command line is not reported
+
+Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The splitter that every `/claude:plugin` command shares (`edge/args.ts`) reads `'` and `"` as quotes and does not report a quote that is left open. So `search don't` searches for `dont`, and `search it's broken` searches for the one term `its broken`. The user gets "nothing matched" and no error. The same holds for every other command that takes free text. The work: a usage error for an unclosed quote, in all commands, with a scenario that fails without the change. Check first what Claude Code does with an unclosed quote in a `/plugin` argument.
+
+## ATOMICTMP-01: a planted link at a temporary name sends an atomic write outside the scope
+
+Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
+
+## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
+
+Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
+
+## DISPLAYNAME-01: rows do not show a plugin's display name
+
+Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `displayName` of a catalog entry, as the filter of Claude Code's `/plugin` panel does, but no row shows that name, so a plugin can match a term that its row does not hold. Claude Code 2.1.322 declares `displayName` in the plugin manifest as the "Human-readable name shown in UI" that "falls back to `name` when omitted", and its title function reads the manifest's `displayName` for a loaded plugin and the entry's own for any other (read from the 2.1.322 binary on 2026-12-15). On 2026-12-15, 15 of the 316 entries of `claude-plugins-official` had one. `search` reads the catalog entry only, so it does not match a display name that only the `plugin.json` of an installed plugin holds. The work: decide where `search`, `list`, `info`, and the browser show the display name, keep the row grammar (`<glyph> <name> [scope] (status) {reason}`) parseable, and decide whether a search also reads an installed plugin's own `displayName`.
+
+## ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog
+
+Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).

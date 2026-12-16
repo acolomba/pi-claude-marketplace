@@ -99,7 +99,7 @@ Feature: Plugin usage errors
       | disable notes@tools --bogus    | --bogus     | Usage: /claude:plugin disable <plugin>@<marketplace> [--scope user\|project] [--local]                                                |
       | import --bogus                 | --bogus     | Usage: /claude:plugin import [--scope user\|project]                                                                                  |
       | browse --bogus                 | --bogus     | Usage: /claude:plugin browse                                                                                                          |
-      | help marketplace --bogus       | --bogus     | Usage: /claude:plugin help [marketplace]                                                                                              |
+      | help marketplace --bogus       | --bogus     | Usage: /claude:plugin help [marketplace\|search]                                                                                      |
       | prune --local                  | --local     | Usage: /claude:plugin prune [--scope user\|project] [--dry-run]                                                                       |
       | reset --local                  | --local     | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | fetch notes@tools --local      | --local     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
@@ -111,14 +111,14 @@ Feature: Plugin usage errors
       | enable notes@tools --keep-data | --keep-data | Usage: /claude:plugin enable <plugin>@<marketplace> [--scope user\|project] [--local]                                                 |
       | install notes@tools --dry-run  | --dry-run   | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                      |
       | browse --scope user            | --scope     | Usage: /claude:plugin browse                                                                                                          |
-      | help marketplace --scope user  | --scope     | Usage: /claude:plugin help [marketplace]                                                                                              |
+      | help marketplace --scope user  | --scope     | Usage: /claude:plugin help [marketplace\|search]                                                                                      |
       | list tools --bogus --other     | --bogus     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | bootstrap extra --bogus        | --bogus     | Usage: /claude:plugin bootstrap                                                                                                       |
       | import extra --bogus           | --bogus     | Usage: /claude:plugin import [--scope user\|project]                                                                                  |
       | browse extra --bogus           | --bogus     | Usage: /claude:plugin browse                                                                                                          |
       | pending extra --bogus          | --bogus     | Usage: /claude:plugin pending [--scope user\|project]                                                                                 |
       | apply extra --bogus            | --bogus     | Usage: /claude:plugin apply [--scope user\|project]                                                                                   |
-      | help marketplace extra --bogus | --bogus     | Usage: /claude:plugin help [marketplace]                                                                                              |
+      | help marketplace extra --bogus | --bogus     | Usage: /claude:plugin help [marketplace\|search]                                                                                      |
 
   Scenario Outline: A plugin subcommand rejects more arguments than it takes
     When the user runs "/claude:plugin <arguments>"
@@ -148,7 +148,7 @@ Feature: Plugin usage errors
       | disable notes@tools extra      | Too many arguments.                          | Usage: /claude:plugin disable <plugin>@<marketplace> [--scope user\|project] [--local]                                                |
       | import extra                   | import does not accept positional arguments. | Usage: /claude:plugin import [--scope user\|project]                                                                                  |
       | browse extra                   | browse takes no arguments.                   | Usage: /claude:plugin browse                                                                                                          |
-      | help marketplace extra         | Too many arguments.                          | Usage: /claude:plugin help [marketplace]                                                                                              |
+      | help marketplace extra         | Too many arguments.                          | Usage: /claude:plugin help [marketplace\|search]                                                                                      |
       | install notes@tools extra more | Too many arguments.                          | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                      |
 
   Scenario Outline: A plugin subcommand rejects a --scope value other than user or project in any position

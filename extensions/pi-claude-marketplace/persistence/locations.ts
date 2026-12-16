@@ -104,13 +104,6 @@ export interface ScopedLocations {
    */
   readonly cacheDir: string;
   /**
-   * `<extensionRoot>/cache/marketplace-names.json` -- D-03 file-backed
-   * marketplace-names artifact (per scope). Marketplace add and remove unlink
-   * this schema-2 path so older or concurrent completion processes cannot
-   * retain stale names.
-   */
-  readonly marketplaceNamesCacheFile: string;
-  /**
    * The directory that holds the scope's saved-workflow directory and its
    * workflow staging directory, and the boundary every containment check of
    * the two starts its walk at (WPTH-04):
@@ -199,11 +192,10 @@ export interface ScopedLocations {
    */
   pluginCloneBackupDir(key: string): Promise<string>;
   /**
-   * D-03: returns `<cacheDir>/plugins/<marketplace>.json` after
-   * `assertSafeName` + `assertPathInside` containment checks. Consumed
-   * by `getPluginIndex(scope, marketplace)` in `shared/completion-cache.ts`.
-   * The cache file is optimization-only -- it can be deleted at any time
-   * and will be lazily rebuilt from authoritative sources.
+   * D-03: returns `<cacheDir>/plugins/<marketplace>.json`, the cache file of
+   * one marketplace. Throws for an unsafe name, and when `cacheDir` or a path
+   * below it is a symbolic link (SCACHE-06, NFR-10). The file only saves time
+   * and may be deleted at any time.
    */
   pluginCacheFile(marketplace: string): Promise<string>;
   /**
@@ -271,7 +263,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
   const hooksDir = path.join(extensionRoot, "hooks");
   // D-03: completion cache root. Sibling of dataRoot, sourcesDir.
   const cacheDir = path.join(extensionRoot, "cache");
-  const marketplaceNamesCacheFile = path.join(cacheDir, "marketplace-names.json");
   // WPTH-04: the host workflow engine's storage root follows the engine's own
   // rule, which `workflowHomeDir` copies, so it reaches the bundle through that
   // platform seam and nowhere else. D-LOC-01: only the user scope keeps its
@@ -327,7 +318,6 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
     pluginClonesDir,
     hooksDir,
     cacheDir,
-    marketplaceNamesCacheFile,
     workflowsHomeDir,
     workflowsSavedDir,
     workflowsStagingDir,
@@ -423,11 +413,11 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
     async pluginCacheFile(marketplace: string): Promise<string> {
       // D-03 / T-EDGE-5b: marketplace names originate in user-
       // supplied state, so route through assertSafeName before composing
-      // a path. assertPathInside enforces NFR-10 containment on the
-      // resulting leaf path against cacheDir.
+      // a path. SCACHE-06 / NFR-10: the walk starts at extensionRoot, because
+      // assertPathInside trusts its parent and would follow a link at cacheDir.
       assertSafeName(marketplace, `pluginCacheFile marketplace name "${marketplace}"`);
       const candidate = path.join(cacheDir, "plugins", `${marketplace}.json`);
-      await assertPathInside(cacheDir, candidate, `pluginCacheFile(${marketplace})`);
+      await assertPathInside(extensionRoot, candidate, `pluginCacheFile(${marketplace})`);
       return candidate;
     },
 

@@ -37,7 +37,7 @@
 // cases fails where it happens. See `installNetworkTrap`.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -61,7 +61,6 @@ import {
   MARKETPLACE_SUBCOMMANDS,
   TOP_LEVEL_SUBCOMMANDS,
 } from "../../extensions/pi-claude-marketplace/edge/router.ts";
-import { makeLocationsResolver } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
 import { createPluginUpdateOperations } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -72,6 +71,7 @@ import {
 import { NODE_GIT_PROCESS } from "../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { UnsupportedModeError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { pathExists } from "../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import {
   notify,
   notifyUsageInfo,
@@ -101,13 +101,11 @@ import type {
   NotificationContext,
   SessionStartEvent,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type {
-  CompletionCache,
-  GetPluginIndexOptions,
-} from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import type { CompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { NotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "./notification-boundary.ts";
+import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import type {
   AutocompleteItem,
   AutocompleteProvider,
@@ -116,13 +114,6 @@ import type {
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type ImportDelegate = NonNullable<EdgeDeps["importClaudeSettings"]>;
-
-/**
- * D-P6-22: an empty Pi inventory names no MCP implementation, so every
- * completion lookup against the strict handles below reads the `none` stamp.
- * A case that seeds or reads a cache the lookups share uses the same stamp.
- */
-const LOOKUP_STAMP = { mcpImplementation: "none" } satisfies GetPluginIndexOptions;
 
 /** The options bag `registerCommand` receives, derived from the Pi surface. */
 type CommandRegistration = Parameters<ExtensionAPI["registerCommand"]>[1];
@@ -159,7 +150,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -169,6 +160,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -179,11 +171,11 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -193,6 +185,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -202,7 +195,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 interface HermeticScope {
   readonly cwd: string;
@@ -431,6 +424,35 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   };
   await saveState(locations.extensionRoot, state);
   return state;
+}
+
+/** Records `facts-mp`, a cloned marketplace that offers `plain`, in the project scope. */
+async function seedFactsMarketplace(
+  cwd: string,
+): Promise<{ readonly cacheFolder: string; readonly pluginRoot: string }> {
+  const record = marketplaceRecordIn(cwd, "facts-mp");
+  const { extensionRoot } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await saveState(extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      "facts-mp": {
+        ...record,
+        source: { kind: "url", raw: "https://example.com/facts-mp.git" },
+      },
+    },
+  });
+  const pluginRoot = path.join(record.marketplaceRoot, "plugins", "plain");
+  await mkdir(path.dirname(record.manifestPath), { recursive: true });
+  await writeFile(
+    record.manifestPath,
+    JSON.stringify({
+      name: "facts-mp",
+      plugins: [{ name: "plain", source: "./plugins/plain", version: "1.0.0" }],
+    }),
+  );
+  await mkdir(pluginRoot, { recursive: true });
+  return { cacheFolder: path.join(extensionRoot, "cache", "plugins"), pluginRoot };
 }
 
 /**
@@ -1528,13 +1550,13 @@ for (const mode of ["json", "rpc"] as const) {
       args: "help marketplace extra",
       commandId: "plugin help",
       message: "Too many arguments.",
-      usage: "Usage: /claude:plugin help [marketplace]",
+      usage: "Usage: /claude:plugin help [marketplace|search]",
     },
     {
       args: "help invalid",
       commandId: "plugin help",
       message: 'Unknown help topic: "invalid".',
-      usage: "Usage: /claude:plugin help [marketplace]",
+      usage: "Usage: /claude:plugin help [marketplace|search]",
     },
     {
       args: "marketplace help extra",
@@ -2331,19 +2353,16 @@ describe("registerClaudePluginCommand", () => {
 
   test("a failed argument completion lookup offers no completion instead of rejecting (NFR-2)", async (t) => {
     // arrange
-    const scope = await createHermeticScope(t, "completion-failure");
-    await seedProjectMarketplace(scope.cwd, "failing-mp");
-    const completionCache: CompletionCache = {
-      ...createCompletionCache(),
-      getPluginIndex: () => Promise.reject(new Error("cache read failed")),
-    };
-    // MSEL-01: the lookup takes one inventory snapshot.
-    const { registration, verifyRegistrar } = registerCommandWithCache(
-      completionCache,
-      undefined,
-      undefined,
-      { runs: 1 },
-    );
+    await createHermeticScope(t, "completion-failure");
+    const removedRoot = await mkdtemp(path.join(tmpdir(), "register-completion-removed-"));
+    t.after(async () => {
+      await rm(removedRoot, { recursive: true, force: true });
+    });
+    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 0 });
+    // Node keeps the last answer of `process.cwd()`, so nothing may read it
+    // between the move and the removal.
+    process.chdir(removedRoot);
+    await rm(removedRoot, { recursive: true });
 
     // act
     const candidates = await registration.getArgumentCompletions?.("uninstall ");
@@ -2412,55 +2431,129 @@ describe("registerClaudePluginCommand", () => {
     const scope = await createHermeticScope(t, "completion-cache");
     const marketplace = "cache-mp";
     await seedProjectMarketplace(scope.cwd, marketplace);
-    const resolver = makeLocationsResolver(scope.cwd, "adapter");
-    const cachePath = await resolver.pluginCachePath("project", marketplace);
-    const ownerCache = createCompletionCache();
-    const peerCache = createCompletionCache();
-    await ownerCache.getPluginIndex(
-      cachePath,
-      "project",
-      marketplace,
-      () => Promise.resolve([{ name: "owner-row", status: "installed" }]),
-      LOOKUP_STAMP,
-    );
-    await rm(cachePath);
-    await peerCache.getPluginIndex(
-      cachePath,
-      "project",
-      marketplace,
-      () => Promise.resolve([{ name: "peer-row", status: "installed" }]),
-      LOOKUP_STAMP,
-    );
-    await rm(cachePath);
-    // MSEL-01: each registration's one lookup takes one inventory snapshot.
-    const owner = registerCommandWithCache(ownerCache, undefined, undefined, { runs: 1 });
-    const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
+    await seedSseMarketplaceTree(scope.cwd, marketplace);
+    const cachePath = await locationsFor("project", scope.cwd).pluginCacheFile(marketplace);
+    const plainRoot = path.join(scope.cwd, "marketplaces", marketplace, "plugins", "plain");
+    // MSEL-01: each lookup takes one inventory snapshot.
+    const owner = registerCommandUnderTest({ runs: 2 });
+    const peer = registerCommandUnderTest({ runs: 1 });
     const expectedOwnerCandidates = [
-      {
-        label: "owner-row@cache-mp",
-        value: "uninstall --scope project owner-row@cache-mp ",
-      },
+      { label: "events@cache-mp", value: "install --scope project events@cache-mp " },
+      { label: "plain@cache-mp", value: "install --scope project plain@cache-mp " },
     ];
     const expectedPeerCandidates = [
-      {
-        label: "peer-row@cache-mp",
-        value: "uninstall --scope project peer-row@cache-mp ",
-      },
+      { label: "events@cache-mp", value: "install --scope project events@cache-mp " },
     ];
 
     // act
+    const firstCandidates = await owner.registration.getArgumentCompletions?.(
+      "install --scope project ",
+    );
+    await rm(cachePath);
+    await rm(plainRoot, { recursive: true });
     const ownerCandidates = await owner.registration.getArgumentCompletions?.(
-      "uninstall --scope project ",
+      "install --scope project ",
     );
     const peerCandidates = await peer.registration.getArgumentCompletions?.(
-      "uninstall --scope project ",
+      "install --scope project ",
     );
 
     // assert
+    assert.deepStrictEqual(firstCandidates, expectedOwnerCandidates);
     assert.deepStrictEqual(ownerCandidates, expectedOwnerCandidates);
     assert.deepStrictEqual(peerCandidates, expectedPeerCandidates);
     owner.verifyRegistrar();
     peer.verifyRegistrar();
+  });
+
+  for (const { verb, args, message } of [
+    {
+      verb: "list",
+      args: "--scope project",
+      message: "● facts-mp [project]\n  ○ plain v1.0.0 (available)\n\nPlugin list: 1 success",
+    },
+    {
+      verb: "search",
+      args: "plain --available --scope project",
+      message: "○ plain@facts-mp [project] v1.0.0 (available)\n\nPlugin search: 1 matched",
+    },
+  ]) {
+    test(`a registered ${verb} leaves the facts that a ${verb} of another registration reads (SCACHE-01)`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, `${verb}-facts`);
+      const { cacheFolder, pluginRoot } = await seedFactsMarketplace(cwd);
+      const first = registerCommandUnderTest({ runs: 1 });
+      const second = registerCommandUnderTest({ runs: 1 });
+      // GEN-03: the generation check reads the working directory, then the handler.
+      const firstBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
+      const secondBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
+
+      // act
+      await first.registration.handler(`${verb} ${args}`, firstBoundary.ctx);
+      const cacheFiles = await readdir(cacheFolder);
+      await rm(pluginRoot, { recursive: true });
+      await second.registration.handler(`${verb} ${args}`, secondBoundary.ctx);
+
+      // assert
+      const expectedNotifications = [{ message }];
+      assert.deepStrictEqual(firstBoundary.notifications, expectedNotifications);
+      assert.deepStrictEqual(cacheFiles, ["facts-mp.json"]);
+      assert.deepStrictEqual(secondBoundary.notifications, expectedNotifications);
+      firstBoundary.verifyBoundary();
+      secondBoundary.verifyBoundary();
+      first.verifyRegistrar();
+      second.verifyRegistrar();
+    });
+  }
+
+  test("a registered browser leaves the facts of the marketplace it opens (SCACHE-01)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "browse-facts");
+    const { cacheFolder } = await seedFactsMarketplace(cwd);
+    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+    const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
+    const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
+    const picker = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+    when(() => ctx.mode)
+      .thenReturn("tui")
+      .times(3);
+    when(() => ctx.cwd)
+      .thenReturn(cwd)
+      .times(3);
+    when(() => ctx.ui).thenReturn(ui);
+    when(() => ui.custom(picker)).thenResolve(null);
+
+    // act
+    await registration.handler("browse", ctx);
+    const openPicker = picker.value;
+    assert.ok(openPicker !== undefined);
+    const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+    // The picker asks for one render when it starts to load the rows and for
+    // another when it has them.
+    await new Promise<void>((resolve) => {
+      let renders = 0;
+      const requestRender = (): void => {
+        renders += 1;
+        if (renders === 2) {
+          resolve();
+        }
+      };
+
+      const browser = openPicker(
+        { requestRender } as Parameters<typeof openPicker>[0],
+        theme as unknown as Parameters<typeof openPicker>[1],
+        {} as unknown as Parameters<typeof openPicker>[2],
+        () => {},
+      );
+      assert.ok(!(browser instanceof Promise));
+      browser.handleInput?.("\r");
+    });
+
+    // assert
+    assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
+    verify(ctx);
+    verify(ui);
+    verifyRegistrar();
   });
 
   test("runs registered bootstrap through the supplied lifecycle cache and the real add", async (t) => {
@@ -2486,24 +2579,10 @@ describe("registerClaudePluginCommand", () => {
     const projectLocations = locationsFor("project", cwd);
     const marketplaceRoot = await userLocations.sourceCloneDir("claude-plugins-official");
     const pluginCachePath = await userLocations.pluginCacheFile("claude-plugins-official");
+    await mkdir(path.dirname(pluginCachePath), { recursive: true });
+    await writeFile(pluginCachePath, "stale\n", "utf8");
     const completionCache = createCompletionCache();
-    const peerCompletionCache = createCompletionCache();
-    await completionCache.getPluginIndex(
-      pluginCachePath,
-      "user",
-      "claude-plugins-official",
-      () => Promise.resolve([{ name: "owner-stale", status: "available" }]),
-      LOOKUP_STAMP,
-    );
-    await rm(pluginCachePath, { force: true });
-    await peerCompletionCache.getPluginIndex(
-      pluginCachePath,
-      "user",
-      "claude-plugins-official",
-      () => Promise.resolve([{ name: "peer-stale", status: "available" }]),
-      LOOKUP_STAMP,
-    );
-    await rm(path.dirname(path.dirname(pluginCachePath)), { force: true, recursive: true });
+    const drop = t.mock.method(completionCache, "dropMarketplaceCache");
     // The one run is the only probe: the add renders from it.
     const owner = registerCommandWithCache(
       completionCache,
@@ -2535,20 +2614,6 @@ describe("registerClaudePluginCommand", () => {
     await owner.registration.handler("bootstrap", ctx);
     const userTree = await retryTree(userLocations.scopeRoot);
     const projectTree = await retryTree(projectLocations.scopeRoot);
-    const ownerRows = await completionCache.getPluginIndex(
-      pluginCachePath,
-      "user",
-      "claude-plugins-official",
-      () => Promise.resolve([{ name: "owner-fresh", status: "available" }]),
-      LOOKUP_STAMP,
-    );
-    const peerRows = await peerCompletionCache.getPluginIndex(
-      pluginCachePath,
-      "user",
-      "claude-plugins-official",
-      () => Promise.reject(new Error("the peer cache must retain its warmed row")),
-      LOOKUP_STAMP,
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -2592,6 +2657,8 @@ describe("registerClaudePluginCommand", () => {
     assert.deepStrictEqual(userTree, [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/cache/",
+      "pi-claude-marketplace/cache/plugins/",
       "pi-claude-marketplace/git-neutral/",
       "pi-claude-marketplace/sources/",
       "pi-claude-marketplace/sources/claude-plugins-official/",
@@ -2607,15 +2674,17 @@ describe("registerClaudePluginCommand", () => {
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
     });
-    assert.deepStrictEqual(ownerRows, [{ name: "owner-fresh", status: "available" }]);
-    assert.deepStrictEqual(peerRows, [{ name: "peer-stale", status: "available" }]);
+    assert.deepStrictEqual(
+      drop.mock.calls.map((call) => call.arguments),
+      [[pluginCachePath]],
+    );
     verify(ctx);
     verify(ui);
     owner.verifyRegistrar();
   });
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered add", async (t) => {
+test("a registered marketplace add drops the cache of its marketplace, and the next completion offers the added plugin", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "add-completion-owner");
   const marketplace = "registered-add";
@@ -2631,34 +2700,18 @@ test("rebuilds completion rows through the cache that owns a successful register
     }),
     "utf8",
   );
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "owner-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "peer-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
+  const cachePath = await locationsFor("project", cwd).pluginCacheFile(marketplace);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // The run takes one probe, and each completion lookup one more (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 2 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -2679,35 +2732,29 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`marketplace add ${sourceRoot} --scope project`, ctx);
-  const ownerCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const peerCandidates = await peer.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
+  await registration.handler(`marketplace add ${sourceRoot} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const candidates = await registration.getArgumentCompletions?.("install --scope project ");
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: "● registered-add [project] (added)" }]);
-  assert.deepStrictEqual(ownerCandidates, [
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.deepStrictEqual(candidates, [
     {
       label: "hello@registered-add",
       value: "install --scope project hello@registered-add ",
     },
   ]);
-  assert.deepStrictEqual(peerCandidates, [
-    {
-      label: "peer-stale@registered-add",
-      value: "install --scope project peer-stale@registered-add ",
-    },
-  ]);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered remove", async (t) => {
+test("a registered marketplace remove drops the cache of its marketplace, and a completion reads its catalog once it is recorded again", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "remove-completion-owner");
   const marketplace = "registered-remove";
@@ -2725,52 +2772,22 @@ test("rebuilds completion rows through the cache that owns a successful register
     "utf8",
   );
   await seedProjectMarketplaces(cwd, [marketplace, unrelated]);
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const unrelatedCachePath = await resolver.pluginCachePath("project", unrelated);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "owner-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "peer-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await ownerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
-  await peerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "peer-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
+  const locations = locationsFor("project", cwd);
+  const cachePath = await locations.pluginCacheFile(marketplace);
+  const unrelatedCachePath = await locations.pluginCacheFile(unrelated);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // The run takes one probe, which the remove notification renders from, and
   // each completion lookup one more (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 2 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -2791,44 +2808,32 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`marketplace remove ${marketplace} --scope project`, ctx);
+  await registration.handler(`marketplace remove ${marketplace} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const unrelatedText = await readFile(unrelatedCachePath, "utf8");
   await seedProjectMarketplaces(cwd, [marketplace, unrelated]);
-  const ownerCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const peerCandidates = await peer.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
+  const candidates = await registration.getArgumentCompletions?.("install --scope project ");
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: "● registered-remove [project] (removed)" }]);
-  assert.deepStrictEqual(ownerCandidates, [
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.strictEqual(unrelatedText, "unrelated\n");
+  assert.deepStrictEqual(candidates, [
     {
       label: "fresh@registered-remove",
       value: "install --scope project fresh@registered-remove ",
     },
-    {
-      label: "owner-unrelated@unrelated-marketplace",
-      value: "install --scope project owner-unrelated@unrelated-marketplace ",
-    },
-  ]);
-  assert.deepStrictEqual(peerCandidates, [
-    {
-      label: "peer-stale@registered-remove",
-      value: "install --scope project peer-stale@registered-remove ",
-    },
-    {
-      label: "peer-unrelated@unrelated-marketplace",
-      value: "install --scope project peer-unrelated@unrelated-marketplace ",
-    },
   ]);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered update", async (t) => {
+test("a registered marketplace update drops the cache of its marketplace, and the next completion reads the catalog", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "update-completion-owner");
   const marketplace = "registered-update";
@@ -2846,52 +2851,22 @@ test("rebuilds completion rows through the cache that owns a successful register
     "utf8",
   );
   await seedProjectMarketplaces(cwd, [marketplace, unrelated]);
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const unrelatedCachePath = await resolver.pluginCachePath("project", unrelated);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "owner-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "peer-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await ownerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
-  await peerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "peer-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
+  const locations = locationsFor("project", cwd);
+  const cachePath = await locations.pluginCacheFile(marketplace);
+  const unrelatedCachePath = await locations.pluginCacheFile(unrelated);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // The run takes one probe, which the update notification renders from, and
   // each completion lookup one more (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 2 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -2912,40 +2887,28 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`marketplace update ${marketplace} --scope project`, ctx);
-  const ownerCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const peerCandidates = await peer.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
+  await registration.handler(`marketplace update ${marketplace} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const unrelatedText = await readFile(unrelatedCachePath, "utf8");
+  const candidates = await registration.getArgumentCompletions?.("install --scope project ");
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: "● registered-update [project] (updated)" }]);
-  assert.deepStrictEqual(ownerCandidates, [
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.strictEqual(unrelatedText, "unrelated\n");
+  assert.deepStrictEqual(candidates, [
     {
       label: "fresh@registered-update",
       value: "install --scope project fresh@registered-update ",
     },
-    {
-      label: "owner-unrelated@unrelated-marketplace",
-      value: "install --scope project owner-unrelated@unrelated-marketplace ",
-    },
-  ]);
-  assert.deepStrictEqual(peerCandidates, [
-    {
-      label: "peer-stale@registered-update",
-      value: "install --scope project peer-stale@registered-update ",
-    },
-    {
-      label: "peer-unrelated@unrelated-marketplace",
-      value: "install --scope project peer-unrelated@unrelated-marketplace ",
-    },
   ]);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
 test("D-PL2-10: the registered marketplace update runs the supplied missing-dependency step after its autoupdate", async (t) => {
@@ -3062,7 +3025,7 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   owner.verifyRegistrar();
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered install", async (t) => {
+test("a registered install drops the cache of its marketplace, and the next completions show the plugin as installed", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "install-completion-owner");
   const marketplace = "registered-install";
@@ -3086,53 +3049,23 @@ test("rebuilds completion rows through the cache that owns a successful register
     "utf8",
   );
   await seedProjectMarketplaces(cwd, [marketplace, unrelated]);
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const unrelatedCachePath = await resolver.pluginCachePath("project", unrelated);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "hello", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "hello", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await ownerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
-  await peerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "peer-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
+  const locations = locationsFor("project", cwd);
+  const cachePath = await locations.pluginCacheFile(marketplace);
+  const unrelatedCachePath = await locations.pluginCacheFile(unrelated);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // D-05: the run takes one probe; the install stamps severity and renders
   // its markers from the run's snapshot. Each completion lookup takes one more
   // (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 3 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -3153,22 +3086,12 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`install hello@${marketplace} --scope project`, ctx);
-  const ownerInstallCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const ownerUninstallCandidates = await owner.registration.getArgumentCompletions?.(
+  await registration.handler(`install hello@${marketplace} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const unrelatedText = await readFile(unrelatedCachePath, "utf8");
+  const installCandidates = await registration.getArgumentCompletions?.("install --scope project ");
+  const uninstallCandidates = await registration.getArgumentCompletions?.(
     "uninstall --scope project ",
-  );
-  const peerInstallCandidates = await peer.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const peerRows = await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.reject(new Error("the peer cache must retain its warmed target row")),
-    LOOKUP_STAMP,
   );
 
   // assert
@@ -3178,29 +3101,22 @@ test("rebuilds completion rows through the cache that owns a successful register
         "● registered-install [project]\n  ● hello v1.0.0 (installed)\n\n/reload to pick up changes",
     },
   ]);
-  assert.deepStrictEqual(ownerInstallCandidates, [
-    {
-      label: "owner-unrelated@unrelated-marketplace",
-      value: "install --scope project owner-unrelated@unrelated-marketplace ",
-    },
-  ]);
-  assert.deepStrictEqual(ownerUninstallCandidates, [
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.strictEqual(unrelatedText, "unrelated\n");
+  assert.deepStrictEqual(installCandidates, []);
+  assert.deepStrictEqual(uninstallCandidates, [
     {
       label: "hello@registered-install",
       value: "uninstall --scope project hello@registered-install ",
     },
   ]);
-  assert.deepStrictEqual(peerInstallCandidates, [
-    {
-      label: "peer-unrelated@unrelated-marketplace",
-      value: "install --scope project peer-unrelated@unrelated-marketplace ",
-    },
-  ]);
-  assert.deepStrictEqual(peerRows, [{ name: "hello", status: "available" }]);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
 test("one soft-dep snapshot drives both the severity stamp and the markers of a registered install (SC-3, D-08)", async (t) => {
@@ -3309,7 +3225,7 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   verify(pi);
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered reinstall", async (t) => {
+test("a registered reinstall drops the cache of its marketplace, and the next completion still shows the plugin as installed", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "reinstall-completion-owner");
   const marketplace = "registered-reinstall";
@@ -3344,35 +3260,19 @@ test("rebuilds completion rows through the cache that owns a successful register
     { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   ) as ExtensionState["marketplaces"][string]["plugins"][string];
   await saveState(extensionRoot, state);
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "owner-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "peer-stale", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
+  const cachePath = await locationsFor("project", cwd).pluginCacheFile(marketplace);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // One run; the reinstall notification renders from it and probes nothing.
   // Each completion lookup takes one probe (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 2 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -3393,13 +3293,9 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`reinstall hello@${marketplace} --scope project`, ctx);
-  const ownerCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const peerCandidates = await peer.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
+  await registration.handler(`reinstall hello@${marketplace} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const candidates = await registration.getArgumentCompletions?.("install --scope project ");
 
   // assert
   assert.deepStrictEqual(notifications, [
@@ -3408,20 +3304,18 @@ test("rebuilds completion rows through the cache that owns a successful register
         "● registered-reinstall [project]\n  ● hello v1.0.0 (reinstalled)\n\n/reload to pick up changes",
     },
   ]);
-  assert.deepStrictEqual(ownerCandidates, []);
-  assert.deepStrictEqual(peerCandidates, [
-    {
-      label: "peer-stale@registered-reinstall",
-      value: "install --scope project peer-stale@registered-reinstall ",
-    },
-  ]);
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.deepStrictEqual(candidates, []);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
-test("rebuilds completion rows through the cache that owns a successful registered uninstall", async (t) => {
+test("a registered uninstall drops the cache of its marketplace, and the next completions show the plugin as available", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "uninstall-completion-owner");
   const marketplace = "registered-uninstall";
@@ -3457,44 +3351,22 @@ test("rebuilds completion rows through the cache that owns a successful register
     { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   ) as ExtensionState["marketplaces"][string]["plugins"][string];
   await saveState(extensionRoot, state);
-  const resolver = makeLocationsResolver(cwd, "adapter");
-  const cachePath = await resolver.pluginCachePath("project", marketplace);
-  const unrelatedCachePath = await resolver.pluginCachePath("project", unrelated);
-  const ownerCache = createCompletionCache();
-  const peerCache = createCompletionCache();
-  await ownerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "hello", status: "installed" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await peerCache.getPluginIndex(
-    cachePath,
-    "project",
-    marketplace,
-    () => Promise.resolve([{ name: "hello", status: "installed" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(cachePath, { force: true });
-  await ownerCache.getPluginIndex(
-    unrelatedCachePath,
-    "project",
-    unrelated,
-    () => Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    LOOKUP_STAMP,
-  );
-  await rm(unrelatedCachePath, { force: true });
+  const locations = locationsFor("project", cwd);
+  const cachePath = await locations.pluginCacheFile(marketplace);
+  const unrelatedCachePath = await locations.pluginCacheFile(unrelated);
+  await mkdir(path.dirname(cachePath), { recursive: true });
+  await writeFile(cachePath, "stale\n", "utf8");
+  await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
+  const completionCache = createCompletionCache();
+  const drop = t.mock.method(completionCache, "dropMarketplaceCache");
   // One run; the uninstall notification renders from it and probes nothing.
   // Each completion lookup takes one probe (MSEL-01).
-  const owner = registerCommandWithCache(
-    ownerCache,
+  const { registration, verifyRegistrar } = registerCommandWithCache(
+    completionCache,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     undefined,
     { runs: 3 },
   );
-  const peer = registerCommandWithCache(peerCache, undefined, undefined, { runs: 1 });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
@@ -3515,14 +3387,11 @@ test("rebuilds completion rows through the cache that owns a successful register
     .times(1);
 
   // act
-  await owner.registration.handler(`uninstall hello@${marketplace} --scope project`, ctx);
-  const ownerInstallCandidates = await owner.registration.getArgumentCompletions?.(
-    "install --scope project ",
-  );
-  const ownerUninstallCandidates = await owner.registration.getArgumentCompletions?.(
-    "uninstall --scope project ",
-  );
-  const peerUninstallCandidates = await peer.registration.getArgumentCompletions?.(
+  await registration.handler(`uninstall hello@${marketplace} --scope project`, ctx);
+  const cacheFilePresent = await pathExists(cachePath);
+  const unrelatedText = await readFile(unrelatedCachePath, "utf8");
+  const installCandidates = await registration.getArgumentCompletions?.("install --scope project ");
+  const uninstallCandidates = await registration.getArgumentCompletions?.(
     "uninstall --scope project ",
   );
 
@@ -3533,27 +3402,22 @@ test("rebuilds completion rows through the cache that owns a successful register
         "● registered-uninstall [project]\n  ○ hello v1.0.0 (uninstalled)\n\n/reload to pick up changes",
     },
   ]);
-  assert.deepStrictEqual(ownerInstallCandidates, [
+  assert.deepStrictEqual(
+    drop.mock.calls.map((call) => call.arguments),
+    [[cachePath]],
+  );
+  assert.strictEqual(cacheFilePresent, false);
+  assert.strictEqual(unrelatedText, "unrelated\n");
+  assert.deepStrictEqual(installCandidates, [
     {
       label: "hello@registered-uninstall",
       value: "install --scope project hello@registered-uninstall ",
     },
-    {
-      label: "owner-unrelated@unrelated-marketplace",
-      value: "install --scope project owner-unrelated@unrelated-marketplace ",
-    },
   ]);
-  assert.deepStrictEqual(ownerUninstallCandidates, []);
-  assert.deepStrictEqual(peerUninstallCandidates, [
-    {
-      label: "hello@registered-uninstall",
-      value: "uninstall --scope project hello@registered-uninstall ",
-    },
-  ]);
+  assert.deepStrictEqual(uninstallCandidates, []);
   verify(ctx);
   verify(ui);
-  owner.verifyRegistrar();
-  peer.verifyRegistrar();
+  verifyRegistrar();
 });
 
 describe("registerClaudePluginCommand autocomplete wrapper", () => {
@@ -3807,10 +3671,37 @@ describe("registerClaudeMarketplaceTools", () => {
     const expectedToolNames = ["pi_claude_marketplace_list", "pi_claude_marketplace_plugin_list"];
 
     // act
-    registerClaudeMarketplaceTools(pi);
+    registerClaudeMarketplaceTools(pi, createCompletionCache());
 
     // assert
     assert.deepStrictEqual([firstTool.value?.name, secondTool.value?.name], expectedToolNames);
+    verify(pi);
+  });
+
+  test("the registered plugin list tool leaves the facts of the marketplace it lists (SCACHE-01)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "tool-facts");
+    const { cacheFolder } = await seedFactsMarketplace(cwd);
+    const tools: ToolRegistration[] = [];
+    const pi = mock<PiRegistrar>({ exactParams: true, name: "extension API" });
+    when(() => pi.registerTool)
+      .thenReturn((tool) => {
+        tools.push(tool);
+      })
+      .times(2);
+    expectSoftDepProbes(pi, 1);
+    const ctx = mock<ExtensionToolContext>({ exactParams: true, name: "extension context" });
+    when(() => ctx.cwd)
+      .thenReturn(cwd)
+      .times(2);
+    registerClaudeMarketplaceTools(pi, createCompletionCache());
+
+    // act
+    await tools[1]?.execute("call-1", {}, undefined, undefined, ctx);
+
+    // assert
+    assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
+    verify(ctx);
     verify(pi);
   });
 });
@@ -3884,6 +3775,15 @@ const COMMAND_ARGUMENT_CASES = [
     usage: "info <plugin>@<marketplace> [--fetch] [--scope user|project]",
   },
   {
+    verb: "search",
+    operand: "review",
+    usage:
+      "search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]",
+    surplus: "Search term must not be empty.",
+    // A further word is another term, so a search has no surplus positional.
+    variadic: true,
+  },
+  {
     verb: "pending",
     operand: "",
     usage: "pending [--scope user|project]",
@@ -3937,7 +3837,7 @@ const COMMAND_ARGUMENT_CASES = [
     // `help` takes one topic, so a token after a valid topic is surplus.
     verb: "help",
     operand: "marketplace",
-    usage: "help [marketplace]",
+    usage: "help [marketplace|search]",
   },
   {
     verb: "marketplace help",
@@ -4011,6 +3911,7 @@ for (const {
   surplus,
   unknown,
   hostReads = 0,
+  variadic = false,
 } of COMMAND_ARGUMENT_CASES) {
   for (const spelling of [verb, ...aliases]) {
     for (const { kind, invalid, diagnostic } of [
@@ -4034,7 +3935,7 @@ for (const {
         invalid: "''",
         diagnostic: surplus ?? "Too many arguments.",
       },
-    ]) {
+    ].filter(({ kind }) => !(variadic && kind === "surplus positional"))) {
       test(`registered ${spelling} rejects ${kind} before its handler reads runtime context`, async (t) => {
         // arrange
         const { cwd } = await createHermeticScope(t, "reject-arguments");

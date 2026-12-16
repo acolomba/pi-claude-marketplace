@@ -82,6 +82,13 @@ describe("marketplace manifest schema", () => {
       vendorField: { enabled: true },
     },
     { name: "marketplace", plugins: [], strict: false },
+    {
+      name: "marketplace",
+      plugins: [
+        { name: "plugin", source: "./plugin" },
+        { name: "Plugin", source: "./plugin" },
+      ],
+    },
   ]) {
     test(`accepts ${JSON.stringify(marketplaceManifest)}`, async (t) => {
       // arrange
@@ -109,6 +116,28 @@ describe("marketplace manifest schema", () => {
     [
       { name: "marketplace", plugins: [{ name: "plugin" }] },
       "/plugins/0: must have required properties source",
+    ],
+    [
+      {
+        name: "marketplace",
+        plugins: [
+          { name: "lint", source: "./lint" },
+          { name: "review", source: "./review" },
+          { name: "lint", source: "./other", description: "Another linter" },
+          { name: "review", source: "./review" },
+        ],
+      },
+      '/plugins/2/name: duplicate plugin name "lint"',
+    ],
+    [
+      {
+        name: "marketplace",
+        plugins: [
+          { name: "lint", source: "./lint" },
+          { name: "lint", source: "./lint", dependencies: 42 },
+        ],
+      },
+      '/plugins/1/name: duplicate plugin name "lint"',
     ],
     [{ name: "marketplace", plugins: [], strict: "false" }, "/strict: must be boolean"],
     [{ name: "marketplace", plugins: [], owner: null }, "/owner: must be object"],

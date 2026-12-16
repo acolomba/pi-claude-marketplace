@@ -1859,8 +1859,6 @@ async function dropPluginCompletionCache(args: ThreePhaseArgs): Promise<void> {
   try {
     await args.completionCache.dropMarketplaceCache(
       await args.locations.pluginCacheFile(args.marketplace),
-      args.scope,
-      args.marketplace,
     );
   } catch (err) {
     // Per D-19-01 direct-path completion-cache-refresh warnings are

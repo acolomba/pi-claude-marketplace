@@ -1150,7 +1150,6 @@ export async function finalizePrunedMembers(args: {
       await args.transaction.runPostCommitCleanup({
         completionCache: args.completionCache,
         locations: args.locations,
-        scope: args.scope,
         marketplace: member.marketplace,
         plugin: member.plugin,
         keepData: args.keepData,
@@ -1205,7 +1204,6 @@ function dropCachedHooks(
 interface PostUninstallCleanupOptions {
   readonly completionCache: CompletionCache;
   readonly locations: ScopedLocations;
-  readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
   /** DATA-01: true preserves the plugin's data directory; false removes it. */
@@ -1249,9 +1247,8 @@ async function removeUnusedPackages(
  * `MarketplaceNotificationMessage` has no field for a soft warning after a
  * successful state mutation.
  *
- * D-03-INV: the plugin moved from "installed" to "available", so the cached
- * plugin index for this marketplace is dropped and the next completion read
- * rebuilds it with the new status.
+ * D-03-INV: the drop removes the cache file of the marketplace. No row waits
+ * for it, because a row reads the install record each time (D-PS-13).
  *
  * PU-2 / D-08: unless keepData is true, the data dir is removed AFTER the save, so an
  * EACCES on `rm` cannot strand state in installed=true. This is where the
@@ -1278,18 +1275,13 @@ async function removeUnusedPackages(
 async function runPostUninstallCleanup({
   completionCache,
   locations,
-  scope,
   marketplace,
   plugin,
   keepData,
   pluginRoot,
 }: PostUninstallCleanupOptions): Promise<void> {
   try {
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(marketplace),
-      scope,
-      marketplace,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(marketplace));
   } catch (err) {
     // D-19-01: hygienic cleanup never becomes the primary user-facing path.
     hookDebugLog(
@@ -1759,7 +1751,6 @@ async function runUninstallOutcome(
   await transaction.runPostCommitCleanup({
     completionCache,
     locations,
-    scope,
     marketplace,
     plugin,
     // DATA-01 / D-02-04: omission is the deletion default.

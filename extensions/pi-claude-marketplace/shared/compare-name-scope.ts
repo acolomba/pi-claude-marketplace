@@ -4,12 +4,21 @@ export interface Sortable {
   readonly scope: "user" | "project";
 }
 
+// Built once: `localeCompare` with options builds the same collator on every
+// call, which costs far more over a sort of a large catalog.
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
+/** The name step of the shared order: names compared without letter case. */
+export function compareNames(a: string, b: string): number {
+  return NAME_COLLATOR.compare(a, b);
+}
+
 /**
  * Canonical name-first ordering: case-insensitive name, then project before
  * user. Exact ties return zero so stable sort preserves caller order.
  */
 export function compareByNameThenScope(a: Sortable, b: Sortable): number {
-  const byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const byName = compareNames(a.name, b.name);
   if (byName !== 0) {
     return byName;
   }

@@ -1,86 +1,29 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
-import { pluginMirrorKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
-import {
-  availableRowMessage,
-  type CandidateRow,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-candidate-row.ts";
-import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
-import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { availableRowMessage } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-candidate-row.ts";
 
 import type { ManifestPluginEntry } from "../../../extensions/pi-claude-marketplace/domain/manifest-lookup.ts";
-import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { PluginFact } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
-/**
- * Makes `mirrorDirectory` a repository whose one commit, "initial", holds
- * `filepath`, and returns that commit's id.
- */
-async function commitWarmMirror(mirrorDirectory: string, filepath: string): Promise<string> {
-  const mirror = await initGitTestCheckout(mirrorDirectory);
-  return mirror.commitPaths("initial", [filepath]);
-}
-
-type ComposeCandidateListRow = (
-  manifestEntry: ManifestPluginEntry,
-  marketplaceContext: {
-    readonly marketplaceRoot: string;
-    readonly marketplaceName: string;
-    readonly marketplaceSource: unknown;
-  },
-  locations: ScopedLocations,
-  declaredEnabled: boolean | undefined,
-) => Promise<CandidateRow>;
-
-// The cases below are about one implementation's rows; the MREC-03 cases
-// at the end name each implementation themselves.
-function loadComposeCandidateListRow(): Promise<ComposeCandidateListRow> {
-  return Promise.resolve((manifestEntry, marketplaceContext, locations, declaredEnabled) =>
-    availableRowMessage(manifestEntry, marketplaceContext, locations, declaredEnabled, "adapter"),
-  );
-}
-
-async function candidateEnvironment(testContext: TestContext): Promise<{
-  readonly cwd: string;
-  readonly marketplaceRoot: string;
-  readonly locations: ScopedLocations;
-}> {
-  const environment = await createHermeticEnvironment(testContext, "list-candidate-row-");
-  const marketplaceRoot = path.join(environment.cwd, "marketplace");
-  await mkdir(marketplaceRoot, { recursive: true });
-  return {
-    cwd: environment.cwd,
-    marketplaceRoot,
-    locations: locationsFor("project", environment.cwd),
-  };
-}
-
-test("composes the complete available candidate projection", async (testContext) => {
+test("composes the complete available candidate projection", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await mkdir(path.join(environment.marketplaceRoot, "alpha"));
   const entry: ManifestPluginEntry = {
     name: "alpha",
     source: "./alpha",
     version: "1.0.0",
     description: "Alpha plugin.",
   };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "installable",
+    unsupported: [],
+    reasons: [],
+    version: "1.0.0",
+  };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -94,29 +37,33 @@ test("composes the complete available candidate projection", async (testContext)
   });
 });
 
-test("appends installs-disabled to a partially available row", async (testContext) => {
+test("appends installs-disabled to an available row", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await mkdir(path.join(environment.marketplaceRoot, "alpha", "skills"), { recursive: true });
-  const entry: ManifestPluginEntry = {
-    name: "alpha",
-    source: "./alpha",
-    lspServers: { alpha: {} },
-    defaultEnabled: false,
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", defaultEnabled: false };
+  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], reasons: [] };
+
+  // act
+  const row = availableRowMessage(entry, fact, undefined);
+
+  // assert
+  assert.deepStrictEqual(row, {
+    message: { status: "available", name: "alpha", reasons: ["installs disabled"] },
+    bucket: "available",
+  });
+});
+
+test("appends installs-disabled to a partially available row", () => {
+  // arrange
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", defaultEnabled: false };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "partially-available",
+    unsupported: ["lspServers"],
+    reasons: [],
   };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -129,29 +76,18 @@ test("appends installs-disabled to a partially available row", async (testContex
   });
 });
 
-test("keeps a user-enabled partial row free of the author default", async (testContext) => {
+test("keeps a user-enabled partial row free of the author default", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await mkdir(path.join(environment.marketplaceRoot, "alpha", "skills"), { recursive: true });
-  const entry: ManifestPluginEntry = {
-    name: "alpha",
-    source: "./alpha",
-    lspServers: { alpha: {} },
-    defaultEnabled: false,
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", defaultEnabled: false };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "partially-available",
+    unsupported: ["lspServers"],
+    reasons: [],
   };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    true,
-  );
+  const row = availableRowMessage(entry, fact, true);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -164,27 +100,42 @@ test("keeps a user-enabled partial row free of the author default", async (testC
   });
 });
 
-test("composes structural unavailability without an installs-disabled claim", async (testContext) => {
+test("flags binaries as an unsupported component", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha" };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "partially-available",
+    unsupported: ["binaries"],
+    reasons: [],
+  };
+
+  // act
+  const row = availableRowMessage(entry, fact, undefined);
+
+  // assert
+  assert.deepStrictEqual(row, {
+    message: { status: "partially-available", name: "alpha", reasons: ["unsupported component"] },
+    bucket: "partially-available",
+  });
+});
+
+test("composes structural unavailability without an installs-disabled claim", () => {
+  // arrange
   const entry: ManifestPluginEntry = {
     name: "missing",
     source: "./missing",
     defaultEnabled: false,
   };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "unavailable",
+    unsupported: [],
+    reasons: ["source missing"],
+  };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -197,32 +148,19 @@ test("composes structural unavailability without an installs-disabled claim", as
   });
 });
 
-async function writePluginJson(pluginRoot: string, manifest: object): Promise<void> {
-  await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
-  await writeFile(path.join(pluginRoot, ".claude-plugin", "plugin.json"), JSON.stringify(manifest));
-}
-
-test("VER-02: an available path row shows the version its plugin.json declares over the entry's", async (testContext) => {
+test("VER-02: an available row shows the fact's version over the entry's", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await writePluginJson(path.join(environment.marketplaceRoot, "alpha"), {
-    name: "alpha",
-    version: "2.0.0",
-  });
   const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", version: "1.0.0" };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "installable",
+    unsupported: [],
+    reasons: [],
+    version: "2.0.0",
+  };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -231,33 +169,19 @@ test("VER-02: an available path row shows the version its plugin.json declares o
   });
 });
 
-test("VER-02: a partially available path row shows the version its plugin.json declares", async (testContext) => {
+test("VER-02: a partially available row shows the fact's version over the entry's", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await writePluginJson(path.join(environment.marketplaceRoot, "alpha"), {
-    name: "alpha",
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", version: "1.0.0" };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "partially-available",
+    unsupported: ["lspServers"],
+    reasons: [],
     version: "2.0.0",
-  });
-  await mkdir(path.join(environment.marketplaceRoot, "alpha", "skills"));
-  const entry: ManifestPluginEntry = {
-    name: "alpha",
-    source: "./alpha",
-    version: "1.0.0",
-    lspServers: { alpha: {} },
   };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -266,23 +190,33 @@ test("VER-02: a partially available path row shows the version its plugin.json d
   });
 });
 
-test("VER-02: an unavailable path row keeps the entry version", async (testContext) => {
+test("VER-02: a row whose fact has no version shows the entry's", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "ghost", source: "./ghost", version: "1.0.0" };
+  const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", version: "1.0.0" };
+  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], reasons: [] };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, fact, undefined);
+
+  // assert
+  assert.deepStrictEqual(row, {
+    message: { status: "available", name: "alpha", version: "1.0.0" },
+    bucket: "available",
+  });
+});
+
+test("VER-02: an unavailable row keeps the entry version", () => {
+  // arrange
+  const entry: ManifestPluginEntry = { name: "ghost", source: "./ghost", version: "1.0.0" };
+  const fact: PluginFact = {
+    kind: "resolved",
+    state: "unavailable",
+    unsupported: [],
+    reasons: ["source missing"],
+  };
+
+  // act
+  const row = availableRowMessage(entry, fact, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
@@ -296,337 +230,67 @@ test("VER-02: an unavailable path row keeps the entry version", async (testConte
   });
 });
 
-test("classifies a thrown candidate probe without leaking the error", async (testContext) => {
+test("shows the reason of a failed read without an installs-disabled claim", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "bad/name", source: "./bad" };
+  const entry: ManifestPluginEntry = {
+    name: "bad/name",
+    source: "./bad",
+    version: "1.0.0",
+    defaultEnabled: false,
+  };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, { kind: "failed", reason: "unreadable" }, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
     message: {
       status: "unavailable",
       name: "bad/name",
+      version: "1.0.0",
       reasons: ["unreadable"],
     },
     bucket: "unavailable",
   });
 });
 
-test("resolves a warm git mirror into an available row", async (testContext) => {
+test("appends installs-disabled to the row of a plugin that is not downloaded", () => {
   // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  const canonicalUrl = "https://example.com/warm-plugin";
-  const mirrorDirectory = await environment.locations.pluginCloneDir(pluginMirrorKey(canonicalUrl));
-  await mkdir(path.join(mirrorDirectory, ".claude-plugin"), { recursive: true });
-  await writeFile(
-    path.join(mirrorDirectory, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "warm-plugin" }),
-  );
-  const head = await commitWarmMirror(mirrorDirectory, ".claude-plugin/plugin.json");
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: canonicalUrl };
-
-  // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
-
-  // assert
-  // VER-01: a warm tree that declares no version shows its commit.
-  assert.deepStrictEqual(row, {
-    message: { status: "available", name: "warm-plugin", version: head.slice(0, 12) },
-    bucket: "available",
-  });
-});
-
-test("VER-01: a warm git mirror shows the version its plugin.json declares over the entry's", async (testContext) => {
-  // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  const canonicalUrl = "https://example.com/warm-plugin";
-  const mirrorDirectory = await environment.locations.pluginCloneDir(pluginMirrorKey(canonicalUrl));
-  await mkdir(path.join(mirrorDirectory, ".claude-plugin"), { recursive: true });
-  await writeFile(
-    path.join(mirrorDirectory, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "warm-plugin", version: "2.0.0" }),
-  );
-  await commitWarmMirror(mirrorDirectory, ".claude-plugin/plugin.json");
   const entry: ManifestPluginEntry = {
-    name: "warm-plugin",
-    source: canonicalUrl,
-    version: "1.0.0",
-  };
-
-  // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
-
-  // assert
-  assert.deepStrictEqual(row, {
-    message: { status: "available", name: "warm-plugin", version: "2.0.0" },
-    bucket: "available",
-  });
-});
-
-test("VER-01: a warm git-subdir mirror that lacks the subdir keeps the entry version", async (testContext) => {
-  // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  const canonicalUrl = "https://example.com/mono";
-  const mirrorDirectory = await environment.locations.pluginCloneDir(pluginMirrorKey(canonicalUrl));
-  await mkdir(mirrorDirectory, { recursive: true });
-  await writeFile(path.join(mirrorDirectory, "README.md"), "no plugins here");
-  await commitWarmMirror(mirrorDirectory, "README.md");
-  const entry: ManifestPluginEntry = {
-    name: "sub-plugin",
-    source: { source: "git-subdir", url: canonicalUrl, path: "plugins/sub" },
-    version: "1.0.0",
-  };
-
-  // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "third-party",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
-
-  // assert
-  assert.strictEqual(row.message.version, "1.0.0");
-  assert.strictEqual(row.bucket, "unavailable");
-});
-
-const COLD_GIT_ENTRIES: readonly ManifestPluginEntry[] = [
-  {
     name: "url-plugin",
     source: "https://example.com/url-plugin.git",
     version: "1.0.0",
     defaultEnabled: false,
-  },
-  { name: "github-plugin", source: { source: "github", repo: "owner/repo" } },
-  {
-    name: "subdir-plugin",
-    source: { source: "git-subdir", url: "https://example.com/repo.git", path: "plugins/sub" },
-  },
-];
-
-for (const entry of COLD_GIT_ENTRIES) {
-  test(`composes a cold ${entry.name} row without materializing it`, async (testContext) => {
-    // arrange
-    const composeCandidateListRow = await loadComposeCandidateListRow();
-    const environment = await candidateEnvironment(testContext);
-
-    // act
-    const row = await composeCandidateListRow(
-      entry,
-      {
-        marketplaceRoot: environment.marketplaceRoot,
-        marketplaceName: "third-party",
-        marketplaceSource: undefined,
-      },
-      environment.locations,
-      undefined,
-    );
-
-    // assert
-    assert.deepStrictEqual(row, {
-      message: {
-        status: "remote",
-        name: entry.name,
-        ...(entry.version !== undefined && { version: entry.version }),
-        ...(entry.defaultEnabled === false && { reasons: ["installs disabled"] }),
-      },
-      bucket: "remote",
-    });
-  });
-}
-
-test("flags binaries as unsupported for an official marketplace name", async (testContext) => {
-  // arrange
-  const composeCandidateListRow = await loadComposeCandidateListRow();
-  const environment = await candidateEnvironment(testContext);
-  await mkdir(path.join(environment.marketplaceRoot, "alpha", "skills"), { recursive: true });
-  const entry: ManifestPluginEntry = {
-    name: "alpha",
-    source: "./alpha",
-    ...{ binaries: { tool: "https://example.com/tool" } },
   };
 
   // act
-  const row = await composeCandidateListRow(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: "claude-plugins-official",
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-  );
+  const row = availableRowMessage(entry, { kind: "cold" }, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
-    message: { status: "partially-available", name: "alpha", reasons: ["unsupported component"] },
-    bucket: "partially-available",
-  });
-});
-
-const MARKETPLACE_NAME = "third-party";
-
-/** A path plugin `alpha` whose `.mcp.json` declares one server. */
-async function mcpCandidate(
-  marketplaceRoot: string,
-  server: unknown,
-): Promise<ManifestPluginEntry> {
-  const pluginRoot = path.join(marketplaceRoot, "alpha");
-  await mkdir(pluginRoot, { recursive: true });
-  await writeFile(path.join(pluginRoot, ".mcp.json"), JSON.stringify({ mcpServers: { server } }));
-  return { name: "alpha", source: "./alpha", version: "1.0.0" };
-}
-
-const AVAILABLE_ALPHA: CandidateRow = {
-  message: { status: "available", name: "alpha", version: "1.0.0" },
-  bucket: "available",
-};
-
-const PARTIAL_ALPHA: CandidateRow = {
-  message: {
-    status: "partially-available",
-    name: "alpha",
-    version: "1.0.0",
-    reasons: ["unsupported mcp"],
-  },
-  bucket: "partially-available",
-};
-
-for (const { mcpImplementation, server, expectedRow } of [
-  {
-    mcpImplementation: "adapter",
-    server: { type: "sse", url: "https://mcp.example.com/sse" },
-    expectedRow: AVAILABLE_ALPHA,
-  },
-  {
-    mcpImplementation: "none",
-    server: { type: "sse", url: "https://mcp.example.com/sse" },
-    expectedRow: AVAILABLE_ALPHA,
-  },
-  {
-    mcpImplementation: "builtin",
-    server: { type: "sse", url: "https://mcp.example.com/sse" },
-    expectedRow: PARTIAL_ALPHA,
-  },
-  {
-    mcpImplementation: "adapter",
-    server: { command: "node", bareElicitationCapability: true },
-    expectedRow: PARTIAL_ALPHA,
-  },
-  {
-    mcpImplementation: "builtin",
-    server: { command: "node", bareElicitationCapability: true },
-    expectedRow: AVAILABLE_ALPHA,
-  },
-] as const) {
-  test(`MREC-03: a candidate whose server is ${JSON.stringify(server)} lists as ${expectedRow.message.status} under ${mcpImplementation}`, async (testContext) => {
-    // arrange
-    const environment = await candidateEnvironment(testContext);
-    const entry = await mcpCandidate(environment.marketplaceRoot, server);
-
-    // act
-    const row = await availableRowMessage(
-      entry,
-      {
-        marketplaceRoot: environment.marketplaceRoot,
-        marketplaceName: MARKETPLACE_NAME,
-        marketplaceSource: undefined,
-      },
-      environment.locations,
-      undefined,
-      mcpImplementation,
-    );
-
-    // assert
-    assert.deepStrictEqual(row, expectedRow);
-  });
-}
-
-test("MREC-03: a cold git candidate stays remote under Pi's built-in MCP", async (testContext) => {
-  // arrange
-  const environment = await candidateEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "cold-plugin", source: "https://example.com/cold" };
-
-  // act
-  const row = await availableRowMessage(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: MARKETPLACE_NAME,
-      marketplaceSource: undefined,
+    message: {
+      status: "remote",
+      name: "url-plugin",
+      version: "1.0.0",
+      reasons: ["installs disabled"],
     },
-    environment.locations,
-    undefined,
-    "builtin",
-  );
-
-  // assert
-  assert.deepStrictEqual(row, {
-    message: { status: "remote", name: "cold-plugin" },
     bucket: "remote",
   });
 });
 
-test("MREC-03: a probe failure stays unavailable under Pi's built-in MCP", async (testContext) => {
+test("composes a bare remote row for a plugin that is not downloaded", () => {
   // arrange
-  const environment = await candidateEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "bad/name", source: "./bad" };
+  const entry: ManifestPluginEntry = {
+    name: "github-plugin",
+    source: { source: "github", repo: "owner/repo" },
+  };
 
   // act
-  const row = await availableRowMessage(
-    entry,
-    {
-      marketplaceRoot: environment.marketplaceRoot,
-      marketplaceName: MARKETPLACE_NAME,
-      marketplaceSource: undefined,
-    },
-    environment.locations,
-    undefined,
-    "builtin",
-  );
+  const row = availableRowMessage(entry, { kind: "cold" }, undefined);
 
   // assert
   assert.deepStrictEqual(row, {
-    message: { status: "unavailable", name: "bad/name", reasons: ["unreadable"] },
-    bucket: "unavailable",
+    message: { status: "remote", name: "github-plugin" },
+    bucket: "remote",
   });
 });

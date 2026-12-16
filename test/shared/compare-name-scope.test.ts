@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { compareByNameThenScope } from "../../extensions/pi-claude-marketplace/shared/compare-name-scope.ts";
+import {
+  compareByNameThenScope,
+  compareNames,
+} from "../../extensions/pi-claude-marketplace/shared/compare-name-scope.ts";
 
 test("exports the name-first scope comparator from its named owner", () => {
   // arrange
@@ -93,3 +96,20 @@ test("preserves stable exact ties and repeated-sort idempotency", () => {
   );
   assert.deepStrictEqual(twice, once);
 });
+
+for (const { left, right, expected } of [
+  { left: "Alpha", right: "alpha", expected: 0 },
+  { left: "a", right: "b", expected: -1 },
+  { left: "b", right: "A", expected: 1 },
+] as const) {
+  test(`compareNames orders ${left} against ${right} without letter case as ${expected}`, () => {
+    // arrange
+    const expectedOrder = expected;
+
+    // act
+    const order = Math.sign(compareNames(left, right));
+
+    // assert
+    assert.equal(order, expectedOrder);
+  });
+}
