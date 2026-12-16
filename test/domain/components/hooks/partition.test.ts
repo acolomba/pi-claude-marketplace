@@ -121,6 +121,34 @@ describe("partitionHooks", () => {
     });
   });
 
+  test("HMAT-02: keeps a tool group that names Agent or Task and drops one that names agent", () => {
+    // arrange
+    const config = {
+      PreToolUse: [
+        { matcher: "Agent", hooks: [{ type: "command", command: "agent" }] },
+        { matcher: "Task", hooks: [{ type: "command", command: "task" }] },
+        { matcher: "Agent|Task", hooks: [{ type: "command", command: "both" }] },
+        { matcher: "agent", hooks: [{ type: "command", command: "lower" }] },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreToolUse: [
+          { matcher: "Agent", hooks: [{ type: "command", command: "agent" }] },
+          { matcher: "Task", hooks: [{ type: "command", command: "task" }] },
+          { matcher: "Agent|Task", hooks: [{ type: "command", command: "both" }] },
+        ],
+      },
+      dropped: [{ kind: "group", event: "PreToolUse", matcher: "agent", cond: "unmapped-tool" }],
+      mismatched: [],
+    });
+  });
+
   test("keeps MCP whole regex groups as supported", () => {
     // arrange
     const config = {

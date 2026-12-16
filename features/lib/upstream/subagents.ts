@@ -271,7 +271,14 @@ function projectRun(text: string): string | undefined {
   return [...before.slice(start), ...lines.slice(mission + 1)].join("\n").trim();
 }
 
+// The reason this extension gives a tool call that a PreToolUse hook blocked.
+const HOOK_BLOCK_PATTERN = /^PreToolUse:\S+ hook error: /u;
+
 function projectError(text: string): string {
+  if (HOOK_BLOCK_PATTERN.test(text)) {
+    return text;
+  }
+
   const values = [...text.matchAll(OWNED_ERROR_VALUE_PATTERN)].map(([value]) => value);
   return values.length === 0 ? "error" : `error naming ${[...new Set(values)].join(", ")}`;
 }

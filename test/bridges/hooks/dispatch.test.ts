@@ -8427,3 +8427,146 @@ describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
     assert.strictEqual(event.toolName, "subagent");
   });
 });
+
+/**
+ * The plugins whose PreToolUse hook with `rawMatcher` runs for `event`, under
+ * a view that answers `own` for the source of a tool named `subagent`.
+ */
+async function preToolUseRuns(
+  rawMatcher: string,
+  own: boolean,
+  event: ToolCallEvent,
+): Promise<string[]> {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket(
+    "PreToolUse",
+    builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher }]),
+  );
+  const received: ReceivedEvent[] = [];
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    undefined,
+    createEventKeepingExecutor({}, received),
+    createAgentToolView(own, []),
+  );
+  await handler(event, createExtensionContext("/workspace/agent"));
+  return received.map(({ pluginId }) => pluginId);
+}
+
+describe("tool matchers on Agent calls (HMAT-02, D-RG4-01)", () => {
+  for (const rawMatcher of [
+    "Agent",
+    "Agent|Task",
+    "*",
+    "",
+    "Task",
+    "Task|Edit",
+    "^Task$",
+    "^T",
+    ".*ask$",
+  ]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs its hook on an Agent call`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, true, event);
+
+      // assert
+      assert.deepStrictEqual(runs, ["guard"]);
+    });
+  }
+
+  for (const rawMatcher of ["Tas", "Task(reviewer)"]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs no hook on an Agent call`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, true, event);
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  for (const rawMatcher of ["Agent", "Task", "^T"]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs no hook on a foreign subagent tool`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, false, event);
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  test("a matcher of Agent runs no hook on a foreign tool named Agent", async () => {
+    // arrange
+    const event = createToolCallEvent("Agent", { ...AGENT_INPUT });
+
+    // act
+    const runs = await preToolUseRuns("Agent", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("a matcher of Agent runs no hook on a Bash call", async () => {
+    // arrange
+    const event = createToolCallEvent("bash", { command: "git status" });
+
+    // act
+    const runs = await preToolUseRuns("Agent", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("a matcher of Task|Bash runs its hook on a Bash call", async () => {
+    // arrange
+    const event = createToolCallEvent("bash", { command: "git status" });
+
+    // act
+    const runs = await preToolUseRuns("Task|Bash", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, ["guard"]);
+  });
+
+  test("a PostToolUse matcher of Task runs its hook on the result of an Agent call", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "Task" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, []),
+    );
+    const event: ToolResultEvent = {
+      ...createToolResultEvent(false, "subagent"),
+      input: { ...AGENT_INPUT },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(
+      received.map(({ pluginId }) => pluginId),
+      ["after"],
+    );
+  });
+});

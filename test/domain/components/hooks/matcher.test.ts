@@ -43,6 +43,23 @@ describe("parseMatcher", () => {
     });
   }
 
+  for (const [raw, toolNames] of [
+    ["Agent", ["Agent"]],
+    ["Task", ["Agent"]],
+    ["Agent|Task", ["Agent"]],
+    ["Task|Edit", ["Agent", "edit"]],
+  ] as const) {
+    test(`HMAT-02: maps ${raw} to the Agent literal`, () => {
+      // arrange
+
+      // act
+      const matcher = parseMatcher(raw);
+
+      // assert
+      assert.deepStrictEqual(matcher, { kind: "tool-set", toolNames: new Set(toolNames) });
+    });
+  }
+
   test("maps multiple tool tokens to their Pi-form spellings", () => {
     // arrange
 
@@ -213,7 +230,9 @@ describe("parseMatcher", () => {
     "edit",
     "MultiEdit",
     "WebFetch",
-    "Task",
+    "agent",
+    "task",
+    "Tas",
     "toString",
     "constructor",
     "__proto__",

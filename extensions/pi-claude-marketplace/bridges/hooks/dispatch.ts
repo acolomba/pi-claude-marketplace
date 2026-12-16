@@ -70,7 +70,10 @@ import {
   recoverAdapterToolName,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
-import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
+import {
+  AGENT_MATCHER_NAMES,
+  matcherFiresOnCommandName,
+} from "../../domain/components/hooks/matcher.ts";
 import { joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -163,15 +166,23 @@ export type HookExecutor = (
 /**
  * Exact members retain the native mapping and MCP recovery rules. Regexes
  * test the recovered Claude-form name, including mapped native tool names.
+ *
+ * HMAT-02 / D-RG4-01: the `Agent` literal fires only for a call that the
+ * source proof made an Agent call, so a foreign tool named `Agent` never fires
+ * it. For such a call, a regex is tested against `Agent` and `Task`.
  */
 function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity): boolean {
   switch (matcher.kind) {
     case "match-all":
       return true;
     case "tool-set":
-      return [...matcher.toolNames].some((literal) => toolLiteralNames(literal, tool));
+      return [...matcher.toolNames].some((literal) =>
+        literal === AGENT_TOOL_NAME ? tool.agentCall === true : toolLiteralNames(literal, tool),
+      );
     case "regex":
-      return matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
+      return tool.agentCall === true
+        ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
+        : matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
     case "name-set":
     case "invalid-pattern":
     case "unmapped":
