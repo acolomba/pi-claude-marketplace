@@ -2519,7 +2519,11 @@ test(
   },
 );
 
-for (const { title, next } of [{ title: "a follow-up prompt", next: RUNNER_TURN }]) {
+for (const { title, next } of [
+  { title: "a follow-up prompt", next: RUNNER_TURN },
+  { title: "a Stop hook's continuation", next: runnerCustomTurn("claude-hook-stop-block") },
+  { title: "an async rewake", next: runnerCustomTurn("claude-hook-rewake") },
+]) {
   test(
     `HEVT-05: a later run start of the same child session from ${title} runs no second SubagentStart`,
     { concurrency: false },
@@ -2605,6 +2609,130 @@ test("HEVT-07: a main session runs no SubagentStart", { concurrency: false }, as
   // assert
   assert.deepStrictEqual({ message, calls }, { message: undefined, calls: [] });
 });
+
+test(
+  "HEVT-07: two children in two sessions each run SubagentStart once, with their own ids",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+    const contexts = ["child-one", "child-two", "child-one", "child-two"].map((id) =>
+      Object.assign(makeContext(context.cwd, context.cwd), {
+        sessionManager: SessionManager.inMemory(context.cwd, { id }),
+      }),
+    );
+
+    // act
+    for (const childContext of contexts) {
+      await handler(RUNNER_TURN, childContext);
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ event }) => event),
+      [
+        { agent_id: "child-one", agent_type: "demo:runner" },
+        { agent_id: "child-two", agent_type: "demo:runner" },
+      ],
+    );
+  },
+);
+
+test(
+  "HEVT-05: a nested child runs SubagentStart with its own agent type and names the child that launched it",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls, launcherFile } = await subagentStartFixture(t, {
+      launcher: "launcher-child",
+    });
+    const nested = {
+      ...RUNNER_TURN,
+      systemPromptOptions: { customPrompt: '<active_agent name="demo:other"/>\n\nagent body' },
+    } as BeforeAgentStartEvent;
+
+    // act
+    await handler(nested, context);
+
+    // assert
+    assert.deepStrictEqual(calls, [
+      {
+        pluginId: "other",
+        event: { agent_id: "router-child", agent_type: "demo:other" },
+        sessionId: "launcher-child",
+        transcriptPath: launcherFile,
+      },
+    ]);
+  },
+);
+
+for (const { title, result, notices } of [
+  {
+    title: "exits 2",
+    result: { kind: "block", reason: "not now", fromStderr: true },
+    notices: ["SubagentStart:demo:runner hook error: [run-starter]: not now"],
+  },
+  {
+    title: "blocks",
+    result: { kind: "block", reason: "not now" },
+    notices: [],
+  },
+  {
+    title: "fails",
+    result: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },
+    notices: ["SubagentStart:demo:runner hook error: Failed with non-blocking status code: boom"],
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly result: HookExecResult;
+  readonly notices: readonly string[];
+}>) {
+  test(
+    `HEVT-05: a SubagentStart hook that ${title} adds no part, and the run still starts with its other parts`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const fixture = await subagentStartFixture(t, { answer: () => Promise.resolve(result) });
+      fixture.runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+      // act
+      const message = await fixture.handler(RUNNER_TURN, fixture.context);
+
+      // assert
+      assert.deepStrictEqual(
+        { message, notices: fixture.notices },
+        {
+          message: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+          notices,
+        },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-05: the run's message holds the SubagentStart, PostModelSwitch, and UserPromptSubmit parts in that order",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, handler, context } = await subagentStartFixture(t);
+    runtime.beginModelSwitch(Promise.resolve(["switch context"]));
+    runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      message,
+      contextMessage(
+        START_PART,
+        "PostModelSwitch hook additional context: switch context",
+        "UserPromptSubmit hook additional context: prompt context",
+      ),
+    );
+  },
+);
 
 test(
   "NFR-2: a SubagentStart run that rejects writes one debug line and the run keeps its other parts",
