@@ -839,6 +839,58 @@ describe("beforeToolResult", () => {
     assert.deepStrictEqual(runs, []);
   });
 
+  // The details are those that pi-subagents 0.89.2 returns for an accepted
+  // steer of a background run and for a resume, which revives the child as a
+  // new background run.
+  for (const { action, details } of [
+    {
+      action: "steer",
+      details: {
+        mode: "management",
+        results: [],
+        steering: {
+          requestId: "steer-1",
+          state: "pending",
+          deliveryStatus: "queued",
+          sourceRunId: "run-1",
+          targets: [{ index: 0, state: "pending" }],
+        },
+      },
+    },
+    {
+      action: "resume",
+      details: {
+        mode: "single",
+        runId: "run-2",
+        results: [],
+        asyncId: "run-2",
+        asyncDir: "/tmp/pi-subagents/async/run-2",
+      },
+    },
+  ]) {
+    test(`D-RG4-02: the result of an action ${action} call runs no event and writes no debug line`, async (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, OWN_TOOLS);
+
+      // act
+      const facts = await lifecycle.beforeToolResult(
+        {
+          ...result("call-1", details),
+          input: { action, id: "run-1", message: "Secret message." },
+        },
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(facts, {});
+      assert.deepStrictEqual(runs, []);
+      assert.deepStrictEqual(logged, []);
+    });
+  }
+
   test("D-RG4-02: a result of pi-subagents' own subagent_launch call runs nothing and gives no fact", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");
