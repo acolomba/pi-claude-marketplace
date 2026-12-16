@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374))
+## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`)
 
 **Goal:** Add `/claude:plugin search <term>... [--scope user|project]`, a
 fast search that uses no network, over the plugin names, display names,

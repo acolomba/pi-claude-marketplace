@@ -2,7 +2,7 @@
 
 ## plugin-search Plugin Search (Shipped: 2026-12-16)
 
-**Branch:** `features/plugin-search` (PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), version not raised).
+**Branch:** `features/plugin-search` (PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`, version not raised).
 
 **Phases completed:** 6 phases, 35 plans
 
