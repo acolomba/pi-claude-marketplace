@@ -33,6 +33,7 @@ function loadComposeInstalledListRow(): Promise<ComposeInstalledListRow> {
 interface PluginRecordOverrides {
   readonly compatibility?: PluginInstallRecord["compatibility"];
   readonly enabled?: boolean;
+  readonly hookEntries?: PluginInstallRecord["hookEntries"];
   readonly resources?: PluginInstallRecord["resources"];
   readonly resolvedSha?: string;
   readonly resolvedVersion?: string;
@@ -162,6 +163,47 @@ test("composes a same-scope installed row with exact dependencies and descriptio
     needsReload: false,
   });
 });
+
+for (const { label, hookEntries, dependencies } of [
+  {
+    label: "a SubagentStop hook needs",
+    hookEntries: [{ event: "SubagentStop" }],
+    dependencies: ["agents"],
+  },
+  {
+    label: "a tool hook on Agent|Bash needs no",
+    hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
+    dependencies: [],
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a record with no agent whose ${label} companion`, async (testContext) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(testContext);
+    const record = pluginRecord({ hookEntries });
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry: manifestEntry() },
+    });
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies,
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+  });
+}
 
 test("composes a cross-scope state-only row with the exact absence reason", async (testContext) => {
   // arrange

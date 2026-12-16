@@ -376,6 +376,7 @@ Feature: Hook configuration
       | plugin id                      | demo@fixtures                                        |
       | plugin name                    | demo                                                 |
       | plugin reasons                 |                                                      |
+      | plugin requires                | [{"companion":"pi-subagents","missing":false}]       |
       | plugin status                  | available                                            |
       | plugin version                 | 1.0.0                                                |
       | severity                       | info                                                 |
@@ -400,6 +401,21 @@ Feature: Hook configuration
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: The list row of a plugin whose only hook listens to SubagentStop names the missing companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher |
+      | guard | SubagentStop |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
   Scenario: Info on a plugin with a PreModelSwitch hook and a PostModelSwitch hook names only PreModelSwitch unsupported
     Given the marketplace "fixtures" is published as a dir source

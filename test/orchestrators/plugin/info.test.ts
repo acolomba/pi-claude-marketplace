@@ -4857,6 +4857,54 @@ test("SURF-01 / D-63-04: available plugin (not-installed) with hooks/hooks.json 
   });
 });
 
+for (const { label, hooks, lines } of [
+  {
+    label: "a SubagentStop hook names",
+    hooks: { SubagentStop: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+    lines: ["    hooks:", "      SubagentStop", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a tool hook on Agent|Bash names no",
+    hooks: {
+      PreToolUse: [{ matcher: "Agent|Bash", hooks: [{ type: "command", command: "echo x" }] }],
+    },
+    lines: ["    hooks:", "      PreToolUse(Agent|Bash)"],
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: info on a plugin with no agent whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      await mkdir(path.join(mpRoot, "watch", "hooks"), { recursive: true });
+      await writeFile(
+        path.join(mpRoot, "watch", "hooks", "hooks.json"),
+        JSON.stringify({ hooks }),
+        "utf8",
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // ADMIT-02: `plugin info` lists Stop / StopFailure as SUPPORTED (bare
 // `<event>` non-tool entries, no ` (unsupported)` suffix) once BUCKET_A_MEMBERS

@@ -40,6 +40,7 @@ import {
   resolveContainedComponentPath,
 } from "../../domain/component-paths.ts";
 import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import {
   hookSummaryEntriesFromPersisted,
   projectHookSummaryEntries,
@@ -3644,7 +3645,7 @@ function withCompanionRequirements(built: InfoBlock, softDeps: SoftDepStatus): I
   }
 
   const requires = companionRequirements(
-    (plugin.components.agents?.length ?? 0) > 0,
+    needsPiSubagents(plugin.components.agents?.length ?? 0, plugin.components.hooks ?? []),
     built.mcpDependency,
     (plugin.components.workflows?.length ?? 0) > 0,
     softDeps,
