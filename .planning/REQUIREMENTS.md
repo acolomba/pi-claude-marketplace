@@ -36,9 +36,9 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Hook matchers (HMAT)
 
-- [ ] **HMAT-01**: While pi-subagents is loaded, a `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook whose matcher names `Agent` runs when the model calls the pi-subagents tool. Its stdin carries `tool_name: "Agent"`, and `tool_input` and `tool_response` in Claude Code's form, with the documented fields that pi-subagents can supply (`prompt`, `subagent_type`, and the response fields; `description` has no source there, D-RG4-03).
-- [ ] **HMAT-02**: A hook whose matcher names `Task` behaves as Claude Code 2.1.347 does for that matcher. The phase first establishes that behavior, which no document states. **[research]**
-- [ ] **HMAT-03**: Which calls of the pi-subagents tool count as an `Agent` call (a single run, a chain, a parallel run, a management call) follows a recorded rule, and `docs/hooks-compatibility.md` states it. A `PreToolUse` block stops the call in every form that counts.
+- [x] **HMAT-01**: While pi-subagents is loaded, a `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook whose matcher names `Agent` runs when the model calls the pi-subagents tool. Its stdin carries `tool_name: "Agent"`, and `tool_input` and `tool_response` in Claude Code's form, with the documented fields that pi-subagents can supply (`prompt`, `subagent_type`, and the response fields; `description` has no source there, D-RG4-03).
+- [x] **HMAT-02**: A hook whose matcher names `Task` behaves as Claude Code 2.1.347 does for that matcher. The phase first establishes that behavior, which no document states. **[research]**
+- [x] **HMAT-03**: Which calls of the pi-subagents tool count as an `Agent` call (a single run, a chain, a parallel run, a management call) follows a recorded rule, and `docs/hooks-compatibility.md` states it. A `PreToolUse` block stops the call in every form that counts.
 
 ### Hook events (HEVT)
 
@@ -46,10 +46,10 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **HEVT-02**: The matcher of a `PostModelSwitch` hook follows a recorded rule from a Pi model id to the name that Claude Code matches. A matcher that this rule can never satisfy is reported at install and never fails to run in silence. The rule is per discuss (HKMS-01).
 - [x] **HEVT-03**: Text that a `PostModelSwitch` hook returns (`additionalContext` or plain output) reaches the model with the next request, and after several switches only the last target's text is sent, as in Claude Code 2.1.346.
 - [x] **HEVT-04**: `PreModelSwitch` closes as a named Pi gap: Pi has no event before a model change that a handler can cancel. The plugin reports the event as unsupported. No request to Pi is drafted (D-RG-02).
-- [ ] **HEVT-05**: A `SubagentStart` hook runs when a pi-subagents child starts, in each run kind that gives a signal. Its stdin carries `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it.
-- [ ] **HEVT-06**: A `SubagentStop` hook runs when a pi-subagents child finishes. Its stdin carries `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running in each run kind that allows it.
-- [ ] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
-- [ ] **HEVT-08**: The matcher and `agent_type` of the two subagent events use Claude Code's name for a plugin agent (`<plugin>:<agent>`), not the generated Pi agent name.
+- [x] **HEVT-05**: A `SubagentStart` hook runs when a pi-subagents child starts, in each run kind that gives a signal. Its stdin carries `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it.
+- [x] **HEVT-06**: A `SubagentStop` hook runs when a pi-subagents child finishes. Its stdin carries `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running in each run kind that allows it.
+- [x] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
+- [x] **HEVT-08**: The matcher and `agent_type` of the two subagent events use Claude Code's name for a plugin agent (`<plugin>:<agent>`), not the generated Pi agent name.
 - [ ] **HEVT-09**: A `Notification` hook whose matcher admits `idle_prompt` runs once after the run has ended and the session has stayed idle for Claude Code's delay. Input, a new run, a session switch, and a running background child cancel it. Every other notification type stays reported as unsupported. **[decision]**
 - [ ] **HEVT-10**: Whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!` is established by a probe. If it does, the hooks run on Pi's `user_bash` event. If it does not, the row closes with that evidence recorded. **[research]**
 
@@ -129,17 +129,17 @@ Filled by the roadmap.
 | HSRC-04 | Phase 2 | Complete |
 | HSRC-05 | Phase 2 | Complete |
 | HSRC-06 | Phase 17 | Pending |
-| HMAT-01 | Phase 4 | Pending |
-| HMAT-02 | Phase 4 | Pending |
-| HMAT-03 | Phase 4 | Pending |
+| HMAT-01 | Phase 4 | Complete |
+| HMAT-02 | Phase 4 | Complete |
+| HMAT-03 | Phase 4 | Complete |
 | HEVT-01 | Phase 3 | Complete |
 | HEVT-02 | Phase 3 | Complete |
 | HEVT-03 | Phase 3 | Complete |
 | HEVT-04 | Phase 3 | Complete |
-| HEVT-05 | Phase 4 | Pending |
-| HEVT-06 | Phase 4 | Pending |
-| HEVT-07 | Phase 4 | Pending |
-| HEVT-08 | Phase 4 | Pending |
+| HEVT-05 | Phase 4 | Complete |
+| HEVT-06 | Phase 4 | Complete |
+| HEVT-07 | Phase 4 | Complete |
+| HEVT-08 | Phase 4 | Complete |
 | HEVT-09 | Phase 9 | Pending |
 | HEVT-10 | Phase 16 | Pending |
 | HVAR-01 | Phase 1 | Complete |

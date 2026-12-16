@@ -288,7 +288,7 @@ Plans:
   3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
   4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
   5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
-**Plans**: 10/11 plans executed
+**Plans**: 11/11 plans executed
 
 Plans:
 
@@ -323,7 +323,7 @@ Plans:
 - [x] 04-10-PLAN.md — `{requires pi-subagents}` on the enable, update, and reinstall rows and in the record-based install results, and the marker rule in the output catalog (wave 10)
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 04-11-PLAN.md — Decision rows D-RG4-01 to D-RG4-05, the evidence file, the hook docs with the seven named gaps (the allowlist gap among them), BACKLOG, the PRD, the comparisons, and the codebase maps (wave 11)
+- [x] 04-11-PLAN.md — Decision rows D-RG4-01 to D-RG4-05, the evidence file, the hook docs with the seven named gaps (the allowlist gap among them), BACKLOG, the PRD, the comparisons, and the codebase maps (wave 11)
 
 #### Phase 5: Skill Effort and Tool Limits
 
@@ -646,7 +646,7 @@ Plans:
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
-| 4. Subagent Hooks | 10/11 | In Progress | - |
+| 4. Subagent Hooks | 11/11 | In Progress | - |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |

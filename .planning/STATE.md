@@ -4,17 +4,17 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
-status: executing
-stopped_at: Completed 04-10-PLAN.md
-last_updated: "2026-12-16T15:48:04.789Z"
+status: verifying
+stopped_at: Completed 04-11-PLAN.md
+last_updated: "2026-12-16T16:42:51.841Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-10-PLAN.md
-state_head: 2c52442f0b50a92bd28c28264c3812ec60e2a3b7
+last_activity_desc: Completed 04-11-PLAN.md
+state_head: 7fe4cfa047a8a3f74efc4cbd83c7e78bdfcbd870
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 38
+  completed_plans: 39
   percent: 18
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 4 (Subagent Hooks) — EXECUTING
 Plan: 11 of 11
-Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-10-PLAN.md
+Status: Phase complete — ready for verification
+Last activity: 2026-12-16 — Completed 04-11-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -842,6 +842,7 @@ archived milestone artifacts.
 | Phase 04 P08 | 46min | 3 tasks | 12 files |
 | Phase 04 P09 | 32min | 2 tasks | 17 files |
 | Phase 04 P10 | 23min | 2 tasks | 11 files |
+| Phase 04 P11 | 37min | 3 tasks | 15 files |
 
 ## Decisions
 
@@ -1157,6 +1158,8 @@ archived milestone artifacts.
 - [Phase 04]: The pi-subagents marker of hooks is derived from the hook entries the record and the install summary already hold; no field is persisted (GEN-01)
 - [Phase 04]: An update decides the pi-subagents marker from the hook entries it committed, never from the old record, so a version whose hooks stop needing pi-subagents loses the marker (HMAT-01)
 - [Phase 04]: needsPiSubagents reads undefined hook entries as no hook, because a swap's committed entries are undefined when its hooks commit did not run (HMAT-01)
+- [Phase 04]: The subagent hook event row is partial (⚠), because the main session only observes a foreground child
+- [Phase 04]: SAGAP-02 keeps only what is still open: the end update holds no text or error, and a child whose end no update shows has no end signal
 
 ### mcp-4 decisions
 
@@ -1572,8 +1575,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T15:48:04.030Z
-Stopped at: Completed 04-10-PLAN.md
+Last session: 2026-12-16T16:42:51.154Z
+Stopped at: Completed 04-11-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
