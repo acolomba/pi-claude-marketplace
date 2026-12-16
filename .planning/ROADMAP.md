@@ -333,11 +333,11 @@ Plans:
 **Decision first**: No gate.
 **Research first**: No. The plan confirms when `setActiveTools` and `setThinkingLevel` take effect during a run (Pi 1.9.1 applies them at the next turn).
 **Research flag**: No.
-**Notes**: This phase builds the per-run effect seam that Phases 6, 7, 8, and 10 use. It lifts the effort map and `MODEL_MAP` from `bridges/agents/convert.ts` into `domain/`. A frame stack is written as session entries, so a `/reload` or a crash heals at the next `session_start`. Settings are restored on `agent_settled`, not on `agent_end`, which fires for each continuation. Tools are restored as a delta, and `disallowed-tools` is also enforced in `tool_call`. Install stops warning that `effort` and `disallowed-tools` are dropped in this phase, and the decision row that amends D-CF1-05 is written here (FMRUN-08 closes in Phase 17).
+**Notes**: This phase builds the per-run effect seam that Phases 6, 7, 8, and 10 use. It lifts the effort map and `MODEL_MAP` from `bridges/agents/convert.ts` into `domain/`. The level to restore is written as a session entry, so a crash heals at the next `session_start` (D-RG5-02). Settings are restored on `agent_settled`, not on `agent_end`, which fires for each continuation. `disallowed-tools` is enforced in `tool_call` only, so no tool state is restored (D-RG5-03). Install stops warning that `effort` and `disallowed-tools` are dropped in this phase, and the decision row that amends D-CF1-05 is written here (FMRUN-08 closes in Phase 17).
 **Success Criteria** (what must be TRUE):
   1. A typed skill or command whose frontmatter sets `effort` runs at that level, and the session's own level is back when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool (FMRUN-01).
   2. While a skill or command with `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends (FMRUN-02).
-  3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, is compacted, or ends in a session switch. Nested skills restore in order, and a session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
+  3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, is compacted, or ends in a session switch. When one skill starts another, the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
   4. Install no longer warns that `effort` or `disallowed-tools` is dropped, and each behavior has a cucumber scenario that fails without the change.
 **Plans**: TBD
 
