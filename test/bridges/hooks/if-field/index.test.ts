@@ -16,6 +16,7 @@ import type {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/glob.ts";
 import type { BucketAEvent } from "../../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { PiToolName } from "../../../../extensions/pi-claude-marketplace/domain/components/hook-tool-names.ts";
+import type { McpToolIdentity } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
   ExtensionContext,
   ToolCallEvent,
@@ -30,6 +31,8 @@ interface ExpectedCompileIfPredicateContext {
 type ExpectedIfPredicate =
   | { readonly kind: "match-all" }
   | { readonly kind: "tool-less-event" }
+  | { readonly kind: "agent-call" }
+  | { readonly kind: "no-call" }
   | {
       readonly kind: "bash";
       readonly piEvents: ReadonlySet<PiToolName>;
@@ -74,6 +77,8 @@ const typeEvidencePathGlob = {
 
 void ({ kind: "match-all" } satisfies IfPredicate);
 void ({ kind: "tool-less-event" } satisfies IfPredicate);
+void ({ kind: "agent-call" } satisfies IfPredicate);
+void ({ kind: "no-call" } satisfies IfPredicate);
 void ({
   kind: "bash",
   piEvents: new Set<PiToolName>(["bash"]),
@@ -108,8 +113,16 @@ void ({
 void ({ kind: "mcp-literal", serverPrefix: "mcp__files__" } satisfies IfPredicate);
 // @ts-expect-error MCP server-prefix predicates require serverPrefix rather than toolName
 void ({ kind: "mcp-server-prefix", toolName: "mcp__files__read" } satisfies IfPredicate);
-// @ts-expect-error the predicate vocabulary has exactly seven discriminants
+// @ts-expect-error the predicate vocabulary has exactly nine discriminants
 void ({ kind: "unknown" } satisfies IfPredicate);
+
+const AGENT_CALL_TOOL: McpToolIdentity = {
+  piName: "subagent",
+  builtinServer: undefined,
+  agentCall: true,
+};
+const FOREIGN_SUBAGENT_TOOL: McpToolIdentity = { piName: "subagent", builtinServer: undefined };
+const BASH_TOOL: McpToolIdentity = { piName: "bash", builtinServer: undefined };
 
 test("compiles and evaluates a Read path declaration", () => {
   // arrange
@@ -914,7 +927,7 @@ test("matches no MCP arm on an event with no tool name when no tool is given", (
   assert.deepStrictEqual(fired, [false, false]);
 });
 
-test("dispatches all seven predicate arms in stable row order", () => {
+test("dispatches all nine predicate arms in stable row order", () => {
   // arrange
   const compileContext = {
     homedir: "/home/plugin-user",
@@ -965,11 +978,26 @@ test("dispatches all seven predicate arms in stable row order", () => {
       event: { toolName: "mcp__files__write", input: {} },
       eventName: "PreToolUse",
     },
+    {
+      name: "agent-call",
+      predicate: compileIfPredicate("Agent(*)", "PreToolUse", compileContext),
+      event: { toolName: "Agent", input: {} },
+      eventName: "PreToolUse",
+      tool: AGENT_CALL_TOOL,
+    },
+    {
+      name: "no-call",
+      predicate: compileIfPredicate("Agent(demo:reviewer)", "PreToolUse", compileContext),
+      event: { toolName: "Agent", input: {} },
+      eventName: "PreToolUse",
+      tool: AGENT_CALL_TOOL,
+    },
   ] as const satisfies ReadonlyArray<{
     readonly name: IfPredicate["kind"];
     readonly predicate: IfPredicate;
     readonly event: unknown;
     readonly eventName: BucketAEvent;
+    readonly tool?: McpToolIdentity;
   }>;
   const expected = [
     { name: "match-all", predicateKind: "match-all", fires: true },
@@ -979,15 +1007,145 @@ test("dispatches all seven predicate arms in stable row order", () => {
     { name: "path-tool", predicateKind: "path-tool", fires: true },
     { name: "mcp-literal", predicateKind: "mcp-literal", fires: true },
     { name: "mcp-server-prefix", predicateKind: "mcp-server-prefix", fires: true },
+    { name: "agent-call", predicateKind: "agent-call", fires: true },
+    { name: "no-call", predicateKind: "no-call", fires: false },
   ];
 
   // act
-  const outcomes = rows.map(({ name, predicate, event, eventName }) => ({
-    name,
-    predicateKind: predicate.kind,
-    fires: ifFires(predicate, event, extensionContext, eventName),
+  const outcomes = rows.map((row) => ({
+    name: row.name,
+    predicateKind: row.predicate.kind,
+    fires: ifFires(
+      row.predicate,
+      row.event,
+      extensionContext,
+      row.eventName,
+      "tool" in row ? row.tool : undefined,
+    ),
   }));
 
   // assert
   assert.deepStrictEqual(outcomes, expected);
+});
+
+const AGENT_COMPILE_CONTEXT = {
+  homedir: "/home/plugin-user",
+  cwd: "/workspace/plugin",
+  projectRoot: "/workspace/plugin",
+} satisfies CompileIfPredicateContext;
+
+for (const declaration of ["Agent", "Task", "Agent(*)", "Task(*)", "  Agent  "]) {
+  test(`D-RG4-01: compiles the if condition ${JSON.stringify(declaration)} to the agent-call predicate`, () => {
+    // arrange
+
+    // act
+    const predicate = compileIfPredicate(declaration, "PreToolUse", AGENT_COMPILE_CONTEXT);
+
+    // assert
+    assert.deepStrictEqual(predicate, { kind: "agent-call" });
+  });
+}
+
+for (const declaration of [
+  "Agent(reviewer)",
+  "Agent(demo:reviewer)",
+  "Agent(other)",
+  "Agent()",
+  "Task(x)",
+  "Task(reviewer)",
+]) {
+  test(`D-RG4-01: compiles the if condition ${declaration} to the no-call predicate`, () => {
+    // arrange
+
+    // act
+    const predicate = compileIfPredicate(declaration, "PreToolUse", AGENT_COMPILE_CONTEXT);
+
+    // assert
+    assert.deepStrictEqual(predicate, { kind: "no-call" });
+  });
+}
+
+test("D-RG4-01: compiles an if condition of Agent on a session event to the tool-less-event predicate", () => {
+  // arrange
+
+  // act
+  const predicate = compileIfPredicate("Agent", "SessionStart", AGENT_COMPILE_CONTEXT);
+
+  // assert
+  assert.deepStrictEqual(predicate, { kind: "tool-less-event" });
+});
+
+test("D-RG4-01: the agent-call predicate fires for an Agent call", () => {
+  // arrange
+  const extensionContext = { cwd: "/workspace/plugin", mode: "print" } as ExtensionContext;
+  const event = { toolName: "Agent", input: {} };
+
+  // act
+  const fired = ifFires(
+    { kind: "agent-call" },
+    event,
+    extensionContext,
+    "PreToolUse",
+    AGENT_CALL_TOOL,
+  );
+
+  // assert
+  assert.strictEqual(fired, true);
+});
+
+for (const { label, event, tool } of [
+  {
+    label: "a foreign subagent tool",
+    event: { toolName: "subagent", input: {} },
+    tool: FOREIGN_SUBAGENT_TOOL,
+  },
+  { label: "a Bash call", event: { toolName: "bash", input: {} }, tool: BASH_TOOL },
+  {
+    label: "an event whose tool is not given",
+    event: { toolName: "Agent", input: {} },
+    tool: undefined,
+  },
+]) {
+  test(`D-RG4-01: the agent-call predicate fires for no call of ${label}`, () => {
+    // arrange
+    const extensionContext = { cwd: "/workspace/plugin", mode: "print" } as ExtensionContext;
+
+    // act
+    const fired = ifFires({ kind: "agent-call" }, event, extensionContext, "PreToolUse", tool);
+
+    // assert
+    assert.strictEqual(fired, false);
+  });
+}
+
+for (const tool of [AGENT_CALL_TOOL, FOREIGN_SUBAGENT_TOOL, BASH_TOOL]) {
+  test(`D-RG4-01: the no-call predicate fires for no call of ${JSON.stringify(tool)}`, () => {
+    // arrange
+    const extensionContext = { cwd: "/workspace/plugin", mode: "print" } as ExtensionContext;
+    const event = { toolName: tool.piName, input: {} };
+
+    // act
+    const fired = ifFires({ kind: "no-call" }, event, extensionContext, "PreToolUse", tool);
+
+    // assert
+    assert.strictEqual(fired, false);
+  });
+}
+
+test("D-RG4-01: an if of Agent selects no Bash call", () => {
+  // arrange
+  const extensionContext = { cwd: "/workspace/plugin", mode: "print" } as ExtensionContext;
+  const predicate = compileIfPredicate("Agent", "PreToolUse", AGENT_COMPILE_CONTEXT);
+
+  // act
+  const fired = ifFires(
+    predicate,
+    { toolName: "bash", input: { command: "git status" } },
+    extensionContext,
+    "PreToolUse",
+    BASH_TOOL,
+  );
+
+  // assert
+  assert.strictEqual(fired, false);
 });

@@ -20,8 +20,14 @@
 // `{ kind: "tool-less-event" }`, which never fires, so the hook never runs,
 // as in Claude Code. A blank `if` still compiles to `MATCH_ALL_IF`.
 //
-// NFR-7: the `IfPredicate` union has seven arms; the dispatch switch over
-// `predicate.kind` lists every arm and carries no default. Adding an eighth
+// D-RG4-01: on a tool event, a bare `Agent` or `Task` and `Agent(*)` or
+// `Task(*)` compile to `{ kind: "agent-call" }`, which fires only for a call
+// the source proof made an Agent call. `Agent(<x>)` or `Task(<x>)` with any
+// other argument compiles to `{ kind: "no-call" }`, which never fires, as in
+// Claude Code 2.1.347.
+//
+// NFR-7: the `IfPredicate` union has nine arms; the dispatch switch over
+// `predicate.kind` lists every arm and carries no default. Adding a tenth
 // arm without updating the switch red-fails `npm run typecheck` and
 // `npm run lint`.
 //
@@ -30,7 +36,8 @@
 //   - Malformed permission-rule syntax (`Bash(`)            -> MATCH_ALL_IF
 //   - Runtime shell command unparseable                     -> dispatch fires
 //   - Missing path target on optional-path Pi tools         -> substitute cwd
-// An `if` on a tool-less event does not fall open (D-CF5-23).
+// An `if` on a tool-less event does not fall open (D-CF5-23), and neither
+// does an `if` that names `Agent` or `Task` (D-RG4-01).
 //
 // Plugins that work in upstream Claude Code install in Pi-Claude
 // unchanged; the `if` field is documented as best-effort and never
@@ -58,6 +65,7 @@ import {
   serverPrefixNames,
   toolLiteralNames,
 } from "../../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { AGENT_MATCHER_NAMES } from "../../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
 
@@ -81,7 +89,7 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Seven-arm discriminated union representing a parsed `if` field. Stored
+ * Nine-arm discriminated union representing a parsed `if` field. Stored
  * on the `RoutingEntry` (always present after compile; fall-open sentinel
  * for absent or malformed `if` strings). The dispatch consult switches
  * on `predicate.kind`:
@@ -89,6 +97,10 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
  *   - `match-all`         -- fire unconditionally.
  *   - `tool-less-event`   -- never fire: the `if` is set on an event that
  *                            has no tool (D-CF5-23).
+ *   - `agent-call`        -- fire only when `tool` is an Agent call
+ *                            (D-RG4-01).
+ *   - `no-call`           -- never fire: an `Agent` or `Task` rule with an
+ *                            argument other than `*` (D-RG4-01).
  *   - `bash`              -- check whether `event.toolName` is in the
  *                            `piEvents` set, then consult
  *                            `bashGlob.test(subcmd)` against every parsed
@@ -120,6 +132,8 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
 export type IfPredicate =
   | { readonly kind: "match-all" }
   | { readonly kind: "tool-less-event" }
+  | { readonly kind: "agent-call" }
+  | { readonly kind: "no-call" }
   | {
       readonly kind: "bash";
       readonly piEvents: ReadonlySet<PiToolName>;
@@ -153,6 +167,10 @@ export const MATCH_ALL_IF: IfPredicate = { kind: "match-all" };
 
 // D-CF5-23: the predicate of an `if` set on an event that has no tool.
 const TOOL_LESS_EVENT_IF: IfPredicate = { kind: "tool-less-event" };
+
+// D-RG4-01: the predicates of an `if` that names `Agent` or `Task`.
+const AGENT_CALL_IF: IfPredicate = { kind: "agent-call" };
+const NO_CALL_IF: IfPredicate = { kind: "no-call" };
 
 // ──────────────────────────────────────────────────────────────────────────
 // CompileIfPredicateContext (parse-time anchor triple)
@@ -252,21 +270,23 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
  * collapses to MATCH_ALL_IF and emits a `hookDebugLog` warning. The
  * function NEVER throws past its return type.
  *
- * Six compile paths, each guarded so a downstream compile throw
+ * Seven compile paths, each guarded so a downstream compile throw
  * (broken glob, malformed command syntax) still falls open:
  *
  *   - empty after trim                       -> MATCH_ALL_IF
  *   - non-tool event (D-CF5-23)              -> tool-less-event predicate
+ *   - bare `Agent` or `Task` (D-RG4-01)      -> agent-call predicate
  *   - `mcp__<server>__<tool>` literal         -> mcp-literal predicate
  *   - `mcp__<server>` or `mcp__<server>__*`   -> mcp-server-prefix
  *   - `<Prefix>(<inner>)` with known Prefix  -> bash / powershell /
- *                                               path-tool
+ *                                               path-tool / agent-call /
+ *                                               no-call
  *   - any miss (unknown prefix, malformed)   -> MATCH_ALL_IF
  *
  * The closed prefix set is exactly `Bash` / `PowerShell` / `Read` /
- * `Edit` / `Write` (D-61-03, HKPS-01); `Grep` / `Glob` / `LS` /
- * `MultiEdit` / `NotebookEdit` / `WebFetch` / `Agent` / `Cd` / typos all
- * fall open per D-61-02. Upstream's cross-tool semantic ("Read covers all
+ * `Edit` / `Write` (D-61-03, HKPS-01), and `Agent` / `Task` (D-RG4-01);
+ * `Grep` / `Glob` / `LS` / `MultiEdit` / `NotebookEdit` / `WebFetch` /
+ * `Cd` / typos all fall open per D-61-02. Upstream's cross-tool semantic ("Read covers all
  * built-in readers; Edit covers all built-in editors") is encoded in
  * `IF_PREFIX_TARGETS`, so a `Read(src/**)` rule fires on Pi `read`,
  * `grep`, `find`, `ls` at dispatch time.
@@ -287,6 +307,10 @@ export function compileIfPredicate(
       `compileIfPredicate: if value "${trimmed}" on non-tool event ${claudeEvent}; the hook never runs`,
     );
     return TOOL_LESS_EVENT_IF;
+  }
+
+  if (AGENT_MATCHER_NAMES.includes(trimmed)) {
+    return AGENT_CALL_IF;
   }
 
   if (IF_PREFIX_REGEX.test(trimmed)) {
@@ -335,6 +359,10 @@ function compileIfPrefixForm(
       piEvents: IF_PREFIX_TARGETS.PowerShell.piEvents,
       psGlob: compilePowerShellRule(inner),
     };
+  }
+
+  if (AGENT_MATCHER_NAMES.includes(prefix)) {
+    return inner === "*" ? AGENT_CALL_IF : NO_CALL_IF;
   }
 
   if (prefix === "Read" || prefix === "Edit" || prefix === "Write") {
@@ -516,7 +544,11 @@ export function ifFires(
       return true;
 
     case "tool-less-event":
+    case "no-call":
       return false;
+
+    case "agent-call":
+      return tool?.agentCall === true;
 
     case "bash":
       return commandArmFires(
