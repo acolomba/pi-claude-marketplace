@@ -26,7 +26,7 @@ last_mapped_at: 2026-10-05
 - Git clones are cached on disk under the scope's extension root: a marketplace checkout under `sources/<marketplace>/`, a git-source plugin mirror under `plugin-clones/<key>/`. A refresh stages its new clone in `sources-staging/` and keeps the old one in `sources-backup/` or `plugin-clones-backup/` until the swap ends (D-SG-10)
 
 **Caching:**
-- `extensions/pi-claude-marketplace/shared/completion-cache.ts` -- short-lived, explicitly-invalidated (`dropMarketplaceCache`) in-process cache for tab-completion data only; not authoritative state
+- `extensions/pi-claude-marketplace/shared/completion-cache.ts` -- the status cache: what the plugin files of each catalog entry say, for each scope and marketplace, in memory and in `cache/plugins/<marketplace>.json` under the scope's extension root. `list`, `search`, the plugin browser, the LLM tool `pi_claude_marketplace_plugin_list`, and tab completion read it, and each read checks it first (D-PS-13, D-PS-14). It is not authoritative state
 - Git-source plugin clones are sha-pinned and cached on disk (see Network policy above) so warm operations avoid network entirely
 
 ## Authentication & Identity
