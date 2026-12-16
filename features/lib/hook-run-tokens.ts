@@ -20,6 +20,11 @@
  * A recorded `CLAUDE_PID` that names a Pi the scenario started reads as
  * `{pi pid}`; any other value stays raw, so a wrong pid fails the table
  * (HVAR-01).
+ *
+ * In an `error`, every lowercase UUID reads as `{uuid}` and the `uid-<n>` of
+ * the user who runs the suite as `uid-{uid}`: pi-subagents names a failed
+ * child's run and its output file by random ids, under a temporary directory
+ * named by the user id (D-RG4-03).
  */
 
 import type { HookRun } from "./hook-recorder.ts";
@@ -61,6 +66,18 @@ export function hookRunTokens(runs: readonly HookRun[]): HookRunTokenOf {
     const token = toolUses.get(call);
     return token === undefined ? undefined : `${token}${pair}`;
   };
+}
+
+// A lowercase RFC 4122 UUID, which a file name can join to `_` with no word
+// boundary.
+const UUID_PATTERN =
+  /(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])/gu;
+
+/** `error` with its UUIDs read as `{uuid}` and `uid-<uid>` read as `uid-{uid}`. */
+export function projectHookError(error: string, uid: number): string {
+  return error
+    .replaceAll(UUID_PATTERN, "{uuid}")
+    .replaceAll(new RegExp(`\\buid-${uid}(?!\\d)`, "gu"), "uid-{uid}");
 }
 
 /** `{pi pid}` for a `CLAUDE_PID` value that is the decimal pid of one of `pids`, else the value. */

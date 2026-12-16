@@ -17,8 +17,9 @@ Feature: Hook agent tool
       Review the files named in the task and report every problem you find.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event      | matcher |
-      | before | PreToolUse | *       |
+      | name   | event       | matcher |
+      | before | PreToolUse  | *       |
+      | after  | PostToolUse | *       |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
@@ -29,5 +30,34 @@ Feature: Hook agent tool
       | The reviewer found no problems. |          |                                                                     |
     When the user prompts "Ask the reviewer to check the README."
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | Agent     | {tool use 1} | {"agent":"demo:reviewer","task":"Review the README.","async":false} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event       | session | tool name | tool use id  | tool input                                                                                | tool response                                                                                                                                                                   | duration ms    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse  | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} |                                                                                                                                                                                 |                | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} | {"status":"completed","prompt":"Review the README.","agentType":"demo:reviewer","content":[{"type":"text","text":"The README has no problems."}],"resolvedModel":"faux/faux-1"} | {milliseconds} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A failed Agent call reaches PostToolUseFailure as Agent
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher |
+      | failed | PostToolUseFailure | *       |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           | error                 |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |                       |
+      |                             |          |                                                                     | Invalid request (400) |
+      | The reviewer could not run. |          |                                                                     |                       |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the hooks record these runs:
+      | event              | session | tool name | tool use id  | tool input                                                                                | error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | is interrupt | duration ms    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostToolUseFailure | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} | Run fan-out: 1/64 used, 63 remaining\nInvalid request (400)\n\nAgent 'demo:reviewer' ran as a foreground child, which never loads the parent's ambient extensions. Provider 'faux' for 'faux/faux-1' was registered by a parent extension; the child inherited the provider but not that extension's session hooks.\nIf 'faux' depends on those hooks, run this agent with `async: true` (a background child loads the ambient extensions unless the agent sets `extensions`), or load the extension for this agent with `subagentOnlyExtensions` or `extensions` in the agent frontmatter.\n\nOutput artifact: {home}/tmp/pi-subagents-uid-{uid}/artifacts/{uuid}_demo_reviewer_0_output.md\nMission: {uuid} (failed) | false        | {milliseconds} | {project dir} |                 | failed    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

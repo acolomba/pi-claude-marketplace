@@ -14,8 +14,9 @@
  * id reads as its `{tool use <n>}` token from `features/lib/hook-run-tokens.ts`
  * (D-PG6-12). A `transcript_path` that names the saved session file of the
  * run's own session reads as `{session file}` from
- * `features/lib/saved-sessions.ts` (D-PG6-16). A turn that ran no hook is
- * stated by the no-runs step.
+ * `features/lib/saved-sessions.ts` (D-PG6-16). An `error` reads with the
+ * tokens of `projectHookError` (D-RG4-03). A turn that ran no hook is stated
+ * by the no-runs step.
  *
  * A hook script that outlives its event also appends a start line and an end
  * line to the harness log `hook-lifecycle.jsonl` (D-BG-12). The lifecycle
@@ -40,7 +41,7 @@ import {
   recordingHooksText,
 } from "../../lib/hook-files.ts";
 import { HOOK_LIFECYCLE_LOG, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
-import { hookRunTokens, projectPiPid } from "../../lib/hook-run-tokens.ts";
+import { hookRunTokens, projectHookError, projectPiPid } from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectSessionFile } from "../../lib/saved-sessions.ts";
 import { isRunning } from "../../lib/turn-records.ts";
@@ -112,9 +113,10 @@ function runRecord(
     ...Object.entries(run.stdin).map(([key, value]) => {
       const stated =
         key === "transcript_path" ? projectSessionFile(value, run.stdin.session_id, tokens) : value;
+      const shown = tokenOf(key, stated) ?? cell(stated, tokens, ordinals);
       return [
         STDIN_COLUMNS[key] ?? key.replaceAll("_", " "),
-        tokenOf(key, stated) ?? cell(stated, tokens, ordinals),
+        key === "error" ? projectHookError(shown, process.getuid?.() ?? -1) : shown,
       ] as const;
     }),
     ["arguments", projectTokens("text", run.arguments.join(" "), tokens)],

@@ -315,3 +315,64 @@ test("leaves out effort for a context with none (D-PG6-10)", () => {
   // assert
   assert.strictEqual(Object.hasOwn(payload, "effort"), false);
 });
+
+test("gives an Agent call Claude Code's Agent input (D-RG4-03)", () => {
+  // arrange
+  const event = {
+    type: "tool_call",
+    toolCallId: "tool-call-agent",
+    toolName: "Agent",
+    input: { agent: "demo:reviewer", task: "Review the README.", async: false },
+    hookAgentCall: "single",
+  } satisfies ToolCallEvent & HookToolFacts;
+  const context = {
+    sessionId: "session-agent",
+    transcriptPath: "/sessions/session-agent.jsonl",
+    cwd: "/workspace/agent",
+  } satisfies TranslationContext;
+
+  // act
+  const payload = translatePreToolUse(event, context);
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    session_id: "session-agent",
+    transcript_path: "/sessions/session-agent.jsonl",
+    cwd: "/workspace/agent",
+    hook_event_name: "PreToolUse",
+    tool_name: "Agent",
+    tool_input: {
+      prompt: "Review the README.",
+      subagent_type: "demo:reviewer",
+      run_in_background: false,
+    },
+    tool_use_id: "tool-call-agent",
+  });
+});
+
+for (const toolName of ["subagent", "Agent"]) {
+  test(`keeps the raw input of a ${toolName} tool without the Agent call fact (D-RG4-01)`, () => {
+    // arrange
+    const input = { agent: "demo:reviewer", task: "Review the README." };
+    const event = {
+      type: "tool_call",
+      toolCallId: "tool-call-foreign",
+      toolName,
+      input,
+    } satisfies ToolCallEvent;
+    const context = {
+      sessionId: "session-foreign",
+      transcriptPath: "/sessions/session-foreign.jsonl",
+      cwd: "/workspace/foreign",
+    } satisfies TranslationContext;
+
+    // act
+    const payload = translatePreToolUse(event, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { tool_name: payload.tool_name, tool_input: payload.tool_input },
+      { tool_name: toolName, tool_input: input },
+    );
+  });
+}
