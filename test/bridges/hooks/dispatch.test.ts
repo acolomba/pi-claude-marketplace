@@ -8272,7 +8272,8 @@ describe("UserPromptExpansion dispatch (D-PG6-19 / D-PG6-20)", () => {
 
 /**
  * A view that names every tool by Pi's name and answers `own` for the source
- * of a tool named `subagent`, recording each name `agentTool` is asked about.
+ * of a tool named `subagent` or `subagent_launch`, recording each name
+ * `agentTool` is asked about.
  */
 function createAgentToolView(own: boolean, asked: string[]): HookToolView {
   return {
@@ -8280,12 +8281,26 @@ function createAgentToolView(own: boolean, asked: string[]): HookToolView {
     proxyRuleApplies: () => false,
     agentTool: (piName) => {
       asked.push(piName);
-      return Promise.resolve(own && piName === "subagent");
+      return Promise.resolve(own && (piName === "subagent" || piName === "subagent_launch"));
     },
   };
 }
 
 const AGENT_INPUT = { agent: "demo:reviewer", task: "Review the README.", async: false };
+
+const LAUNCH_INPUT = {
+  workflowRunId: "call-1",
+  key: "task-1",
+  agent: "demo:reviewer",
+  task: "Review the README.",
+  cwd: "/workspace/agent",
+};
+
+const WORKFLOW_INPUT = {
+  workflow: "parallel",
+  args: { tasks: [{ agent: "demo:reviewer", task: "Review the README." }] },
+  async: false,
+};
 
 describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
   test("gives a PreToolUse hook a call of pi-subagents' own tool that starts one child as Agent, sharing Pi's input", async () => {
@@ -8444,6 +8459,203 @@ describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
       },
     ]);
     assert.strictEqual(event.toolName, "subagent");
+  });
+
+  test("gives a PreToolUse hook pi-subagents' own subagent_launch call as an Agent launch, sharing Pi's input (HMAT-03)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: "Agent" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+
+    // act
+    const output = await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.strictEqual(output, undefined);
+    assert.deepStrictEqual(received, [
+      {
+        pluginId: "guard",
+        event: { ...createToolCallEvent("Agent", LAUNCH_INPUT), hookAgentCall: "launch" },
+      },
+    ]);
+    assert.strictEqual((received[0]?.event as ToolCallEvent | undefined)?.input, event.input);
+    assert.deepStrictEqual(event, createToolCallEvent("subagent_launch", LAUNCH_INPUT));
+    assert.deepStrictEqual(asked, ["subagent_launch"]);
+  });
+
+  test("keeps the name subagent_launch for a launch call whose tool fails the source proof (D-RG4-01)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(false, asked),
+    );
+    const event = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.strictEqual(received[0]?.event, event);
+    assert.deepStrictEqual(asked, ["subagent_launch"]);
+  });
+
+  test("keeps the name subagent and the input of a workflow call and asks nothing about the tool's source (D-RG4-02)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent", { ...WORKFLOW_INPUT });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.strictEqual(received[0]?.event, event);
+    assert.deepStrictEqual(asked, []);
+  });
+
+  test("gives two launch calls of one workflow two PreToolUse Agent runs in the order Pi delivers them (HMAT-03)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: "Agent" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, []),
+    );
+    const first = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+    const second = createToolCallEvent("subagent_launch", {
+      ...LAUNCH_INPUT,
+      key: "task-2",
+      task: "Review the LICENSE.",
+    });
+
+    // act
+    await Promise.all([
+      handler(first, createExtensionContext("/workspace/agent")),
+      handler(second, createExtensionContext("/workspace/agent")),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      received.map(({ event }) => (event as ToolCallEvent).input),
+      [first.input, second.input],
+    );
+    assert.deepStrictEqual(
+      received.map(({ event }) => (event as ToolCallEvent).toolName),
+      ["Agent", "Agent"],
+    );
+  });
+
+  for (const isError of [false, true]) {
+    test(`runs no ${isError ? "PostToolUseFailure" : "PostToolUse"} hook for the result of pi-subagents' own subagent_launch call (D-RG4-02)`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      const claudeEvent = isError ? "PostToolUseFailure" : "PostToolUse";
+      runtime.setRoutingBucket(
+        claudeEvent,
+        builtinToolEntries(claudeEvent, [{ pluginId: "after", rawMatcher: "*" }]),
+      );
+      const received: ReceivedEvent[] = [];
+      const asked: string[] = [];
+      const handler = toolResultCompositeHandler(
+        runtime,
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({}, received),
+        createAgentToolView(true, asked),
+      );
+      const event: ToolResultEvent = {
+        ...createToolResultEvent(isError, "subagent_launch"),
+        input: { ...LAUNCH_INPUT },
+      };
+
+      // act
+      const output = await handler(event, createExtensionContext("/workspace/agent"));
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual(received, []);
+      assert.deepStrictEqual(asked, ["subagent_launch"]);
+    });
+  }
+
+  test("gives a PostToolUse hook the result of a foreign subagent_launch tool under its own name (D-RG4-01)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(false, []),
+    );
+    const event: ToolResultEvent = {
+      ...createToolResultEvent(false, "subagent_launch"),
+      input: { ...LAUNCH_INPUT },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "after", event }]);
   });
 });
 

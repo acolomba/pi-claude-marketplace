@@ -769,6 +769,45 @@ describe("adaptToolCallResult", () => {
     });
   });
 
+  test("rewrites the task of a workflow child's launch call in place of pi-subagents' own input (HMAT-03)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      workflowRunId: "call-0",
+      key: "task-1",
+      agent: "demo:reviewer",
+      task: "Review the README.",
+      cwd: "/work",
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-launch",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "launch",
+    } satisfies ToolCallEvent & HookToolFacts;
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      {
+        kind: "mutate",
+        updatedInput: { prompt: "Review the LICENSE.", subagent_type: "demo:reviewer" },
+      },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, {
+      workflowRunId: "call-0",
+      key: "task-1",
+      agent: "demo:reviewer",
+      task: "Review the LICENSE.",
+      cwd: "/work",
+    });
+  });
+
   test("names an ignored Agent rewrite Agent in its notice (D-RG4-03)", async () => {
     // arrange
     const capture = createJsonCapture();

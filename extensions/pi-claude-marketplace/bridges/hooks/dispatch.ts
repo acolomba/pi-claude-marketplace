@@ -102,7 +102,7 @@ import {
 } from "./hook-labels.ts";
 import { ifFires } from "./if-field/index.ts";
 import { sessionStartRunsPlugin } from "./late-session-start.ts";
-import { createHookToolView } from "./mcp-tool-view.ts";
+import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
@@ -1383,7 +1383,9 @@ function routedToolResult(event: ToolResultEvent, tools: HookToolView): ToolResu
  * is read only then. While pi-mcp-adapter is the active implementation, a
  * result it marks with an MCP call failure code takes the PostToolUseFailure
  * bucket, and every later step sees it failed (D-BG-404); the handler's
- * return value never sets `isError` itself.
+ * return value never sets `isError` itself. The result of pi-subagents' own
+ * `subagent_launch` call records an approval, not a child's result, so it
+ * runs no hook (D-RG4-02).
  *
  * Returns `ToolResultEventResult | undefined` via
  * `adaptToolResultResult` (D-60-03).
@@ -1422,11 +1424,16 @@ export function toolResultCompositeHandler(
 
     const verifiedName = event.isError ? undefined : adapterResultToolName(event.details);
     const agentCheck = agentToolCheck(event, tools);
+    const agentCall = agentCheck === undefined ? false : await agentCheck;
+    if (agentCall && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+      return undefined;
+    }
+
     const seen = toolEventView(
       event,
       tools,
       () => toolEventMcpLiterals(runtime),
-      agentCheck === undefined ? false : await agentCheck,
+      agentCall,
       verifiedName,
     );
     if (seen === undefined) {
@@ -1702,7 +1709,9 @@ function adapterResultToolName(details: unknown): string | undefined {
  * (D-P5-07), and a skipped call reads no tool.
  *
  * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
- * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact.
+ * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact:
+ * `launch` for a `subagent_launch` call, `single` for a `subagent` call
+ * (D-RG4-02).
  */
 function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   event: T,
@@ -1718,7 +1727,10 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   const tool = recoverAdapterToolName(tools.identify(event.toolName), candidates, verifiedName);
   if (agentCall) {
     return {
-      event: withToolFacts({ ...event, toolName: AGENT_TOOL_NAME }, { hookAgentCall: "single" }),
+      event: withToolFacts(
+        { ...event, toolName: AGENT_TOOL_NAME },
+        { hookAgentCall: event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ? "launch" : "single" },
+      ),
       tool: { ...tool, agentCall: true },
     };
   }
@@ -1728,18 +1740,21 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
 }
 
 /**
- * HMAT-01: whether a tool event is a call of pi-subagents' own `subagent`
- * tool (D-RG4-01) that starts one child (D-RG4-02). The input is classified
- * first, so only such a call asks the view about the tool's source. Every
- * other event gets `undefined` at once, so its hooks start with no wait.
+ * HMAT-01, HMAT-03: whether a tool event is a call of pi-subagents' own tool
+ * (D-RG4-01) that starts one child (D-RG4-02): a `subagent` call whose input
+ * starts one child, or a `subagent_launch` call, which approves one child of
+ * a workflow, whatever its input. The name and input are read first, so only
+ * such a call asks the view about the tool's source. Every other event gets
+ * `undefined` at once, so its hooks start with no wait.
  */
 function agentToolCheck(
   event: ToolCallEvent | ToolResultEvent,
   tools: HookToolView,
 ): Promise<boolean> | undefined {
-  return event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input)
-    ? tools.agentTool(event.toolName)
-    : undefined;
+  const startsOneChild =
+    event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ||
+    (event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input));
+  return startsOneChild ? tools.agentTool(event.toolName) : undefined;
 }
 
 function preToolUseAgentCheck(

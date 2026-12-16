@@ -15,9 +15,10 @@
 // pi-mcp-adapter's proxy rule applies. That answer comes from the first probe
 // whose reads all succeed (MHK-02, D-P5-06, D-P5-07, HOOKTOOLREAD-01).
 //
-// The view also answers whether a tool named `subagent` is pi-subagents' own,
-// from the tool's source (D-RG4-01). It reads the tool list only for that
-// name, and its source proof keeps one answer for each source path.
+// The view also answers whether a tool named `subagent` or `subagent_launch`
+// is pi-subagents' own, from the tool's source (D-RG4-01, D-RG4-02). It reads
+// the tool list only for those names, and its source proof keeps one answer
+// for each source path.
 
 import { SUBAGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
 import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -34,6 +35,17 @@ import type { AgentToolSource } from "./agent-tool-source.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
+/**
+ * The name of the tool that pi-subagents calls before it starts each child of
+ * a workflow, a `tasks`, or a `chain` call (D-RG4-02).
+ */
+export const SUBAGENT_LAUNCH_TOOL_NAME = "subagent_launch";
+
+const AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  SUBAGENT_TOOL_NAME,
+  SUBAGENT_LAUNCH_TOOL_NAME,
+]);
+
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
   /** The tool the event names `piName`, read from Pi's tool list once per call. */
@@ -46,7 +58,8 @@ export interface HookToolView {
   proxyRuleApplies(): boolean;
   /**
    * D-RG4-01: whether the tool the event names `piName` is pi-subagents' own
-   * `subagent` tool, proved by its source and never by its name alone.
+   * `subagent` or `subagent_launch` tool, proved by its source and never by
+   * its name alone.
    */
   agentTool(piName: string): Promise<boolean>;
 }
@@ -117,9 +130,9 @@ function createReadFailureReporter(): (error: unknown) => void {
  * next call probes again. At `tool_call` time the session is bound, so these
  * reads are not expected to throw.
  *
- * D-RG4-01: `agentTool` reads nothing for a name other than `subagent` or
- * when there is no Pi API. Otherwise it reads the tool list once and asks
- * `agentSource` about the tool's source path. A tool Pi does not list, and a
+ * D-RG4-01: `agentTool` reads nothing for a name other than `subagent` and
+ * `subagent_launch`, or when there is no Pi API. Otherwise it reads the tool
+ * list once and asks `agentSource` about the tool's source path. A tool Pi does not list, and a
  * read that throws, answer false, so the tool keeps its name.
  *
  * OBS-01: the first failed read of a generation, in `identify`, in
@@ -171,7 +184,7 @@ export function createHookToolView(
       }
     },
     async agentTool(piName) {
-      if (pi === undefined || piName !== SUBAGENT_TOOL_NAME) {
+      if (pi === undefined || !AGENT_TOOL_NAMES.has(piName)) {
         return false;
       }
 

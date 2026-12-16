@@ -76,21 +76,23 @@ test("returns the event itself when no fact is set", () => {
   assert.strictEqual(withFacts, event);
 });
 
-test("gives no stdin member for the Agent call fact (D-RG4-02)", () => {
-  // act
-  const fields = toolFactFields({ hookAgentCall: "single", hookDurationMs: 12 });
+for (const hookAgentCall of ["single", "launch"] as const) {
+  test(`gives no stdin member for the ${hookAgentCall} Agent call fact (D-RG4-02)`, () => {
+    // act
+    const fields = toolFactFields({ hookAgentCall, hookDurationMs: 12 });
 
-  // assert
-  assert.deepStrictEqual(fields, { duration_ms: 12 });
-});
+    // assert
+    assert.deepStrictEqual(fields, { duration_ms: 12 });
+  });
 
-test("carries the Agent call fact on the copy (D-RG4-02)", () => {
-  // act
-  const withFacts = withToolFacts(resultEvent(), { hookAgentCall: "single" });
+  test(`carries the ${hookAgentCall} Agent call fact on the copy (D-RG4-02)`, () => {
+    // act
+    const withFacts = withToolFacts(resultEvent(), { hookAgentCall });
 
-  // assert
-  assert.deepStrictEqual(withFacts, { ...resultEvent(), hookAgentCall: "single" });
-});
+    // assert
+    assert.deepStrictEqual(withFacts, { ...resultEvent(), hookAgentCall });
+  });
+}
 
 test("gives no stdin member for the facts of a foreground child (HMAT-01)", () => {
   // act

@@ -447,6 +447,18 @@ Then("the model receives these calls:", function (this: ScenarioWorld, table: Da
   this.markTurnCompared();
 });
 
+// No call of the last turn, a child's call included, holds a user message
+// whose text contains `text`. A table cannot state an absence.
+Then(
+  "no model call holds a user message containing {string}",
+  function (this: ScenarioWorld, text: string) {
+    const holding = callMessageRows(modelCallsOf(this.requireTurn().logs)).filter(
+      ([, role, shown]) => role === "user" && shown.includes(text),
+    );
+    assert.deepStrictEqual(holding, []);
+  },
+);
+
 // One row per message of one call of the last turn, system messages aside,
 // numbered from 1 as the calls step numbers them. A scenario about one call
 // of a long turn, such as the call after a compaction, states that call

@@ -20,9 +20,11 @@ export interface HookToolFacts {
   readonly hookMcpServer?: HookMcpServer;
   /**
    * D-RG4-02: set when the call of pi-subagents' own tool starts one child,
-   * so the hooks see Claude Code's `Agent` call. It adds no stdin member.
+   * so the hooks see Claude Code's `Agent` call: `single` for a `subagent`
+   * call, `launch` for the `subagent_launch` call that approves one child of
+   * a workflow. It adds no stdin member.
    */
-  readonly hookAgentCall?: "single";
+  readonly hookAgentCall?: "single" | "launch";
   /** HMAT-01: the id of the call's foreground child, from its session header. */
   readonly hookAgentId?: string;
   /** HMAT-01: the milliseconds the child ran, from its last progress update. */

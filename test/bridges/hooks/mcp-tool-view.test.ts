@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
+import { createAgentToolSource } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import { createHookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import {
@@ -360,9 +361,9 @@ function agentToolSource(own: boolean, asked: string[]): AgentToolSource {
   } satisfies AgentToolSource;
 }
 
-function subagentTool(): ToolInfo {
+function subagentTool(name = "subagent"): ToolInfo {
   return {
-    ...toolInfo("subagent"),
+    ...toolInfo(name),
     sourceInfo: {
       origin: "top-level",
       path: "/peers/pi-subagents/bundle/index.js",
@@ -390,7 +391,54 @@ for (const own of [true, false]) {
   });
 }
 
-for (const piName of ["Agent", "subagent_launch", "Subagent", "bash"]) {
+for (const own of [true, false]) {
+  test(`answers ${own} for the subagent_launch tool from the source proof of its path, after one tool read (D-RG4-02)`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([
+      toolInfo("bash"),
+      subagentTool(),
+      subagentTool("subagent_launch"),
+    ]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+
+    // act
+    const agentTool = await hookToolView.agentTool("subagent_launch");
+
+    // assert
+    assert.strictEqual(agentTool, own);
+    assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+    verify(pi);
+  });
+}
+
+test("reads the package of a source path once for the subagent and subagent_launch tools (D-RG4-01, D-RG4-02)", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools())
+    .thenReturn([subagentTool(), subagentTool("subagent_launch")])
+    .times(2);
+  const read: string[] = [];
+  const agentSource = createAgentToolSource((file) => {
+    read.push(file);
+    return Promise.resolve({ kind: "read", text: '{"name":"pi-subagents"}', truncated: false });
+  });
+  const hookToolView = createHookToolView(pi, agentSource);
+
+  // act
+  const answers = [
+    await hookToolView.agentTool("subagent"),
+    await hookToolView.agentTool("subagent_launch"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [true, true]);
+  assert.deepStrictEqual(read, ["/peers/pi-subagents/bundle/package.json"]);
+  verify(pi);
+});
+
+for (const piName of ["Agent", "Subagent", "subagent_Launch", "bash"]) {
   test(`answers false for the tool ${piName} and reads nothing (D-RG4-01)`, async () => {
     // arrange
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });

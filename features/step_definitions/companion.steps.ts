@@ -4,7 +4,8 @@
  * trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
  * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
  * and starting it as a pi-subagents background child with no companion
- * (D-BG-10).
+ * (D-BG-10). Before pi starts, a scenario can write pi-subagents' settings so
+ * that a foreground workflow runs its children in pi's own process (D-RG4-02).
  *
  * Each companion loads from the `pi.extensions` entry of its package in the
  * optional peer cache, at the declared floor. A companion that loaded lists
@@ -105,6 +106,41 @@ Given(
     const byName = (left: string, right: string): number => left.localeCompare(right);
     const listed = readRegistrySnapshot(entries).allTools.map(({ name }) => name);
     assert.deepStrictEqual(listed.sort(byName), [...toolAllowlist].sort(byName));
+  },
+);
+
+// D-RG4-02: pi-subagents reads its settings file when it loads, so these
+// steps come before the step that starts pi. With `asyncByDefault` false, a
+// foreground workflow runs its children in pi's own process, each approved
+// through a `subagent_launch` call. pi-subagents takes a top-level `tasks` or
+// `chain` only with workflow scripts disabled, which also removes the named
+// workflows.
+async function writeSubagentSettings(
+  world: ScenarioWorld,
+  settings: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const file = path.join(world.tokens.agentDir, "extensions", "subagent", "config.json");
+  const text = `${JSON.stringify(settings)}\n`;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, text, { flag: "wx" });
+  world.onRelease(() => rm(file, { force: true }));
+  assert.strictEqual(await readFile(file, "utf8"), text);
+}
+
+Given(
+  "pi-subagents runs the children of a foreground workflow in pi's own process",
+  async function (this: ScenarioWorld) {
+    await writeSubagentSettings(this, { asyncByDefault: false });
+  },
+);
+
+Given(
+  "pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled",
+  async function (this: ScenarioWorld) {
+    await writeSubagentSettings(this, {
+      asyncByDefault: false,
+      disabledFeatures: ["workflow-scripts"],
+    });
   },
 );
 

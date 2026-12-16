@@ -175,7 +175,35 @@ function lifecycleOf(
 
 const START_EVENT = { agent_id: "child-1", agent_type: "demo:plain" } as const;
 
+// A check that proves both of pi-subagents' tools its own.
+const OWN_TOOLS = {
+  agentTool: (piName: string) =>
+    Promise.resolve(piName === "subagent" || piName === "subagent_launch"),
+} satisfies AgentToolCheck;
+
+const LAUNCH = { workflowRunId: "call-0", key: "task-1", ...CALL } as const;
+
 describe("onUpdate", () => {
+  test("D-RG4-02: an update of pi-subagents' own subagent_launch call starts no child", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, OWN_TOOLS);
+
+    // act
+    await lifecycle.onUpdate(
+      {
+        ...update("call-1", { agent: "demo:plain", sessionFile: file }, LAUNCH),
+        toolName: "subagent_launch",
+      },
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
   test("HEVT-05: an update that names the agent and a readable session file runs SubagentStart once", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");
@@ -731,6 +759,24 @@ describe("beforeToolResult", () => {
     );
 
     // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("D-RG4-02: a result of pi-subagents' own subagent_launch call runs nothing and gives no fact", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, OWN_TOOLS);
+
+    // act
+    const facts = await lifecycle.beforeToolResult(
+      { ...result("call-1", completed(file)), toolName: "subagent_launch", input: { ...LAUNCH } },
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(facts, {});
     assert.deepStrictEqual(runs, []);
   });
 
