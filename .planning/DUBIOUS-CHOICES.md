@@ -1617,3 +1617,13 @@ filtered search then takes about a second; on 5,000 plugins, about 14 s.
 `apply`, `import`, and a missing-dependency install can print "completion
 cache refresh deferred" when a cache file cannot be removed. The cache now
 checks itself, so the note says nothing useful. It goes to the debug log.
+
+### P6-DC-10 (Low, open): completions of a local folder can be ten minutes old
+
+`list`, `search`, the browser, and the LLM tool read a marketplace from a
+local folder each time. Tab completion keeps its facts for ten minutes. If
+you edit only a plugin's own files there, completion can offer the plugin by
+its old state until then, even after `marketplace update`, which clears the
+facts only when the catalog changed. It was so before this work too. The
+other choice is to read the folder on each key press, which is slow for a
+large marketplace.
