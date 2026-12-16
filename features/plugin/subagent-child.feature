@@ -695,35 +695,41 @@ Feature: Plugin subagent child
       | main    | Stop               |           | none           |
       | main    | Stop               |           | none           |
 
-  Scenario: Each in-process child of a foreground workflow runs SubagentStart and SubagentStop once in the main session
+  Scenario: Each in-process child of a foreground chain ends in the main session before the next step starts, and a failed child runs StopFailure
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher | form | on reentry | output |
       | child-start | SubagentStart |         |      |            |        |
       | child-stop  | SubagentStop  |         |      |            |        |
-    When pi-subagents, with its async-by-default setting false, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:
-      | name  | background | tools | tool calls |
-      | left  |            | Bash  | bash       |
-      | right |            | Bash  | bash       |
+    When pi-subagents, with its async-by-default setting false, runs from a main pi session one foreground chain with a real child of each of these agents in turn, of a plugin whose hooks record every event and whose stop hook would send a main session back:
+      | name  | background | tools | tool calls | final model call |
+      | left  |            | Bash  | bash       | answers          |
+      | right |            | Bash  | bash       | fails            |
+    Then the plugin's runs of the events that start and end a child come in this order:
+      | session | event         | agent type | agent id |
+      | main    | SubagentStart | demo:left  | first    |
+      | main    | SubagentStop  | demo:left  | first    |
+      | main    | SubagentStart | demo:right | second   |
+      | main    | StopFailure   | demo:right | second   |
     Then the plugin's hooks record these runs in any order:
-      | session | event            | tool name | agent type | agent id |
-      | startup | SessionEnd       |           |            |          |
-      | main    | SessionStart     |           |            |          |
-      | main    | UserPromptSubmit |           |            |          |
-      | main    | PreToolUse       | Bash      |            |          |
-      | main    | PostToolUse      | Bash      |            |          |
-      | main    | Stop             |           |            |          |
-      | main    | Stop             |           |            |          |
-      | main    | UserPromptSubmit |           |            |          |
-      | main    | PreToolUse       | subagent  |            |          |
-      | main    | PreToolUse       | Agent     |            |          |
-      | main    | PreToolUse       | Agent     |            |          |
-      | main    | SubagentStart    |           | demo:left  | first    |
-      | main    | SubagentStart    |           | demo:right | second   |
-      | main    | SubagentStop     |           | demo:left  | first    |
-      | main    | SubagentStop     |           | demo:right | second   |
-      | main    | PostToolUse      | subagent  |            |          |
-      | main    | Stop             |           |            |          |
-      | main    | Stop             |           |            |          |
+      | session | event              | tool name | agent type | agent id |
+      | startup | SessionEnd         |           |            |          |
+      | main    | SessionStart       |           |            |          |
+      | main    | UserPromptSubmit   |           |            |          |
+      | main    | PreToolUse         | Bash      |            |          |
+      | main    | PostToolUse        | Bash      |            |          |
+      | main    | Stop               |           |            |          |
+      | main    | Stop               |           |            |          |
+      | main    | UserPromptSubmit   |           |            |          |
+      | main    | PreToolUse         | subagent  |            |          |
+      | main    | PreToolUse         | Agent     |            |          |
+      | main    | SubagentStart      |           | demo:left  | first    |
+      | main    | SubagentStop       |           | demo:left  | first    |
+      | main    | PreToolUse         | Agent     |            |          |
+      | main    | SubagentStart      |           | demo:right | second   |
+      | main    | StopFailure        |           | demo:right | second   |
+      | main    | PostToolUseFailure | subagent  |            |          |
+      | main    | Stop               |           |            |          |
+      | main    | Stop               |           |            |          |
 
   Scenario: Each runner child of a foreground workflow runs its own SubagentStart and SubagentStop, and the main session runs neither
     Given the plugin of the real children also has these hooks, each recording its runs:

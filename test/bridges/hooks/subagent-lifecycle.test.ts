@@ -1869,3 +1869,295 @@ describe("a workflow child (HEVT-07)", () => {
     );
   });
 });
+
+// A child's session file whose header names `id` and whose last entry is an
+// assistant message with `fields`.
+async function endedSessionFile(
+  directory: string,
+  id: string,
+  fields: Readonly<Record<string, unknown>>,
+): Promise<string> {
+  const file = await sessionFile(directory, id);
+  const entry = { type: "message", message: { role: "assistant", ...fields } };
+  await writeFile(file, `${JSON.stringify(entry)}\n`, { encoding: "utf8", flag: "a" });
+  return file;
+}
+
+const ANSWERED = { content: [{ type: "text", text: "Secret answer." }], stopReason: "stop" };
+const FAILED = { content: [], stopReason: "error", errorMessage: "400: Secret detail" };
+
+// The row of an update that shows `childId` in the end state `state`, as
+// pi-subagents sends it: no agent and no activity.
+function endedChild(
+  childId: string,
+  state: string,
+  file: string,
+): Readonly<Record<string, unknown>> {
+  return { childId, state, runId: `run-${childId}`, sessionFile: file };
+}
+
+describe("a workflow child that ends at an update (HEVT-07)", () => {
+  test("HEVT-07: a completed row runs SubagentStop at once with the last assistant text of the child's session file", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild("task-1", "completed", file)]),
+      host.context,
+    );
+    const runsAtUpdate = [...runs];
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult("task-1", file)])),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runsAtUpdate, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "stopper",
+        event: {
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+          stop_hook_active: false,
+          agent_transcript_path: file,
+          last_assistant_message: "Secret answer.",
+        },
+      },
+    ]);
+    assert.deepStrictEqual(runs, runsAtUpdate);
+  });
+
+  test("HEVT-07: a failed row runs StopFailure with the error of the child's session file, and the failed workflow's result runs nothing", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", FAILED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild("task-1", "failed", file)]),
+      host.context,
+    );
+    await lifecycle.beforeToolResult(workflowResult("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "failure",
+        event: {
+          error: "invalid_request",
+          last_assistant_message: "400: Secret detail",
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+        },
+      },
+    ]);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  for (const state of ["paused", "stopped", "rejected", "detached"]) {
+    test(`HEVT-07: a ${state} row runs no end event, at the update or at the result`, async (t) => {
+      // arrange
+      const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+        host.context,
+      );
+
+      // act
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [endedChild("task-1", state, file)]),
+        host.context,
+      );
+      await lifecycle.beforeToolResult(
+        workflowResult("call-1", finished([childResult("task-1", file)])),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        runs.map(({ pluginId }) => pluginId),
+        ["starter"],
+      );
+    });
+  }
+
+  test("HEVT-07: two end rows at once and a later running row end the child once", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const running = childrenUpdate("call-1", [
+      workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+    ]);
+    const ended = childrenUpdate("call-1", [endedChild("task-1", "completed", file)]);
+    await lifecycle.onUpdate(running, host.context);
+
+    // act
+    await Promise.all([
+      lifecycle.onUpdate(ended, host.context),
+      lifecycle.onUpdate(ended, host.context),
+    ]);
+    await lifecycle.onUpdate(running, host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+  });
+
+  test("HEVT-07: an end row during the child's start ends it after its SubagentStart hooks finish", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const steps: string[] = [];
+    const executor: HookExecutor = async (entry) => {
+      steps.push(`${entry.pluginId} begins`);
+      await new Promise((resolve) => setImmediate(resolve));
+      steps.push(`${entry.pluginId} ends`);
+      return { kind: "noop" };
+    };
+
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await Promise.all([
+      lifecycle.onUpdate(
+        childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+        host.context,
+      ),
+      lifecycle.onUpdate(
+        childrenUpdate("call-1", [endedChild("task-1", "completed", file)]),
+        host.context,
+      ),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(steps, [
+      "starter begins",
+      "starter ends",
+      "stopper begins",
+      "stopper ends",
+    ]);
+  });
+
+  test("HEVT-07: an end row whose session file holds no assistant message leaves the text and the error out", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: first }),
+        workflowChild("task-2", { agent: "demo:plain", sessionFile: second }),
+      ]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        endedChild("task-1", "completed", first),
+        endedChild("task-2", "failed", second),
+      ]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.filter(({ pluginId }) => pluginId !== "starter"),
+      [
+        {
+          pluginId: "stopper",
+          event: {
+            agent_id: "child-1",
+            agent_type: "demo:plain",
+            stop_hook_active: false,
+            agent_transcript_path: first,
+          },
+        },
+        {
+          pluginId: "failure",
+          event: { error: "unknown", agent_id: "child-2", agent_type: "demo:plain" },
+        },
+      ],
+    );
+  });
+
+  test("HEVT-07: a child first seen in an end row is not followed", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild("task-1", "completed", file)]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-07: a bridge load during the start at an end row keeps SubagentStop from running", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const ran: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      ran.push(entry.pluginId);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild("task-1", { agent: "demo:plain" })]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild("task-1", "completed", file)]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, ["starter"]);
+  });
+});

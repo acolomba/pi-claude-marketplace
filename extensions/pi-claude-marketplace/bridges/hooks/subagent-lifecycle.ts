@@ -19,7 +19,7 @@
 // one debug line. A child whose call failed runs StopFailure in place of
 // SubagentStop, with the error of its last update, since the failed result
 // holds no facts; a stopped, interrupted, or detached child runs neither
-// (R9). A launch whose result holds `asyncId` is a background child, which
+// (HEVT-07). A launch whose result holds `asyncId` is a background child, which
 // runs its events itself. The observer is not gated by the child event
 // policy: a background child observes its own foreground children.
 //
@@ -27,10 +27,16 @@
 // updates. A child that shows `activity` runs in the parent's process, and
 // the parent starts it as it starts a single child; a child in a background
 // runner never shows it and runs its own events, and the parent also stands
-// aside for each run id that pi-subagents announced as a background run. The
-// workflow's result ends each child from the `results` entry whose
-// `workflowKey` is the child's key, by pi-subagents' own success rule. Each
-// workflow child takes one of the observer's entries.
+// aside for each run id that pi-subagents announced as a background run. A
+// child ends at the first update that shows its end state, as in Claude Code,
+// where each child ends when it finishes: `completed` runs SubagentStop and
+// `failed` runs StopFailure, with the text or the error of the last assistant
+// message of its session file, since the update holds neither; any other end
+// state runs nothing. The end is claimed before the first await, so later
+// updates and the result end the child once, and it waits for a start in
+// progress. A child that no update ended ends at the workflow's result, from
+// the `results` entry whose `workflowKey` is the child's key, by pi-subagents'
+// own success rule. Each workflow child takes one of the observer's entries.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -39,6 +45,7 @@ import {
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 
+import { readChildLastMessage } from "./child-last-message.ts";
 import { readSessionHeaderId } from "./child-root-session.ts";
 import { collectBucketOutcomes } from "./dispatch.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
@@ -79,9 +86,11 @@ export interface SubagentLifecycle {
 type Fields = Readonly<Record<string, unknown>>;
 
 // What the observer knows of one call's child. A workflow child also keeps
-// its workflow call and its key.
+// its workflow call and its key, and whether an update has ended it.
 interface ChildEntry {
   claim: "none" | "starting" | "started";
+  starting?: Promise<string | undefined>;
+  ended?: true;
   workflow?: {
     readonly toolCallId: string;
     readonly childId: string;
@@ -125,7 +134,7 @@ function countOf(fields: Fields, key: string): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-// R9: a child that was stopped, interrupted, or detached runs no end event,
+// HEVT-07: a child that was stopped, interrupted, or detached runs no end event,
 // and the newest error text of a snapshot is the failure of the child.
 function noteEnding(entry: ChildEntry, result: Fields): void {
   const error = textOf(result, "error");
@@ -148,6 +157,16 @@ function failedEnding(entry: ChildEntry, result: Fields): boolean {
     result.timedOut === true
   );
 }
+
+// The states of pi-subagents' `WorkflowChildSummary` that end a child.
+const END_STATES: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "paused",
+  "stopped",
+  "rejected",
+  "detached",
+]);
 
 // The entries of a workflow update's children, as field records.
 function workflowChildrenOf(details: Fields): Fields[] {
@@ -242,18 +261,36 @@ export function createSubagentLifecycle(
   }
 
   // Runs SubagentStart once the header reads, and returns the child's id once
-  // it has started. A failed read gives the claim back for the next update.
-  async function start(
+  // it has started. A failed read gives the claim back for the next update. A
+  // call during a start waits for that start.
+  function start(
     entry: ChildEntry,
     toolCallId: string,
     ctx: ExtensionContext,
   ): Promise<string | undefined> {
     const { agentType, sessionFile } = entry;
+    if (entry.starting !== undefined) {
+      return entry.starting;
+    }
+
     if (entry.claim !== "none" || agentType === undefined || sessionFile === undefined) {
-      return entry.agentId;
+      return Promise.resolve(entry.agentId);
     }
 
     entry.claim = "starting";
+    const starting = runStart(entry, { agentType, sessionFile }, toolCallId, ctx).finally(() => {
+      delete entry.starting;
+    });
+    entry.starting = starting;
+    return starting;
+  }
+
+  async function runStart(
+    entry: ChildEntry,
+    { agentType, sessionFile }: { readonly agentType: string; readonly sessionFile: string },
+    toolCallId: string,
+    ctx: ExtensionContext,
+  ): Promise<string | undefined> {
     const agentId = await readSessionHeaderId(sessionFile);
     if (agentId === undefined) {
       entry.claim = "none";
@@ -366,9 +403,53 @@ export function createSubagentLifecycle(
     }
 
     const entry = entryFor(key);
+    if (entry.ended === true) {
+      return;
+    }
+
     entry.workflow = { toolCallId, childId, runId };
     noteResult(entry, child, undefined);
+    const state = textOf(child, "state");
+    if (state !== undefined && END_STATES.has(state)) {
+      await endAtUpdate(toolCallId, entry, state, ctx);
+      return;
+    }
+
     await start(entry, toolCallId, ctx);
+  }
+
+  // HEVT-07: ends a workflow child at the update that shows its end state.
+  // The claim is taken before the first await, and a start in progress ends
+  // first. The text and the error stay out of every debug line.
+  async function endAtUpdate(
+    toolCallId: string,
+    entry: ChildEntry,
+    state: string,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    entry.ended = true;
+    if (state !== "completed" && state !== "failed") {
+      return;
+    }
+
+    const agentId = await start(entry, toolCallId, ctx);
+    const { agentType, sessionFile } = entry;
+    if (
+      agentId === undefined ||
+      agentType === undefined ||
+      sessionFile === undefined ||
+      !current()
+    ) {
+      return;
+    }
+
+    const last = await readChildLastMessage(sessionFile);
+    if (state === "failed") {
+      await fail({ agentId, agentType }, last?.error, ctx);
+      return;
+    }
+
+    await stop({ agentId, agentType, sessionFile }, last?.text, toolCallId, ctx);
   }
 
   async function onUpdate(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void> {
@@ -474,13 +555,16 @@ export function createSubagentLifecycle(
     await stop({ agentId, agentType, sessionFile }, textOf(result, "finalOutput"), toolCallId, ctx);
   }
 
-  // HEVT-07: ends the children of a workflow call that the observer follows.
+  // HEVT-07: ends the children of a workflow call that the observer follows
+  // and that no update ended.
   async function endWorkflow(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
     const children: ChildEntry[] = [];
     for (const [key, entry] of entries) {
       if (entry.workflow?.toolCallId === event.toolCallId) {
         entries.delete(key);
-        children.push(entry);
+        if (entry.ended !== true) {
+          children.push(entry);
+        }
       }
     }
 

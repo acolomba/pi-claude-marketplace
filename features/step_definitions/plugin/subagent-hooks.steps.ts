@@ -89,6 +89,7 @@ import type { RpcRecord } from "../../lib/pi-process.ts";
 import type {
   RealChildFixtureOptions,
   RealChildObservation,
+  RealWorkflowShape,
 } from "../../lib/real-subagent-child.ts";
 import type { SubagentHookSessionOptions } from "../../lib/subagent-hook-session.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -511,24 +512,49 @@ When(
   },
 );
 
+// Runs one foreground workflow call of the shape `shape` over the agents of
+// `table` and keeps it as the last turn. A child session reads as its
+// agent's ordinal in the table.
+async function runRealWorkflow(
+  world: ScenarioWorld,
+  asyncByDefault: string,
+  table: DataTable,
+  shape: RealWorkflowShape,
+): Promise<void> {
+  const observed = await runRealSubagentWorkflow(
+    {
+      ...(await realChildFixture(world)),
+      agents: parseRealChildAgents(table.raw()),
+      ...asyncByDefaultOption(asyncByDefault),
+    },
+    shape,
+  );
+  recordRealChildren(world, "real workflow children", observed.hookRuns, childSessions(observed), {
+    sessionId: observed.mainSessionId,
+    sessionFile: observed.mainSessionFile,
+    startupSessionId: observed.startupSessionId,
+  });
+}
+
 // HEVT-07: one `subagent` call of pi-subagents' named `parallel` workflow,
 // with `async: false`, holds a task for each agent; pi-subagents'
-// asyncByDefault decides where each child runs. A child session reads as
-// its agent's ordinal in the table.
+// asyncByDefault decides where each child runs.
 When(
   "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
   { timeout: FIXTURE_TIMEOUT_MS },
   async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
-    const observed = await runRealSubagentWorkflow({
-      ...(await realChildFixture(this)),
-      agents: parseRealChildAgents(table.raw()),
-      ...asyncByDefaultOption(asyncByDefault),
-    });
-    recordRealChildren(this, "real workflow children", observed.hookRuns, childSessions(observed), {
-      sessionId: observed.mainSessionId,
-      sessionFile: observed.mainSessionFile,
-      startupSessionId: observed.startupSessionId,
-    });
+    await runRealWorkflow(this, asyncByDefault, table, "parallel");
+  },
+);
+
+// HEVT-07: one `subagent` call with a `chain` and `async: false` runs a step
+// for each agent, one after another, with pi-subagents' workflow scripts
+// turned off, as pi-subagents requires for a top-level `chain`.
+When(
+  "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground chain with a real child of each of these agents in turn, of a plugin whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealWorkflow(this, asyncByDefault, table, "chain");
   },
 );
 
@@ -775,6 +801,28 @@ Then(
       requestTextRows(this, ({ lastUserTexts }) => lastUserTexts),
       table.raw(),
     );
+  },
+);
+
+// HEVT-07: the runs of the events that start and end a child, in the order
+// the hooks appended them. Other events of the turn can interleave with them
+// in any order, so the step compares these rows only and leaves the turn to
+// a step that compares every run.
+Then(
+  "the plugin's runs of the events that start and end a child come in this order:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const main = realMainSession(this);
+    const names = realSessionNames(realChildSessions(this), main);
+    const rows = runs
+      .filter(({ event }) => ["SubagentStart", "SubagentStop", "StopFailure"].includes(event))
+      .map((run) => [
+        stdinCell(run.stdin.session_id, names),
+        run.event,
+        stdinCell(run.stdin.agent_type, new Map()),
+        stdinCell(run.stdin.agent_id, names),
+      ]);
+    assert.deepStrictEqual([["session", "event", "agent type", "agent id"], ...rows], table.raw());
   },
 );
 

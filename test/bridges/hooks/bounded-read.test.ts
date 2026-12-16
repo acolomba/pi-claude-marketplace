@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { readFileHead } from "../../../extensions/pi-claude-marketplace/bridges/hooks/bounded-read.ts";
+import {
+  readFileHead,
+  readFileTail,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/bounded-read.ts";
 
 async function caseDirectory(t: TestContext): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), "bounded-read-"));
@@ -123,4 +126,41 @@ test("refuses a path whose open fails for another reason", async (t) => {
 
   // assert
   assert.deepStrictEqual(head, { kind: "refused" });
+});
+
+test("HEVT-07: reads the whole text of a file no longer than the bound from its end", async (t) => {
+  // arrange
+  const file = await fileHolding(t, "abcd");
+
+  // act
+  const tail = await readFileTail(file, 4);
+
+  // assert
+  assert.deepStrictEqual(tail, { kind: "read", text: "abcd", truncated: false });
+});
+
+test("HEVT-07: reads the last bytes of a longer file and marks it truncated", async (t) => {
+  // arrange
+  const file = await fileHolding(t, "abcde");
+
+  // act
+  const tail = await readFileTail(file, 4);
+
+  // assert
+  assert.deepStrictEqual(tail, { kind: "read", text: "bcde", truncated: true });
+});
+
+test("HEVT-07: a read of the end finds no file at a missing path and refuses a directory", async (t) => {
+  // arrange
+  const directory = await caseDirectory(t);
+  await mkdir(path.join(directory, "folder"));
+
+  // act
+  const reads = await Promise.all([
+    readFileTail(path.join(directory, "missing.jsonl"), 64),
+    readFileTail(path.join(directory, "folder"), 64),
+  ]);
+
+  // assert
+  assert.deepStrictEqual(reads, [{ kind: "absent" }, { kind: "refused" }]);
 });

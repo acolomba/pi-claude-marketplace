@@ -90,7 +90,7 @@ import { harnessDirectory, isRunning } from "./turn-records.ts";
 import type { Companion } from "./companions.ts";
 import type { HookRun } from "./hook-recorder.ts";
 import type { McpProfile } from "./mcp-implementation.ts";
-import type { RpcGitEnvironment, RpcRequest, RpcSandbox } from "./pi-process.ts";
+import type { RpcGitEnvironment, RpcRecord, RpcRequest, RpcSandbox } from "./pi-process.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The bound of each start: the provider, a Pi, or the main Pi's settling. */
@@ -202,6 +202,8 @@ export interface RealChildFixtureOptions {
   readonly piPath: string;
   /** pi-subagents' `asyncByDefault`, written to its configuration when set. */
   readonly asyncByDefault?: boolean;
+  /** Turns pi-subagents' workflow scripts off, so that one call can hold a `chain`. */
+  readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
   readonly compileCache?: string;
   /** Rows in the columns of `HOOKS` that this run's plugin holds after them. */
@@ -214,6 +216,12 @@ export interface RealChildFixtureOptions {
 export interface RealChildOptions extends RealChildFixtureOptions {
   readonly agents: readonly RealChildAgent[];
 }
+
+/**
+ * How one foreground workflow call holds the agents' tasks: as pi-subagents'
+ * named `parallel` workflow, or as a `chain` whose steps run one after another.
+ */
+export type RealWorkflowShape = "parallel" | "chain";
 
 /** One child session of the concurrent runner and how pi-subagents tags its prompt. */
 export interface ConcurrentChildLaunch {
@@ -541,10 +549,14 @@ async function createFixture(
     await writeFile(path.join(agentsDir, `${agent.name}.md`), agentText(agent));
   }
 
-  if (options.asyncByDefault !== undefined) {
+  const settings = {
+    ...(options.asyncByDefault === undefined ? {} : { asyncByDefault: options.asyncByDefault }),
+    ...(options.workflowScripts === false ? { disabledFeatures: ["workflow-scripts"] } : {}),
+  };
+  if (Object.keys(settings).length > 0) {
     const config = path.join(agentDir, "extensions", "subagent", "config.json");
     await mkdir(path.dirname(config), { recursive: true });
-    await writeFile(config, `${JSON.stringify({ asyncByDefault: options.asyncByDefault })}\n`);
+    await writeFile(config, `${JSON.stringify(settings)}\n`);
   }
 
   return {
@@ -723,12 +735,11 @@ function taskText(agent: string): string {
   return `${taskMarker(agent)}: run the tools.`;
 }
 
-// The main Pi's launches: one `subagent` call for each agent, or one call of
-// pi-subagents' named `parallel` workflow, in the foreground, with a task
-// for each agent.
+// The main Pi's launches: one `subagent` call for each agent, or one
+// foreground workflow call of the shape `shape` with a task for each agent.
 function launchScripts(
   launches: readonly ChildLaunch[],
-  shape: "single" | "workflow",
+  shape: "single" | RealWorkflowShape,
 ): readonly (readonly [string, readonly ScriptedToolCall[]])[] {
   if (shape === "single") {
     return launches.map(({ agent }) => [
@@ -738,19 +749,18 @@ function launchScripts(
   }
 
   const tasks = launches.map(({ agent }) => ({ agent, task: taskText(agent) }));
-  return [
-    [
-      WORKFLOW_PROMPT,
-      [{ tool: "subagent", arguments: { workflow: "parallel", args: { tasks }, async: false } }],
-    ],
-  ];
+  const call =
+    shape === "chain"
+      ? { chain: tasks, async: false }
+      : { workflow: "parallel", args: { tasks }, async: false };
+  return [[WORKFLOW_PROMPT, [{ tool: "subagent", arguments: call }]]];
 }
 
 // The scripts of the provider: the launches, each agent's task, and the main
 // control's bash call.
 function providerScript(
   launches: readonly ChildLaunch[],
-  shape: "single" | "workflow" = "single",
+  shape: "single" | RealWorkflowShape = "single",
 ): ReadonlyMap<string, readonly ScriptedToolCall[]> {
   return new Map([
     [MAIN_CONTROL_PROMPT, [{ tool: "bash", arguments: { command: "echo from-main" } }]],
@@ -1036,8 +1046,30 @@ export async function runRealSubagentChild(
   });
 }
 
+// The session file of each workflow child, by its agent, from the rows of
+// the workflow call's live updates that name both. A failed workflow's result
+// names no child, so its updates are the one source.
+function workflowSessionFiles(records: readonly RpcRecord[]): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const record of records) {
+    const update = record as { readonly partialResult?: { readonly details?: unknown } };
+    const details = update.partialResult?.details as
+      { readonly workflowChildren?: { readonly children?: unknown } } | undefined;
+    const rows = record.type === "tool_execution_update" ? details?.workflowChildren?.children : [];
+    for (const row of Array.isArray(rows) ? (rows as unknown[]) : []) {
+      const agent = recordedAgent(row);
+      const sessionFile = (row as { readonly sessionFile?: unknown }).sessionFile;
+      if (agent !== undefined && typeof sessionFile === "string") {
+        files.set(agent, sessionFile);
+      }
+    }
+  }
+
+  return files;
+}
+
 // Has the main Pi's model run one foreground workflow with a task for each
-// of `launches`, and returns what the workflow's result reports of each
+// of `launches`, and returns what the workflow's updates report of each
 // child, in launch order, once the main Pi settled, after asserting that each
 // child was offered and answered each of its calls.
 async function launchWorkflow(
@@ -1045,21 +1077,14 @@ async function launchWorkflow(
   launches: readonly ChildLaunch[],
 ): Promise<DetachedChildObservation[]> {
   const from = await promptMain(run, WORKFLOW_PROMPT, CHILD_TIMEOUT_MS);
-  const launched = run.pi
-    .recordsSince(from)
-    .find((record) => record.type === "tool_execution_end" && record.toolName === "subagent");
-  const details = (launched?.result as { readonly details?: Record<string, unknown> } | undefined)
-    ?.details;
-  const results: readonly unknown[] = Array.isArray(details?.results) ? details.results : [];
+  const files = workflowSessionFiles(run.pi.recordsSince(from));
   await settleMainPi(run, NOTICE_QUIET_MS);
   const children: DetachedChildObservation[] = [];
   for (const { agent, calls } of launches) {
     assertCallsAnswered(run, agent, calls);
-    const entry = results.find((candidate) => recordedAgent(candidate) === agent) as
-      { readonly sessionFile?: unknown } | undefined;
-    const sessionFile = typeof entry?.sessionFile === "string" ? entry.sessionFile : undefined;
+    const sessionFile = files.get(agent);
     children.push({
-      agent: recordedAgent(entry),
+      agent: sessionFile === undefined ? undefined : agent,
       mode: "foreground",
       state: undefined,
       pid: undefined,
@@ -1073,14 +1098,18 @@ async function launchWorkflow(
 
 /**
  * Installs the agents of `options`, runs a bash call in the main session,
- * then has the main Pi run one foreground workflow of pi-subagents with a
- * task for each agent, and returns what pi-subagents and the hooks recorded.
+ * then has the main Pi run one foreground workflow of pi-subagents of the
+ * shape `shape` with a task for each agent, and returns what pi-subagents and
+ * the hooks recorded. A `chain` turns pi-subagents' workflow scripts off.
  */
 export async function runRealSubagentWorkflow(
   options: RealChildOptions,
+  shape: RealWorkflowShape,
 ): Promise<RealChildObservation> {
   const launches = childLaunches(options.agents);
-  return withMainRun(options, options.agents, providerScript(launches, "workflow"), async (run) => {
+  const fixture: RealChildOptions =
+    shape === "chain" ? { ...options, workflowScripts: false } : options;
+  return withMainRun(fixture, options.agents, providerScript(launches, shape), async (run) => {
     await promptMain(run, MAIN_CONTROL_PROMPT, READY_TIMEOUT_MS);
     await settleMainPi(run);
     const children = await launchWorkflow(run, launches);
