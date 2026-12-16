@@ -5687,6 +5687,10 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionSt
 
 Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The splitter that every `/claude:plugin` command shares (`edge/args.ts`) reads `'` and `"` as quotes and does not report a quote that is left open. So `search don't` searches for `dont`, and `search it's broken` searches for the one term `its broken`. The user gets "nothing matched" and no error. The same holds for every other command that takes free text. The work: a usage error for an unclosed quote, in all commands, with a scenario that fails without the change. Check first what Claude Code does with an unclosed quote in a `/plugin` argument.
 
+## ATOMICTMP-01: a planted link at a temporary name sends an atomic write outside the scope
+
+Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
+
 ## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
 
 Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
