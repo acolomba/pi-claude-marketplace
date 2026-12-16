@@ -39,6 +39,7 @@ import {
 } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
 import { descriptionFallback } from "../domain/description-fallback.ts";
+import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import {
   bashMissingMessage,
@@ -53,6 +54,7 @@ import { errorMessage } from "../shared/errors.ts";
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
 
 import type { ShellRun } from "../domain/context-injection.ts";
+import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
@@ -84,7 +86,12 @@ export interface CommandInvocationRequest {
 /** What to do with the typed text. */
 export type CommandInvocationOutcome =
   | { readonly kind: "not-staged" }
-  | { readonly kind: "send"; readonly text: string }
+  | {
+      readonly kind: "send";
+      readonly text: string;
+      /** FMRUN-01: the settings of the run the text starts, from the command's frontmatter. */
+      readonly settings: RunSettings | undefined;
+    }
   | { readonly kind: "refuse"; readonly message: string };
 
 /** The side effects of an invocation. */
@@ -175,7 +182,7 @@ function commandVariables(
 ): Readonly<Record<string, string>> {
   const variables: Record<string, string> = {
     CLAUDE_SESSION_ID: request.sessionId,
-    CLAUDE_EFFORT: claudeEffort(request.thinkingLevel),
+    CLAUDE_EFFORT: parseSkillEffort(frontmatter.effort) ?? claudeEffort(request.thinkingLevel),
     // D-PG10-16: a user command's staged body keeps the literal, so this step fills it.
     CLAUDE_PROJECT_DIR: request.cwd,
   };
@@ -248,6 +255,7 @@ async function renderCommand(
       { authored, rendered, cwd: request.cwd },
       dependencies.mentions,
     ),
+    settings: runSettingsOf(file.frontmatter),
   };
 }
 
@@ -361,6 +369,7 @@ export async function expandStagedCommand(
         argumentNames: parseArgumentNames(file.frontmatter.arguments),
         variables: commandVariables(request, file.frontmatter),
       }),
+      settings: runSettingsOf(file.frontmatter),
     };
   } catch (error) {
     return refusalFor(error);

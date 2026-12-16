@@ -24,7 +24,7 @@ function effortWord(raw: string): string {
  * `undefined` for any other value: a word that is no effort (`off` and
  * `minimal` included), an integer, a list, or a mapping.
  */
-function parseSkillEffort(raw: unknown): ClaudeEffort | undefined {
+export function parseSkillEffort(raw: unknown): ClaudeEffort | undefined {
   if (typeof raw !== "string") {
     return undefined;
   }

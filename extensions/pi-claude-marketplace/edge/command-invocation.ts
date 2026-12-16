@@ -12,6 +12,7 @@ import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
 } from "../orchestrators/command-invocation.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -75,10 +76,13 @@ function commandRequest(
  * invocation sends on), and any other command or template (D-CF1-03).
  *
  * The extension factory registers it after the skill-alias rewrite, so the
- * handler sees the text that Pi will expand.
+ * handler sees the text that Pi will expand. FMRUN-01: a command whose
+ * frontmatter sets run settings leaves a pending start in `record`, keyed on
+ * the text it sends.
  */
 export function registerCommandInvocation(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "expect">,
   invoke: (
     request: CommandInvocationRequest,
   ) => Promise<CommandInvocationOutcome> = invokeStagedCommand,
@@ -117,7 +121,12 @@ export function registerCommandInvocation(
       return PASS_THROUGH;
     }
 
-    return finishedTransform(outcome.text, event);
+    const result = finishedTransform(outcome.text, event);
+    if (outcome.settings !== undefined) {
+      record.expect(result.text, outcome.settings);
+    }
+
+    return result;
   };
 
   pi.on("input", (event, ctx) => {

@@ -430,7 +430,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   registerSkillAliases(pi, runRecord, pluginNames);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
-  registerCommandInvocation(pi);
+  registerCommandInvocation(pi, runRecord);
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
   // first, so PostToolUse hooks see the file as read.

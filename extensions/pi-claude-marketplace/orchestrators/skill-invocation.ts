@@ -39,7 +39,7 @@ import {
   substituteArguments,
 } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
-import { runSettingsOf } from "../domain/run-settings.ts";
+import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
 import { getAgentDir, parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import {
   bashMissingMessage,
@@ -170,7 +170,7 @@ function invocationVariables(
   const record = readSkillRecord(frontmatter);
   return {
     CLAUDE_SESSION_ID: request.sessionId,
-    CLAUDE_EFFORT: claudeEffort(request.thinkingLevel),
+    CLAUDE_EFFORT: parseSkillEffort(frontmatter.effort) ?? claudeEffort(request.thinkingLevel),
     CLAUDE_SKILL_DIR: skill.baseDir,
     // D-PG10-16: a user skill's staged file keeps the literal, so this step fills it.
     CLAUDE_PROJECT_DIR: request.cwd,

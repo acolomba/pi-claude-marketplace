@@ -9,6 +9,7 @@ import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -22,6 +23,7 @@ type InputListener = (
 ) => InputEventResult | Promise<InputEventResult>;
 type CommandInvoker = (request: CommandInvocationRequest) => Promise<CommandInvocationOutcome>;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
+type PendingStarts = Pick<RunRecord, "expect">;
 
 function piCommand(name: string, source: PiCommand["source"], file: string): PiCommand {
   return {
@@ -43,6 +45,7 @@ function register(
   createInvocationId: () => string = () => {
     throw new Error("an invocation that is not refused must not open a notification run");
   },
+  record: PendingStarts = mock<PendingStarts>({ exactParams: true, name: "run record" }),
 ): { pi: ExtensionAPI; input: (event: InputEvent, ctx: ExtensionContext) => unknown } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const input = It.willCapture<InputListener>("input");
@@ -51,7 +54,7 @@ function register(
   })
     .thenReturn()
     .times(1);
-  registerCommandInvocation(pi, invoke, createInvocationId);
+  registerCommandInvocation(pi, record, invoke, createInvocationId);
   return {
     pi,
     input: (event, ctx) => {
@@ -241,7 +244,7 @@ for (const source of ["interactive", "rpc"] as const) {
     // arrange
     const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
     when(() => invoke(greetRequest("Ada  'New York'")))
-      .thenResolve({ kind: "send", text: "Greet Ada." })
+      .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined })
       .times(1);
     const ctx = invocationContext();
     const { pi, input } = register(invoke);
@@ -265,7 +268,7 @@ test("D-CF3-06: sends an empty argument string when nothing follows the command"
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("")))
-    .thenResolve({ kind: "send", text: "Greet someone." })
+    .thenResolve({ kind: "send", text: "Greet someone.", settings: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -286,7 +289,7 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
   const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "Greet Ada." })
+    .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -309,7 +312,7 @@ test("prefixes a sent body that starts with another command with a zero-width sp
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "/demo:other Ada" })
+    .thenResolve({ kind: "send", text: "/demo:other Ada", settings: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -325,6 +328,79 @@ test("prefixes a sent body that starts with another command with a zero-width sp
   assert.deepStrictEqual(outcome, { action: "transform", text: "\u200B/demo:other Ada" });
   verify(pi);
   verify(ctx);
+  verify(invoke);
+});
+
+test("FMRUN-01: keeps the run settings of a command as a pending start keyed on the text it sends", async () => {
+  // arrange
+  const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+  when(() => invoke(greetRequest("Ada")))
+    .thenResolve({ kind: "send", text: "/demo:other Ada", settings: { effort: "high" } })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect("\u200B/demo:other Ada", { effort: "high" });
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext();
+  const { pi, input } = register(
+    invoke,
+    () => {
+      throw new Error("a sent command must not open a notification run");
+    },
+    record,
+  );
+  expectInvocationReads(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "\u200B/demo:other Ada" });
+  verify(pi);
+  verify(ctx);
+  verify(invoke);
+  verify(record);
+});
+
+test("FMRUN-01: a refused command leaves no pending start", async () => {
+  // arrange
+  const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+    .thenResolve({ kind: "refuse", message: "Cannot run /demo:greet in an untrusted project." })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  const ctx = invocationContext("rpc");
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const { pi, input } = register(invoke, () => "invocation-1", record);
+  expectInvocationReads(pi, 2);
+  expectNotificationRun(pi);
+  when(() => {
+    pi.appendEntry("claude-plugin", {
+      schemaVersion: 1,
+      kind: "usage-error",
+      origin: { kind: "command", commandId: "demo:greet", invocationId: "invocation-1" },
+      severity: "error",
+      needsReload: false,
+      message: "Cannot run /demo:greet in an untrusted project.",
+      usage: "",
+    });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const outcome = await input({ type: "input", text: "/demo:greet Ada", source: "rpc" }, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "handled" });
+  verify(record);
   verify(invoke);
 });
 

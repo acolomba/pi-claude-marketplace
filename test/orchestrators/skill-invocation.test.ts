@@ -166,20 +166,27 @@ describe("invokeBridgedSkill", () => {
     });
   });
 
-  test("FMRUN-01: carries the run settings of the skill's frontmatter effort", async () => {
-    // arrange
-    const files = { [PROJECT_SKILL]: skillFile("Review the change.", ["effort: High"]) };
+  for (const { effort, settings, filled } of [
+    { effort: "High", settings: { effort: "high" }, filled: "high" },
+    { effort: "banana", settings: undefined, filled: "medium" },
+  ] as const) {
+    test(`FMRUN-01: a skill whose frontmatter effort is ${effort} runs with settings ${JSON.stringify(settings)} and fills the effort ${filled}`, async () => {
+      // arrange
+      const files = {
+        [PROJECT_SKILL]: skillFile("Effort ${CLAUDE_EFFORT}.", [`effort: ${effort}`]),
+      };
 
-    // act
-    const outcome = await invokeBridgedSkill(request({ args: "" }), dependencies(files));
+      // act
+      const outcome = await invokeBridgedSkill(request({ args: "" }), dependencies(files));
 
-    // assert
-    assert.deepStrictEqual(outcome, {
-      kind: "ok",
-      settings: { effort: "high" },
-      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Review the change."),
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "ok",
+        settings,
+        text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, `Effort ${filled}.`),
+      });
     });
-  });
+  }
 
   test("D-CF2-06: frames a user skill under the agent directory", async () => {
     // arrange
@@ -908,6 +915,18 @@ describe("fillSkillRead", () => {
         "Status: !`printf ran`",
       ].join("\n"),
     );
+  });
+
+  test("FMRUN-01: fills the effort of the skill's own frontmatter in a read", async () => {
+    // arrange
+    const content = skillFile("Effort ${CLAUDE_EFFORT}.", ["effort: low"]);
+    const files = { [PROJECT_SKILL]: content };
+
+    // act
+    const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+
+    // assert
+    assert.strictEqual(text, content.replace("${CLAUDE_EFFORT}", "low"));
   });
 
   test("D-PG10-16: fills the project directory of a user skill the model reads in a project pi does not trust", async () => {

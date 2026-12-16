@@ -327,7 +327,7 @@ for (const { params, name, expandedArgs } of [
     when(() =>
       expand(callRequest({ name, typed: `/${name}`, args: expandedArgs }), "run_plugin_command"),
     )
-      .thenResolve({ kind: "send", text: "Deploy now." })
+      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);
     armCall(pi);
@@ -361,7 +361,7 @@ for (const { mode, reloadCommand } of [
     // arrange
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
     when(() => expand(callRequest({ reloadCommand }), "run_plugin_command"))
-      .thenResolve({ kind: "send", text: "Deploy now." })
+      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);
     armCall(pi);

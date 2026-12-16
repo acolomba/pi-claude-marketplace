@@ -143,6 +143,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: "Greet the person named in the arguments.\n\nARGUMENTS: Ada",
     });
   });
@@ -161,9 +162,28 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: "Session session-1, effort medium, project /work.",
     });
   });
+
+  for (const { effort, settings, filled } of [
+    { effort: "High", settings: { effort: "high" }, filled: "high" },
+    { effort: "banana", settings: undefined, filled: "medium" },
+  ] as const) {
+    test(`FMRUN-01: a command whose frontmatter effort is ${effort} runs with settings ${JSON.stringify(settings)} and fills the effort ${filled}`, async () => {
+      // arrange
+      const files = {
+        [PROJECT_COMMAND]: commandFile("Effort ${CLAUDE_EFFORT}.", [`effort: ${effort}`]),
+      };
+
+      // act
+      const outcome = await invokeStagedCommand(request({ args: "" }), dependencies(files));
+
+      // assert
+      assert.deepStrictEqual(outcome, { kind: "send", settings, text: `Effort ${filled}.` });
+    });
+  }
 
   for (const { title, cwd, body, expectedText } of [
     {
@@ -203,7 +223,7 @@ describe("invokeStagedCommand", () => {
       );
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText });
+      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText, settings: undefined });
     });
   }
 
@@ -215,7 +235,7 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request({ args: "" }), dependencies(files));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Deploy  now" });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Deploy  now", settings: undefined });
   });
 
   test("D-CF1-01: fills the names the frontmatter declares", async () => {
@@ -231,7 +251,11 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Hello Ada from New York." });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Hello Ada from New York.",
+      settings: undefined,
+    });
   });
 
   const RECORD = '"pi-claude-marketplace": {"pluginRoot":"/p","pluginData":"/d"}';
@@ -276,7 +300,7 @@ describe("invokeStagedCommand", () => {
       const outcome = await invokeStagedCommand(request({ args: typed }), dependencies(files));
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText });
+      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText, settings: undefined });
     });
   }
 
@@ -292,7 +316,11 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Open /work/notes" });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Open /work/notes",
+      settings: undefined,
+    });
   });
 
   test("D-CF1-01: sends a body that starts with another command as it is, which pi expands again", async () => {
@@ -303,7 +331,7 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request(), dependencies(files));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "/demo:other Ada" });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "/demo:other Ada", settings: undefined });
   });
 
   for (const { title, commands } of [
@@ -359,7 +387,7 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
   });
 
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
@@ -380,7 +408,7 @@ describe("invokeStagedCommand", () => {
     });
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Status: ok" });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Status: ok", settings: undefined });
     assert.deepStrictEqual(shell.requests, [
       { command: "printf ok", shell: "bash", cwd: CWD, env: { PATH: "/usr/bin" } },
     ]);
@@ -397,7 +425,11 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Echo: \\! `printf pwned`" });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Echo: \\! `printf pwned`",
+      settings: undefined,
+    });
   });
 
   test("T-01-24: refuses with Claude Code's message when a context command fails", async () => {
@@ -495,7 +527,7 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
   });
 
   test("D-CF3-06: refuses a staged command whose file cannot be read", async () => {
@@ -626,7 +658,7 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
     assert.deepStrictEqual(reads, [USER_COMMAND]);
   });
 
@@ -650,7 +682,7 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request(), recordingReads(changing, reads));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
     assert.deepStrictEqual(reads, [PROJECT_COMMAND]);
   });
 
@@ -668,7 +700,7 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
   });
   test("PG-SKILL-01: appends the file a body mentions after the rendered body", async () => {
     // arrange
@@ -681,6 +713,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: 'Review @/work/x.md for Ada.\n\n<file name="/work/x.md">\nCheck.\n</file>',
     });
   });
@@ -697,7 +730,11 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "@/work/secret.md" });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "@/work/secret.md",
+      settings: undefined,
+    });
     assert.deepStrictEqual(mentions.asked, ["stat /work/$ARGUMENTS"]);
   });
 
@@ -715,6 +752,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: 'See @/work/notes.md\n\n<file name="/work/notes.md">\nNotes.\n</file>',
     });
     assert.deepStrictEqual(mentions.asked, ["stat /work/notes.md", "read /work/notes.md"]);
@@ -743,6 +781,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: 'Status: ok @/work/x.md\n\n<file name="/work/x.md">\nCheck.\n</file>',
     });
     assert.deepStrictEqual(mentions.asked, ["shell", "stat /work/x.md", "read /work/x.md"]);
@@ -819,8 +858,33 @@ describe("expandStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Review @/work/x.md" });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Review @/work/x.md",
+      settings: undefined,
+    });
     assert.deepStrictEqual(mentions.asked, []);
+  });
+
+  test("FMRUN-01: carries the run settings of the command's frontmatter effort and fills that effort", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("Effort ${CLAUDE_EFFORT}.", ["effort: max"]),
+    };
+
+    // act
+    const outcome = await expandStagedCommand(
+      request({ args: "" }),
+      "run_plugin_command",
+      dependencies(files),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      settings: { effort: "max" },
+      text: "Effort max.",
+    });
   });
 
   test("D-CF3-01: fills the body with the arguments and variables and leaves its context command literal", async () => {
@@ -838,6 +902,7 @@ describe("expandStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      settings: undefined,
       text: "Greet Ada in /work at medium. Status: !`printf ran`",
     });
   });
