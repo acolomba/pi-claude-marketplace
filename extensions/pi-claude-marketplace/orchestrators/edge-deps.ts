@@ -5,23 +5,23 @@
 // shape it returns are declared HERE; edge/completions/data.ts
 // republishes the resolver under that spelling) from the
 // persistence/state-io + persistence/locations +
-// domain/manifest + domain/resolver surfaces. This file lives in `orchestrators/` so that
+// plugin/candidate-facts surfaces. This file lives in `orchestrators/` so that
 // `edge/register.ts` (which legally imports from `orchestrators/`) can
-// reach all four underlying modules without violating BLOCK C's
+// reach the underlying modules without violating BLOCK C's
 // edge/ -> persistence/ restriction (edge/ -> domain/ has been allowed
-// directly (D-21-02); the domain/manifest read still routes
+// directly (D-21-02); the catalog read still routes
 // through here because it's paired with the persistence/ read in the same
 // resolver interface).
 //
 // Architectural seam:
-//   - shared/completion-cache.ts: pure paths + rebuild callbacks
+//   - shared/completion-cache.ts: keeps the plugin facts
 //     (shared/ MUST NOT import persistence/).
 //   - edge/completions/data.ts: republishes `LocationsResolverLike` below
 //     as `LocationsResolver` (edge/ MUST NOT import persistence/, and the
 //     republish is type-only, so it does not).
-//   - orchestrators/edge-deps.ts: IMPLEMENTS the resolver by closing over
-//     loadState + manifest read + resolveStrict (orchestrators/ MAY
-//     import persistence/ and domain/).
+//   - orchestrators/edge-deps.ts: IMPLEMENTS the resolver over loadState and
+//     readCatalogFacts, the reader of the facts that `list` and `search` use
+//     (SCACHE-01). It classifies no plugin files of its own.
 //   - edge/register.ts: calls makeLocationsResolver and threads the
 //     resolver into getArgumentCompletions; the slash-command surface
 //     itself stays inside edge/.
@@ -30,29 +30,24 @@
 //   - loadStateForScope: throws state-load errors verbatim. The completion
 //     data leaves a scope that throws out of the completions (TC-9, amended
 //     by NFR-2: a completion lookup that rejects ends the Pi process).
-//   - loadManifestForMarketplace: catches anything thrown during manifest
-//     read or per-plugin resolution and re-throws as ManifestSoftFailError.
-//     The cache layer's getPluginIndex catches that discriminator and
-//     writes the TC-8 `_loadError` poison row (returning [] to callers).
+//   - pluginRows: never rejects. Any failure gives no rows for that one
+//     marketplace and one debug-log line (TC-8, NFR-2), and nothing keeps the
+//     failure, so the next lookup reads again (SCACHE-05).
 
 import { lookupDeclaredPlugin } from "../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../domain/manifest.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { loadState } from "../persistence/state-io.ts";
-import { ManifestSoftFailError } from "../shared/completion-cache.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { ownValue, setOwn } from "../shared/own-key.ts";
 
-import { pluginFactReader } from "./plugin/candidate-facts.ts";
+import { readCatalogFacts } from "./plugin/candidate-facts.ts";
 import { classifyInstalledForImplementation } from "./plugin/list-installed-row.ts";
 import { classifyPluginFact } from "./plugin/plugin-state-classifier.ts";
 
-import type { ManifestPluginEntry } from "../domain/manifest-lookup.ts";
 import type { MarketplaceManifest } from "../domain/manifest.ts";
 import type { ActiveMcpImplementation } from "../domain/mcp-implementation.ts";
-import type { ExtensionState } from "../persistence/state-io.ts";
-import type { PluginIndexRow } from "../shared/completion-cache.ts";
+import type { CompletionCache } from "../shared/completion-cache.ts";
 import type { Scope } from "../shared/types.ts";
 import type {
   ComposeInstalledListRowOptions,
@@ -87,36 +82,49 @@ export interface MarketplaceStateRecordLike {
   readonly plugins?: Record<string, unknown>;
 }
 
+/** One plugin of a marketplace, with the state that completion filters by. */
+export interface PluginIndexRow {
+  readonly name: string;
+  // LIST-02 / D-67-02: the finer states let completion offer the `--partial`
+  // candidate sets without a second classifier.
+  readonly status:
+    | "installed"
+    | "upgradable"
+    | "partially-installed"
+    | "partially-installed-upgradable"
+    | "partially-upgradable"
+    | "available"
+    | "partially-available"
+    | "unavailable"
+    | "remote";
+}
+
 /**
  * Injection surface that lets edge/completions reach into persistence/state
- * + domain/manifest WITHOUT importing them (D-v1.0-01-11 / ESLint BLOCK C keeps
+ * and the catalogs WITHOUT importing them (D-v1.0-01-11 / ESLint BLOCK C keeps
  * edge/ from importing persistence/). Constructed by `makeLocationsResolver`
  * below and threaded through getArgumentCompletions by edge/register.ts,
  * which reaches it through the `LocationsResolver` republish in
  * edge/completions/data.ts.
- *
- * The two rebuild-callback resolvers (loadStateForScope,
- * loadManifestForMarketplace) MUST throw to signal failure -- the cache layer
- * uses ManifestSoftFailError as the soft-fail discriminator (TC-8). A
- * loadStateForScope failure leaves that scope out of the completions (TC-9,
- * amended by NFR-2).
  */
 export interface LocationsResolverLike {
   /**
-   * The run's active MCP implementation, whose view each row shows (D-P6-22,
-   * MREC-03): a row is classified as `list` classifies it under this
-   * implementation. Required, because every caller names the implementation
-   * (D-P3-03).
+   * Loads state.json for a scope. Rejects when it does not load, and the
+   * completion data then leaves that scope out (TC-9, amended by NFR-2).
    */
-  readonly mcpImplementation: ActiveMcpImplementation;
-  /** Cache file path for a scoped marketplace's plugin index. */
-  pluginCachePath(scope: Scope, marketplace: string): Promise<string>;
-  /** Loads state.json for a scope (cache-miss rebuild path). */
   loadStateForScope(scope: Scope): Promise<{
     marketplaces: Record<string, MarketplaceStateRecordLike>;
   }>;
-  /** Loads + bucketizes a marketplace's manifest into PluginIndexRow shape. */
-  loadManifestForMarketplace(scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]>;
+  /**
+   * Returns the plugins of one marketplace as `list` classifies them now: the
+   * install records first, then the other catalog entries. Never rejects: a
+   * marketplace that cannot be read has no rows (TC-8, NFR-2).
+   */
+  pluginRows(
+    scope: Scope,
+    marketplace: string,
+    completionCache: CompletionCache,
+  ): Promise<readonly PluginIndexRow[]>;
 }
 
 /**
@@ -134,7 +142,7 @@ function completionStatus(view: InstalledRecordView): PluginIndexRow["status"] {
 }
 
 /**
- * LIST-02 / D-67-02 / D-P6-22: build the cache row for ONE installed plugin
+ * LIST-02 / D-67-02 / D-P6-22: build the row for ONE installed plugin
  * through `classifyInstalledForImplementation`, the classification
  * `composeInstalledListRow` uses, for the resolver's implementation. The
  * manifest entry comes from `lookupDeclaredPlugin`, as `list` finds it, so
@@ -143,7 +151,6 @@ function completionStatus(view: InstalledRecordView): PluginIndexRow["status"] {
  */
 async function classifyInstalledPluginRow(
   pluginName: string,
-  installed: ExtensionState["marketplaces"][string]["plugins"][string],
   manifest: MarketplaceManifest,
   marketplaceOptions: Omit<ComposeInstalledListRowOptions, "pluginName" | "lookup">,
 ): Promise<PluginIndexRow> {
@@ -153,24 +160,7 @@ async function classifyInstalledPluginRow(
     lookup: lookupDeclaredPlugin(manifest, pluginName),
   });
 
-  return { name: pluginName, status: completionStatus(view), version: installed.version };
-}
-
-/**
- * LIST-02 / D-67-02: builds the cache row for ONE manifest entry that is not
- * installed. `list` and the completions read the same fact of the entry, so
- * their states cannot differ (RSTA-01). `partially-available` stays apart from
- * `unavailable`, so the `--partial` candidate sets can offer it.
- */
-async function classifyNotInstalledPluginRow(
-  entry: ManifestPluginEntry,
-  factOf: ComposeInstalledListRowOptions["factOf"],
-): Promise<PluginIndexRow> {
-  return {
-    name: entry.name,
-    status: classifyPluginFact(await factOf(entry)),
-    ...(entry.version !== undefined && { version: entry.version }),
-  };
+  return { name: pluginName, status: completionStatus(view) };
 }
 
 /**
@@ -190,12 +180,6 @@ export function makeLocationsResolver(
   mcpImplementation: ActiveMcpImplementation,
 ): LocationsResolverLike {
   return {
-    mcpImplementation,
-
-    pluginCachePath(scope: Scope, marketplace: string): Promise<string> {
-      return locationsFor(scope, cwd).pluginCacheFile(marketplace);
-    },
-
     async loadStateForScope(scope: Scope) {
       const locations = locationsFor(scope, cwd);
       const state = await loadState(locations.extensionRoot);
@@ -211,27 +195,23 @@ export function makeLocationsResolver(
       return { marketplaces: projected };
     },
 
-    async loadManifestForMarketplace(
-      scope: Scope,
-      marketplace: string,
-    ): Promise<readonly PluginIndexRow[]> {
+    async pluginRows(scope, marketplace, completionCache) {
       try {
         const locations = locationsFor(scope, cwd);
         const state = await loadState(locations.extensionRoot);
         const mp = ownValue(state.marketplaces, marketplace);
         if (mp === undefined) {
-          // No state record for the requested marketplace in this scope.
-          // The cache layer treats ManifestSoftFailError as the TC-8 poison
-          // signal; subsequent reads return []. The orchestrator-side
-          // invalidation call-sites clear the poison once the user
-          // fixes the underlying state.
-          throw new ManifestSoftFailError(
-            new Error(`Marketplace "${marketplace}" has no state record in scope "${scope}".`),
-          );
+          return [];
         }
 
-        const parsed = await loadMarketplaceManifest(mp.manifestPath);
-        const factOf = pluginFactReader({ locations, marketplace: mp, mcpImplementation });
+        // D-PS-15: a local folder goes through the cache here too, so a change
+        // of a plugin's own files can stay unseen until its facts expire.
+        const { manifest, factOf, save } = await readCatalogFacts({
+          completionCache,
+          locations,
+          marketplace: mp,
+          mcpImplementation,
+        });
         const installedRowOptions = {
           pluginScope: scope,
           marketplaceScope: scope,
@@ -243,47 +223,32 @@ export function makeLocationsResolver(
 
         const installedNames = new Set(Object.keys(mp.plugins));
         const rows: PluginIndexRow[] = [];
-
-        // Installed entries first. LIST-02 / D-67-02: the finer state
-        // (installed | upgradable | partially-installed | partially-upgradable) is
-        // derived by the SHARED composition the `list` orchestrator uses, for
-        // the resolver's implementation (D-P6-22) -- so the completion cache
-        // never diverges from `list` (no provider-local reclassification).
-        for (const [pluginName, installed] of Object.entries(mp.plugins)) {
+        for (const pluginName of installedNames) {
           rows.push(
             // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed plugins, one row each
-            await classifyInstalledPluginRow(pluginName, installed, parsed, installedRowOptions),
+            await classifyInstalledPluginRow(pluginName, manifest, installedRowOptions),
           );
         }
 
-        // Not-installed manifest entries (skip already-installed names).
-        for (const entry of parsed.plugins) {
+        for (const entry of manifest.plugins) {
           if (installedNames.has(entry.name)) {
             continue;
           }
 
-          rows.push(
-            // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one row each
-            await classifyNotInstalledPluginRow(entry, factOf),
-          );
+          // RSTA-01: `partially-available` stays apart from `unavailable`, so the
+          // `--partial` candidate sets can offer it.
+          // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one fact each
+          rows.push({ name: entry.name, status: classifyPluginFact(await factOf(entry)) });
         }
 
+        await save();
         return rows;
       } catch (err) {
-        if (err instanceof ManifestSoftFailError) {
-          throw err;
-        }
-
-        // Any other failure (ENOENT on manifest, JSON parse, schema fail,
-        // unexpected exception) becomes the TC-8 soft-fail signal. The
-        // cache writes the poison row and returns [] to the completion
-        // consumer -- the slash-command surface never sees the throw. Record
-        // the original failure on the debug seam first, so a bug unrelated to
-        // a missing/malformed manifest doesn't fold away without a trace.
         hookDebugLog(
-          `loadManifestForMarketplace failed for "${marketplace}" in scope "${scope}": ${errorMessage(err)}`,
+          `${marketplace} in the ${scope} scope offers no plugin: ${errorMessage(err)}`,
+          "completions",
         );
-        throw new ManifestSoftFailError(err);
+        return [];
       }
     },
   };

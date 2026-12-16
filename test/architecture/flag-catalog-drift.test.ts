@@ -71,19 +71,14 @@ import { createCompletionCache } from "../../extensions/pi-claude-marketplace/sh
 import type { LocationsResolver } from "../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type { CatalogVerb } from "../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import type { MarketplaceStateRecordLike } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
-import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 
 // The flag-completion branch never consults the resolver (it returns before any
 // state/manifest load), so an empty stub resolver is sufficient.
 const EMPTY_RESOLVER: LocationsResolver = {
-  mcpImplementation: "adapter",
-  pluginCachePath(scope: Scope, marketplace: string): Promise<string> {
-    return Promise.resolve(`/nonexistent/${scope}/${marketplace}.json`);
-  },
   loadStateForScope(): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> {
     return Promise.resolve({ marketplaces: {} });
   },
-  loadManifestForMarketplace(): Promise<readonly never[]> {
+  pluginRows(): Promise<readonly never[]> {
     return Promise.resolve([]);
   },
 };

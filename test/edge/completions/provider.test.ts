@@ -57,18 +57,18 @@
 // with `description` required, so no conditional arm handles a missing description.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
 import https from "node:https";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { getArgumentCompletions } from "../../../extensions/pi-claude-marketplace/edge/completions/provider.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
 import type { LocationsResolver } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
-import type { MarketplaceStateRecordLike } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
-import type { PluginIndexRow } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import type {
+  MarketplaceStateRecordLike,
+  PluginIndexRow,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /** The shape of one emitted suggestion, written out rather than imported. */
@@ -79,7 +79,7 @@ interface Suggestion {
 }
 
 interface SeededResolver {
-  readonly completionCache: ReturnType<typeof createCompletionCache>;
+  readonly completionCache: CompletionCache;
   readonly resolver: LocationsResolver;
 }
 
@@ -129,7 +129,7 @@ function marketplacesForScope(scope: Scope): Record<string, MarketplaceStateReco
   return scope === "user" ? { hub: { plugins: {} } } : { lab: { plugins: {} } };
 }
 
-function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow[] | undefined {
+function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow[] {
   if (scope === "user" && marketplace === "hub") {
     return hubManifest();
   }
@@ -138,7 +138,7 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
     return labManifest();
   }
 
-  return undefined;
+  return [];
 }
 
 /**
@@ -169,49 +169,27 @@ function installNetworkTrap(t: TestContext): void {
 }
 
 /**
- * One temporary cache root and completion-cache owner per case. Removal is
- * registered before the act, so an early throw still unwinds the filesystem
- * fixture.
+ * One resolver over the two seeded marketplaces and one completion-cache owner
+ * per case.
  *
- * No environment is substituted here. Neither `provider.ts`, `data.ts` nor
- * `shared/completion-cache.ts` -- nor anything else in their import closure --
- * reads `process.env`, `homedir()` or `getAgentDir()`; every path arrives
- * through the injected resolver. A `HOME` substitution would change nothing
- * observable, so this helper does not carry one.
+ * No environment is substituted here. Nothing in the import closure of
+ * `provider.ts` and `data.ts` reads `process.env`, `homedir()` or
+ * `getAgentDir()` on these paths: the injected resolver answers every read.
  */
-async function seedResolver(t: TestContext, label: string): Promise<SeededResolver> {
-  const completionCache = createCompletionCache();
-  const cacheRoot = await mkdtemp(path.join(tmpdir(), `provider-${label}-cache-`));
-  t.after(async () => {
-    await rm(cacheRoot, { recursive: true, force: true });
-  });
+function seedResolver(t: TestContext): SeededResolver {
   installNetworkTrap(t);
 
   const resolver = {
-    mcpImplementation: "adapter",
-
-    pluginCachePath: (scope: Scope, marketplace: string): Promise<string> =>
-      Promise.resolve(path.join(cacheRoot, scope, "plugins", `${marketplace}.json`)),
-
     loadStateForScope: (
       scope: Scope,
     ): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> =>
       Promise.resolve({ marketplaces: marketplacesForScope(scope) }),
 
-    loadManifestForMarketplace: (
-      scope: Scope,
-      marketplace: string,
-    ): Promise<readonly PluginIndexRow[]> => {
-      const rows = manifestFor(scope, marketplace);
-      if (rows === undefined) {
-        return Promise.reject(new Error(`no manifest seeded for ${scope}/${marketplace}`));
-      }
-
-      return Promise.resolve(rows);
-    },
+    pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
+      Promise.resolve(manifestFor(scope, marketplace)),
   } satisfies LocationsResolver;
 
-  return { completionCache, resolver };
+  return { completionCache: createCompletionCache(), resolver };
 }
 
 // ---------------------------------------------------------------------------
@@ -237,7 +215,7 @@ for (const { prefix, expected } of [
 ]) {
   test(`AAP-04 offers on and off after "${prefix}"`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "autoapply-value");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -249,7 +227,7 @@ for (const { prefix, expected } of [
 
 test("AAP-04 offers nothing after the autoapply value", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "autoapply-done");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("autoapply on ", resolver, completionCache);
@@ -264,7 +242,7 @@ test("AAP-04 offers nothing after the autoapply value", async (t) => {
 
 test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declaration order", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "top-level-empty");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("", resolver, completionCache);
@@ -299,7 +277,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
 
 test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "top-level-reload");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("re", resolver, completionCache);
@@ -314,7 +292,7 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
 
 test("offers no flag after reload (RELOADCMD-D1)", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "reload-flags");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("reload -", resolver, completionCache);
@@ -344,7 +322,7 @@ for (const { prefix, expected } of [
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-1 narrows the top-level vocabulary to ${String(expected.length)} entr(ies) for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, `top-level-${prefix}`);
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -362,7 +340,7 @@ for (const { prefix, expected } of [
 
 test("a top-level token one character short still offers the subcommand vocabulary", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "promote-short");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplac", resolver, completionCache);
@@ -373,7 +351,7 @@ test("a top-level token one character short still offers the subcommand vocabula
 
 test("TC-2 promotes an exact top-level token with no trailing space to the next argument", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "promote-exact");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplace", resolver, completionCache);
@@ -395,7 +373,7 @@ test("TC-2 promotes an exact top-level token with no trailing space to the next 
 
 test("TC-2 offers the marketplace vocabulary after the marketplace token and a space", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "marketplace-space");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplace ", resolver, completionCache);
@@ -429,7 +407,7 @@ for (const { prefix, expected } of [
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-2 narrows the marketplace vocabulary to ${String(expected.length)} entr(ies) for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "marketplace-narrow");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -441,7 +419,7 @@ for (const { prefix, expected } of [
 
 test("TC-2 promotes an exact marketplace subcommand token to the name argument", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "promote-nested");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplace remove", resolver, completionCache);
@@ -486,7 +464,7 @@ for (const { prefix, expected } of [
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-5 offers marketplace names from both scopes for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "marketplace-names");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -498,7 +476,7 @@ for (const { prefix, expected } of [
 
 test("TC-5 offers no name argument for a marketplace verb that takes none", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "marketplace-add");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplace add ", resolver, completionCache);
@@ -509,7 +487,7 @@ test("TC-5 offers no name argument for a marketplace verb that takes none", asyn
 
 test("TC-5 offers nothing past the single marketplace name a list head accepts", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "list-surplus");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("list hub ", resolver, completionCache);
@@ -543,7 +521,7 @@ for (const { prefix, expected } of [
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-4 offers the scope values after the scope flag for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "scope-values");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -555,7 +533,7 @@ for (const { prefix, expected } of [
 
 test("TC-4 offers nothing for a scope flag pair that carries no subcommand", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "scope-only");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("--scope user ", resolver, completionCache);
@@ -572,7 +550,7 @@ test("TC-4 offers nothing for a scope flag pair that carries no subcommand", asy
 
 test("TC-3 prepends the global scope flag before a verb's own completable flags", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-install");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("install -", resolver, completionCache);
@@ -601,7 +579,7 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
 
 test("TC-3 offers only scope and preview flags for standalone prune", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-prune");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("prune -", resolver, completionCache);
@@ -619,7 +597,7 @@ test("TC-3 offers only scope and preview flags for standalone prune", async (t) 
 
 test("TC-3 offers the scope and keep-data flags for reset (RST-01)", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-reset");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("reset -", resolver, completionCache);
@@ -637,7 +615,7 @@ test("TC-3 offers the scope and keep-data flags for reset (RST-01)", async (t) =
 
 test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-apply");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("apply --", resolver, completionCache);
@@ -650,7 +628,7 @@ test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
 
 test("TC-3 offers the scope flag, list's status filters, and the limit flag for search (SCMD-02)", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-search");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("search -", resolver, completionCache);
@@ -673,7 +651,7 @@ test("TC-3 offers the scope flag, list's status filters, and the limit flag for 
 for (const prefix of ["search review --limit ", "search review --limit -"]) {
   test(`SCMD-02 offers an empty list after the limit flag for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "limit-value");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -703,7 +681,7 @@ for (const { prefix, labels } of [
 ]) {
   test(`SCMD-02 still offers the verb's flags for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "limit-flags");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -718,7 +696,7 @@ for (const { prefix, labels } of [
 
 test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-ls");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("ls -", resolver, completionCache);
@@ -732,7 +710,7 @@ test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
 
 test("TC-3 offers the global scope flag alone for a head the catalog does not carry", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-marketplace");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("marketplace -", resolver, completionCache);
@@ -745,7 +723,7 @@ test("TC-3 offers the global scope flag alone for a head the catalog does not ca
 
 test("TC-3 narrows the flag entries by the typed long-flag prefix", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "flags-narrow");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("install --m", resolver, completionCache);
@@ -848,7 +826,7 @@ for (const { prefix, mode, expected } of [
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 completes plugin references for ${JSON.stringify(prefix)} through the ${mode} mode`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, `ref-${mode}`);
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -861,12 +839,11 @@ for (const { prefix, mode, expected } of [
 // The other half of each head's branch configuration: whether the bare
 // `@<marketplace>` form is accepted. It is invisible at a plain plugin cursor
 // and is observable only at an `@` cursor, so each head is driven there too.
-for (const { prefix, mode, expected } of [
-  { prefix: "install @", mode: "install", expected: [] },
-  { prefix: "uninstall @", mode: "uninstall", expected: [] },
+for (const { prefix, expected } of [
+  { prefix: "install @", expected: [] },
+  { prefix: "uninstall @", expected: [] },
   {
     prefix: "update @",
-    mode: "update",
     expected: [
       { label: "@lab", value: "update @lab " },
       { label: "@hub", value: "update @hub " },
@@ -874,7 +851,6 @@ for (const { prefix, mode, expected } of [
   },
   {
     prefix: "fetch @",
-    mode: "fetch",
     expected: [
       { label: "@lab", value: "fetch @lab " },
       { label: "@hub", value: "fetch @hub " },
@@ -882,19 +858,18 @@ for (const { prefix, mode, expected } of [
   },
   {
     prefix: "reinstall @",
-    mode: "reinstall",
     expected: [
       { label: "@lab", value: "reinstall @lab " },
       { label: "@hub", value: "reinstall @hub " },
     ],
   },
-  { prefix: "info @", mode: "info", expected: [] },
-  { prefix: "enable @", mode: "enable", expected: [] },
-  { prefix: "disable @", mode: "disable", expected: [] },
-] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
+  { prefix: "info @", expected: [] },
+  { prefix: "enable @", expected: [] },
+  { prefix: "disable @", expected: [] },
+] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 offers ${String(expected.length)} bare marketplace target(s) for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, `bare-${mode}`);
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -985,7 +960,7 @@ for (const { prefix, mode, expected } of [
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 carries an explicit scope into the ${mode} mode for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, `ref-scoped-${mode}`);
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1012,7 +987,7 @@ for (const { prefix, mode, expected } of [
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 shifts the ${mode} candidate set when the partial flag precedes the reference`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, `ref-partial-${mode}`);
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1024,7 +999,7 @@ for (const { prefix, mode, expected } of [
 
 test("TC-6 treats the partial flag as a positional for a head that does not accept it", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "ref-partial-reinstall");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions(
@@ -1052,7 +1027,7 @@ for (const prefix of [
 ]) {
   test(`offers nothing at the argument after ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "no-completion");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1062,27 +1037,31 @@ for (const prefix of [
   });
 }
 
-test("TC-6 routes plugin references through the required completion cache", async (t) => {
+test("TC-6 / SCACHE-01: plugin references reach the resolver with the cache of the lookup", async (t) => {
   // arrange
-  const { resolver } = await seedResolver(t, "ref-required-cache");
-  const cache = createCompletionCache();
-  const cachePath = await resolver.pluginCachePath("user", "hub");
-  await cache.getPluginIndex(
-    cachePath,
-    "user",
-    "hub",
-    () => Promise.resolve([{ name: "cache-row", status: "installed" }]),
-    { mcpImplementation: "adapter" },
-  );
-  await rm(cachePath);
+  const { completionCache, resolver: seededResolver } = seedResolver(t);
+  const receivedCaches: CompletionCache[] = [];
+  const resolver: LocationsResolver = {
+    ...seededResolver,
+    pluginRows: (_scope, _marketplace, receivedCache) => {
+      receivedCaches.push(receivedCache);
+      return Promise.resolve([{ name: "held", status: "installed" }]);
+    },
+  };
 
   // act
-  const suggestions = await getArgumentCompletions("uninstall --scope user ", resolver, cache);
+  const suggestions = await getArgumentCompletions(
+    "uninstall --scope user ",
+    resolver,
+    completionCache,
+  );
 
   // assert
   assert.deepStrictEqual(suggestions, [
-    { label: "cache-row@hub", value: "uninstall --scope user cache-row@hub " },
+    { label: "held@hub", value: "uninstall --scope user held@hub " },
   ]);
+  assert.strictEqual(receivedCaches.length, 1);
+  assert.strictEqual(receivedCaches[0], completionCache);
 });
 
 // ---------------------------------------------------------------------------
@@ -1093,7 +1072,7 @@ test("TC-6 routes plugin references through the required completion cache", asyn
 for (const prefix of ["market", "market "]) {
   test(`offers the marketplace vocabulary under the market alias for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "market-vocabulary");
+    const { completionCache, resolver } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1116,7 +1095,7 @@ for (const prefix of ["market", "market "]) {
 
 test("narrows the marketplace vocabulary under the market alias", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "market-narrow");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("market ad", resolver, completionCache);
@@ -1127,7 +1106,7 @@ test("narrows the marketplace vocabulary under the market alias", async (t) => {
 
 test("offers the marketplace add flags under the market alias", async (t) => {
   // arrange
-  const { completionCache, resolver } = await seedResolver(t, "market-flags");
+  const { completionCache, resolver } = seedResolver(t);
 
   // act
   const suggestions = await getArgumentCompletions("market add -", resolver, completionCache);
@@ -1148,7 +1127,7 @@ for (const verb of ["remove", "rm", "info", "update"]) {
   for (const prefix of [`market ${verb} `, `market ${verb}`]) {
     test(`offers marketplace names under the market alias for ${JSON.stringify(prefix)}`, async (t) => {
       // arrange
-      const { completionCache, resolver } = await seedResolver(t, "market-names");
+      const { completionCache, resolver } = seedResolver(t);
 
       // act
       const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1165,7 +1144,7 @@ for (const verb of ["remove", "rm", "info", "update"]) {
 for (const verb of ["add", "remove", "rm", "autoupdate", "noautoupdate"]) {
   test(`offers local for marketplace ${verb} with its command-specific description`, async (t) => {
     // arrange
-    const { resolver, completionCache } = await seedResolver(t, "marketplace-flag");
+    const { resolver, completionCache } = seedResolver(t);
     const description =
       "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)";
 
@@ -1186,7 +1165,7 @@ for (const verb of ["add", "remove", "rm", "autoupdate", "noautoupdate"]) {
 for (const verb of ["remove", "rm", "autoupdate", "noautoupdate"]) {
   test(`marketplace ${verb} still completes names after local`, async (t) => {
     // arrange
-    const { resolver, completionCache } = await seedResolver(t, "marketplace-local-name");
+    const { resolver, completionCache } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(
@@ -1206,7 +1185,7 @@ for (const verb of ["remove", "rm", "autoupdate", "noautoupdate"]) {
 for (const prefix of ["bootstrap -", "bootstrap --scope "]) {
   test(`does not offer unsupported scope completions for ${prefix}`, async (t) => {
     // arrange
-    const { resolver, completionCache } = await seedResolver(t, "bootstrap-flags");
+    const { resolver, completionCache } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
@@ -1219,7 +1198,7 @@ for (const prefix of ["bootstrap -", "bootstrap --scope "]) {
 for (const verb of ["info", "list", "update"]) {
   test(`does not offer local for marketplace ${verb}`, async (t) => {
     // arrange
-    const { resolver, completionCache } = await seedResolver(t, `marketplace-${verb}-flag`);
+    const { resolver, completionCache } = seedResolver(t);
 
     // act
     const suggestions = await getArgumentCompletions(
