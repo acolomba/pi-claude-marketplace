@@ -18,6 +18,9 @@
 //     (D-PS-14). So no command's correctness depends on a drop. The root folder
 //     shows a refresh that moved the checkout away and put it back: a plugin
 //     that was read in between looked as if its files were missing.
+//   - Coarse clocks: facts that were read in the same clock step as a change
+//     are not kept, because the next change could move no check value
+//     (D-PS-14, `shared/file-identity.ts`).
 //   - Failures: no failed read or write of the cache file reaches the caller,
 //     and a catalog that cannot be read stores nothing (SCACHE-05).
 //   - Format: a change of what a fact means must raise the format number of the
@@ -39,9 +42,10 @@ import { Compile } from "typebox/compile";
 import { atomicWriteJson } from "./atomic-json.ts";
 import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
-import { fileIdentity } from "./file-identity.ts";
+import { canHideNextChange, fileIdentity } from "./file-identity.ts";
 
 import type { ActiveMcpImplementation } from "../platform/pi-api.ts";
+import type { FileStats } from "./file-identity.ts";
 import type { Scope } from "./types.ts";
 
 // ---------------------------------------------------------------------------
@@ -125,7 +129,11 @@ export interface PluginFacts {
   add(position: number, fact: PluginFact): void;
   /** Takes the check values again and answers whether they are those of the open. */
   isCurrent(): Promise<boolean>;
-  /** Keeps the added facts in memory and in the file. A failed write is logged only. */
+  /**
+   * Keeps the added facts in memory and in the file. A failed write is logged
+   * only. It keeps nothing when a change just after the open could leave the
+   * check values as they were; a later run keeps its facts (D-PS-14).
+   */
   save(): Promise<void>;
 }
 
@@ -135,23 +143,32 @@ interface PluginFactsEntry {
   readonly facts: ReadonlyMap<number, PluginFact>;
 }
 
-async function folderIdentity(folder: string): Promise<string> {
+async function folderStats(folder: string): Promise<FileStats | undefined> {
   try {
-    return fileIdentity(await stat(folder, { bigint: true }));
+    return await stat(folder, { bigint: true });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return "absent";
+      return undefined;
     }
 
     throw err;
   }
 }
 
-async function checkValuesOf(request: PluginFactsRequest): Promise<string> {
+/** The catalog file, the marketplace root, and the clones folder, as they are now. */
+async function checkedStats(
+  request: PluginFactsRequest,
+): Promise<readonly (FileStats | undefined)[]> {
+  return [
+    await stat(request.catalogPath, { bigint: true }),
+    await folderStats(request.marketplaceRoot),
+    await folderStats(request.clonesDirectory),
+  ];
+}
+
+function stampOf(request: PluginFactsRequest, checked: readonly (FileStats | undefined)[]): string {
   return JSON.stringify([
-    fileIdentity(await stat(request.catalogPath, { bigint: true })),
-    await folderIdentity(request.marketplaceRoot),
-    await folderIdentity(request.clonesDirectory),
+    ...checked.map((stats) => (stats === undefined ? "absent" : fileIdentity(stats))),
     request.catalogPath,
     request.marketplaceRoot,
     request.source,
@@ -209,7 +226,11 @@ async function openPluginFactsWithMemory(
 ): Promise<PluginFacts> {
   const { cachePath } = request;
   const checkedAt = Date.now();
-  const stamp = await checkValuesOf(request);
+  const checked = await checkedStats(request);
+  const stamp = stampOf(request, checked);
+  const keepsNothing = checked.some(
+    (stats) => stats !== undefined && canHideNextChange(stats, checkedAt),
+  );
   const added = new Map<number, PluginFact>();
   let loading: Promise<PluginFactsEntry | undefined> | undefined;
 
@@ -245,11 +266,11 @@ async function openPluginFactsWithMemory(
       added.set(position, fact);
     },
     async isCurrent() {
-      const now = await checkValuesOf(request).catch(() => undefined);
-      return now === stamp;
+      const now = await checkedStats(request).catch(() => undefined);
+      return now !== undefined && stampOf(request, now) === stamp;
     },
     async save() {
-      if (added.size === 0) {
+      if (added.size === 0 || keepsNothing) {
         return;
       }
 

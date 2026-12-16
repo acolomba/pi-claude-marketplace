@@ -112,6 +112,17 @@ async function failedSwapOf({ marketplaceRoot }: PluginFactsRequest): Promise<Fa
   };
 }
 
+/**
+ * Gives the file or folder a modification time that is a whole second, as a file
+ * system with coarse times stores it. The time is later than the change time,
+ * which no call can set. Returns it in milliseconds.
+ */
+async function setLaterWholeSecond(target: string): Promise<number> {
+  const seconds = Math.ceil(Date.now() / 1000) + 60;
+  await utimes(target, seconds, seconds);
+  return seconds * 1000;
+}
+
 async function identityOf(target: string): Promise<string> {
   const { ino, size, mtimeNs, ctimeNs } = await stat(target, { bigint: true });
   return [ino, size, mtimeNs, ctimeNs].join(":");
@@ -538,6 +549,53 @@ describe("openPluginFacts", () => {
 
       // assert
       assert.deepStrictEqual(served, [undefined, undefined]);
+    });
+  }
+
+  for (const { target, field } of [
+    { target: "catalog", field: "catalogPath" },
+    { target: "marketplace root", field: "marketplaceRoot" },
+    { target: "clones folder", field: "clonesDirectory" },
+  ] as const) {
+    test(`D-PS-14: keeps no fact when the ${target} has a whole second as its time, less than two seconds before the check`, async (t) => {
+      // arrange
+      const request = await seedFactsRequest(t);
+      const changedAt = await setLaterWholeSecond(request[field]);
+      t.mock.timers.enable({ apis: ["Date"], now: changedAt + 1_999 });
+      const cache = createCompletionCache();
+
+      // act
+      await saveFact(cache, request, 0, RESOLVED);
+
+      // assert
+      assert.strictEqual(await readFact(cache, request, 0), undefined);
+      await assert.rejects(() => readFile(request.cachePath), { code: "ENOENT" });
+    });
+
+    test(`D-PS-14: keeps a fact when the ${target} has a whole second as its time, two seconds before the check`, async (t) => {
+      // arrange
+      const request = await seedFactsRequest(t);
+      const changedAt = await setLaterWholeSecond(request[field]);
+      t.mock.timers.enable({ apis: ["Date"], now: changedAt + 2_000 });
+
+      // act
+      await saveFact(createCompletionCache(), request, 0, RESOLVED);
+
+      // assert
+      assert.deepStrictEqual(await readFact(createCompletionCache(), request, 0), RESOLVED);
+    });
+
+    test(`D-PS-14: keeps a fact when only the modification time of the ${target} is a whole second and its change time is newer`, async (t) => {
+      // arrange
+      const request = await seedFactsRequest(t);
+      await utimes(request[field], 1, 1);
+      t.mock.timers.enable({ apis: ["Date"], now: 1_001 });
+
+      // act
+      await saveFact(createCompletionCache(), request, 0, RESOLVED);
+
+      // assert
+      assert.deepStrictEqual(await readFact(createCompletionCache(), request, 0), RESOLVED);
     });
   }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -729,6 +730,33 @@ describe("readCatalogFacts", () => {
     assert.deepStrictEqual(racedFacts, expectedFacts);
     assert.deepStrictEqual(filesAfterRace, []);
     assert.deepStrictEqual(nextFacts, expectedFacts);
+  });
+
+  test("D-PS-14: a run in the same step of a coarse clock as a change has its facts, and only a later run keeps them", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
+    const cachePath = await marketplace.locations.pluginCacheFile("tools");
+    const changedAt = Math.ceil(Date.now() / 1000) + 60;
+    await utimes(marketplace.marketplace.marketplaceRoot, changedAt, changedAt);
+    const completionCache = createCompletionCache();
+    testContext.mock.timers.enable({ apis: ["Date"], now: changedAt * 1000 });
+
+    // act
+    const firstFacts = await readAllFacts(marketplace, completionCache);
+    const keptAfterFirst = existsSync(cachePath);
+    testContext.mock.timers.setTime((changedAt + 2) * 1000);
+    const laterFacts = await readAllFacts(marketplace, completionCache);
+    const keptAfterLater = existsSync(cachePath);
+
+    // assert
+    assert.deepStrictEqual(firstFacts, [GOOD_FACT]);
+    assert.deepStrictEqual(laterFacts, [GOOD_FACT]);
+    assert.deepStrictEqual(
+      { keptAfterFirst, keptAfterLater },
+      { keptAfterFirst: false, keptAfterLater: true },
+    );
   });
 
   test("keeps the facts of two entries with one name apart", async (testContext) => {
