@@ -36,8 +36,8 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Hook matchers (HMAT)
 
-- [ ] **HMAT-01**: While pi-subagents is loaded, a `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook whose matcher names `Agent` runs when the model calls the pi-subagents tool. Its stdin carries `tool_name: "Agent"`, and `tool_input` and `tool_response` in Claude Code's form (`prompt`, `description`, `subagent_type`, and the documented response fields that pi-subagents can supply).
-- [ ] **HMAT-02**: A hook whose matcher names `Task` behaves as Claude Code 2.1.346 does for that matcher. The phase first establishes that behavior, which no document states. **[research]**
+- [ ] **HMAT-01**: While pi-subagents is loaded, a `PreToolUse`, `PostToolUse`, or `PostToolUseFailure` hook whose matcher names `Agent` runs when the model calls the pi-subagents tool. Its stdin carries `tool_name: "Agent"`, and `tool_input` and `tool_response` in Claude Code's form, with the documented fields that pi-subagents can supply (`prompt`, `subagent_type`, and the response fields; `description` has no source there, D-RG4-03).
+- [ ] **HMAT-02**: A hook whose matcher names `Task` behaves as Claude Code 2.1.347 does for that matcher. The phase first establishes that behavior, which no document states. **[research]**
 - [ ] **HMAT-03**: Which calls of the pi-subagents tool count as an `Agent` call (a single run, a chain, a parallel run, a management call) follows a recorded rule, and `docs/hooks-compatibility.md` states it. A `PreToolUse` block stops the call in every form that counts.
 
 ### Hook events (HEVT)

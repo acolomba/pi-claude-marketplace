@@ -1,7 +1,7 @@
 # Phase 4: Subagent Hooks - Context
 
-**Gathered:** 2026-12-15
-**Status:** Ready for research
+**Gathered:** 2026-12-15 (amended the same day, after the research)
+**Status:** Ready for planning
 
 <domain>
 ## Phase Boundary
@@ -35,7 +35,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 
 - The exact matcher members `Agent` and `Task` both select an `Agent` call. A regular expression is tested against both names. `tool_name` in the stdin is always `Agent`. Claude Code 2.1.347 does this, so HMAT-02 closes as "a live alias".
 - In an `if` rule, a bare `Agent` or `Task` and `Agent(*)` or `Task(*)` select every `Agent` call. Any other argument selects none, the agent's own name included, as upstream. Today such a rule matches every call.
-- The mapping holds only for the tool that pi-subagents itself registered, proved by the tool's source and not by its name. Another extension's tool with the name `subagent` keeps its name, its raw input, and its raw content.
+- The mapping holds only for the tool that pi-subagents itself registered, proved by the tool's source and not by its name (ruling R1 below). Another extension's tool with the name `subagent` keeps its name, its raw input, and its raw content.
 - A hook whose matcher names only `Agent` or `Task` is supported. It is staged and the plugin is not partial for it, whether pi-subagents is installed or not, because the companion can be installed later without a plugin command. While pi-subagents is absent, the hook has no call to run on. The row then names the missing companion the way a plugin with agents does, if the existing soft-dependency marker fits without a new status; the research says how.
 
 ### Which calls are `Agent` calls (D-RG4-02; HMAT-03)
@@ -58,7 +58,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 ### Who runs the two events (D-RG4-04; HEVT-05, HEVT-06, HEVT-07)
 
 - **Background child.** The child runs both, in its own Pi process. `SubagentStart` runs at the child's first agent start, and its `additionalContext` is in the child's first request. `SubagentStop` runs where `Stop` runs in a main session, with the same outputs: a block, exit code 2, or `additionalContext` makes the child go on, `continue: false` ends it, `stop_hook_active` is true after a block, and the cap of 8 holds. The parent runs neither for it.
-- **Foreground child.** The parent runs both, because the child loads no extension. `SubagentStart` runs at the first signal that proves a live foreground child: the first `tool_execution_update` whose details hold that child. If none comes before the result, it runs at the result. `SubagentStop` runs at the result, after `SubagentStart` and before `PostToolUse`.
+- **Foreground child.** The parent runs both, because the child loads no extension. `SubagentStart` runs at the first `tool_execution_update` of that child at which its session header can be read, about one second after the call. If none comes before the result, it runs at the result. `SubagentStop` runs at the result, after `SubagentStart` and before `PostToolUse`.
 - In the foreground lane the two events observe only. The child has already started, and at the result it has already ended. So `additionalContext` and a block have no effect there. The bridge writes a debug line, and `docs/hooks-compatibility.md` names the gap. The bridge does not put start context into the task text: at `tool_call` the parent cannot know the lane unless the call says it, so a background child would get the text twice, and the child's id is not known yet.
 - **A failed child** runs `StopFailure` with its `agent_id` and `agent_type`, and no `SubagentStop`, as upstream: in the background child itself, and in the parent for a foreground child when an update gave the facts. **A stopped child** runs nothing.
 - **Exactly once.** The parent stands aside for a launch whose details hold an `asyncId`. The child runs its events only with pi-subagents' child marker and a known identity. A retry or a model fallback inside one child is one child. A steer starts no child.
@@ -73,6 +73,27 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - Stdin of both events: the common fields name the main session. `SubagentStop` adds `stop_hook_active`, `agent_transcript_path`, and `last_assistant_message` where a source exists. Fields that Claude Code sends and Pi cannot supply are left out.
 - `agent_id` is the id of the child's Pi session in both lanes (D-PG6-01).
 - `SubagentStart` ignores plain stdout, and exit code 2 does not stop the child.
+
+### Resolutions after the research
+
+`04-RESEARCH.md` answers the twelve questions with nine runs of the real companion. Its patterns 1 to 7 are the starting point for the plans. These rulings settle its open questions and correct it where they differ.
+
+- **R1, the source proof.** The research compares the source path of `subagent` with that of `subagent_launch`. That check alone is not safe. Pi leaves a tool out of `getAllTools()` when a tool allowlist does not name it (`_refreshToolRegistry` in Pi 1.9.1), so `--tools read,subagent` would hide `subagent_launch`, and every `Agent` guard would stop without a word. The rule is instead: a tool is pi-subagents' own when the nearest `package.json` above its `sourceInfo.path` has the name `pi-subagents`, or when the path is exactly `<inline:pi-subagents:fanout-child>`. The answer is kept for each path, so a path is read once. A path with no readable answer is foreign, with one debug line. A scenario or an integration test runs with an allowlist that leaves `subagent_launch` out.
+- **R2, the classifier** reads the input as pi-subagents reads it: the text `"null"` counts as absent at the top level and inside `options`, and `workflow: "false"` counts as absent. When the classifier cannot tell, the call counts as an `Agent` call, so that a guard runs.
+- **R3, the start of a foreground child** waits for the session header, because `agent_id` comes from it. The claim is set before the first `await`, since updates can overlap.
+- **R4, totals.** `tool_response` holds `totalDurationMs` and `totalToolUseCount` when the last update of the child has them (`progress[0].durationMs`, `progress[0].toolCount`), and `resolvedModel` from the result's model. `totalTokens` and `usage` are left out, because the way Claude Code adds them up is not verified. `outputFile` is left out.
+- **R5, the role of the start context.** It reaches the child as a user message after the task, with Claude Code's label. Claude Code sends a system message. `SessionStart` context has the same Pi gap, and the same row names both.
+- **R6, nested children.** A child that a background child starts names that child as its main session (D-PG6-02, which the maintainer confirmed). This is a recorded difference. A nested foreground child is observed by the background child that started it, so the observer is not under `CHILD_EVENT_POLICY`.
+- **R7, `if` on another tool.** `Agent` and `Task` in an `if` select no call of any other tool. Claude Code's documents say this for the tools they name; the `Agent` case was not probed, so no scenario pins it.
+- **R8, an invalid regular expression** as a matcher of the two events drops the group with the reason that `UserPromptExpansion` uses. Claude Code's behavior here was not probed.
+- **R9, how a foreground child ends.** An error, a time limit included, runs `StopFailure`. A child that was stopped, aborted, or moved to the background runs nothing.
+- **R10, `subagent_launch`.** Only a changed `prompt` of a fresh child is applied. Any other rewrite takes the existing notice of an ignored rewrite. A launch that resumes a child is still an `Agent` call for `PreToolUse`.
+- **R11, `model`** passes through unchanged in both directions. Phase 6 owns the names of Claude models for agents.
+- **R12, the companion marker.** A plugin row says `{requires pi-subagents}` when a staged hook can run only with pi-subagents: a hook on one of the two events, or a tool hook whose matcher names nothing but `Agent` and `Task`. A matcher that names another tool too does not count. One predicate replaces the copies that the plans touch.
+- **R13, the failure of a guard.** In a background child, pi-subagents asks for no approval before it starts a workflow child. A guard cannot see that child. This is a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` says it in plain words, because a plugin author may rely on the guard.
+- **R14, the six drafted requests** of the research (G1 to G6) go to `docs/hooks-compatibility.md` as named gaps and to BACKLOG as drafts. Nothing is sent.
+- **R15, `HOOKMATCHRUN-01`** stays in the backlog. The research shows that it changes the match path of every event.
+- **R16, the requirement text.** HMAT-01 named `description` as a field of `tool_input`. pi-subagents has no source for it, so the text now says "the documented fields that pi-subagents can supply" for both sides (D-RG4-03). HMAT-02 was settled on 2.1.347.
 
 ### Decisions with an ID
 
