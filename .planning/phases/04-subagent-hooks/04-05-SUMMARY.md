@@ -202,9 +202,8 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 ## Questionable decisions
 
 - **The held stop notice is now the full text.** `runtime.holdStopReason` keeps its name, but it now holds `<label> hook stopped continuation: <reason>`, not the bare reason. Renaming it would touch more callers than the plan named.
-- **An exit 2 on SubagentStop sends `Stop hook feedback:\n<stderr>`** without the `[<command>]: ` prefix that the probe showed for Claude Code. This matches the existing Stop lane, which also leaves the prefix out.
 - **A SubagentStop `systemMessage` shows as `SubagentStop:<agent type> says: <text>`.** The probe did not check how Claude Code shows it.
-- **The stop-loop state is per hooks runtime per process.** The cap count and the active flag are shared by every session of one Pi process. A runner process that runs several child sessions at once shares them, as two main sessions in one process already do.
+- **The stop-loop state is per hooks runtime, and each child session has its own runtime.** The cap count and the active flag live in the runtime that the extension factory creates (`extensions/pi-claude-marketplace/index.ts:124`). pi-subagents 0.89.2 builds a `DefaultResourceLoader` for each child session (`src/runs/shared/child-session.js:456`) and marks it loaded before its first `reload()` (`:144-150`, `:503`), which clears Pi's extension cache. Pi's loader caches only an extension's factory function (`@earendil-works/pi-coding-agent` 1.9.1 `dist/core/extensions/loader.js:492-521`) and runs it for each load. So Pi runs our factory once per child, and concurrent children in one runner process do not share the count.
 - **A child whose identity is unknown runs StopFailure without `agent_type` and `agent_id`.** The `dispatch` policy applies to every child, and the translator adds the fields only when the identity is known. The other option is to run nothing for such a child, as the SubagentStop lane does.
 - **Both real-child scenarios carry `@mcp`** (Deviation 1), so each adds about 32 to 38 s to two CI legs.
 
@@ -213,3 +212,25 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 - Files exist: every path in key-files.
 - Commits exist on the branch: c1a8ed8f, 280c8392.
 - `commits: 2` is `git rev-list --count 34e60ffd..280c8392`.
+
+## Follow-up: the Stop feedback of an exit 2 and a bare block
+
+The exit 2 feedback of the stop path left out the `[<command>]: ` prefix that Claude Code sends. `04-CONTEXT.md` does not record that difference, so it was fixed after the plan.
+
+**Probe.** Four sandboxed runs of Claude Code 2.1.347 (p10 to p13), with the setup that `04-UPSTREAM-PROBE.md` describes: `unshare -rnm` with a tmpfs over the home directory, `env -i` with a throwaway `HOME` and `CLAUDE_CONFIG_DIR`, a loopback stub of the API, and a dummy key. No request left the machine. The scripts are in `/tmp/claude-1000/s/146450685420/scratchpad/04-05-probe-scripts/`, and the runs, with each request the stub logged, are in `/tmp/claude-1000/s/146450685420/scratchpad/04-05-probe-runs2/`. The results are in section 4 of `04-UPSTREAM-PROBE.md`:
+
+- A `Stop` hook that exits 2 with stderr `fix it` sends the user text `Stop hook feedback:\n[<command>]: fix it` (p10), and so does a `SubagentStop` hook (p13).
+- A `Stop` hook that prints `{"decision":"block"}` with no `reason` sends `Stop hook feedback:\nBlocked by hook` (p11), and so does a `SubagentStop` hook (p12).
+
+**Fix.** The stop path writes a block's text with `blockMessage` from `hook-labels.ts`, now exported, the rule the other events already use. It serves both lanes. An exit 2 with no stderr now sends `[<command>]: No stderr output`, as `blockMessage` writes it for the other events; the probe did not run that case on `Stop`. The cap notice and the user notices did not change. HOOKSTOPREASON-01 is closed in `.planning/BACKLOG.md`, and the "Stop continuation" paragraph of `docs/hooks-compatibility.md` now describes both texts.
+
+**Red evidence.** `/tmp/claude-1000/s/146450685420/scratchpad/04-05-red-followup.txt`: the two new scenarios of `features/hook/prompt-and-stop.feature` failed at `Then the model receives these calls:`, with `Stop hook feedback:\nfix it` in place of `Stop hook feedback:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: fix it`, and `Stop hook feedback:\n` in place of `Stop hook feedback:\nBlocked by hook`. The green run is `/tmp/claude-1000/s/146450685420/scratchpad/04-05-green-followup.txt` (2 scenarios, 23.1 s). For `SubagentStop`, unit cases in `settle.test.ts` pin the three texts on both lanes, and one more case covers a hook with no command.
+
+**Verification.** The settle, event-router, and hook-labels unit tests passed, with 100 percent direct coverage of each pair. Every test under `test/bridges/hooks/` with `test/index.test.ts` passed (2642 tests). `npm run check:features` passed. The adapter run of `features/hook/prompt-and-stop.feature` and `features/plugin/subagent-child.feature` passed (33 scenarios, 429 steps), and so did the adapter run of the `async`, `failures`, `messages`, and `stop-failure` hook features (83 scenarios). The commit hook passed.
+
+| Commit | Title |
+| ------ | ----- |
+| a0e5b8ae | docs(hooks): record the Stop feedback of an exit 2 and a bare block |
+| 97824c9f | fix(hooks): send Claude Code's Stop feedback for exit 2 and a bare block |
+| c0d2abb3 | docs(hooks): describe the Stop feedback of an exit 2 and a bare block |
+| 172a4395 | docs(backlog): close the Stop block with no reason |
