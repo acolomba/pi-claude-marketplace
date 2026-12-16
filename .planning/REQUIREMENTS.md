@@ -61,8 +61,8 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 
 ### Speed (SPD)
 
-- [ ] **SPD-01** (new words on 2026-12-15): A search reads the files of no plugin that it does not show while the status cache is current, with any status filter. With no status filter, or with `--installed` alone, it composes only the rows it shows; with another status filter it composes the rows of all hits from the cache (D-PS-05, D-PS-13). A marketplace from a local folder is the exception: its files are read each time (D-PS-15). Before: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk." Phase 3 met that rule only with no status filter or with `--installed` alone (D-PS-05).
-- [ ] **SPD-02** (new words on 2026-12-15): A recorded measurement shows that a search meets a time budget on a large catalog. The budgets are 150 ms for a narrow search and 300 ms for a one-letter search on 5,000 plugins (D-PS-06, kept by the review). The measurement ran again after Phases 5 and 6. With a current status cache, a one-letter search with `--available` has a budget of 150 ms, and a narrow one has 300 ms (D-PS-06).
+- [x] **SPD-01** (new words on 2026-12-15): A search reads the files of no plugin that it does not show while the status cache is current, with any status filter. With no status filter, or with `--installed` alone, it composes only the rows it shows; with another status filter it composes the rows of all hits from the cache (D-PS-05, D-PS-13). A marketplace from a local folder is the exception: its files are read each time (D-PS-15). Before: "A search queries the index first and composes rows only for the hits it shows. It resolves no other plugin on disk." Phase 3 met that rule only with no status filter or with `--installed` alone (D-PS-05).
+- [x] **SPD-02** (new words on 2026-12-15): A recorded measurement shows that a search meets a time budget on a large catalog. The budgets are 150 ms for a narrow search and 300 ms for a one-letter search on 5,000 plugins (D-PS-06, kept by the review). The measurement ran again after Phases 5 and 6. With a current status cache, a one-letter search with `--available` has a budget of 150 ms, and a narrow one has 300 ms (D-PS-06).
 
 ### Plain scan (SCAN)
 
@@ -78,12 +78,12 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 
 ### Status cache (SCACHE)
 
-- [ ] **SCACHE-01**: `list`, `search`, and the completions read a plugin's status from one cache for each scope and marketplace, held in memory and in a file. The code that fills the cache sits below the edge layer.
-- [ ] **SCACHE-02**: The cache holds what a row needs from the plugin's files (its state, unsupported kinds, notes, and version, D-PS-13), so `list` and `search` print a plugin's row with no read of the plugin's files while the cache is current. A marketplace from a local folder is not cached for them (D-PS-15). Each command prints the same rows as before the change.
-- [ ] **SCACHE-03**: After every command that can change a plugin's row, the next read is right, in the same Pi process and in another one. Each read checks the cache, so no command has to drop it (D-PS-14). The commands: `install`, `uninstall`, `update`, `reinstall`, `enable`, `disable`, `fetch`, `prune`, `import`, `apply`, `reset`, a load with `autoapply`, the background autoupdate, and `marketplace add`, `remove`, `update`, and `autoupdate`, with the dependency plugins that each one installs, moves, or removes. For each command, a test shows that the next read is fresh.
-- [ ] **SCACHE-04**: A change that no command of the extension made shows at once when it changes a file that the cache is stamped with, and within the cache's time limit otherwise. The cache is stamped with the catalog file, the root folder of the marketplace, the folder of the plugin clones, the marketplace record, and the MCP implementation, and the limit is ten minutes (D-PS-14).
-- [ ] **SCACHE-05**: A cache file that is missing, unreadable, or of another format is rebuilt and never fails a command.
-- [ ] **SCACHE-06**: No cache file is written or removed outside the scope's extension root when `cache/` or a folder under it is a link (threat T-01-02 of Phase 1).
+- [x] **SCACHE-01**: `list`, `search`, and the completions read a plugin's status from one cache for each scope and marketplace, held in memory and in a file. The code that fills the cache sits below the edge layer.
+- [x] **SCACHE-02**: The cache holds what a row needs from the plugin's files (its state, unsupported kinds, reasons, and version, D-PS-13), so `list` and `search` print a plugin's row with no read of the plugin's files while the cache is current. A marketplace from a local folder is not cached for them (D-PS-15). Each command prints the same rows as before the change.
+- [x] **SCACHE-03**: After every command that can change a plugin's row, the next read is right, in the same Pi process and in another one. Each read checks the cache, so no command has to drop it (D-PS-14). The commands: `install`, `uninstall`, `update`, `reinstall`, `enable`, `disable`, `fetch`, `prune`, `import`, `apply`, `reset`, a load with `autoapply`, the background autoupdate, and `marketplace add`, `remove`, `update`, and `autoupdate`, with the dependency plugins that each one installs, moves, or removes. For each command, a test shows that the next read is fresh.
+- [x] **SCACHE-04**: A change that no command of the extension made shows at once when it changes a file that the cache is stamped with, and within the cache's time limit otherwise. The cache is stamped with the catalog file, the root folder of the marketplace, the folder of the plugin clones, the marketplace record, and the MCP implementation, and the limit is ten minutes (D-PS-14).
+- [x] **SCACHE-05**: A cache file that is missing, unreadable, or of another format is rebuilt and never fails a command.
+- [x] **SCACHE-06**: No cache file is written or removed outside the scope's extension root when `cache/` or a folder under it is a link (threat T-01-02 of Phase 1).
 
 ### Command surface (SCMD)
 
@@ -91,14 +91,14 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 - [x] **SCMD-02**: The completions offer `search` and each of its flags, and the flag catalog is their one source.
 - [x] **SCMD-03**: In a scope of another generation, `search` refuses with the `reset` remedy, as every command except `reset`, `help`, and `reload` does.
 - [x] **SCMD-04**: Cucumber scenarios under `features/plugin/` cover the matching, the ranking, the merge with installed plugins, the filters, the limit, the search with no match, and the absence of network requests. Each fails without the change.
-- [ ] **SCMD-05**: Cucumber scenarios under `features/` cover the display-name match, the marketplace-name match, the term that is too long, and a `list` and a `search` after a command that changes a status. Each fails without the change.
+- [x] **SCMD-05**: Cucumber scenarios under `features/` cover the display-name match, the marketplace-name match, the term that is too long, and a `list` and a `search` after a command that changes a status. Each fails without the change.
 
 ### Documentation (SDOC)
 
 - [x] **SDOC-01**: `README.md` and its translations document `search`.
 - [x] **SDOC-02**: `CHANGELOG.md` records the command.
 - [x] **SDOC-03**: Decision rows record `search` as a Pi-side addition to Claude Code's command set, its place in the NFR-5 list of commands that use no network, and the new runtime dependency. `AGENTS.md` and `.planning/codebase/` describe the result.
-- [ ] **SDOC-04**: The output catalog, the READMEs, the CHANGELOG entry, the decision rows, `AGENTS.md`, and `.planning/codebase/` describe the search and the cache as Phases 5 and 6 leave them. The D-PS-01 row is marked as reversed.
+- [x] **SDOC-04**: The output catalog, the READMEs, the CHANGELOG entry, the decision rows, `AGENTS.md`, and `.planning/codebase/` describe the search and the cache as Phases 5 and 6 leave them. The D-PS-01 row is marked as reversed.
 
 ## Future Requirements
 
@@ -143,8 +143,8 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 | SIDX-03 | Phase 1 | Retired (Phase 5) |
 | SIDX-04 | Phase 1 | Retired (Phase 5) |
 | SIDX-05 | Phase 1 | Retired (Phase 5) |
-| SPD-01 | Phase 6 | Pending |
-| SPD-02 | Phase 6 | Pending |
+| SPD-01 | Phase 6 | Complete |
+| SPD-02 | Phase 6 | Complete |
 | SCMD-01 | Phase 3 | Complete |
 | SCMD-02 | Phase 3 | Complete |
 | SCMD-03 | Phase 2 | Complete |
@@ -158,14 +158,14 @@ Retired on 2026-12-15 by the review. Phase 5 removes the index (SCAN-01). The li
 | SMF-01 | Phase 5 | Complete |
 | SMF-02 | Phase 5 | Complete |
 | SMF-03 | Phase 5 | Complete |
-| SCACHE-01 | Phase 6 | Pending |
-| SCACHE-02 | Phase 6 | Pending |
-| SCACHE-03 | Phase 6 | Pending |
-| SCACHE-04 | Phase 6 | Pending |
-| SCACHE-05 | Phase 6 | Pending |
-| SCACHE-06 | Phase 6 | Pending |
-| SCMD-05 | Phase 6 | Pending |
-| SDOC-04 | Phase 6 | Pending |
+| SCACHE-01 | Phase 6 | Complete |
+| SCACHE-02 | Phase 6 | Complete |
+| SCACHE-03 | Phase 6 | Complete |
+| SCACHE-04 | Phase 6 | Complete |
+| SCACHE-05 | Phase 6 | Complete |
+| SCACHE-06 | Phase 6 | Complete |
+| SCMD-05 | Phase 6 | Complete |
+| SDOC-04 | Phase 6 | Complete |
 
 **Coverage:**
 

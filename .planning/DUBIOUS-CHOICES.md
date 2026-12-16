@@ -1634,3 +1634,24 @@ its old state until then, even after `marketplace update`, which clears the
 facts only when the catalog changed. It was so before this work too. The
 other choice is to read the folder on each key press, which is slow for a
 large marketplace.
+
+### P6-DC-11 (Medium, open): only the cache gets the safer file writer
+
+The security check found that a temporary file name of the extension can be
+guessed. A hostile project that plants a link at that name can send a write
+outside the extension's folder. The status cache now uses a random name.
+`state.json` and the other saved files still use the old writer, because it
+also keeps their owner, their mode, and a linked target, and a change there
+needs its own work. It is in the backlog as ATOMICTMP-01.
+
+### P6-DC-12 (Low, open): four rare cases can still show an old state
+
+Each one lasts ten minutes at most: an edit by hand of a file inside a
+downloaded plugin; the first minutes after an upgrade of the extension that
+reads plugins in another way; a file system that stores whole seconds and
+whose clock is more than two seconds behind; and P6-DC-10.
+
+### P6-DC-13 (Low, open): a long version text is not cached
+
+A plugin whose version text is longer than 256 characters is read from its
+files on each run. This keeps a hostile marketplace from filling the cache.

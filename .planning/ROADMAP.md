@@ -117,7 +117,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 - [x] **Phase 3: Filters, Limit, and Speed** - The status filters and a row limit narrow a search, `help` and the completions show the full command line, and a measurement shows the speed (completed 2026-12-14)
 - [x] **Phase 4: Documentation** - The output catalog, the READMEs, the CHANGELOG, the decision rows, `AGENTS.md`, and the codebase map describe `search` (completed 2026-12-14)
 - [x] **Phase 5: Plain Scan and Match Fields** - The search scans each catalog with no index and no search library, and a term also matches the display name and the marketplace name (completed 2026-12-15)
-- [ ] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, which checks itself on every read, so it is right after every command
+- [x] **Phase 6: Shared Status Cache** - `list` and `search` read a plugin's status from one cache, which checks itself on every read, so it is right after every command (completed 2026-12-16)
 
 <details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
@@ -352,18 +352,18 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
   5. With `cache/` or a folder under it replaced by a link, no command writes or removes a file outside the scope's extension root (SCACHE-06).
   6. The timing script's recorded run meets the budgets, with a budget for a search with a status filter (SPD-02).
   7. Scenarios cover a `list` and a `search` after a status change, and the documents describe the search and the cache as they stand (SCMD-05, SDOC-04).
-**Plans**: 10 plans in 8 waves
+**Plans**: 10/10 plans complete in 8 waves
 
-- [ ] 06-01-PLAN.md — The speed of 5,000 rows composed from facts is measured, and the rows of plugins that are not installed come from facts (wave 1)
-- [ ] 06-02-PLAN.md — A linked cache folder is refused, and the removal of the unused file of marketplace names is gone (wave 2)
-- [ ] 06-03-PLAN.md — `list` keeps the facts in a cache, in memory and in a file, that checks itself on every read (wave 3)
-- [ ] 06-04-PLAN.md — A failed cache removal after an install goes to the debug log only (wave 3)
-- [ ] 06-05-PLAN.md — The tests of the commands check the cache file and not the index of the completions (wave 4)
-- [ ] 06-06-PLAN.md — The rows of installed plugins take the state of the catalog version from the facts (wave 4)
-- [ ] 06-07-PLAN.md — The search, the browser, and the LLM tool read the cache (wave 5)
-- [ ] 06-08-PLAN.md — The completions read the facts, and their own index is removed (wave 6)
-- [ ] 06-09-PLAN.md — After each command, two Pi processes list the new rows (wave 7)
-- [ ] 06-10-PLAN.md — The timing run, the decision rows, the codebase map, the READMEs, and the CHANGELOG entry (wave 8)
+- [x] 06-01-PLAN.md — The speed of 5,000 rows composed from facts is measured, and the rows of plugins that are not installed come from facts (wave 1)
+- [x] 06-02-PLAN.md — A linked cache folder is refused, and the removal of the unused file of marketplace names is gone (wave 2)
+- [x] 06-03-PLAN.md — `list` keeps the facts in a cache, in memory and in a file, that checks itself on every read (wave 3)
+- [x] 06-04-PLAN.md — A failed cache removal after an install goes to the debug log only (wave 3)
+- [x] 06-05-PLAN.md — The tests of the commands check the cache file and not the index of the completions (wave 4)
+- [x] 06-06-PLAN.md — The rows of installed plugins take the state of the catalog version from the facts (wave 4)
+- [x] 06-07-PLAN.md — The search, the browser, and the LLM tool read the cache (wave 5)
+- [x] 06-08-PLAN.md — The completions read the facts, and their own index is removed (wave 6)
+- [x] 06-09-PLAN.md — After each command, two Pi processes list the new rows (wave 7)
+- [x] 06-10-PLAN.md — The timing run, the decision rows, the codebase map, the READMEs, and the CHANGELOG entry (wave 8)
 
 ## Progress
 
@@ -374,7 +374,7 @@ lands. Phase 2 runs the command with its terms and `--scope` only.
 | 3. Filters, Limit, and Speed | 7/7 | Complete    | 2026-12-14 |
 | 4. Documentation | 3/3 | Complete    | 2026-12-14 |
 | 5. Plain Scan and Match Fields | 6/6 | Complete    | 2026-12-15 |
-| 6. Shared Status Cache | 0/10 | Planned | - |
+| 6. Shared Status Cache | 10/10 | Complete    | 2026-12-16 |
 
 ## Carried Forward
 
