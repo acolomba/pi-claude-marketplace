@@ -65,6 +65,7 @@ export type {
   InputEvent,
   InputEventResult,
   McpServerConfig,
+  MessageStartEvent,
   ModelSelectEvent,
   RegisteredMcpServer,
   SessionBeforeCompactEvent,
@@ -81,6 +82,7 @@ export type { AutocompleteProvider } from "@earendil-works/pi-tui";
 
 import type {
   AgentEndEvent,
+  ExtensionAPI,
   ExtensionContext,
   McpServerConfig,
   RegisteredMcpServer,
@@ -89,6 +91,9 @@ import type {
 
 /** Pi's mode union, derived from its context because the root omits the alias. */
 export type ExtensionMode = ExtensionContext["mode"];
+
+/** Pi's thinking level union, derived from its API because the root omits the alias. */
+export type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 
 /**
  * MSEL-01: the MCP implementations a plugin's MCP servers can run under:

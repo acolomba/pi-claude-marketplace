@@ -46,9 +46,11 @@ const VARIABLE_NAMES = [
   "CLAUDE_EFFORT",
 ] as const;
 
-// The effort levels Claude Code gives `${CLAUDE_EFFORT}`, each also
-// a Pi thinking level of the same name.
-const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+/**
+ * The effort levels Claude Code gives `${CLAUDE_EFFORT}`, each also a Pi
+ * thinking level of the same name.
+ */
+export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /** The effort levels Claude Code gives `${CLAUDE_EFFORT}`. */
 export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];

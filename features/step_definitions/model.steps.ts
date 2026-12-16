@@ -475,3 +475,17 @@ Then(
     this.markTurnCompared();
   },
 );
+
+// FMRUN-01: one row per call of the last turn, numbered as the calls step
+// numbers them, with the thinking level Pi sent the model for that call.
+Then(
+  "the model calls run at these thinking levels:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const rows = modelCallsOf(this.requireTurn().logs).map(({ index, thinkingLevel }) => [
+      String(index + 1),
+      thinkingLevel,
+    ]);
+    assert.deepStrictEqual([["call", "thinking level"], ...rows], table.raw());
+    this.markTurnCompared();
+  },
+);

@@ -1,0 +1,66 @@
+Feature: Skill run effort
+
+  Protects the thinking level of a run that a typed skill starts: each model call of the run uses
+  the skill's frontmatter effort, and the next prompt uses the session's level again. A local
+  marketplace and a scripted model that reasons stand in for published and real ones.
+
+  Scenario: A typed skill with an effort runs each model call of its run at that thinking level
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Reviewed. |      |                         |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | high           |
+
+  Scenario: The prompt after a skill with an effort runs at the session thinking level
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Reviewed. |      |                         |
+      | Done.     |      |                         |
+    Given the user has prompted "/skill:demo-review"
+    When the user prompts "Thanks."
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 3    | medium         |

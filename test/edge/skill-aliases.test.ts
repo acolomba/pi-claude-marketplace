@@ -8,6 +8,7 @@ import { registerSkillAliases } from "../../extensions/pi-claude-marketplace/edg
 import { createPluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   AliasMenuText,
   PluginAliasTarget,
@@ -72,6 +73,13 @@ function skillAlias(generatedName: string, menu: AliasMenuText = NO_MENU): Plugi
   return { kind: "skill", generatedName, menu };
 }
 
+type PendingStarts = Pick<RunRecord, "expect">;
+
+/** A run record that fails the case on any pending start. */
+function noPendingStarts(): PendingStarts {
+  return mock<PendingStarts>({ exactParams: true, name: "run record" });
+}
+
 /** Registers the handlers on strict mocks and captures the input listener. */
 function registerWithInvoker(
   invokeSkill: SkillInvoker,
@@ -82,7 +90,12 @@ function registerWithInvoker(
     loadAliases = () => {
       throw new Error("this input must not load skill aliases");
     },
-  }: { createInvocationId?: () => string; loadAliases?: AliasLoader } = {},
+    record = noPendingStarts(),
+  }: {
+    createInvocationId?: () => string;
+    loadAliases?: AliasLoader;
+    record?: PendingStarts;
+  } = {},
 ): { pi: ExtensionAPI; input: ReturnType<typeof It.willCapture<InputListener>> } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const session = It.willCapture<SessionListener>("session");
@@ -97,7 +110,7 @@ function registerWithInvoker(
   })
     .thenReturn()
     .times(1);
-  registerSkillAliases(pi, aliasCache(pi, loadAliases), invokeSkill, createInvocationId);
+  registerSkillAliases(pi, record, aliasCache(pi, loadAliases), invokeSkill, createInvocationId);
   return { pi, input };
 }
 
@@ -187,7 +200,7 @@ for (const { mode, reloadCommand } of [
     // arrange
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
     when(() => invokeSkill({ ...greetRequest("Ada"), reloadCommand }))
-      .thenResolve({ kind: "ok", text: GREET_BLOCK })
+      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
       .times(1);
     const ctx = invocationContext(1, true, mode);
     const { pi, input } = registerWithInvoker(invokeSkill);
@@ -220,7 +233,7 @@ for (const source of ["interactive", "rpc"] as const) {
     // arrange
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
     when(() => invokeSkill(greetRequest("Ada")))
-      .thenResolve({ kind: "ok", text: GREET_BLOCK })
+      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
       .times(1);
     const ctx = invocationContext();
     const { pi, input } = registerWithInvoker(invokeSkill);
@@ -252,7 +265,7 @@ test("D-CF2-06: sends no images and empty arguments when the user typed neither"
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill(greetRequest("")))
-    .thenResolve({ kind: "ok", text: GREET_BLOCK })
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = registerWithInvoker(invokeSkill);
@@ -274,6 +287,41 @@ test("D-CF2-06: sends no images and empty arguments when the user typed neither"
   verify(pi);
   verify(ctx);
   verify(invokeSkill);
+});
+
+test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on the text it sends", async () => {
+  // arrange
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill(greetRequest("Ada")))
+    .thenResolve({ kind: "ok", text: "/greet Ada", settings: { effort: "high" } })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect("​/greet Ada", { effort: "high" });
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext();
+  const { pi, input } = registerWithInvoker(invokeSkill, { record });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: "​/greet Ada" });
+  verify(pi);
+  verify(ctx);
+  verify(invokeSkill);
+  verify(record);
 });
 
 test("D-CF1-03: leaves a skill the invocation does not own to Pi's expansion", async () => {
@@ -317,7 +365,7 @@ for (const source of ["interactive", "rpc"] as const) {
       // arrange
       const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
       when(() => invokeSkill({ ...greetRequest("Ada"), typed: `/${token}` }))
-        .thenResolve({ kind: "ok", text: GREET_BLOCK })
+        .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
         .times(1);
       const ctx = invocationContext(2);
       const { pi, input } = registerWithInvoker(invokeSkill, {
@@ -346,7 +394,7 @@ test("T-02-17: passes Pi's project trust to the alias table and the invocation",
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: false }))
-    .thenResolve({ kind: "ok", text: GREET_BLOCK })
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
     .times(1);
   const ctx = invocationContext(2, false);
   const trustSeen: boolean[] = [];
@@ -539,6 +587,7 @@ test("leaves a command collision unchanged", () => {
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => {
       throw new Error("command input must not load skill state");
     }),
@@ -773,6 +822,7 @@ test("keeps Pi's native suggestions for a bare skill name", async () => {
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => {
       throw new Error("bare completion must not load skill aliases");
     }),
@@ -834,6 +884,7 @@ test("offers plugin-qualified completion without replacing native commands", asy
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
@@ -909,6 +960,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
@@ -974,7 +1026,7 @@ test("leaves ordinary text and explicit skill completion to Pi", async () => {
   } satisfies AutocompleteProvider;
 
   // act
-  registerSkillAliases(pi);
+  registerSkillAliases(pi, noPendingStarts());
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const plain = await provider?.getSuggestions(["hello"], 0, 5, {
@@ -1040,6 +1092,7 @@ test("keeps native suggestions outside qualified skill names", async () => {
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => {
       throw new Error("unqualified completion must not load skill aliases");
     }),
@@ -1105,6 +1158,7 @@ test("DC-25: offers only plugin-qualified aliases in completion", async () => {
   // act
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () =>
       Promise.resolve(
         new Map([
@@ -1180,7 +1234,7 @@ test("keeps Pi's suggestions and logs when the alias table fails, then loads it 
       : Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]));
   };
 
-  registerSkillAliases(pi, aliasCache(pi, loadAliases));
+  registerSkillAliases(pi, noPendingStarts(), aliasCache(pi, loadAliases));
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const options = { signal: new AbortController().signal };
@@ -1254,6 +1308,7 @@ async function aliasSuggestions(
 
   registerSkillAliases(
     pi,
+    noPendingStarts(),
     aliasCache(pi, () => Promise.resolve(aliases)),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);

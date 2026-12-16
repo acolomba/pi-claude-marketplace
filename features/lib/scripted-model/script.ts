@@ -78,6 +78,7 @@ const CALL_SCHEMA = Type.Object({
   tools: Type.Array(
     Type.Object({ name: Type.String(), description: Type.String(), parameters: Type.Unknown() }),
   ),
+  thinkingLevel: Type.String(),
   messages: Type.Array(Type.Unknown()),
 });
 

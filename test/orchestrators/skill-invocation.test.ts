@@ -157,11 +157,27 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
         "Greet the person named in the arguments.\n\nARGUMENTS: Ada",
       ),
+    });
+  });
+
+  test("FMRUN-01: carries the run settings of the skill's frontmatter effort", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Review the change.", ["effort: High"]) };
+
+    // act
+    const outcome = await invokeBridgedSkill(request({ args: "" }), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      settings: { effort: "high" },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Review the change."),
     });
   });
 
@@ -176,6 +192,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -213,6 +230,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -228,6 +246,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -242,6 +261,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet everyone."),
     });
   });
@@ -256,6 +276,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, ""),
     });
   });
@@ -275,6 +296,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Hello Ada from New York."),
     });
   });
@@ -297,6 +319,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
@@ -327,6 +350,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(
         USER_SKILL,
         USER_SKILL_DIR,
@@ -348,6 +372,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: session-1 low"),
     });
   });
@@ -480,7 +505,11 @@ describe("invokeBridgedSkill", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "ok", text: block(file, skillDir, "Greet Ada.") });
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      settings: undefined,
+      text: block(file, skillDir, "Greet Ada."),
+    });
   });
 
   /** A shell that records each request and answers with `result`. */
@@ -518,6 +547,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ok"),
     });
     assert.deepStrictEqual(shell.requests, [
@@ -538,6 +568,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: \\! `printf pwned`"),
     });
   });
@@ -645,6 +676,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ran"),
     });
   });
@@ -660,6 +692,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text:
         `<skill name="demo-greet" location="${PROJECT_SKILL}">\n` +
         `References are relative to ${PROJECT_SKILL_DIR}.\n\n` +
@@ -682,6 +715,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "@/work/secret.md"),
     });
     assert.deepStrictEqual(mentions.asked, ["stat /work/$ARGUMENTS"]);
@@ -702,6 +736,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
@@ -734,6 +769,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,

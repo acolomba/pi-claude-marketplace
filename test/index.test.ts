@@ -83,6 +83,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  MessageStartEvent,
   ModelSelectEvent,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
@@ -619,6 +620,16 @@ async function loadExtension(
       "before_agent_start",
       It.willCapture<EventListener<BeforeAgentStartEvent>>("command tool start"),
     );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("message_start", It.willCapture<EventListener<MessageStartEvent>>("run settings start"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("run settings end"));
   })
     .thenReturn()
     .times(1);

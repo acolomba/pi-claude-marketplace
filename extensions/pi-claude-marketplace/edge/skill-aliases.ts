@@ -10,6 +10,7 @@ import { reloadCommandFor } from "../shared/session-host.ts";
 
 import { finishedTransform } from "./input-transform.ts";
 
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   AliasMenuText,
   PluginAliasTarget,
@@ -118,16 +119,25 @@ function aliasProvider(
 /**
  * D-CF2-06: maps an invocation outcome onto Pi's input result. T-01-24: an
  * aborted invocation is reported to the user and handled, so nothing of it
- * reaches the model.
+ * reaches the model. FMRUN-01: a skill with run settings starts them at the
+ * user message that holds the returned text.
  */
 function inputResult(
   outcome: SkillInvocationOutcome,
   event: InputEvent,
+  record: Pick<RunRecord, "expect">,
   reportAbort: (message: string) => void,
 ): InputEventResult {
   switch (outcome.kind) {
-    case "ok":
-      return finishedTransform(outcome.text, event);
+    case "ok": {
+      const result = finishedTransform(outcome.text, event);
+      if (outcome.settings !== undefined) {
+        record.expect(result.text, outcome.settings);
+      }
+
+      return result;
+    }
+
     case "abort":
       reportAbort(outcome.message);
       return { action: "handled" };
@@ -156,6 +166,7 @@ function commandAliasResult(name: string, token: string, event: InputEvent): Inp
  */
 export function registerSkillAliases(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "expect">,
   names: PluginNamesCache = createPluginNamesCache(pi, loadPluginNames),
   invokeSkill: (
     request: SkillInvocationRequest,
@@ -207,7 +218,7 @@ export function registerSkillAliases(
       outcome = { kind: "abort", message: errorMessage(error) };
     }
 
-    return inputResult(outcome, event, (message) => {
+    return inputResult(outcome, event, record, (message) => {
       reportAbort(ctx, message);
     });
   };

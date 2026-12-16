@@ -39,6 +39,7 @@ import {
   substituteArguments,
 } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
+import { runSettingsOf } from "../domain/run-settings.ts";
 import { getAgentDir, parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import {
   bashMissingMessage,
@@ -52,6 +53,7 @@ import { errorMessage } from "../shared/errors.ts";
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
 
+import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
@@ -79,10 +81,13 @@ export interface SkillInvocationRequest {
   readonly reloadCommand: ReloadCommand | undefined;
 }
 
-/** What to do with the typed text. */
+/**
+ * What to do with the typed text. An `ok` outcome carries the settings that
+ * the skill's frontmatter gives its run (FMRUN-01).
+ */
 export type SkillInvocationOutcome =
   | { readonly kind: "not-bridged" }
-  | { readonly kind: "ok"; readonly text: string }
+  | { readonly kind: "ok"; readonly text: string; readonly settings: RunSettings | undefined }
   | { readonly kind: "abort"; readonly message: string };
 
 /** The side effects of an invocation. */
@@ -231,7 +236,11 @@ async function fillSkill(
     { authored, rendered: expanded, cwd: request.cwd },
     dependencies.mentions,
   );
-  return { kind: "ok", text: skillBlock(skill, attached) };
+  return {
+    kind: "ok",
+    text: skillBlock(skill, attached),
+    settings: runSettingsOf(parsed.frontmatter),
+  };
 }
 
 /**

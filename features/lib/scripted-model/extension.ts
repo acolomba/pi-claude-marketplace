@@ -6,7 +6,7 @@
  * A profile Pi loads this file with `--extension`. Each call reads the script
  * from the harness directory of `$HOME`, takes the step whose index is the
  * line count of the call log, and appends the call to the log whole: the
- * system prompt, the tools, and every message. The model keeps no count in
+ * system prompt, the tools, the thinking level, and every message. The model keeps no count in
  * memory, so a child agent's Pi, which shares the sandbox home, plays the
  * same script. A call past the end of the script is logged with
  * `overflow: true` and fails: there is no fallback reply. Two processes that
@@ -349,7 +349,10 @@ function fauxModels(harness: string): FauxModels | undefined {
   };
 }
 
-async function playNextStep(messages: readonly Message[]): Promise<AssistantMessage> {
+async function playNextStep(
+  messages: readonly Message[],
+  thinkingLevel: string,
+): Promise<AssistantMessage> {
   const harness = harnessDirectory(process.env.HOME ?? "");
   const [script, calls] = await Promise.all([readModelScript(harness), readModelCalls(harness)]);
   const index = calls.length;
@@ -359,6 +362,7 @@ async function playNextStep(messages: readonly Message[]): Promise<AssistantMess
     overflow: step === undefined,
     systemPrompt: systemPromptOf(messages),
     tools: toolsOf(messages),
+    thinkingLevel,
     messages: [...messages],
   };
   await appendFile(modelCallsPath(harness), `${JSON.stringify(call)}\n`);
@@ -398,9 +402,10 @@ export default function scriptedModel(pi: ExtensionAPI): void {
   // The faux provider takes one queued response per call. The player queues
   // itself again on every call, so the queue never runs dry and the script
   // alone decides what the model answers.
-  const player: FauxResponseFactory = (context) => {
+  // Pi passes no reasoning option for the thinking level `off`.
+  const player: FauxResponseFactory = (context, options) => {
     faux.appendResponses([player]);
-    return playNextStep(context.messages);
+    return playNextStep(context.messages, options?.reasoning ?? "off");
   };
 
   faux.setResponses([player]);

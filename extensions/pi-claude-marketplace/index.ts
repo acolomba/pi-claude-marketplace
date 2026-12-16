@@ -9,6 +9,7 @@ import {
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
+import { registerRunSettings } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
@@ -42,6 +43,7 @@ import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
 import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
+import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
@@ -141,6 +143,9 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
+  // FMRUN-01: one run record per extension load. Creating it reads nothing
+  // from Pi.
+  const runRecord = createRunRecord(pi);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
   // the one reader of its stored servers.
@@ -422,7 +427,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     },
   );
   registerClaudeMarketplaceTools(pi);
-  registerSkillAliases(pi, pluginNames);
+  registerSkillAliases(pi, runRecord, pluginNames);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   registerCommandInvocation(pi);
@@ -432,4 +437,8 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   registerSkillReadFill(pi);
   // D-CF3-01: the model runs a plugin command through a tool.
   registerCommandTool(pi);
+  // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
+  // start and closes at the end of the run. Its `agent_settled` handler comes
+  // after the hooks bridge's, so a StopFailure hook still reads the run's level.
+  registerRunSettings(pi, runRecord);
 }
