@@ -263,6 +263,11 @@ export interface HooksRuntime {
   readonly recordChildRoot: (sessionId: string, root: ChildRootSession | undefined) => void;
   /** D-PG6-02: whether a root, or no root, was recorded for `sessionId`. */
   readonly childRootResolved: (sessionId: string) => boolean;
+  /**
+   * HEVT-05: claims the SubagentStart run of the child session `sessionId`.
+   * True the first time for an id in a bridge load, false after.
+   */
+  readonly markSubagentStarted: (sessionId: string) => boolean;
   readonly registerChild: (entry: HooksRuntimeChildEntry) => void;
   readonly takeChild: (dispatchId: string) => HooksRuntimeChildEntry | undefined;
   readonly persistenceOwner: (
@@ -390,6 +395,7 @@ export function createHooksRuntime(): HooksRuntime {
   let childIdentitySessionId: string | undefined;
   let childRoot:
     { readonly sessionId: string; readonly root: ChildRootSession | undefined } | undefined;
+  const subagentStarts = new Set<string>();
 
   function finishStopSequence(): void {
     consecutiveBlockCount = 0;
@@ -610,6 +616,7 @@ export function createHooksRuntime(): HooksRuntime {
       childIdentity = { kind: "unavailable" };
       childIdentitySessionId = undefined;
       childRoot = undefined;
+      subagentStarts.clear();
     },
 
     captureChildIdentity(event: BeforeAgentStartEvent, sessionId: string): void {
@@ -664,6 +671,15 @@ export function createHooksRuntime(): HooksRuntime {
 
     childRootResolved(sessionId: string): boolean {
       return childRoot?.sessionId === sessionId;
+    },
+
+    markSubagentStarted(sessionId: string): boolean {
+      if (subagentStarts.has(sessionId)) {
+        return false;
+      }
+
+      subagentStarts.add(sessionId);
+      return true;
     },
 
     registerChild(entry: HooksRuntimeChildEntry): void {

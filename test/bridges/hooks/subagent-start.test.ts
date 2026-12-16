@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { runSubagentStart } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-start.ts";
+import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createJsonCapture } from "../../edge/json-capture.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+
+import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+const START = { agentId: "child-session", agentType: "demo:runner" } as const;
+
+function startEntry(pluginId: string, rawMatcher = ""): RoutingEntry {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId,
+    resolvedSource: asAbsolutePluginRoot("/test/plugin-root"),
+    claudeEvent: "SubagentStart",
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+    handlerDecl: { type: "command", command: `echo ${pluginId}` },
+    declarationIndex: 0,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+}
+
+function runtimeWith(entries: readonly RoutingEntry[]): HooksRuntime {
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("SubagentStart", entries);
+  return runtime;
+}
+
+interface HookCall {
+  readonly pluginId: string;
+  readonly event: unknown;
+}
+
+// An executor that records each call and answers with the result of the
+// plugin it runs, or a noop.
+function recordingExecutor(results: Readonly<Record<string, HookExecResult>> = {}): {
+  readonly executor: HookExecutor;
+  readonly calls: HookCall[];
+} {
+  const calls: HookCall[] = [];
+  const executor: HookExecutor = (entry, event) => {
+    calls.push({ pluginId: entry.pluginId, event });
+    return Promise.resolve(results[entry.pluginId] ?? { kind: "noop" });
+  };
+
+  return { executor, calls };
+}
+
+// An RPC context and a Pi API that capture the hook notices the run shows.
+function noticeHost(): {
+  readonly context: ExtensionContext;
+  readonly pi: ExtensionAPI;
+  readonly capture: ReturnType<typeof createJsonCapture>;
+} {
+  const capture = createJsonCapture();
+  const context = { mode: "rpc" } as unknown as ExtensionContext;
+  const pi = { appendEntry: capture.entrySink.appendEntry } as unknown as ExtensionAPI;
+  return { context, pi, capture };
+}
+
+function noticeTexts(capture: ReturnType<typeof createJsonCapture>): unknown[] {
+  return capture.entries.map(({ payload }) => (payload as { readonly text?: unknown }).text);
+}
+
+test("HEVT-05: a bucket with no SubagentStart group runs nothing", async () => {
+  // arrange
+  const runtime = runtimeWith([]);
+  const { executor, calls } = recordingExecutor();
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual({ contexts, calls }, { contexts: [], calls: [] });
+});
+
+test("HEVT-08: runs the groups whose matcher fires on the agent type, with the child's two fields", async () => {
+  // arrange
+  const runtime = runtimeWith([
+    startEntry("every"),
+    startEntry("pattern", "demo:runner"),
+    startEntry("other", "demo:other"),
+    startEntry("bare", "runner"),
+  ]);
+  const { executor, calls } = recordingExecutor();
+  const host = noticeHost();
+
+  // act
+  await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  const event = { agent_id: "child-session", agent_type: "demo:runner" };
+  assert.deepStrictEqual(calls, [
+    { pluginId: "every", event },
+    { pluginId: "pattern", event },
+  ]);
+});
+
+test("HEVT-05: gives the hooks' non-empty contexts in routing order", async () => {
+  // arrange
+  const runtime = runtimeWith([startEntry("first"), startEntry("empty"), startEntry("second")]);
+  const { executor } = recordingExecutor({
+    first: { kind: "mutate", additionalContext: "first context" },
+    empty: { kind: "noop", additionalContext: "" },
+    second: { kind: "noop", additionalContext: "second context" },
+  });
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(contexts, ["first context", "second context"]);
+  assert.deepStrictEqual(noticeTexts(host.capture), []);
+});
+
+test("HEVT-05: an exit 2 shows its stderr as a hook error and adds no context", async () => {
+  // arrange
+  const runtime = runtimeWith([startEntry("guard")]);
+  const { executor } = recordingExecutor({
+    guard: { kind: "block", reason: "not now", fromStderr: true },
+  });
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(
+    { contexts, notices: noticeTexts(host.capture) },
+    { contexts: [], notices: ["SubagentStart:demo:runner hook error: [echo guard]: not now"] },
+  );
+  host.capture.assertValid();
+});
+
+test("HEVT-05: the exit 2 notice of a hook that declares no command names an empty command", async () => {
+  // arrange
+  const runtime = runtimeWith([
+    { ...startEntry("remote"), handlerDecl: { type: "http", url: "http://127.0.0.1:1/start" } },
+  ]);
+  const { executor } = recordingExecutor({
+    remote: { kind: "block", reason: "not now", fromStderr: true },
+  });
+  const host = noticeHost();
+
+  // act
+  await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(noticeTexts(host.capture), [
+    "SubagentStart:demo:runner hook error: []: not now",
+  ]);
+});
+
+test("HEVT-05: a JSON block and a continue false show nothing and write one debug line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([startEntry("blocker"), startEntry("stopper")]);
+  const { executor } = recordingExecutor({
+    blocker: { kind: "block", reason: "no" },
+    stopper: { kind: "stop", stopReason: "halt" },
+  });
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(
+    { contexts, notices: noticeTexts(host.capture), logged },
+    {
+      contexts: [],
+      notices: [],
+      logged: ["[hooks] SubagentStart: 2 block or stop answer(s) ignored"],
+    },
+  );
+});
+
+test("D-PG5-10: a hook that failed shows its failure notice and the others still give context", async () => {
+  // arrange
+  const runtime = runtimeWith([startEntry("failer"), startEntry("speaker")]);
+  const { executor } = recordingExecutor({
+    failer: { kind: "noop", failure: { kind: "exit", stderr: "boom\n" } },
+    speaker: { kind: "noop", additionalContext: "kept" },
+  });
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(
+    { contexts, notices: noticeTexts(host.capture) },
+    {
+      contexts: ["kept"],
+      notices: ["SubagentStart:demo:runner hook error: Failed with non-blocking status code: boom"],
+    },
+  );
+});
+
+test("NFR-2: a notice that fails to show writes a debug line and the run still gives its context", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([startEntry("failer"), startEntry("speaker")]);
+  const { executor } = recordingExecutor({
+    failer: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },
+    speaker: { kind: "noop", additionalContext: "kept" },
+  });
+  const pi = {
+    getCommands: () => [],
+    getAllTools: () => [],
+    appendEntry: () => {
+      throw new Error("entry sink closed");
+    },
+  } as unknown as ExtensionAPI;
+
+  // act
+  const contexts = await runSubagentStart(
+    runtime,
+    pi,
+    { mode: "rpc" } as unknown as ExtensionContext,
+    executor,
+    START,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { contexts, logged },
+    {
+      contexts: ["kept"],
+      logged: ["[hooks] SubagentStart: hook notice failed: entry sink closed"],
+    },
+  );
+});
+
+test("HEVT-05: a run whose bridge generation went stale gives no context and shows nothing", async () => {
+  // arrange
+  const runtime = runtimeWith([startEntry("late")]);
+  const executor: HookExecutor = () => {
+    runtime.advanceGeneration();
+    return Promise.resolve({ kind: "noop", additionalContext: "late context" });
+  };
+
+  const host = noticeHost();
+
+  // act
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
+
+  // assert
+  assert.deepStrictEqual(
+    { contexts, notices: noticeTexts(host.capture) },
+    { contexts: [], notices: [] },
+  );
+});

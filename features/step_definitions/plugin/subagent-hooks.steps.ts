@@ -64,6 +64,7 @@ import { promptDisposition } from "../../lib/pi-rpc.ts";
 import {
   FIXTURE_TIMEOUT_MS,
   parseConcurrentLaunches,
+  parseExtraHooks,
   parseRealChildAgents,
   runConcurrentRealSubagentChildren,
   runRealSubagentChild,
@@ -128,6 +129,8 @@ interface RealChildSession {
   readonly sessionId: string | undefined;
   readonly sessionFile: string | undefined;
   readonly pid: number | undefined;
+  // Every user text of the child's first request, when the run kept them.
+  readonly firstUserTexts?: readonly string[];
 }
 
 // The main session as a run of real children records it in the turn, and
@@ -245,6 +248,7 @@ async function realChildFixture(world: ScenarioWorld): Promise<RealChildFixtureO
     mcpProfile: world.mcpProfile,
     piPath: git.PATH,
     compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
+    extraHooks: world.realChildExtraHooks,
     register: (release) => {
       world.onRelease(release);
     },
@@ -378,6 +382,15 @@ Given(
   },
 );
 
+// The plugin of a run of real children holds these hooks after its own, which
+// record every event, so no other scenario's runs change.
+Given(
+  "the plugin of the real children also has these hooks, each recording its runs:",
+  function (this: ScenarioWorld, table: DataTable) {
+    this.realChildExtraHooks = parseExtraHooks(table.raw());
+  },
+);
+
 Given(
   "a pi-subagents background sibling child has prompted {string} and the hook {string} goes on in the background",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -458,7 +471,7 @@ When(
       ...(asyncByDefault !== "unset" && { asyncByDefault: asyncByDefault === "true" }),
     });
     const sessions = observed.children.map(
-      ({ agent, mode, state, sessionId, sessionFile, pid }) => ({
+      ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts }) => ({
         generation: 1,
         agent: agent ?? "",
         mode,
@@ -466,6 +479,7 @@ When(
         sessionId,
         sessionFile,
         pid,
+        ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
       }),
     );
     recordRealChildren(this, "real children", observed.hookRuns, sessions, {
@@ -675,6 +689,20 @@ Then(
       .slice(0, MAIN_CONTROL_RUNS)
       .map((run) => [run.event, stdinCell(run.stdin.tool_name, new Map()), childIdentityCell(run)]);
     assert.deepStrictEqual([["event", "tool name", "child identity"], ...rows], table.raw());
+  },
+);
+
+// Each child session's user texts of its first request to the provider, by
+// its launch-order ordinal, in order (HEVT-05).
+Then(
+  "each real child's first request holds these user texts:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const sessions = realChildSessions(this);
+    const ordinals = childOrdinals(sessions);
+    const rows = sessions.flatMap(({ sessionId, firstUserTexts }) =>
+      (firstUserTexts ?? []).map((text) => [ordinals.get(sessionId ?? "") ?? "", text]),
+    );
+    assert.deepStrictEqual([["session", "text"], ...rows], table.raw());
   },
 );
 

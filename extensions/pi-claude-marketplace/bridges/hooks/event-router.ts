@@ -123,6 +123,7 @@ import {
   resetSettleState,
   settleHandlerFor,
 } from "./settle.ts";
+import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type {
@@ -151,6 +152,7 @@ import type {
 import type { FollowUpTurnEnd } from "./event-adapters.ts";
 import type { ClaudeSessionStartEvent, SessionLaunchFacts } from "./payloads/session-start.ts";
 import type { HooksRuntime } from "./runtime.ts";
+import type { SubagentStart } from "./subagent-start.ts";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Cache key helper (D-59-02 + marketplace inclusion)
@@ -359,10 +361,19 @@ async function readAndCachePluginHooksWith(
  * because Pi already counts the run as active then: a steer typed during the
  * wait runs the `input` handlers, which empty the buffer. A registration that
  * went stale during the wait sends nothing.
+ *
+ * HEVT-05 / D-RG4-04: the first run start of a child session whose identity
+ * is known, unless a rewake started it, runs the SubagentStart hooks, and
+ * their context goes first in the run's message, before the model switch's.
+ * The run is claimed before the first wait, so a run start that arrives during
+ * the hooks finds the claim taken, and no later run start of the session runs
+ * them again.
  */
 function createBeforeAgentStartHandler(
   runtime: HooksRuntime,
   capturedGeneration: number,
+  pi: ExtensionAPI,
+  executor: HookExecutor | undefined,
 ): (
   event: BeforeAgentStartEvent,
   ctx: ExtensionContext,
@@ -375,29 +386,75 @@ function createBeforeAgentStartHandler(
       hookDebugLog(CHILD_IDENTITY_DIAGNOSTIC);
     }
 
-    if (identity.kind === "known" && !runtime.childRootResolved(sessionId)) {
-      const root = await childRootSession(ctx);
-      if (runtime.currentGeneration() !== capturedGeneration) {
-        return undefined;
-      }
-
-      runtime.recordChildRoot(sessionId, root);
-      if (root === undefined) {
-        hookDebugLog(CHILD_ROOT_DIAGNOSTIC);
-      }
-    }
-
     const startedByRewake =
       event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE;
+    const start =
+      identity.kind === "known" && !startedByRewake && runtime.markSubagentStarted(sessionId)
+        ? { agentId: sessionId, agentType: identity.agentType }
+        : undefined;
+    if (
+      identity.kind === "known" &&
+      !(await resolveChildRoot(runtime, capturedGeneration, ctx, sessionId))
+    ) {
+      return undefined;
+    }
+
     runtime.recordRunStart(startedByRewake);
     const promptParts = promptContextParts(runtime.drainPendingPromptContext());
+    const startPart =
+      start === undefined ? undefined : await subagentStartPart(runtime, pi, ctx, executor, start);
     const switchPart = startedByRewake ? undefined : await takeModelSwitchPart(runtime);
     if (runtime.currentGeneration() !== capturedGeneration) {
       return undefined;
     }
 
-    return hookContextMessage([switchPart, ...promptParts]);
+    return hookContextMessage([startPart, switchPart, ...promptParts]);
   };
+}
+
+// D-PG6-02: resolves the launching session of a known child once, and answers
+// whether the registration is still current after the read.
+async function resolveChildRoot(
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  ctx: ExtensionContext,
+  sessionId: string,
+): Promise<boolean> {
+  if (runtime.childRootResolved(sessionId)) {
+    return true;
+  }
+
+  const root = await childRootSession(ctx);
+  if (runtime.currentGeneration() !== capturedGeneration) {
+    return false;
+  }
+
+  runtime.recordChildRoot(sessionId, root);
+  if (root === undefined) {
+    hookDebugLog(CHILD_ROOT_DIAGNOSTIC);
+  }
+
+  return true;
+}
+
+// HEVT-05: the context part of a child's SubagentStart hooks. A run that
+// rejects gives no part (NFR-2).
+async function subagentStartPart(
+  runtime: HooksRuntime,
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  executor: HookExecutor | undefined,
+  start: SubagentStart,
+): Promise<{ readonly type: "text"; readonly text: string } | undefined> {
+  try {
+    return hookContextPart(
+      "SubagentStart",
+      await runSubagentStart(runtime, pi, ctx, executor, start),
+    );
+  } catch (error: unknown) {
+    hookDebugLog(`SubagentStart: hook run failed: ${errorMessage(error)}`);
+    return undefined;
+  }
 }
 
 // D-RG3-05: the context part of the last model switch. The first run start
@@ -1878,7 +1935,9 @@ async function registerHooksBridgeWith(
   // buffers are empty.
   pi.on(
     "before_agent_start",
-    bindWithMode((generation) => createBeforeAgentStartHandler(runtime, generation)),
+    bindWithMode((generation) =>
+      createBeforeAgentStartHandler(runtime, generation, pi, opts.executor),
+    ),
   );
   // HKRL-03: a model turn has started, so its request may already be built;
   // a compaction inside it (Pi compacts in `prepareRequest` for a virtual

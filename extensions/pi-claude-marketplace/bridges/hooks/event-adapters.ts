@@ -571,7 +571,7 @@ export function adaptPreCompactResult(
  * gives no part.
  */
 export function hookContextPart(
-  claudeEvent: "SessionStart" | "PostModelSwitch" | PromptContextEvent,
+  claudeEvent: "SessionStart" | "SubagentStart" | "PostModelSwitch" | PromptContextEvent,
   values: readonly string[],
 ): { readonly type: "text"; readonly text: string } | undefined {
   const texts = values.filter((text) => text.trim().length > 0);

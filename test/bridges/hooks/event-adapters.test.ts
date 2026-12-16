@@ -1591,6 +1591,17 @@ describe("hookContextPart", () => {
     });
   });
 
+  test("labels the values of a child's start hooks with SubagentStart (HEVT-05)", () => {
+    // act
+    const part = hookContextPart("SubagentStart", ["first", "second"]);
+
+    // assert
+    assert.deepStrictEqual(part, {
+      type: "text",
+      text: "SubagentStart hook additional context: first\nsecond",
+    });
+  });
+
   test("leaves out a value that is empty or only whitespace (HOOK-05)", () => {
     // act
     const part = hookContextPart("UserPromptSubmit", ["", "kept", " \n\t"]);

@@ -1374,6 +1374,34 @@ test("D-PG6-02: a reset drops the root", { concurrency: false }, (t) => {
   assert.strictEqual(runtime.childRootResolved("child-session"), false);
 });
 
+test("HEVT-05: claims the SubagentStart run once for each session", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const claims = [
+    runtime.markSubagentStarted("child-one"),
+    runtime.markSubagentStarted("child-one"),
+    runtime.markSubagentStarted("child-two"),
+    runtime.markSubagentStarted("child-two"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(claims, [true, false, true, false]);
+});
+
+test("HEVT-05: a new bridge load starts with no SubagentStart claim", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.markSubagentStarted("child-session");
+
+  // act
+  runtime.resetChildIdentity();
+
+  // assert
+  assert.strictEqual(runtime.markSubagentStarted("child-session"), true);
+});
+
 test("main session ignores structured active agent tags", { concurrency: false }, (t) => {
   setChildMarker(t, "0");
   const runtime = createHooksRuntime();

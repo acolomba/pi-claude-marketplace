@@ -399,6 +399,8 @@ export class ScenarioWorld extends World {
   tuiMessageMark: number | undefined = undefined;
   backgroundForegroundWaitMs: number | undefined = undefined;
   backgroundRequestWindow: RequestWindow | undefined = undefined;
+  // The hooks rows that a run of real pi-subagents children adds to its plugin's own.
+  realChildExtraHooks: readonly (readonly string[])[] = [];
   // The scope bytes the config steps remembered, by scope.
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.

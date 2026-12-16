@@ -194,6 +194,8 @@ export interface RealChildFixtureOptions {
   readonly asyncByDefault?: boolean;
   /** A directory that holds the compile cache of every Pi of the run. */
   readonly compileCache?: string;
+  /** Rows in the columns of `HOOKS` that this run's plugin holds after them. */
+  readonly extraHooks?: readonly (readonly string[])[];
   /** Receives the run's idempotent release before anything starts. */
   readonly register?: (release: () => Promise<void>) => void;
 }
@@ -237,6 +239,8 @@ export interface DetachedChildObservation {
   readonly sessionId: string | undefined;
   /** The child's session file, as pi-subagents recorded it, absent when it recorded none. */
   readonly sessionFile?: string;
+  /** Every user text of the child's first request to the provider, in order. */
+  readonly firstUserTexts?: readonly string[];
 }
 
 /** What the concurrent runner reported about one child session. */
@@ -284,8 +288,11 @@ interface ProviderRequestBody {
 
 interface ProviderRequest {
   readonly model: string | undefined;
-  readonly lastUserText: string;
-  /** How many tool results follow the last user text. */
+  /** Every user text of the request, in order. */
+  readonly userTexts: readonly string[];
+  /** The first marker of the last user text that holds one. */
+  readonly marker: string | undefined;
+  /** How many tool results follow the user text of `marker`. */
   readonly toolResults: number;
   readonly tools: readonly string[];
 }
@@ -316,17 +323,6 @@ function isTextPart(part: unknown): part is { readonly type: "text"; readonly te
   );
 }
 
-// The index of the last user message of `messages`, or -1.
-function lastUserIndex(messages: readonly ProviderMessage[]): number {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === "user") {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
 function messageText(content: unknown): string {
   if (typeof content === "string") {
     return content;
@@ -340,14 +336,42 @@ function messageText(content: unknown): string {
     : "";
 }
 
-// The step for `request`: of the script whose marker is the first marker of
-// the last user text, the one at the number of tool results after that text.
+// The index of the last user message of `messages` whose text holds a
+// marker, or -1. A hook's context message after a task holds none, so it
+// does not hide the task's script.
+function markedUserIndex(messages: readonly ProviderMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role === "user" && MARKER_PATTERN.test(messageText(message.content))) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+// What the provider keeps of a request body.
+function receivedRequest(body: ProviderRequestBody): ProviderRequest {
+  const messages = body.messages ?? [];
+  const markedAt = markedUserIndex(messages);
+  return {
+    model: body.model,
+    userTexts: messages
+      .filter((message) => message.role === "user")
+      .map((message) => messageText(message.content)),
+    marker: MARKER_PATTERN.exec(messageText(messages[markedAt]?.content))?.[0],
+    toolResults: messages.slice(markedAt + 1).filter((message) => message.role === "tool").length,
+    tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ""),
+  };
+}
+
+// The step for `request`: of the script of its marker, the one at the number
+// of tool results after the marker's user text.
 function scriptedStep(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
   request: ProviderRequest,
 ): ScriptedToolCall | undefined {
-  const marker = MARKER_PATTERN.exec(request.lastUserText)?.[0];
-  const steps = marker === undefined ? undefined : script.get(marker);
+  const steps = request.marker === undefined ? undefined : script.get(request.marker);
   return steps?.[request.toolResults];
 }
 
@@ -399,14 +423,7 @@ async function startProvider(
     request.on("data", (part: Buffer) => parts.push(part));
     request.on("end", () => {
       const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ProviderRequestBody;
-      const messages = body.messages ?? [];
-      const userAt = lastUserIndex(messages);
-      const received = {
-        model: body.model,
-        lastUserText: messageText(messages[userAt]?.content),
-        toolResults: messages.slice(userAt + 1).filter((message) => message.role === "tool").length,
-        tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ""),
-      };
+      const received = receivedRequest(body);
       requests.push(received);
       if (body.model !== MODEL) {
         response.writeHead(400, { "content-type": "application/json" });
@@ -486,7 +503,11 @@ async function createFixture(
     manifestPath,
   );
   const published = { kind: "dir", root: marketplace, source: marketplace, manifestPath } as const;
-  await publishRecordingHooks(published, PLUGIN, parseRecordingHooks(HOOKS));
+  await publishRecordingHooks(
+    published,
+    PLUGIN,
+    parseRecordingHooks([...HOOKS, ...(options.extraHooks ?? [])]),
+  );
   await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
   await mkdir(agentsDir, { recursive: true });
@@ -860,9 +881,7 @@ function assertCallsAnswered(
   agent: string,
   calls: readonly ScriptedToolCall[],
 ): void {
-  const requests = run.provider.requests.filter(
-    ({ lastUserText }) => MARKER_PATTERN.exec(lastUserText)?.[0] === taskMarker(agent),
-  );
+  const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
   assert.deepStrictEqual(
     requests.map(({ tools }) =>
       calls.map(({ tool }) => tool).filter((tool) => !tools.includes(tool)),
@@ -877,9 +896,10 @@ function assertCallsAnswered(
 }
 
 // Has the main Pi's model call `subagent` for `agent`, and returns what
-// pi-subagents reported of the child once the main Pi settled, after
-// asserting that the child was offered and answered each of its `calls`. A
-// foreground child's agent is the one the tool result names.
+// pi-subagents reported of the child once the main Pi settled, with the user
+// texts of the child's first request, after asserting that the child was
+// offered and answered each of its `calls`. A foreground child's agent is the
+// one the tool result names.
 async function launchChild(
   run: MainRun,
   agent: string,
@@ -904,7 +924,8 @@ async function launchChild(
         };
   await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
   assertCallsAnswered(run, agent, calls);
-  return child;
+  const first = run.provider.requests.find(({ marker }) => marker === taskMarker(agent));
+  return first === undefined ? child : { ...child, firstUserTexts: first.userTexts };
 }
 
 // What the run observed of the main Pi and the hooks, after asserting that
@@ -1169,4 +1190,18 @@ export function parseConcurrentLaunches(
       calls: namedCalls(row["tool calls"] ?? ""),
     };
   });
+}
+
+/**
+ * Reads the rows of a hooks table in the columns of the fixture's own hooks,
+ * header included, for the `extraHooks` of one run, throwing on another
+ * header or a row that `parseRecordingHooks` refuses.
+ */
+export function parseExtraHooks(
+  rows: readonly (readonly string[])[],
+): readonly (readonly string[])[] {
+  const [header = [], ...body] = rows;
+  assert.deepStrictEqual(header, HOOKS[0], "the hooks table's columns");
+  parseRecordingHooks(rows);
+  return body;
 }

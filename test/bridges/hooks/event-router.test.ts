@@ -33,6 +33,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
+  buildTranslationContext,
+  childHookIdentityOf,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
+import {
   BUCKET_A_EVENTS,
   type BucketAEvent,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
@@ -2384,6 +2388,271 @@ for (const { title, event, woken } of [
     assert.strictEqual(runtime.isStopHookActive(), woken);
   });
 }
+
+// A SubagentStart route of the plugin `pluginId` whose matcher is `rawMatcher`.
+function subagentStartEntry(pluginId: string, rawMatcher: string, cwd: string): RoutingEntry {
+  return {
+    ...routeEntry("SubagentStart", "", pluginId, cwd),
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+  };
+}
+
+// One SubagentStart hook run: its plugin, its event, and the session its
+// stdin names (D-PG6-01).
+interface SubagentStartCall {
+  readonly pluginId: string;
+  readonly event: unknown;
+  readonly sessionId: string;
+  readonly transcriptPath: string;
+}
+
+interface SubagentStartOptions {
+  readonly answer?: (runtime: HooksRuntime) => Promise<HookExecResult>;
+  readonly launcher?: string;
+  readonly child?: boolean;
+}
+
+// A bridge whose `before_agent_start` handler runs `answer` for each hook,
+// with a SubagentStart route that fires on `demo:runner` and one that names
+// another agent, and the context of a session launched by `launcher`. The
+// process is a pi-subagents child unless `child` is false.
+async function subagentStartFixture(
+  t: TestContext,
+  {
+    answer = () => Promise.resolve({ kind: "mutate", additionalContext: "house style" }),
+    launcher = "main-session",
+    child = true,
+  }: SubagentStartOptions = {},
+): Promise<{
+  readonly runtime: HooksRuntime;
+  readonly handler: (...args: unknown[]) => unknown;
+  readonly context: ExtensionContext;
+  readonly calls: SubagentStartCall[];
+  readonly notices: string[];
+  readonly launcherFile: string;
+}> {
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-subagent-start-");
+  const { pi, registrations } = makeRecordingPi();
+  const calls: SubagentStartCall[] = [];
+  const executor: HookExecutor = (entry, event, ctx) => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const translated = buildTranslationContext(
+      ctx,
+      childHookIdentityOf(runtime.childIdentityFor(sessionId)),
+    );
+    calls.push({
+      pluginId: entry.pluginId,
+      event,
+      sessionId: translated.sessionId,
+      transcriptPath: translated.transcriptPath,
+    });
+    return answer(runtime);
+  };
+
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd: root,
+    executor,
+  });
+  runtime.setRoutingBucket("SubagentStart", [
+    subagentStartEntry("starter", "demo:runner", root),
+    subagentStartEntry("other", "demo:other", root),
+  ]);
+  const launcherFile = await launchingSessionFile(root, launcher);
+  const notices: string[] = [];
+  const sessionManager = SessionManager.inMemory(root, {
+    id: "router-child",
+    parentSession: launcherFile,
+  });
+  const context = Object.assign(makeContext(root, root, true, notices), { sessionManager });
+  if (child) {
+    enterChild(t, launcher);
+  } else {
+    setVariable(t, "PI_SUBAGENT_CHILD", undefined);
+  }
+
+  return {
+    runtime,
+    handler: registeredHandler(registrations, "before_agent_start"),
+    context,
+    calls,
+    notices,
+    launcherFile,
+  };
+}
+
+// A run of the child `demo:runner` that Pi starts with the custom message `customType`.
+function runnerCustomTurn(customType: string): BeforeAgentStartEvent {
+  return { ...customTurn(customType), systemPromptOptions: RUNNER_TURN.systemPromptOptions };
+}
+
+const START_PART = "SubagentStart hook additional context: house style";
+
+const RUNNER_START_EVENT = { agent_id: "router-child", agent_type: "demo:runner" };
+
+test(
+  "HEVT-05: a known child's first run start runs SubagentStart, whose context goes first in the run's message",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls, launcherFile } = await subagentStartFixture(t);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { message, calls },
+      {
+        message: contextMessage(START_PART),
+        calls: [
+          {
+            pluginId: "starter",
+            event: RUNNER_START_EVENT,
+            sessionId: "main-session",
+            transcriptPath: launcherFile,
+          },
+        ],
+      },
+    );
+  },
+);
+
+for (const { title, next } of [{ title: "a follow-up prompt", next: RUNNER_TURN }]) {
+  test(
+    `HEVT-05: a later run start of the same child session from ${title} runs no second SubagentStart`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { handler, context, calls } = await subagentStartFixture(t);
+      await handler(RUNNER_TURN, context);
+
+      // act
+      const message = await handler(next, context);
+
+      // assert
+      assert.deepStrictEqual(
+        { message, plugins: calls.map(({ pluginId }) => pluginId) },
+        { message: undefined, plugins: ["starter"] },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-05: two run starts that overlap claim the child's SubagentStart once",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const messages = await Promise.all([
+      handler(RUNNER_TURN, context),
+      handler(RUNNER_TURN, context),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      { messages, plugins: calls.map(({ pluginId }) => pluginId) },
+      { messages: [contextMessage(START_PART), undefined], plugins: ["starter"] },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a run start that an async rewake started runs no SubagentStart and leaves it to the next run",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const woken = await handler(runnerCustomTurn("claude-hook-rewake"), context);
+    const prompted = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { woken, prompted, plugins: calls.map(({ pluginId }) => pluginId) },
+      { woken: undefined, prompted: contextMessage(START_PART), plugins: ["starter"] },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a child whose identity is unknown runs no SubagentStart",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const message = await handler(PROMPT_TURN, context);
+
+    // assert
+    assert.deepStrictEqual({ message, calls }, { message: undefined, calls: [] });
+  },
+);
+
+test("HEVT-07: a main session runs no SubagentStart", { concurrency: false }, async (t) => {
+  // arrange
+  const { handler, context, calls } = await subagentStartFixture(t, { child: false });
+
+  // act
+  const message = await handler(RUNNER_TURN, context);
+
+  // assert
+  assert.deepStrictEqual({ message, calls }, { message: undefined, calls: [] });
+});
+
+test(
+  "NFR-2: a SubagentStart run that rejects writes one debug line and the run keeps its other parts",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, handler, context } = await subagentStartFixture(t, {
+      answer: () => Promise.reject(new Error("executor broke")),
+    });
+    runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+    const readDiagnostics = observeRouterDebug(t);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        message,
+        diagnostics: readDiagnostics().filter((line) => line.includes("SubagentStart")),
+      },
+      {
+        message: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+        diagnostics: ["[hooks] SubagentStart: hook run failed: executor broke"],
+      },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a registration that went stale while the SubagentStart hooks ran returns nothing",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context } = await subagentStartFixture(t, {
+      answer: (runtime) => {
+        runtime.advanceGeneration();
+        return Promise.resolve({ kind: "mutate", additionalContext: "house style" });
+      },
+    });
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.strictEqual(message, undefined);
+  },
+);
 
 test("registered handlers give stop_hook_active to the Stop hooks of the woken run only (D-BG-210)", async (t) => {
   // arrange
