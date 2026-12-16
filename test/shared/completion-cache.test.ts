@@ -760,6 +760,22 @@ describe("openPluginFacts", () => {
     assert.deepStrictEqual(await readFact(createCompletionCache(), request, 0), RESOLVED);
   });
 
+  test("NFR-10: a save replaces a link at the path of the file and leaves the file behind it", async (t) => {
+    // arrange
+    const request = await seedFactsRequest(t);
+    const outsidePath = `${request.catalogPath}.outside`;
+    await writeFile(outsidePath, "{}");
+    await mkdir(path.dirname(request.cachePath), { recursive: true });
+    await symlink(outsidePath, request.cachePath);
+
+    // act
+    await saveFact(createCompletionCache(), request, 0, RESOLVED);
+
+    // assert
+    assert.strictEqual(await readFile(outsidePath, "utf8"), "{}");
+    assert.deepStrictEqual(await readFact(createCompletionCache(), request, 0), RESOLVED);
+  });
+
   test("SCACHE-05: a folder at the path of the file fails no read and no save", async (t) => {
     // arrange
     const logged = captureDebugLog(t);

@@ -1,4 +1,5 @@
-import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import writeFileAtomic from "write-file-atomic";
@@ -43,4 +44,28 @@ export async function atomicWriteJson(filePath: string, value: unknown): Promise
 export async function atomicWriteText(filePath: string, text: string): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFileAtomic(filePath, text, { encoding: "utf8" });
+}
+
+/**
+ * Atomic JSON write (NFR-1) for a file that can be rebuilt, such as a cache.
+ * The temporary file has a random name, and the `wx` flag refuses a name that
+ * exists, a link included, so a link in the folder cannot send the write
+ * elsewhere (NFR-10). The rename replaces a link at `filePath` and does not
+ * follow it. Nothing is flushed to the disk: a lost cache file costs only one
+ * slower run.
+ */
+export async function writeCacheJson(
+  filePath: string,
+  value: unknown,
+  createName: () => string = randomUUID,
+): Promise<void> {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  const temporaryPath = `${filePath}.${createName()}.tmp`;
+  try {
+    await writeFile(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    await rename(temporaryPath, filePath);
+  } catch (err) {
+    await rm(temporaryPath, { force: true });
+    throw err;
+  }
 }

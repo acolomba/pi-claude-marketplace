@@ -879,6 +879,33 @@ describe("readCatalogFacts", () => {
     });
   }
 
+  test("D-PS-14 / NFR-10: a cache folder that became a link during the run gets no file", async (testContext) => {
+    // arrange
+    const logged = captureDebugLog(testContext);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
+    const completionCache = createCompletionCache();
+    const elsewhere = path.join(marketplace.marketplace.addedFromCwd, "elsewhere");
+    const cacheFolder = path.join(marketplace.locations.extensionRoot, "cache");
+    await mkdir(elsewhere);
+    const { manifest, factOf, save } = await readCatalogFacts({ ...marketplace, completionCache });
+    const facts = await Promise.all(manifest.plugins.map(factOf));
+    await mkdir(path.dirname(cacheFolder), { recursive: true });
+    await symlink(elsewhere, cacheFolder);
+
+    // act
+    await save();
+
+    // assert
+    assert.deepStrictEqual(facts, [GOOD_FACT]);
+    assert.deepStrictEqual(await readdir(elsewhere), []);
+    assert.deepStrictEqual(
+      logged.map((line) => line.split(": ")[0]),
+      ["[cache] plugin cache of tools not saved"],
+    );
+  });
+
   test("a catalog that is not JSON throws and leaves the kept facts as they were", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [

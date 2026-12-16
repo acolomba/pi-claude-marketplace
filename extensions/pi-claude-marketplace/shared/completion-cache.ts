@@ -39,7 +39,7 @@ import path from "node:path";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import { atomicWriteJson } from "./atomic-json.ts";
+import { writeCacheJson } from "./atomic-json.ts";
 import { hookDebugLog } from "./debug-log.ts";
 import { errorMessage } from "./errors.ts";
 import { canHideNextChange, fileIdentity } from "./file-identity.ts";
@@ -223,7 +223,7 @@ async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry |
 
 async function writePluginFactsFile(filePath: string, entry: PluginFactsEntry): Promise<void> {
   try {
-    await atomicWriteJson(filePath, {
+    await writeCacheJson(filePath, {
       schemaVersion: 9 as const,
       checkedAt: entry.checkedAt,
       stamp: entry.stamp,

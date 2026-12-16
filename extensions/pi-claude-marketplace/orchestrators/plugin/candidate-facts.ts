@@ -102,6 +102,25 @@ async function openStore(options: CatalogFactsOptions): Promise<PluginFacts | un
 }
 
 /**
+ * Saves the facts, unless the path of the cache file is refused now. A run can
+ * take seconds, and a folder on the path can become a link in that time
+ * (D-PS-14, NFR-10).
+ */
+async function saveStore(
+  { locations, marketplace }: CatalogFactsOptions,
+  store: PluginFacts,
+): Promise<void> {
+  try {
+    await locations.pluginCacheFile(marketplace.name);
+  } catch (error: unknown) {
+    hookDebugLog(`plugin cache of ${marketplace.name} not saved: ${errorMessage(error)}`, "cache");
+    return;
+  }
+
+  await store.save();
+}
+
+/**
  * Reads the catalog of one marketplace record. A fact comes from the cache
  * while its check values hold, and from the plugin files otherwise (SCACHE-02).
  * A cache that cannot be used gives the direct reads (SCACHE-05). A catalog
@@ -138,6 +157,6 @@ export async function readCatalogFacts(options: CatalogFactsOptions): Promise<Ca
       store.add(position, fact);
       return fact;
     },
-    save: () => store.save(),
+    save: () => saveStore(options, store),
   };
 }

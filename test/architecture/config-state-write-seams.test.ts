@@ -46,11 +46,10 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  * regex deliberately does NOT match -- `config-io.ts` is on the allow-list).
  *
  * Why path-name-specific patterns and not a coarse `atomicWriteJson(` walk:
- * the codebase has SEVEN legitimate `atomicWriteJson` callsites that write
- * other JSON files entirely (mcp-adapter.json, agents-index.json, completion
- * caches): `bridges/mcp/{stage,unstage}.ts`, `persistence/agents-index-io.ts`,
- * `shared/completion-cache.ts` (3 sites). A coarse walk forbidding any
- * `atomicWriteJson(` callsite outside the SPLIT-02 allow-list would
+ * other modules write other JSON files entirely with it (mcp-adapter.json,
+ * agents-index.json). The patterns also match `writeCacheJson`, the writer for
+ * files that can be rebuilt, which the status cache uses. A coarse walk
+ * forbidding any `atomicWriteJson(` callsite outside the SPLIT-02 allow-list would
  * incorrectly flag every one of them. The path-name-specific patterns scope
  * enforcement to ONLY the protected files (state.json / claude-plugins.json
  * / claude-plugins.local.json) without false positives.
@@ -104,9 +103,12 @@ async function* walkTsFiles(dir: string): AsyncGenerator<string> {
 //     the bare-identifier callsite shape (`stateJsonPath`).
 //   - `\b` word-boundary on the right prevents accidental matches on
 //     `stateJsonPathLegacy` or similar suffixed identifiers.
-const FORBIDDEN_STATE_JSON_PATTERN = /atomicWriteJson\(\s*(?:\w+\.)?stateJsonPath\b/;
-const FORBIDDEN_BASE_CONFIG_JSON_PATTERN = /atomicWriteJson\(\s*(?:\w+\.)?baseConfigJsonPath\b/;
-const FORBIDDEN_LOCAL_CONFIG_JSON_PATTERN = /atomicWriteJson\(\s*(?:\w+\.)?localConfigJsonPath\b/;
+const FORBIDDEN_STATE_JSON_PATTERN =
+  /(?:atomicWriteJson|writeCacheJson)\(\s*(?:\w+\.)?stateJsonPath\b/;
+const FORBIDDEN_BASE_CONFIG_JSON_PATTERN =
+  /(?:atomicWriteJson|writeCacheJson)\(\s*(?:\w+\.)?baseConfigJsonPath\b/;
+const FORBIDDEN_LOCAL_CONFIG_JSON_PATTERN =
+  /(?:atomicWriteJson|writeCacheJson)\(\s*(?:\w+\.)?localConfigJsonPath\b/;
 
 test("SPLIT-02: only saveConfig writes claude-plugins.json / claude-plugins.local.json", async () => {
   // arrange

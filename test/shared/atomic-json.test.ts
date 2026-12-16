@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   atomicWriteJson,
   atomicWriteText,
+  writeCacheJson,
 } from "../../extensions/pi-claude-marketplace/shared/atomic-json.ts";
 
 test("writes two-space JSON with one trailing newline", async (t) => {
@@ -184,4 +185,84 @@ test("NFR-1: replaces an existing file whole with the text", async (t) => {
 
   // assert
   assert.strictEqual(await readFile(filePath, "utf8"), "new");
+});
+
+test("NFR-1: writes a cache document into a missing parent tree and leaves no other file", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-parent-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const cacheFolder = path.join(directory, "new", "nested");
+  const filePath = path.join(cacheFolder, "cache.json");
+
+  // act
+  await writeCacheJson(filePath, { count: 7 });
+
+  // assert
+  assert.strictEqual(await readFile(filePath, "utf8"), '{\n  "count": 7\n}\n');
+  assert.deepStrictEqual(await readdir(cacheFolder), ["cache.json"]);
+});
+
+test("NFR-10: a cache document replaces a link at its path and leaves the file behind it", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-link-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const outsidePath = path.join(directory, "outside.txt");
+  const filePath = path.join(directory, "cache.json");
+  await writeFile(outsidePath, "outside");
+  await symlink(outsidePath, filePath);
+
+  // act
+  await writeCacheJson(filePath, {});
+
+  // assert
+  assert.strictEqual(await readFile(outsidePath, "utf8"), "outside");
+  assert.strictEqual(await readFile(filePath, "utf8"), "{}\n");
+});
+
+test("NFR-10: a link at the temporary name of a cache document fails the write and leaves both files", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-planted-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const outsidePath = path.join(directory, "outside.txt");
+  const filePath = path.join(directory, "cache.json");
+  await writeFile(outsidePath, "outside");
+  await writeFile(filePath, "old");
+  await symlink(outsidePath, `${filePath}.name-1.tmp`);
+
+  // act
+  await assert.rejects(() => writeCacheJson(filePath, {}, () => "name-1"), { code: "EEXIST" });
+
+  // assert
+  assert.strictEqual(await readFile(outsidePath, "utf8"), "outside");
+  assert.strictEqual(await readFile(filePath, "utf8"), "old");
+});
+
+test("removes the temporary file of a cache document when the rename fails", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-rename-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "cache.json");
+  await mkdir(filePath);
+
+  // act
+  await assert.rejects(() => writeCacheJson(filePath, {}), { code: "EISDIR" });
+
+  // assert
+  assert.deepStrictEqual(await readdir(directory), ["cache.json"]);
+});
+
+test("gives each write of a cache document its own temporary name", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "cache-json-concurrent-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "cache.json");
+  const documents = Array.from({ length: 20 }, (_, writer) => ({ writer }));
+
+  // act
+  await Promise.all(documents.map((document) => writeCacheJson(filePath, document)));
+
+  // assert
+  const kept = JSON.parse(await readFile(filePath, "utf8")) as { writer: number };
+  assert.deepStrictEqual(kept, documents[kept.writer]);
+  assert.deepStrictEqual(await readdir(directory), ["cache.json"]);
 });
