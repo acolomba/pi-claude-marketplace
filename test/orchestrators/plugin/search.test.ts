@@ -1705,6 +1705,19 @@ for (const { label, filters, cachedLines, directLines } of [
     directLines: ["Plugin search: nothing matched."],
   },
   {
+    label: "an --unavailable search",
+    filters: { unavailable: true },
+    cachedLines: ["Plugin search: nothing matched."],
+    directLines: [
+      "⊘ deploy@tools [project] (unavailable) {source missing}",
+      "    Ships builds",
+      "⊘ reviewer@tools [project] (unavailable) {source missing}",
+      "    Second opinion",
+      "",
+      "Plugin search: 2 matched",
+    ],
+  },
+  {
     label: "a search with no filter",
     filters: {},
     cachedLines: [

@@ -19,17 +19,20 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { pluginMirrorKey } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   makeLocationsResolver,
   type MarketplaceStateRecordLike,
   type PluginIndexRow,
 } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { gitTestCheckout, initGitTestCheckout } from "../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { ActiveMcpImplementation } from "../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
@@ -690,6 +693,30 @@ describe("pluginRows", () => {
     // assert
     assert.deepStrictEqual(rowsBefore, [{ name: "plug", status: "available" }]);
     assert.deepStrictEqual(rowsAfter, [{ name: "plug", status: "installed" }]);
+  });
+
+  test("SCACHE-04: a plugin that is cloned between two lookups of one cache is available in the second", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "new-clone");
+    const cloneUrl = "https://example.com/plugin";
+    const plugin = { name: "plug", source: cloneUrl, manifestVersion: "1.0.0", pluginTree: false };
+    await layoutMarketplace(scope.cwd, "team-mp", [plugin]);
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+    const completionCache = createCompletionCache();
+
+    // act
+    const rowsBefore = await resolver.pluginRows("project", "team-mp", completionCache);
+    const clone = await locationsFor("project", scope.cwd).pluginCloneDir(
+      pluginMirrorKey(cloneUrl),
+    );
+    await writePluginTree(clone, plugin);
+    await initGitTestCheckout(clone);
+    await gitTestCheckout(clone).commitAll("plugin");
+    const rowsAfter = await resolver.pluginRows("project", "team-mp", completionCache);
+
+    // assert
+    assert.deepStrictEqual(rowsBefore, [{ name: "plug", status: "remote" }]);
+    assert.deepStrictEqual(rowsAfter, [{ name: "plug", status: "available" }]);
   });
 
   test("D-P6-22: one cache gives each MCP implementation its own statuses in turn", async (t) => {
