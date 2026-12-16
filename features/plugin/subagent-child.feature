@@ -596,6 +596,25 @@ Feature: Plugin subagent child
       | Stop             |           | none           |
 
   @mcp
+  Scenario: A real background child whose model call fails runs StopFailure with its identity and no SubagentStop
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name        | event         | matcher     | form | on reentry | output |
+      | start-check | SubagentStart | demo:failer |      |            |        |
+      | stop-check  | SubagentStop  | demo:failer |      |            |        |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | tool calls | final model call |
+      | failer | true       |       | bash       | fails            |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state  | runner process | session |
+      | demo:failer | background | failed | recorded       | first   |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | SubagentStart |           | demo:failer | first    | session file of main | main                   |
+      | main    | PreToolUse    | Bash      | demo:failer | first    | session file of main | main                   |
+      | main    | PostToolUse   | Bash      | demo:failer | first    | session file of main | main                   |
+      | main    | StopFailure   |           | demo:failer | first    | session file of main | main                   |
+
+  @mcp
   Scenario: A real child of an ordinary agent with an empty body runs in the background and hooks its tools with its own identity
     When pi-subagents, with its async-by-default setting unset, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
       | name  | background | tools      | body | tool calls         |

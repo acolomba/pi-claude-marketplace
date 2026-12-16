@@ -7,7 +7,8 @@
 // `classifyStopFailure` maps Pi's rendered `errorMessage` into the closed
 // error-type vocabulary (D-88-02: errorMessage-only), with `unknown`
 // as the in-vocabulary fallback and a deterministic `length ->
-// max_output_tokens` map.
+// max_output_tokens` map. In a pi-subagents child the stdin names the child,
+// as the tool events of a child do (HEVT-07).
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
 import type { StopFailureErrorType } from "../../../domain/components/hook-events.ts";
@@ -22,6 +23,8 @@ export interface StopFailureStdin {
   readonly error: StopFailureErrorType;
   readonly error_details?: string;
   readonly last_assistant_message?: string;
+  readonly agent_type?: string;
+  readonly agent_id?: string;
   readonly effort?: { readonly level: ClaudeEffort };
 }
 
@@ -52,6 +55,9 @@ export function translateStopFailure(
     ...(event.last_assistant_message !== undefined
       ? { last_assistant_message: event.last_assistant_message }
       : {}),
+    ...(ctx.childIdentity === undefined
+      ? {}
+      : { agent_type: ctx.childIdentity.agentType, agent_id: ctx.childIdentity.sessionId }),
     ...(ctx.effort === undefined ? {} : { effort: ctx.effort }),
   };
 }

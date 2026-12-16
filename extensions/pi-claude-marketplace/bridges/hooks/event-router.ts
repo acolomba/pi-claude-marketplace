@@ -193,7 +193,9 @@ const CHILD_EVENT_POLICY = {
   PostCompact: "suppress",
   SessionEnd: "suppress",
   Stop: "SubagentStop",
-  StopFailure: "suppress",
+  // HEVT-07: a failed child runs StopFailure with its identity, as Claude
+  // Code runs it inside the child.
+  StopFailure: "dispatch",
   // D-PG6-18: the event runs in the main session only.
   UserPromptExpansion: "suppress",
   // Claude Code runs the event for the session's model only, never for a
@@ -1999,6 +2001,7 @@ async function registerHooksBridgeWith(
   // (STOP-01, D-PG5-01, D-PG5-03). A pi-subagents child runs no Stop hook
   // (D-PG3-04): a child whose identity is known runs SubagentStop on the same
   // boundary (HEVT-06), and any other child leaves the cache for agent_settled.
+  // A child runs StopFailure as a main session does (HEVT-07).
   // agent_end also marks the agent idle, so a compaction after the run ends
   // holds its context for the next prompt, and keeps the follow-up texts
   // while Pi still queues user input for a retried run (HKRL-03).
@@ -2024,17 +2027,7 @@ async function registerHooksBridgeWith(
   );
   pi.on(
     "agent_settled",
-    bind((generation) => {
-      const handler = settleHandlerFor(runtime, generation, pi, opts.executor);
-      return (event, ctx) => {
-        if (!dispatchesInCurrentSession("Stop") && !dispatchesInCurrentSession("StopFailure")) {
-          runtime.takeLastAssistant();
-          return Promise.resolve();
-        }
-
-        return handler(event, ctx);
-      };
-    }),
+    bind((generation) => settleHandlerFor(runtime, generation, pi, opts.executor)),
   );
   // HEVT-01: Pi awaits this handler inside its model switch, so the handler
   // starts the PostModelSwitch hooks and returns before they finish. A

@@ -22,7 +22,9 @@
  * key. Its environment is the harness allowlist, which holds no provider
  * credential and no base address, and Pi runs offline. The provider answers
  * a request with the next tool call of the script whose marker the request's
- * last user text holds, and with the text `Done.` past it. A marker is a
+ * last user text holds, and with the text `Done.` past it, or with an HTTP
+ * 400 error `stub model error` for the task of an agent whose final model
+ * call fails, so that child's run ends in an error. A marker is a
  * bracketed token looked up whole, so an agent whose name begins with
  * another agent's name never gets that agent's script. It keeps each
  * request's model, last user text, and tool names, never a system prompt
@@ -127,6 +129,9 @@ const MCP_SERVER = "stub";
 /** The stub MCP server's tool, by the name a Claude agent grants it. */
 const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__echo`;
 
+/** The message of the HTTP 400 answer to the final call of a failing child. */
+const STUB_MODEL_ERROR = "stub model error";
+
 /** The marker of the main Pi's prompt that runs a tool in the main session. */
 const MAIN_CONTROL_PROMPT = "[pg3-main-control]";
 
@@ -180,6 +185,8 @@ export interface RealChildAgent {
   readonly frontmatter: readonly (readonly [string, string])[];
   readonly body: string;
   readonly calls: readonly ScriptedToolCall[];
+  /** The model call after the tool calls gets an HTTP 400 error, not a text. */
+  readonly finalCallFails?: true;
 }
 
 /** What every run installs and how it configures pi-subagents. */
@@ -415,9 +422,17 @@ function answer(
   response.end("data: [DONE]\n\n");
 }
 
-// Starts the scripted provider on a free loopback port.
+// Answers a request that would get its final text with an HTTP 400 error.
+function answerError(response: ServerResponse): void {
+  response.writeHead(400, { "content-type": "application/json" });
+  response.end(JSON.stringify({ error: { message: STUB_MODEL_ERROR } }));
+}
+
+// Starts the scripted provider on a free loopback port. A request whose marker
+// is in `failing` and that would get its final text gets an HTTP 400 error.
 async function startProvider(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
+  failing: ReadonlySet<string>,
 ): Promise<ScriptedProvider> {
   const requests: ProviderRequest[] = [];
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -433,7 +448,13 @@ async function startProvider(
         return;
       }
 
-      answer(response, MODEL, scriptedStep(script, received), requests.length);
+      const step = scriptedStep(script, received);
+      if (step === undefined && failing.has(received.marker ?? "")) {
+        answerError(response);
+        return;
+      }
+
+      answer(response, MODEL, step, requests.length);
     });
   });
   server.listen(0, "127.0.0.1");
@@ -735,7 +756,14 @@ async function withMainRun<T>(
   options.register?.(release);
   try {
     const fixture = await createFixture(root, options, agents);
-    provider = await startProvider(script);
+    provider = await startProvider(
+      script,
+      new Set(
+        agents
+          .filter(({ finalCallFails }) => finalCallFails === true)
+          .map(({ name }) => taskMarker(`${PLUGIN}:${name}`)),
+      ),
+    );
     await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, [
       EXTENSION_ENTRY,
       ...(adapter === undefined ? [] : [adapter.entry]),
@@ -1142,19 +1170,28 @@ function tableRecords(
 
 /**
  * Reads an agents table with the columns `name`, `background`, `tools`, an
- * optional `body`, and `tool calls`, in that order. Any other header throws.
- * An empty `background` or `tools` cell leaves that line out of the agent's
- * frontmatter. A `body` cell is the agent's whole body, so an empty cell gives
- * an agent with an empty body. A table without the `body` column gives every
- * agent the body "Run the tools the task names.". `tool calls` names the calls
- * the agent's child makes, from `bash`, `failing read`, and `stub mcp tool`,
- * separated by commas.
+ * optional `body`, `tool calls`, and an optional `final model call`, in that
+ * order. Any other header throws. An empty `background` or `tools` cell
+ * leaves that line out of the agent's frontmatter. A `body` cell is the
+ * agent's whole body, so an empty cell gives an agent with an empty body. A
+ * table without the `body` column gives every agent the body "Run the tools
+ * the task names.". `tool calls` names the calls the agent's child makes, from
+ * `bash`, `failing read`, and `stub mcp tool`, separated by commas. A `final
+ * model call` cell is `answers`, the default, or `fails`, which answers the
+ * child's model call after its tool calls with an HTTP 400 error.
  */
 export function parseRealChildAgents(rows: readonly (readonly string[])[]): RealChildAgent[] {
-  const withBody = rows[0]?.includes("body") === true;
-  const columns = withBody
-    ? ["name", "background", "tools", "body", "tool calls"]
-    : ["name", "background", "tools", "tool calls"];
+  const header = rows[0] ?? [];
+  const withBody = header.includes("body");
+  const withFinal = header.includes("final model call");
+  const columns = [
+    "name",
+    "background",
+    "tools",
+    ...(withBody ? ["body"] : []),
+    "tool calls",
+    ...(withFinal ? ["final model call"] : []),
+  ];
   return tableRecords(rows, columns).map((row) => ({
     name: row.name ?? "",
     frontmatter: (["background", "tools"] as const).flatMap((key) => {
@@ -1163,7 +1200,17 @@ export function parseRealChildAgents(rows: readonly (readonly string[])[]): Real
     }),
     body: withBody ? (row.body ?? "") : "Run the tools the task names.",
     calls: namedCalls(row["tool calls"] ?? ""),
+    ...(finalCallFails(row["final model call"] ?? "answers") ? { finalCallFails: true } : {}),
   }));
+}
+
+// Whether a `final model call` cell makes the call fail.
+function finalCallFails(cell: string): boolean {
+  if (cell !== "answers" && cell !== "fails") {
+    throw new Error(`a final model call is answers or fails, not ${cell}`);
+  }
+
+  return cell === "fails";
 }
 
 /**

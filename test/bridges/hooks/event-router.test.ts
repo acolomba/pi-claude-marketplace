@@ -87,6 +87,7 @@ import type {
   InputEvent,
   SessionCompactEvent,
   SessionStartEvent,
+  StopReason,
   ToolCallEvent,
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -2784,14 +2785,15 @@ test(
   },
 );
 
-// Ends the run of the child the fixture started with `stop`, then runs its
-// stop boundary, and returns what the boundary resolved to.
+// Ends the run of the child the fixture started with `stopReason`, then runs
+// its stop boundary, and returns what the boundary resolved to.
 async function settleChildRun(
   registrations: readonly RecordedRegistration[],
   context: ExtensionContext,
+  stopReason: StopReason = "stop",
 ): Promise<unknown> {
   await registeredHandler(registrations, "agent_end")(
-    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason: "stop" }] },
+    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason }] },
     context,
   );
   return registeredHandler(registrations, "agent_before_settle")(
@@ -2936,6 +2938,49 @@ test(
     );
   },
 );
+
+for (const { stopReason, runs } of [
+  { stopReason: "error", runs: ["child-failure"] },
+  { stopReason: "aborted", runs: [] },
+] as const) {
+  test(
+    `HEVT-07: a known child whose run ends with ${stopReason} runs ${runs.length === 0 ? "no StopFailure" : "StopFailure"} and no SubagentStop`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { runtime, registrations, handler, context, calls, launcherFile } =
+        await subagentStartFixture(t, {
+          answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+        });
+      runtime.setRoutingBucket("SubagentStart", []);
+      runtime.setRoutingBucket("StopFailure", [
+        routeEntry("StopFailure", "", "child-failure", "/router"),
+      ]);
+      runtime.setRoutingBucket("SubagentStop", [
+        { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+      ]);
+      await handler(RUNNER_TURN, context);
+
+      // act
+      const boundaryResult = await settleChildRun(registrations, context, stopReason);
+      await registeredHandler(registrations, "agent_settled")({ type: "agent_settled" }, context);
+
+      // assert
+      assert.deepStrictEqual(
+        { boundaryResult, calls },
+        {
+          boundaryResult: undefined,
+          calls: runs.map((pluginId) => ({
+            pluginId,
+            event: { error: "unknown" },
+            sessionId: "main-session",
+            transcriptPath: launcherFile,
+          })),
+        },
+      );
+    },
+  );
+}
 
 test("registered handlers give stop_hook_active to the Stop hooks of the woken run only (D-BG-210)", async (t) => {
   // arrange
@@ -7100,9 +7145,9 @@ function policyModel(id: string): NonNullable<ExtensionContext["model"]> {
 
 function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
-    return (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as BucketAEvent[]).includes(
-      claudeEvent,
-    )
+    return (
+      ["PreToolUse", "PostToolUse", "PostToolUseFailure", "StopFailure"] as BucketAEvent[]
+    ).includes(claudeEvent)
       ? [claudeEvent]
       : [];
   }

@@ -122,6 +122,37 @@ test("omits error_details and last_assistant_message from the complete envelope 
   assert.strictEqual(Object.hasOwn(stopFailurePayload, "last_assistant_message"), false);
 });
 
+test("HEVT-07: the envelope of a child names its agent type and id before the effort", () => {
+  // arrange
+  const event = {
+    error: "invalid_request",
+    last_assistant_message: "Request failed",
+  } satisfies StopFailureEvent;
+  const context = {
+    sessionId: "main-session",
+    transcriptPath: "/sessions/main.jsonl",
+    cwd: "/project-child",
+    effort: { level: "high" },
+    childIdentity: { agentType: "demo:failer", sessionId: "child-session" },
+  } satisfies TranslationContext;
+
+  // act
+  const stopFailurePayload = translateStopFailure(event, context);
+
+  // assert
+  assert.deepStrictEqual(Object.entries(stopFailurePayload), [
+    ["session_id", "main-session"],
+    ["transcript_path", "/sessions/main.jsonl"],
+    ["cwd", "/project-child"],
+    ["hook_event_name", "StopFailure"],
+    ["error", "invalid_request"],
+    ["last_assistant_message", "Request failed"],
+    ["agent_type", "demo:failer"],
+    ["agent_id", "child-session"],
+    ["effort", { level: "high" }],
+  ]);
+});
+
 test("preserves an empty transcript path in the complete envelope", () => {
   // arrange
   const event = {
