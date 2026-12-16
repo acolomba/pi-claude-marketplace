@@ -206,7 +206,10 @@ export interface RealChildFixtureOptions {
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
   readonly compileCache?: string;
-  /** Rows in the columns of `HOOKS` that this run's plugin holds after them. */
+  /**
+   * A hooks table, header first, whose first columns are those of `HOOKS`:
+   * this run's plugin holds its rows after the fixture's own hooks.
+   */
   readonly extraHooks?: readonly (readonly string[])[];
   /** Receives the run's idempotent release before anything starts. */
   readonly register?: (release: () => Promise<void>) => void;
@@ -540,7 +543,7 @@ async function createFixture(
   await publishRecordingHooks(
     published,
     PLUGIN,
-    parseRecordingHooks([...HOOKS, ...(options.extraHooks ?? [])]),
+    parseRecordingHooks(hooksTable(options.extraHooks ?? [])),
   );
   await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
@@ -1363,15 +1366,23 @@ export function parseConcurrentLaunches(
 }
 
 /**
- * Reads the rows of a hooks table in the columns of the fixture's own hooks,
- * header included, for the `extraHooks` of one run, throwing on another
- * header or a row that `parseRecordingHooks` refuses.
+ * Reads a hooks table, header included, for the `extraHooks` of one run,
+ * throwing on a header that does not start with the columns of the fixture's
+ * own hooks or on a row that `parseRecordingHooks` refuses.
  */
 export function parseExtraHooks(
   rows: readonly (readonly string[])[],
 ): readonly (readonly string[])[] {
-  const [header = [], ...body] = rows;
-  assert.deepStrictEqual(header, HOOKS[0], "the hooks table's columns");
+  const [header = []] = rows;
+  assert.deepStrictEqual(header.slice(0, HOOKS[0].length), HOOKS[0], "the hooks table's columns");
   parseRecordingHooks(rows);
-  return body;
+  return rows;
+}
+
+// The fixture's own hooks, then the rows of `extra`, in the columns of
+// `extra`; the own hooks leave each further column empty.
+function hooksTable(extra: readonly (readonly string[])[]): readonly (readonly string[])[] {
+  const [header = HOOKS[0], ...body] = extra;
+  const padding = header.slice(HOOKS[0].length).map(() => "");
+  return [header, ...HOOKS.slice(1).map((row) => [...row, ...padding]), ...body];
 }

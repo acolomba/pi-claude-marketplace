@@ -596,6 +596,55 @@ Feature: Plugin subagent child
       | Stop             |           | none           |
 
   @mcp
+  Scenario: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name        | event         | matcher     | form   | on reentry | output                                      | stderr              | exit code |
+      | start-exit  | SubagentStart | demo:exiter | script |            |                                             | Start refused.      | 2         |
+      | start-plain | SubagentStart | demo:bare   | script |            | Plain start text.                           |                     |           |
+      | stop-exit   | SubagentStop  | demo:exiter | script | allow      |                                             | Add a summary line. | 2         |
+      | stop-bare   | SubagentStop  | demo:bare   | script | allow      | {"decision":"block"}                        |                     |           |
+      | stop-more   | SubagentStop  | demo:halter | script | allow      | {"decision":"block","reason":"Keep going."} |                     |           |
+      | stop-halt   | SubagentStop  | demo:halter | script |            | {"continue":false,"stopReason":"Halted."}   |                     |           |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | tool calls |
+      | exiter | true       |       | bash       |
+      | bare   | true       |       | bash       |
+      | halter | true       |       | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:exiter | background | complete | recorded       | first   |
+      | demo:bare   | background | complete | recorded       | second  |
+      | demo:halter | background | complete | recorded       | third   |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | stop hook active | agent transcript path  |
+      | main    | SubagentStart |           | demo:exiter | first    | session file of main | main                   |                  |                        |
+      | main    | PreToolUse    | Bash      | demo:exiter | first    | session file of main | main                   |                  |                        |
+      | main    | PostToolUse   | Bash      | demo:exiter | first    | session file of main | main                   |                  |                        |
+      | main    | SubagentStop  |           | demo:exiter | first    | session file of main | main                   | false            | session file of first  |
+      | main    | SubagentStop  |           | demo:exiter | first    | session file of main | main                   | true             | session file of first  |
+      | main    | SubagentStart |           | demo:bare   | second   | session file of main | main                   |                  |                        |
+      | main    | PreToolUse    | Bash      | demo:bare   | second   | session file of main | main                   |                  |                        |
+      | main    | PostToolUse   | Bash      | demo:bare   | second   | session file of main | main                   |                  |                        |
+      | main    | SubagentStop  |           | demo:bare   | second   | session file of main | main                   | false            | session file of second |
+      | main    | SubagentStop  |           | demo:bare   | second   | session file of main | main                   | true             | session file of second |
+      | main    | PreToolUse    | Bash      | demo:halter | third    | session file of main | main                   |                  |                        |
+      | main    | PostToolUse   | Bash      | demo:halter | third    | session file of main | main                   |                  |                        |
+      | main    | SubagentStop  |           | demo:halter | third    | session file of main | main                   | false            | session file of third  |
+      | main    | SubagentStop  |           | demo:halter | third    | session file of main | main                   | false            | session file of third  |
+    Then each real child's first request holds these user texts:
+      | session | text                                         |
+      | first   | Task: [pg3-task-demo:exiter]: run the tools. |
+      | second  | Task: [pg3-task-demo:bare]: run the tools.   |
+      | third   | Task: [pg3-task-demo:halter]: run the tools. |
+    Then each real child's last request holds these user texts:
+      | session | text                                                                         |
+      | first   | Task: [pg3-task-demo:exiter]: run the tools.                                 |
+      | first   | Stop hook feedback:\n[${CLAUDE_PLUGIN_ROOT}/hooks/stop-exit.sh]: Add a summary line. |
+      | second  | Task: [pg3-task-demo:bare]: run the tools.                                   |
+      | second  | Stop hook feedback:\nBlocked by hook                                         |
+      | third   | Task: [pg3-task-demo:halter]: run the tools.                                 |
+
+  @mcp
   Scenario: A real background child whose model call fails runs StopFailure with its identity and no SubagentStop
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher     | form | on reentry | output |
