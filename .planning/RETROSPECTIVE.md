@@ -4,7 +4,7 @@
 
 ## Milestone: plugin-search -- Plugin Search
 
-**Completed:** 2026-12-16 on `features/plugin-search` (first closed 2026-12-15, then reopened; not pushed, no PR yet)
+**Completed:** 2026-12-16 on `features/plugin-search` (first closed 2026-12-15, then reopened; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374))
 **Phases:** 6 | **Plans:** 35 | **Requirements:** 42/42 active, 5 retired | **Audit:** `tech_debt`, no blockers (integration 11/11, flows 13/13)
 
 ### What Was Built

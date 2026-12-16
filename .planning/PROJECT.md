@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, no PR yet)
+## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374))
 
 **Goal:** Add `/claude:plugin search <term>... [--scope user|project]`, a
 fast search that uses no network, over the plugin names, display names,
@@ -81,8 +81,8 @@ installed plugin.
 audit reads `tech_debt` with no blocker. The open points of this section are
 settled in D-PS-01 to D-PS-15 under Key Decisions. Two choices wait for the
 maintainer in [DUBIOUS-CHOICES.md](DUBIOUS-CHOICES.md): P6-DC-01 (what the
-status cache holds) and P5-DC-08. The branch is not pushed, and the version is
-not raised.
+status cache holds) and P5-DC-08. The maintainer kept version
+0.24.0.
 
 ## Previous Milestone: new-backwards-compatibility -- New Backwards Compatibility (branch: features/new-backwards-compatibility, started 2026-12-05, completed 2026-12-07, PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`, released in npm 0.24.0)
 

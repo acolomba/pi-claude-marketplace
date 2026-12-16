@@ -45,11 +45,6 @@ words in the older entries were not changed.
 - **P5-DC-01, P5-DC-02:** a term has at most 256 characters, and a match in
   the marketplace name alone ranks last.
 
-### Low, but needed before the PR
-
-- **P4-DC-01:** the CHANGELOG entry ends with `(#PR)`. Replace it when the
-  PR has a number.
-
 ## Session-level choices
 
 ### S-01 (Low, open): where this log lives
@@ -1194,7 +1189,7 @@ Phase 2.
 
 ## Phase 4 (Documentation)
 
-### P4-DC-01 (Low, open): the CHANGELOG entry has a placeholder for the pull request number
+### P4-DC-01 (Low, closed): the CHANGELOG entry has a placeholder for the pull request number
 
 Every CHANGELOG entry ends with its pull request number. No pull
 request exists yet, so the entry ends with `(#PR)`. Replace it when

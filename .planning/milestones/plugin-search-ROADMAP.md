@@ -1,7 +1,7 @@
 # Roadmap Archive: plugin-search Plugin Search
 
 **Archived:** 2026-12-16
-**Status:** completed on branch `features/plugin-search`, not pushed, no PR yet
+**Status:** completed on branch `features/plugin-search`, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374)
 
 ## Milestone: plugin-search -- Plugin Search (completed 2026-12-16)
 

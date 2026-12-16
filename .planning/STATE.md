@@ -5,7 +5,7 @@ milestone_name: Plugin Search
 current_phase: null
 current_phase_name: null
 status: Awaiting next milestone
-stopped_at: Milestone plugin-search closed; not pushed and no PR yet
+stopped_at: "Milestone plugin-search closed; PR #374 open"
 last_updated: "2026-12-16T12:00:00.000Z"
 last_activity: 2026-12-16
 last_activity_desc: Milestone plugin-search completed and archived
@@ -27,13 +27,13 @@ See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone c
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the maintainer's two open choices, the PR, and the next milestone
+**Current focus:** Milestone plugin-search complete; awaiting the maintainer's two open choices, the merge of PR #374, and the next milestone
 
 ## Current Position
 
 Phase: Milestone plugin-search complete
 Plan: —
-Status: Awaiting next milestone; branch `features/plugin-search` is not pushed and has no PR
+Status: Awaiting next milestone; PR #374 (`features/plugin-search`) is open
 Last activity: 2026-12-16 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
 
 Progress: [██████████] 100%
@@ -667,7 +667,7 @@ archived milestone artifacts.
 
 
 - Decide P6-DC-01 and P5-DC-08 in `.planning/DUBIOUS-CHOICES.md`.
-- Push `features/plugin-search` and open the PR; replace `(#PR)` in `CHANGELOG.md`, and decide the version bump.
+- Merge PR #374 when its checks pass and SonarCloud reports no new issue.
 - Start the next milestone with `/new-gsd-milestone <name>`.
 
 
@@ -1462,7 +1462,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-16T12:00:00.000Z
-Stopped at: Milestone plugin-search closed and archived; not pushed and no PR yet
+Stopped at: Milestone plugin-search closed and archived; PR #374 open
 Resume file: None
 
 ### Phase 2 completion-helper notes
