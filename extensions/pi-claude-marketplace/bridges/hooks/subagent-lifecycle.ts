@@ -26,10 +26,11 @@
 // A foreground workflow names its children in the `workflowChildren` of its
 // updates. A child that shows `activity` runs in the parent's process, and
 // the parent starts it as it starts a single child; a child in a background
-// runner never shows it and runs its own events. The workflow's result ends
-// each child from the `results` entry whose `workflowKey` is the child's key,
-// by pi-subagents' own success rule (R9, R19). Each workflow child takes one
-// of the observer's entries.
+// runner never shows it and runs its own events, and the parent also stands
+// aside for each run id that pi-subagents announced as a background run. The
+// workflow's result ends each child from the `results` entry whose
+// `workflowKey` is the child's key, by pi-subagents' own success rule. Each
+// workflow child takes one of the observer's entries.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -81,7 +82,11 @@ type Fields = Readonly<Record<string, unknown>>;
 // its workflow call and its key.
 interface ChildEntry {
   claim: "none" | "starting" | "started";
-  workflow?: { readonly toolCallId: string; readonly childId: string };
+  workflow?: {
+    readonly toolCallId: string;
+    readonly childId: string;
+    readonly runId: string | undefined;
+  };
   agentId?: string;
   agentType?: string;
   sessionFile?: string;
@@ -133,8 +138,8 @@ function noteEnding(entry: ChildEntry, result: Fields): void {
   }
 }
 
-// R19: pi-subagents' own rule of a failed child (`agent-contract.js`), read
-// after R9's halted cases.
+// HEVT-07: pi-subagents' own rule of a failed child (`agent-contract.js`),
+// read after the halted cases.
 function failedEnding(entry: ChildEntry, result: Fields): boolean {
   const { exitCode } = result;
   return (
@@ -183,6 +188,7 @@ export function createSubagentLifecycle(
   pi: ExtensionAPI,
   tools: AgentToolCheck,
   executor?: HookExecutor,
+  isBackgroundRun: (runId: string) => boolean = () => false,
 ): SubagentLifecycle {
   const entries = new Map<string, ChildEntry>();
   const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
@@ -341,13 +347,16 @@ export function createSubagentLifecycle(
 
   // HEVT-07: follows a workflow child once it shows `activity`, the mark of a
   // child that runs in the parent's process, and starts it as a single child.
+  // A child whose run pi-subagents announced as a background run is not
+  // followed.
   async function onWorkflowChild(
     toolCallId: string,
     child: Fields,
     ctx: ExtensionContext,
   ): Promise<void> {
     const childId = textOf(child, "childId");
-    if (childId === undefined) {
+    const runId = textOf(child, "runId");
+    if (childId === undefined || (runId !== undefined && isBackgroundRun(runId))) {
       return;
     }
 
@@ -357,7 +366,7 @@ export function createSubagentLifecycle(
     }
 
     const entry = entryFor(key);
-    entry.workflow = { toolCallId, childId };
+    entry.workflow = { toolCallId, childId, runId };
     noteResult(entry, child, undefined);
     await start(entry, toolCallId, ctx);
   }
@@ -425,7 +434,7 @@ export function createSubagentLifecycle(
     await stop({ agentId, ...child }, finalOutput, event.toolCallId, ctx);
   }
 
-  // R9, R19: ends one workflow child from the `results` entry of its key.
+  // HEVT-07: ends one workflow child from the `results` entry of its key.
   async function endWorkflowChild(
     toolCallId: string,
     entry: ChildEntry,
@@ -436,6 +445,11 @@ export function createSubagentLifecycle(
       hookDebugLog(
         `SubagentStop: the result of tool call ${toolCallId} holds no entry of a workflow child`,
       );
+      return;
+    }
+
+    const runId = entry.workflow?.runId ?? textOf(result, "runId");
+    if (runId !== undefined && isBackgroundRun(runId)) {
       return;
     }
 

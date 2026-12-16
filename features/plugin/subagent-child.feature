@@ -725,6 +725,26 @@ Feature: Plugin subagent child
       | main    | Stop             |           |            |          |
       | main    | Stop             |           |            |          |
 
+  Scenario: Each runner child of a foreground workflow runs its own SubagentStart and SubagentStop, and the main session runs neither
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name        | event         | matcher | form | on reentry | output |
+      | child-start | SubagentStart |         |      |            |        |
+      | child-stop  | SubagentStop  |         |      |            |        |
+    When pi-subagents, with its async-by-default setting unset, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:
+      | name  | background | tools | tool calls |
+      | left  |            | Bash  | bash       |
+      | right |            | Bash  | bash       |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | SubagentStart |           | demo:left  | first    | session file of main | main                   |
+      | main    | PreToolUse    | Bash      | demo:left  | first    | session file of main | main                   |
+      | main    | PostToolUse   | Bash      | demo:left  | first    | session file of main | main                   |
+      | main    | SubagentStop  |           | demo:left  | first    | session file of main | main                   |
+      | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |
+      | main    | PreToolUse    | Bash      | demo:right | second   | session file of main | main                   |
+      | main    | PostToolUse   | Bash      | demo:right | second   | session file of main | main                   |
+      | main    | SubagentStop  |           | demo:right | second   | session file of main | main                   |
+
   Scenario: Concurrent companion children keep separate hook identities
     When a pi-subagents runner process starts these child sessions of a plugin whose hooks record every event at once, prompts them all at once twice, and starts them again as new sessions:
       | agent      | mode    | body                         | fork cache key | tool calls |

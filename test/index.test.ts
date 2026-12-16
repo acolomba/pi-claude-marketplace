@@ -411,16 +411,25 @@ async function loadExtension(
       .times(output.attempts);
   }
 
-  // ASTAT-01: the bus mock states the one subscription the factory makes, so
-  // any other bus call -- a publish included -- fails where it happens.
+  // ASTAT-01, HEVT-07: the bus mock states the two subscriptions the factory
+  // makes, so any other bus call -- a publish included -- fails where it
+  // happens.
   const events = mock<ExtensionAPI["events"]>({ exactParams: true, name: "event bus" });
   const statusListener = It.willCapture<(data: unknown) => void>("mcp status listener");
   when(() => events.on("pi-mcp-adapter/status/v1", statusListener))
     .thenReturn(() => undefined)
     .times(1);
+  when(() =>
+    events.on(
+      "subagent:async-started",
+      It.willCapture<(data: unknown) => void>("subagent bus listener"),
+    ),
+  )
+    .thenReturn(() => undefined)
+    .times(1);
   when(() => pi.events)
     .thenReturn(events)
-    .times(1);
+    .times(2);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {

@@ -965,6 +965,13 @@ export interface RegisterHooksBridgeOptions {
    */
   readonly resolveTypedExpansion?: TypedExpansionResolver;
   /**
+   * HEVT-07: whether pi-subagents announced a run id as a run in a background
+   * runner, whose child runs its own SubagentStart and SubagentStop. The
+   * extension factory passes its bus reader; a registration without one
+   * treats every run as one in the parent's process.
+   */
+  readonly isBackgroundRun?: (runId: string) => boolean;
+  /**
    * When this Pi process started, in epoch milliseconds; a fork whose header
    * is not older was made by this launch (D-PG6-15). Defaults to
    * `performance.timeOrigin`.
@@ -1956,7 +1963,14 @@ async function registerHooksBridgeWith(
   // HEVT-05, HEVT-06: the observer of this generation's foreground children.
   // A child's updates may start it, and its result ends it before the
   // result's PostToolUse hooks run, so the order is Claude Code's.
-  const subagents = createSubagentLifecycle(runtime, capturedGeneration, pi, tools, opts.executor);
+  const subagents = createSubagentLifecycle(
+    runtime,
+    capturedGeneration,
+    pi,
+    tools,
+    opts.executor,
+    opts.isBackgroundRun,
+  );
   pi.on(
     "tool_call",
     bindWithMode((generation) =>

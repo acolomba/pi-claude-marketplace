@@ -48,6 +48,7 @@ import { locationsFor } from "./persistence/locations.ts";
 import { loadState } from "./persistence/state-io.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
 import { createMcpStatusTracker } from "./platform/mcp-status.ts";
+import { createSubagentBus } from "./platform/subagent-bus.ts";
 import { createCompletionCache } from "./shared/completion-cache.ts";
 import { hookDebugLog } from "./shared/debug-log.ts";
 import { errorMessage } from "./shared/errors.ts";
@@ -136,6 +137,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     adapter: createMcpStatusTracker(pi.events),
     builtin: createBuiltinMcpStatusReader(pi),
   };
+  // HEVT-07: one reader of pi-subagents' background runs per extension load,
+  // so the hooks bridge stands aside for a workflow child that runs its own
+  // events in a runner.
+  const subagentBus = createSubagentBus(pi.events);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
   // the one reader of its stored servers.
@@ -211,6 +216,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   const hooksBridge = await hooksHydration.registerHooksBridge(pi, {
     cwd: homedir(),
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
+    isBackgroundRun: subagentBus.isBackgroundRun,
   });
 
   async function prepareResources(

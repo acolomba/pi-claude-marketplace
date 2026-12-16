@@ -4644,6 +4644,87 @@ test("HEVT-05 / HMAT-01: an update of a foreground child runs SubagentStart, and
   assert.deepStrictEqual(responses, [{ toolName: "Agent", hookAgentId: "child-session" }]);
 });
 
+// One update of a foreground workflow whose child `task-1`, of run
+// `run-task-1`, runs in the parent's process with the session file
+// `sessionFile`.
+function workflowChildUpdate(sessionFile: string): ToolExecutionUpdateEvent {
+  const child = {
+    childId: "task-1",
+    state: "running",
+    runId: "run-task-1",
+    agent: "demo:plain",
+    sessionFile,
+    activity: { toolCount: 1 },
+  };
+  return {
+    type: "tool_execution_update",
+    toolCallId: "workflow-call",
+    toolName: "subagent",
+    args: { workflow: "parallel", args: { tasks: [] }, async: false },
+    partialResult: {
+      content: [],
+      details: {
+        mode: "workflow",
+        results: [],
+        workflowChildren: { version: 1, children: [child] },
+      },
+    },
+  };
+}
+
+for (const { title, isBackgroundRun, expected } of [
+  {
+    title: "with no bus reader treats the run as in-process",
+    isBackgroundRun: undefined,
+    expected: ["SubagentStart"],
+  },
+  {
+    title: "passes its bus reader, so a background run starts no child",
+    isBackgroundRun: (runId: string) => runId === "run-task-1",
+    expected: [],
+  },
+]) {
+  test(`HEVT-07: a registration ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-child-");
+    const cwd = path.join(root, "project");
+    const sessionFile = path.join(root, "child.jsonl");
+    await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+    const runtime = createHooksRuntime();
+    const recording = makeRecordingPi();
+    const pi = Object.assign(recording.pi, {
+      getAllTools: (): ToolInfo[] => [
+        {
+          name: "subagent",
+          sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+        } as unknown as ToolInfo,
+      ],
+      getCommands: (): SlashCommandInfo[] => [],
+    });
+    const ran: string[] = [];
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      executor: (entry) => {
+        ran.push(entry.claudeEvent);
+        return Promise.resolve({ kind: "noop" });
+      },
+      ...(isBackgroundRun === undefined ? {} : { isBackgroundRun }),
+    });
+    runtime.setRoutingBucket("SubagentStart", [
+      routeEntry("SubagentStart", "", "SubagentStart", cwd),
+    ]);
+
+    // act
+    await registeredHandler(recording.registrations, "tool_execution_update")(
+      workflowChildUpdate(sessionFile),
+      makeContext(cwd, root),
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, expected);
+  });
+}
+
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-proxy-rule-register-");
