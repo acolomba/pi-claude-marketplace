@@ -2541,8 +2541,8 @@ describe("registerClaudePluginCommand", () => {
 
       const browser = openPicker(
         { requestRender } as Parameters<typeof openPicker>[0],
-        theme as Parameters<typeof openPicker>[1],
-        {} as Parameters<typeof openPicker>[2],
+        theme as unknown as Parameters<typeof openPicker>[1],
+        {} as unknown as Parameters<typeof openPicker>[2],
         () => {},
       );
       assert.ok(!(browser instanceof Promise));
