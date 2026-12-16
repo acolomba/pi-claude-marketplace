@@ -1148,7 +1148,7 @@ describe("a failed child (HEVT-07)", () => {
 
   for (const flag of ["stopped", "interrupted", "detached"]) {
     for (const isError of [false, true]) {
-      test(`R9: a ${flag} child runs no end event when its call ${isError ? "fails" : "returns"}`, async (t) => {
+      test(`HEVT-07: a ${flag} child runs no end event when its call ${isError ? "fails" : "returns"}`, async (t) => {
         // arrange
         const file = await sessionFile(await sessionDirectory(t), "child-1");
         const { executor, runs } = recordingExecutor();
@@ -1174,7 +1174,7 @@ describe("a failed child (HEVT-07)", () => {
     }
   }
 
-  test("R9: a result that shows its child detached runs no SubagentStop", async (t) => {
+  test("HEVT-07: a result that shows its child detached runs no SubagentStop", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");
     const { executor, runs } = recordingExecutor();
@@ -1192,7 +1192,7 @@ describe("a failed child (HEVT-07)", () => {
     assert.deepStrictEqual(runs, []);
   });
 
-  test("R9: a flag that is not true does not halt the child", async (t) => {
+  test("HEVT-07: a flag that is not true does not halt the child", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");
     const { executor, runs } = recordingExecutor();
