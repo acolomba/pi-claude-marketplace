@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-12-16T05:36:09.877Z"
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-12-16T06:55:12.496Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-02-PLAN.md
-state_head: 3328f3a898accf1febdffcd11660da4c5848fe59
+last_activity_desc: Completed 04-03-PLAN.md
+state_head: 33b6cd283782010dc938649a83533a46fb61290f
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 30
+  completed_plans: 31
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 3 of 11
+Plan: 4 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-02-PLAN.md
+Last activity: 2026-12-16 — Completed 04-03-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -834,6 +834,7 @@ archived milestone artifacts.
 | Phase 03 P09 | 25 min | 3 tasks | 15 files |
 | Phase 04 P01 | 80min | 4 tasks | 38 files |
 | Phase 04 P02 | 33 min | 2 tasks | 10 files |
+| Phase 04 P03 | 42 min | 2 tasks | 30 files |
 
 ## Decisions
 
@@ -1130,6 +1131,8 @@ archived milestone artifacts.
 - [Phase 04]: The cucumber hook runs table reads UUIDs and the suite uid in an error as tokens (D-RG4-03)
 - [Phase 04]: Agent and Task live in one export, AGENT_MATCHER_NAMES in matcher.ts, which the matcher, the dispatch regex arm, and the if compiler share (D-RG4-01)
 - [Phase 04]: An if of Agent(<x>) selects an Agent call only when <x> is exactly *; any other argument, a spaced * included, selects no call (D-RG4-01)
+- [Phase 04]: matchedName in dispatch.ts reads a table typed Record<NameRuleEvent, field> (command_name for UserPromptExpansion, agent_type for SubagentStart and SubagentStop), not a switch, so no arm sits outside direct coverage (HEVT-08)
+- [Phase 04]: A systemMessage of SubagentStart or SubagentStop shows no notice: both stay out of NoticeEvent until Claude Code display is verified; both show non-blocking failures
 
 ### mcp-4 decisions
 
@@ -1545,8 +1548,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T05:36:09.224Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-12-16T06:55:11.889Z
+Stopped at: Completed 04-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
