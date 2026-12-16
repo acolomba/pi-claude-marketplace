@@ -36,6 +36,54 @@ Feature: Hook prompt and stop
       | 2    | assistant | Done.                                                        |
       | 2    | user      | Stop hook feedback:\nreason A\nStop hook feedback:\nreason B |
 
+  Scenario: A stop hook that exits 2 sends its command and its stderr as stop hook feedback
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event | matcher | form   | on reentry | exit code | stderr |
+      | guard | Stop  |         | script | allow      | 2         | fix it |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Fixed. |
+    When the user prompts "finish up" and the stop hooks continue the run
+    Then the model receives these calls:
+      | call | role      | text                                                               |
+      | 1    | user      | finish up                                                          |
+      | 2    | user      | finish up                                                          |
+      | 2    | assistant | Done.                                                              |
+      | 2    | user      | Stop hook feedback:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: fix it |
+
+  Scenario: A stop hook that blocks with no reason sends the default reason as stop hook feedback
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event | matcher | form   | on reentry | output               |
+      | guard | Stop  |         | script | allow      | {"decision":"block"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Fixed. |
+    When the user prompts "finish up" and the stop hooks continue the run
+    Then the model receives these calls:
+      | call | role      | text                                 |
+      | 1    | user      | finish up                            |
+      | 2    | user      | finish up                            |
+      | 2    | assistant | Done.                                |
+      | 2    | user      | Stop hook feedback:\nBlocked by hook |
+
   Scenario: A run that a stop hook blocks twice settles once after one run start
     Given pi runs with the scripted model and counts its run starts
     Given the marketplace "fixtures" is published as a dir source

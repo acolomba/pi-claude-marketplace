@@ -47,6 +47,14 @@ const boundaryEvent = {
 const emptyContext = { mode: "print" } as unknown as ExtensionContext;
 const STOP_LANE: StopLane = { event: "Stop" };
 
+// The SubagentStop lane of a child of the agent `demo:runner` (HEVT-06).
+const CHILD_LANE: StopLane = {
+  event: "SubagentStop",
+  agentId: "child-session",
+  agentType: "demo:runner",
+  agentTranscriptPath: "/sessions/child-session.jsonl",
+};
+
 interface SendCall {
   readonly message: Record<string, unknown>;
   readonly options: Record<string, unknown> | undefined;
@@ -992,20 +1000,69 @@ test("a block continues the run with its reason as stop hook feedback (STOP-03 /
   assert.deepStrictEqual(sent, []);
 });
 
-test("a reasonless block continues the run with an empty feedback reason", async () => {
+for (const { id, title, result, feedback } of [
+  {
+    id: "HOOKSTOPREASON-01",
+    title: "a block with no reason sends Claude Code's default reason",
+    result: { kind: "block" },
+    feedback: "Blocked by hook",
+  },
+  {
+    id: "D-CF5-11",
+    title: "an exit 2 sends its stderr after the bracketed command",
+    result: { kind: "block", reason: "fix it", fromStderr: true },
+    feedback: "[echo alpha]: fix it",
+  },
+  {
+    id: "D-CF5-11",
+    title:
+      "an exit 2 with no stderr sends Claude Code's default stderr after the bracketed command",
+    result: { kind: "block", fromStderr: true },
+    feedback: "[echo alpha]: No stderr output",
+  },
+] satisfies readonly { id: string; title: string; result: HookExecResult; feedback: string }[]) {
+  for (const lane of [STOP_LANE, CHILD_LANE]) {
+    test(`${lane.event === "Stop" ? id : "HEVT-06"}: on ${lane.event}, ${title}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(lane.event, [
+        lane.event === "Stop" ? stopEntry("alpha") : subagentStopEntry("alpha"),
+      ]);
+      const { pi, sent } = makePi();
+
+      // act
+      const boundaryResult = await runStop(
+        runtime,
+        pi,
+        emptyContext,
+        () => Promise.resolve(result),
+        lane,
+      );
+
+      // assert
+      assert.deepStrictEqual(boundaryResult, continuation("alpha", feedback));
+      assert.deepStrictEqual(sent, []);
+    });
+  }
+}
+
+test("D-CF5-11: the block of a hook with no command sends its reason alone", async () => {
   // arrange
   const runtime = createHooksRuntime();
   runtime.advanceGeneration();
-  const executor: HookExecutor = (): Promise<HookExecResult> => Promise.resolve({ kind: "block" });
-  runtime.setRoutingBucket("Stop", [stopEntry("alpha")]);
-  const { pi, sent } = makePi();
+  runtime.setRoutingBucket("Stop", [
+    { ...stopEntry("remote"), handlerDecl: { type: "http", url: "http://127.0.0.1:1/stop" } },
+  ]);
+  const { pi } = makePi();
 
   // act
-  const boundaryResult = await runStop(runtime, pi, emptyContext, executor);
+  const boundaryResult = await runStop(runtime, pi, emptyContext, () =>
+    Promise.resolve({ kind: "block", reason: "keep going" }),
+  );
 
   // assert
-  assert.deepStrictEqual(boundaryResult, continuation("alpha", ""));
-  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual(boundaryResult, continuation("remote", "keep going"));
 });
 
 test("sends every reason and context back in one continuation in routing order whatever order the hooks finish in (D-CF5-25)", async () => {
@@ -2328,14 +2385,6 @@ test("shows no notice for a StopFailure hook that failed (D-PG5-10)", async () =
   assert.deepStrictEqual(host.capture.entries, []);
   assert.deepStrictEqual(host.sent, []);
 });
-
-// The SubagentStop lane of a child of the agent `demo:runner` (HEVT-06).
-const CHILD_LANE: StopLane = {
-  event: "SubagentStop",
-  agentId: "child-session",
-  agentType: "demo:runner",
-  agentTranscriptPath: "/sessions/child-session.jsonl",
-};
 
 // A SubagentStop route of the plugin `pluginId` whose matcher is `rawMatcher`.
 function subagentStopEntry(pluginId: string, rawMatcher = "demo:runner"): RoutingEntry {

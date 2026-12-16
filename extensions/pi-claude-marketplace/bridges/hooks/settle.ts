@@ -53,7 +53,7 @@ import {
   matcherFiresOnClosedSetValue,
   showHookNotice,
 } from "./dispatch.ts";
-import { hookMatchLabel, hookSaysText, hookStoppedText } from "./hook-labels.ts";
+import { blockMessage, hookMatchLabel, hookSaysText, hookStoppedText } from "./hook-labels.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { STOP_OVERRIDE_CAP, type HooksRuntime } from "./runtime.ts";
 
@@ -71,7 +71,6 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
-import type { HookExecResult } from "./exec-result.ts";
 import type { StopFailureEvent } from "./payloads/stop-failure.ts";
 import type { StopEvent } from "./payloads/stop.ts";
 import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
@@ -396,10 +395,15 @@ function contextText(lane: StopLane, context: string): string {
     : `SubagentStop hook additional context: ${context}`;
 }
 
-// What one hook sends back: its block reason, then its own
-// `additionalContext`, each when present.
-function feedbackTexts(lane: StopLane, result: HookExecResult): string[] {
-  const texts = result.kind === "block" ? [`Stop hook feedback:\n${result.reason ?? ""}`] : [];
+// What one hook sends back: its block message, then its own
+// `additionalContext`, each when present. The block message is the one the
+// other events show, so an exit 2 names the hook's command (HEVT-06).
+function feedbackTexts(lane: StopLane, { entry, result }: BucketOutcome): string[] {
+  const command = entry.handlerDecl.command ?? "";
+  const texts =
+    result.kind === "block"
+      ? [`Stop hook feedback:\n${blockMessage(result.reason, command, result.fromStderr === true)}`]
+      : [];
   const context = nonEmpty(result.additionalContext);
   return context === undefined ? texts : [...texts, contextText(lane, context)];
 }
@@ -407,7 +411,8 @@ function feedbackTexts(lane: StopLane, result: HookExecResult): string[] {
 /**
  * D-CF5-11 / D-CF5-13 / D-CF5-25: the feedback the hooks send back to the
  * model, one part per value in routing order: `Stop hook feedback:\n<text>`
- * for a block reason, and a context as `contextText` writes it. A hook that
+ * for a block, `<text>` being its message as `blockMessage` writes it, and a
+ * context as `contextText` writes it. A hook that
  * neither blocks nor adds context adds no part. The plugin is the first hook
  * that adds one, or `undefined` when none does; it names the continuation
  * entry and the cap notice.
@@ -420,10 +425,10 @@ function stopFeedback(
   readonly pluginId: string | undefined;
 } {
   return {
-    parts: outcomes.flatMap(({ result }) =>
-      feedbackTexts(lane, result).map((text) => ({ type: "text" as const, text })),
+    parts: outcomes.flatMap((outcome) =>
+      feedbackTexts(lane, outcome).map((text) => ({ type: "text" as const, text })),
     ),
-    pluginId: outcomes.find(({ result }) => feedbackTexts(lane, result).length > 0)?.entry.pluginId,
+    pluginId: outcomes.find((outcome) => feedbackTexts(lane, outcome).length > 0)?.entry.pluginId,
   };
 }
 

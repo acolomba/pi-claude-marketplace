@@ -74,9 +74,17 @@ export function hookMatchLabel(claudeEvent: string, matchValue: string): string 
   return `${claudeEvent}:${matchValue}`;
 }
 
-// The message of a block: an exit-2 stderr reason follows the bracketed
-// command; any other reason, an onFailure block's included, stands alone.
-function blockMessage(reason: string | undefined, command: string, fromStderr: boolean): string {
+/**
+ * The message of a block: an exit-2 stderr reason follows the bracketed
+ * command; any other reason, an onFailure block's included, stands alone. A
+ * block with no reason reads `Blocked by hook`, and an exit 2 with no stderr
+ * `No stderr output`.
+ */
+export function blockMessage(
+  reason: string | undefined,
+  command: string,
+  fromStderr: boolean,
+): string {
   if (fromStderr) {
     return `[${command}]: ${reason ?? NO_STDERR_REASON}`;
   }
