@@ -32,8 +32,14 @@ const RESOLVED: PluginFact = {
   kind: "resolved",
   state: "partially-available",
   unsupported: ["lspServers"],
-  notes: ["contains lspServers"],
+  reasons: [],
   version: "1.0.0",
+};
+const UNAVAILABLE: PluginFact = {
+  kind: "resolved",
+  state: "unavailable",
+  unsupported: [],
+  reasons: ["invalid manifest", "source missing"],
 };
 const CHECKED_AT = Date.parse("2026-08-29T12:00:00.000Z");
 const TEN_MINUTES_MS = 600_000;
@@ -163,7 +169,7 @@ describe("openPluginFacts", () => {
           kind: "resolved",
           state: "partially-available",
           unsupported: ["lspServers"],
-          notes: ["contains lspServers"],
+          reasons: [],
           version: "1.0.0",
         },
       },
@@ -172,6 +178,29 @@ describe("openPluginFacts", () => {
       await readFile(request.cachePath, "utf8"),
       `${JSON.stringify(expected, null, 2)}\n`,
     );
+  });
+
+  test("D-PS-14: keeps a version of 256 characters, and no longer one, in memory and in the file", async (t) => {
+    // arrange
+    const request = await seedFactsRequest(t);
+    const cache = createCompletionCache();
+    const longestKept: PluginFact = { ...RESOLVED, version: "1".repeat(256) };
+    const writer = await cache.openPluginFacts(request);
+    writer.add(0, longestKept);
+    writer.add(1, { ...RESOLVED, version: "1".repeat(257) });
+
+    // act
+    await writer.save();
+
+    // assert
+    const { facts } = JSON.parse(await readFile(request.cachePath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    assert.deepStrictEqual(facts, { 0: longestKept });
+    await rm(request.cachePath);
+    const reader = await cache.openPluginFacts(request);
+    assert.deepStrictEqual([await reader.get(0), await reader.get(1)], [longestKept, undefined]);
   });
 
   test("serves a saved fact from memory when the file is gone", async (t) => {
@@ -195,6 +224,7 @@ describe("openPluginFacts", () => {
     writer.add(0, COLD);
     writer.add(1, FAILED);
     writer.add(12, RESOLVED);
+    writer.add(13, UNAVAILABLE);
     await writer.save();
     const reader = await createCompletionCache().openPluginFacts(request);
 
@@ -204,10 +234,11 @@ describe("openPluginFacts", () => {
       await reader.get(1),
       await reader.get(2),
       await reader.get(12),
+      await reader.get(13),
     ];
 
     // assert
-    assert.deepStrictEqual(served, [COLD, FAILED, undefined, RESOLVED]);
+    assert.deepStrictEqual(served, [COLD, FAILED, undefined, RESOLVED, UNAVAILABLE]);
   });
 
   test("keeps the facts it read from the file in memory", async (t) => {
@@ -667,6 +698,23 @@ describe("openPluginFacts", () => {
     {
       name: "with a state that no read gives",
       edit: { facts: { 0: { ...RESOLVED, state: "installed" } } },
+    },
+    {
+      name: "with a reason of an unavailable plugin that no read gives",
+      edit: { facts: { 0: { ...UNAVAILABLE, reasons: ["up to date"] } } },
+    },
+    {
+      name: "with the notes of the resolver",
+      edit: {
+        facts: {
+          0: {
+            kind: "resolved",
+            state: "unavailable",
+            unsupported: [],
+            notes: ["source dir does not exist: /marketplace/alpha"],
+          },
+        },
+      },
     },
     {
       name: "with a fact that holds another field",

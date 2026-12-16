@@ -1,5 +1,5 @@
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
-import { narrowResolverNotes, narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
 import { classifyManifestEntry } from "./plugin-state-classifier.ts";
 
@@ -91,7 +91,7 @@ function resolvedCandidateRow(
         message: {
           status: "unavailable",
           ...fields,
-          reasons: narrowResolverNotes(resolved.notes),
+          reasons: resolved.reasons,
         },
         bucket,
       };

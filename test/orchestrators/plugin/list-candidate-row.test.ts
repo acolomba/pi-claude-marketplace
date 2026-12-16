@@ -18,7 +18,7 @@ test("composes the complete available candidate projection", () => {
     kind: "resolved",
     state: "installable",
     unsupported: [],
-    notes: [],
+    reasons: [],
     version: "1.0.0",
   };
 
@@ -40,7 +40,7 @@ test("composes the complete available candidate projection", () => {
 test("appends installs-disabled to an available row", () => {
   // arrange
   const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", defaultEnabled: false };
-  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], notes: [] };
+  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], reasons: [] };
 
   // act
   const row = availableRowMessage(entry, fact, undefined);
@@ -59,7 +59,7 @@ test("appends installs-disabled to a partially available row", () => {
     kind: "resolved",
     state: "partially-available",
     unsupported: ["lspServers"],
-    notes: ["contains lspServers"],
+    reasons: [],
   };
 
   // act
@@ -83,7 +83,7 @@ test("keeps a user-enabled partial row free of the author default", () => {
     kind: "resolved",
     state: "partially-available",
     unsupported: ["lspServers"],
-    notes: ["contains lspServers"],
+    reasons: [],
   };
 
   // act
@@ -107,7 +107,7 @@ test("flags binaries as an unsupported component", () => {
     kind: "resolved",
     state: "partially-available",
     unsupported: ["binaries"],
-    notes: ["contains binaries"],
+    reasons: [],
   };
 
   // act
@@ -131,7 +131,7 @@ test("composes structural unavailability without an installs-disabled claim", ()
     kind: "resolved",
     state: "unavailable",
     unsupported: [],
-    notes: ["source dir does not exist: /marketplace/missing"],
+    reasons: ["source missing"],
   };
 
   // act
@@ -155,7 +155,7 @@ test("VER-02: an available row shows the fact's version over the entry's", () =>
     kind: "resolved",
     state: "installable",
     unsupported: [],
-    notes: [],
+    reasons: [],
     version: "2.0.0",
   };
 
@@ -176,7 +176,7 @@ test("VER-02: a partially available row shows the fact's version over the entry'
     kind: "resolved",
     state: "partially-available",
     unsupported: ["lspServers"],
-    notes: ["contains lspServers"],
+    reasons: [],
     version: "2.0.0",
   };
 
@@ -193,7 +193,7 @@ test("VER-02: a partially available row shows the fact's version over the entry'
 test("VER-02: a row whose fact has no version shows the entry's", () => {
   // arrange
   const entry: ManifestPluginEntry = { name: "alpha", source: "./alpha", version: "1.0.0" };
-  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], notes: [] };
+  const fact: PluginFact = { kind: "resolved", state: "installable", unsupported: [], reasons: [] };
 
   // act
   const row = availableRowMessage(entry, fact, undefined);
@@ -212,7 +212,7 @@ test("VER-02: an unavailable row keeps the entry version", () => {
     kind: "resolved",
     state: "unavailable",
     unsupported: [],
-    notes: ["source dir does not exist: /marketplace/ghost"],
+    reasons: ["source missing"],
   };
 
   // act

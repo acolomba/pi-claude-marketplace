@@ -253,7 +253,7 @@ describe("classifyPluginFact", () => {
     },
     {
       title: "maps a resolved installable plugin to available",
-      fact: { kind: "resolved", state: "installable", unsupported: [], notes: [] },
+      fact: { kind: "resolved", state: "installable", unsupported: [], reasons: [] },
       status: "available",
     },
     {
@@ -262,7 +262,7 @@ describe("classifyPluginFact", () => {
         kind: "resolved",
         state: "partially-available",
         unsupported: ["lspServers"],
-        notes: ["contains lspServers"],
+        reasons: [],
       },
       status: "partially-available",
     },
@@ -272,7 +272,7 @@ describe("classifyPluginFact", () => {
         kind: "resolved",
         state: "unavailable",
         unsupported: [],
-        notes: ["source dir does not exist"],
+        reasons: ["source missing"],
       },
       status: "unavailable",
     },

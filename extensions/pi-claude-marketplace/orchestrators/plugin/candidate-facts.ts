@@ -8,7 +8,7 @@ import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
-import { narrowProbeError } from "../../shared/probe-classifiers.ts";
+import { narrowProbeError, narrowResolverNotes } from "../../shared/probe-classifiers.ts";
 
 import { resolveListCandidate } from "./list-candidate-version.ts";
 
@@ -55,7 +55,7 @@ export function pluginFactReader(
         kind: "resolved",
         state: resolved.state,
         unsupported: resolved.state === "unavailable" ? [] : resolved.unsupported,
-        notes: resolved.notes,
+        reasons: resolved.state === "unavailable" ? [...narrowResolverNotes(resolved.notes)] : [],
         ...(candidate.version !== undefined && { version: candidate.version }),
       };
     } catch (error: unknown) {

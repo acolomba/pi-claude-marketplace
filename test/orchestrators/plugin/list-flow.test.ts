@@ -6419,7 +6419,13 @@ test("SCACHE-01: a folded project row takes its fact from the project scope's cl
       },
     ]);
     assert.deepStrictEqual(await factsIn(projectLocations), {
-      "0": { kind: "resolved", state: "installable", unsupported: [], notes: [], version: "2.0.0" },
+      "0": {
+        kind: "resolved",
+        state: "installable",
+        unsupported: [],
+        reasons: [],
+        version: "2.0.0",
+      },
     });
     assert.deepStrictEqual(await factsIn(userLocations), { "0": { kind: "cold" } });
     verify(ctx);

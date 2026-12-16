@@ -105,7 +105,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "installable",
       unsupported: [],
-      notes: [],
+      reasons: [],
       version: "1.0.0",
     });
   });
@@ -126,14 +126,13 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "partially-available",
       unsupported: ["lspServers"],
-      notes: ["contains lspServers"],
+      reasons: [],
     });
   });
 
   test("reads a missing plugin folder as unavailable", async (testContext) => {
     // arrange
     const source = await thirdPartySource(testContext);
-    const missingFolder = path.join(source.marketplace.marketplaceRoot, "missing");
     const factOf = await directReads(source);
 
     // act
@@ -144,7 +143,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "unavailable",
       unsupported: [],
-      notes: [`source dir does not exist: ${missingFolder}`],
+      reasons: ["source missing"],
     });
   });
 
@@ -165,7 +164,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "installable",
       unsupported: [],
-      notes: [],
+      reasons: [],
       version: "2.0.0",
     });
   });
@@ -191,7 +190,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "partially-available",
       unsupported: ["lspServers"],
-      notes: ["contains lspServers"],
+      reasons: [],
       version: "2.0.0",
     });
   });
@@ -199,7 +198,6 @@ describe("readCatalogFacts from the plugin files", () => {
   test("VER-02: an unavailable path plugin has no version, also when the entry names one", async (testContext) => {
     // arrange
     const source = await thirdPartySource(testContext);
-    const missingFolder = path.join(source.marketplace.marketplaceRoot, "ghost");
     const factOf = await directReads(source);
 
     // act
@@ -210,7 +208,28 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "unavailable",
       unsupported: [],
-      notes: [`source dir does not exist: ${missingFolder}`],
+      reasons: ["source missing"],
+    });
+  });
+
+  test("D-PS-13: the fact of an invalid plugin.json has its reason and no text of the author", async (testContext) => {
+    // arrange
+    const source = await thirdPartySource(testContext);
+    await writePluginJson(path.join(source.marketplace.marketplaceRoot, "alpha"), {
+      name: "alpha",
+      userConfig: { "not a key": { type: "string", title: "Title", description: "Text" } },
+    });
+    const factOf = await directReads(source);
+
+    // act
+    const fact = await factOf({ name: "alpha", source: "./alpha" });
+
+    // assert
+    assert.deepStrictEqual(fact, {
+      kind: "resolved",
+      state: "unavailable",
+      unsupported: [],
+      reasons: ["invalid manifest"],
     });
   });
 
@@ -245,7 +264,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "installable",
       unsupported: [],
-      notes: [],
+      reasons: [],
       version: head.slice(0, 12),
     });
   });
@@ -267,7 +286,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "installable",
       unsupported: [],
-      notes: [],
+      reasons: [],
       version: "2.0.0",
     });
   });
@@ -294,7 +313,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "unavailable",
       unsupported: [],
-      notes: ['git-subdir path "plugins/sub" does not exist in the plugin clone'],
+      reasons: ["unsupported source"],
     });
   });
 
@@ -356,7 +375,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "partially-available",
       unsupported: ["binaries"],
-      notes: ["contains binaries"],
+      reasons: [],
     });
   });
 
@@ -394,7 +413,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "partially-available",
       unsupported: ["themes"],
-      notes: ["contains themes"],
+      reasons: [],
       version: "111111111111",
     });
   });
@@ -422,7 +441,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "partially-available",
       unsupported: ["binaries"],
-      notes: ["contains binaries"],
+      reasons: [],
       version: "111111111111",
     });
   });
@@ -454,7 +473,7 @@ describe("readCatalogFacts from the plugin files", () => {
         kind: "resolved",
         state,
         unsupported,
-        notes: [],
+        reasons: [],
         version: "111111111111",
       });
     });
@@ -511,7 +530,7 @@ describe("readCatalogFacts from the plugin files", () => {
         kind: "resolved",
         state,
         unsupported,
-        notes: [],
+        reasons: [],
         version: "1.0.0",
       });
     });
@@ -583,20 +602,16 @@ const GOOD_FACT: PluginFact = {
   kind: "resolved",
   state: "installable",
   unsupported: [],
-  notes: [],
+  reasons: [],
   version: "1.0.0",
 };
 
-function missingFolderFact({ marketplace }: ClonedMarketplace, folder: string): PluginFact {
-  return {
-    kind: "resolved",
-    state: "unavailable",
-    unsupported: [],
-    notes: [
-      `source dir does not exist: ${path.join(marketplace.marketplaceRoot, "plugins", folder)}`,
-    ],
-  };
-}
+const MISSING_FOLDER_FACT: PluginFact = {
+  kind: "resolved",
+  state: "unavailable",
+  unsupported: [],
+  reasons: ["source missing"],
+};
 
 describe("readCatalogFacts", () => {
   test("SCACHE-02: serves a fact it read once after the plugin's folder is gone", async (testContext) => {
@@ -635,7 +650,7 @@ describe("readCatalogFacts", () => {
     const facts = await readAllFacts(marketplace, completionCache);
 
     // assert
-    assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "renamed")]);
+    assert.deepStrictEqual(facts, [MISSING_FOLDER_FACT]);
   });
 
   test("SCACHE-04: reads the files again after the plugin was cloned", async (testContext) => {
@@ -694,7 +709,7 @@ describe("readCatalogFacts", () => {
       );
 
       // assert
-      assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "good")]);
+      assert.deepStrictEqual(facts, [MISSING_FOLDER_FACT]);
     });
   }
 
@@ -726,7 +741,7 @@ describe("readCatalogFacts", () => {
     const nextFacts = await readAllFacts(marketplace, completionCache);
 
     // assert
-    const expectedFacts = [missingFolderFact(marketplace, "gone"), GOOD_FACT];
+    const expectedFacts = [MISSING_FOLDER_FACT, GOOD_FACT];
     assert.deepStrictEqual(racedFacts, expectedFacts);
     assert.deepStrictEqual(filesAfterRace, []);
     assert.deepStrictEqual(nextFacts, expectedFacts);
@@ -759,6 +774,26 @@ describe("readCatalogFacts", () => {
     );
   });
 
+  test("D-PS-14: a version of 257 characters comes from the plugin files on every run", async (testContext) => {
+    // arrange
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
+    const pluginRoot = path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good");
+    const version = "1".repeat(257);
+    await writePluginJson(pluginRoot, { name: "good", version });
+    const completionCache = createCompletionCache();
+    const firstFacts = await readAllFacts(marketplace, completionCache);
+    await writePluginJson(pluginRoot, { name: "good", version: "1.0.0" });
+
+    // act
+    const facts = await readAllFacts(marketplace, completionCache);
+
+    // assert
+    assert.deepStrictEqual(firstFacts, [{ ...GOOD_FACT, version }]);
+    assert.deepStrictEqual(facts, [GOOD_FACT]);
+  });
+
   test("keeps the facts of two entries with one name apart", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [
@@ -775,7 +810,7 @@ describe("readCatalogFacts", () => {
     const keptFacts = await readAllFacts(marketplace, completionCache);
 
     // assert
-    const expectedFacts = [GOOD_FACT, missingFolderFact(marketplace, "gone")];
+    const expectedFacts = [GOOD_FACT, MISSING_FOLDER_FACT];
     assert.deepStrictEqual(firstFacts, expectedFacts);
     assert.deepStrictEqual(keptFacts, expectedFacts);
   });
@@ -796,7 +831,7 @@ describe("readCatalogFacts", () => {
     const fact = await factOf({ name: "good", source: "./plugins/good" });
 
     // assert
-    assert.deepStrictEqual(fact, missingFolderFact(marketplace, "good"));
+    assert.deepStrictEqual(fact, MISSING_FOLDER_FACT);
   });
 
   test("reads the files on every run and keeps nothing without a cache", async (testContext) => {
@@ -814,7 +849,7 @@ describe("readCatalogFacts", () => {
 
     // assert
     assert.deepStrictEqual(firstFacts, [GOOD_FACT]);
-    assert.deepStrictEqual(facts, [missingFolderFact(marketplace, "good")]);
+    assert.deepStrictEqual(facts, [MISSING_FOLDER_FACT]);
     await assert.rejects(() => readdir(marketplace.locations.extensionRoot), { code: "ENOENT" });
   });
 

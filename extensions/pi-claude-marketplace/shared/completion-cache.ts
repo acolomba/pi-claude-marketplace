@@ -76,7 +76,20 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
         Type.Literal("unavailable"),
       ]),
       unsupported: Type.Array(Type.String()),
-      notes: Type.Array(Type.String()),
+      reasons: Type.Array(
+        Type.Union([
+          Type.Literal("invalid manifest"),
+          Type.Literal("lsp"),
+          Type.Literal("malformed mcp"),
+          Type.Literal("options not set"),
+          Type.Literal("source missing"),
+          Type.Literal("unreadable manifest"),
+          Type.Literal("unsupported component"),
+          Type.Literal("unsupported hooks"),
+          Type.Literal("unsupported mcp"),
+          Type.Literal("unsupported source"),
+        ]),
+      ),
       version: Type.Optional(Type.String()),
     },
     { additionalProperties: false },
@@ -85,8 +98,9 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
 
 /**
  * What the plugin files of one catalog entry say, as a row needs it: not
- * downloaded, failed with its reason, or resolved. No install record and no
- * config goes into it (D-PS-13).
+ * downloaded, failed with its reason, or resolved. The reasons of a resolved
+ * plugin say why it is unavailable. No install record and no config goes into a
+ * fact, and the version is its one text that a plugin author writes (D-PS-13).
  */
 export type PluginFact = Type.Static<typeof PLUGIN_FACT_SCHEMA>;
 
@@ -103,6 +117,9 @@ const PLUGIN_FACTS_VALIDATOR = Compile(PLUGIN_FACTS_FILE_SCHEMA);
 
 /** How long a fact serves, for a change that no check value shows (D-PS-14). */
 const PLUGIN_FACTS_TTL_MS = 10 * 60 * 1000;
+
+/** The longest version that is kept, so that the cache grows only with the catalog (D-PS-14). */
+const LONGEST_KEPT_VERSION = 256;
 
 // ---------------------------------------------------------------------------
 // Plugin facts API.
@@ -125,7 +142,7 @@ export interface PluginFactsRequest {
 export interface PluginFacts {
   /** Returns the fact that was kept for a catalog position under the same check values. */
   get(position: number): Promise<PluginFact | undefined>;
-  /** Collects a fact for `save`. */
+  /** Collects a fact for `save`, unless its version is too long to keep (D-PS-14). */
   add(position: number, fact: PluginFact): void;
   /** Takes the check values again and answers whether they are those of the open. */
   isCurrent(): Promise<boolean>;
@@ -263,6 +280,10 @@ async function openPluginFactsWithMemory(
       return (await loading)?.facts.get(position);
     },
     add(position, fact) {
+      if (fact.kind === "resolved" && (fact.version?.length ?? 0) > LONGEST_KEPT_VERSION) {
+        return;
+      }
+
       added.set(position, fact);
     },
     async isCurrent() {
