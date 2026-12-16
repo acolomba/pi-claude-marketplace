@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The README gives each marketplace and plugin command its own heading, and its demo now shows `/claude:plugin search`. (#377)
+
 - New `/claude:plugin search <term>...` command lists the plugins whose name, display name, description, or marketplace name matches, from every configured marketplace. (#374)
 
   - Every term must match, and quotes make a phrase one term.
