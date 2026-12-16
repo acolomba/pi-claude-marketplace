@@ -1014,23 +1014,27 @@ export type CompositeDispatchEvent = Exclude<
   | "SubagentStop"
 >;
 
-/** The events whose matcher rule is `name`: a new name-rule event joins it. */
-type NameRuleEvent = {
-  [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "name" ? E : never;
-}[BucketAEvent];
+/**
+ * The composite dispatch events whose matcher rule is `name`: a new name-rule
+ * event of this dispatch joins it. The subagent events compare their agent
+ * type in their own dispatch (HEVT-08).
+ */
+type NameRuleEvent = Extract<
+  {
+    [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "name" ? E : never;
+  }[BucketAEvent],
+  CompositeDispatchEvent
+>;
 
-type MatchedNameField = "command_name" | "agent_type";
+type MatchedNameField = "command_name";
 
 // The stdin field that the matcher of each name-rule event compares: the
-// typed command of an expansion (D-PG6-19), and pi-subagents' name of the
-// agent for the subagent events (HEVT-08, D-RG4-05).
+// typed command of an expansion (D-PG6-19).
 const MATCHED_NAME_FIELDS: Readonly<Record<NameRuleEvent, MatchedNameField>> = {
   UserPromptExpansion: "command_name",
-  SubagentStart: "agent_type",
-  SubagentStop: "agent_type",
 };
 
-function isNameRuleEvent(claudeEvent: BucketAEvent): claudeEvent is NameRuleEvent {
+function isNameRuleEvent(claudeEvent: CompositeDispatchEvent): claudeEvent is NameRuleEvent {
   return MATCHER_RULES[claudeEvent] === "name";
 }
 
