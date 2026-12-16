@@ -88,6 +88,7 @@ import {
   sessionStartValues,
   type SessionStartContextDetails,
 } from "./session-start-context.ts";
+import { decodeAgentToolInput } from "./tool-input-agent.ts";
 import { decodeHookToolInput } from "./tool-input.ts";
 import { renderFileToolOutput } from "./tool-output-files.ts";
 import { renderSearchShellToolOutput } from "./tool-output-search-shell.ts";
@@ -107,6 +108,7 @@ import type {
 import type { Scope } from "../../shared/types.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
+import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { PendingPromptContext, PromptContextEvent, RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
@@ -328,10 +330,11 @@ async function userAllows(
 
 // D-CF5-11: an allowed mutation rewrites the input; an `ask` the user does
 // not allow blocks with the hook's reason, as Claude Code's print mode shows
-// it to the model.
+// it to the model. An Agent call's rewrite is in Claude Code's form
+// (D-RG4-03).
 async function adaptToolCallMutation(
   result: MutateResult,
-  event: ToolCallEvent,
+  event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
 ): Promise<ToolCallEventResult | undefined> {
   if (result.permissionDecision === "ask" && !(await userAllows(result, event, context))) {
@@ -340,13 +343,16 @@ async function adaptToolCallMutation(
   }
 
   if (result.updatedInput !== undefined) {
-    const decoded = decodeHookToolInput(
-      event.toolName,
-      event.input,
-      result.updatedInput,
-      context.ctx.cwd,
-      homedir(),
-    );
+    const decoded =
+      event.hookAgentCall === undefined
+        ? decodeHookToolInput(
+            event.toolName,
+            event.input,
+            result.updatedInput,
+            context.ctx.cwd,
+            homedir(),
+          )
+        : decodeAgentToolInput(event.input, result.updatedInput);
     if (decoded.kind === "accepted") {
       if (decoded.input !== event.input) {
         replaceToolCallInput(event, decoded.input);

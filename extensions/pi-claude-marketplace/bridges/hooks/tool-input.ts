@@ -11,7 +11,8 @@ export type DecodedToolInput =
   | { readonly kind: "accepted"; readonly input: Record<string, unknown> }
   | { readonly kind: "ignored"; readonly category: "shape" | "field" | "value" };
 
-const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/** The keys a hook rewrite may never hold. */
+export const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_TIMEOUT_SECONDS = 2_147_483.647;
 const UNICODE_SPACES = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g;
 
@@ -94,7 +95,7 @@ export function toHookToolInput(
   return input;
 }
 
-function accepted(input: Input): DecodedToolInput {
+export function accepted(input: Record<string, unknown>): DecodedToolInput {
   return { kind: "accepted", input };
 }
 

@@ -61,3 +61,35 @@ Feature: Hook agent tool
     Then the hooks record these runs:
       | event              | session | tool name | tool use id  | tool input                                                                                | error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | is interrupt | duration ms    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostToolUseFailure | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} | Run fan-out: 1/64 used, 63 remaining\nInvalid request (400)\n\nAgent 'demo:reviewer' ran as a foreground child, which never loads the parent's ambient extensions. Provider 'faux' for 'faux/faux-1' was registered by a parent extension; the child inherited the provider but not that extension's session hooks.\nIf 'faux' depends on those hooks, run this agent with `async: true` (a background child loads the ambient extensions unless the agent sets `extensions`), or load the extension for this agent with `subagentOnlyExtensions` or `extensions` in the agent frontmatter.\n\nOutput artifact: {home}/tmp/pi-subagents-uid-{uid}/artifacts/{uuid}_demo_reviewer_0_output.md\nMission: {uuid} (failed) | false        | {milliseconds} | {project dir} |                 | failed    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A PreToolUse hook rewrites the task of an Agent call
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | form   | output                                                                                                                                                                            |
+      | rewrite | PreToolUse | *       | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer","run_in_background":false}}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The LICENSE has no problems.    |          |                                                                     |
+      | The reviewer found no problems. |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model receives these calls:
+      | call | role        | text                                                                                   |
+      | 1    | user        | Ask the reviewer to check the README.                                                  |
+      | 2    | user        | task Review the LICENSE.                                                               |
+      | 3    | user        | Ask the reviewer to check the README.                                                  |
+      | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | 3    | tool result | subagent returned: The LICENSE has no problems.                                        |

@@ -26,6 +26,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
+import type { HookToolFacts } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/tool-event-facts.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { SessionStartSource } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type {
@@ -731,6 +732,85 @@ describe("adaptToolCallResult", () => {
       assert.deepStrictEqual(event, bashCall({ command: "echo from-model" }));
     });
   }
+
+  test("rewrites an Agent call's task in place of pi-subagents' own input (D-RG4-03)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      agent: "demo:reviewer",
+      task: "Review the README.",
+      async: false,
+      cwd: "/work",
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-agent",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "single",
+    } satisfies ToolCallEvent & HookToolFacts;
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      {
+        kind: "mutate",
+        updatedInput: { prompt: "Review the LICENSE.", subagent_type: "demo:reviewer" },
+      },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, {
+      agent: "demo:reviewer",
+      task: "Review the LICENSE.",
+      cwd: "/work",
+    });
+  });
+
+  test("names an ignored Agent rewrite Agent in its notice (D-RG4-03)", async () => {
+    // arrange
+    const capture = createJsonCapture();
+    const input = { agent: "demo:reviewer", task: "Review the README." };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-agent",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "single",
+    } satisfies ToolCallEvent & HookToolFacts;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+      pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { task: "Review the LICENSE.", agent: "demo:reviewer" } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, { agent: "demo:reviewer", task: "Review the README." });
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "hook" },
+          kind: "hook-notice",
+          severity: "info",
+          needsReload: false,
+          text: "PreToolUse:Agent ignored input rewrite (field)",
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
 });
 
 describe("adaptToolResultResult", () => {
