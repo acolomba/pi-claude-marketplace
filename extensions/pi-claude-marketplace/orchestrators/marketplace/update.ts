@@ -1004,10 +1004,15 @@ async function refreshOneMarketplace(refresh: RefreshOneArgs): Promise<void> {
     return;
   }
 
-  // Post-state-commit completion-cache invalidation. Only a changed manifest
-  // can change the marketplace's plugin index; an up-to-date refresh retains
-  // the exact existing row. The successful target drop completes before any
-  // plugin cascade observes the persisted state.
+  // Post-state-commit completion-cache invalidation. No row depends on this
+  // drop: each read compares the catalog file with the one that its facts came
+  // from (D-PS-14). For a cloned marketplace, that also covers a refresh that
+  // changed only a plugin's files, which drops nothing here. The exception is
+  // the completions of a local-folder marketplace (D-PS-15). After an edit of a
+  // plugin's files, they can use the old facts for ten minutes, or until an
+  // update that also finds a changed catalog drops them here. The successful
+  // target drop completes before any plugin cascade observes the persisted
+  // state.
   if (snapshot.changed) {
     try {
       await args.completionCache.dropMarketplaceCache(

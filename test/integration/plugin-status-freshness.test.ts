@@ -1,12 +1,14 @@
 // test/integration/plugin-status-freshness.test.ts
 //
 // Multi-process cases (ITSCOPE-01), one for each command that can change a
-// plugin's row (SCACHE-03). Each case loads the extension twice, and each load
-// has its own status cache in memory, as two Pi processes have. Both list the
-// plugins, the first one runs the command, and then both list them again. A
-// scenario runs its commands in one Pi, so it cannot see what another Pi that
-// listed the plugins before shows. `features/plugin/status-freshness.feature`
-// covers the one Pi.
+// plugin's row (SCACHE-03), and two for a change that no command makes: a hand
+// edit of a catalog (SCACHE-04) and a change of a plugin in a local folder
+// (D-PS-15). Each case loads the extension twice, and each load has its own
+// status cache in memory, as two Pi processes have. Both list the plugins, the
+// change happens, and then both list them again. A command runs in the first
+// one. A scenario runs its commands in one Pi, so it cannot see what another
+// Pi that listed the plugins before shows.
+// `features/plugin/status-freshness.feature` covers the one Pi.
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -469,3 +471,59 @@ for (const { title, given, prepare, act, before, after } of CASES) {
     assert.deepStrictEqual(rowsOf(await world.pi.run("list"), keys), after);
   });
 }
+
+test("both Pi processes list a hand edit of a catalog at once (SCACHE-04)", async (t) => {
+  // arrange
+  const world = await createWorld(t);
+  for (const command of BOTH) {
+    await world.pi.run(command);
+  }
+
+  const other = await loadPi(world.cwd);
+  const keys = ["plain@market"];
+  const before = { "plain@market": "○ plain v1.0.0 (available)" };
+  assert.deepStrictEqual(rowsOf(await other.run("list"), keys), before);
+  assert.deepStrictEqual(rowsOf(await world.pi.run("list"), keys), before);
+
+  // act
+  await writeFile(
+    path.join(
+      world.agentDir,
+      "pi-claude-marketplace/sources/market/.claude-plugin/marketplace.json",
+    ),
+    JSON.stringify({ name: "market", plugins: [{ name: "plain", source: "./plugins/gone" }] }),
+  );
+
+  // assert
+  const after = { "plain@market": "⊘ plain (unavailable) {source missing}" };
+  assert.deepStrictEqual(rowsOf(await other.run("list"), keys), after);
+  assert.deepStrictEqual(rowsOf(await world.pi.run("list"), keys), after);
+});
+
+test("both Pi processes list a change of a plugin in a local folder at once (D-PS-15)", async (t) => {
+  // arrange
+  const world = await createWorld(t);
+  const folder = path.join(world.cwd, "near");
+  const manifest = path.join(folder, "plugins/close/.claude-plugin/plugin.json");
+  await mkdir(path.join(folder, ".claude-plugin"), { recursive: true });
+  await mkdir(path.dirname(manifest), { recursive: true });
+  await writeFile(
+    path.join(folder, ".claude-plugin/marketplace.json"),
+    JSON.stringify({ name: "near", plugins: [{ name: "close", source: "./plugins/close" }] }),
+  );
+  await writeFile(manifest, JSON.stringify({ name: "close", version: "1.0.0" }));
+  await world.pi.run(`marketplace add ${folder}`);
+  const other = await loadPi(world.cwd);
+  const keys = ["close@near"];
+  const before = { "close@near": "○ close v1.0.0 (available)" };
+  assert.deepStrictEqual(rowsOf(await other.run("list"), keys), before);
+  assert.deepStrictEqual(rowsOf(await world.pi.run("list"), keys), before);
+
+  // act
+  await writeFile(manifest, JSON.stringify({ name: "close", version: "2.0.0" }));
+
+  // assert
+  const after = { "close@near": "○ close v2.0.0 (available)" };
+  assert.deepStrictEqual(rowsOf(await other.run("list"), keys), after);
+  assert.deepStrictEqual(rowsOf(await world.pi.run("list"), keys), after);
+});

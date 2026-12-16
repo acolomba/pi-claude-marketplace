@@ -1249,9 +1249,8 @@ async function removeUnusedPackages(
  * `MarketplaceNotificationMessage` has no field for a soft warning after a
  * successful state mutation.
  *
- * D-03-INV: the plugin moved from "installed" to "available", so the cached
- * plugin index for this marketplace is dropped and the next completion read
- * rebuilds it with the new status.
+ * D-03-INV: the drop removes the cache file of the marketplace. No row waits
+ * for it, because a row reads the install record each time (D-PS-13).
  *
  * PU-2 / D-08: unless keepData is true, the data dir is removed AFTER the save, so an
  * EACCES on `rm` cannot strand state in installed=true. This is where the
