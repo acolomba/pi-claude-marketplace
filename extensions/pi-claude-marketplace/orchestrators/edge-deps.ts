@@ -44,6 +44,7 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { ownValue, setOwn } from "../shared/own-key.ts";
 
+import { pluginFactReader } from "./plugin/candidate-facts.ts";
 import { probeManifestEntry } from "./plugin/git-source-probe.ts";
 import { classifyInstalledForImplementation } from "./plugin/list-installed-row.ts";
 
@@ -54,7 +55,10 @@ import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { PluginIndexRow } from "../shared/completion-cache.ts";
 import type { Scope } from "../shared/types.ts";
-import type { InstalledRecordView } from "./plugin/list-installed-row.ts";
+import type {
+  ComposeInstalledListRowOptions,
+  InstalledRecordView,
+} from "./plugin/list-installed-row.ts";
 
 // ---------------------------------------------------------------------------
 // The completions-resolver seam. BLOCK C forbids orchestrators/ from
@@ -142,19 +146,12 @@ async function classifyInstalledPluginRow(
   pluginName: string,
   installed: ExtensionState["marketplaces"][string]["plugins"][string],
   manifest: MarketplaceManifest,
-  scope: Scope,
-  mp: ExtensionState["marketplaces"][string],
-  cwd: string,
-  mcpImplementation: ActiveMcpImplementation,
+  marketplaceOptions: Omit<ComposeInstalledListRowOptions, "pluginName" | "lookup">,
 ): Promise<PluginIndexRow> {
   const view = await classifyInstalledForImplementation({
+    ...marketplaceOptions,
     pluginName,
-    pluginScope: scope,
-    marketplaceScope: scope,
-    marketplace: mp,
     lookup: lookupDeclaredPlugin(manifest, pluginName),
-    cwd,
-    mcpImplementation,
   });
 
   return { name: pluginName, status: completionStatus(view), version: installed.version };
@@ -258,6 +255,14 @@ export function makeLocationsResolver(
           marketplaceName: marketplace,
           marketplaceSource: mp.source,
         };
+        const installedRowOptions = {
+          pluginScope: scope,
+          marketplaceScope: scope,
+          marketplace: mp,
+          cwd,
+          mcpImplementation,
+          factOf: pluginFactReader({ locations, marketplace: mp, mcpImplementation }),
+        };
 
         const installedNames = new Set(Object.keys(mp.plugins));
         const rows: PluginIndexRow[] = [];
@@ -270,15 +275,7 @@ export function makeLocationsResolver(
         for (const [pluginName, installed] of Object.entries(mp.plugins)) {
           rows.push(
             // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed plugins, one row each
-            await classifyInstalledPluginRow(
-              pluginName,
-              installed,
-              parsed,
-              scope,
-              mp,
-              cwd,
-              mcpImplementation,
-            ),
+            await classifyInstalledPluginRow(pluginName, installed, parsed, installedRowOptions),
           );
         }
 

@@ -33,7 +33,7 @@ export interface PluginFactSource {
  * marketplace. It never rejects: a read that throws gives a `failed` fact. It
  * reads local files only, and a git source with no clone gives `cold` (NFR-5).
  */
-function pluginFactReader(
+export function pluginFactReader(
   source: PluginFactSource,
 ): (entry: ManifestPluginEntry) => Promise<PluginFact> {
   const { locations, marketplace, mcpImplementation } = source;

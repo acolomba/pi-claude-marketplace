@@ -86,7 +86,7 @@ import { narrowProbeError as sharedNarrowProbeError } from "../../shared/probe-c
 import { crossScopeFlag, marketplaceNotAddedMessage } from "../marketplace/shared.ts";
 import { collectMarketplaceRecordsByScope } from "../scope-fanout.ts";
 
-import { readCatalogFacts, type CatalogFacts } from "./candidate-facts.ts";
+import { pluginFactReader, readCatalogFacts, type CatalogFacts } from "./candidate-facts.ts";
 import { availableRowMessage, type FilterBucket } from "./list-candidate-row.ts";
 import { composeInstalledListRow } from "./list-installed-row.ts";
 import {
@@ -466,6 +466,7 @@ async function enumerateMarketplacePlugins(args: {
       lookup: manifestLookupFor(scopedManifest, pluginName),
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
+      factOf: scopedManifest.factOf,
     });
     // Installed-inventory rows are matched on render status; the resolver
     // bucket is not consulted for them (D-67-01).
@@ -522,9 +523,12 @@ async function enumerateMarketplacePlugins(args: {
  * `ok: false` is the ONLY state in which an absence claim is unsupported, so
  * the enumerator tests it once. The failure arm carries no message: BOUND-03 /
  * D-95-05 keeps the bare `(installed)` row and suppresses only the unverified
- * claim, so nothing on this surface renders a read failure's text.
+ * claim, so nothing on this surface renders a read failure's text. Its
+ * `factOf` reads the plugin files directly. A catalog that could not be read
+ * gives no entry, so no row asks for a fact.
  */
-type ScopedManifest = ({ readonly ok: true } & CatalogFacts) | { readonly ok: false };
+type ScopedManifest =
+  ({ readonly ok: true } & CatalogFacts) | ({ readonly ok: false } & Pick<CatalogFacts, "factOf">);
 
 /**
  * Resolve one installed record against its marketplace's manifest read.
@@ -569,16 +573,19 @@ async function loadMarketplaceManifestSoftly(
   mpRecord: ExtensionState["marketplaces"][string],
 ): Promise<ScopedManifest> {
   const source = mpRecord.source as ParsedSource;
+  const factSource = {
+    // RSTA-01 / NFR-5: with the record's own scope, the git-source presence
+    // probe reads that scope's clones from disk (no network).
+    locations: locationsFor(scope, opts.cwd),
+    marketplace: mpRecord,
+    // MREC-03: the `--partial` bucket keys on the same view as the row.
+    mcpImplementation: opts.mcpImplementation,
+  };
   try {
     const catalog = await readCatalogFacts({
+      ...factSource,
       // D-PS-15: no check value shows an edit in the user's own folder.
       completionCache: source.kind === "path" ? undefined : opts.completionCache,
-      // RSTA-01 / NFR-5: with the record's own scope, the git-source presence
-      // probe reads that scope's clones from disk (no network).
-      locations: locationsFor(scope, opts.cwd),
-      marketplace: mpRecord,
-      // MREC-03: the `--partial` bucket keys on the same view as the row.
-      mcpImplementation: opts.mcpImplementation,
     });
     // D-PL5-28: a marketplace Claude Code refuses reads as a failed one.
     assertRecordedMarketplaceName(mpRecord.name, source, catalog.manifest.name);
@@ -590,7 +597,7 @@ async function loadMarketplaceManifestSoftly(
     // debug-only -- otherwise a corrupt/unreadable manifest.json left no
     // trace anywhere.
     hookDebugLog(`list: manifest load failed for ${mpRecord.manifestPath}: ${errorMessage(err)}`);
-    return { ok: false };
+    return { ok: false, factOf: pluginFactReader(factSource) };
   }
 }
 

@@ -9,10 +9,9 @@ import { isRecordedButDisabled, unreadableUserConfigOf } from "../../persistence
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
-import { resolveListCandidate } from "./list-candidate-version.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { recordMcpDependency } from "./mcp-verdict.ts";
-import { candidateFor, classifyInstalledRecord } from "./plugin-state-classifier.ts";
+import { classifyInstalledRecord } from "./plugin-state-classifier.ts";
 
 import type { ManifestLookup, ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
 import type {
@@ -21,6 +20,7 @@ import type {
   RecordedMcpServers,
 } from "../../domain/mcp-implementation.ts";
 import type { PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { PluginFact } from "../../shared/completion-cache.ts";
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
 import type {
   ContentReason,
@@ -52,6 +52,8 @@ export interface ComposeInstalledListRowOptions {
   readonly cwd: string;
   /** D-P3-05: the run's active MCP implementation, whose view the row shows. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** Returns the fact of an entry of the record's catalog, and never rejects (D-PS-13). */
+  readonly factOf: (entry: ManifestPluginEntry) => Promise<PluginFact>;
 }
 
 /**
@@ -116,18 +118,17 @@ function catalogVersion(entry: ManifestPluginEntry, marketplaceName: string): st
 /**
  * PL-5 / VER-01 / VER-02: whether a newer candidate exists, decided by the one
  * version rule rather than the entry alone. The candidate version is the one
- * the offline derivation gives the tree, else the entry's, with GV-01's pin,
- * when no candidate resolves (a cold git source, a throw, or a tree with no
- * version). The resolved verdict travels only when the row is upgradable; a
- * cold candidate or a throw carries none (the CR-01 "could not assert" degrade).
- * The verdict is the resolver's neutral one (D-P3-01); the list row takes the
- * active implementation's view of it. A plugin directory plugin that the
+ * of the entry's fact, else the entry's, with GV-01's pin, when the fact is
+ * cold, failed, or has no version. The fact's state and unsupported kinds
+ * travel only when the row is upgradable; a cold or failed fact carries none
+ * (the CR-01 "could not assert" degrade). A plugin directory plugin that the
  * catalog lists at the commit its record holds is up to date, as `update`
  * reads it (GV-01).
  */
 async function upgradeCandidate(
   manifestEntry: ManifestPluginEntry,
   source: RecordedServersSource,
+  factOf: ComposeInstalledListRowOptions["factOf"],
 ): Promise<UpgradeCandidate> {
   const { marketplace } = source;
   if (
@@ -140,16 +141,8 @@ async function upgradeCandidate(
     return { upgradable: false };
   }
 
-  const candidate = await resolveListCandidate(
-    manifestEntry,
-    {
-      marketplaceRoot: marketplace.marketplaceRoot,
-      marketplaceName: marketplace.name,
-      marketplaceSource: marketplace.source,
-    },
-    source.locations,
-  ).catch((): undefined => undefined);
-  const resolved = candidate?.kind === "resolved" ? candidate : undefined;
+  const fact = await factOf(manifestEntry);
+  const resolved = fact.kind === "resolved" ? fact : undefined;
   const version = resolved?.version ?? catalogVersion(manifestEntry, marketplace.name);
   // GV-01: Claude Code compares the recorded string with the catalog's, so a
   // record at a release tag's commit (`<v>-<commit 12>`) is not `<v>`.
@@ -157,7 +150,7 @@ async function upgradeCandidate(
     return { upgradable: false };
   }
 
-  return { upgradable: true, resolved: resolved?.resolved };
+  return { upgradable: true, resolved };
 }
 
 /**
@@ -188,10 +181,10 @@ function rowSource(options: ComposeInstalledListRowOptions): RecordedServersSour
  * D-P6-22 / MREC-03: the one classification of an installed record that
  * `list` and completion share, so the two cannot drift. A recorded-but-disabled
  * record is version-frozen (ENBL-04), so it answers `disabled` before any MCP
- * verdict read or candidate probe. Any other record joins its MCP verdict for
- * the active implementation (D-P3-04 / D-P3-05), read offline, with that
- * implementation's view of its upgrade candidate (`candidateFor`). The record
- * and its marketplace record are in the plugin scope's state file (UF-1).
+ * verdict read and asks for no fact. Any other record joins its MCP verdict for
+ * the active implementation (D-P3-04 / D-P3-05), read offline from the record,
+ * with the upgrade candidate from the fact of its catalog entry. The record and
+ * its marketplace record are in the plugin scope's state file (UF-1).
  */
 export async function classifyInstalledForImplementation(
   options: ComposeInstalledListRowOptions,
@@ -211,12 +204,10 @@ async function classifySource(
   }
 
   const { effective, recorded } = await readRecordMcpVerdict(source, options.mcpImplementation);
-  const candidate = candidateFor(
+  const candidate: UpgradeCandidate =
     lookup.kind === "declared"
-      ? await upgradeCandidate(lookup.entry, source)
-      : { upgradable: false },
-    options.mcpImplementation,
-  );
+      ? await upgradeCandidate(lookup.entry, source, options.factOf)
+      : { upgradable: false };
   const status = classifyInstalledRecord(
     { enabled: record.enabled, compatibility: { unsupported: effective.unsupported } },
     candidate,

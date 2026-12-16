@@ -60,11 +60,14 @@ import {
 } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
+import { seedWarmMirror } from "./warm-mirror-seed.ts";
+
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
   ListPluginsOptions,
   PluginListPayloadOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type {
   ExtensionContext,
   SoftDepStatus,
@@ -6165,6 +6168,44 @@ test("SCACHE-02: a list of a cloned marketplace repeats its rows after a plugin'
   });
 });
 
+test("SCACHE-02: an installed plugin stays upgradable after its folder in the checkout is gone, in a new process", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const { scopeRoot } = locationsFor("user", cwd);
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot,
+      cwd,
+      mpName: "mp1",
+      source: CLONED_SOURCE,
+      manifest: { name: "mp1", plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }] },
+      installed: { alpha: { version: "1.0.0" } },
+      installablePluginDirs: ["alpha/.claude-plugin"],
+    });
+    const pluginRoot = path.join(scopeRoot, "marketplaces", "mp1", "alpha");
+    await writeFile(
+      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "alpha", version: "2.0.0" }),
+    );
+    const firstRows = await listUserScope(cwd, createCompletionCache());
+    await rm(pluginRoot, { recursive: true });
+
+    // act
+    const newProcessRows = await listUserScope(cwd, createCompletionCache());
+
+    // assert
+    const expectedRows = [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [{ status: "upgradable", name: "alpha", reasons: [], version: "1.0.0" }],
+      },
+    ];
+    assert.deepStrictEqual(firstRows, expectedRows);
+    assert.deepStrictEqual(newProcessRows, expectedRows);
+  });
+});
+
 test("SCACHE-04: a list reads the plugin files again after the catalog was replaced", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
@@ -6302,6 +6343,75 @@ test("SCACHE-01: a list keeps the facts of each scope in that scope's cache file
     const catalogFile = path.join(".claude-plugin", "marketplace.json");
     assert.strictEqual(await catalogPathIn("project"), path.join(projectRoot, catalogFile));
     assert.strictEqual(await catalogPathIn("user"), path.join(userRoot, catalogFile));
+    verify(ctx);
+  });
+});
+
+test("SCACHE-01: a folded project row takes its fact from the project scope's clone and cache file", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const pluginUrl = "https://example.com/alpha";
+    const userLocations = locationsFor("user", cwd);
+    const projectLocations = locationsFor("project", cwd);
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: userLocations.scopeRoot,
+      cwd,
+      mpName: "mp1",
+      source: CLONED_SOURCE,
+      manifest: { name: "mp1", plugins: [{ name: "alpha", source: pluginUrl }] },
+      installed: { alpha: { version: "1.0.0" } },
+    });
+    const userState = await loadState(userLocations.extensionRoot);
+    await mkdir(projectLocations.extensionRoot, { recursive: true });
+    await mergeMarketplaceIntoState(projectLocations.extensionRoot, "mp1", {
+      ...userState.marketplaces.mp1,
+      scope: "project",
+    });
+    await seedWarmMirror(projectLocations, pluginUrl, { name: "alpha", version: "2.0.0" });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const rows = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      completionCache: createCompletionCache(),
+    });
+
+    // assert
+    const factsIn = async (locations: ScopedLocations): Promise<unknown> => {
+      const cachePath = await locations.pluginCacheFile("mp1");
+      return (JSON.parse(await readFile(cachePath, "utf8")) as { facts: unknown }).facts;
+    };
+
+    assert.deepStrictEqual(rows, [
+      {
+        name: "mp1",
+        scope: "user",
+        plugins: [
+          {
+            status: "upgradable",
+            name: "alpha",
+            reasons: [],
+            version: "1.0.0",
+            scope: "project",
+          },
+          {
+            status: "installed",
+            name: "alpha",
+            dependencies: [],
+            version: "1.0.0",
+            severity: "info",
+            needsReload: false,
+          },
+        ],
+      },
+    ]);
+    assert.deepStrictEqual(await factsIn(projectLocations), {
+      "0": { kind: "resolved", state: "installable", unsupported: [], notes: [], version: "2.0.0" },
+    });
+    assert.deepStrictEqual(await factsIn(userLocations), { "0": { kind: "cold" } });
     verify(ctx);
   });
 });
