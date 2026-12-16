@@ -3232,6 +3232,62 @@ test("WR-06 / NREG-01: a re-enable that staged neither agents nor MCP servers re
   });
 });
 
+const AGENT_GUARD_CASES = [
+  {
+    label: "names only Agent renders {requires pi-subagents} at warning severity",
+    matcher: "Agent",
+    severity: "warning",
+    lines: [
+      "A plugin operation needs attention.",
+      "",
+      "● acme-plugins [user]",
+      "  ● foo-plugin v1.2.3 (installed) {requires pi-subagents}",
+    ],
+  },
+  {
+    label: "names Agent and Bash renders no marker and stays info",
+    matcher: "Agent|Bash",
+    severity: undefined,
+    lines: ["● acme-plugins [user]", "  ● foo-plugin v1.2.3 (installed)"],
+  },
+] as const;
+
+for (const { label, matcher, severity, lines } of AGENT_GUARD_CASES) {
+  test(`HMAT-01 / HMAT-02: a re-enable whose only staged hook matcher ${label} when pi-subagents is unloaded`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      await seedRealDisabledMarketplace(home, {
+        marketplaceName: "acme-plugins",
+        pluginName: "foo-plugin",
+        version: "1.2.3",
+        hooksJson: {
+          PreToolUse: [{ hooks: [{ command: "echo guard", type: "command" }], matcher }],
+        },
+      });
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "acme-plugins",
+        plugin: "foo-plugin",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.equal(notifications.length, 1);
+      assert.equal(notifications[0]!.severity, severity);
+      assert.equal(
+        notifications[0]!.message,
+        [...lines, "", "/reload to pick up changes"].join("\n"),
+      );
+    });
+  });
+}
+
 test("DLS-01 / ATTR-08: enable on a delisted root whose installed copy declares a missing dependency refuses as not found", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -6686,6 +6742,49 @@ test("D-P3-13 / D-MB-06: enabling a plugin under Pi's built-in MCP turns on its 
     ]);
     const state = JSON.parse(await readFile(statePath, "utf8")) as EdepStateShape;
     assert.equal(state.marketplaces.tools!.plugins.formatter!.enabled, true);
+  });
+});
+
+test("HMAT-01: enabling a plugin turns on a dependency whose only hook listens to SubagentStop and names pi-subagents on its row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEnableCascadeFixture(home, {
+      declareDependency: true,
+      dependencyEnabled: false,
+    });
+    const hooksDir = path.join(home, "tools-src", "plugins", "formatter", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(
+      path.join(hooksDir, "hooks.json"),
+      JSON.stringify({
+        SubagentStop: [{ hooks: [{ command: "echo stopped", type: "command" }] }],
+      }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "helper",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● formatter@tools v2.1.0 (installed) {dependency enabled, requires pi-subagents}",
+          "  ● helper v1.0.0 (installed)",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 

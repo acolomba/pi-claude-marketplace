@@ -57,6 +57,7 @@
 
 import path from "node:path";
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
@@ -529,9 +530,12 @@ async function materializeEnableRoot(
     ...(degradedKinds.length > 0 && { degradedKinds }),
     // SEV-01 / D-98-02: the LENGTH of the staged-name arrays only. The names
     // themselves must never reach a rendered row -- the row needs the
-    // declaration verdict, nothing more. D-P3-10: the MCP signal is the
-    // dependency of the declared servers.
-    ...(summary.stagedAgentNames.length > 0 && { stagedAgents: true }),
+    // declaration verdict, nothing more. HMAT-01: a staged hook that runs only
+    // with pi-subagents declares the agents dependency too. D-P3-10: the MCP
+    // signal is the dependency of the declared servers.
+    ...(needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries) && {
+      stagedAgents: true,
+    }),
     ...stagedMcpSignal(resolved),
     ...(summary.stagedWorkflowNames.length > 0 && { stagedWorkflows: true }),
     // WLIF-05 / WLIF-06: the retirement gate, computed here because this is
@@ -1117,7 +1121,7 @@ function buildEnableCascadeMemberPhase(
         name: member.key,
         version: summary.version,
         dependencies: enableRowDependencies({
-          stagedAgents: summary.stagedAgentNames.length > 0,
+          stagedAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
           ...stagedMcpSignal(summary.resolved),
         }),
         reasons: ["dependency enabled"],
