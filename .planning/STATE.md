@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Phase 04 executing, plan 1 of 11
-last_updated: "2026-12-16T03:16:25.684Z"
-last_activity: 2026-12-15
-last_activity_desc: Phase 04 execution started
-state_head: af5cc617a517a130512d4e2ee98adc9454d6f315
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-12-16T04:42:58.133Z"
+last_activity: 2026-12-16
+last_activity_desc: Completed 04-01-PLAN.md
+state_head: 71cdb6b52d233341bec2432deba8379d80e245ce
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 28
+  completed_plans: 29
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 1 of 11
-Status: Executing Phase 04
-Last activity: 2026-12-15 — Phase 04 execution started
+Plan: 2 of 11
+Status: Ready to execute
+Last activity: 2026-12-16 — Completed 04-01-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -832,6 +832,7 @@ archived milestone artifacts.
 | Phase 03 P07 | 56 min | 2 tasks | 9 files |
 | Phase 03 P08 | 43 min | 2 tasks | 10 files |
 | Phase 03 P09 | 25 min | 3 tasks | 15 files |
+| Phase 04 P01 | 80min | 4 tasks | 38 files |
 
 ## Decisions
 
@@ -1123,6 +1124,9 @@ archived milestone artifacts.
 - [Phase 03]: prompt_cache_warm counts from the saved time of the previous model's last answer or cache_warm usage entry; the branch is read once per switch, only when a PostModelSwitch hook is routed (D-RG3-03)
 - [Phase 03]: D-RG3-04 records that a --model flag equal to the saved selection still runs the resume PostModelSwitch hook, because Pi does not show the flag (corrects the research gap list)
 - [Phase 03]: HKMS-01 closed; HKMS-02 tracks the refresh of the 28-name table pinned to Claude Code 2.1.346; IMPORTHOOKREASON-01 tracks the hook reasons that import's install row leaves out
+- [Phase 04]: Dispatch asks the view's source proof only for a subagent call whose input starts one child; other tool events keep their synchronous path (HMAT-01)
+- [Phase 04]: An Agent rewrite replaces only task, agent, async, and model and copies every other key from the original call (D-RG4-03)
+- [Phase 04]: The cucumber hook runs table reads UUIDs and the suite uid in an error as tokens (D-RG4-03)
 
 ### mcp-4 decisions
 
@@ -1538,8 +1542,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-15T21:22:33.555Z
-Stopped at: Phase 03 complete, ready to plan Phase 04
+Last session: 2026-12-16T04:42:57.513Z
+Stopped at: Completed 04-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
