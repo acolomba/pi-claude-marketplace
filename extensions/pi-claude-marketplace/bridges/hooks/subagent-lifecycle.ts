@@ -47,10 +47,12 @@
 // waits for no end, so two ends cannot wait for each other. A child that no
 // update ended ends at the workflow's result, from the `results` entry whose
 // `workflowKey` is the child's key, by pi-subagents' own success rule. The
-// observer follows a number of calls, not of children: a workflow call and
-// all its children leave together, so an ended child never starts again and
-// a running child keeps its end, and pi-subagents' own budget of children per
-// run bounds the entries of one call.
+// observer follows a number of calls, not of children, and drops the call
+// that has gone longest without an update. A workflow call and all its
+// children leave together, so while the observer follows a call, an ended
+// child never starts again and a running child keeps its end; pi-subagents'
+// own budget of children per run bounds the entries of one call. A dropped
+// call that is still live is followed as a new call at its next update.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -287,8 +289,20 @@ export function createSubagentLifecycle(
     return calls.get(toolCallId)?.children.get(childId);
   }
 
-  function callFor(toolCallId: string): FollowedCall {
+  // Moves a followed call last, so the cap drops the call that has gone
+  // longest without an update.
+  function touch(toolCallId: string): FollowedCall | undefined {
     const known = calls.get(toolCallId);
+    if (known !== undefined) {
+      calls.delete(toolCallId);
+      calls.set(toolCallId, known);
+    }
+
+    return known;
+  }
+
+  function callFor(toolCallId: string): FollowedCall {
+    const known = touch(toolCallId);
     if (known !== undefined) {
       return known;
     }
@@ -509,6 +523,7 @@ export function createSubagentLifecycle(
       return [];
     }
 
+    touch(event.toolCallId);
     const ends: Promise<void>[] = [];
     for (const child of workflowChildrenOf(details)) {
       const state = textOf(child, "state");

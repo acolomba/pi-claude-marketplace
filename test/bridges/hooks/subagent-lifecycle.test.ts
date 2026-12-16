@@ -660,6 +660,70 @@ describe("beforeToolResult", () => {
     ]);
   });
 
+  test("HEVT-07: a new update moves its call last, so the 65th call drops the call idle longest", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-0", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+    for (let index = 1; index <= 63; index += 1) {
+      await lifecycle.onUpdate(update(`call-${index}`, { agent: "demo:plain" }), host.context);
+    }
+
+    await lifecycle.onUpdate(
+      update("call-0", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(update("call-64", { agent: "demo:plain" }), host.context);
+    await lifecycle.beforeToolResult(result("call-0", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: dropped the oldest foreground call of 64",
+    ]);
+  });
+
+  test("HEVT-07: a workflow update moves its call last, so the cap keeps the launch of a live workflow call", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.beforeToolResult(launchResult("call-0", "task-1"), host.context);
+    for (let index = 1; index <= 63; index += 1) {
+      await lifecycle.onUpdate(update(`call-${index}`, { agent: "demo:plain" }), host.context);
+    }
+
+    await lifecycle.onUpdate(
+      childrenUpdate("call-0", [workflowChild("task-1", { running: false })]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(update("call-64", { agent: "demo:plain" }), host.context);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-0", [endedChild("task-1", "completed", file)]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "stopper"],
+    );
+  });
+
   test("HEVT-08: a SubagentStop group whose matcher does not fire on the agent type does not run", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");
