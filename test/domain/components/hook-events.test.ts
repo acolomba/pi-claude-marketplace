@@ -52,6 +52,8 @@ describe("BUCKET_A_EVENTS", () => {
       "StopFailure",
       "UserPromptExpansion",
       "PostModelSwitch",
+      "SubagentStart",
+      "SubagentStop",
     ] as const;
 
     // act
@@ -116,6 +118,8 @@ describe("MATCHER_RULES", () => {
       StopFailure: "closed-set",
       UserPromptExpansion: "name",
       PostModelSwitch: "model-name",
+      SubagentStart: "name",
+      SubagentStop: "name",
     } as const;
 
     // act

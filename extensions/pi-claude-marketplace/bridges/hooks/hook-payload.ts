@@ -21,6 +21,8 @@ import { translateSessionEnd } from "./payloads/session-end.ts";
 import { translateSessionStart } from "./payloads/session-start.ts";
 import { translateStopFailure } from "./payloads/stop-failure.ts";
 import { translateStop } from "./payloads/stop.ts";
+import { translateSubagentStart } from "./payloads/subagent-start.ts";
+import { translateSubagentStop } from "./payloads/subagent-stop.ts";
 import { translateUserPromptExpansion } from "./payloads/user-prompt-expansion.ts";
 import { translateUserPromptSubmit } from "./payloads/user-prompt-submit.ts";
 
@@ -50,6 +52,8 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   StopFailure: translateStopFailure,
   UserPromptExpansion: translateUserPromptExpansion,
   PostModelSwitch: translatePostModelSwitch,
+  SubagentStart: translateSubagentStart,
+  SubagentStop: translateSubagentStop,
 };
 
 /**
@@ -76,6 +80,8 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   StopFailure: [],
   UserPromptExpansion: ["command_name", "command_args"],
   PostModelSwitch: ["to_model", "source"],
+  SubagentStart: ["agent_id", "agent_type"],
+  SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
 };
 
 /**

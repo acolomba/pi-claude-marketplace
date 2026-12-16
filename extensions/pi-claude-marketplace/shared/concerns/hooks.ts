@@ -67,7 +67,9 @@ export type ClaudeHookEvent =
   | "Stop"
   | "StopFailure"
   | "UserPromptExpansion"
-  | "PostModelSwitch";
+  | "PostModelSwitch"
+  | "SubagentStart"
+  | "SubagentStop";
 
 /**
  * The tool-event subset of `ClaudeHookEvent` -- the events that statically

@@ -5242,6 +5242,25 @@ describe("failureNotices for the Stop event (D-PG5-10)", () => {
   });
 });
 
+describe("failureNotices for the subagent events (HEVT-05, HEVT-06)", () => {
+  for (const event of ["SubagentStart", "SubagentStop"] as const) {
+    test(`builds a ${event} hook's failure notice with its label`, () => {
+      // arrange
+      const [entry] = routedEntries(event, ["failer"]);
+      assert.ok(entry !== undefined);
+      const label = `${event}:demo:reviewer`;
+
+      // act
+      const notices = failureNotices(event, label, [{ entry, result: EXIT_FAILURE }]);
+
+      // assert
+      assert.deepStrictEqual(notices, [
+        { text: `${label} hook error: Failed with non-blocking status code: boom` },
+      ]);
+    });
+  }
+});
+
 const SPAWN_FAILURE = {
   kind: "noop",
   failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },

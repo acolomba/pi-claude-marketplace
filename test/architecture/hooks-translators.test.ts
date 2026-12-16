@@ -22,6 +22,8 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "StopFailure",
   "UserPromptExpansion",
   "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
 ];
 
 const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
@@ -37,6 +39,8 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   StopFailure: "stop-failure",
   UserPromptExpansion: "user-prompt-expansion",
   PostModelSwitch: "post-model-switch",
+  SubagentStart: "subagent-start",
+  SubagentStop: "subagent-stop",
 };
 
 const TOOL_EVENTS: readonly ToolEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
@@ -59,6 +63,8 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   StopFailure: "translateStopFailure",
   UserPromptExpansion: "translateUserPromptExpansion",
   PostModelSwitch: "translatePostModelSwitch",
+  SubagentStart: "translateSubagentStart",
+  SubagentStop: "translateSubagentStop",
 };
 
 type Translator = (event: unknown, context: TranslationContext) => unknown;
@@ -106,6 +112,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "StopFailure", exportType: "function" },
     { event: "UserPromptExpansion", exportType: "function" },
     { event: "PostModelSwitch", exportType: "function" },
+    { event: "SubagentStart", exportType: "function" },
+    { event: "SubagentStop", exportType: "function" },
   ];
   const expectedAdmission = [
     "SessionStart",
@@ -120,6 +128,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     "StopFailure",
     "UserPromptExpansion",
     "PostModelSwitch",
+    "SubagentStart",
+    "SubagentStop",
   ];
 
   // act

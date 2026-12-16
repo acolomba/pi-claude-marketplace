@@ -62,6 +62,8 @@ const ADMITTED_EVENT_NAMES = [
   "StopFailure",
   "UserPromptExpansion",
   "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -192,6 +194,8 @@ export const MATCHER_RULES = {
   StopFailure: "closed-set",
   UserPromptExpansion: "name",
   PostModelSwitch: "model-name",
+  SubagentStart: "name",
+  SubagentStop: "name",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**

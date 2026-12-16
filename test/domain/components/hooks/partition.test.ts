@@ -294,6 +294,30 @@ describe("partitionHooks", () => {
     });
   });
 
+  for (const event of ["SubagentStart", "SubagentStop"] as const) {
+    test(`HEVT-08: keeps ${event} groups and drops only an invalid pattern`, () => {
+      // arrange
+      const kept = [
+        { matcher: "demo:reviewer", hooks: [{ type: "command", command: "regex" }] },
+        { matcher: "reviewer, worker", hooks: [{ type: "command", command: "list" }] },
+        { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+      ];
+      const config = {
+        [event]: [...kept, { matcher: "[", hooks: [{ type: "command", command: "invalid" }] }],
+      };
+
+      // act
+      const partition = partitionHooks(config);
+
+      // assert
+      assert.deepStrictEqual(partition, {
+        supported: { [event]: kept },
+        dropped: [{ kind: "group", event, matcher: "[", cond: "regex" }],
+        mismatched: [],
+      });
+    });
+  }
+
   test("D-RG3-02: keeps every PostModelSwitch group, an invalid pattern included", () => {
     // arrange
     const groups = [

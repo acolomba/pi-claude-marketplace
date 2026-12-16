@@ -44,6 +44,8 @@ test("HTYP-01: classifies every Claude Code handler type on every admitted event
     StopFailure: noModel,
     UserPromptExpansion: every,
     PostModelSwitch: noModel,
+    SubagentStart: noModel,
+    SubagentStop: every,
   };
 
   // act

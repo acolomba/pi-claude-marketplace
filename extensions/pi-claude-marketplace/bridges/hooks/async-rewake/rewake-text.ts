@@ -29,6 +29,8 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   StopFailure: "error",
   UserPromptExpansion: undefined,
   PostModelSwitch: undefined,
+  SubagentStart: "agent_type",
+  SubagentStop: "agent_type",
 };
 
 /**

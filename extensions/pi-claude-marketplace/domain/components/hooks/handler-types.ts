@@ -38,6 +38,8 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   StopFailure: NO_MODEL_TYPES,
   UserPromptExpansion: EVERY_TYPE,
   PostModelSwitch: NO_MODEL_TYPES,
+  SubagentStart: NO_MODEL_TYPES,
+  SubagentStop: EVERY_TYPE,
 };
 
 /** The handler types that this extension runs (HTYP-01). */

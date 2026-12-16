@@ -23,6 +23,8 @@ describe("rewakeLabel", () => {
     ["Stop", { stop_hook_active: false }, "Stop"],
     ["UserPromptExpansion", { command_name: "demo:deploy" }, "UserPromptExpansion"],
     ["PostModelSwitch", { to_model: "claude-opus-4-6", source: "sdk" }, "PostModelSwitch"],
+    ["SubagentStart", { agent_type: "demo:reviewer" }, "SubagentStart:demo:reviewer"],
+    ["SubagentStop", { agent_type: "worker" }, "SubagentStop:worker"],
     ["PreToolUse", { tool_name: 7 }, "PreToolUse"],
     ["SessionStart", {}, "SessionStart"],
     ["SessionStart", null, "SessionStart"],

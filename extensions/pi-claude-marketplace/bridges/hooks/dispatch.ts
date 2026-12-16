@@ -501,9 +501,19 @@ async function runAndFold(
 type NoticeEvent =
   CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
 
-/** The events whose failure notices `failureNotices` builds: Stop's too. */
+/**
+ * The events whose failure notices `failureNotices` builds: Stop's too, and
+ * the two subagent events (HEVT-05, HEVT-06), whose `systemMessage` stays out
+ * of `NoticeEvent`.
+ */
 export type FailureNoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch" | "Stop";
+  | CompositeDispatchEvent
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "PostModelSwitch"
+  | "Stop"
+  | "SubagentStart"
+  | "SubagentStop";
 
 // D-CF5-14: every hook's non-empty `systemMessage`, in routing order.
 function systemMessages(outcomes: readonly BucketOutcome[]): string[] {
@@ -695,10 +705,13 @@ function blocks(outcomes: readonly BucketOutcome[]): HookBlock[] {
 
 // D-PG5-10: Claude Code shows a hook's non-blocking failure on these events.
 // A SessionEnd failure stays a debug line (D-BG-603), and the line after
-// `/compact` already reports a PostCompact failure (D-BG-501).
+// `/compact` already reports a PostCompact failure (D-BG-501). SubagentStart
+// shows its stderr to the user, and SubagentStop answers as Stop does.
 function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
   switch (claudeEvent) {
     case "Stop":
+    case "SubagentStart":
+    case "SubagentStop":
     case "PreToolUse":
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -883,7 +896,7 @@ export function showOutcomeNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI,
-  claudeEvent: Exclude<FailureNoticeEvent, "Stop">,
+  claudeEvent: Exclude<FailureNoticeEvent, "Stop" | "SubagentStart" | "SubagentStop">,
   label: string,
   outcomes: readonly BucketOutcome[],
 ): void {
@@ -985,12 +998,20 @@ function isMcpProxyCall(event: { readonly toolName: string; readonly input: obje
  * The event domain served by `compositeHandlerFor`: every dispatchable
  * event except the two `tool_result`-routed events (handled by
  * `toolResultCompositeHandler`), the two settle-routed events (handled
- * in `settle.ts`). Declared once so the exclusion set cannot drift between
- * the factory constraint and its private helpers.
+ * in `settle.ts`), and the events whose own lanes run them through
+ * `collectBucketOutcomes` (PostModelSwitch, and the two subagent events of
+ * HEVT-05 and HEVT-06). Declared once so the exclusion set cannot drift
+ * between the factory constraint and its private helpers.
  */
 export type CompositeDispatchEvent = Exclude<
   DispatchableEvent,
-  "PostToolUse" | "PostToolUseFailure" | "Stop" | "StopFailure" | "PostModelSwitch"
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "Stop"
+  | "StopFailure"
+  | "PostModelSwitch"
+  | "SubagentStart"
+  | "SubagentStop"
 >;
 
 /** The matcher rules of the composite events, the arms `entryFires` handles. */

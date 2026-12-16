@@ -2491,7 +2491,7 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all twelve buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all fourteen buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
@@ -2505,6 +2505,8 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in all 
     "SessionStart",
     "Stop",
     "StopFailure",
+    "SubagentStart",
+    "SubagentStop",
     "UserPromptExpansion",
     "UserPromptSubmit",
   ] satisfies readonly BucketAEvent[];
@@ -2738,6 +2740,8 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     StopFailure: parseMatcher,
     UserPromptExpansion: parseNameMatcher,
     PostModelSwitch: parseNameMatcher,
+    SubagentStart: parseNameMatcher,
+    SubagentStop: parseNameMatcher,
   };
   const config: HooksConfig = Object.fromEntries(
     BUCKET_A_EVENTS.map((event) => [
@@ -2843,6 +2847,8 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "SessionStart", commands: [] },
     { event: "Stop", commands: [] },
     { event: "StopFailure", commands: [] },
+    { event: "SubagentStart", commands: [] },
+    { event: "SubagentStop", commands: [] },
     { event: "UserPromptExpansion", commands: [] },
     { event: "UserPromptSubmit", commands: [] },
   ]);
@@ -6549,13 +6555,127 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
       : [];
   }
 
+  if (claudeEvent === "SubagentStart" || claudeEvent === "SubagentStop") {
+    return [];
+  }
+
   return claudeEvent === "PostCompact" ? ["SessionStart", "PostCompact"] : [claudeEvent];
 }
+
+// The Pi events one test of the event policy fires, and what it reads back.
+interface PolicyRun {
+  readonly registrations: readonly RecordedRegistration[];
+  readonly context: ExtensionContext;
+  readonly dispatched: readonly BucketAEvent[];
+}
+
+async function fireSettle(run: PolicyRun, stopReason: "stop" | "error"): Promise<void> {
+  const { registrations, context } = run;
+  await registeredHandler(registrations, "agent_end")(
+    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason }] },
+    context,
+  );
+  await registeredHandler(registrations, "agent_before_settle")(
+    { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
+    context,
+  );
+  await registeredHandler(registrations, "agent_settled")({ type: "agent_settled" }, context);
+}
+
+async function fireToolResult(run: PolicyRun, isError: boolean): Promise<void> {
+  await registeredHandler(run.registrations, "tool_result")(
+    {
+      type: "tool_result",
+      toolCallId: "policy-call",
+      toolName: "bash",
+      input: {},
+      content: [],
+      isError,
+    },
+    run.context,
+  );
+}
+
+async function fireModelSelect(run: PolicyRun): Promise<void> {
+  await registeredHandler(run.registrations, "model_select")(
+    {
+      type: "model_select",
+      model: policyModel("claude-opus-4-6"),
+      previousModel: policyModel("faux-1"),
+      source: "set",
+    },
+    // A spread would read the context's guarded getters.
+    Object.assign(Object.create(run.context) as ExtensionContext, {
+      mode: "rpc",
+      getContextUsage: () => undefined,
+    }),
+  );
+  // The handler returns before the hook runs, so the test yields until the
+  // run starts.
+  for (let turn = 0; turn < 50 && run.dispatched.length === 0; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+// The Pi events that would run each admitted event's hooks.
+const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
+  SessionStart: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason: "new" },
+      context,
+    );
+  },
+  UserPromptSubmit: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "input")(
+      { type: "input", text: "hello", source: "interactive" },
+      context,
+    );
+  },
+  UserPromptExpansion: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "input",
+      1,
+    )({ type: "input", text: "/demo:deploy staging", source: "interactive" }, context);
+  },
+  PreToolUse: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "tool_call")(
+      { type: "tool_call", toolCallId: "policy-call", toolName: "bash", input: {} },
+      context,
+    );
+  },
+  PostToolUse: (run) => fireToolResult(run, false),
+  PostToolUseFailure: (run) => fireToolResult(run, true),
+  PreCompact: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_before_compact")(
+      { type: "session_before_compact", reason: "manual" },
+      context,
+    );
+  },
+  PostCompact: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_compact")(
+      compactionEvent("policy summary"),
+      context,
+    );
+  },
+  SessionEnd: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_shutdown")(
+      { type: "session_shutdown", reason: "quit" },
+      context,
+    );
+  },
+  Stop: (run) => fireSettle(run, "stop"),
+  StopFailure: (run) => fireSettle(run, "error"),
+  PostModelSwitch: fireModelSelect,
+  // HEVT-05, HEVT-06: no event the router registers runs either one.
+  SubagentStart: (run) => fireSettle(run, "stop"),
+  SubagentStop: (run) => fireSettle(run, "stop"),
+};
 
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the twelve-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the fourteen-event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");
@@ -6604,110 +6724,11 @@ for (const child of [false, true]) {
         }
 
         process.env.PI_SUBAGENT_CHILD = child ? "1" : "0";
-        const context = makeContext(root, root);
-        switch (claudeEvent) {
-          case "SessionStart":
-            await registeredHandler(registrations, "session_start")(
-              { type: "session_start", reason: "new" },
-              context,
-            );
-            break;
-          case "UserPromptSubmit":
-            await registeredHandler(registrations, "input")(
-              { type: "input", text: "hello", source: "interactive" },
-              context,
-            );
-            break;
-          case "UserPromptExpansion":
-            await registeredHandler(
-              registrations,
-              "input",
-              1,
-            )({ type: "input", text: "/demo:deploy staging", source: "interactive" }, context);
-            break;
-          case "PreToolUse":
-            await registeredHandler(registrations, "tool_call")(
-              { type: "tool_call", toolCallId: "policy-call", toolName: "bash", input: {} },
-              context,
-            );
-            break;
-          case "PostToolUse":
-          case "PostToolUseFailure":
-            await registeredHandler(registrations, "tool_result")(
-              {
-                type: "tool_result",
-                toolCallId: "policy-call",
-                toolName: "bash",
-                input: {},
-                content: [],
-                isError: claudeEvent === "PostToolUseFailure",
-              },
-              context,
-            );
-            break;
-          case "PreCompact":
-            await registeredHandler(registrations, "session_before_compact")(
-              { type: "session_before_compact", reason: "manual" },
-              context,
-            );
-            break;
-          case "PostCompact":
-            await registeredHandler(registrations, "session_compact")(
-              compactionEvent("policy summary"),
-              context,
-            );
-            break;
-          case "SessionEnd":
-            await registeredHandler(registrations, "session_shutdown")(
-              { type: "session_shutdown", reason: "quit" },
-              context,
-            );
-            break;
-          case "Stop":
-          case "StopFailure":
-            await registeredHandler(registrations, "agent_end")(
-              {
-                type: "agent_end",
-                messages: [
-                  {
-                    ...assistantForBookkeeping(),
-                    stopReason: claudeEvent === "Stop" ? "stop" : "error",
-                  },
-                ],
-              },
-              context,
-            );
-            await registeredHandler(registrations, "agent_before_settle")(
-              { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
-              context,
-            );
-            await registeredHandler(registrations, "agent_settled")(
-              { type: "agent_settled" },
-              context,
-            );
-            break;
-          case "PostModelSwitch":
-            await registeredHandler(registrations, "model_select")(
-              {
-                type: "model_select",
-                model: policyModel("claude-opus-4-6"),
-                previousModel: policyModel("faux-1"),
-                source: "set",
-              },
-              // A spread would read the context's guarded getters.
-              Object.assign(Object.create(context) as ExtensionContext, {
-                mode: "rpc",
-                getContextUsage: () => undefined,
-              }),
-            );
-            // The handler returns before the hook runs, so the test yields
-            // until the run starts.
-            for (let turn = 0; turn < 50 && dispatched.length === 0; turn += 1) {
-              await new Promise((resolve) => setImmediate(resolve));
-            }
-
-            break;
-        }
+        await POLICY_FIRES[claudeEvent]({
+          registrations,
+          context: makeContext(root, root),
+          dispatched,
+        });
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
         assert.deepStrictEqual(messages, []);

@@ -21,6 +21,8 @@ void ([
   "StopFailure",
   "UserPromptExpansion",
   "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",

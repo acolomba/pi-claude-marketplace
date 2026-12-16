@@ -196,6 +196,10 @@ const CHILD_EVENT_POLICY = {
   // Claude Code runs the event for the session's model only, never for a
   // subagent's model.
   PostModelSwitch: "suppress",
+  // HEVT-05, HEVT-06: the subagent lanes decide where the two events run, so
+  // a child does not hide them.
+  SubagentStart: "dispatch",
+  SubagentStop: "dispatch",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =

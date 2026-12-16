@@ -173,6 +173,33 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
       context_tokens: 0,
     },
   },
+  {
+    claudeEvent: "SubagentStart",
+    diagnosedOmissions: ["agent_id", "agent_type"],
+    // The child's task is not a field of the event's stdin.
+    benignOmission: "prompt",
+    envelope: () => ({ agent_id: "child-session", agent_type: "demo:reviewer", prompt: "Review" }),
+    payloadFields: { agent_id: "child-session", agent_type: "demo:reviewer" },
+  },
+  {
+    claudeEvent: "SubagentStop",
+    diagnosedOmissions: ["agent_id", "agent_type", "stop_hook_active"],
+    benignOmission: "last_assistant_message",
+    envelope: () => ({
+      agent_id: "child-session",
+      agent_type: "demo:reviewer",
+      stop_hook_active: false,
+      last_assistant_message: "Reviewed.",
+      agent_transcript_path: "/sessions/child-session.jsonl",
+    }),
+    payloadFields: {
+      agent_id: "child-session",
+      agent_type: "demo:reviewer",
+      stop_hook_active: false,
+      last_assistant_message: "Reviewed.",
+      agent_transcript_path: "/sessions/child-session.jsonl",
+    },
+  },
 ];
 
 function withoutField(envelope: Record<string, unknown>, field: string): Record<string, unknown> {

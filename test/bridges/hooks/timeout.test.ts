@@ -128,6 +128,25 @@ test("defaults a blocking UserPromptExpansion timeout to 600 seconds (D-PG6-18)"
   assert.strictEqual(timeoutSeconds, 600);
 });
 
+test("HEVT-05, HEVT-06: defaults a blocking subagent event timeout to 600 seconds", () => {
+  // arrange
+  const events = ["SubagentStart", "SubagentStop"] as const;
+
+  // act
+  const timeouts = events.map((event) =>
+    resolveTimeoutSeconds({
+      raw: undefined,
+      event,
+      pluginId: "subagent-plugin",
+      lane: "blocking",
+      handlerType: "command",
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(timeouts, [600, 600]);
+});
+
 test("defaults a background event timeout to 600 seconds", () => {
   // arrange
   const options = {
