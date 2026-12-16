@@ -632,7 +632,7 @@ describe("beforeToolResult", () => {
     );
   });
 
-  test("T-04-27: the 65th call drops the oldest with one debug line", async (t) => {
+  test("HEVT-07: the 65th call drops the oldest with one debug line", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const file = await sessionFile(await sessionDirectory(t), "child-1");
@@ -1763,7 +1763,7 @@ describe("a workflow child (HEVT-07)", () => {
     assert.deepStrictEqual(runs, []);
   });
 
-  test("T-04-27: each of the 70 children of one workflow starts once and ends once, and a stale running row starts no ended child again", async (t) => {
+  test("HEVT-07: each of the 70 children of one workflow starts once and ends once, and a stale running row starts no ended child again", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const directory = await sessionDirectory(t);
@@ -1815,7 +1815,7 @@ describe("a workflow child (HEVT-07)", () => {
     );
   });
 
-  test("T-04-27: the 65th call drops a workflow call that has no result with all its children", async (t) => {
+  test("HEVT-07: the 65th call drops a workflow call that has no result with all its children", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const directory = await sessionDirectory(t);

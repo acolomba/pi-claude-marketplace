@@ -7,9 +7,9 @@
 // observer stands aside for a run id that this reader recorded.
 //
 // pi-subagents is a soft dependency and is never imported: the channel name
-// is a string literal here, and only the run id of a payload is kept (T-04-33).
-// At most `MAX_RUN_IDS` ids are kept, oldest first out (T-04-34). One reader
-// lives for one extension load, as `mcp-status.ts` describes for its tracker.
+// is a string literal here, and only the run id of a payload is kept. At most
+// `MAX_RUN_IDS` ids are kept, oldest first out (D-RG4-04). One reader lives
+// for one extension load, as `mcp-status.ts` describes for its tracker.
 // The handler never throws: Pi's bus prints a handler throw to stderr (IL-2).
 
 import Type from "typebox";

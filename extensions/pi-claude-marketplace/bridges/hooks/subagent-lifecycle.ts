@@ -128,7 +128,7 @@ interface ChildEntry {
   halted?: true;
 }
 
-// T-04-27: the most calls the observer follows at once.
+// HEVT-07: the most calls the observer follows at once.
 const MAX_CALLS = 64;
 
 // One followed call: the entries of its children by child id, and the agent
@@ -151,7 +151,7 @@ function firstOf(value: unknown): Fields {
   return Array.isArray(value) ? fieldsOf(value[0]) : {};
 }
 
-// T-04-29: a failure is named by its class, since its message may quote the
+// OBS-01: a failure is named by its class, since its message may quote the
 // child's output.
 function failureClass(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;

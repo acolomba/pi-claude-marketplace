@@ -87,7 +87,7 @@ for (const { label, payload } of [
   { label: "a payload that is not an object", payload: "run-1" },
   { label: "a throwing getter", payload: throwingGetter },
 ]) {
-  test(`T-04-33: a payload with ${label} records nothing and does not throw`, () => {
+  test(`D-RG4-04: a payload with ${label} records nothing and does not throw`, () => {
     // arrange
     const { bus, publish } = busWithPublisher();
 
@@ -99,7 +99,7 @@ for (const { label, payload } of [
   });
 }
 
-test("T-04-34: the 257th run id drops the oldest", () => {
+test("D-RG4-04: the 257th run id drops the oldest", () => {
   // arrange
   const { bus, publish } = busWithPublisher();
   for (let index = 0; index < 256; index += 1) {
@@ -116,7 +116,7 @@ test("T-04-34: the 257th run id drops the oldest", () => {
   );
 });
 
-test("T-04-34: a run id announced again takes no second place", () => {
+test("D-RG4-04: a run id announced again takes no second place", () => {
   // arrange
   const { bus, publish } = busWithPublisher();
   for (let index = 0; index < 256; index += 1) {
