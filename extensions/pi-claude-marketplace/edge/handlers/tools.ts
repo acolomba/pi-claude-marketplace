@@ -15,6 +15,8 @@
 //      marketplace + scope + installed/available/unavailable/disabled filter
 //      booleans (PL-1 union semantics, D-BG-1011). Returns rendered text + structured
 //      `details.marketplaces`, the wire marketplace blocks of the JSON strategy.
+//      The only file it can write is the status cache, which its rows come
+//      from (SCACHE-01).
 //
 // BLOCK C: this file imports only from domain/ (source.ts), orchestrators/,
 // shared/, platform/ (types), and the sibling `edge/marketplace-counts.ts`,
@@ -85,6 +87,7 @@ import type {
   ExtensionContext,
   PiTextContentBlock,
 } from "../../platform/pi-api.ts";
+import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { CascadeNotificationMessage } from "../../shared/notification-types.ts";
 
 // ─── LLM tool parameter schemas (TypeBox) ─────────────────────────────────
@@ -439,11 +442,13 @@ async function loadToolPluginPayload(
   ctx: ExtensionContext,
   buckets: ToolFilterBuckets,
   mcpImplementation: ActiveMcpImplementation,
+  completionCache: CompletionCache | undefined,
 ): Promise<Awaited<ReturnType<typeof loadPluginListPayload>>> {
   return loadPluginListPayload({
     ctx,
     cwd: ctx.cwd,
     mcpImplementation,
+    completionCache,
     ...(params.scope !== undefined && { scope: params.scope }),
     ...(params.marketplace !== undefined && { marketplace: params.marketplace }),
     // PL-1: narrow only when the caller narrowed, and carry each tool bucket's
@@ -570,6 +575,7 @@ async function buildPluginListResult(
   pi: ExtensionAPI,
   params: Type.Static<typeof LIST_PLUGINS_PARAMS>,
   ctx: ExtensionContext,
+  completionCache: CompletionCache | undefined,
 ): Promise<ListToolResult> {
   // PL-1 filter union: build the filter set ONCE so the orchestrator
   // payload's per-status entries can be projected without re-deriving.
@@ -604,7 +610,13 @@ async function buildPluginListResult(
   // soft-dependency snapshot per call names the MCP implementation whose
   // view the rows show, and later resolves the rows.
   const run = openNotificationSnapshot(pi);
-  const payload = await loadToolPluginPayload(params, ctx, buckets, run.softDeps.mcpImplementation);
+  const payload = await loadToolPluginPayload(
+    params,
+    ctx,
+    buckets,
+    run.softDeps.mcpImplementation,
+    completionCache,
+  );
   const { lines, marketplaces } = renderPluginPayload(payload, buckets);
 
   // `marketplaces` is populated only from inside `renderPluginPayload`'s
@@ -635,8 +647,13 @@ async function buildPluginListResult(
   };
 }
 
+/**
+ * Registers the plugin list tool. With a cache, its rows come from the facts
+ * that it holds (SCACHE-01).
+ */
 export function registerListPluginsTool(
   pi: ExtensionAPI,
+  completionCache?: CompletionCache,
   probe: typeof otherGenerationScopes = otherGenerationScopes,
 ): void {
   pi.registerTool({
@@ -649,7 +666,7 @@ export function registerListPluginsTool(
       try {
         return (
           (await stateGenerationRefusal(ctx.cwd, probe)) ??
-          (await buildPluginListResult(pi, params, ctx))
+          (await buildPluginListResult(pi, params, ctx, completionCache))
         );
       } catch (error: unknown) {
         return loadFailure("plugin list", error);

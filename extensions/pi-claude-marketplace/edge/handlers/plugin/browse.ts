@@ -6,10 +6,11 @@
 // TUI-only: `ctx.mode === "tui"` guards `ctx.ui.custom` (a terminal
 // component). Non-TUI modes receive a refusal naming the `list` command.
 //
-// Data is read-only (`loadMarketplaceEntries` -> `loadVisibleMarketplaces`
-// and each catalog counted through the shared `edge/marketplace-counts.ts`,
-// NFR-5 / NFR-8, and the per-marketplace `pluginLoader` ->
-// `loadPluginListPayload`). The chosen action is dispatched to the existing
+// No load changes installation state (`loadMarketplaceEntries` ->
+// `loadVisibleMarketplaces` and each catalog counted through the shared
+// `edge/marketplace-counts.ts`, NFR-5 / NFR-8, and the per-marketplace
+// `pluginLoader` -> `loadPluginListPayload`, which can write the status cache,
+// SCACHE-01). The chosen action is dispatched to the existing
 // install/uninstall/info/enable/disable handlers with a constructed
 // `<plugin>@<marketplace> --scope <scope>` arg string, so arg-parsing, usage
 // errors, and notify surfaces stay byte-identical with the typed subcommands.
@@ -35,6 +36,7 @@ import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { rejectArguments } from "./shared.ts";
 
 import type { ActiveMcpImplementation, ExtensionCommandContext } from "../../../platform/pi-api.ts";
+import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type {
   PluginFailedMessage,
@@ -89,13 +91,16 @@ async function loadMarketplaceEntries(cwd: string): Promise<readonly Marketplace
  * because marketplaces render per scope on every surface except the plugin
  * list (CMC-21). When no block matches, the loader returns no rows. The
  * browser projects the raw `PluginNotificationMessage` rows onto its display
- * entries. The loader only reads, so it takes no notification run, only the
- * browse command's MCP implementation, whose view the rows show (MREC-03).
+ * entries. The loader changes no installation state and prints nothing, so it
+ * takes no notification run, only the browse command's MCP implementation,
+ * whose view the rows show (MREC-03). With a cache, the rows come from its
+ * facts, and the loader can write its file (SCACHE-01).
  */
 function makePluginLoader(
   ctx: ExtensionCommandContext,
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
+  completionCache: CompletionCache | undefined,
 ): (marketplace: MarketplaceEntry) => Promise<readonly PluginNotificationMessage[]> {
   return async (mp): Promise<readonly PluginNotificationMessage[]> => {
     const payload = await loadPluginListPayload({
@@ -104,6 +109,7 @@ function makePluginLoader(
       scope: mp.scope,
       marketplace: mp.name,
       mcpImplementation,
+      completionCache,
     });
     const block = payload.find((b) => b.name === mp.name && b.scope === mp.scope);
     return block?.plugins ?? [];
@@ -147,9 +153,13 @@ async function dispatch(
 /**
  * Factory: returns the async handler closed over the action handlers. The
  * browser's own notifications render from the router's command run (D-05),
- * and the handler forwards that run to every action handler it calls.
+ * and the handler forwards that run to every action handler it calls. With a
+ * cache, the plugin rows come from the facts that it holds (SCACHE-01).
  */
-export function makeBrowseHandler(handlers: BrowseActionHandlers): SubcommandHandler {
+export function makeBrowseHandler(
+  handlers: BrowseActionHandlers,
+  completionCache?: CompletionCache,
+): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
     if (rejectArguments(args, { ctx, run, usage: USAGE, surplus: "browse takes no arguments." })) {
       return;
@@ -196,7 +206,12 @@ export function makeBrowseHandler(handlers: BrowseActionHandlers): SubcommandHan
       return;
     }
 
-    const pluginLoader = makePluginLoader(ctx, ctx.cwd, run.softDeps.mcpImplementation);
+    const pluginLoader = makePluginLoader(
+      ctx,
+      ctx.cwd,
+      run.softDeps.mcpImplementation,
+      completionCache,
+    );
 
     const result = await ctx.ui.custom<PickerResult | null>((tui, theme, _kb, done) => {
       const browser = new PluginBrowser({

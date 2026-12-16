@@ -1610,6 +1610,8 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   const loadConstructions =
     source.match(/createLoadReconcile\(\{ loadState \}, applyReconcile\)/g) ?? [];
   const resetConstructions = source.match(/createResetScopes\(/g) ?? [];
+  const toolRegistrations =
+    source.match(/registerClaudeMarketplaceTools\(pi, completionCache\)/g) ?? [];
 
   // act
   const hydrationConstruction = source.match(
@@ -1634,6 +1636,9 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(reconcileConstructions, ["createApplyReconcile({ loadState })"]);
   assert.deepStrictEqual(loadConstructions, ["createLoadReconcile({ loadState }, applyReconcile)"]);
   assert.deepStrictEqual(resetConstructions, ["createResetScopes("]);
+  assert.deepStrictEqual(toolRegistrations, [
+    "registerClaudeMarketplaceTools(pi, completionCache)",
+  ]);
 });
 
 test("APL-03: the discover handler hands the load reconcile the event's cwd and no reason", async () => {

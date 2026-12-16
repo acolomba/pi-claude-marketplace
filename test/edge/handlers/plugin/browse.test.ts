@@ -19,6 +19,10 @@ import {
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  createCompletionCache,
+  type CompletionCache,
+} from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notification-run-seeds.ts";
 import { createJsonCapture } from "../../json-capture.ts";
@@ -29,6 +33,7 @@ import type { PickerResult } from "../../../../extensions/pi-claude-marketplace/
 import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
 import type { ExtensionState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { NotificationRun } from "../../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PersistMarketplace = typeof mergeMarketplaceIntoState;
@@ -204,6 +209,45 @@ for (const { args, flag } of [
   });
 }
 
+/** Opens the first marketplace in the picker and returns the plugin screen. */
+async function renderPluginRows(
+  cwd: string,
+  run: NotificationRun,
+  completionCache?: CompletionCache,
+): Promise<readonly string[]> {
+  const { handlers } = createMockActionHandlers();
+  const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
+  const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
+  when(() => ctx.mode).thenReturn("tui");
+  when(() => ctx.cwd)
+    .thenReturn(cwd)
+    .atLeast(2);
+  when(() => ctx.ui).thenReturn(ui);
+
+  const customFactory = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+  when(() => ui.custom(customFactory)).thenResolve(null);
+
+  const browseHandler = makeBrowseHandler(handlers, completionCache);
+  await browseHandler("", ctx, run);
+
+  const factory = customFactory.value;
+  assert.ok(factory !== undefined);
+  const plugins = pluginRenderBarrier();
+  const tui = { requestRender: plugins.requestRender } as unknown as Parameters<typeof factory>[0];
+  const theme = {
+    fg: (_c: string, s: string) => s,
+    bold: (s: string) => s,
+  } as unknown as Parameters<typeof factory>[1];
+  const keybindings = {} as unknown as Parameters<typeof factory>[2];
+  const comp = factory(tui, theme, keybindings, () => {});
+  assert.ok(comp !== null && typeof comp === "object" && !(comp instanceof Promise));
+  comp.handleInput?.("\r");
+  await plugins.rendered;
+  verify(ctx);
+  verify(ui);
+  return comp.render(80);
+}
+
 test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC-03)", async (t) => {
   // arrange
   const run = runWithSoftDeps({
@@ -232,37 +276,8 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
     "utf8",
   );
 
-  const { handlers } = createMockActionHandlers();
-  const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
-  const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
-  when(() => ctx.mode).thenReturn("tui");
-  when(() => ctx.cwd)
-    .thenReturn(scope.cwd)
-    .atLeast(2);
-  when(() => ctx.ui).thenReturn(ui);
-
-  const customFactory = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
-  when(() => ui.custom(customFactory)).thenResolve(null);
-
-  const browseHandler = makeBrowseHandler(handlers);
-  await browseHandler("", ctx, run);
-
-  const factory = customFactory.value;
-  assert.ok(factory !== undefined);
-  const plugins = pluginRenderBarrier();
-  const tui = { requestRender: plugins.requestRender } as unknown as Parameters<typeof factory>[0];
-  const theme = {
-    fg: (_c: string, s: string) => s,
-    bold: (s: string) => s,
-  } as unknown as Parameters<typeof factory>[1];
-  const keybindings = {} as unknown as Parameters<typeof factory>[2];
-  const comp = factory(tui, theme, keybindings, () => {});
-  assert.ok(comp !== null && typeof comp === "object" && !(comp instanceof Promise));
-
   // act
-  comp.handleInput?.("\r");
-  await plugins.rendered;
-  const rows = comp.render(80);
+  const rows = await renderPluginRows(scope.cwd, run);
 
   // assert
   assert.deepStrictEqual(rows, [
@@ -272,8 +287,6 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
     " ↑↓ navigate • enter select • esc back".padEnd(80),
     "─".repeat(80),
   ]);
-  verify(ctx);
-  verify(ui);
 });
 
 async function renderFirstScreen(cwd: string): Promise<{
@@ -390,6 +403,39 @@ test("the marketplace row shows no count for a catalog name Claude Code refuses 
   assert.deepStrictEqual(rows, firstScreen(root));
   verify(ctx);
   verify(ui);
+});
+
+test("SCACHE-01: a plugin row comes from the cache that another handler left after its folder is gone", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "cached-rows");
+  await seedMarketplace(scope.cwd, "official", {}, (extensionRoot, marketplaceName, record) =>
+    mergeMarketplaceIntoState(extensionRoot, marketplaceName, {
+      ...record,
+      source: { kind: "url", raw: "https://example.com/official.git" },
+    }),
+  );
+  await writeCatalog(scope.cwd, twoEntryCatalog("official"));
+  const pluginsRoot = path.join(scope.cwd, "marketplaces", "official", "plugins");
+  await mkdir(path.join(pluginsRoot, "alpha"), { recursive: true });
+  await mkdir(path.join(pluginsRoot, "beta"));
+  const run = runWithNothingLoaded();
+  const firstRows = await renderPluginRows(scope.cwd, run, createCompletionCache());
+  await rm(pluginsRoot, { recursive: true });
+
+  // act
+  const rows = await renderPluginRows(scope.cwd, run, createCompletionCache());
+
+  // assert
+  const expectedRows = [
+    "─".repeat(80),
+    " Plugins in official [project]".padEnd(80),
+    "→ [available] alpha               1.0.0",
+    "  [available] beta                1.0.0",
+    " ↑↓ navigate • enter select • esc back".padEnd(80),
+    "─".repeat(80),
+  ];
+  assert.deepStrictEqual(firstRows, expectedRows);
+  assert.deepStrictEqual(rows, expectedRows);
 });
 
 for (const mode of ["json", "rpc"] as const) {

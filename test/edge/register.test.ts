@@ -105,6 +105,7 @@ import type { CompletionCache } from "../../extensions/pi-claude-marketplace/sha
 import type { NotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "./notification-boundary.ts";
+import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import type {
   AutocompleteItem,
   AutocompleteProvider,
@@ -423,6 +424,35 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   };
   await saveState(locations.extensionRoot, state);
   return state;
+}
+
+/** Records `facts-mp`, a cloned marketplace that offers `plain`, in the project scope. */
+async function seedFactsMarketplace(
+  cwd: string,
+): Promise<{ readonly cacheFolder: string; readonly pluginRoot: string }> {
+  const record = marketplaceRecordIn(cwd, "facts-mp");
+  const { extensionRoot } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await saveState(extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      "facts-mp": {
+        ...record,
+        source: { kind: "url", raw: "https://example.com/facts-mp.git" },
+      },
+    },
+  });
+  const pluginRoot = path.join(record.marketplaceRoot, "plain");
+  await mkdir(path.dirname(record.manifestPath), { recursive: true });
+  await writeFile(
+    record.manifestPath,
+    JSON.stringify({
+      name: "facts-mp",
+      plugins: [{ name: "plain", source: "./plain", version: "1.0.0" }],
+    }),
+  );
+  await mkdir(pluginRoot);
+  return { cacheFolder: path.join(extensionRoot, "cache", "plugins"), pluginRoot };
 }
 
 /**
@@ -2451,28 +2481,7 @@ describe("registerClaudePluginCommand", () => {
     test(`a registered ${verb} leaves the facts that a ${verb} of another registration reads (SCACHE-01)`, async (t) => {
       // arrange
       const { cwd } = await createHermeticScope(t, `${verb}-facts`);
-      const record = marketplaceRecordIn(cwd, "facts-mp");
-      const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
-      await mkdir(extensionRoot, { recursive: true });
-      await saveState(extensionRoot, {
-        schemaVersion: STATE_SCHEMA_VERSION,
-        marketplaces: {
-          "facts-mp": {
-            ...record,
-            source: { kind: "url", raw: "https://example.com/facts-mp.git" },
-          },
-        },
-      });
-      const pluginRoot = path.join(record.marketplaceRoot, "plain");
-      await mkdir(path.dirname(record.manifestPath), { recursive: true });
-      await writeFile(
-        record.manifestPath,
-        JSON.stringify({
-          name: "facts-mp",
-          plugins: [{ name: "plain", source: "./plain", version: "1.0.0" }],
-        }),
-      );
-      await mkdir(pluginRoot);
+      const { cacheFolder, pluginRoot } = await seedFactsMarketplace(cwd);
       const first = registerCommandUnderTest({ runs: 1 });
       const second = registerCommandUnderTest({ runs: 1 });
       // GEN-03: the generation check reads the working directory, then the handler.
@@ -2481,7 +2490,7 @@ describe("registerClaudePluginCommand", () => {
 
       // act
       await first.registration.handler(`${verb} ${args}`, firstBoundary.ctx);
-      const cacheFiles = await readdir(path.join(extensionRoot, "cache", "plugins"));
+      const cacheFiles = await readdir(cacheFolder);
       await rm(pluginRoot, { recursive: true });
       await second.registration.handler(`${verb} ${args}`, secondBoundary.ctx);
 
@@ -2496,6 +2505,56 @@ describe("registerClaudePluginCommand", () => {
       second.verifyRegistrar();
     });
   }
+
+  test("a registered browser leaves the facts of the marketplace it opens (SCACHE-01)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "browse-facts");
+    const { cacheFolder } = await seedFactsMarketplace(cwd);
+    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+    const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
+    const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
+    const picker = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+    when(() => ctx.mode)
+      .thenReturn("tui")
+      .times(3);
+    when(() => ctx.cwd)
+      .thenReturn(cwd)
+      .times(3);
+    when(() => ctx.ui).thenReturn(ui);
+    when(() => ui.custom(picker)).thenResolve(null);
+
+    // act
+    await registration.handler("browse", ctx);
+    const openPicker = picker.value;
+    assert.ok(openPicker !== undefined);
+    const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+    // The picker asks for one render when it starts to load the rows and for
+    // another when it has them.
+    await new Promise<void>((resolve) => {
+      let renders = 0;
+      const requestRender = (): void => {
+        renders += 1;
+        if (renders === 2) {
+          resolve();
+        }
+      };
+
+      const browser = openPicker(
+        { requestRender } as Parameters<typeof openPicker>[0],
+        theme as Parameters<typeof openPicker>[1],
+        {} as Parameters<typeof openPicker>[2],
+        () => {},
+      );
+      assert.ok(!(browser instanceof Promise));
+      browser.handleInput?.("\r");
+    });
+
+    // assert
+    assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
+    verify(ctx);
+    verify(ui);
+    verifyRegistrar();
+  });
 
   test("runs registered bootstrap through the supplied lifecycle cache and the real add", async (t) => {
     // arrange
@@ -3612,10 +3671,37 @@ describe("registerClaudeMarketplaceTools", () => {
     const expectedToolNames = ["pi_claude_marketplace_list", "pi_claude_marketplace_plugin_list"];
 
     // act
-    registerClaudeMarketplaceTools(pi);
+    registerClaudeMarketplaceTools(pi, createCompletionCache());
 
     // assert
     assert.deepStrictEqual([firstTool.value?.name, secondTool.value?.name], expectedToolNames);
+    verify(pi);
+  });
+
+  test("the registered plugin list tool leaves the facts of the marketplace it lists (SCACHE-01)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "tool-facts");
+    const { cacheFolder } = await seedFactsMarketplace(cwd);
+    const tools: ToolRegistration[] = [];
+    const pi = mock<PiRegistrar>({ exactParams: true, name: "extension API" });
+    when(() => pi.registerTool)
+      .thenReturn((tool) => {
+        tools.push(tool);
+      })
+      .times(2);
+    expectSoftDepProbes(pi, 1);
+    const ctx = mock<ExtensionToolContext>({ exactParams: true, name: "extension context" });
+    when(() => ctx.cwd)
+      .thenReturn(cwd)
+      .times(2);
+    registerClaudeMarketplaceTools(pi, createCompletionCache());
+
+    // act
+    await tools[1]?.execute("call-1", {}, undefined, undefined, ctx);
+
+    // assert
+    assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
+    verify(ctx);
     verify(pi);
   });
 });

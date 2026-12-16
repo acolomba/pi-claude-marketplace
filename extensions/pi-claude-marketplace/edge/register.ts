@@ -22,7 +22,7 @@
 //         autocomplete wrapper that scopes normalizeCompletionWhitespace to
 //         lines matching isClaudePluginCommandLine.
 //
-//   - registerClaudeMarketplaceTools(pi):
+//   - registerClaudeMarketplaceTools(pi, completionCache):
 //       * delegates to registerListMarketplacesTool + registerListPluginsTool.
 //
 // `process.cwd()` is acceptable here at the registration glue layer --
@@ -95,6 +95,7 @@ import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
 import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../platform/pi-api.ts";
+import type { CompletionCache } from "../shared/completion-cache.ts";
 import type { SubcommandHandlers } from "./router.ts";
 import type { EdgeDeps } from "./types.ts";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
@@ -170,7 +171,10 @@ export function registerClaudePluginCommand(
   const enable = makeEnableDisableHandler(true, hooksRouting);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const list = makeListHandler(deps.completionCache);
-  const browse = makeBrowseHandler({ install, uninstall, pluginInfo, enable, disable });
+  const browse = makeBrowseHandler(
+    { install, uninstall, pluginInfo, enable, disable },
+    deps.completionCache,
+  );
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
@@ -291,9 +295,13 @@ export function registerClaudePluginCommand(
 /**
  * Wires the two read-only LLM tools (`pi_claude_marketplace_list` +
  * `pi_claude_marketplace_plugin_list`) onto `pi`. Same idempotency
- * contract as the slash command -- called exactly once.
+ * contract as the slash command -- called exactly once. The plugin list tool
+ * takes the cache of the extension load, as the commands do (SCACHE-01).
  */
-export function registerClaudeMarketplaceTools(pi: ExtensionAPI): void {
+export function registerClaudeMarketplaceTools(
+  pi: ExtensionAPI,
+  completionCache: CompletionCache,
+): void {
   registerListMarketplacesTool(pi);
-  registerListPluginsTool(pi);
+  registerListPluginsTool(pi, completionCache);
 }
