@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import * as fs from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -105,7 +104,7 @@ interface RuntimeChildHarness {
 }
 
 function createRuntimeChild(pid: number): RuntimeChildHarness {
-  const events = new EventEmitter();
+  const events = new ChildProcess();
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -409,7 +408,7 @@ test(
     const settleResetCalls: string[] = [];
     const settleResetPromises: Promise<void>[] = [];
 
-    const childEvents = new EventEmitter();
+    const childEvents = new ChildProcess();
     const childStdin = new PassThrough();
     const childStdout = new PassThrough();
     const childStderr = new PassThrough();

@@ -353,20 +353,20 @@ All of this is `[D]`. Under the decisions of 2026-12-13, it is a difference in a
 
 ## 17. Health and engineering practice
 
-| Topic                 | pi-code                                                                                  | This project                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Source size           | 24,401 lines of TypeScript under `extensions/` `[S]`                                     | About 150,000 lines under `extensions/`                      |
-| Tests                 | 52 files under `tests/`, about 3,400 cases, on vitest `[S]`                              | 520 test files, 173 feature files, 2,103 cucumber scenarios  |
-| Coverage gate         | Statements 97, branches 91.5, functions 96, lines 98 `[S]` (`vitest.config.ts:31`)       | 100% direct coverage for each source-test pair               |
-| Static gates          | biome, strict `tsc`, knip `[S]`                                                          | ESLint, fallow, Prettier, strict `tsc`                       |
-| CI workflows          | `pr-check`, `publish`, `codeql`, `pi-canary` `[S]`                                       | `ci`, `lint`, `sonarcloud`, `e2e-nightly`, `publish`         |
-| Test against a new Pi | A weekly job installs the newest Pi packages and runs the whole gate `[S]`               | A manual review with the `analyze-dependency-releases` skill |
-| Pi peer range         | `*`, with a floor of 0.80.5 that only warns `[S]`                                        | `>=1.9.1`                                                    |
-| Dependencies          | One: `@modelcontextprotocol/sdk` `[S]`                                                   | `proper-lockfile`, `write-file-atomic`                       |
-| Node                  | `>=22.19` `[S]`                                                                          | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`                       |
-| Releases              | 118 versions in about five months (separate survey)                                      | v0.24.0                                                      |
-| GitHub                | Created 2026-07-17. 47 stars, 18 forks, 0 open issues of 17                              | Not measured again here                                      |
-| Downloads             | 17,076 in a month. 3,308 in a week, of which 1,808 are pinned to 1.7.0 (separate survey) | 5,030 in a month. 1,382 in a week (separate survey)          |
+| Topic                 | pi-code                                                                                  | This project                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Source size           | 24,401 lines of TypeScript under `extensions/` `[S]`                                     | About 150,000 lines under `extensions/`                                  |
+| Tests                 | 52 files under `tests/`, about 3,400 cases, on vitest `[S]`                              | 520 test files, 173 feature files, 2,103 cucumber scenarios              |
+| Coverage gate         | Statements 97, branches 91.5, functions 96, lines 98 `[S]` (`vitest.config.ts:31`)       | 100% direct coverage for each source-test pair                           |
+| Static gates          | biome, strict `tsc`, knip `[S]`                                                          | ESLint, fallow, Prettier, strict `tsc`                                   |
+| CI workflows          | `pr-check`, `publish`, `codeql`, `pi-canary` `[S]`                                       | `ci`, `lint`, `sonarcloud`, `canary-marketplace`, `canary-pi`, `publish` |
+| Test against a new Pi | A weekly job installs the newest Pi packages and runs the whole gate `[S]`               | A weekly job tests the newest Pi and the newest companions               |
+| Pi peer range         | `*`, with a floor of 0.80.5 that only warns `[S]`                                        | `>=1.9.1`                                                                |
+| Dependencies          | One: `@modelcontextprotocol/sdk` `[S]`                                                   | `proper-lockfile`, `write-file-atomic`                                   |
+| Node                  | `>=22.19` `[S]`                                                                          | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`                                   |
+| Releases              | 118 versions in about five months (separate survey)                                      | v0.24.0                                                                  |
+| GitHub                | Created 2026-07-17. 47 stars, 18 forks, 0 open issues of 17                              | Not measured again here                                                  |
+| Downloads             | 17,076 in a month. 3,308 in a week, of which 1,808 are pinned to 1.7.0 (separate survey) | 5,030 in a month. 1,382 in a week (separate survey)                      |
 
 Notes:
 
@@ -374,4 +374,4 @@ Notes:
 - The open peer range has a cost in their code. pi-code carries two code paths in several places, one for each Pi generation: two prompt marker sentences, two MCP tool-name spellings, and a `prepareLoadout` path beside a path for Pi before 0.99. `[S]`
 - The pinned 1.7.0 downloads read as one or more automated installs, not as people. Treat the download totals with care.
 
-Candidates: PC-21.
+Candidates: none open. PC-21 is done.

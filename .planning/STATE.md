@@ -578,6 +578,10 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261212-ef8 | Raise the Pi floor from 1.8.0 to 1.9.1 | 2026-12-12 | 49f855be | — | [261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1](./quick/261212-ef8-raise-the-pi-floor-from-1-8-0-to-1-9-1/) |
 | 261212-n42 | Investigate pi-subagents registerRequiredChildExtensions for foreground children (report only) | 2026-12-12 | b9561c9a | complete | [261212-n42-investigate-pi-subagents-registerrequire](./quick/261212-n42-investigate-pi-subagents-registerrequire/) |
 | 261212-n4t | Raise the pi-subagents floor to 0.89.2 and write openUi false on every plugin server entry | 2026-12-12 | d1295758 | — | [261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a](./quick/261212-n4t-raise-the-pi-subagents-floor-to-0-89-2-a/) |
+| 261213-ttc | Add a weekly canary run against the newest Pi and companions, and rename the nightly e2e run to the marketplace canary | 2026-12-13 | ae98b97e | complete | [261213-ttc-add-a-weekly-pi-canary-workflow-that-tes](./quick/261213-ttc-add-a-weekly-pi-canary-workflow-that-tes/) |
+| 261214-wz2 | Build and verify an agent-operated interactive TUI harness | 2026-12-15 | e767ee55 | complete | [261214-wz2-build-and-verify-an-agent-operated-inter](./quick/261214-wz2-build-and-verify-an-agent-operated-inter/) |
+| 76 | Add the interactive TUI harness changelog entry for PR #373; retain version 0.24.0 | 2026-12-15 | d24e3354 | complete | — |
+| 261215-cez | Resolve PR #373 interactive TUI review findings | 2026-12-15 | 155c87b9 | complete | [261215-cez-resolve-pr-373-interactive-tui-harness-r](./quick/261215-cez-resolve-pr-373-interactive-tui-harness-r/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 

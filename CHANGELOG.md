@@ -12,6 +12,10 @@
   - Tab completion offers the right plugins at once after a command changes them and after a broken catalog is repaired.
   - A `cache` folder that is a symbolic link no longer leads a command to write or delete files outside the extension's own folder.
 
+- Internal: agents can now operate the interactive terminal and inspect screenshots with an isolated test harness. (#373)
+
+- Internal: a weekly CI run now tests the extension against the newest Pi and the newest companion extensions. (#366)
+
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)
 
 - The upgrade warning and the command refusals now name `/claude:plugin reset --keep-data`, so a user who follows them keeps the data of every plugin. (#363)

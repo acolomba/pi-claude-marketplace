@@ -2,9 +2,9 @@
   "model_profile": "quality",
   "model_profile_overrides": {
     "codex": {
-      "opus": "gpt-6-astra",
-      "sonnet": "gpt-6-sol",
-      "haiku": "gpt-6-luna"
+      "opus": "gpt-6.3-astra",
+      "sonnet": "gpt-6.2-sol",
+      "haiku": "gpt-6.1-terra"
     }
   },
   "git": {
@@ -83,5 +83,6 @@
   },
   "hooks": {
     "context_warnings": true
-  }
+  },
+  "runtime": "codex"
 }

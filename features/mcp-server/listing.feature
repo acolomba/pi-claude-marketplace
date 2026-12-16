@@ -67,10 +67,10 @@ Feature: MCP server listing
       | 1    | pi_claude_marketplace_list, pi_claude_marketplace_plugin_list                              |
       | 2    | mcp__plugin_demo_stub__echo, pi_claude_marketplace_list, pi_claude_marketplace_plugin_list |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                    |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"1.9.1"}} |
-      | notification | notifications/initialized |                                                                                                           |
-      | request      | tools/list                |                                                                                                           |
+      | kind         | method                    | params                                                                                                           |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"{pi version}"}} |
+      | notification | notifications/initialized |                                                                                                                  |
+      | request      | tools/list                |                                                                                                                  |
 
   @adapter-only
   Scenario: The mcp tool lists the plugin's server under its generated key
@@ -335,7 +335,7 @@ Feature: MCP server listing
       | 1    | pi_claude_marketplace_list, pi_claude_marketplace_plugin_list |
       | 2    | pi_claude_marketplace_list, pi_claude_marketplace_plugin_list |
     Then the stub mcp server "stub" of the plugin "demo" receives these messages:
-      | kind         | method                    | params                                                                                                    |
-      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"1.9.1"}} |
-      | notification | notifications/initialized |                                                                                                           |
-      | request      | tools/list                |                                                                                                           |
+      | kind         | method                    | params                                                                                                           |
+      | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"{pi version}"}} |
+      | notification | notifications/initialized |                                                                                                                  |
+      | request      | tools/list                |                                                                                                                  |
