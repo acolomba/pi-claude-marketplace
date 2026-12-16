@@ -12,9 +12,10 @@
 // ranked again by its own name and description, the display names recorded
 // under its key, and its marketplace name.
 //
-// NFR-5 / D-PS-03: read-only and network-free, and it writes no file. This
-// module names no git surface, so BLOCK F in `eslint.config.js` lints it like
-// `list-flow.ts`.
+// NFR-5 / D-PS-03: read-only and network-free. The only file that a search can
+// write is the status cache of a marketplace, through the row source
+// (SCACHE-01). This module names no git surface, so BLOCK F in
+// `eslint.config.js` lints it like `list-flow.ts`.
 
 import { compareSearchHits, rankMatch } from "../../domain/search-match.ts";
 import { pluginScopeOrFallback } from "../../shared/notification-types.ts";
@@ -25,6 +26,7 @@ import { SEARCH_CONTEXT } from "./search.messaging.ts";
 
 import type { SearchHit } from "../../domain/search-match.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
+import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ListMsg } from "./list.messaging.ts";
@@ -45,6 +47,8 @@ export interface SearchPluginsOptions {
     "installed" | "available" | "unavailable" | "partial" | "remote"
   >;
   readonly run: NotificationRun;
+  /** Holds the facts of the rows (SCACHE-01); with none, the search reads the plugin files. */
+  readonly completionCache?: CompletionCache | undefined;
 }
 
 type SearchRow = Exclude<ListMsg, { status: "failed" }>;
@@ -356,6 +360,7 @@ export function createSearchPlugins(
       cwd: opts.cwd,
       ...(opts.scope !== undefined && { scope: opts.scope }),
       mcpImplementation: opts.run.softDeps.mcpImplementation,
+      completionCache: opts.completionCache,
       ...(opts.filters ?? {}),
     };
     const first = await rankAllCandidates(loadRows, opts, mode, base);

@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import {
+  pathSource,
+  type ParsedSource,
+} from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { listPlugins } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import {
   createSearchPlugins,
   type SearchPluginsOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/search.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  createCompletionCache,
+  type CompletionCache,
+} from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   buildInstalledPluginRecord,
   materializeMarketplaceTree,
@@ -1561,7 +1568,10 @@ test("SRCH-10: a filter that no match passes counts no match", async () => {
   verifyBoundary();
 });
 
-async function seedProjectTools(cwd: string): Promise<void> {
+async function seedProjectTools(
+  cwd: string,
+  source: ParsedSource = pathSource("./tools"),
+): Promise<void> {
   const locations = locationsFor("project", cwd);
   const marketplaceRoot = path.join(cwd, "tools");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
@@ -1580,7 +1590,7 @@ async function seedProjectTools(cwd: string): Promise<void> {
   await mergeMarketplaceIntoState(locations.extensionRoot, "tools", {
     name: "tools",
     scope: "project",
-    source: pathSource("./tools"),
+    source,
     addedFromCwd: cwd,
     manifestPath,
     marketplaceRoot,
@@ -1601,7 +1611,7 @@ async function seedProjectTools(cwd: string): Promise<void> {
   });
 }
 
-test("SROW-02 / SRCH-07 / SCAN-01: shows list's rows of the same tree, writes no file, and leaves an earlier index file as it was", async (t) => {
+test("SROW-02 / SRCH-07 / SCAN-01 / D-PS-15: shows list's rows of a local folder's tree, writes no file with a cache, and leaves an earlier index file as it was", async (t) => {
   // arrange
   const { cwd, root } = await createHermeticEnvironment(t, "plugin-search-");
   await seedProjectTools(cwd);
@@ -1615,7 +1625,13 @@ test("SROW-02 / SRCH-07 / SCAN-01: shows list's rows of the same tree, writes no
   const treeBeforeSearch = (await readdir(root, { recursive: true })).sort();
 
   // act
-  await searchPlugins({ ctx: searched.ctx, run: runWithNothingLoaded(), cwd, terms: ["review"] });
+  await searchPlugins({
+    ctx: searched.ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    terms: ["review"],
+    completionCache: createCompletionCache(),
+  });
 
   // assert
   assert.deepStrictEqual(listed.notifications, [
@@ -1649,6 +1665,108 @@ test("SROW-02 / SRCH-07 / SCAN-01: shows list's rows of the same tree, writes no
   assert.strictEqual(await readFile(leftover, "utf8"), "{");
   listed.verifyBoundary();
   searched.verifyBoundary();
+});
+
+const CLONED_SOURCE = {
+  kind: "url",
+  raw: "https://example.com/tools.git",
+  url: "https://example.com/tools.git",
+} satisfies ParsedSource;
+
+/** Runs one search of the project scope and returns the lines it prints. */
+async function printedLines(
+  opts: Pick<SearchInput, "cwd" | "terms" | "limit" | "filters">,
+  completionCache?: CompletionCache,
+): Promise<readonly string[]> {
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  await withDefaultLimit(createSearchPlugins())({
+    ctx,
+    run: runWithNothingLoaded(),
+    ...opts,
+    completionCache,
+  });
+  verifyBoundary();
+  return notifications.flatMap(({ message }) => message.split("\n"));
+}
+
+for (const { label, filters, cachedLines, directLines } of [
+  {
+    label: "an --available search",
+    filters: { available: true },
+    cachedLines: [
+      "○ deploy@tools [project] (available)",
+      "    Ships builds",
+      "○ reviewer@tools [project] (available)",
+      "    Second opinion",
+      "",
+      "Plugin search: 2 matched",
+    ],
+    directLines: ["Plugin search: nothing matched."],
+  },
+  {
+    label: "a search with no filter",
+    filters: {},
+    cachedLines: [
+      "● code-review@tools [project] v1.0.0 (installed)",
+      "    Reviews code",
+      "○ deploy@tools [project] (available)",
+      "    Ships builds",
+      "○ reviewer@tools [project] (available)",
+      "    Second opinion",
+      "",
+      "Plugin search: 3 matched",
+    ],
+    directLines: [
+      "● code-review@tools [project] v1.0.0 (installed)",
+      "    Reviews code",
+      "⊘ deploy@tools [project] (unavailable) {source missing}",
+      "    Ships builds",
+      "⊘ reviewer@tools [project] (unavailable) {source missing}",
+      "    Second opinion",
+      "",
+      "Plugin search: 3 matched",
+    ],
+  },
+]) {
+  test(`SPD-01 / SCACHE-02: ${label} repeats its rows and its tally after the plugins' folders are gone, in a new process`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
+    await seedProjectTools(cwd, CLONED_SOURCE);
+    const search = { cwd, terms: ["s"], filters };
+    const firstLines = await printedLines(search, createCompletionCache());
+    for (const plugin of ["code-review", "deploy", "reviewer"]) {
+      await rm(path.join(cwd, "tools", plugin), { recursive: true });
+    }
+
+    // act
+    const newProcessLines = await printedLines(search, createCompletionCache());
+    const uncachedLines = await printedLines(search);
+
+    // assert
+    assert.deepStrictEqual(firstLines, cachedLines);
+    assert.deepStrictEqual(newProcessLines, cachedLines);
+    assert.deepStrictEqual(uncachedLines, directLines);
+  });
+}
+
+test("SPD-01: a search with a limit of one keeps the fact of the row it shows and of no other match", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
+  await seedProjectTools(cwd, CLONED_SOURCE);
+
+  // act
+  const lines = await printedLines({ cwd, terms: ["review"], limit: 1 }, createCompletionCache());
+
+  // assert
+  const cachePath = await locationsFor("project", cwd).pluginCacheFile("tools");
+  const { facts } = JSON.parse(await readFile(cachePath, "utf8")) as { facts: object };
+  assert.deepStrictEqual(lines, [
+    "● code-review@tools [project] v1.0.0 (installed)",
+    "    Reviews code",
+    "",
+    "Plugin search: 2 matched, 1 not shown",
+  ]);
+  assert.deepStrictEqual(Object.keys(facts), ["0"]);
 });
 
 test("SRCH-08: a state.json that does not parse rejects the search and emits nothing", async (t) => {

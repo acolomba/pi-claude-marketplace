@@ -186,7 +186,7 @@ export function registerClaudePluginCommand(
     reinstall: makeReinstallHandler(reinstallPlugins),
     list,
     pluginInfo,
-    search: makeSearchHandler(),
+    search: makeSearchHandler(deps.completionCache),
     pending: makePendingHandler(),
     pluginApply: makeApplyHandler(deps, hooksRouting),
     pluginReset: makeResetHandler(deps, hooksRouting),

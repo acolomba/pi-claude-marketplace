@@ -13,10 +13,9 @@
 // same update operations factory the extension entry point binds for `update`
 // (D-26).
 //
-// The two read commands are bound as values rather than behind a factory: they
-// take no routing or completion-cache owner from their caller, so there is
-// nothing left for a caller to supply once the filesystem and status
-// capabilities are bound here.
+// The two read commands are bound as values rather than behind a factory: no
+// caller has an owner to bind into them. Info takes none, and a caller passes
+// the status cache with each search (SCACHE-01).
 
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 
@@ -212,9 +211,9 @@ const NODE_PLUGIN_INFO_READER: PluginInfoReader = {
 export const getPluginInfo = createGetPluginInfo(NODE_PLUGIN_INFO_READER);
 
 /**
- * Searches by scanning the consulted catalogs, and writes no file (D-PS-03,
- * D-PS-10). Reaching the value runs no work of its own -- only invoking it
- * does.
+ * Searches by scanning the consulted catalogs, and writes nothing but the
+ * status cache that its caller passes (D-PS-03, D-PS-10, SCACHE-01). Reaching
+ * the value runs no work of its own -- only invoking it does.
  */
 export const searchPlugins = createSearchPlugins();
 

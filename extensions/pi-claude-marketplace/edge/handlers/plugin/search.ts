@@ -17,6 +17,7 @@ import { DEFAULT_SEARCH_LIMIT, LIMIT_FLAG, parseFlagNames } from "../../flag-cat
 
 import { rejectUnknownFlag, statusFilterOptions, withParsedArgs } from "./shared.ts";
 
+import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 /** The usage line of search, which `help search` also prints. */
@@ -97,8 +98,11 @@ function limitOf(limitValues: readonly (string | undefined)[]): number {
   return last === undefined ? DEFAULT_SEARCH_LIMIT : Number(last);
 }
 
-/** Factory: returns the handler, which forwards the router's command run (D-05). */
-export function makeSearchHandler(): SubcommandHandler {
+/**
+ * Factory: returns the handler, which forwards the router's command run (D-05).
+ * With a cache, the rows come from the facts that it holds (SCACHE-01).
+ */
+export function makeSearchHandler(completionCache?: CompletionCache): SubcommandHandler {
   return withParsedArgs(parseArgs, SEARCH_USAGE, async (parsed, ctx, run): Promise<void> => {
     const { terms, filterFlags, unknownFlags, limitValues } = scanSearchTokens(parsed.positional);
     if (rejectUnknownFlag(unknownFlags, { ctx, run, usage: SEARCH_USAGE })) {
@@ -121,6 +125,7 @@ export function makeSearchHandler(): SubcommandHandler {
       ctx,
       run,
       cwd: ctx.cwd,
+      completionCache,
       terms,
       limit: limitOf(limitValues),
       filters: statusFilterOptions(filterFlags),

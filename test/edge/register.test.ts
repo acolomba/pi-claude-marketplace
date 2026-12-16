@@ -2436,52 +2436,66 @@ describe("registerClaudePluginCommand", () => {
     peer.verifyRegistrar();
   });
 
-  test("a registered list leaves the facts that a list of another registration reads (SCACHE-01)", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticScope(t, "list-facts");
-    const record = marketplaceRecordIn(cwd, "facts-mp");
-    const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
-    await mkdir(extensionRoot, { recursive: true });
-    await saveState(extensionRoot, {
-      schemaVersion: STATE_SCHEMA_VERSION,
-      marketplaces: {
-        "facts-mp": { ...record, source: { kind: "url", raw: "https://example.com/facts-mp.git" } },
-      },
+  for (const { verb, args, message } of [
+    {
+      verb: "list",
+      args: "--scope project",
+      message: "● facts-mp [project]\n  ○ plain v1.0.0 (available)\n\nPlugin list: 1 success",
+    },
+    {
+      verb: "search",
+      args: "plain --available --scope project",
+      message: "○ plain@facts-mp [project] v1.0.0 (available)\n\nPlugin search: 1 matched",
+    },
+  ]) {
+    test(`a registered ${verb} leaves the facts that a ${verb} of another registration reads (SCACHE-01)`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, `${verb}-facts`);
+      const record = marketplaceRecordIn(cwd, "facts-mp");
+      const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
+      await mkdir(extensionRoot, { recursive: true });
+      await saveState(extensionRoot, {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: {
+          "facts-mp": {
+            ...record,
+            source: { kind: "url", raw: "https://example.com/facts-mp.git" },
+          },
+        },
+      });
+      const pluginRoot = path.join(record.marketplaceRoot, "plain");
+      await mkdir(path.dirname(record.manifestPath), { recursive: true });
+      await writeFile(
+        record.manifestPath,
+        JSON.stringify({
+          name: "facts-mp",
+          plugins: [{ name: "plain", source: "./plain", version: "1.0.0" }],
+        }),
+      );
+      await mkdir(pluginRoot);
+      const first = registerCommandUnderTest({ runs: 1 });
+      const second = registerCommandUnderTest({ runs: 1 });
+      // GEN-03: the generation check reads the working directory, then the handler.
+      const firstBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
+      const secondBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
+
+      // act
+      await first.registration.handler(`${verb} ${args}`, firstBoundary.ctx);
+      const cacheFiles = await readdir(path.join(extensionRoot, "cache", "plugins"));
+      await rm(pluginRoot, { recursive: true });
+      await second.registration.handler(`${verb} ${args}`, secondBoundary.ctx);
+
+      // assert
+      const expectedNotifications = [{ message }];
+      assert.deepStrictEqual(firstBoundary.notifications, expectedNotifications);
+      assert.deepStrictEqual(cacheFiles, ["facts-mp.json"]);
+      assert.deepStrictEqual(secondBoundary.notifications, expectedNotifications);
+      firstBoundary.verifyBoundary();
+      secondBoundary.verifyBoundary();
+      first.verifyRegistrar();
+      second.verifyRegistrar();
     });
-    const pluginRoot = path.join(record.marketplaceRoot, "plain");
-    await mkdir(path.dirname(record.manifestPath), { recursive: true });
-    await writeFile(
-      record.manifestPath,
-      JSON.stringify({
-        name: "facts-mp",
-        plugins: [{ name: "plain", source: "./plain", version: "1.0.0" }],
-      }),
-    );
-    await mkdir(pluginRoot);
-    const first = registerCommandUnderTest({ runs: 1 });
-    const second = registerCommandUnderTest({ runs: 1 });
-    // GEN-03: the generation check reads the working directory, then the handler.
-    const firstBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
-    const secondBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
-
-    // act
-    await first.registration.handler("list --scope project", firstBoundary.ctx);
-    const cacheFiles = await readdir(path.join(extensionRoot, "cache", "plugins"));
-    await rm(pluginRoot, { recursive: true });
-    await second.registration.handler("list --scope project", secondBoundary.ctx);
-
-    // assert
-    const expectedNotifications = [
-      { message: "● facts-mp [project]\n  ○ plain v1.0.0 (available)\n\nPlugin list: 1 success" },
-    ];
-    assert.deepStrictEqual(firstBoundary.notifications, expectedNotifications);
-    assert.deepStrictEqual(cacheFiles, ["facts-mp.json"]);
-    assert.deepStrictEqual(secondBoundary.notifications, expectedNotifications);
-    firstBoundary.verifyBoundary();
-    secondBoundary.verifyBoundary();
-    first.verifyRegistrar();
-    second.verifyRegistrar();
-  });
+  }
 
   test("runs registered bootstrap through the supplied lifecycle cache and the real add", async (t) => {
     // arrange

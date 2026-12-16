@@ -12,13 +12,17 @@
 // features/plugin/search.feature, with BLOCK F in eslint.config.js.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { pathSource } from "../../../../extensions/pi-claude-marketplace/domain/source.ts";
+import {
+  pathSource,
+  type ParsedSource,
+} from "../../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { makeSearchHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/search.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
@@ -36,9 +40,10 @@ function invalidLimit(value: string): string {
 
 /**
  * Records `tools` in the project scope, offering `code-review`, and `extras`
- * in the user scope, offering `reviewer`. Returns the working directory.
+ * in the user scope, offering `reviewer`, both from local folders unless a case
+ * gives a source. Returns the working directory.
  */
-async function seedSearchableScopes(t: TestContext): Promise<string> {
+async function seedSearchableScopes(t: TestContext, source?: ParsedSource): Promise<string> {
   const { cwd } = await createHermeticEnvironment(t, "plugin-search-handler-");
   for (const [scope, marketplace, plugin] of [
     ["project", "tools", "code-review"],
@@ -55,7 +60,7 @@ async function seedSearchableScopes(t: TestContext): Promise<string> {
     await mergeMarketplaceIntoState(locationsFor(scope, cwd).extensionRoot, marketplace, {
       name: marketplace,
       scope,
-      source: pathSource(`./${marketplace}`),
+      source: source ?? pathSource(`./${marketplace}`),
       addedFromCwd: cwd,
       manifestPath,
       marketplaceRoot,
@@ -226,6 +231,36 @@ for (const { label, args, rows } of delegatingCases) {
     verifyBoundary();
   });
 }
+
+test("SCACHE-01: a search keeps the facts of a cloned marketplace in the cache of its handler, for another handler", async (t) => {
+  // arrange
+  const url = "https://example.com/tools.git";
+  const cwd = await seedSearchableScopes(t, { kind: "url", raw: url, url });
+  const first = createNotificationBoundary(1, { value: cwd, reads: 1 });
+  const second = createNotificationBoundary(1, { value: cwd, reads: 1 });
+  const firstHandler = makeSearchHandler(createCompletionCache());
+  const secondHandler = makeSearchHandler(createCompletionCache());
+
+  // act
+  await firstHandler("review --available --scope project", first.ctx, runWithNothingLoaded());
+  const cacheFiles = await readdir(
+    path.join(locationsFor("project", cwd).extensionRoot, "cache", "plugins"),
+  );
+  await rm(path.join(cwd, "tools", "code-review"), { recursive: true });
+  await secondHandler("review --available --scope project", second.ctx, runWithNothingLoaded());
+
+  // assert
+  const expectedNotifications = [
+    {
+      message: "○ code-review@tools [project] v1.0.0 (available)\n\nPlugin search: 1 matched",
+    },
+  ];
+  assert.deepStrictEqual(first.notifications, expectedNotifications);
+  assert.deepStrictEqual(cacheFiles, ["tools.json"]);
+  assert.deepStrictEqual(second.notifications, expectedNotifications);
+  first.verifyBoundary();
+  second.verifyBoundary();
+});
 
 test("SRCH-08: a state.json that does not parse rejects the command instead of showing no match", async (t) => {
   // arrange
