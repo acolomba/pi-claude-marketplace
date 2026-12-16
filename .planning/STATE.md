@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: verifying
-stopped_at: Completed 04-11-PLAN.md
-last_updated: "2026-12-16T16:42:51.841Z"
+stopped_at: Completed 04-12-PLAN.md
+last_updated: "2026-12-16T21:29:23.711Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-11-PLAN.md
-state_head: 7fe4cfa047a8a3f74efc4cbd83c7e78bdfcbd870
+last_activity_desc: Completed 04-12-PLAN.md
+state_head: 7d1cee0a86cbb57d94c8adee3a6e6f4c776483ce
 progress:
   total_phases: 17
   completed_phases: 3
-  total_plans: 39
-  completed_plans: 39
+  total_plans: 43
+  completed_plans: 40
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 11 of 11
+Plan: 12 of 12
 Status: Phase complete — ready for verification
-Last activity: 2026-12-16 — Completed 04-11-PLAN.md
+Last activity: 2026-12-16 — Completed 04-12-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -843,6 +843,7 @@ archived milestone artifacts.
 | Phase 04 P09 | 32min | 2 tasks | 17 files |
 | Phase 04 P10 | 23min | 2 tasks | 11 files |
 | Phase 04 P11 | 37min | 3 tasks | 15 files |
+| Phase 04 P12 | 35min | 2 tasks | 11 files |
 
 ## Decisions
 
@@ -1160,6 +1161,7 @@ archived milestone artifacts.
 - [Phase 04]: needsPiSubagents reads undefined hook entries as no hook, because a swap's committed entries are undefined when its hooks commit did not run (HMAT-01)
 - [Phase 04]: The subagent hook event row is partial (⚠), because the main session only observes a foreground child
 - [Phase 04]: SAGAP-02 keeps only what is still open: the end update holds no text or error, and a child whose end no update shows has no end signal
+- [Phase 04]: Background workflow children are observed through the run's status.json, read every 500 ms on an unref'd timer; the reads stop after 20 misses, at an end state, at a bridge load, or at the call cap (HEVT-07)
 
 ### mcp-4 decisions
 
@@ -1575,8 +1577,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T16:42:51.154Z
-Stopped at: Completed 04-11-PLAN.md
+Last session: 2026-12-16T21:29:22.774Z
+Stopped at: Completed 04-12-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
