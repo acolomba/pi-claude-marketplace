@@ -530,7 +530,11 @@ async function writeCatalog(
   await rename(stagedPath, manifestPath);
 }
 
-/** A cloned `tools` marketplace whose folder `good` holds an installable plugin. */
+/**
+ * A cloned `tools` marketplace whose folder `plugins/good` holds an installable
+ * plugin. A case that removes it leaves the check value of the marketplace root
+ * as it was (D-PS-14).
+ */
 async function clonedMarketplace(
   testContext: TestContext,
   plugins: readonly ManifestPluginEntry[],
@@ -539,7 +543,10 @@ async function clonedMarketplace(
   const marketplaceRoot = path.join(cwd, "sources", "tools");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await writeCatalog(manifestPath, plugins);
-  await writePluginJson(path.join(marketplaceRoot, "good"), { name: "good", version: "1.0.0" });
+  await writePluginJson(path.join(marketplaceRoot, "plugins", "good"), {
+    name: "good",
+    version: "1.0.0",
+  });
   return {
     locations: locationsFor("project", cwd),
     marketplace: {
@@ -584,17 +591,23 @@ function missingFolderFact({ marketplace }: ClonedMarketplace, folder: string): 
     kind: "resolved",
     state: "unavailable",
     unsupported: [],
-    notes: [`source dir does not exist: ${path.join(marketplace.marketplaceRoot, folder)}`],
+    notes: [
+      `source dir does not exist: ${path.join(marketplace.marketplaceRoot, "plugins", folder)}`,
+    ],
   };
 }
 
 describe("readCatalogFacts", () => {
   test("SCACHE-02: serves a fact it read once after the plugin's folder is gone", async (testContext) => {
     // arrange
-    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
     const completionCache = createCompletionCache();
     const firstFacts = await readAllFacts(marketplace, completionCache);
-    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
+      recursive: true,
+    });
 
     // act
     const sameCacheFacts = await readAllFacts(marketplace, completionCache);
@@ -608,11 +621,13 @@ describe("readCatalogFacts", () => {
 
   test("SCACHE-04: reads the files again after the catalog was replaced", async (testContext) => {
     // arrange
-    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
     const completionCache = createCompletionCache();
     await readAllFacts(marketplace, completionCache);
     await writeCatalog(marketplace.marketplace.manifestPath, [
-      { name: "good", source: "./renamed" },
+      { name: "good", source: "./plugins/renamed" },
     ]);
 
     // act
@@ -659,11 +674,13 @@ describe("readCatalogFacts", () => {
     test(`SCACHE-04: reads the files again ${change}`, async (testContext) => {
       // arrange
       const marketplace = await clonedMarketplace(testContext, [
-        { name: "good", source: "./good" },
+        { name: "good", source: "./plugins/good" },
       ]);
       const completionCache = createCompletionCache();
       await readAllFacts(marketplace, completionCache);
-      await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+      await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
+        recursive: true,
+      });
 
       // act
       const facts = await readAllFacts(
@@ -683,8 +700,8 @@ describe("readCatalogFacts", () => {
   test("SCACHE-04: a catalog replaced between the open and the load is read from its files", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [
-      { name: "good", source: "./good" },
-      { name: "gone", source: "./gone" },
+      { name: "good", source: "./plugins/good" },
+      { name: "gone", source: "./plugins/gone" },
     ]);
     const cachePath = await marketplace.locations.pluginCacheFile("tools");
     const completionCache = createCompletionCache();
@@ -695,8 +712,8 @@ describe("readCatalogFacts", () => {
       openPluginFacts: async (request) => {
         const facts = await completionCache.openPluginFacts(request);
         await writeCatalog(marketplace.marketplace.manifestPath, [
-          { name: "gone", source: "./gone" },
-          { name: "good", source: "./good" },
+          { name: "gone", source: "./plugins/gone" },
+          { name: "good", source: "./plugins/good" },
         ]);
         return facts;
       },
@@ -717,12 +734,14 @@ describe("readCatalogFacts", () => {
   test("keeps the facts of two entries with one name apart", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [
-      { name: "twin", source: "./good" },
-      { name: "twin", source: "./gone" },
+      { name: "twin", source: "./plugins/good" },
+      { name: "twin", source: "./plugins/gone" },
     ]);
     const completionCache = createCompletionCache();
     const firstFacts = await readAllFacts(marketplace, completionCache);
-    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
+      recursive: true,
+    });
 
     // act
     const keptFacts = await readAllFacts(marketplace, completionCache);
@@ -735,14 +754,18 @@ describe("readCatalogFacts", () => {
 
   test("reads an entry that is not of the loaded catalog from its files", async (testContext) => {
     // arrange
-    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
     const completionCache = createCompletionCache();
     await readAllFacts(marketplace, completionCache);
-    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
+      recursive: true,
+    });
     const { factOf } = await readCatalogFacts({ ...marketplace, completionCache });
 
     // act
-    const fact = await factOf({ name: "good", source: "./good" });
+    const fact = await factOf({ name: "good", source: "./plugins/good" });
 
     // assert
     assert.deepStrictEqual(fact, missingFolderFact(marketplace, "good"));
@@ -750,9 +773,13 @@ describe("readCatalogFacts", () => {
 
   test("reads the files on every run and keeps nothing without a cache", async (testContext) => {
     // arrange
-    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
     const firstFacts = await readAllFacts(marketplace, undefined);
-    await rm(path.join(marketplace.marketplace.marketplaceRoot, "good"), { recursive: true });
+    await rm(path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good"), {
+      recursive: true,
+    });
 
     // act
     const facts = await readAllFacts(marketplace, undefined);
@@ -768,7 +795,7 @@ describe("readCatalogFacts", () => {
       // arrange
       const logged = captureDebugLog(testContext);
       const marketplace = await clonedMarketplace(testContext, [
-        { name: "good", source: "./good" },
+        { name: "good", source: "./plugins/good" },
       ]);
       const elsewhere = path.join(marketplace.marketplace.addedFromCwd, "elsewhere");
       const linkPath = path.join(marketplace.locations.extensionRoot, linkedFolder);
@@ -791,7 +818,9 @@ describe("readCatalogFacts", () => {
 
   test("a catalog that is not JSON throws and leaves the kept facts as they were", async (testContext) => {
     // arrange
-    const marketplace = await clonedMarketplace(testContext, [{ name: "good", source: "./good" }]);
+    const marketplace = await clonedMarketplace(testContext, [
+      { name: "good", source: "./plugins/good" },
+    ]);
     const completionCache = createCompletionCache();
     await readAllFacts(marketplace, completionCache);
     const cachePath = await marketplace.locations.pluginCacheFile("tools");

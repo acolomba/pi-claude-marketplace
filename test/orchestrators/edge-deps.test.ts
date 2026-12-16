@@ -657,7 +657,8 @@ describe("pluginRows", () => {
       );
       const resolver = makeLocationsResolver(scope.cwd, "adapter");
       await resolver.pluginRows("project", "kept-mp", createCompletionCache());
-      await rm(path.join(marketplaceRootIn(scope.cwd, "kept-mp"), "plugins"), { recursive: true });
+      await rm(pluginRootIn(scope.cwd, "kept-mp", "held"), { recursive: true });
+      await rm(pluginRootIn(scope.cwd, "kept-mp", "fresh"), { recursive: true });
 
       // act
       const pluginRows = await resolver.pluginRows("project", "kept-mp", createCompletionCache());

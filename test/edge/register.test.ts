@@ -442,16 +442,16 @@ async function seedFactsMarketplace(
       },
     },
   });
-  const pluginRoot = path.join(record.marketplaceRoot, "plain");
+  const pluginRoot = path.join(record.marketplaceRoot, "plugins", "plain");
   await mkdir(path.dirname(record.manifestPath), { recursive: true });
   await writeFile(
     record.manifestPath,
     JSON.stringify({
       name: "facts-mp",
-      plugins: [{ name: "plain", source: "./plain", version: "1.0.0" }],
+      plugins: [{ name: "plain", source: "./plugins/plain", version: "1.0.0" }],
     }),
   );
-  await mkdir(pluginRoot);
+  await mkdir(pluginRoot, { recursive: true });
   return { cacheFolder: path.join(extensionRoot, "cache", "plugins"), pluginRoot };
 }
 

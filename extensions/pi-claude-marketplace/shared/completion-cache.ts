@@ -11,11 +11,13 @@
 // `orchestrators/plugin/candidate-facts.ts` is the one reader and writer. It
 // adds the facts that a run needed and the cache did not have.
 //
-//   - Check: each open takes the check values: the catalog file, the folder of
-//     the plugin clones, the marketplace record, and the MCP implementation. An
-//     entry in memory or in the file serves only while they are equal, and for
-//     ten minutes at most (D-PS-14). So no command's correctness depends on
-//     a drop.
+//   - Check: each open takes the check values: the catalog file, the root
+//     folder of the marketplace, the folder of the plugin clones, the
+//     marketplace record, and the MCP implementation. An entry in memory or in
+//     the file serves only while they are equal, and for ten minutes at most
+//     (D-PS-14). So no command's correctness depends on a drop. The root folder
+//     shows a refresh that moved the checkout away and put it back: a plugin
+//     that was read in between looked as if its files were missing.
 //   - Failures: no failed read or write of the cache file reaches the caller,
 //     and a catalog that cannot be read stores nothing (SCACHE-05).
 //   - Format: a change of what a fact means must raise the format number of the
@@ -133,9 +135,9 @@ interface PluginFactsEntry {
   readonly facts: ReadonlyMap<number, PluginFact>;
 }
 
-async function clonesIdentity(clonesDirectory: string): Promise<string> {
+async function folderIdentity(folder: string): Promise<string> {
   try {
-    return fileIdentity(await stat(clonesDirectory, { bigint: true }));
+    return fileIdentity(await stat(folder, { bigint: true }));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return "absent";
@@ -148,7 +150,8 @@ async function clonesIdentity(clonesDirectory: string): Promise<string> {
 async function checkValuesOf(request: PluginFactsRequest): Promise<string> {
   return JSON.stringify([
     fileIdentity(await stat(request.catalogPath, { bigint: true })),
-    await clonesIdentity(request.clonesDirectory),
+    await folderIdentity(request.marketplaceRoot),
+    await folderIdentity(request.clonesDirectory),
     request.catalogPath,
     request.marketplaceRoot,
     request.source,
@@ -273,7 +276,8 @@ async function openPluginFactsWithMemory(
 export interface CompletionCache {
   /**
    * Opens the plugin facts of one scope and marketplace. Rejects when the
-   * catalog or the clones folder cannot be looked at.
+   * catalog, the marketplace root, or the clones folder cannot be looked at. A
+   * folder that does not exist does not reject.
    */
   openPluginFacts(request: PluginFactsRequest): Promise<PluginFacts>;
   /**

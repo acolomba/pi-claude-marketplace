@@ -22,6 +22,7 @@ import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import type {
   CompletionCache,
   PluginFact,
+  PluginFacts,
   PluginFactsRequest,
 } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
@@ -37,12 +38,14 @@ const RESOLVED: PluginFact = {
 const CHECKED_AT = Date.parse("2026-08-29T12:00:00.000Z");
 const TEN_MINUTES_MS = 600_000;
 
-/** The request for a marketplace with a catalog file and an empty clones folder. */
+/** The request for a marketplace with a catalog file, a root folder, and an empty clones folder. */
 async function seedFactsRequest(t: TestContext): Promise<PluginFactsRequest> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "completion-plugin-facts-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const catalogPath = path.join(directory, "marketplace.json");
   const clonesDirectory = path.join(directory, "plugin-clones");
+  const marketplaceRoot = path.join(directory, "sources", "tools");
+  await mkdir(marketplaceRoot, { recursive: true });
   await writeFile(catalogPath, '{"name":"tools"}');
   await mkdir(clonesDirectory);
   // An old time, so a change in the same clock tick still shows.
@@ -51,7 +54,7 @@ async function seedFactsRequest(t: TestContext): Promise<PluginFactsRequest> {
     cachePath: path.join(directory, "cache", "plugins", "tools.json"),
     catalogPath,
     clonesDirectory,
-    marketplaceRoot: "/sources/tools",
+    marketplaceRoot,
     source: { kind: "url", url: "https://example.test/tools.git" },
     mcpImplementation: "adapter",
   };
@@ -84,6 +87,31 @@ async function replaceCatalog(request: PluginFactsRequest): Promise<void> {
   await rename(stagedPath, request.catalogPath);
 }
 
+/** A swap of the marketplace root that fails and puts the old root back. */
+interface FailedSwap {
+  readonly moveAside: () => Promise<void>;
+  readonly putBack: () => Promise<void>;
+}
+
+async function failedSwapOf({ marketplaceRoot }: PluginFactsRequest): Promise<FailedSwap> {
+  const aside = `${marketplaceRoot}.aside`;
+  const changeTime = async (): Promise<bigint> =>
+    (await stat(marketplaceRoot, { bigint: true })).ctimeNs;
+  const moveAside = (): Promise<void> => rename(marketplaceRoot, aside);
+  const changedAt = await changeTime();
+  return {
+    moveAside,
+    async putBack() {
+      await rename(aside, marketplaceRoot);
+      // The clock of a file system can move in steps. A real swap takes longer.
+      while ((await changeTime()) === changedAt) {
+        await moveAside();
+        await rename(aside, marketplaceRoot);
+      }
+    },
+  };
+}
+
 async function identityOf(target: string): Promise<string> {
   const { ino, size, mtimeNs, ctimeNs } = await stat(target, { bigint: true });
   return [ino, size, mtimeNs, ctimeNs].join(":");
@@ -97,9 +125,10 @@ describe("openPluginFacts", () => {
     const cache = createCompletionCache();
     const checkValues = JSON.stringify([
       await identityOf(request.catalogPath),
+      await identityOf(request.marketplaceRoot),
       await identityOf(request.clonesDirectory),
       request.catalogPath,
-      "/sources/tools",
+      request.marketplaceRoot,
       { kind: "url", url: "https://example.test/tools.git" },
       "adapter",
     ]);
@@ -333,8 +362,26 @@ describe("openPluginFacts", () => {
       },
       {
         change: "the record names another root",
-        apply: (request: PluginFactsRequest) =>
-          Promise.resolve({ ...request, marketplaceRoot: "/sources/other" }),
+        apply: async (request: PluginFactsRequest) => {
+          const marketplaceRoot = `${request.marketplaceRoot}.link`;
+          await symlink(request.marketplaceRoot, marketplaceRoot);
+          return { ...request, marketplaceRoot };
+        },
+      },
+      {
+        change: "the marketplace root was replaced",
+        apply: async (request: PluginFactsRequest) => {
+          await rename(request.marketplaceRoot, `${request.marketplaceRoot}.old`);
+          await mkdir(request.marketplaceRoot);
+          return request;
+        },
+      },
+      {
+        change: "the marketplace root was removed",
+        apply: async (request: PluginFactsRequest) => {
+          await rm(request.marketplaceRoot, { recursive: true });
+          return request;
+        },
       },
       {
         change: "the record names another source",
@@ -387,23 +434,28 @@ describe("openPluginFacts", () => {
       assert.strictEqual(fact, undefined);
     });
 
-    test(`D-PS-14: serves a fact from ${tier} only until the clones folder appears`, async (t) => {
-      // arrange
-      const request = await seedFactsRequest(t);
-      await rm(request.clonesDirectory, { recursive: true });
-      const writer = createCompletionCache();
-      await saveFact(writer, request, 0, RESOLVED);
-      const reader = await readerOf(writer, request);
-      const servedBefore = await readFact(reader, request, 0);
-      await mkdir(request.clonesDirectory);
+    for (const { folder, field } of [
+      { folder: "clones folder", field: "clonesDirectory" },
+      { folder: "marketplace root", field: "marketplaceRoot" },
+    ] as const) {
+      test(`D-PS-14: serves a fact from ${tier} only until the ${folder} appears`, async (t) => {
+        // arrange
+        const request = await seedFactsRequest(t);
+        await rm(request[field], { recursive: true });
+        const writer = createCompletionCache();
+        await saveFact(writer, request, 0, RESOLVED);
+        const reader = await readerOf(writer, request);
+        const servedBefore = await readFact(reader, request, 0);
+        await mkdir(request[field]);
 
-      // act
-      const fact = await readFact(reader, request, 0);
+        // act
+        const fact = await readFact(reader, request, 0);
 
-      // assert
-      assert.deepStrictEqual(servedBefore, RESOLVED);
-      assert.strictEqual(fact, undefined);
-    });
+        // assert
+        assert.deepStrictEqual(servedBefore, RESOLVED);
+        assert.strictEqual(fact, undefined);
+      });
+    }
 
     for (const { age, ageMs, expectedFact } of [
       { age: "ten minutes old", ageMs: TEN_MINUTES_MS, expectedFact: RESOLVED },
@@ -452,6 +504,43 @@ describe("openPluginFacts", () => {
     assert.deepStrictEqual(served, [undefined, undefined]);
   });
 
+  for (const { moment, finish } of [
+    {
+      moment: "before they are saved",
+      finish: async (facts: PluginFacts, swap: FailedSwap) => {
+        await swap.putBack();
+        await facts.save();
+      },
+    },
+    {
+      moment: "after they are saved",
+      finish: async (facts: PluginFacts, swap: FailedSwap) => {
+        await facts.save();
+        await swap.putBack();
+      },
+    },
+  ]) {
+    test(`D-PS-14: facts that are read during a swap do not serve when the old root is put back ${moment}`, async (t) => {
+      // arrange
+      const request = await seedFactsRequest(t);
+      const cache = createCompletionCache();
+      const facts = await cache.openPluginFacts(request);
+      const swap = await failedSwapOf(request);
+      await swap.moveAside();
+      facts.add(0, FAILED);
+      await finish(facts, swap);
+
+      // act
+      const served = [
+        await readFact(cache, request, 0),
+        await readFact(createCompletionCache(), request, 0),
+      ];
+
+      // assert
+      assert.deepStrictEqual(served, [undefined, undefined]);
+    });
+  }
+
   for (const { change, apply, expectedCurrent } of [
     { change: "nothing changed", apply: () => Promise.resolve(), expectedCurrent: true },
     { change: "the catalog was replaced", apply: replaceCatalog, expectedCurrent: false },
@@ -492,21 +581,23 @@ describe("openPluginFacts", () => {
     await assert.rejects(() => cache.openPluginFacts(request), { code: "ENOENT" });
   });
 
-  test("rejects when the clones folder cannot be looked at", async (t) => {
-    // arrange
-    const request = await seedFactsRequest(t);
-    const cache = createCompletionCache();
+  for (const { folder, field } of [
+    { folder: "clones folder", field: "clonesDirectory" },
+    { folder: "marketplace root", field: "marketplaceRoot" },
+  ] as const) {
+    test(`rejects when the ${folder} cannot be looked at`, async (t) => {
+      // arrange
+      const request = await seedFactsRequest(t);
+      const cache = createCompletionCache();
 
-    // act & assert
-    await assert.rejects(
-      () =>
-        cache.openPluginFacts({
-          ...request,
-          clonesDirectory: path.join(request.catalogPath, "plugin-clones"),
-        }),
-      { code: "ENOTDIR" },
-    );
-  });
+      // act & assert
+      await assert.rejects(
+        () =>
+          cache.openPluginFacts({ ...request, [field]: path.join(request.catalogPath, "folder") }),
+        { code: "ENOTDIR" },
+      );
+    });
+  }
 
   for (const { name, edit } of [
     { name: "of format 8", edit: { schemaVersion: 8 } },

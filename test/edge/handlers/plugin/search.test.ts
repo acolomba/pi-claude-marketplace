@@ -53,9 +53,9 @@ async function seedSearchableScopes(t: TestContext, source?: ParsedSource): Prom
     const manifestPath = path.join(marketplaceRoot, "marketplace.json");
     const manifest = JSON.stringify({
       name: marketplace,
-      plugins: [{ name: plugin, source: `./${plugin}`, version: "1.0.0" }],
+      plugins: [{ name: plugin, source: `./plugins/${plugin}`, version: "1.0.0" }],
     });
-    await mkdir(path.join(marketplaceRoot, plugin), { recursive: true });
+    await mkdir(path.join(marketplaceRoot, "plugins", plugin), { recursive: true });
     await writeFile(manifestPath, manifest);
     await mergeMarketplaceIntoState(locationsFor(scope, cwd).extensionRoot, marketplace, {
       name: marketplace,
@@ -246,7 +246,7 @@ test("SCACHE-01: a search keeps the facts of a cloned marketplace in the cache o
   const cacheFiles = await readdir(
     path.join(locationsFor("project", cwd).extensionRoot, "cache", "plugins"),
   );
-  await rm(path.join(cwd, "tools", "code-review"), { recursive: true });
+  await rm(path.join(cwd, "tools", "plugins", "code-review"), { recursive: true });
   await secondHandler("review --available --scope project", second.ctx, runWithNothingLoaded());
 
   // assert

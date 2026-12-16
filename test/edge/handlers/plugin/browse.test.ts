@@ -420,7 +420,8 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   await mkdir(path.join(pluginsRoot, "beta"));
   const run = runWithNothingLoaded();
   const firstRows = await renderPluginRows(scope.cwd, run, createCompletionCache());
-  await rm(pluginsRoot, { recursive: true });
+  await rm(path.join(pluginsRoot, "alpha"), { recursive: true });
+  await rm(path.join(pluginsRoot, "beta"), { recursive: true });
 
   // act
   const rows = await renderPluginRows(scope.cwd, run, createCompletionCache());

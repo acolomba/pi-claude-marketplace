@@ -6102,7 +6102,11 @@ const CLONED_SOURCE = {
   url: "https://example.com/mp1.git",
 } satisfies ParsedSource;
 
-/** A marketplace `mp1` from `source` that offers `beta` 1.0.0, installable and not installed. */
+/**
+ * A marketplace `mp1` from `source` that offers `beta` 1.0.0, installable and
+ * not installed. `beta` is one folder below the marketplace root, so a case
+ * that removes it leaves the check value of the root as it was (D-PS-14).
+ */
 async function seedBetaCandidate(scope: Scope, cwd: string, source: ParsedSource): Promise<string> {
   const { scopeRoot } = locationsFor(scope, cwd);
   await seedMarketplace({
@@ -6111,8 +6115,11 @@ async function seedBetaCandidate(scope: Scope, cwd: string, source: ParsedSource
     cwd,
     mpName: "mp1",
     source,
-    manifest: { name: "mp1", plugins: [{ name: "beta", source: "./beta", version: "1.0.0" }] },
-    installablePluginDirs: ["beta"],
+    manifest: {
+      name: "mp1",
+      plugins: [{ name: "beta", source: "./plugins/beta", version: "1.0.0" }],
+    },
+    installablePluginDirs: ["plugins/beta"],
   });
   return path.join(scopeRoot, "marketplaces", "mp1");
 }
@@ -6155,7 +6162,7 @@ test("SCACHE-02: a list of a cloned marketplace repeats its rows after a plugin'
     const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
     const completionCache = createCompletionCache();
     const firstRows = await listUserScope(cwd, completionCache);
-    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+    await rm(path.join(marketplaceRoot, "plugins", "beta"), { recursive: true });
 
     // act
     const sameProcessRows = await listUserScope(cwd, completionCache);
@@ -6178,11 +6185,14 @@ test("SCACHE-02: an installed plugin stays upgradable after its folder in the ch
       cwd,
       mpName: "mp1",
       source: CLONED_SOURCE,
-      manifest: { name: "mp1", plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }] },
+      manifest: {
+        name: "mp1",
+        plugins: [{ name: "alpha", source: "./plugins/alpha", version: "1.0.0" }],
+      },
       installed: { alpha: { version: "1.0.0" } },
-      installablePluginDirs: ["alpha/.claude-plugin"],
+      installablePluginDirs: ["plugins/alpha/.claude-plugin"],
     });
-    const pluginRoot = path.join(scopeRoot, "marketplaces", "mp1", "alpha");
+    const pluginRoot = path.join(scopeRoot, "marketplaces", "mp1", "plugins", "alpha");
     await writeFile(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
       JSON.stringify({ name: "alpha", version: "2.0.0" }),
@@ -6212,7 +6222,7 @@ test("SCACHE-04: a list reads the plugin files again after the catalog was repla
     const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
     const completionCache = createCompletionCache();
     await listUserScope(cwd, completionCache);
-    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+    await rm(path.join(marketplaceRoot, "plugins", "beta"), { recursive: true });
     const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
     await writeFile(`${manifestPath}.staged`, await readFile(manifestPath));
     await rename(`${manifestPath}.staged`, manifestPath);
@@ -6235,7 +6245,7 @@ test("SCACHE-04: a list reads the plugin files again after ten minutes", async (
     const marketplaceRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
     const completionCache = createCompletionCache();
     await listUserScope(cwd, completionCache);
-    await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+    await rm(path.join(marketplaceRoot, "plugins", "beta"), { recursive: true });
     t.mock.timers.setTime(listedAt + 600_001);
 
     // act
@@ -6266,7 +6276,7 @@ for (const { caller, source, completionCacheOf } of [
       const marketplaceRoot = await seedBetaCandidate("user", cwd, source);
       const completionCache = completionCacheOf();
       const firstRows = await listUserScope(cwd, completionCache);
-      await rm(path.join(marketplaceRoot, "beta"), { recursive: true });
+      await rm(path.join(marketplaceRoot, "plugins", "beta"), { recursive: true });
 
       // act
       const rows = await listUserScope(cwd, completionCache);
@@ -6337,7 +6347,7 @@ test("SCACHE-01: a list keeps the facts of each scope in that scope's cache file
     const catalogPathIn = async (scope: Scope): Promise<unknown> => {
       const cachePath = await locationsFor(scope, cwd).pluginCacheFile("mp1");
       const { stamp } = JSON.parse(await readFile(cachePath, "utf8")) as { stamp: string };
-      return (JSON.parse(stamp) as unknown[])[2];
+      return (JSON.parse(stamp) as unknown[])[3];
     };
 
     const catalogFile = path.join(".claude-plugin", "marketplace.json");

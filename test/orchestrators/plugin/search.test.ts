@@ -1575,17 +1575,18 @@ async function seedProjectTools(
   const locations = locationsFor("project", cwd);
   const marketplaceRoot = path.join(cwd, "tools");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const manifest = JSON.stringify(
-    catalog("tools", [
-      { name: "code-review", description: "Reviews code" },
-      { name: "reviewer", description: "Second opinion" },
-      { name: "deploy", description: "Ships builds" },
-    ]),
-  );
+  const manifest = JSON.stringify({
+    name: "tools",
+    plugins: [
+      { name: "code-review", description: "Reviews code", source: "./plugins/code-review" },
+      { name: "reviewer", description: "Second opinion", source: "./plugins/reviewer" },
+      { name: "deploy", description: "Ships builds", source: "./plugins/deploy" },
+    ],
+  });
   await mkdir(path.dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, manifest);
   await materializeMarketplaceTree(marketplaceRoot, {
-    installablePluginDirs: ["code-review", "reviewer", "deploy"],
+    installablePluginDirs: ["plugins/code-review", "plugins/reviewer", "plugins/deploy"],
   });
   await mergeMarketplaceIntoState(locations.extensionRoot, "tools", {
     name: "tools",
@@ -1735,7 +1736,7 @@ for (const { label, filters, cachedLines, directLines } of [
     const search = { cwd, terms: ["s"], filters };
     const firstLines = await printedLines(search, createCompletionCache());
     for (const plugin of ["code-review", "deploy", "reviewer"]) {
-      await rm(path.join(cwd, "tools", plugin), { recursive: true });
+      await rm(path.join(cwd, "tools", "plugins", plugin), { recursive: true });
     }
 
     // act
