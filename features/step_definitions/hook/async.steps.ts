@@ -134,6 +134,29 @@ async function promptToSettle(world: ScenarioWorld, text: string): Promise<SentP
   return sent;
 }
 
+// D-RG4-02: a background workflow asks for the approval of each child after
+// the turn that started it, and pi-subagents wakes the model for each child
+// that ends and for the workflow's end. The step waits for the hook runs and
+// for the model calls, then for the end of the turn that made the last call,
+// and keeps the whole span as one turn.
+When(
+  "the user prompts {string}, and the hooks record {int} runs while the model answers {int} calls",
+  async function (this: ScenarioWorld, text: string, count: number, calls: number) {
+    const { message, lengths, from } = await sendPrompt(this, text);
+    await waitForLogLines(
+      this.profileHarness(),
+      lengths,
+      (logs) =>
+        (logs.get(HOOK_RUNS_LOG) ?? []).length >= count && modelCallsOf(logs).length >= calls,
+      `the hooks did not record ${count} runs while the model answered ${calls} calls`,
+      ASYNC_STEP_DEADLINE_MS,
+    );
+    const starts = this.pi.recordsSince(from).map((record) => record.type === "agent_start");
+    await waitForSettleAt(this, from + starts.lastIndexOf(true));
+    await keepTurn(this, message, lengths, from);
+  },
+);
+
 When(
   "the user prompts {string} and {int} background hook runs finish",
   async function (this: ScenarioWorld, text: string, count: number) {

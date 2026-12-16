@@ -308,3 +308,35 @@ Feature: Hook agent tool
       | PreToolUse | first   | Agent     | {tool use 4} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer"}                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then no model call holds a user message containing "Review the README."
     Then no model call holds a user message containing "Review the LICENSE."
+
+  Scenario: A PreToolUse hook on Agent stops the child of a background workflow after the turn that started it
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher    | form   | output                                                                                                                              |
+      | watch | PreToolUse | ^subagent$ |        |                                                                                                                                     |
+      | guard | PreToolUse | Agent      | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no workflow children"}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                                  | tool     | arguments                                                                                       |
+      |                                        | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]}} |
+      | The workflow runs in the background.   |          |                                                                                                 |
+      | The reviewer did not start.            |          |                                                                                                 |
+      | The workflow ended.                    |          |                                                                                                 |
+    When the user prompts "Ask the reviewer to check the README.", and the hooks record 2 runs while the model answers 4 calls
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                                                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent  | {tool use 1} | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]}} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then no model call holds a user message containing "Review the README."
