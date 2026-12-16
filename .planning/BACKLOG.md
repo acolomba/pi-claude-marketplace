@@ -2661,7 +2661,9 @@ Two corrections:
 Code seams: the two doc lines above. No source change -- the code is correct,
 only its description is wrong.
 
-## SAEVT-01: "pi-subagents already publishes the events the bridge needs" is async-only -- IMPORTANT
+## ~~SAEVT-01: "pi-subagents already publishes the events the bridge needs" is async-only -- IMPORTANT~~ -- CLOSED
+
+Closed 2026-12-16 by runtime-gaps Phase 4 (D-RG4-01 to D-RG4-05, HEVT-05 to HEVT-08). `SubagentStart` and `SubagentStop` run in both lanes of pi-subagents 0.89.2. A background child runs both itself, with full effect. The main session observes a foreground child through `tool_call`, `tool_execution_update`, and `tool_result`, as the bucket-B plan below proposed, and an in-process workflow child ends at the live update that shows its end. The qualifier that this entry asked for is in `docs/research/claude-hooks-vs-pi-events.md`: the soft-dep claim near line 9 and the 2026-12-16 amendment. pi-subagents 0.90.0's `task:subagent:lifecycle` is not used, because the floor stays 0.89.2 (D-CPR-01). The gaps that remain are drafted as SAGAP-01 to SAGAP-07, and `docs/hooks-compatibility.md` names them in its section "Subagent hooks".
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. `docs/hooks-compatibility.md` no longer says "blocked on pi-subagents wiring". The unqualified sentence is still in `docs/research/claude-hooks-vs-pi-events.md`, now near line 9. The admission itself is open.
 
@@ -5786,3 +5788,93 @@ Noted 2026-12-15 (runtime-gaps, Phase 3, security audit T-03-27, D-RG3-01). At d
 - `PostToolUse` and `PostToolUseFailure`: Pi's `emitToolResult` catches the rejection and reports an extension error. The result stays as it was, and no hook of that event runs for the call.
 
 Install no longer fails on such a pattern (T-03-27), so a plugin can bring one in. The fix gives the shared match one bounded path that never throws: for example, the per-plugin `node:vm` run of `matchersMatchingNoModelName`, with a time limit and a catch for each pattern. A matcher whose test passes the limit or throws then counts as not matching, and the other hooks of the event still run. Add unit cases for each event kind with a pattern that never ends and one that throws, and a scenario in which a plugin with such a `PreToolUse` matcher leaves the tool calls of the session working.
+
+Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` call now tests each regular-expression tool matcher against two names, `Agent` and `Task`, and the two subagent events test theirs against the agent name. So the unbounded test also runs at each subagent start and stop, and the fix covers those paths too.
+
+## SAGAP-01: a foreground child of pi-subagents takes no start context and no block
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. So the main session runs its `SubagentStart` and `SubagentStop` hooks as an observer: start context does not reach the child, a `SubagentStop` block cannot keep it running, and the child's own tool calls run no plugin hook. `registerRequiredChildExtensions` could load this extension into the child, but the child then gets no signal of its own and would run as a main session.
+
+Drafted request to pi-subagents:
+
+> A foreground child loads no ambient extension, so a parent extension cannot add context to the child's first request or keep the child running at its end. Could required child extensions of a foreground child get a stable child marker and the agent name, or could pi-subagents offer a per-child start hook (returning context) and a before-settle hook (returning continue) to the parent?
+
+It would unblock start context and a `SubagentStop` block for a foreground child, and plugin tool hooks for its tool calls, as Claude Code runs them.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-02: a workflow child's end carries no text or error, and not every end is reported
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). pi-subagents gives the parent no end event for each child of a workflow. The bridge ends an in-process child at the first live update of the workflow call that shows its end state. That update holds neither the child's final text nor its error, so the bridge reads both from the end of the child's session file, and a last line over 1 MiB gives no text. A started child whose end no update reports, and that has no matching entry in the workflow's result, gets neither `SubagentStop` nor `StopFailure`. A failed workflow's result lists no child.
+
+Drafted request to pi-subagents:
+
+> Workflow children pass `subagent_launch` before they start, and a live update of the workflow call shows when an in-process child ends. But that update holds neither the child's final output nor its error, and a child whose end no update shows has no end signal at all. Could pi-subagents emit one end event per workflow child with its session file, final output, and error?
+
+It would unblock an end event for every workflow child, with `last_assistant_message` and the error, with no read of the child's session file.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-03: a workflow that a background child starts asks for no approval of its children
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). pi-subagents' runners do not register `subagent_launch`, so a workflow that a background child starts runs its children with no approval call. No `Agent` guard sees those children or can stop them.
+
+Drafted request to pi-subagents:
+
+> Workflow children started by a background child skip the `subagent_launch` approval because runners do not register it. Could runners make the same approval call, so permission extensions see every child?
+
+It would unblock an `Agent` guard for every workflow child, also in a runner.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-04: a delegation names no child session
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A delegation through `prompt-template:subagent:request` makes no tool call. Its start event and its updates name no child session, so the main session runs neither subagent event for a foreground delegation child. Its background children run their own.
+
+Drafted request to pi-subagents:
+
+> `prompt-template:subagent:started` and its updates name no child session. Could they carry the agent name and the child's session file?
+
+It would unblock `SubagentStart` and `SubagentStop` for a foreground delegation child.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-05: a background launch names no child id
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). The launch result and `subagent:async-started` carry the run id but not the child's session id, so the `tool_response` of a background `Agent` launch has no `agentId`, where Claude Code sends the id that its `SubagentStart` and `SubagentStop` also carry.
+
+Drafted request to pi-subagents:
+
+> `subagent:async-started` and the launch result carry the run id but not the child's session id. Could they carry it, so a launch result can name the child?
+
+It would unblock `agentId` in the response of a background launch.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-06: a foreground child moved to the background ends with no signal
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). When pi-subagents detaches a foreground child, the parent gets no end of it, so the child runs no `SubagentStop` and no `StopFailure`.
+
+Drafted request to pi-subagents:
+
+> A foreground child moved to the background ends without a signal to the parent. Could the parent get the same completion event as a background launch?
+
+It would unblock an end event for a detached child.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## SAGAP-07: workflow children start with no approval call under a tool allowlist without `subagent_launch`
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). `approveWorkflowChildLaunch` (pi-subagents 0.89.2 `src/extension/subagent-launch-tool.js`) returns at once, with no tool call, when the session's tools do not hold `subagent_launch` or when a start has no tool call behind it. A tool allowlist that leaves `subagent_launch` out unregisters it, so no `Agent` guard sees a workflow, `tasks`, or `chain` child. The user's remedy is to list `subagent_launch` next to `subagent`. The same holds for a start from a schedule tick, an automatic resume, or RPC, which the allowlist remedy does not reach. A single `subagent` call keeps its guard either way.
+
+Drafted request to pi-subagents:
+
+> When `subagent_launch` is not among the session's tools, or a start has no tool call behind it (a schedule tick, an automatic resume, or RPC), `approveWorkflowChildLaunch` approves every workflow child with no tool call, so no extension can see or refuse it. Could pi-subagents offer each such start to extensions in another way, for example as an approval event on `pi.events` that a handler can refuse or rewrite, as a `subagent_launch` handler can?
+
+It would unblock an `Agent` guard for every workflow child, whatever the allowlist and whatever starts it.
+
+Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
+
+## TUIQUIET-01: the background update scenario reads the git requests before the second one arrives
+
+Noted 2026-12-16. Not from this milestone. The cucumber step "the tui session reports no notice" (`features/step_definitions/marketplace/background-update.steps.ts`) takes 2 seconds with no terminal output as the end of the background update. The next step, "the git host receives these requests:", reads the request list at once. On a busy machine, the second `ls-remote` request of the pass can come later. So "The background update of a private GitHub marketplace with no stored credential shows no notice and asks for nothing" failed once on 2026-12-16 with one request of two. It passed three times alone. The fix waits for the expected number of requests, or for the git host to settle, before it compares.
