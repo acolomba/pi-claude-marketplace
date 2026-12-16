@@ -90,9 +90,10 @@ function isFailure(facts: HookExitFacts, answer: HookExecResult): boolean {
 }
 
 // Why upstream ignores `onFailure` on this entry, or `undefined` when it applies.
+// SubagentStop shares Stop's rule (HEVT-06).
 function ignoredLane(entry: RoutingEntry): string | undefined {
-  if (entry.claudeEvent === "Stop") {
-    return "Stop";
+  if (entry.claudeEvent === "Stop" || entry.claudeEvent === "SubagentStop") {
+    return entry.claudeEvent;
   }
 
   const { async: background, asyncRewake } = entry.handlerDecl;

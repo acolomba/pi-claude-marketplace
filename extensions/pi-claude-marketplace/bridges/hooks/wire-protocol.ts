@@ -68,7 +68,12 @@ const PLAIN_STDOUT_IS_CONTEXT = {
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
 // a missing script, not a block, when stdout is blank and stderr matches
 // `MISSING_SCRIPT_STDERR`, the interpreter's report of a file it cannot open.
-const MISSING_SCRIPT_EVENTS: ReadonlySet<BucketAEvent> = new Set(["Stop", "UserPromptSubmit"]);
+// SubagentStop shares Stop's rule (HEVT-06).
+const MISSING_SCRIPT_EVENTS: ReadonlySet<BucketAEvent> = new Set([
+  "Stop",
+  "SubagentStop",
+  "UserPromptSubmit",
+]);
 const MISSING_SCRIPT_STDERR = /no such file|can't open/i;
 
 function isMissingScriptExit(claudeEvent: BucketAEvent, stdout: string, stderr: string): boolean {

@@ -235,6 +235,12 @@ describe("onFailureBlock without onFailure block", () => {
       debugLine: '[hooks] on-failure: onFailure "block" ignored on Stop (guard-plugin/Stop)',
     },
     {
+      name: "a SubagentStop hook (HEVT-06)",
+      entry: guardEntry({ onFailure: "block" }, "SubagentStop"),
+      debugLine:
+        '[hooks] on-failure: onFailure "block" ignored on SubagentStop (guard-plugin/SubagentStop)',
+    },
+    {
       name: "an async hook",
       entry: guardEntry({ onFailure: "block", async: true }),
       debugLine:

@@ -76,7 +76,7 @@ const MISSING_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory\n";
 
 describe("the exit 2 of a missing script (D-PG5-08)", () => {
-  for (const claudeEvent of ["Stop", "UserPromptSubmit"] as const) {
+  for (const claudeEvent of ["Stop", "SubagentStop", "UserPromptSubmit"] as const) {
     for (const { name, stdout, stderr } of [
       { name: "an interpreter that cannot open its file", stdout: "", stderr: MISSING_STDERR },
       { name: "a blank stdout", stdout: " \n\t", stderr: MISSING_STDERR },
@@ -150,7 +150,7 @@ describe("the exit 2 of a missing script (D-PG5-08)", () => {
   }
 
   for (const claudeEvent of BUCKET_A_EVENTS.filter(
-    (event) => event !== "Stop" && event !== "UserPromptSubmit",
+    (event) => event !== "Stop" && event !== "SubagentStop" && event !== "UserPromptSubmit",
   )) {
     test(`keeps the exit-2 block of a missing script on ${claudeEvent}`, () => {
       // act

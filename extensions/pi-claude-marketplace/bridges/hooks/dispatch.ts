@@ -1014,8 +1014,30 @@ export type CompositeDispatchEvent = Exclude<
   | "SubagentStop"
 >;
 
-/** The matcher rules of the composite events, the arms `entryFires` handles. */
-type CompositeMatcherRule = (typeof MATCHER_RULES)[CompositeDispatchEvent];
+/** The events whose matcher rule is `name`: a new name-rule event joins it. */
+type NameRuleEvent = {
+  [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "name" ? E : never;
+}[BucketAEvent];
+
+type MatchedNameField = "command_name" | "agent_type";
+
+// The stdin field that the matcher of each name-rule event compares: the
+// typed command of an expansion (D-PG6-19), and pi-subagents' name of the
+// agent for the subagent events (HEVT-08, D-RG4-05).
+const MATCHED_NAME_FIELDS: Readonly<Record<NameRuleEvent, MatchedNameField>> = {
+  UserPromptExpansion: "command_name",
+  SubagentStart: "agent_type",
+  SubagentStop: "agent_type",
+};
+
+function isNameRuleEvent(claudeEvent: BucketAEvent): claudeEvent is NameRuleEvent {
+  return MATCHER_RULES[claudeEvent] === "name";
+}
+
+// The name that a name-rule event's matcher compares, read from its event.
+function matchedName(claudeEvent: NameRuleEvent, event: unknown): string {
+  return (event as Readonly<Record<MatchedNameField, string>>)[MATCHED_NAME_FIELDS[claudeEvent]];
+}
 
 /**
  * D-CF5-13: a prompt's context belongs to that prompt's own turn. Context an
@@ -1764,15 +1786,13 @@ function entryFires(
     return matcherFiresOnToolEvent(entry.matcher, view.tool);
   }
 
-  const rule: CompositeMatcherRule = MATCHER_RULES[claudeEvent];
-  switch (rule) {
+  if (isNameRuleEvent(claudeEvent)) {
+    return matcherFiresOnCommandName(entry.matcher, matchedName(claudeEvent, view.event));
+  }
+
+  switch (MATCHER_RULES[claudeEvent]) {
     case "none":
       return true;
-    case "name":
-      return matcherFiresOnCommandName(
-        entry.matcher,
-        (view.event as UserPromptExpansionEvent).command_name,
-      );
     case "closed-set":
     case "tool":
       return matchValueFires(claudeEvent, entry, view.event);

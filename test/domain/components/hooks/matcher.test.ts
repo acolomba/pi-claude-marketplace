@@ -423,6 +423,36 @@ describe("matcherFiresOnCommandName", () => {
     assert.deepStrictEqual(fires, [true, false, false]);
   });
 
+  test("HEVT-08: a plugin agent's name holds a colon, so its matcher is an unanchored expression", () => {
+    // arrange
+    const matchers = ["demo:reviewer", "reviewer", "^reviewer$"].map(parseNameMatcher);
+
+    // act
+    const fires = matchers.map((matcher) =>
+      ["demo:reviewer", "demo:reviewer-two", "Demo:Reviewer"].map((name) =>
+        matcherFiresOnCommandName(matcher, name),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [
+      [true, true, false],
+      [false, false, false],
+      [false, false, false],
+    ]);
+  });
+
+  test("HEVT-08: a named matcher does not fire on an empty agent type, and an empty or * one does", () => {
+    // arrange
+    const matchers = ["demo:reviewer", "reviewer", "", "*"].map(parseNameMatcher);
+
+    // act
+    const fires = matchers.map((matcher) => matcherFiresOnCommandName(matcher, ""));
+
+    // assert
+    assert.deepStrictEqual(fires, [false, false, true, true]);
+  });
+
   test("D-RG3-01: a regular expression fires on a name it matches and not on another", () => {
     // arrange
     const matcher = parseNameMatcher("^claude-opus");
