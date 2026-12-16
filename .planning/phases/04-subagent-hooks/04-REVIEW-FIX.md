@@ -142,6 +142,54 @@ All checks ran in the main checkout of `features/runtime-gaps` at 10f271a0, with
 - `npm run test:cucumber:profile -- --profile adapter features/hook features/plugin/subagent-child.feature`: 448 scenarios and 6049 steps passed (seed 806121).
 - Every commit passed its pre-commit hook, and the tree was clean after each.
 
+## Second round
+
+Three jobs after the second review pass, on HEAD `a841e44e`. All work and checks ran in the main checkout (no worktree).
+
+### Job 1: a launched workflow child that ends before an update shows it running
+
+**Status: fixed: requires human verification** (a logic change in the lifecycle). Commit 5c0a27ad `fix(hooks): start a launched workflow child that ends before an update`.
+
+- **Cause, confirmed.** The lifecycle started a workflow child only at a running row with `activity`. pi-subagents shows `activity` only while the child's in-process progress runs, and sends rows at most every 100 ms. In a real run on a quiet machine the right child of the chain showed `activity` once, 34 ms before its `failed` row; under 36 busy loops on 28 cores the window was 38 to 57 ms and the runs passed. Two new unit cases failed on the old code (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-chain-red-unit.txt`). The red run of the scenario is the coordinator's full check, kept with the unit run in `/tmp/claude-1000/s/146450685420/scratchpad/04-fix-chain-red.txt`.
+- **Keys, from the pi-subagents 0.89.2 source.** A child's `runs.run` key is its `subagent_launch` `key`, its rows' `childId`, and its result entry's `workflowKey`: `task-<n>` for `tasks` and `parallel`, `step-<n>` or `step-<n>-<m>` for a chain, `run` for `/run`, `prompt-<n>-<name>` for `/prompt-workflow`, and the script's own keys. Keys are unique per workflow run. A reused or reattached child of a resumed workflow returns before the approval, so it has no launch record. A child with `resume` on its item passes the approval and runs as a new child. A nested workflow's launches and rows reach the child session's handlers, not the parent's. A `runs.host` command step has no launch and no row.
+- **The rule.** A passed `subagent_launch` (pi-subagents' own, not an error, with a `parentToolCallId`, a `key`, and a non-empty `agent`) is recorded under its parent call. A first-seen end row, or a `results` entry, of such a child starts it just before its end event when its `runId` was not announced on `subagent:async-started`. A blocked or refused launch is an error, so it records nothing. A running row without `activity` still starts nothing, and a child with no launch record keeps the old rule (SAGAP-07).
+- **The runner sign.** A runner child's run is announced when its runner starts, before the child can end, so an end row with an unannounced run is an in-process child. A running row is no sure sign: the launch observer sends a runner child's first rows before `runAsyncPath` emits the announcement. Proof: the real runner scenario passed (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-runner-green.txt`), and failed with the background-run check removed from the new rule, because the main session then ran SubagentStart and SubagentStop for the runner children (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-runner-mutation.txt`).
+- **Runs of the anchored chain scenario** (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-chain-run-1.txt` to `-10.txt`): all 10 passed. Runs 1 to 6 idle (load average 1.2 to 2.9 at start, 37 to 39 s); runs 7 to 10 each under 36 `timeout 70` busy loops that the script started and that ended on their own (load average 5.2, 23.5, 28.5, 28.9 at start; 72 to 75 s).
+- **Whole files:** `features/plugin/subagent-child.feature` and `features/hook/agent-tool.feature`, 36 scenarios and 459 steps passed (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix2-features.txt`, load about 25 at start).
+- **Documents:** the hook document's limit line and SAGAP-02, the research table row, the SAGAP-02 backlog entry, R19 in `04-CONTEXT.md`, and the architecture map; the Follow-up of `04-08-SUMMARY.md` has a third section with the cause, the keys, the runs, and the questionable decisions.
+
+### Job 2: the second-pass findings
+
+| Finding | Status | Commit | Change |
+| --- | --- | --- | --- |
+| R2-IN-01 | fixed: requires human verification | b9360513, ee890385 | Each update of a followed call, and each passed launch, moves the call last, so the cap drops the call idle longest. The module comment claims an ended child never starts again only while its call is followed, and says a dropped live call comes back as a new call. Two unit cases failed without the move (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix-R2-IN-01-red.txt`, `/tmp/claude-1000/s/146450685420/scratchpad/04-fix-R2-IN-01-red-claim.txt`). The page's cap sentence says which call is dropped. |
+| R2-IN-02 | fixed | 516f24cc | A `Set` of logged paths: one debug line per path and bridge load, and each ask still reads again. The new case failed on the old code (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix-R2-IN-02-red.txt`). |
+| R2-IN-03 | fixed | e190af39 | The sentence ends "except where Guards that cannot see a child applies (SAGAP-03, SAGAP-07)". |
+| R2-IN-04 | fixed | c3531423 | HEVT-07 for the cap, OBS-01 for the error class, D-RG4-04 for the bus, in the comments and in the titles of `subagent-lifecycle.test.ts` and `subagent-bus.test.ts`. IDs from before this phase stay. |
+
+### Job 3: the security audit notes
+
+- **T-04-41 (fixed, commit f52b9c33).** Checked against pi-subagents 0.89.2: `public-execution.js` refuses a top-level `resume` ("Top-level resume execution is not available"), and `isAgentSubagentCall` answers false for any non-empty `action`. The code stays. The page, the research notes, and the D-RG4-02 row now say that `action: "resume"` and `action: "steer"` are management calls named `subagent`, that no `Agent` guard sees their message, as none sees Claude Code's `SendMessage` (`04-UPSTREAM-PROBE.md` section 5), and that a workflow launch that resumes a child still passes PreToolUse as `Agent`. The guards section has a resume and steer point, and its opening sentence now claims a guard only for each `subagent` call that starts one child. `agent-call.test.ts` has cases for both actions with an `agent`. No other text in `docs/`, `PROJECT.md`, `BACKLOG.md`, `04-CONTEXT.md`, or the source made the claim.
+- **NT-1 (fixed, commit f52b9c33).** Confirmed in the source: RPC `spawn` (`rpc.js`, always `async: true`), `/run` and `/prompt-workflow` (`slash-commands.js`, `prompt-workflows.js`, a command context with no `executeTool`), and a `prompt-template:subagent:request` delegation (`prompt-template-bridge.js`, `foregroundOnly`) start a child with no tool call. The guards point and SAGAP-07 name them. None runs SubagentStart or SubagentStop in the main session. A single child of RPC `spawn` runs in a runner and runs its own events. A child of `/run` or `/prompt-workflow` does too by default, and runs neither event when it runs in pi's own process. A delegation's child runs neither (SAGAP-04).
+- **NT-5 (fixed, commit 3038726c).** A new scenario runs the R6 background workflow under a denying PreToolUse hook on `Agent`: the hook sees the child's launch as `Agent`, and no model call holds the child's task. It passed with no source change, three more times alone (`/tmp/claude-1000/s/146450685420/scratchpad/04-nt5-green-1.txt` to `-3.txt`), and failed with the launch rule of `agentToolCheck` turned off (`/tmp/claude-1000/s/146450685420/scratchpad/04-fix-NT-5-red.txt`). A new step waits for the hook runs and for the model calls that pi-subagents' two completion notices start. A probe (`/tmp/claude-1000/s/146450685420/scratchpad/04-nt5-probe.feature.txt`, outputs `/tmp/claude-1000/s/146450685420/scratchpad/04-nt5-probe-inprocess.txt` and `-2.txt`) showed that an in-process child of a background workflow runs (model call 3 held its task) and that no SubagentStart, SubagentStop, or StopFailure ran anywhere. The page names that limit in the main-session list and under SAGAP-02, as do the research table and the backlog.
+- **NT-2, NT-3, NT-4, NT-6, NT-7, NT-8:** accepted, nothing changed.
+
+### Checks before this report
+
+- `npm run check:static`: passed (`/tmp/claude-1000/s/146450685420/scratchpad/04-final2-static.txt`).
+- Direct coverage passed for `subagent-lifecycle.ts`, `agent-tool-source.ts`, `subagent-bus.ts`, and `agent-call.ts`.
+- `test/index.test.ts` with the lifecycle, source, bus, agent-call, and router tests: 578 pass, 0 fail.
+- `npm run test:cucumber:profile -- --profile adapter features/hook features/plugin/subagent-child.feature`: 449 scenarios and 6064 steps passed (seed 463032, load 5.0 at start and 9.7 at end).
+- Every commit passed its pre-commit hook, and the tree was clean after each.
+
+### Questionable decisions
+
+- **A launched child that ends before any `activity` starts at its end,** just before its end event, so its SubagentStart runs after it finished. No sure sign tells an in-process child from a runner child at a running row.
+- **No new scenario for job 1.** A chain child that fails at its first model call still showed `activity` in two runs on the old code, so it was not red, and the anchored chain scenario stays the behavioral proof.
+- **A launch counts as passed when its `tool_result` says so.** An extension whose `tool_result` handler runs later could still turn it into an error; the record then goes unused. Not seen.
+- **The NT-5 step waits for a fixed number of model calls (4),** because pi-subagents sends two completion notices, one for the child and one for the workflow. If a later pi-subagents merges them, the scenario fails with an unused step and needs a new count.
+- **A job 3 commit is `docs` with a unit case,** because T-04-41 changed only texts, and the case pins the code that the texts now describe.
+
 ---
 
 _Fixed: 2026-12-16_
