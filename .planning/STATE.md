@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-12-16T04:42:58.133Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-12-16T05:36:09.877Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-01-PLAN.md
-state_head: 71cdb6b52d233341bec2432deba8379d80e245ce
+last_activity_desc: Completed 04-02-PLAN.md
+state_head: 3328f3a898accf1febdffcd11660da4c5848fe59
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 29
+  completed_plans: 30
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 2 of 11
+Plan: 3 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-01-PLAN.md
+Last activity: 2026-12-16 — Completed 04-02-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -833,6 +833,7 @@ archived milestone artifacts.
 | Phase 03 P08 | 43 min | 2 tasks | 10 files |
 | Phase 03 P09 | 25 min | 3 tasks | 15 files |
 | Phase 04 P01 | 80min | 4 tasks | 38 files |
+| Phase 04 P02 | 33 min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -1127,6 +1128,8 @@ archived milestone artifacts.
 - [Phase 04]: Dispatch asks the view's source proof only for a subagent call whose input starts one child; other tool events keep their synchronous path (HMAT-01)
 - [Phase 04]: An Agent rewrite replaces only task, agent, async, and model and copies every other key from the original call (D-RG4-03)
 - [Phase 04]: The cucumber hook runs table reads UUIDs and the suite uid in an error as tokens (D-RG4-03)
+- [Phase 04]: Agent and Task live in one export, AGENT_MATCHER_NAMES in matcher.ts, which the matcher, the dispatch regex arm, and the if compiler share (D-RG4-01)
+- [Phase 04]: An if of Agent(<x>) selects an Agent call only when <x> is exactly *; any other argument, a spaced * included, selects no call (D-RG4-01)
 
 ### mcp-4 decisions
 
@@ -1542,8 +1545,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T04:42:57.513Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-12-16T05:36:09.224Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
