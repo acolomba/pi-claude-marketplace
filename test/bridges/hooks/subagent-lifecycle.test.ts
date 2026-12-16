@@ -655,7 +655,7 @@ describe("beforeToolResult", () => {
       ["starter", "starter", "stopper"],
     );
     assert.deepStrictEqual(logged, [
-      "[hooks] SubagentStart: dropped the oldest foreground child of 64",
+      "[hooks] SubagentStart: dropped the oldest foreground call of 64",
     ]);
   });
 
@@ -1698,36 +1698,95 @@ describe("a workflow child (HEVT-07)", () => {
     assert.deepStrictEqual(runs, []);
   });
 
-  test("T-04-27: the 65th child of one workflow drops the oldest with one debug line", async (t) => {
+  test("T-04-27: each of the 70 children of one workflow starts once and ends once, and a stale running row starts no ended child again", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
-    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const directory = await sessionDirectory(t);
+    const children = await Promise.all(
+      Array.from({ length: 70 }, async (_, index) => ({
+        childId: `task-${index}`,
+        file: await sessionFile(directory, `child-${index}`),
+      })),
+    );
+    const running = children.map(({ childId, file }) =>
+      workflowChild(childId, { agent: "demo:plain", sessionFile: file }),
+    );
     const { executor, runs } = recordingExecutor();
     const host = noticeHost();
     const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
-    const children = Array.from({ length: 65 }, (_, index) =>
-      workflowChild(`task-${index}`, { agent: "demo:plain" }),
+    await lifecycle.onUpdate(childrenUpdate("call-1", running), host.context);
+    await lifecycle.onUpdate(
+      childrenUpdate(
+        "call-1",
+        children.slice(0, 65).map(({ childId, file }) => endedChild(childId, "completed", file)),
+      ),
+      host.context,
     );
-    await lifecycle.onUpdate(childrenUpdate("call-1", children), host.context);
 
     // act
+    await lifecycle.onUpdate(childrenUpdate("call-1", running.slice(0, 1)), host.context);
     await lifecycle.beforeToolResult(
       workflowResult(
         "call-1",
-        finished([childResult("task-0", file), childResult("task-64", file)]),
+        finished(children.map(({ childId, file }) => childResult(childId, file))),
       ),
+      host.context,
+    );
+
+    // assert
+    const agentsOf = (pluginId: string): string[] =>
+      runs
+        .filter((run) => run.pluginId === pluginId)
+        .map(({ event }) => String((event as { readonly agent_id?: unknown }).agent_id))
+        .sort();
+    const expected = children.map(({ file }) => path.basename(file, ".jsonl")).sort();
+    assert.deepStrictEqual(
+      { starts: agentsOf("starter"), stops: agentsOf("stopper") },
+      { starts: expected, stops: expected },
+    );
+    assert.deepStrictEqual(
+      logged.filter((line) => line.includes("dropped")),
+      [],
+    );
+  });
+
+  test("T-04-27: the 65th call drops a workflow call that has no result with all its children", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-0", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: first }),
+        workflowChild("task-2", { agent: "demo:plain", sessionFile: second }),
+      ]),
+      host.context,
+    );
+    for (let index = 1; index <= 64; index += 1) {
+      await lifecycle.onUpdate(update(`call-${index}`, { agent: "demo:plain" }), host.context);
+    }
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-0", [
+        endedChild("task-1", "completed", first),
+        endedChild("task-2", "completed", second),
+      ]),
       host.context,
     );
 
     // assert
     assert.deepStrictEqual(
       runs.map(({ pluginId }) => pluginId),
-      ["starter", "stopper"],
+      ["starter", "starter"],
     );
-    assert.deepStrictEqual(logged.slice(0, 1), [
-      "[hooks] SubagentStart: dropped the oldest foreground child of 64",
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: dropped the oldest foreground call of 64",
     ]);
-    assert.deepStrictEqual(logged.filter((line) => line.includes("dropped")).length, 1);
   });
 
   test("HEVT-07: a workflow update that resumes after a later bridge load runs no hook", async (t) => {

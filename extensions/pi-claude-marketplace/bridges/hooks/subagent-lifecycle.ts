@@ -40,8 +40,11 @@
 // workflow call, wait for the ends in progress. A start that an end asks for
 // waits for no end, so two ends cannot wait for each other. A child that no
 // update ended ends at the workflow's result, from the `results` entry whose
-// `workflowKey` is the child's key, by pi-subagents' own success rule. Each
-// workflow child takes one of the observer's entries.
+// `workflowKey` is the child's key, by pi-subagents' own success rule. The
+// observer follows a number of calls, not of children: a workflow call and
+// all its children leave together, so an ended child never starts again and
+// a running child keeps its end, and pi-subagents' own budget of children per
+// run bounds the entries of one call.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -118,7 +121,10 @@ interface ChildEntry {
 }
 
 // T-04-27: the most calls the observer follows at once.
-const MAX_ENTRIES = 64;
+const MAX_CALLS = 64;
+
+// The key of a single call's own entry among the entries of its call.
+const SINGLE_CHILD = "";
 
 function fieldsOf(value: unknown): Fields {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -223,7 +229,9 @@ export function createSubagentLifecycle(
   isBackgroundRun: (runId: string) => boolean = () => false,
   readHeaderId: (file: string) => Promise<string | undefined> = readSessionHeaderId,
 ): SubagentLifecycle {
-  const entries = new Map<string, ChildEntry>();
+  // The entries of each followed call, by child id; a single call's entry has
+  // the key `SINGLE_CHILD`.
+  const calls = new Map<string, Map<string, ChildEntry>>();
   // HEVT-07: the ends in progress of each workflow call.
   const ending = new Map<string, Set<Promise<void>>>();
   const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
@@ -263,22 +271,30 @@ export function createSubagentLifecycle(
     );
   }
 
-  function entryFor(key: string): ChildEntry {
-    const known = entries.get(key);
+  function entryOf(toolCallId: string, childId: string): ChildEntry | undefined {
+    return calls.get(toolCallId)?.get(childId);
+  }
+
+  function entryFor(toolCallId: string, childId: string): ChildEntry {
+    let children = calls.get(toolCallId);
+    if (children === undefined) {
+      const [oldest] = calls.keys();
+      if (oldest !== undefined && calls.size >= MAX_CALLS) {
+        calls.delete(oldest);
+        hookDebugLog(`SubagentStart: dropped the oldest foreground call of ${MAX_CALLS}`);
+      }
+
+      children = new Map();
+      calls.set(toolCallId, children);
+    }
+
+    const known = children.get(childId);
     if (known !== undefined) {
       return known;
     }
 
-    if (entries.size >= MAX_ENTRIES) {
-      for (const oldest of [...entries.keys()].slice(0, entries.size + 1 - MAX_ENTRIES)) {
-        entries.delete(oldest);
-      }
-
-      hookDebugLog(`SubagentStart: dropped the oldest foreground child of ${MAX_ENTRIES}`);
-    }
-
     const entry: ChildEntry = { claim: "none" };
-    entries.set(key, entry);
+    children.set(childId, entry);
     return entry;
   }
 
@@ -408,7 +424,7 @@ export function createSubagentLifecycle(
     details: Fields,
     ctx: ExtensionContext,
   ): Promise<void> {
-    const entry = entryFor(event.toolCallId);
+    const entry = entryFor(event.toolCallId, SINGLE_CHILD);
     const progress = firstOf(details.progress);
     const result = firstOf(details.results);
     noteResult(entry, result, textOf(progress, "sessionFile"));
@@ -432,12 +448,11 @@ export function createSubagentLifecycle(
       return;
     }
 
-    const key = `${toolCallId}\0${childId}`;
-    if (!entries.has(key) && !Object.hasOwn(child, "activity")) {
+    if (entryOf(toolCallId, childId) === undefined && !Object.hasOwn(child, "activity")) {
       return;
     }
 
-    const entry = entryFor(key);
+    const entry = entryFor(toolCallId, childId);
     if (entry.ended === true) {
       return;
     }
@@ -479,7 +494,8 @@ export function createSubagentLifecycle(
     const ends: Promise<void>[] = [];
     for (const child of workflowChildrenOf(details)) {
       const state = textOf(child, "state");
-      const entry = entries.get(`${event.toolCallId}\0${textOf(child, "childId") ?? ""}`);
+      const childId = textOf(child, "childId");
+      const entry = childId === undefined ? undefined : entryOf(event.toolCallId, childId);
       if (state === undefined || !END_STATES.has(state) || entry?.workflow === undefined) {
         continue;
       }
@@ -631,15 +647,9 @@ export function createSubagentLifecycle(
   // HEVT-07: ends the children of a workflow call that the observer follows
   // and that no update ended.
   async function endWorkflow(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
-    const children: ChildEntry[] = [];
-    for (const [key, entry] of entries) {
-      if (entry.workflow?.toolCallId === event.toolCallId) {
-        entries.delete(key);
-        if (entry.ended !== true) {
-          children.push(entry);
-        }
-      }
-    }
+    const followed = calls.get(event.toolCallId)?.values() ?? [];
+    calls.delete(event.toolCallId);
+    const children = [...followed].filter((entry) => entry.ended !== true);
 
     const details = fieldsOf(event.details);
     if (children.length === 0 || typeof details.asyncId === "string") {
@@ -675,8 +685,8 @@ export function createSubagentLifecycle(
       return {};
     }
 
-    const entry = entries.get(event.toolCallId) ?? { claim: "none" };
-    entries.delete(event.toolCallId);
+    const entry = entryOf(event.toolCallId, SINGLE_CHILD) ?? { claim: "none" };
+    calls.delete(event.toolCallId);
     const details = fieldsOf(event.details);
     if (typeof details.asyncId === "string") {
       return {};

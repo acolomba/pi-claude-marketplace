@@ -385,7 +385,7 @@ These limits apply in the main session:
 - A foreground child that fails before any live update reports it runs no event. A foreground child that succeeds before any update starts it runs `SubagentStart` at the result, just before `SubagentStop`.
 - An in-process workflow child that ends before an update shows it running runs neither event.
 - A final text whose last line in the session file is longer than 1 MiB is left out of `last_assistant_message`.
-- The bridge follows at most 64 foreground calls at a time. It drops the oldest with a debug line.
+- The bridge follows at most 64 foreground calls at a time. A workflow call counts once, with all its in-process children. The bridge drops the oldest call with a debug line.
 
 #### Input and matcher
 
