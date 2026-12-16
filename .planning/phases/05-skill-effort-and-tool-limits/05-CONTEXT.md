@@ -80,9 +80,36 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - **Order.** Where in the `tool_call` handlers does the refusal sit, so that hooks run first and their rewrite is judged?
 - **Calls in code** (Pi's codemode) under the built-in MCP: does a `tool_call` event reach the extension for each?
 
+### Rulings after the research
+
+These rulings answer the questions above. Where `05-RESEARCH.md` differs, the ruling wins.
+
+- **R1, start of a typed skill.** The setting starts at the `message_start` of the user message whose text is the one that our `input` handler returned. If a run starts and no message matches, the record opens at `before_agent_start`. `agent_settled` and `session_start` drop what is left.
+- **R2, end.** `agent_settled`, the next run's `before_agent_start` when the record is still open, and `session_start`. The session entry (`pi.appendEntry`) holds only the level to restore and the level that we set. It is written before the level changes. A session that the user resumes reads it, restores the level if the current one is still ours, and closes it.
+- **R3, level.** Go down to the nearest level that the model supports. `platform/pi-api.ts` holds a copy of Pi's rule, and an integration test compares it with pi-ai's function. With no lower level, Pi's own choice applies.
+- **R4, model switch during the run.** The record takes the level that Pi sets after the switch as its own, so the session's level comes back at the end.
+- **R5, order of the refusals.** One handler before the hooks bridge, for MCP tools, proxy calls, and path rules. One handler after it, for whole built-in tools, command rules, `Agent`, and `Skill`. Neither sits inside the bridge's own handler, whose early returns would let a call pass. An error in either one refuses the call while a limit is open.
+- **R6, path rules.** `Read(<path>)`, `Edit(<path>)`, and `Write(<path>)` are judged by the existing path compiler, with Claude Code's text `File is in a directory that is denied by your permission settings.` and before any `PreToolUse` hook. This refines D-RG5-03. No scenario pins a rule that starts with one `/`, because its anchor is not probed; the code follows the `if` field there.
+- **R7, `Agent(<type>)`.** Refused after `PreToolUse`, with `Agent type '<type>' has been denied by permission rule 'Agent(<type>)' from command.` Claude Code then runs `PostToolUseFailure`. Pi gives no result event for a blocked call, so here none runs (Pi capability gap, D-RG-02).
+- **R8, `Skill`.** It refuses the two ways in which the model starts a plugin skill or command: `run_plugin_command` and the read of a staged `SKILL.md`. The bare name gives `Permission to use Skill has been denied.`, and `Skill(<name>)` gives `Skill execution blocked by permission rules`. Pi's own skills and typed skills are untouched.
+- **R9, MCP text.** The text names the tool as the model called it.
+- **R10, proxy call.** While a limit on an MCP tool is open, a proxy call whose target cannot be resolved is refused.
+- **R11, children.** The research found no lane for children. There is one. A background runner copies Pi's environment (`async-execution.js`, `runnerEnv`), and this extension loads in each of its child sessions. While a record with limits is open, the main Pi sets one environment variable with the limits, `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and removes it when the record closes.
+  - The extension reads it in its factory, and only under `PI_SUBAGENT_CHILD=1`, so a `pi` that a Bash command starts ignores it. The limits then hold for the whole life of the child, as in Claude Code, and they reach nested children and the children of a workflow with no change of any call.
+  - pi-subagents' own option for this, `extensionBindings`, is not used: an agent with an external runner refuses a launch that carries it, and a workflow's launch call has no such field.
+  - A runner holds several child sessions in one process. So a child never sets, changes, or removes the variable. A skill that runs inside a child limits that child, and not the children that it starts.
+  - In a child, a limit on a whole tool gives Claude Code's child text, `Error: No such tool available: <tool>. <tool> is disabled for this session, in subagents as well as here.`, and no `PreToolUse` hook runs. A rule with a specifier uses the texts of the main session, because the probe did not cover it.
+  - The variable holds only the list of rules. If the list is larger than 64 KiB, `Agent` calls are refused while the record is open, because the limit could not follow. A child that cannot parse the variable writes a debug line.
+  - A foreground child loads no extension, so no limit reaches it: the known pi-subagents gap SAGAP-01.
+  - The skill's effort does not reach a child. Claude Code passes it on only when the agent sets no effort of its own, and a child session does not show whether its level came from the agent or from a default. This is an own open item in BACKLOG (`SKEFFCHILD-01`).
+- **R12, a user who picks the skill's own level during the run.** The end of the run cannot tell this from our level and restores the session's level. Accepted and documented.
+- **R13, two calls in one message.** When the model reads a `SKILL.md` and calls a limited tool in the same message, the second call is not limited. Pi judges both calls before the read returns. Accepted.
+- **R14, `MODEL_MAP`.** It stays in `convert.ts`. Phase 7 lifts it. The roadmap note says so now.
+- **R15, evidence.** The research probed Claude Code 2.1.348, and the first probe 2.1.347. `docs/research/claude-skill-run-settings.md` names the version of each run.
+
 ### Decisions with an ID
 
-All six are settled autonomously and wait for the maintainer's review.
+All seven are settled autonomously and wait for the maintainer's review.
 
 - **D-RG5-01:** A setting lasts to the end of the run. Nested skills: the last effort wins, and the limits add up.
 - **D-RG5-02:** Claude Code's effort words apply. Any other value keeps the session's level. A level that the user sets during the run stays.
@@ -90,6 +117,7 @@ All six are settled autonomously and wait for the maintainer's review.
 - **D-RG5-04:** Limits use Claude Code's names. A rule that cannot be read refuses the tool.
 - **D-RG5-05:** A skill that the model reads starts both settings.
 - **D-RG5-06:** Install stops naming the two fields as dropped, and names an effort value that does not apply.
+- **D-RG5-07:** A background child gets the tool limits of the run that started it. A foreground child gets none, and no child gets the effort.
 
 </decisions>
 
