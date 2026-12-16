@@ -430,7 +430,7 @@ Feature: Agent frontmatter
       | demo:runner        | background | complete | recorded       | first   |
       | demo:granted       | background | complete | recorded       | second  |
       | demo:granted-false | background | complete | recorded       | third   |
-      | demo:plain         | foreground |          | none           |         |
+      | demo:plain         | foreground |          | none           | fourth  |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
       | session | event              | tool name                   | agent type         | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
       | main    | PreToolUse         | Bash                        | demo:runner        | first    | session file of main | main                   |

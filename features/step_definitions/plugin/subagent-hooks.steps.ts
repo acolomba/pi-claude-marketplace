@@ -161,8 +161,9 @@ const REAL_CHILD_COLUMNS = [
 ] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
 
 // The stdin members of a child's end that a table of the runs step may state
-// after `REAL_CHILD_COLUMNS`, both or neither (HEVT-06).
+// after `REAL_CHILD_COLUMNS`, any of them, in this order (HEVT-06).
 const REAL_CHILD_END_COLUMNS = [
+  ["last assistant message", (run: HookRun) => run.stdin.last_assistant_message],
   ["stop hook active", (run: HookRun) => run.stdin.stop_hook_active],
   ["agent transcript path", (run: HookRun) => run.stdin.agent_transcript_path],
 ] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
@@ -732,10 +733,10 @@ Then(
     const names = realSessionNames(sessions, realMainSession(this));
     const isChild = (run: HookRun): boolean => ordinals.has(String(run.stdin.agent_id));
     const [header = [], ...stated] = table.raw();
-    const columns =
-      header.length === REAL_CHILD_COLUMNS.length
-        ? REAL_CHILD_COLUMNS
-        : [...REAL_CHILD_COLUMNS, ...REAL_CHILD_END_COLUMNS];
+    const columns = [
+      ...REAL_CHILD_COLUMNS,
+      ...REAL_CHILD_END_COLUMNS.filter(([column]) => header.includes(column)),
+    ];
     const rows = runs
       .filter(isChild)
       .map((run) => columns.map(([, read]) => stdinCell(read(run), names)))

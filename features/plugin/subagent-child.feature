@@ -648,7 +648,7 @@ Feature: Plugin subagent child
       | plain |            | Bash, Read | bash, failing read |
     Then pi-subagents ran the real children like this:
       | agent      | mode       | state | runner process | session |
-      | demo:plain | foreground |       | none           |         |
+      | demo:plain | foreground |       | none           | first   |
     Then the plugin's hooks record these runs in order:
       | session | event            | tool name | child identity |
       | startup | SessionEnd       |           | none           |
@@ -665,6 +665,10 @@ Feature: Plugin subagent child
       | main    | PostToolUse      | Agent     | none           |
       | main    | Stop             |           | none           |
       | main    | Stop             |           | none           |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message | stop hook active | agent transcript path |
+      | main    | SubagentStart |           | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | SubagentStop  |           | demo:plain | first    | session file of main | main                   | Done.                  | false            | session file of first |
 
   @mcp
   Scenario: A real foreground child whose model call fails runs SubagentStart, StopFailure, and PostToolUseFailure in order
@@ -732,6 +736,12 @@ Feature: Plugin subagent child
       | main    | PostToolUseFailure | subagent  |            |          |
       | main    | Stop               |           |            |          |
       | main    | Stop               |           |            |          |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message              | stop hook active | agent transcript path |
+      | main    | SubagentStart |           | demo:left  | first    | session file of main | main                   |                                     |                  |                       |
+      | main    | SubagentStop  |           | demo:left  | first    | session file of main | main                   | Done.                               | false            | session file of first |
+      | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |                                     |                  |                       |
+      | main    | StopFailure   |           | demo:right | second   | session file of main | main                   | 400: {"message":"stub model error"} |                  |                       |
 
   Scenario: Each runner child of a foreground workflow runs its own SubagentStart and SubagentStop, and the main session runs neither
     Given the plugin of the real children also has these hooks, each recording its runs:

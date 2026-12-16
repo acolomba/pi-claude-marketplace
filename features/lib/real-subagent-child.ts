@@ -975,7 +975,7 @@ function assertCallsAnswered(
 // pi-subagents reported of the child once the main Pi settled, with the user
 // texts of the child's first and last requests, after asserting that the
 // child was offered and answered each of its `calls`. A foreground child's
-// agent is the one the tool result names.
+// agent and session file are the ones the tool result names.
 async function launchChild(
   run: MainRun,
   agent: string,
@@ -988,15 +988,18 @@ async function launchChild(
   const result = launched?.result as { readonly details?: Record<string, unknown> } | undefined;
   const asyncDir = result?.details?.asyncDir;
   const results = result?.details?.results;
+  const recorded = Array.isArray(results) ? (results[0] as unknown) : undefined;
+  const sessionFile = (recorded as { readonly sessionFile?: unknown } | undefined)?.sessionFile;
   const child =
     typeof asyncDir === "string"
       ? await detachedChild(agent, asyncDir)
       : {
-          agent: recordedAgent(Array.isArray(results) ? (results[0] as unknown) : undefined),
+          agent: recordedAgent(recorded),
           mode: "foreground" as const,
           state: undefined,
           pid: undefined,
-          sessionId: undefined,
+          sessionId: typeof sessionFile === "string" ? await sessionIdOf(sessionFile) : undefined,
+          ...(typeof sessionFile === "string" ? { sessionFile } : {}),
         };
   await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
   assertCallsAnswered(run, agent, calls);
