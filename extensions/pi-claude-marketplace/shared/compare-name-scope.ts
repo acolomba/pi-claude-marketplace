@@ -5,7 +5,7 @@ export interface Sortable {
 }
 
 // Built once: `localeCompare` with options builds the same collator on every
-// call, which costs about 70 times more over a sort of a large catalog.
+// call, which costs far more over a sort of a large catalog.
 const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 
 /** The name step of the shared order: names compared without letter case. */

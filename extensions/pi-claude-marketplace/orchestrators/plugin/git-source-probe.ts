@@ -1,9 +1,9 @@
 // extensions/pi-claude-marketplace/orchestrators/plugin/git-source-probe.ts
 //
 // PURL-08 / D-78-03 / D-78-04 / NFR-5: the one presence probe for git sources.
-// `candidate-facts.ts` reads a catalog entry through it, for the list and for
-// the completions. `info`, `fetch`, and the install flow call it where they
-// need to know what is on disk before anything is downloaded.
+// `list-candidate-version.ts` reads a catalog entry through it, for the facts
+// of `candidate-facts.ts`. `info`, `fetch`, and the install flow call it where
+// they need to know what is on disk before anything is downloaded.
 //
 // The module reads files only. It has no git seam and never starts git, so a
 // module that imports it stays inside BLOCK F in `eslint.config.js` (NFR-5).

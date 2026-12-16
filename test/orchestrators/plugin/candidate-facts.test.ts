@@ -869,7 +869,7 @@ describe("readCatalogFacts", () => {
     const cacheFolder = path.join(marketplace.locations.extensionRoot, "cache");
     await mkdir(elsewhere);
     const { manifest, factOf, save } = await readCatalogFacts({ ...marketplace, completionCache });
-    const facts = await Promise.all(manifest.plugins.map(factOf));
+    const facts = await Promise.all(manifest.plugins.map((entry) => factOf(entry)));
     await mkdir(path.dirname(cacheFolder), { recursive: true });
     await symlink(elsewhere, cacheFolder);
 
@@ -901,6 +901,8 @@ describe("readCatalogFacts", () => {
       () => readCatalogFacts({ ...marketplace, completionCache }),
       InvalidMarketplaceManifestError,
     );
+
+    // assert
     assert.strictEqual(await readFile(cachePath, "utf8"), savedText);
   });
 });

@@ -7,8 +7,8 @@
 // a `--limit` value that is missing or not a whole number of 1 or more, a
 // missing term, a blank term, and a term of more than 256 code points, in that
 // order and before any file is read (SRCH-02, SRCH-03, SRCH-09, SCAN-03,
-// D-PS-12). It then hands the terms, exactly as typed,
-// `list`'s status filters (SRCH-10), and the limit to `searchPlugins`.
+// D-PS-12). It then hands the terms exactly as typed, `list`'s status filters
+// (SRCH-10), and the limit to `searchPlugins`.
 
 import { searchPlugins } from "../../../orchestrators/plugin/operations.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";

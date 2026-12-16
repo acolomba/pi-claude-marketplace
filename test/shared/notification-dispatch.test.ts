@@ -8071,9 +8071,10 @@ test("SROW-02: plugin search context dispatch resolves its rows under the given 
   });
 
   // assert
-  assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
-    "○ alpha@official [user] v1.0.0 (available) {lsp}\n\nPlugin search: 1 matched",
-  ]);
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [["○ alpha@official [user] v1.0.0 (available) {lsp}\n\nPlugin search: 1 matched"]],
+  );
 });
 
 /*

@@ -2,11 +2,11 @@
 //
 // The handler refuses an unknown flag, a `--limit` error, a missing term, a
 // blank term, and a term of more than 256 code points, in that order (SRCH-02,
-// SRCH-03, SRCH-09, SCAN-03). A refusal sizes the
-// boundary at one emission and no stated `cwd`, so a search that ran would read
-// an unstated boundary member and fail where it happens. A delegating case reads `ctx.cwd` once and
-// is observed through the rows its one emission carries, because
-// `searchPlugins` is reached by direct import. The rank order and the row
+// SRCH-03, SRCH-09, SCAN-03). A refusal sizes the boundary at one emission and
+// no stated `cwd`, so a search that ran would read an unstated boundary member
+// and fail where it happens. A delegating case reads `ctx.cwd` once and is
+// observed through the rows its one emission carries, because `searchPlugins`
+// is reached by direct import. The rank order and the row
 // shapes belong to test/orchestrators/plugin/search.test.ts. The no-network
 // proof (NFR-5, D-PS-03) is the git-source scenario of
 // features/plugin/search.feature, with BLOCK F in eslint.config.js.

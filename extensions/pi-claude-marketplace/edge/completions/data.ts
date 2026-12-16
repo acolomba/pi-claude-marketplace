@@ -380,9 +380,8 @@ async function getInstalledPluginToMarketplacesMap(
 ): Promise<Map<string, string[]>> {
   // D-67-02: the no-`--partial` installed-modes candidate set spans the full
   // installed inventory. The rows carry the finer derived states
-  // (`upgradable` / `partially-installed` / `partially-upgradable`) where it once
-  // flattened every state-present plugin to `installed`; admitting them all
-  // keeps the no-`--partial` completion BYTE-IDENTICAL to today. With `--partial`
+  // (`upgradable` / `partially-installed` / `partially-upgradable`), and
+  // admitting them all offers every installed plugin. With `--partial`
   // (only ever reached via `update`), narrow to the partial-upgrade candidates
   // (`upgradable` + `partially-upgradable` + `partially-installed-upgradable`) -- plain
   // `installed` / `partially-installed` have no newer candidate to upgrade to.

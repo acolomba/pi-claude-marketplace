@@ -361,8 +361,11 @@ test("a plugin search requests no reload, because it changes nothing", () => {
     ],
   } satisfies NotificationMessage;
 
-  // act & assert
-  assert.equal(shouldEmitReloadHint(message), false);
+  // act
+  const reloadHint = shouldEmitReloadHint(message);
+
+  // assert
+  assert.equal(reloadHint, false);
 });
 
 test("a plugin search with only matches resolves to info severity", () => {
@@ -378,8 +381,11 @@ test("a plugin search with only matches resolves to info severity", () => {
     ],
   } satisfies NotificationMessage;
 
-  // act & assert
-  assert.equal(computeSeverity(message), undefined);
+  // act
+  const severity = computeSeverity(message);
+
+  // assert
+  assert.equal(severity, undefined);
 });
 
 test("D-08: an apply report whose rows only failed or warned requests no reload", () => {

@@ -248,9 +248,9 @@ function omittedCount(total: number, shown: number, limit: number): number {
 }
 
 /**
- * The search over `loadRows`, `list`'s row source. A
- * rejection of it, such as a `state.json` that does not parse, propagates to
- * the command's error report and is never shown as an empty search (SRCH-08).
+ * The search over `loadRows`, `list`'s row source. A rejection of it, such as a
+ * `state.json` that does not parse, propagates to the command's error report and
+ * is never shown as an empty search (SRCH-08).
  *
  * SRCH-09: when it can cut before it composes, the second pass composes the
  * rows of the first `limit` hits, and the hits it did not choose are the rows

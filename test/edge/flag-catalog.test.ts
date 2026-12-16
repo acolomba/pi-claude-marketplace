@@ -118,7 +118,18 @@ test("completionFlagEntries offers list's status filters, then the limit flag wi
 
   // assert
   assert.deepStrictEqual(completionEntries, expectedEntries);
-  assert.strictEqual(LIMIT_FLAG, "--limit");
+});
+
+test("WR-01 / SRCH-09: LIMIT_FLAG is the name search parses for its limit", () => {
+  // arrange
+  const expectedLimitFlag = "--limit";
+
+  // act
+  const parseNames = parseFlagNames("search");
+
+  // assert
+  assert.strictEqual(LIMIT_FLAG, expectedLimitFlag);
+  assert.ok(parseNames.has(LIMIT_FLAG));
 });
 
 test("completionFlagEntries carries the description of a single-entry verb through to the candidate", () => {

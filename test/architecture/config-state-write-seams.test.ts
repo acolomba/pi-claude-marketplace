@@ -33,7 +33,8 @@ const EXTENSION_ROOT = path.join(REPO_ROOT, EXTENSION_ROOT_REL);
  * detection of forbidden call patterns, plus a sibling 'exactly N'
  * assertion that pins the allow-list literally so silent widening is caught.
  *
- * Forbidden call patterns (regex on the source text):
+ * Forbidden call patterns (regex on the source text), each for
+ * `atomicWriteJson` and for `writeCacheJson`:
  *   - `atomicWriteJson(<...>stateJsonPath, ...)`         outside ALLOWED_STATE_JSON_WRITERS
  *   - `atomicWriteJson(<...>baseConfigJsonPath, ...)`    outside ALLOWED_CONFIG_JSON_WRITERS
  *   - `atomicWriteJson(<...>localConfigJsonPath, ...)`   outside ALLOWED_CONFIG_JSON_WRITERS
