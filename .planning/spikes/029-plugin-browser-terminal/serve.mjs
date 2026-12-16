@@ -167,11 +167,25 @@ async function body(req) {
   }
   return JSON.parse(value || "{}");
 }
-function stop(s) {
+async function stop(s) {
   if (!s.exited) {
-    try {
-      process.kill(-s.child.pid, "SIGTERM");
-    } catch {}
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        try {
+          process.kill(-s.child.pid, "SIGKILL");
+        } catch {}
+      }, 3000);
+      s.child.once("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      try {
+        process.kill(-s.child.pid, "SIGTERM");
+      } catch {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
   }
   for (const client of s.clients) client.end();
 }
@@ -279,7 +293,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === "POST" && url.pathname === "/stop") {
-      stop(s);
+      await stop(s);
       await writeFile(path.join(artifacts, `${s.kind}-${s.id}.json`), JSON.stringify(s.events));
       sessions.delete(s.id);
       res.end("ok");
@@ -300,10 +314,16 @@ server.listen(Number(process.env.PORT || 0), "127.0.0.1", () =>
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, async () => {
     for (const s of sessions.values()) {
-      stop(s);
+      await stop(s);
       await writeFile(path.join(artifacts, `${s.kind}-${s.id}.json`), JSON.stringify(s.events));
     }
     server.close();
-    if (claudeFixture) await rm(path.join(artifacts, "claude"), { recursive: true, force: true });
+    if (claudeFixture)
+      await rm(path.join(artifacts, "claude"), {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 200,
+      });
     process.exit(0);
   });
