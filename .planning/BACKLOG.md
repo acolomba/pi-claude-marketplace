@@ -4927,7 +4927,9 @@ Noted by component-features Phase 5. Decide whether a blocking Stop hook also sh
 
 Noted by component-features Phase 5 (D-CF5-24, P5-DC-22 item 4). The `hook-notice` kind has one severity, `info`. Claude Code draws the blocked prompt and the PreCompact block as warnings and the hook error in the error color. Decide whether the kind gets a severity per notice. That extends the closed notification vocabulary.
 
-## HOOKSTOPREASON-01: a Stop block with no `reason`
+## ~~HOOKSTOPREASON-01: a Stop block with no `reason`~~ -- CLOSED
+
+**CLOSED 2026-12-16** by commit 97824c9f. The runtime-gaps subagent-hooks probe (p11, p12 in `04-UPSTREAM-PROBE.md`) showed that Claude Code 2.1.347 sends `Stop hook feedback:\nBlocked by hook` for a `Stop` or `SubagentStop` block with no `reason`. The stop path now writes that text through `blockMessage`, and the scenario "A stop hook that blocks with no reason sends the default reason as stop hook feedback" in `features/hook/prompt-and-stop.feature` pins it. Original report follows.
 
 Noted by component-features Phase 5 (D-CF5-25). A Stop `decision: "block"` with no `reason` re-enters with an empty `Stop hook feedback:\n` part. Claude Code calls `reason` required. Probe and align.
 
