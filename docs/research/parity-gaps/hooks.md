@@ -288,6 +288,7 @@ Three defects in one parser.
 - **How common**: 0 of 7 official plugins use these events. The child-process divergence affects every plugin with `SessionStart` or `Stop` hooks when a background subagent runs.
 - **Confidence**: medium.
 - **Open questions**: `SubagentStop` blocking (keep the subagent running) would need RPC `resume` or `steer`; leave it out. Does the child's `agent` name reach the child's environment (`PI_SUBAGENT_RUNNER_CONFIG` was not inspected).
+- **Status**: closed in runtime-gaps by D-RG4-01 to D-RG4-05. The bridge follows Claude Code 2.1.347 and pi-subagents 0.89.2 (`docs/research/claude-subagent-hooks.md`). `Agent` and `Task` name pi-subagents' tool in a matcher and in `if`. A background child runs both events with full effect, a `SubagentStop` block included. The main session observes a foreground child. The gaps that remain are drafted for pi-subagents as SAGAP-01 to SAGAP-07.
 
 ### HOOK-08 -- `PostToolBatch` on the actionable `turn_end`
 

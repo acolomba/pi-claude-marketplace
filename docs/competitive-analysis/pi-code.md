@@ -79,13 +79,13 @@ The detail is in [pi-code-areas.md](pi-code-areas.md): 17 areas, each with a tab
 Ordered by how directly each one bears on a Claude plugin that a user installs through us.
 
 01. Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`. `[S]`
-02. `SubagentStart` and `SubagentStop`. `[S]`
-03. The `hooks` field of `plugin.json`, as paths and inline objects. `[S]`
+02. `SubagentStart` context for each subagent it runs. `[S]` We run `SubagentStart` and `SubagentStop` since runtime-gaps (D-RG4-01 to D-RG4-05), but start context does not reach a foreground child of pi-subagents (SAGAP-01).
+03. The `hooks` field of `plugin.json`, as paths and inline objects. `[S]` We merge it too since runtime-gaps (D-RG2-01).
 04. Output styles, with `force-for-plugin`. `[S]`
 05. Skill and command frontmatter: `model`, `effort`, `context: fork`, `disallowed-tools`, `hooks`, and a working `user-invocable: false`. `[S]` `[D]`
 06. Expansion of a skill on the model's path, through the `plugin_skill` tool. `[S]`
 07. `Notification` with `idle_prompt`. `[S]`
-08. Hook matchers for `Agent`, `Task`, `Skill`, `WebFetch`, and `TodoWrite`. `[D]`
+08. Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`. `[D]` We map `Agent` and `Task` to pi-subagents' tool since runtime-gaps (D-RG4-01).
 09. MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension. `[S]`
 10. Plugin option values that the user saved in Claude Code. `[S]`
 11. Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension. `[D]`
@@ -145,31 +145,31 @@ Candidates: PC-22.
 
 None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" names the backlog item that already covers the subject, where one exists. Size is a first estimate: S is one quick task, M is one phase, L is more than one phase.
 
-| ID    | Item                                                             | Existing                   | Upstream parity            | What blocks it                                                          | Size |
-| ----- | ---------------------------------------------------------------- | -------------------------- | -------------------------- | ----------------------------------------------------------------------- | ---- |
-| PC-01 | Run `http` hooks                                                 | None                       | Yes, a documented type     | An NFR-5 decision row, a second `fetch` site, and an allowlist rule     | M    |
-| PC-02 | Run `prompt` hooks                                               | None                       | Yes, a documented type     | A model call from an extension, and a model rule for a child session    | M    |
-| PC-03 | Run `agent` hooks                                                | None                       | Yes, experimental upstream | pi-subagents as the runner, and a result that returns to the hook       | M    |
-| PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | A way to call a tool of a server that Pi or the adapter connects        | M    |
-| PC-05 | `SubagentStart` and `SubagentStop`                               | PG-HOOK-07b, SAEVT-01      | Yes                        | pi-subagents events for chain and parallel runs, and the last message   | L    |
-| PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | None. Closed in runtime-gaps by D-RG3-01 to D-RG3-05                    | S    |
-| PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | The upstream timing rule, read from the documents or the binary         | S    |
-| PC-08 | `PreToolUse` for a typed `!` line                                | None                       | `[N]`                      | Research: does Claude Code run hooks for a typed shell line             | S    |
-| PC-09 | Map the pi-subagents tool to `Agent` and `Task` in hook matchers | None                       | Yes                        | The `tool_input` form that a hook expects for `Agent`                   | S    |
-| PC-10 | `model` and `effort` on a typed skill or command                 | None                       | Yes                        | A rule from a Claude model name to a Pi model, and a restore point      | M    |
-| PC-11 | `context: fork` for a skill                                      | None                       | Yes                        | pi-subagents as the runner, and delivery of the result                  | M    |
-| PC-12 | A refusal for `user-invocable: false`                            | D-CF1-09, D-CF3-02         | Yes                        | Pi cannot hide a skill command. A refusal at expansion needs no hiding  | S    |
-| PC-13 | Skill frontmatter `hooks`                                        | None                       | Yes                        | A signal that a skill started, on both the typed and the model path     | M    |
-| PC-14 | The agent model rule: resolve a tier at run time                 | D-CF4-07, D-PG1-15         | A Pi-side design choice    | What pi-subagents accepts as a model value                              | M    |
-| PC-15 | Agent `maxTurns`, `memory`, `isolation`                          | AGTMEM-01                  | Yes                        | pi-subagents fields                                                     | M    |
-| PC-16 | `import` carries saved plugin option values                      | USRCFG-01                  | Not applicable             | USRCFG-01 step 2: a place for a saved value                             | S    |
-| PC-17 | A live path for a local marketplace's plugin                     | None                       | `[N]`                      | Research: what Claude Code does for a directory marketplace             | M    |
-| PC-18 | Managed-settings control of plugins                              | FORCEREMOVE-01, MKTNAME-01 | Yes                        | A scope decision: managed settings are Claude Code files                | M    |
-| PC-19 | Plugin output styles                                             | OUTSTYLE-01                | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose   | M    |
-| PC-20 | Ask for project trust at the point of use                        | PITRUSTPATHS-01            | Not applicable             | A decision to use `ProjectTrustStore` from the Pi peer                  | M    |
-| PC-21 | A scheduled CI run against the newest Pi and companions          | None                       | Not applicable             | Nothing. Done in `.github/workflows/canary-pi.yml`                      | S    |
-| PC-22 | A test and a README note for pi-code beside this extension       | None                       | Not applicable             | Nothing                                                                 | S    |
-| PC-23 | Expansion on the model's skill path through a tool               | SKILLMODEL-01, CCTOOLS-01  | Yes                        | A decision to move plugin skills out of Pi's skill loader, or beside it | L    |
+| ID    | Item                                                             | Existing                   | Upstream parity            | What blocks it                                                                                                                 | Size |
+| ----- | ---------------------------------------------------------------- | -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---- |
+| PC-01 | Run `http` hooks                                                 | None                       | Yes, a documented type     | An NFR-5 decision row, a second `fetch` site, and an allowlist rule                                                            | M    |
+| PC-02 | Run `prompt` hooks                                               | None                       | Yes, a documented type     | A model call from an extension, and a model rule for a child session                                                           | M    |
+| PC-03 | Run `agent` hooks                                                | None                       | Yes, experimental upstream | pi-subagents as the runner, and a result that returns to the hook                                                              | M    |
+| PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | A way to call a tool of a server that Pi or the adapter connects                                                               | M    |
+| PC-05 | `SubagentStart` and `SubagentStop`                               | SAGAP-01 to SAGAP-07       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-05. Start context for a foreground child stays a pi-subagents gap (SAGAP-01) | L    |
+| PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | None. Closed in runtime-gaps by D-RG3-01 to D-RG3-05                                                                           | S    |
+| PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | The upstream timing rule, read from the documents or the binary                                                                | S    |
+| PC-08 | `PreToolUse` for a typed `!` line                                | None                       | `[N]`                      | Research: does Claude Code run hooks for a typed shell line                                                                    | S    |
+| PC-09 | Map the pi-subagents tool to `Agent` and `Task` in hook matchers | None                       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-03                                                                           | S    |
+| PC-10 | `model` and `effort` on a typed skill or command                 | None                       | Yes                        | A rule from a Claude model name to a Pi model, and a restore point                                                             | M    |
+| PC-11 | `context: fork` for a skill                                      | None                       | Yes                        | pi-subagents as the runner, and delivery of the result                                                                         | M    |
+| PC-12 | A refusal for `user-invocable: false`                            | D-CF1-09, D-CF3-02         | Yes                        | Pi cannot hide a skill command. A refusal at expansion needs no hiding                                                         | S    |
+| PC-13 | Skill frontmatter `hooks`                                        | None                       | Yes                        | A signal that a skill started, on both the typed and the model path                                                            | M    |
+| PC-14 | The agent model rule: resolve a tier at run time                 | D-CF4-07, D-PG1-15         | A Pi-side design choice    | What pi-subagents accepts as a model value                                                                                     | M    |
+| PC-15 | Agent `maxTurns`, `memory`, `isolation`                          | AGTMEM-01                  | Yes                        | pi-subagents fields                                                                                                            | M    |
+| PC-16 | `import` carries saved plugin option values                      | USRCFG-01                  | Not applicable             | USRCFG-01 step 2: a place for a saved value                                                                                    | S    |
+| PC-17 | A live path for a local marketplace's plugin                     | None                       | `[N]`                      | Research: what Claude Code does for a directory marketplace                                                                    | M    |
+| PC-18 | Managed-settings control of plugins                              | FORCEREMOVE-01, MKTNAME-01 | Yes                        | A scope decision: managed settings are Claude Code files                                                                       | M    |
+| PC-19 | Plugin output styles                                             | OUTSTYLE-01                | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose                                                          | M    |
+| PC-20 | Ask for project trust at the point of use                        | PITRUSTPATHS-01            | Not applicable             | A decision to use `ProjectTrustStore` from the Pi peer                                                                         | M    |
+| PC-21 | A scheduled CI run against the newest Pi and companions          | None                       | Not applicable             | Nothing. Done in `.github/workflows/canary-pi.yml`                                                                             | S    |
+| PC-22 | A test and a README note for pi-code beside this extension       | None                       | Not applicable             | Nothing                                                                                                                        | S    |
+| PC-23 | Expansion on the model's skill path through a tool               | SKILLMODEL-01, CCTOOLS-01  | Yes                        | A decision to move plugin skills out of Pi's skill loader, or beside it                                                        | L    |
 
 ### Notes for each candidate
 
@@ -181,13 +181,13 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-04, `mcp_tool` hooks.** pi-code cannot do this for a server that Pi connects, which is the common case on a new Pi. The same wall stands for us. This is a request to Pi, or to pi-mcp-adapter, for a tool call by name from another extension. A direct call of the registered Pi tool is a second route to test.
 
-**PC-05, subagent events.** pi-code owns its runner, so it has both moments. We depend on pi-subagents. SAEVT-01, updated 2026-12-12, says that pi-subagents 0.90.0 emits a lifecycle event for a single foreground run, and none for chain and parallel runs. pi-code's payload choices are a useful reference: context from `SubagentStart` goes in front of the child's first prompt, and `SubagentStop` is notify-only.
+**PC-05, subagent events.** Closed in runtime-gaps by D-RG4-01 to D-RG4-05. A background child of pi-subagents runs both events itself, with full effect, and the main session observes a foreground child from the tool events of pi-subagents 0.89.2. pi-code owns its runner, so it has both moments for every child: its start context goes in front of the child's first prompt, and its `SubagentStop` is notify-only. Start context for a foreground child stays a pi-subagents gap (SAGAP-01).
 
 **PC-06, `PostModelSwitch`.** HKMS-01 already holds the design. pi-code adds one data point: it matches the matcher against the Pi model id, and sends `requested_model: null`. We closed it in runtime-gaps: the matcher reads Claude Code's name of the model (D-RG3-01), and `requested_model` is the Pi model id.
 
 **PC-07, `idle_prompt`.** A timer after the end of a turn, cancelled by input, by the next turn, and by a session switch. The other `Notification` types stay unsupported. The cost is one more ⚠ row: an event that we support for one type only.
 
-**PC-09, the `Agent` matcher.** Today a plugin hook with the matcher `Task` or `Agent` installs and never runs. That is a silent miss on a common guard pattern. The work is one row in the tool name table plus the payload form.
+**PC-09, the `Agent` matcher.** Closed in runtime-gaps by D-RG4-01 to D-RG4-03. A matcher or an `if` of `Agent` or `Task` runs on a call of pi-subagents' tool that starts one child, with Claude Code's `tool_input` form.
 
 **PC-10, `model` and `effort`.** pi-code sets the model with `pi.setModel` when the command starts, and restores it when the run settles. Its fuzzy name match is the part to think about: we refused fuzzy matching for agents and built a fixed table.
 

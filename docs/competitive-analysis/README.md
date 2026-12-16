@@ -35,7 +35,7 @@ To compare this project with the closest one, read `anthara-pi-claude.md`. To un
 - **There are two approaches.** One group installs plugins and owns the installed copy, as we do. The other group reads what Claude Code already has on the machine and installs nothing.
 - **`@anthara/pi-claude` is the closest project to ours.** It installs from marketplaces with a full lifecycle. Its README claims a wider Claude surface than ours in several places, and its source is not public.
 - **`pi-code` is the most used project that reads in place.** A source review found that neither project covers all that the other covers. It runs more hook handler types and more frontmatter fields than we do, and it has no acquisition or lifecycle code.
-- **The gaps that recur across projects are few.** They are the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers, `SubagentStart` and `SubagentStop`, output styles, plugin option values that a user sets, npm, archive, and command sources, and a plugin manager with tabs and search.
+- **The gaps that recur across projects are few.** They are the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers, output styles, plugin option values that a user sets, npm, archive, and command sources, and a plugin manager with tabs and search. We run `SubagentStart` and `SubagentStop` since runtime-gaps (D-RG4-01 to D-RG4-05).
 - **Two kinds of gap are out of scope by decision:** Claude Code's own setup read in place, and plugin formats other than Claude Code's.
 - **Workflows are the one component kind that only we install.**
 - **No project runs plugin hooks or MCP servers in a sandbox**, and Claude Code does not either. `one-code-extension` puts shell commands in a sandbox, which is the nearest thing in the field.
@@ -60,7 +60,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 - Command plugin sources, with stored consent: no item.
 - Plugin option values and a `configure` command: USRCFG-01.
 - `http`, `prompt`, and `agent` hook handlers: HOOK-20 covers `prompt` and `mcp_tool` only.
-- `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: SAEVT-01.
+- `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block do not reach a foreground child of pi-subagents: SAGAP-01.
 - `Setup`, `Notification`, and `InstructionsLoaded`: no item. We read these as Pi capability gaps.
 - Output styles: OUTSTYLE-01.
 - Plugin `settings.json` `agent`: no item.
@@ -73,8 +73,8 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: HOOK-20 covers two of them.
-- `SubagentStart` and `SubagentStop`: SAEVT-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: no item.
-- The `hooks` field of `plugin.json`, and hook matchers for `Agent`, `Task`, `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`.
+- `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We cannot do that for a foreground child of pi-subagents: SAGAP-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: no item.
+- Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`. The `hooks` field of `plugin.json` is closed in runtime-gaps by D-RG2-01 to D-RG2-03, and the matchers `Agent` and `Task` by D-RG4-01.
 - Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `model`, `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
@@ -163,7 +163,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **`prompt` and `mcp_tool` hook handlers:** PRD row HOOK-20.
 - **`http` and `agent` hook handlers:** no item. `http` needs a network decision under NFR-5.
 - **`FileChanged`:** needs our own file watcher. PRD row HOOK-18.
-- **`SubagentStart`, `SubagentStop`:** SAEVT-01.
+- **`SubagentStart`, `SubagentStop`:** run since runtime-gaps (D-RG4-01 to D-RG4-05). What remains is a pi-subagents gap: start context and a block do not reach a foreground child (SAGAP-01).
 - **`PostToolBatch`:** only in part, because Pi's turn boundary is not Claude's batch boundary. No item.
 - **Output styles, themes, monitors:** the PRD lists these kinds as not bridged. OUTSTYLE-01 covers output styles.
 - **Plugin `settings.json` `agent`:** runs one of the plugin's agents as the main thread. No item. PRD row CORE-04 covers only that an inert `settings.json` must not block an install.
