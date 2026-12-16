@@ -26,9 +26,9 @@
 // other argument compiles to `{ kind: "no-call" }`, which never fires, as in
 // Claude Code 2.1.347.
 //
-// NFR-7: the `IfPredicate` union has nine arms; the dispatch switch over
-// `predicate.kind` lists every arm and carries no default. Adding a tenth
-// arm without updating the switch red-fails `npm run typecheck` and
+// NFR-7: the dispatch switch over `predicate.kind` lists every arm of the
+// `IfPredicate` union and carries no default. Adding an arm without
+// updating the switch red-fails `npm run typecheck` and
 // `npm run lint`.
 //
 // Fail-open contract recap (D-61-02):
@@ -89,7 +89,7 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Nine-arm discriminated union representing a parsed `if` field. Stored
+ * Discriminated union representing a parsed `if` field. Stored
  * on the `RoutingEntry` (always present after compile; fall-open sentinel
  * for absent or malformed `if` strings). The dispatch consult switches
  * on `predicate.kind`:
@@ -270,8 +270,8 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
  * collapses to MATCH_ALL_IF and emits a `hookDebugLog` warning. The
  * function NEVER throws past its return type.
  *
- * Seven compile paths, each guarded so a downstream compile throw
- * (broken glob, malformed command syntax) still falls open:
+ * Each compile path is guarded so a downstream compile throw (broken
+ * glob, malformed command syntax) still falls open:
  *
  *   - empty after trim                       -> MATCH_ALL_IF
  *   - non-tool event (D-CF5-23)              -> tool-less-event predicate

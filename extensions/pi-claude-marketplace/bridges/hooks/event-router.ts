@@ -1694,7 +1694,7 @@ function sessionCompactCallback(
  *   4. Hydrate the parsed-config cache from disk, then rebuild routing tables.
  *   5. Reap persisted orphans per scope (D-62-05), then remove the scope's
  *      saved hook output older than 30 days (D-PG5-15).
- *   6. Register exactly 17 pi.on call sites -- 7 Bucket-A dispatch surfaces
+ *   6. Register the pi.on call sites -- 7 Bucket-A dispatch surfaces
  *      (DISP-01) plus `tool_execution_update` (the observer of a foreground
  *      pi-subagents child, HEVT-05) plus `before_agent_start` (the drain point for the
  *      prompt `additionalContext` buffer) plus `turn_start` (marks a model
@@ -1717,8 +1717,7 @@ function sessionCompactCallback(
  *      `tool_result` splits on `event.isError` between the PostToolUse and
  *      PostToolUseFailure buckets (D-59-01); the Stop / StopFailure buckets
  *      are driven off the turn-boundary surfaces rather than a per-Pi-event
- *      surface. The Pi event-name set has 15 names (`input` appears three
- *      times), so 17 calls.
+ *      surface. `input` appears three times among the Pi event names.
  *   7. Return the late SessionStart run of this generation, which the
  *      extension's load calls (HOOKLATESS-D1).
  *
