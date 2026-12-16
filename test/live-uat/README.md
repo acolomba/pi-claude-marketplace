@@ -7,7 +7,7 @@ The harnesses in this directory verify runtime behavior that the offline suites 
 | `manifest-absence-canary.mjs`       | installed plugins survive their manifest entry disappearing; disabled partials read as disabled                                      | only for the optional host smoke                             |
 | `workflow-agent-failure-canary.mjs` | the host engine's `agent()` failure observable -- a recoverable failure resolves to `null`, a non-recoverable one rejects (WEVID-01) | no -- it drives the engine, not a Pi session                 |
 | `workflow-storage-canary.mjs`       | the envelopes the bridge writes are the envelopes the host engine lists, loads and parses, in both scopes (WSTOR-01)                 | no -- it drives the extension and the engine's storage layer |
-| `search-timing.mjs`                 | `/claude:plugin search` meets its time budgets on a catalog of 5,000 plugins (SPD-02)                                                | no -- it loads the extension in a Node process               |
+| `search-timing.mjs`                 | `/claude:plugin search` meets its time budgets on a catalog of 5,000 plugins, and how long `list` takes there (SPD-02)               | no -- it loads the extension in a Node process               |
 
 All four follow the same honesty contract: an unmet precondition or an unobserved assertion exits **non-zero** with a human-readable reason, so the verifier records `human_needed` rather than a silent pass.
 
@@ -283,7 +283,9 @@ The third control, a `PI_CODING_AGENT_DIR` outside the sandbox, ran at 3.13.0 an
 
 ## Search timing -- `search-timing.mjs`
 
-Times `/claude:plugin search` on one path-source marketplace of 5,000 plugins in the user scope (SPD-02). The script builds the catalog from a fixed word list with a fixed seed, so every run builds the same catalog. Each plugin is a real directory with a `plugin.json` and one skill. The words `quartz relay` are in the descriptions of exactly 5 plugins, and 10 plugins are installed.
+Times `/claude:plugin search` and `/claude:plugin list` on one marketplace of 5,000 plugins in the user scope (SPD-02). The script builds the catalog from a fixed word list with a fixed seed, so every run builds the same catalog. Each plugin is a real directory with a `plugin.json` and one skill. The words `quartz relay` are in the descriptions of exactly 5 plugins, and 10 plugins are installed.
+
+The script puts the catalog into a local git repository in its sandbox, and the marketplace is a clone of that repository. `search` and `list` do not use the status cache for a marketplace from a local folder (D-PS-15), so only a clone shows what the cache gives. `marketplace add` refuses a `file://` address, so the script declares the marketplace in `claude-plugins.json` and runs `apply`. `git` must be on the `PATH`. The script uses no network.
 
 The script loads the extension in Node and calls the registered `/claude:plugin` handler, so it needs no live `pi` and no provider credentials. `npm run check` does not run it, because the times depend on the machine.
 
@@ -308,29 +310,33 @@ The check compares the paths as text and does not test `tmp`, `tmp/pi-uat`, or `
 
 ### What it prints
 
-The script times each query in three states:
+The script times its commands in four states:
 
-- `later`: the script runs one warm-up search, then runs each query 20 times.
+- `empty`: one search before anything is cached.
+- `later`: the cache is current. The script runs one `list` to fill the cache, then runs each command 20 times.
 - `first`: the first search of a session. Each of 20 child processes loads the extension and times one search.
-- `changed`: the first search after the catalog changes. Before each of 20 runs, the catalog switches to the other of two variants.
+- `changed`: the first search after the catalog changes, so no cached answer serves. Before each run, the catalog in the clone switches to the other of two variants.
 
-One timed run starts just before the call of the handler and ends when the notification of the search arrives. For each state and query, the table shows the median, the fastest, and the slowest of the 20 runs, and the budget for the median of each row that has one:
+One timed run starts just before the call of the handler and ends when the answer of the command arrives. For each state and command, the table shows the number of runs, the median, the fastest, and the slowest run, and the budget for the median of each row that has one:
 
-| State     | Query                             | Budget |
+| State     | Command                           | Budget |
 | --------- | --------------------------------- | ------ |
+| `empty`   | `search e --available`            | none   |
 | `later`   | `search quartz relay`             | 150 ms |
 | `later`   | `search zzqxj`                    | 150 ms |
 | `later`   | `search e`                        | 300 ms |
 | `later`   | `search quartz relay --available` | 300 ms |
-| `later`   | `search e --available`            | none   |
+| `later`   | `search e --available`            | 150 ms |
+| `later`   | `list`                            | none   |
 | `first`   | `search quartz relay`             | none   |
 | `changed` | `search quartz relay`             | none   |
+| `changed` | `search e`                        | none   |
 
 Above the table, the script prints the commit, the CPU, the memory, the operating system, and the Node version. Keep the printed output with the date of the run.
 
 ### What it routes to `human_needed` (exit non-zero)
 
-- A refused sandbox or a failed command exits non-zero with its reason.
+- A refused sandbox or a failed command exits non-zero with its reason. So does a search that matches an unexpected number of plugins, and a `list` that does not show all 5,000 with a version.
 - The script prints a number only when it measured it.
 - The exit code is 1 when the median of any row with a budget is above its budget.
 

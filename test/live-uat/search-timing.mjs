@@ -4,27 +4,32 @@
 // command line and no module ever imports it.
 // fallow-ignore-file unused-file -- standalone operator-run UAT driver: an engineer invokes it from the command line and no module ever imports it, so being unreachable from the import graph is its intended shape, not a defect.
 //
-// SPD-02: times `/claude:plugin search` on a catalog of 5,000 plugins and
-// prints the median, the fastest, and the slowest of 20 runs of each query,
-// with the budget of each query that has one. Times depend on the machine, so no
-// check of `npm run check` runs this script; its printed table, recorded with
-// the machine and the Node version, is the proof.
+// SPD-02: times `/claude:plugin search` and `/claude:plugin list` on a catalog
+// of 5,000 plugins and prints the median, the fastest, and the slowest run of
+// each command, with the budget of each command that has one. Times depend on
+// the machine, so no check of `npm run check` runs this script; its printed
+// table, recorded with the machine and the Node version, is the proof.
 //
-// The catalog: one path-source marketplace in the user scope, built under the
-// sandbox from an embedded word list with a fixed seed, so every run builds
-// the same catalog. Each plugin is a real directory with a `plugin.json` and
-// one skill. The words `quartz relay` sit in the descriptions of exactly 5
-// plugins, and ten plugins are installed, one of them a `quartz relay` one.
+// The catalog: one marketplace in the user scope, cloned from a git repository
+// that the script builds under the sandbox. `search` and `list` do not cache a
+// marketplace added from a folder (D-PS-15), so it would not show what the
+// cache does. The plugins come from an embedded word list with a fixed seed, so
+// every run builds the same catalog. Each plugin is a real directory with a
+// `plugin.json` and one skill. The words `quartz relay` sit in the descriptions
+// of exactly 5 plugins, and ten plugins are installed, one of them a
+// `quartz relay` one.
 //
 // One timed run starts just before the call of the registered `/claude:plugin`
-// handler and ends when the search's notification arrives, in this one Node
+// handler and ends when the command's answer arrives, in this one Node
 // process. The states:
-//   later    -- after one warm-up search, 20 runs of each query in turn.
+//   empty    -- one run before anything is cached.
+//   later    -- the cache is current, because one untimed `list` filled it:
+//               20 runs of each command in turn.
 //   first    -- the first search in a session: 20 child processes, each of
 //               which loads the extension (not timed) and times one search.
-//   changed  -- the first search after the catalog changes: before each of 20
-//               runs, the catalog's `marketplace.json` switches to the other
-//               of two variants of different sizes.
+//   changed  -- the first search after the catalog changes, so no cached answer
+//               serves: before each run, the `marketplace.json` of the clone
+//               switches to the other of two variants of different sizes.
 //
 // Honesty contract: a refused precondition or a failed command exits non-zero
 // with its reason, and a number is printed only when it was measured. The exit
@@ -66,6 +71,7 @@ const RUN_LINE =
 const CHILD_FLAG = "--first-search-child";
 
 const MARKETPLACE = "timing-catalog";
+const CLONE = path.join(AGENT, "pi-claude-marketplace", "sources", MARKETPLACE);
 const PLUGIN_COUNT = 5000;
 const RUNS = 20;
 const SEED = 0x5eed2026;
@@ -99,15 +105,16 @@ const WORDS = `
   .trim()
   .split(/\s+/u);
 
-// Later searches: 150 ms narrow and no match, 300 ms broad and narrow with
-// --available. Broad with --available, the first search in a session, and the
-// first search after a catalog change have no budget (D-PS-10).
-const LATER_QUERIES = [
-  { query: NARROW, budget: 150, matched: 5 },
-  { query: NO_MATCH, budget: 150, matched: 0 },
-  { query: BROAD, budget: 300 },
-  { query: `${NARROW} --available`, budget: 300, matched: 4 },
-  { query: `${BROAD} --available` },
+// The budgets of D-PS-06. Only a run with a current cache has one: 150 ms
+// narrow, with no match, and broad with --available, and 300 ms broad and
+// narrow with --available.
+const LATER_COMMANDS = [
+  { argline: `search ${NARROW}`, budget: 150, matched: 5 },
+  { argline: `search ${NO_MATCH}`, budget: 150, matched: 0 },
+  { argline: `search ${BROAD}`, budget: 300 },
+  { argline: `search ${NARROW} --available`, budget: 300, matched: 4 },
+  { argline: `search ${BROAD} --available`, budget: 150 },
+  { argline: "list" },
 ];
 
 function refuse(reason) {
@@ -235,13 +242,29 @@ async function writeCatalog(plugins) {
     );
   }
 
-  await writeManifestVariant(plugins, false);
+  await writeManifestVariant(CATALOG, plugins, false);
+  const git = (...args) => execFileSync("git", args, { cwd: CATALOG, stdio: "pipe" });
+  git("init", "--quiet");
+  git("add", ".");
+  git(
+    ...["-c", "user.name=search-timing", "-c", "user.email=search-timing@localhost"],
+    ...["-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "catalog"],
+  );
 }
 
-async function writeManifestVariant(plugins, variant) {
+async function writeManifestVariant(root, plugins, variant) {
   await writeFile(
-    path.join(CATALOG, ".claude-plugin", "marketplace.json"),
+    path.join(root, ".claude-plugin", "marketplace.json"),
     manifestText(plugins, variant),
+  );
+}
+
+/** `marketplace add` refuses a file:// address (D-SG-17), so the config declares it. */
+async function declareMarketplace() {
+  const marketplaces = { [MARKETPLACE]: { source: pathToFileURL(CATALOG).href } };
+  await writeFile(
+    path.join(AGENT, "claude-plugins.json"),
+    `${JSON.stringify({ schemaVersion: 1, marketplaces, plugins: {} }, null, 2)}\n`,
   );
 }
 
@@ -292,20 +315,26 @@ async function runSetup(command, argline) {
   }
 }
 
-/** One timed search: the milliseconds from the handler's call to the search's notification. */
-async function timedSearch(command, query, expectedMatches) {
-  const { started, notes } = await command(`search ${query}`);
-  const note = notes.find((candidate) => candidate.text.includes("Plugin search"));
+/** One timed command: the milliseconds from the handler's call to the command's answer. */
+async function timed(command, { argline, matched }) {
+  const { started, notes } = await command(argline);
+  const heading = argline === "list" ? MARKETPLACE : "Plugin search";
+  const note = notes.find((candidate) => candidate.text.includes(heading));
   if (note === undefined || note.severity === "error") {
-    fail(
-      `\`search ${query}\` gave no search notification:\n${notes.map((n) => n.text).join("\n")}`,
-    );
+    fail(`\`${argline}\` gave no answer:\n${notes.map((n) => n.text).join("\n")}`);
   }
 
-  if (expectedMatches !== undefined) {
-    const matched = /(\d+) matched/u.exec(note.text)?.[1] ?? "0";
-    if (Number(matched) !== expectedMatches) {
-      fail(`\`search ${query}\` matched ${matched}, not ${expectedMatches}:\n${note.text}`);
+  if (matched !== undefined) {
+    const found = Number(/(\d+) matched/u.exec(note.text)?.[1] ?? "0");
+    if (found !== matched) {
+      fail(`\`${argline}\` matched ${found}, not ${matched}:\n${note.text}`);
+    }
+  }
+
+  if (argline === "list") {
+    const rows = note.text.match(/^ {2}\S .+ v1\.0\.0 \((?:available|installed)\)$/gmu) ?? [];
+    if (rows.length !== PLUGIN_COUNT) {
+      fail(`\`list\` printed ${rows.length} plugins with a version, not ${PLUGIN_COUNT}.`);
     }
   }
 
@@ -359,7 +388,7 @@ function machineLines() {
 function printTable(rows) {
   const ms = (value) => value.toFixed(1);
   const lines = [
-    "| State | Query | Runs | Median ms | Min ms | Max ms | Budget ms | Result |",
+    "| State | Command | Runs | Median ms | Min ms | Max ms | Budget ms | Result |",
     "|---|---|---|---|---|---|---|---|",
   ];
   for (const row of rows) {
@@ -371,7 +400,7 @@ function printTable(rows) {
 
     row.result = result;
     lines.push(
-      `| ${row.state} | \`search ${row.query}\` | ${row.samples.length} | ${ms(median)} | ` +
+      `| ${row.state} | \`${row.argline}\` | ${row.samples.length} | ${ms(median)} | ` +
         `${ms(min)} | ${ms(max)} | ${row.budget ?? "-"} | ${result} |`,
     );
   }
@@ -390,7 +419,7 @@ async function childMain() {
   checkSandbox(true);
   enterSandbox();
   const command = await startHost();
-  const ms = await timedSearch(command, NARROW, 5);
+  const ms = await timed(command, LATER_COMMANDS[0]);
   process.stdout.write(`${JSON.stringify({ ms })}\n`);
 }
 
@@ -406,35 +435,47 @@ async function parentMain() {
   await writeCatalog(plugins);
 
   const command = await startHost();
-  await runSetup(command, `marketplace add ${CATALOG} --scope user`);
+  await declareMarketplace();
+  await runSetup(command, "apply --scope user");
   for (const i of INSTALLED_AT) {
     await runSetup(command, `install ${plugins[i].name}@${MARKETPLACE} --scope user`);
   }
 
-  process.stdout.write("[search-timing] setup done; timing later searches\n");
-  await timedSearch(command, NARROW, 5);
-  const later = LATER_QUERIES.map((entry) => ({ state: "later", ...entry, samples: [] }));
+  process.stdout.write("[search-timing] setup done; timing one search with nothing cached\n");
+  const empty = { state: "empty", argline: `search ${BROAD} --available`, samples: [] };
+  empty.samples.push(await timed(command, empty));
+
+  process.stdout.write("[search-timing] timing the commands with a current cache\n");
+  await timed(command, { argline: "list" });
+  const later = LATER_COMMANDS.map((entry) => ({ state: "later", ...entry, samples: [] }));
   for (let run = 0; run < RUNS; run += 1) {
     for (const row of later) {
-      row.samples.push(await timedSearch(command, row.query, row.matched));
+      row.samples.push(await timed(command, row));
     }
   }
 
   process.stdout.write("[search-timing] timing the first search in 20 new processes\n");
-  const first = { state: "first", query: NARROW, samples: [] };
+  const first = { state: "first", argline: `search ${NARROW}`, samples: [] };
   for (let run = 0; run < RUNS; run += 1) {
     first.samples.push(await firstSearchChild());
   }
 
   process.stdout.write("[search-timing] timing the first search after a catalog change\n");
-  const changed = { state: "changed", query: NARROW, samples: [] };
+  const changed = [
+    { state: "changed", argline: `search ${NARROW}`, matched: 5, samples: [] },
+    { state: "changed", argline: `search ${BROAD}`, samples: [] },
+  ];
+  let variant = false;
   for (let run = 0; run < RUNS; run += 1) {
-    await writeManifestVariant(plugins, run % 2 === 0);
-    changed.samples.push(await timedSearch(command, NARROW, 5));
+    for (const row of changed) {
+      variant = !variant;
+      await writeManifestVariant(CLONE, plugins, variant);
+      row.samples.push(await timed(command, row));
+    }
   }
 
   process.stdout.write(`\n${machine.join("\n")}\n\n`);
-  const rows = [...later, first, changed];
+  const rows = [empty, ...later, first, ...changed];
   printTable(rows);
   if (rows.some((row) => row.result === "missed")) {
     fail("a budgeted row was missed.");
