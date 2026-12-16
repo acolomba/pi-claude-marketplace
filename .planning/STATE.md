@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-06-PLAN.md
-last_updated: "2026-12-16T10:38:25.886Z"
+stopped_at: Completed 04-07-PLAN.md
+last_updated: "2026-12-16T11:29:36.135Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-06-PLAN.md
-state_head: 85e9a4e926f4f884ddcb9ee29a3716ec0fd321df
+last_activity_desc: Completed 04-07-PLAN.md
+state_head: fd2be69c0f6d916ccfca76142d2bcdf2a44ab3f2
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 34
+  completed_plans: 35
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 7 of 11
+Plan: 8 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-06-PLAN.md
+Last activity: 2026-12-16 — Completed 04-07-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -838,6 +838,7 @@ archived milestone artifacts.
 | Phase 04 P04 | 47min | 2 tasks | 12 files |
 | Phase 04 P05 | 29min | 2 tasks | 10 files |
 | Phase 04 P06 | 85min | 3 tasks | 21 files |
+| Phase 04 P07 | 28min | 2 tasks | 14 files |
 
 ## Decisions
 
@@ -1144,6 +1145,8 @@ archived milestone artifacts.
 - [Phase 04]: A foreground pi-subagents child runs SubagentStart at the first update whose session header reads, and SubagentStop at its result before the Agent call's PostToolUse hooks; a block, stop, or context answer cannot reach it and writes one debug line (HEVT-05, HEVT-06, D-RG4-04)
 - [Phase 04]: A failed foreground child runs SubagentStart if not started, then StopFailure with its agent_id and agent_type and the error of its last update, and no SubagentStop; a stopped, interrupted, or detached child runs no end event (HEVT-07, R9)
 - [Phase 04]: The foreground Agent response names agentId, totalDurationMs, and totalToolUseCount when the observer has them; totalTokens, usage, and outputFile stay out (HMAT-01, R4)
+- [Phase 04]: Each source-proved subagent_launch call is an Agent call for PreToolUse, with hookAgentCall launch; its result runs no PostToolUse or PostToolUseFailure hook (HMAT-03, D-RG4-02)
+- [Phase 04]: A launch rewrite may change only prompt, and only for a launch with no resume; any other change shows PreToolUse:Agent ignored input rewrite (field) (HMAT-03)
 
 ### mcp-4 decisions
 
@@ -1559,8 +1562,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:38:25.205Z
-Stopped at: Completed 04-06-PLAN.md
+Last session: 2026-12-16T11:29:35.524Z
+Stopped at: Completed 04-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
