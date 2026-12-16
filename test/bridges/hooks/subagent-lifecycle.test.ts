@@ -2158,10 +2158,16 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
       host.context,
     );
 
-    // assert
+    // assert: the two ends run at once, so the order of their runs is not fixed
     assert.deepStrictEqual(
-      runs.filter(({ pluginId }) => pluginId !== "starter"),
+      runs
+        .filter(({ pluginId }) => pluginId !== "starter")
+        .sort((left, right) => left.pluginId.localeCompare(right.pluginId)),
       [
+        {
+          pluginId: "failure",
+          event: { error: "unknown", agent_id: "child-2", agent_type: "demo:plain" },
+        },
         {
           pluginId: "stopper",
           event: {
@@ -2170,10 +2176,6 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
             stop_hook_active: false,
             agent_transcript_path: first,
           },
-        },
-        {
-          pluginId: "failure",
-          event: { error: "unknown", agent_id: "child-2", agent_type: "demo:plain" },
         },
       ],
     );
