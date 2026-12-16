@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="640" height="640" viewBox="0 0 16 16"
+     width="640" height="480" viewBox="0 0 16 12"
      role="img" aria-labelledby="title desc"
      shape-rendering="crispEdges" fill="#d40000">
   <title id="title">Pi Claude Marketplace</title>
-  <desc id="desc">A red pixel mascot shaped like the Greek letter pi, with two white eyes and a raised arm, inside a red square frame.</desc>
-  <rect width="16" height="16"/>
-  <rect x="1" y="1" width="14" height="14" fill="#fff"/>
+  <desc id="desc">A red pixel mascot shaped like the Greek letter pi, with two white eyes and a raised arm, inside a red rectangular frame.</desc>
+  <rect width="16" height="12"/>
+  <rect x="1" y="1" width="14" height="10" fill="#fff"/>
   <g id="mascot">
-    <rect x="4" y="4" width="8" height="5"/>
-    <rect x="2" y="7" width="2" height="2"/>
-    <rect x="12" y="4" width="2" height="2"/>
-    <rect x="5" y="9" width="2" height="4"/>
-    <rect x="9" y="9" width="2" height="4"/>
+    <rect x="4" y="3" width="8" height="4"/>
+    <rect x="2" y="5" width="2" height="2"/>
+    <rect x="12" y="3" width="2" height="2"/>
+    <rect x="5" y="7" width="2" height="3"/>
+    <rect x="9" y="7" width="2" height="3"/>
     <g fill="#fff">
-      <rect x="6" y="5" width="1" height="1"/>
-      <rect x="9" y="5" width="1" height="1"/>
+      <rect x="6" y="4" width="1" height="1"/>
+      <rect x="9" y="4" width="1" height="1"/>
     </g>
   </g>
 </svg>
