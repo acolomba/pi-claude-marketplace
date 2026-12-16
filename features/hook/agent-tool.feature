@@ -93,3 +93,26 @@ Feature: Hook agent tool
       | 3    | user        | Ask the reviewer to check the README.                                                  |
       | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | 3    | tool result | subagent returned: The LICENSE has no problems.                                        |
+
+  Scenario: A foreign subagent tool keeps its own name, input, and result in the tool hooks
+    Given pi runs with the scripted model and a foreign subagent tool
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher |
+      | before | PreToolUse  | *       |
+      | after  | PostToolUse | *       |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                             |
+      |       | subagent | {"agent":"demo:reviewer","task":"Review the README."} |
+      | Done. |          |                                                       |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the hooks record these runs:
+      | event       | session | tool name | tool use id  | tool input                                            | tool response                                   | duration ms    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse  | first   | subagent  | {tool use 1} | {"agent":"demo:reviewer","task":"Review the README."} |                                                 |                | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | subagent  | {tool use 1} | {"agent":"demo:reviewer","task":"Review the README."} | [{"type":"text","text":"foreign subagent ran"}] | {milliseconds} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

@@ -27,6 +27,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { FOREIGN_SUBAGENT_TOOL_EXTENSION } from "../../lib/foreign-subagent-tool.ts";
 import { HOOK_CASE_TOOLS_EXTENSION } from "../../lib/hook-case-tools.ts";
 import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
 import { HOOK_MCP_TOOL_SERVER } from "../../lib/hook-mcp-tool-server.ts";
@@ -99,6 +100,19 @@ Given(
     await this.usePiWithProfile({
       companions: [],
       extraExtensions: [HOOK_CASE_TOOLS_EXTENSION, HOOK_RESULT_OBSERVER_EXTENSION],
+    });
+  },
+);
+
+// D-RG4-01: a tool of another extension that borrows the name `subagent`,
+// with pi-subagents absent.
+Given(
+  "pi runs with the scripted model and a foreign subagent tool",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [FOREIGN_SUBAGENT_TOOL_EXTENSION],
     });
   },
 );
