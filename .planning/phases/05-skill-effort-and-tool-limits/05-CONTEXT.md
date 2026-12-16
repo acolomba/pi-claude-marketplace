@@ -99,7 +99,7 @@ These rulings answer the questions above. Where `05-RESEARCH.md` differs, the ru
   - pi-subagents' own option for this, `extensionBindings`, is not used: an agent with an external runner refuses a launch that carries it, and a workflow's launch call has no such field.
   - A runner holds several child sessions in one process. So a child never sets, changes, or removes the variable. A skill that runs inside a child limits that child, and not the children that it starts.
   - In a child, a limit on a whole tool gives Claude Code's child text, `Error: No such tool available: <tool>. <tool> is disabled for this session, in subagents as well as here.`, and no `PreToolUse` hook runs. A rule with a specifier uses the texts of the main session, because the probe did not cover it.
-  - The variable holds only the list of rules. If the list is larger than 64 KiB, `Agent` calls are refused while the record is open, because the limit could not follow. A child that cannot parse the variable writes a debug line.
+  - The variable holds only the list of rules. If the list is larger than 64 KiB, `Agent` calls are refused while the record is open, because the limit could not follow. A child that cannot parse the variable, or finds it over the limit, refuses every tool call, because it cannot know what is limited. The text says that the inherited tool limits cannot be read. Only this extension writes the variable, so this takes a fault or a tampered value (a limit must not fail open, D-RG5-04).
   - A foreground child loads no extension, so no limit reaches it: the known pi-subagents gap SAGAP-01.
   - The skill's effort does not reach a child. Claude Code passes it on only when the agent sets no effort of its own, and a child session does not show whether its level came from the agent or from a default. This is an own open item in BACKLOG (`SKEFFCHILD-01`).
 - **R12, a user who picks the skill's own level during the run.** The end of the run cannot tell this from our level and restores the session's level. Accepted and documented.
@@ -107,6 +107,17 @@ These rulings answer the questions above. Where `05-RESEARCH.md` differs, the ru
 - **R14, `MODEL_MAP`.** It stays in `convert.ts`. Phase 7 lifts it. The roadmap note says so now.
 - **R15, evidence.** The research probed Claude Code 2.1.348, and the first probe 2.1.347. `docs/research/claude-skill-run-settings.md` names the version of each run.
 - **R16, details from the code map.** `isMcpProxyCall` moves to `domain/` beside `looksLikeCutAdapterToolName`. The pending start is keyed on the text after `finishedTransform`, which can add a zero-width space. The close at `agent_settled` is registered after the bridge, so a `StopFailure` hook still reads the skill's level; the heal and the early refusal are registered before it. `compileIfPredicate` passes everything that it cannot read, so the limit compiler detects that answer and refuses the tool.
+
+### Rulings after the plan check
+
+- **R17, a limit is judged on what the hooks leave.** The late handler judges path rules, MCP rules, and proxy calls again, on the input after the `PreToolUse` hooks (run r4 in `05-UPSTREAM-PROBE.md`). The early handler stays as it is. For a call that only the rewrite made forbidden, the text of a path rule is `PreToolUse hook for <tool> returned updatedInput that the tool refused: File is in a directory that is denied by your permission settings.` and, on a second line, `The tool input from the model was valid; the hook's rewrite of it was not.` For an MCP or proxy call, the text is the early one.
+- **R18, a child and its inherited rules.** Both handlers of a child judge the inherited rules: the early one the whole tools, MCP tools, proxy calls, and path rules, and the late one the rules with a specifier and everything in R17. A child has no open record, so neither handler may return early because of that. A test through each handler proves it.
+- **R19, an unreadable variable.** The reader tells three cases apart: no variable (no limit), a list of rules, and an unreadable or oversized value. In the third case the early handler of the child refuses every tool call with a text that says that the inherited tool limits cannot be read (R11).
+- **R20, the level search.** It goes down through the levels above `off` only. `off` is never a landing level, because a skill that asks for effort must not turn thinking off. When nothing lower is left, Pi's own choice applies (R3). `minimal` is a landing level when the model has it.
+- **R21, an MCP name that cannot be read.** The call passes when Pi has no such tool, because Pi refuses it itself. It is refused when the read of Pi's tools failed.
+- **R22, forms of `Skill(...)`** (run r3). `Skill(*)` and `Skill()` mean the whole tool. A trailing `:*` matches each name that starts with the text before it. A trailing ` *` is removed. A name with no plugin matches that skill or command of every plugin. Any other `*` matches nothing.
+- **R23, the texts.** Claude Code wraps most refusal texts in `<tool_use_error>`. Pi marks a refused call as an error itself, so the texts go without the tag. The documents name this difference.
+- **R24, the size of the plans.** The plans stay at eight. Phase 4 had plans of the same size, and each fitted one executor.
 
 ### Decisions with an ID
 

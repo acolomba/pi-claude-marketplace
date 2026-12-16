@@ -245,3 +245,21 @@ The skills bridge rewrites only `name` and keeps every other frontmatter field `
 - Hook `effort` on `PostToolUseFailure` and `SubagentStop`.
 - In this sandbox Claude Code declared `Glob` and `Grep` in some runs and not in others, apart from any skill, so no probe relies on them.
 - Pi: a session switch, `/reload`, compaction, and a failing `before_agent_start` during a run were read in the source, not run; pi-mcp-adapter's proxy hand-off and Pi's built-in MCP `codemode` path were read, not run; the `startup` reason of `--continue` was seen in print mode only.
+
+## Addendum: rules of `Skill`, and a rewrite into a limited file (Claude Code 2.1.348)
+
+Two more sandboxed runs, r3 and r4, with the rig of the research. Each skill of r3 was typed, and the model then called `probeplug:efflow` and `probeplug:effhigh`.
+
+| `disallowed-tools` | `efflow` | `effhigh` |
+| --- | --- | --- |
+| `Skill(probeplug:*)` | blocked | blocked |
+| `Skill(probeplug:eff:*)` | blocked | blocked |
+| `Skill(probeplug:eff*)` | ran | ran |
+| `Skill(probeplug:efflow *)` | blocked | ran |
+| `Skill(probeplug:efflow:*)` | blocked | ran |
+| `Skill(efflow)`, the name with no plugin | blocked | ran |
+| `Skill(*)` and `Skill()` | refused with the text of the bare `Skill` | the same |
+
+"Blocked" is `Skill execution blocked by permission rules`. So a trailing `:*` is a prefix of the name, and any other `*` inside the name matches nothing.
+
+In r4 the limit was `Read(a.txt)`, and a `PreToolUse` hook rewrote a read of `b.txt` to `a.txt`. The read was refused with `PreToolUse hook for Read returned updatedInput that the tool refused: File is in a directory that is denied by your permission settings.` and a second line that says that the model's own input was valid. A read of `a.txt` itself was refused before the hook ran.
