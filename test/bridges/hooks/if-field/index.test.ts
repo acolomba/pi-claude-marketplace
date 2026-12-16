@@ -397,6 +397,8 @@ for (const event of [
   "StopFailure",
   "UserPromptExpansion",
   "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
 ] as const satisfies readonly BucketAEvent[]) {
   test(`D-CF5-23: compiles an if condition on ${event} to a predicate that never fires`, () => {
     // arrange
