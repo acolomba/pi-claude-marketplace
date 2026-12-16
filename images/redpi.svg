@@ -3,16 +3,22 @@
      role="img" aria-labelledby="title desc"
      shape-rendering="crispEdges" fill="#d40000">
   <title id="title">Pi Claude Marketplace</title>
-  <desc id="desc">A red pixel mascot shaped like the Greek letter pi, with two white eyes and a raised arm, inside a red rectangular frame.</desc>
+  <desc id="desc">A red pixel mascot shaped like the Greek letter pi, with two square eyes and a raised arm, inside a red rectangular frame.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { fill: #ff5252; }
+      .background { fill: #14161b; }
+    }
+  </style>
   <rect width="16" height="12"/>
-  <rect x="1" y="1" width="14" height="10" fill="#fff"/>
+  <rect x="1" y="1" width="14" height="10" class="background" fill="#fff"/>
   <g id="mascot">
     <rect x="4" y="3" width="8" height="4"/>
     <rect x="2" y="5" width="2" height="2"/>
     <rect x="12" y="3" width="2" height="2"/>
     <rect x="5" y="7" width="2" height="3"/>
     <rect x="9" y="7" width="2" height="3"/>
-    <g fill="#fff">
+    <g class="background" fill="#fff">
       <rect x="6" y="4" width="1" height="1"/>
       <rect x="9" y="4" width="1" height="1"/>
     </g>

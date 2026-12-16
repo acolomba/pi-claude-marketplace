@@ -4,7 +4,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/redpi-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="images/redpi.svg">
-    <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/images/redpi.png" alt="Logotipo de Pi Claude Marketplace" width="360">
+    <img src="https://raw.githubusercontent.com/acolomba/pi-claude-marketplace/refs/heads/main/images/redpi.svg" alt="Logotipo de Pi Claude Marketplace" width="360">
   </picture>
 </p>
 <!-- markdownlint-enable MD033 MD041 -->
