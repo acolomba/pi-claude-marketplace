@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 04
-current_phase_name: Subagent Hooks
-status: verifying
-stopped_at: Completed 04-12-PLAN.md
-last_updated: "2026-12-16T21:29:23.711Z"
+current_phase: 05
+current_phase_name: Skill Effort and Tool Limits
+status: executing
+stopped_at: Phase 04 complete, ready to plan Phase 05
+last_updated: "2026-12-16T21:50:21.161Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-12-PLAN.md
-state_head: 7d1cee0a86cbb57d94c8adee3a6e6f4c776483ce
+last_activity_desc: Phase 04 complete, transitioned to Phase 05
+state_head: 354a2f5f0a6e06c19f5b702793a25198f8bcbbf8
 progress:
   total_phases: 17
-  completed_phases: 3
-  total_plans: 43
+  completed_phases: 4
+  total_plans: 47
   completed_plans: 40
-  percent: 18
+  percent: 24
 ---
 
 # Project State
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 12 of 12
-Status: Phase complete — ready for verification
-Last activity: 2026-12-16 — Completed 04-12-PLAN.md
+Phase: 05 — Skill Effort and Tool Limits
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-16 — Phase 04 complete, transitioned to Phase 05
 
-Progress: [██░░░░░░░░] 18%
+Progress: [██░░░░░░░░] 24%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1578,7 +1578,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-16T21:29:22.774Z
-Stopped at: Completed 04-12-PLAN.md
+Stopped at: Phase 04 complete, ready to plan Phase 05
 Resume file: None
 
 ### Phase 2 completion-helper notes

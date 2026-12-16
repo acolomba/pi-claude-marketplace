@@ -131,7 +131,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 1: Hook Runtime Foundation** - Every hook runs through one router with Claude Code's (event, type) table and timeouts, and hook commands get the documented Claude Code variables (completed 2026-12-14)
 - [x] **Phase 2: Hook Sources** - Hooks from `plugin.json` and the marketplace entry merge with `hooks/hooks.json` as in Claude Code (completed 2026-12-15)
 - [x] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap (completed 2026-12-15)
-- [ ] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs
+- [x] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs (completed 2026-12-16)
 - [ ] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends
 - [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
 - [ ] **Phase 7: Skill and Command Model** - A typed skill or command with `model` runs on the mapped Pi model, if the maintainer accepts it
@@ -288,7 +288,7 @@ Plans:
   3. A `SubagentStart` hook runs when a child starts, with `agent_id` and `agent_type`, and its `additionalContext` reaches the child before the child's first prompt where the run kind allows it. A `SubagentStop` hook runs when the child finishes, with `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running where the run kind allows it (HEVT-05, HEVT-06).
   4. Each run fires each of the two events exactly once, whether the parent or the child dispatches it. A run kind with no signal, or with no way to block, is a named pi-subagents gap with a drafted request, listed in `docs/hooks-compatibility.md`. The matcher and `agent_type` name a plugin agent as `<plugin>:<agent>` (HEVT-07, HEVT-08).
   5. Each behavior has a cucumber scenario that fails without the change, and the background lane is proven with a real background child.
-**Plans**: 12/12 plans executed
+**Plans**: 12/12 plans complete
 
 Plans:
 
@@ -647,7 +647,7 @@ Plans:
 | 1. Hook Runtime Foundation | 11/11 | Complete    | 2026-12-14 |
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
-| 4. Subagent Hooks | 12/12 | In Progress | - |
+| 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
 | 5. Skill Effort and Tool Limits | 0/0 | Not started | - |
 | 6. Forked Skills | 0/0 | Not started | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |

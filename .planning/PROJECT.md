@@ -1429,6 +1429,13 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
+  `subagent` tool with Claude Code's field names, and `SubagentStart` and
+  `SubagentStop` run once for each child: in a background child with full
+  effect, and in the main session as an observer for a child in pi's own
+  process, also during a background workflow; `{requires pi-subagents}` marks
+  a plugin that needs the companion; and seven limits are named pi-subagents
+  gaps (SAGAP-01..07) -- runtime-gaps Phase 4 (HMAT-01..03, HEVT-05..07)
 - ✓ A plugin's `PostModelSwitch` hooks run after the session model changes
   (`/model`, a model cycle, an RPC request, or a session resumed on another
   model) with Claude Code 2.1.346's input; their matcher is tested against
@@ -3221,3 +3228,5 @@ _Last updated: 2026-12-15 after D-RG3-01 to D-RG3-05, settled autonomously and p
 _Last updated: 2026-12-15 after runtime-gaps Phase 3 completed. HEVT-01 to HEVT-04 are verified, and Validated gains the Phase 3 entry._
 
 _Last updated: 2026-12-16 after D-RG4-01 to D-RG4-05, settled autonomously and pending the maintainer's review, recorded the `Agent` and `Task` names, the `Agent` call rule, the `Agent` input and response, the lanes of `SubagentStart` and `SubagentStop`, and the agent name of the two events._
+
+_Last updated: 2026-12-16 after runtime-gaps Phase 4 completed. HMAT-01 to HMAT-03 and HEVT-05 to HEVT-07 are verified, and Validated gains the Phase 4 entry._

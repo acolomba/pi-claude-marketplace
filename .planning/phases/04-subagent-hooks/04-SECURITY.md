@@ -85,6 +85,11 @@ Source paths are relative to `extensions/pi-claude-marketplace/`.
 | T-04-50 | Denial of service | a plugin regular expression tested against agent names (found by the audit) | low | accept | AR-04-03; BACKLOG `HOOKMATCHRUN-01` | closed |
 | T-04-51 | Spoofing | a bus event from another extension (found by the audit) | low | accept | AR-04-11 | closed |
 | T-04-52 | Denial of service | the children of one followed call (found by the audit) | low | accept | AR-04-12 | closed |
+| T-04-53 | Spoofing | a foreign tool's result that names a run directory | medium | mitigate | `followRun` (`bridges/hooks/subagent-lifecycle.ts`) follows only the result of the proved tool (`subagent-lifecycle.test.ts`) | closed |
+| T-04-54 | Information disclosure | a crafted run directory or session file | medium | mitigate | `readFileHead`: absolute regular files only, 8 MiB; `bridges/hooks/workflow-status.ts` keeps five named fields; no path or content in a debug line (`workflow-status.test.ts`, `subagent-lifecycle.test.ts`) | closed |
+| T-04-55 | Denial of service | a huge status file, or a run that never ends | medium | mitigate | the bound, one read at a time, an `unref`'d timer, a stop after 20 reads with no status, and the cap of 64 calls (`subagent-lifecycle.test.ts`) | closed |
+| T-04-56 | Tampering | a second event after a reload or a repeated state | medium | mitigate | the claims of each child and the generation check (`subagent-lifecycle.test.ts`) | closed |
+| T-04-57 | Denial of service | a rejection in a timer callback | high | mitigate | `waitForNextRead`, `readRun`, and `applyStatus` catch each rejection (NFR-2; both test files) | closed |
 
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
@@ -122,6 +127,7 @@ The plan's reason for T-04-08 was wrong: it said that a debug line makes the cas
 |------------|---------------|--------|------|--------|
 | 2026-12-16 | 45 | 44 | 1 (high) | gsd-security-auditor (ASVS level 1, block on high) |
 | 2026-12-16 | 52 | 52 | 0 | orchestrator, after the T-04-41 and T-04-46 fixes and the new acceptances |
+| 2026-12-16 | 57 | 57 | 0 | orchestrator, for T-04-53 to T-04-57 of plan 04-12, by reading the code at `e704d23e`; no separate auditor run |
 
 ---
 
