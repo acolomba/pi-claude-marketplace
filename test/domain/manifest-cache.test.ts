@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  stat,
+  unlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -212,34 +222,33 @@ test("reloads an entry whose file was replaced by one of the same size and modif
   );
 });
 
-test("does not keep a manifest whose file is replaced by one of the same size and modification time while it is read", async (t) => {
+test("does not keep a manifest that was read while another folder stood in the place of its folder", async (t) => {
   // arrange
-  const { directory, manifestPath } = await createManifestFile(t);
-  const stagedPath = path.join(directory, "staged.json");
-  await writeFile(stagedPath, "[]", "utf8");
-  const sharedTimestamp = new Date("2026-08-28T10:00:00.000Z");
-  await utimes(manifestPath, sharedTimestamp, sharedTimestamp);
-  await utimes(stagedPath, sharedTimestamp, sharedTimestamp);
-  const firstManifest = { name: "first", plugins: [] };
-  const secondManifest = { name: "second", plugins: [] };
-  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  const { directory } = await createManifestFile(t);
+  const folder = path.join(directory, "marketplace");
+  const manifestPath = path.join(folder, "marketplace.json");
+  await mkdir(folder);
+  await writeFile(manifestPath, "{}", "utf8");
+  const otherManifest = { name: "other", plugins: [] };
+  const ownManifest = { name: "own", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(ownManifest));
   load.mock.mockImplementationOnce(async () => {
-    await rename(stagedPath, manifestPath);
-    return firstManifest;
+    await rename(folder, `${folder}.aside`);
+    await mkdir(folder);
+    await writeFile(manifestPath, "[]", "utf8");
+    return otherManifest;
   }, 0);
   const cache = createManifestCache(load);
 
   // act
-  const loadedFirstManifest = await cache.load(manifestPath);
-  const loadedSecondManifest = await cache.load(manifestPath);
+  const manifestDuringSwap = await cache.load(manifestPath);
+  await rename(folder, `${folder}.other`);
+  await rename(`${folder}.aside`, folder);
+  const manifestAfterSwap = await cache.load(manifestPath);
 
   // assert
-  assert.strictEqual(loadedFirstManifest, firstManifest);
-  assert.strictEqual(loadedSecondManifest, secondManifest);
-  assert.deepStrictEqual(
-    load.mock.calls.map((call) => call.arguments),
-    [[manifestPath], [manifestPath]],
-  );
+  assert.strictEqual(manifestDuringSwap, otherManifest);
+  assert.strictEqual(manifestAfterSwap, ownManifest);
 });
 
 test("rethrows an unchanged negative entry by identity", async (t) => {

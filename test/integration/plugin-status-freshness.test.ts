@@ -4,10 +4,13 @@
 // plugin's row (SCACHE-03), and two for a change that no command makes: a hand
 // edit of a catalog (SCACHE-04) and a change of a plugin in a local folder
 // (D-PS-15). Each case loads the extension twice, and each load has its own
-// status cache in memory, as two Pi processes have. Both list the plugins, the
-// change happens, and then both list them again. A command runs in the first
-// one. A scenario runs its commands in one Pi, so it cannot see what another
-// Pi that listed the plugins before shows.
+// status cache in memory, as two Pi processes have. Unlike two processes, the
+// loads share one catalog memory (`domain/manifest.ts`), so no case here sees
+// what that memory alone gets wrong in another process;
+// `test/domain/manifest-cache.test.ts` covers it. Both loads list the plugins,
+// the change happens, and then both list them again. A command runs in the
+// first one. A scenario runs its commands in one Pi, so it cannot see what
+// another Pi that listed the plugins before shows.
 // `features/plugin/status-freshness.feature` covers the one Pi.
 
 import assert from "node:assert/strict";
