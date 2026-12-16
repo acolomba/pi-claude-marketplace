@@ -32,11 +32,16 @@
 // where each child ends when it finishes: `completed` runs SubagentStop and
 // `failed` runs StopFailure, with the text or the error of the last assistant
 // message of its session file, since the update holds neither; any other end
-// state runs nothing. The end is claimed before the first await, so later
-// updates and the result end the child once, and it waits for a start in
-// progress. A child that no update ended ends at the workflow's result, from
-// the `results` entry whose `workflowKey` is the child's key, by pi-subagents'
-// own success rule. Each workflow child takes one of the observer's entries.
+// state runs nothing. The end is claimed as the update arrives, before the
+// other rows and before any await, so later updates and the result end the
+// child once, and it waits for a start in progress. As in Claude Code, where
+// the next Agent call follows the end of the previous child, a child that
+// starts from a running row, and the `subagent_launch` call of the same
+// workflow call, wait for the ends in progress. A start that an end asks for
+// waits for no end, so two ends cannot wait for each other. A child that no
+// update ended ends at the workflow's result, from the `results` entry whose
+// `workflowKey` is the child's key, by pi-subagents' own success rule. Each
+// workflow child takes one of the observer's entries.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -55,6 +60,7 @@ import { runSubagentStart } from "./subagent-start.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
+  ToolCallEvent,
   ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "../../platform/pi-api.ts";
@@ -81,6 +87,11 @@ export interface SubagentLifecycle {
     event: ToolResultEvent,
     ctx: ExtensionContext,
   ) => Promise<HookToolFacts>;
+  /**
+   * The wait of a `subagent_launch` call for the ends in progress of the
+   * workflow call that made it, or `undefined` when there is none (HEVT-07).
+   */
+  readonly beforeLaunch: (event: ToolCallEvent) => Promise<void> | undefined;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -168,6 +179,9 @@ const END_STATES: ReadonlySet<string> = new Set([
   "detached",
 ]);
 
+// pi-subagents' tool that a workflow calls to approve each child's launch.
+const LAUNCH_TOOL_NAME = "subagent_launch";
+
 // The entries of a workflow update's children, as field records.
 function workflowChildrenOf(details: Fields): Fields[] {
   const { children } = fieldsOf(details.workflowChildren);
@@ -210,7 +224,28 @@ export function createSubagentLifecycle(
   isBackgroundRun: (runId: string) => boolean = () => false,
 ): SubagentLifecycle {
   const entries = new Map<string, ChildEntry>();
+  // HEVT-07: the ends in progress of each workflow call.
+  const ending = new Map<string, Set<Promise<void>>>();
   const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
+
+  function endsOf(toolCallId: string): Promise<void> | undefined {
+    const ends = ending.get(toolCallId);
+    return ends === undefined ? undefined : Promise.allSettled([...ends]).then(() => undefined);
+  }
+
+  function trackEnd(toolCallId: string, end: Promise<void>): void {
+    const ends = ending.get(toolCallId) ?? new Set();
+    ending.set(toolCallId, ends);
+    ends.add(end);
+    const settle = (): void => {
+      ends.delete(end);
+      if (ends.size === 0) {
+        ending.delete(toolCallId);
+      }
+    };
+
+    void end.then(settle, settle);
+  }
 
   async function isAgentCall(toolName: string, input: unknown): Promise<boolean> {
     return (
@@ -408,14 +443,53 @@ export function createSubagentLifecycle(
     }
 
     entry.workflow = { toolCallId, childId, runId };
-    noteResult(entry, child, undefined);
     const state = textOf(child, "state");
     if (state !== undefined && END_STATES.has(state)) {
-      await endAtUpdate(toolCallId, entry, state, ctx);
+      await claimEnd(toolCallId, entry, child, state, ctx);
       return;
     }
 
+    noteResult(entry, child, undefined);
+    await endsOf(toolCallId);
     await start(entry, toolCallId, ctx);
+  }
+
+  function claimEnd(
+    toolCallId: string,
+    entry: ChildEntry,
+    child: Fields,
+    state: string,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    entry.ended = true;
+    noteResult(entry, child, undefined);
+    const end = endAtUpdate(toolCallId, entry, state, ctx);
+    trackEnd(toolCallId, end);
+    return end;
+  }
+
+  // HEVT-07: claims, as the update arrives, the end of each followed child
+  // that a row shows in an end state, and returns the ends it began.
+  function claimEnds(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void>[] {
+    const details = fieldsOf(fieldsOf(event.partialResult).details);
+    if (event.toolName !== SUBAGENT_TOOL_NAME || details.mode !== "workflow" || !current()) {
+      return [];
+    }
+
+    const ends: Promise<void>[] = [];
+    for (const child of workflowChildrenOf(details)) {
+      const state = textOf(child, "state");
+      const entry = entries.get(`${event.toolCallId}\0${textOf(child, "childId") ?? ""}`);
+      if (state === undefined || !END_STATES.has(state) || entry?.workflow === undefined) {
+        continue;
+      }
+
+      if (entry.ended !== true) {
+        ends.push(claimEnd(event.toolCallId, entry, child, state, ctx));
+      }
+    }
+
+    return ends;
   }
 
   // HEVT-07: ends a workflow child at the update that shows its end state.
@@ -427,7 +501,6 @@ export function createSubagentLifecycle(
     state: string,
     ctx: ExtensionContext,
   ): Promise<void> {
-    entry.ended = true;
     if (state !== "completed" && state !== "failed") {
       return;
     }
@@ -630,7 +703,8 @@ export function createSubagentLifecycle(
   return {
     async onUpdate(event, ctx) {
       try {
-        await onUpdate(event, ctx);
+        const ends = claimEnds(event, ctx);
+        await Promise.all([onUpdate(event, ctx), ...ends]);
       } catch (error: unknown) {
         hookDebugLog(
           `SubagentStart: the update of tool call ${event.toolCallId} failed (${failureClass(error)})`,
@@ -646,6 +720,11 @@ export function createSubagentLifecycle(
         );
         return {};
       }
+    },
+    beforeLaunch(event) {
+      return event.toolName === LAUNCH_TOOL_NAME && event.parentToolCallId !== undefined
+        ? endsOf(event.parentToolCallId)
+        : undefined;
     },
   };
 }

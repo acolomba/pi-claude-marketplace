@@ -695,7 +695,7 @@ Feature: Plugin subagent child
       | main    | Stop               |           | none           |
       | main    | Stop               |           | none           |
 
-  Scenario: Each in-process child of a foreground chain ends in the main session before the next step starts, and a failed child runs StopFailure
+  Scenario: Each in-process child of a foreground chain ends in the main session before the next step launches, and a failed child runs StopFailure
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher | form | on reentry | output |
       | child-start | SubagentStart |         |      |            |        |
@@ -704,12 +704,14 @@ Feature: Plugin subagent child
       | name  | background | tools | tool calls | final model call |
       | left  |            | Bash  | bash       | answers          |
       | right |            | Bash  | bash       | fails            |
-    Then the plugin's runs of the events that start and end a child come in this order:
-      | session | event         | agent type | agent id |
-      | main    | SubagentStart | demo:left  | first    |
-      | main    | SubagentStop  | demo:left  | first    |
-      | main    | SubagentStart | demo:right | second   |
-      | main    | StopFailure   | demo:right | second   |
+    Then the plugin's runs of the events that launch, start, and end a child come in this order:
+      | session | event         | tool name | agent type | agent id |
+      | main    | PreToolUse    | Agent     |            |          |
+      | main    | SubagentStart |           | demo:left  | first    |
+      | main    | SubagentStop  |           | demo:left  | first    |
+      | main    | PreToolUse    | Agent     |            |          |
+      | main    | SubagentStart |           | demo:right | second   |
+      | main    | StopFailure   |           | demo:right | second   |
     Then the plugin's hooks record these runs in any order:
       | session | event              | tool name | agent type | agent id |
       | startup | SessionEnd         |           |            |          |

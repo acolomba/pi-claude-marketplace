@@ -373,6 +373,19 @@ function stdinCell(value: unknown, ordinals: ReadonlyMap<string, string>): strin
   return ordinals.get(text) ?? text;
 }
 
+// The cells of one run of a real child's hooks: its session, event, tool
+// name, agent type, and agent id, with a session and an agent id read as
+// `names` names them.
+function realRunRow(run: HookRun, names: ReadonlyMap<string, string>): readonly string[] {
+  return [
+    stdinCell(run.stdin.session_id, names),
+    run.event,
+    stdinCell(run.stdin.tool_name, new Map()),
+    stdinCell(run.stdin.agent_type, new Map()),
+    stdinCell(run.stdin.agent_id, names),
+  ];
+}
+
 // D-BG-10: the marker is in the spawn environment, as pi-subagents' runner
 // sets it, and the child loads the profile's MCP implementation, as a child
 // loads the user's extensions.
@@ -804,25 +817,28 @@ Then(
   },
 );
 
-// HEVT-07: the runs of the events that start and end a child, in the order
-// the hooks appended them. Other events of the turn can interleave with them
-// in any order, so the step compares these rows only and leaves the turn to
-// a step that compares every run.
+// HEVT-07: the runs of the events that launch, start, and end a child, in
+// the order the hooks appended them: PreToolUse for `Agent`, SubagentStart,
+// SubagentStop, and StopFailure. Other events of the turn can interleave with
+// them in any order, so the step compares these rows only and leaves the turn
+// to a step that compares every run.
 Then(
-  "the plugin's runs of the events that start and end a child come in this order:",
+  "the plugin's runs of the events that launch, start, and end a child come in this order:",
   function (this: ScenarioWorld, table: DataTable) {
     const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
     const main = realMainSession(this);
     const names = realSessionNames(realChildSessions(this), main);
     const rows = runs
-      .filter(({ event }) => ["SubagentStart", "SubagentStop", "StopFailure"].includes(event))
-      .map((run) => [
-        stdinCell(run.stdin.session_id, names),
-        run.event,
-        stdinCell(run.stdin.agent_type, new Map()),
-        stdinCell(run.stdin.agent_id, names),
-      ]);
-    assert.deepStrictEqual([["session", "event", "agent type", "agent id"], ...rows], table.raw());
+      .filter(
+        ({ event, stdin }) =>
+          ["SubagentStart", "SubagentStop", "StopFailure"].includes(event) ||
+          (event === "PreToolUse" && stdin.tool_name === "Agent"),
+      )
+      .map((run) => realRunRow(run, names));
+    assert.deepStrictEqual(
+      [["session", "event", "tool name", "agent type", "agent id"], ...rows],
+      table.raw(),
+    );
   },
 );
 
@@ -842,13 +858,7 @@ Then(
     const sorted = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] =>
       [...rows].sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
     const [header = [], ...stated] = table.raw();
-    const rows = runs.map((run) => [
-      stdinCell(run.stdin.session_id, names),
-      run.event,
-      stdinCell(run.stdin.tool_name, new Map()),
-      stdinCell(run.stdin.agent_type, new Map()),
-      stdinCell(run.stdin.agent_id, names),
-    ]);
+    const rows = runs.map((run) => realRunRow(run, names));
     assert.deepStrictEqual(header, ["session", "event", "tool name", "agent type", "agent id"]);
     assert.deepStrictEqual(sorted(rows), sorted(stated));
     this.markTurnCompared();

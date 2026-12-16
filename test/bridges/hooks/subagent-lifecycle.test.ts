@@ -24,6 +24,7 @@ import type {
 import type {
   ExtensionAPI,
   ExtensionContext,
+  ToolCallEvent,
   ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -2159,5 +2160,351 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
 
     // assert
     assert.deepStrictEqual(ran, ["starter"]);
+  });
+});
+
+// An executor that records when each run begins and ends, and holds each run
+// of the plugin `held` open until `release` is called.
+function heldExecutor(held: string): {
+  readonly executor: HookExecutor;
+  readonly steps: string[];
+  readonly release: () => void;
+} {
+  const steps: string[] = [];
+  let release = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const executor: HookExecutor = async (entry, event) => {
+    const step = `${entry.pluginId} ${String((event as { readonly agent_id?: unknown }).agent_id)}`;
+    steps.push(`${step} begins`);
+    if (entry.pluginId === held) {
+      await gate;
+    }
+
+    steps.push(`${step} ends`);
+    return { kind: "noop" };
+  };
+
+  return {
+    executor,
+    steps,
+    release: () => {
+      release();
+    },
+  };
+}
+
+// Time for a start that does not wait to read its header and run its hooks.
+function settleWork(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+const LEFT = "task-1";
+const RIGHT = "task-2";
+
+describe("the order of a workflow's children (HEVT-07)", () => {
+  test("HEVT-07: a later child starts only after an earlier child's SubagentStop hooks finish", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const left = await endedSessionFile(directory, "child-1", ANSWERED);
+    const right = await sessionFile(directory, "child-2");
+    const { executor, steps, release } = heldExecutor("stopper");
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", left)]),
+      host.context,
+    );
+
+    // act
+    const starting = lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        endedChild(LEFT, "completed", left),
+        workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right }),
+      ]),
+      host.context,
+    );
+    await settleWork();
+    const whileHeld = [...steps];
+    release();
+    await Promise.all([ending, starting]);
+
+    // assert
+    assert.deepStrictEqual(whileHeld, [
+      "starter child-1 begins",
+      "starter child-1 ends",
+      "stopper child-1 begins",
+    ]);
+    assert.deepStrictEqual(steps.slice(3), [
+      "stopper child-1 ends",
+      "starter child-2 begins",
+      "starter child-2 ends",
+    ]);
+  });
+
+  for (const order of ["the end row first", "the running row first"]) {
+    test(`HEVT-07: one update that ends a child and starts the next, with ${order}, starts the next after the end`, async (t) => {
+      // arrange
+      const directory = await sessionDirectory(t);
+      const left = await endedSessionFile(directory, "child-1", ANSWERED);
+      const right = await sessionFile(directory, "child-2");
+      const { executor, steps, release } = heldExecutor("stopper");
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+        host.context,
+      );
+      const rows = [
+        endedChild(LEFT, "completed", left),
+        workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right }),
+      ];
+
+      // act
+      const update = lifecycle.onUpdate(
+        childrenUpdate("call-1", order === "the end row first" ? rows : rows.reverse()),
+        host.context,
+      );
+      await settleWork();
+      const whileHeld = [...steps];
+      release();
+      await update;
+
+      // assert
+      assert.deepStrictEqual(whileHeld, [
+        "starter child-1 begins",
+        "starter child-1 ends",
+        "stopper child-1 begins",
+      ]);
+      assert.deepStrictEqual(steps.slice(3), [
+        "stopper child-1 ends",
+        "starter child-2 begins",
+        "starter child-2 ends",
+      ]);
+    });
+  }
+
+  test("HEVT-07: the starts that two ends ask for in one update wait for no end", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const left = path.join(directory, "child-1.jsonl");
+    const right = path.join(directory, "child-2.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild(LEFT, { agent: "demo:plain", sessionFile: left }),
+        workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right }),
+      ]),
+      host.context,
+    );
+    await endedSessionFile(directory, "child-1", ANSWERED);
+    await endedSessionFile(directory, "child-2", ANSWERED);
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        endedChild(LEFT, "completed", left),
+        endedChild(RIGHT, "completed", right),
+      ]),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runs
+        .map(({ pluginId, event }) => `${pluginId} ${(event as { agent_id: string }).agent_id}`)
+        .sort(),
+      ["starter child-1", "starter child-2", "stopper child-1", "stopper child-2"],
+    );
+  });
+
+  test("HEVT-07: an end whose StopFailure hooks are held keeps the next child waiting until they finish", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const left = await endedSessionFile(directory, "child-1", FAILED);
+    const right = await sessionFile(directory, "child-2");
+    const { executor, steps, release } = heldExecutor("failure");
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "failed", left)]),
+      host.context,
+    );
+
+    // act
+    const starting = lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right })]),
+      host.context,
+    );
+    await settleWork();
+    const whileHeld = [...steps];
+    release();
+    await Promise.all([ending, starting]);
+
+    // assert
+    assert.deepStrictEqual(whileHeld.at(-1), "failure child-1 begins");
+    assert.deepStrictEqual(steps.slice(-2), ["starter child-2 begins", "starter child-2 ends"]);
+  });
+
+  test("HEVT-07: an end whose hooks reject still lets the next child start", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const directory = await sessionDirectory(t);
+    const left = await endedSessionFile(directory, "child-1", ANSWERED);
+    const right = await sessionFile(directory, "child-2");
+    const runs: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      runs.push(entry.pluginId);
+      return entry.pluginId === "stopper"
+        ? Promise.reject(new Error("held"))
+        : Promise.resolve({ kind: "noop" });
+    };
+
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+
+    // act
+    await Promise.all([
+      lifecycle.onUpdate(
+        childrenUpdate("call-1", [endedChild(LEFT, "completed", left)]),
+        host.context,
+      ),
+      lifecycle.onUpdate(
+        childrenUpdate("call-1", [
+          workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right }),
+        ]),
+        host.context,
+      ),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(runs, ["starter", "stopper", "starter"]);
+    assert.ok(logged.length > 0);
+  });
+
+  test("HEVT-07: a bridge load while the next child waits keeps its SubagentStart from running", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const left = await endedSessionFile(directory, "child-1", ANSWERED);
+    const right = await sessionFile(directory, "child-2");
+    const { executor, steps, release } = heldExecutor("stopper");
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", left)]),
+      host.context,
+    );
+    const starting = lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right })]),
+      host.context,
+    );
+    await settleWork();
+
+    // act
+    runtime.advanceGeneration();
+    release();
+    await Promise.all([ending, starting]);
+
+    // assert
+    assert.ok(!steps.some((step) => step.startsWith("starter child-2")));
+  });
+
+  test("HEVT-07: a child of another workflow call starts while an end of the first is held", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const left = await endedSessionFile(directory, "child-1", ANSWERED);
+    const other = await sessionFile(directory, "child-2");
+    const { executor, steps, release } = heldExecutor("stopper");
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", left)]),
+      host.context,
+    );
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-2", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: other })]),
+      host.context,
+    );
+    const whileHeld = [...steps];
+    release();
+    await ending;
+
+    // assert
+    assert.deepStrictEqual(whileHeld.slice(-2), ["starter child-2 begins", "starter child-2 ends"]);
+  });
+});
+
+// A `tool_call` event of the tool `toolName` that the call `parent` made.
+function nestedCall(toolName: string, parent?: string): ToolCallEvent {
+  return {
+    type: "tool_call",
+    toolCallId: `${parent ?? "call-9"}/1`,
+    toolName,
+    input: { workflowRunId: "call-1", key: RIGHT },
+    ...(parent === undefined ? {} : { parentToolCallId: parent }),
+  } as unknown as ToolCallEvent;
+}
+
+describe("beforeLaunch (HEVT-07)", () => {
+  test("HEVT-07: a subagent_launch call waits for the end in progress of its workflow call, and only that call's", async (t) => {
+    // arrange
+    const left = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, steps, release } = heldExecutor("stopper");
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
+      host.context,
+    );
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", left)]),
+      host.context,
+    );
+
+    // act
+    const waits = [
+      lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1")),
+      lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-2")),
+      lifecycle.beforeLaunch(nestedCall("subagent_launch")),
+      lifecycle.beforeLaunch(nestedCall("bash", "call-1")),
+    ];
+    const launched = waits[0]?.then(() => [...steps]);
+    await settleWork();
+    release();
+    await ending;
+
+    // assert
+    assert.deepStrictEqual(
+      waits.map((wait) => wait !== undefined),
+      [true, false, false, false],
+    );
+    assert.deepStrictEqual((await launched)?.at(-1), "stopper child-1 ends");
+    assert.strictEqual(lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1")), undefined);
   });
 });

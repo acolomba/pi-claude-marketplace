@@ -143,6 +143,7 @@ import type {
   ResourcesDiscoverEvent,
   SessionCompactEvent,
   SessionShutdownEvent,
+  ToolCallEvent,
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
@@ -1971,11 +1972,25 @@ async function registerHooksBridgeWith(
     opts.executor,
     opts.isBackgroundRun,
   );
+  // HEVT-07: a workflow's `subagent_launch` call waits for the ends in
+  // progress of its workflow call before its PreToolUse hooks, so the next
+  // child starts after the previous child's end, as in Claude Code.
   pi.on(
     "tool_call",
-    bindWithMode((generation) =>
-      compositeHandlerFor(runtime, "PreToolUse", generation, pi, opts.executor, tools),
-    ),
+    bindWithMode((generation) => {
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        generation,
+        pi,
+        opts.executor,
+        tools,
+      );
+      return (event: ToolCallEvent, ctx: ExtensionContext) => {
+        const ends = subagents.beforeLaunch(event);
+        return ends === undefined ? handler(event, ctx) : ends.then(() => handler(event, ctx));
+      };
+    }),
   );
   pi.on(
     "tool_execution_update",

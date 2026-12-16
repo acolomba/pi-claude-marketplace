@@ -4725,6 +4725,89 @@ for (const { title, isBackgroundRun, expected } of [
   });
 }
 
+test("HEVT-07: a subagent_launch call of a workflow waits for the end in progress of an earlier child, with no PreToolUse hook", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-launch-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+      } as unknown as ToolInfo,
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: async (entry) => {
+      if (entry.claudeEvent === "SubagentStop") {
+        await held;
+      }
+
+      return { kind: "noop" };
+    },
+  });
+  for (const claudeEvent of ["SubagentStart", "SubagentStop"] as const) {
+    runtime.setRoutingBucket(claudeEvent, [routeEntry(claudeEvent, "", claudeEvent, cwd)]);
+  }
+
+  const context = makeContext(cwd, root);
+  const onUpdate = registeredHandler(recording.registrations, "tool_execution_update");
+  const running = workflowChildUpdate(sessionFile);
+  await onUpdate(running, context);
+  const ending = onUpdate(
+    {
+      ...running,
+      partialResult: {
+        content: [],
+        details: {
+          mode: "workflow",
+          results: [],
+          workflowChildren: {
+            version: 1,
+            children: [{ childId: "task-1", state: "completed", runId: "run-task-1", sessionFile }],
+          },
+        },
+      },
+    },
+    context,
+  );
+  const launch: ToolCallEvent = {
+    type: "tool_call",
+    toolCallId: "workflow-call/2",
+    parentToolCallId: "workflow-call",
+    toolName: "subagent_launch",
+    input: { workflowRunId: "workflow-call", key: "task-2", agent: "demo:plain" },
+  } as unknown as ToolCallEvent;
+  let launched = false;
+
+  // act
+  const approval = Promise.resolve(
+    registeredHandler(recording.registrations, "tool_call")(launch, context),
+  ).then(() => {
+    launched = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const launchedWhileHeld = launched;
+  release();
+  await Promise.all([ending, approval]);
+
+  // assert
+  assert.deepStrictEqual(
+    { launchedWhileHeld, launched },
+    { launchedWhileHeld: false, launched: true },
+  );
+});
+
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-proxy-rule-register-");
