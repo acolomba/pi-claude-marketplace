@@ -3,7 +3,10 @@ import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:f
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
-import { pluginMirrorKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import {
+  pluginCloneKey,
+  pluginMirrorKey,
+} from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   readCatalogFacts,
   type CatalogFacts,
@@ -65,6 +68,25 @@ async function writePluginJson(pluginRoot: string, manifest: object): Promise<vo
 async function commitMirror(mirrorDirectory: string, filepath: string): Promise<string> {
   const mirror = await initGitTestCheckout(mirrorDirectory);
   return mirror.commitPaths("initial", [filepath]);
+}
+
+const PINNED_COMMIT = "1111111111111111111111111111111111111111";
+
+/** Creates the clone folder of `cloneUrl` at `PINNED_COMMIT` with the folders `folders`. */
+async function pinnedClone(
+  source: PluginFactSource,
+  cloneUrl: string,
+  folders: readonly string[],
+): Promise<string> {
+  const cloneDirectory = await source.locations.pluginCloneDir(
+    pluginCloneKey(cloneUrl, PINNED_COMMIT),
+  );
+  await mkdir(cloneDirectory, { recursive: true });
+  for (const folder of folders) {
+    await mkdir(path.join(cloneDirectory, folder));
+  }
+
+  return cloneDirectory;
 }
 
 describe("readCatalogFacts from the plugin files", () => {
@@ -191,7 +213,7 @@ describe("readCatalogFacts from the plugin files", () => {
     });
   });
 
-  for (const mcpImplementation of ["adapter", "builtin"] as const) {
+  for (const mcpImplementation of ["adapter", "builtin", "none"] as const) {
     test(`turns a read that throws into a failed fact without the error text under ${mcpImplementation}`, async (testContext) => {
       // arrange
       const source = await thirdPartySource(testContext);
@@ -295,17 +317,19 @@ describe("readCatalogFacts from the plugin files", () => {
     });
   }
 
-  test("MREC-03: a git source with no clone stays not downloaded under Pi's built-in MCP", async (testContext) => {
-    // arrange
-    const source = await thirdPartySource(testContext);
-    const factOf = await directReads({ ...source, mcpImplementation: "builtin" });
+  for (const mcpImplementation of ["builtin", "none"] as const) {
+    test(`MREC-03: a git source with no clone stays not downloaded under ${mcpImplementation}`, async (testContext) => {
+      // arrange
+      const source = await thirdPartySource(testContext);
+      const factOf = await directReads({ ...source, mcpImplementation });
 
-    // act
-    const fact = await factOf({ name: "cold-plugin", source: "https://example.com/cold" });
+      // act
+      const fact = await factOf({ name: "cold-plugin", source: "https://example.com/cold" });
 
-    // assert
-    assert.deepStrictEqual(fact, { kind: "cold" });
-  });
+      // assert
+      assert.deepStrictEqual(fact, { kind: "cold" });
+    });
+  }
 
   test("names binaries as unsupported for an official marketplace name", async (testContext) => {
     // arrange
@@ -334,6 +358,106 @@ describe("readCatalogFacts from the plugin files", () => {
       notes: ["contains binaries"],
     });
   });
+
+  test("turns a clone whose commit cannot be read into a failed fact", async (testContext) => {
+    // arrange
+    const source = await thirdPartySource(testContext);
+    const cloneUrl = "https://example.com/broken-plugin";
+    const mirrorDirectory = await source.locations.pluginCloneDir(pluginMirrorKey(cloneUrl));
+    await mkdir(path.join(mirrorDirectory, ".git"), { recursive: true });
+    const factOf = await directReads(source);
+
+    // act
+    const fact = await factOf({ name: "broken-plugin", source: cloneUrl });
+
+    // assert
+    assert.deepStrictEqual(fact, { kind: "failed", reason: "source missing" });
+  });
+
+  test("names the unsupported kind of a partially available cloned plugin", async (testContext) => {
+    // arrange
+    const source = await thirdPartySource(testContext);
+    const cloneUrl = "https://example.com/partial-plugin";
+    await pinnedClone(source, cloneUrl, ["skills"]);
+    const factOf = await directReads(source);
+
+    // act
+    const fact = await factOf({
+      name: "partial-plugin",
+      source: { source: "url", url: cloneUrl, sha: PINNED_COMMIT },
+      themes: ["dark"],
+    });
+
+    // assert
+    assert.deepStrictEqual(fact, {
+      kind: "resolved",
+      state: "partially-available",
+      unsupported: ["themes"],
+      notes: ["contains themes"],
+      version: "111111111111",
+    });
+  });
+
+  test("names binaries of a cloned plugin as unsupported for an official marketplace name", async (testContext) => {
+    // arrange
+    const source = await thirdPartySource(testContext);
+    const cloneUrl = "https://example.com/official-binaries";
+    await pinnedClone(source, cloneUrl, ["skills"]);
+    const factOf = await directReads({
+      ...source,
+      marketplace: { ...source.marketplace, name: "claude-plugins-official" },
+    });
+    const entry: ManifestPluginEntry = {
+      name: "official-binaries",
+      source: { source: "url", url: cloneUrl, sha: PINNED_COMMIT },
+      ...{ binaries: { tool: "https://example.com/tool" } },
+    };
+
+    // act
+    const fact = await factOf(entry);
+
+    // assert
+    assert.deepStrictEqual(fact, {
+      kind: "resolved",
+      state: "partially-available",
+      unsupported: ["binaries"],
+      notes: ["contains binaries"],
+      version: "111111111111",
+    });
+  });
+
+  for (const { mcpImplementation, state, unsupported } of [
+    { mcpImplementation: "adapter", state: "installable", unsupported: [] },
+    { mcpImplementation: "builtin", state: "partially-available", unsupported: ["mcpServers"] },
+    { mcpImplementation: "none", state: "installable", unsupported: [] },
+  ] as const) {
+    test(`MREC-03: a cloned plugin with an sse server is ${state} under ${mcpImplementation}`, async (testContext) => {
+      // arrange
+      const source = await thirdPartySource(testContext);
+      const cloneUrl = "https://example.com/sse-plugin";
+      const cloneDirectory = await pinnedClone(source, cloneUrl, []);
+      await writeFile(
+        path.join(cloneDirectory, ".mcp.json"),
+        JSON.stringify({ mcpServers: { events: { type: "sse", url: "http://127.0.0.1:9/sse" } } }),
+      );
+      const factOf = await directReads({ ...source, mcpImplementation });
+
+      // act
+      const fact = await factOf({
+        name: "sse-plugin",
+        source: { source: "url", url: cloneUrl, sha: PINNED_COMMIT },
+      });
+
+      // assert
+      assert.deepStrictEqual(fact, {
+        kind: "resolved",
+        state,
+        unsupported,
+        notes: [],
+        version: "111111111111",
+      });
+    });
+  }
 
   for (const { mcpImplementation, server, state, unsupported } of [
     {

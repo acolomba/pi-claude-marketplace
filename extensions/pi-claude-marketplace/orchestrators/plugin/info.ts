@@ -604,7 +604,7 @@ const OWN_MANIFEST_NOT_READABLE: OwnManifestRead = { kind: "not-readable" };
  *
  * A probe throw -- a mirror that exists but whose `.git/HEAD` is corrupt or
  * concurrently rewritten -- folds to `undefined` rather than propagating, the
- * same degrade `probeManifestEntry` applies to the same failure. One broken
+ * same degrade `pluginFactReader` applies to the same failure. One broken
  * mirror must not fail a whole read-only block.
  */
 async function resolveInfoPluginRootFsOnly(

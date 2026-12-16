@@ -27,11 +27,8 @@ import {
 } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { loadMarketplaceManifest } from "../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import { addMarketplace } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
+import { pluginFactReader } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/candidate-facts.ts";
 import { collectPluginClonesLocked } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-gc.ts";
-import {
-  probeManifestEntry,
-  type ManifestEntry,
-} from "../../extensions/pi-claude-marketplace/orchestrators/plugin/git-source-probe.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { loadState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -40,8 +37,10 @@ import { checkoutFailure, createGitOpsFake, recordedCalls } from "../platform/gi
 import { gitTestCheckout, initGitTestCheckout } from "../platform/git-test-repository.ts";
 import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
 
+import type { ManifestPluginEntry } from "../../extensions/pi-claude-marketplace/domain/manifest-lookup.ts";
 import type { ScopedLocations } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionContext } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { PluginFact } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { NotificationRun } from "../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 
 const OTHER_URL = "https://other.example.com/different";
@@ -108,7 +107,7 @@ async function withTmpScope<T>(
 
 async function buildCheckout(
   cwd: string,
-  options: { readonly originUrl?: string; readonly plugins: readonly ManifestEntry[] },
+  options: { readonly originUrl?: string; readonly plugins: readonly ManifestPluginEntry[] },
 ): Promise<string> {
   const root = await mkdtemp(path.join(cwd, "seed-fixture-"));
   await mkdir(path.join(root, ".claude-plugin"), { recursive: true });
@@ -132,7 +131,7 @@ async function buildCheckout(
   return root;
 }
 
-function gitSubdirEntry(url: string, sha?: string): ManifestEntry {
+function gitSubdirEntry(url: string, sha?: string): ManifestPluginEntry {
   return {
     name: "foo",
     source: {
@@ -144,16 +143,15 @@ function gitSubdirEntry(url: string, sha?: string): ManifestEntry {
   };
 }
 
-async function firstEntry(
-  locations: ScopedLocations,
-): Promise<{ readonly entry: ManifestEntry; readonly marketplaceRoot: string }> {
+/** Reads what the plugin files say about the first entry of the recorded marketplace `mp`. */
+async function firstEntryFact(locations: ScopedLocations): Promise<PluginFact> {
   const state = await loadState(locations.extensionRoot);
   const marketplace = state.marketplaces.mp;
   assert.ok(marketplace);
   const manifest = await loadMarketplaceManifest(marketplace.manifestPath);
   const entry = manifest.plugins[0];
   assert.ok(entry);
-  return { entry, marketplaceRoot: marketplace.marketplaceRoot };
+  return pluginFactReader({ locations, marketplace, mcpImplementation: "adapter" })(entry);
 }
 
 test("seeds a same-repository URL plugin mirror with one marketplace clone", async () => {
@@ -179,21 +177,14 @@ test("seeds a same-repository URL plugin mirror with one marketplace clone", asy
 
     // assert
     const mirror = await locations.pluginCloneDir(pluginMirrorKey(REPO_URL));
-    const { entry, marketplaceRoot } = await firstEntry(locations);
+    const fact = await firstEntryFact(locations);
     assert.deepStrictEqual(
       gitBoundary.state.calls.clone.map(({ url }) => url),
       [REPO_URL],
     );
     assert.strictEqual(await pathExists(mirror), true);
-    assert.strictEqual(
-      await probeManifestEntry(
-        entry,
-        { marketplaceRoot, marketplaceName: "third-party", marketplaceSource: undefined },
-        locations,
-        "adapter",
-      ),
-      "available",
-    );
+    assert.ok(fact.kind === "resolved");
+    assert.strictEqual(fact.state, "installable");
     assert.deepStrictEqual(boundary.notifications, [{ message: "● mp [project] (added)" }]);
     verify(boundary.ctx);
     verify(boundary.ui);
@@ -223,18 +214,11 @@ test("seeds a matching path marketplace without network operations", async () =>
 
     // assert
     const mirror = await locations.pluginCloneDir(pluginMirrorKey(REPO_URL));
-    const { entry, marketplaceRoot } = await firstEntry(locations);
+    const fact = await firstEntryFact(locations);
     assert.deepStrictEqual(recordedCalls(gitBoundary.state.calls), {});
     assert.strictEqual(await pathExists(mirror), true);
-    assert.strictEqual(
-      await probeManifestEntry(
-        entry,
-        { marketplaceRoot, marketplaceName: "third-party", marketplaceSource: undefined },
-        locations,
-        "adapter",
-      ),
-      "available",
-    );
+    assert.ok(fact.kind === "resolved");
+    assert.strictEqual(fact.state, "installable");
     verify(boundary.ctx);
     verify(boundary.ui);
   });
@@ -263,17 +247,9 @@ test("leaves a different-repository plugin remote and unseeded", async () => {
 
     // assert
     const otherMirror = await locations.pluginCloneDir(pluginMirrorKey(OTHER_URL));
-    const { entry, marketplaceRoot } = await firstEntry(locations);
+    const fact = await firstEntryFact(locations);
     assert.strictEqual(await pathExists(otherMirror), false);
-    assert.strictEqual(
-      await probeManifestEntry(
-        entry,
-        { marketplaceRoot, marketplaceName: "third-party", marketplaceSource: undefined },
-        locations,
-        "adapter",
-      ),
-      "remote",
-    );
+    assert.deepStrictEqual(fact, { kind: "cold" });
     assert.deepStrictEqual(
       gitBoundary.state.calls.clone.map(({ url }) => url),
       [REPO_URL],

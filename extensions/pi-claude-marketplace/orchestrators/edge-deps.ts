@@ -45,13 +45,12 @@ import { errorMessage } from "../shared/errors.ts";
 import { ownValue, setOwn } from "../shared/own-key.ts";
 
 import { pluginFactReader } from "./plugin/candidate-facts.ts";
-import { probeManifestEntry } from "./plugin/git-source-probe.ts";
 import { classifyInstalledForImplementation } from "./plugin/list-installed-row.ts";
+import { classifyPluginFact } from "./plugin/plugin-state-classifier.ts";
 
+import type { ManifestPluginEntry } from "../domain/manifest-lookup.ts";
 import type { MarketplaceManifest } from "../domain/manifest.ts";
 import type { ActiveMcpImplementation } from "../domain/mcp-implementation.ts";
-import type { ResolveContext } from "../domain/resolver-types.ts";
-import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { PluginIndexRow } from "../shared/completion-cache.ts";
 import type { Scope } from "../shared/types.ts";
@@ -158,36 +157,18 @@ async function classifyInstalledPluginRow(
 }
 
 /**
- * LIST-02 / D-67-02: build the cache row for ONE not-installed manifest entry
- * via the shared `classifyManifestEntry`, over the view of `mcpImplementation`
- * that `list` applies (D-P6-22). `partially-available` is emitted DISTINCTLY
- * from `unavailable` so the `--partial`-gated candidate sets can offer
- * `available + partially-available`. A probe failure is structural unavailability; the
- * cache row carries no diagnostic notes (the `list` surface renders detail).
+ * LIST-02 / D-67-02: builds the cache row for ONE manifest entry that is not
+ * installed. `list` and the completions read the same fact of the entry, so
+ * their states cannot differ (RSTA-01). `partially-available` stays apart from
+ * `unavailable`, so the `--partial` candidate sets can offer it.
  */
 async function classifyNotInstalledPluginRow(
-  entry: MarketplaceManifest["plugins"][number],
-  marketplaceContext: Pick<
-    ResolveContext,
-    "marketplaceRoot" | "marketplaceName" | "marketplaceSource"
-  >,
-  locations: ScopedLocations,
-  mcpImplementation: ActiveMcpImplementation,
+  entry: ManifestPluginEntry,
+  factOf: ComposeInstalledListRowOptions["factOf"],
 ): Promise<PluginIndexRow> {
-  // RSTA-01 / RSTA-03: the shared presence-derived probe owns the git-source
-  // classification (a not-installed url/git-subdir/github entry with a cold clone
-  // classifies `remote`; a warm one resolves the three-way verdict) AND the
-  // catch-to-`unavailable` fold -- including a presence-probe throw on a
-  // corrupt mirror -- at parity with `list-candidate-row`'s availableRowMessage -- both
-  // surfaces route through the SAME `probeManifestEntry`, so the bucket never
-  // diverges. No local try/catch is needed -- `probeManifestEntry` folds every
-  // throw internally and never throws, so one broken mirror degrades one row
-  // instead of poisoning the marketplace's completion index.
-  const status = await probeManifestEntry(entry, marketplaceContext, locations, mcpImplementation);
-
   return {
     name: entry.name,
-    status,
+    status: classifyPluginFact(await factOf(entry)),
     ...(entry.version !== undefined && { version: entry.version }),
   };
 }
@@ -250,18 +231,14 @@ export function makeLocationsResolver(
         }
 
         const parsed = await loadMarketplaceManifest(mp.manifestPath);
-        const marketplaceContext = {
-          marketplaceRoot: mp.marketplaceRoot,
-          marketplaceName: marketplace,
-          marketplaceSource: mp.source,
-        };
+        const factOf = pluginFactReader({ locations, marketplace: mp, mcpImplementation });
         const installedRowOptions = {
           pluginScope: scope,
           marketplaceScope: scope,
           marketplace: mp,
           cwd,
           mcpImplementation,
-          factOf: pluginFactReader({ locations, marketplace: mp, mcpImplementation }),
+          factOf,
         };
 
         const installedNames = new Set(Object.keys(mp.plugins));
@@ -287,12 +264,7 @@ export function makeLocationsResolver(
 
           rows.push(
             // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one row each
-            await classifyNotInstalledPluginRow(
-              entry,
-              marketplaceContext,
-              locations,
-              mcpImplementation,
-            ),
+            await classifyNotInstalledPluginRow(entry, factOf),
           );
         }
 

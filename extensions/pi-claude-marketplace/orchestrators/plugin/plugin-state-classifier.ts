@@ -3,7 +3,7 @@
 // D-67-02 / LIST-02: the SINGLE shared per-entry plugin-state classifier. Both
 // the list row owners (`composeInstalledListRow` / `availableRowMessage`) and
 // the completions (`orchestrators/edge-deps.ts`) derive their finer plugin
-// state from THESE two functions -- there is no second classifier. For an
+// state from THESE functions -- there is no second classifier. For an
 // installed record, both reach `classifyInstalledRecord` through one
 // composition, `list-installed-row.ts::classifyInstalledForImplementation`,
 // which also owns the disabled short-circuit and the MCP verdict read. The two
@@ -19,6 +19,7 @@
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 
 import type { ResolvedPlugin } from "../../domain/resolver-types.ts";
+import type { PluginFact } from "../../shared/completion-cache.ts";
 
 /**
  * The finer installed-inventory states the classifier derives from a persisted
@@ -53,10 +54,9 @@ export type InstalledClassification =
  * The not-installed manifest-entry states. `available` / `partially-available` /
  * `unavailable` map 1:1 onto the resolver's three-way `ResolvedPlugin.state`
  * discriminant (D-64-01). `remote` (RSTA-01 / D-80-06) is the extra
- * not-installed git-source-with-no-materialized-clone bucket: it is derived at
- * the CLASSIFICATION layer (in `git-source-probe.ts::probeManifestEntry`) from
- * fs-only clone/mirror presence, NOT a resolver arm -- the resolver union stays
- * strictly three-way (NFR-7).
+ * not-installed git-source-with-no-materialized-clone bucket: it comes from a
+ * `cold` fact (`candidate-facts.ts`), NOT from a resolver arm -- the resolver
+ * union stays strictly three-way (NFR-7).
  */
 export type ManifestEntryClassification =
   "available" | "partially-available" | "unavailable" | "remote";
@@ -192,10 +192,9 @@ export function classifyInstalledRecord(
  * deliberately has no runtime default: under `noImplicitReturns`, a future
  * fourth `ResolvedPlugin` arm makes this function fail typecheck.
  *
- * Return type EXCLUDES `remote` (RSTA-01 / NFR-7): `remote` is derived at the
- * classification layer from fs-only clone/mirror presence
- * (`git-source-probe.ts::probeManifestEntry`), never from a `ResolvedPlugin`, so
- * a resolver-driven classification is provably one of the three-way arms.
+ * Return type EXCLUDES `remote` (RSTA-01 / NFR-7): `remote` comes from a
+ * `cold` fact (`candidate-facts.ts`), never from a `ResolvedPlugin`, so a
+ * resolver-driven classification is provably one of the three-way arms.
  */
 export function classifyManifestEntry(
   resolved: Pick<ResolvedPlugin, "state">,
@@ -207,5 +206,22 @@ export function classifyManifestEntry(
       return "partially-available";
     case "unavailable":
       return "unavailable";
+  }
+}
+
+/**
+ * RSTA-01 / LIST-02: classifies the fact of a catalog entry that is not
+ * installed. A plugin that is not downloaded is `remote`, and a read that
+ * failed is `unavailable`. The `switch` has no runtime default, so a new kind
+ * of fact fails typecheck here.
+ */
+export function classifyPluginFact(fact: PluginFact): ManifestEntryClassification {
+  switch (fact.kind) {
+    case "cold":
+      return "remote";
+    case "failed":
+      return "unavailable";
+    case "resolved":
+      return classifyManifestEntry(fact);
   }
 }

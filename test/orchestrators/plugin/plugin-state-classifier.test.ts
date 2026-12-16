@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   classifyInstalledRecord,
   classifyManifestEntry,
+  classifyPluginFact,
   type InstalledClassification,
   type InstalledRecordLike,
   type ManifestEntryClassification,
@@ -11,6 +12,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/plugin-state-classifier.ts";
 
 import type { ResolvedPlugin } from "../../../extensions/pi-claude-marketplace/domain/resolver-types.ts";
+import type { PluginFact } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
 void ("partially-installed-upgradable" satisfies InstalledClassification);
 void ("remote" satisfies ManifestEntryClassification);
@@ -233,6 +235,61 @@ describe("classifyManifestEntry", () => {
 
       // assert
       assert.strictEqual(manifestStatus, expectedStatus);
+    });
+  }
+});
+
+describe("classifyPluginFact", () => {
+  for (const { title, fact, status } of [
+    {
+      title: "maps a plugin that is not downloaded to remote",
+      fact: { kind: "cold" },
+      status: "remote",
+    },
+    {
+      title: "maps a failed read to unavailable",
+      fact: { kind: "failed", reason: "unreadable" },
+      status: "unavailable",
+    },
+    {
+      title: "maps a resolved installable plugin to available",
+      fact: { kind: "resolved", state: "installable", unsupported: [], notes: [] },
+      status: "available",
+    },
+    {
+      title: "maps a resolved partially available plugin without collapsing its state",
+      fact: {
+        kind: "resolved",
+        state: "partially-available",
+        unsupported: ["lspServers"],
+        notes: ["contains lspServers"],
+      },
+      status: "partially-available",
+    },
+    {
+      title: "maps a resolved unavailable plugin to unavailable",
+      fact: {
+        kind: "resolved",
+        state: "unavailable",
+        unsupported: [],
+        notes: ["source dir does not exist"],
+      },
+      status: "unavailable",
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly fact: PluginFact;
+    readonly status: ManifestEntryClassification;
+  }[]) {
+    test(title, () => {
+      // arrange
+      const expectedStatus = status;
+
+      // act
+      const factStatus = classifyPluginFact(fact);
+
+      // assert
+      assert.strictEqual(factStatus, expectedStatus);
     });
   }
 });
