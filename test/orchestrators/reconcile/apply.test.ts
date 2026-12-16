@@ -1958,25 +1958,10 @@ describe("applyReconcile", () => {
       plugin: "hello",
     });
     const completionCache = createCompletionCache();
-    const peerCompletionCache = createCompletionCache();
     const pluginCachePath = await project.pluginCacheFile("mp");
     const unrelatedCachePath = await project.pluginCacheFile("unrelated");
-    await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "hello", status: "installed" }]),
-    );
-    await rm(pluginCachePath, { force: true });
-    await peerCompletionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "peer-hello", status: "installed" }]),
-    );
-    await rm(pluginCachePath, { force: true });
-    await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-      Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    );
-    await rm(unrelatedCachePath, { force: true });
-    await peerCompletionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-      Promise.resolve([{ name: "peer-unrelated", status: "available" }]),
-    );
-    await rm(path.dirname(path.dirname(unrelatedCachePath)), { force: true, recursive: true });
+    await writeUnder(pluginCachePath, "target\n");
+    await writeUnder(unrelatedCachePath, "unrelated\n");
 
     // act
     await applyReconcileWithRouting({
@@ -2000,29 +1985,6 @@ describe("applyReconcile", () => {
       hooksRouting,
     });
     const afterSecondTree = await retryTree(project.scopeRoot);
-    let ownerRebuilds = 0;
-    const ownerRows = await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-      ownerRebuilds += 1;
-      return Promise.resolve([{ name: "hello", status: "available" }]);
-    });
-    const peerRows = await peerCompletionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "mp",
-      () => Promise.reject(new Error("peer cache must stay warm")),
-    );
-    const ownerUnrelatedRows = await completionCache.getPluginIndex(
-      unrelatedCachePath,
-      "project",
-      "unrelated",
-      () => Promise.reject(new Error("owner unrelated cache must stay warm")),
-    );
-    const peerUnrelatedRows = await peerCompletionCache.getPluginIndex(
-      unrelatedCachePath,
-      "project",
-      "unrelated",
-      () => Promise.reject(new Error("peer unrelated cache must stay warm")),
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -2039,6 +2001,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(afterSecondTree, [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/cache/",
+      "pi-claude-marketplace/cache/plugins/",
+      "pi-claude-marketplace/cache/plugins/unrelated.json",
       "pi-claude-marketplace/data/",
       "pi-claude-marketplace/data/mp/",
       "pi-claude-marketplace/resources/",
@@ -2054,11 +2019,7 @@ describe("applyReconcile", () => {
       peerRuntime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId),
       ["hello"],
     );
-    assert.equal(ownerRebuilds, 1);
-    assert.deepStrictEqual(ownerRows, [{ name: "hello", status: "available" }]);
-    assert.deepStrictEqual(peerRows, [{ name: "peer-hello", status: "installed" }]);
-    assert.deepStrictEqual(ownerUnrelatedRows, [{ name: "owner-unrelated", status: "available" }]);
-    assert.deepStrictEqual(peerUnrelatedRows, [{ name: "peer-unrelated", status: "available" }]);
+    assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     verifyBoundary();
   });
 
@@ -4762,10 +4723,7 @@ describe("applyReconcile", () => {
     const { gitOps, clonedUrls } = createOfflineGitOps();
     const completionCache = createCompletionCache();
     const pluginCachePath = await project.pluginCacheFile("mp");
-    await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "hello", status: "installed" }]),
-    );
-    await rm(path.dirname(path.dirname(pluginCachePath)), { force: true, recursive: true });
+    await writeUnder(pluginCachePath, "kept\n");
     const beforeTree = await retryTree(project.scopeRoot);
 
     // act
@@ -4778,12 +4736,6 @@ describe("applyReconcile", () => {
       gitOps,
       hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     });
-    const retainedRows = await completionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "mp",
-      () => Promise.reject(new Error("failed uninstall must preserve its completion rows")),
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -4804,7 +4756,7 @@ describe("applyReconcile", () => {
     ]);
     assert.equal(await readFile(project.stateJsonPath, "utf8"), "{ half written");
     assert.deepStrictEqual(await retryTree(project.scopeRoot), beforeTree);
-    assert.deepStrictEqual(retainedRows, [{ name: "hello", status: "installed" }]);
+    assert.equal(await readFile(pluginCachePath, "utf8"), "kept\n");
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });

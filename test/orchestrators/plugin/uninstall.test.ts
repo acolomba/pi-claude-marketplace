@@ -1469,14 +1469,8 @@ test("MSG-SD-3: uninstall NEVER emits soft-dep markers (structural via V2 Plugin
 });
 
 test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace", async () => {
-  // invalidateMarketplaceCache runs in uninstallPlugin's
-  // post-state-commit window (after withStateGuard closes, before
-  // pluginDataDir rm). The plugin moves from status="installed" ->
-  // status="available", so the cached plugin index for this (scope,
-  // marketplace) pair MUST be dropped. Memory-only op; the file is left
-  // intact as a rebuild source. Test pattern: pre-warm memory + delete
-  // the on-disk file -> run uninstall -> next read MUST re-invoke
-  // rebuild (proves memory cleared).
+  // The uninstall changes the plugin's row from installed to available, so the
+  // cache drop follows the state save.
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-d03inv-"));
     try {
@@ -1489,17 +1483,9 @@ test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace"
         completionCache,
       );
 
-      // Pre-warm the plugin index memory entry.
       const pluginCachePath = await locations.pluginCacheFile("mp");
-      let rebuildCount = 0;
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "installed" }]);
-      });
-      assert.equal(rebuildCount, 1, "pre-test: rebuild invoked on first read");
-
-      // Drop the on-disk cache file so the next memory-miss MUST rebuild.
-      await rm(pluginCachePath, { force: true });
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
 
       const { ctx, run } = makeCtx();
 
@@ -1513,14 +1499,8 @@ test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace"
         plugin: "hello",
       });
 
-      // Memory must be cleared; with file absent, next read invokes rebuild.
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "available" }]);
-      });
-
       // assert
-      assert.equal(rebuildCount, 2, "post-invalidation read re-invokes rebuild");
+      assert.equal(await pathExists(pluginCachePath), false);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -3340,9 +3320,8 @@ test("preservation bypasses the data path while retiring routes, caches and the 
       });
       const completionCache = createCompletionCache();
       const pluginCachePath = await locations.pluginCacheFile("mp");
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-        Promise.resolve([{ name: "solo", status: "installed" }]),
-      );
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
       const uninstallPlugin = createUninstallOperation(hooksRouting, completionCache);
       const { ctx, run, notifications } = makeCtx();
 
@@ -3357,9 +3336,6 @@ test("preservation bypasses the data path while retiring routes, caches and the 
         keepData: true,
       });
       const cacheFilePresent = await pathExists(pluginCachePath);
-      const rows = await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-        Promise.resolve([{ name: "solo", status: "available" }]),
-      );
       const repeatedOutcome = await uninstallPlugin({
         ctx,
         run,
@@ -3400,7 +3376,6 @@ test("preservation bypasses the data path while retiring routes, caches and the 
       );
       assert.strictEqual(await pathExists(path.join(locations.pluginClonesDir, "keySolo")), false);
       assert.strictEqual(cacheFilePresent, false);
-      assert.deepStrictEqual(rows, [{ name: "solo", status: "available" }]);
       assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
       assert.deepStrictEqual(notifications, [
         {
@@ -5136,10 +5111,8 @@ test("retry proof: uninstall: a refused cache drop leaves the cache file and the
       const locations = locationsFor("project", cwd);
       await seedFullPlugin(locations, "mp", "hello", cwd);
       const targets = await retryTargets(cwd, "mp", "hello");
-      await completionCache.getPluginIndex(targets.cacheFile, "project", "mp", () =>
-        Promise.resolve([{ name: "hello", status: "installed" }]),
-      );
-      const cacheBytes = await readFile(targets.cacheFile, "utf8");
+      await mkdir(path.dirname(targets.cacheFile), { recursive: true });
+      await writeFile(targets.cacheFile, "kept\n", "utf8");
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -5189,7 +5162,7 @@ test("retry proof: uninstall: a refused cache drop leaves the cache file and the
         },
       ]);
       assert.equal(await readFile(locations.stateJsonPath, "utf8"), firstStateBytes);
-      assert.equal(await readFile(targets.cacheFile, "utf8"), cacheBytes);
+      assert.equal(await readFile(targets.cacheFile, "utf8"), "kept\n");
       assert.deepStrictEqual(firstSchedule, [
         "unstage:skill:uni-skill",
         "unstage:command:uni-cmd.md",

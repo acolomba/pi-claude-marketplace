@@ -5143,17 +5143,19 @@ test("drops a changed target after persistence and before its plugin cascade", a
     record.lastSuccessfulManifest = '{"name":"valid-marketplace","plugins":[]}';
     await saveState(locations.extensionRoot, state);
     const pluginCachePath = await locations.pluginCacheFile("official");
-    let rebuildCount = 0;
-    await completionCache.getPluginIndex(pluginCachePath, "project", "official", () => {
-      rebuildCount += 1;
-      return Promise.resolve([{ name: "stale-plugin", status: "available" }]);
-    });
-    await rm(pluginCachePath, { force: true });
+    await mkdir(path.dirname(pluginCachePath), { recursive: true });
+    await writeFile(pluginCachePath, "stale\n", "utf8");
     let cascadeObservation:
-      { readonly dropCount: number; readonly state: ExtensionState } | undefined;
+      | {
+          readonly dropCount: number;
+          readonly cacheFilePresent: boolean;
+          readonly state: ExtensionState;
+        }
+      | undefined;
     const pluginUpdate: PluginUpdateFn = async (plugin) => {
       cascadeObservation = {
         dropCount: drop.mock.callCount(),
+        cacheFilePresent: await pathExists(pluginCachePath),
         state: await loadState(locations.extensionRoot),
       };
       return {
@@ -5179,15 +5181,6 @@ test("drops a changed target after persistence and before its plugin cascade", a
       gitOps,
       pluginUpdate,
     });
-    const rows = await completionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "official",
-      () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "fresh-plugin", status: "available" }]);
-      },
-    );
 
     // assert
     const expectedState: ExtensionState = {
@@ -5212,15 +5205,18 @@ test("drops a changed target after persistence and before its plugin cascade", a
       },
     ]);
     assert.deepStrictEqual(await loadState(locations.extensionRoot), expectedState);
-    assert.deepStrictEqual(rows, [{ name: "fresh-plugin", status: "available" }]);
-    assert.deepStrictEqual(cascadeObservation, { dropCount: 1, state: expectedState });
-    assert.strictEqual(rebuildCount, 2);
+    assert.deepStrictEqual(cascadeObservation, {
+      dropCount: 1,
+      cacheFilePresent: false,
+      state: expectedState,
+    });
+    assert.strictEqual(await pathExists(pluginCachePath), false);
     assert.strictEqual(drop.mock.callCount(), 1);
     assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [pluginCachePath, "project", "official"]);
   });
 });
 
-test("leaves completion rows intact when a marketplace refresh has no effect", async () => {
+test("leaves the cache file in place when a marketplace refresh has no effect", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const marketplaceRoot = path.join(cwd, "marketplace");
@@ -5229,13 +5225,8 @@ test("leaves completion rows intact when a marketplace refresh has no effect", a
     const completionCache = createCompletionCache();
     const locations = locationsFor("project", cwd);
     const pluginCachePath = await locations.pluginCacheFile("no-effect");
-    let rebuildCount = 0;
-    const expectedRows = [{ name: "still-current", status: "available" }] as const;
-    await completionCache.getPluginIndex(pluginCachePath, "project", "no-effect", () => {
-      rebuildCount += 1;
-      return Promise.resolve(expectedRows);
-    });
-    await rm(pluginCachePath, { force: true });
+    await mkdir(path.dirname(pluginCachePath), { recursive: true });
+    await writeFile(pluginCachePath, "still current\n", "utf8");
     const { ctx, run, notifications } = makeCtx();
     const git = makeForbiddenGitOps();
 
@@ -5249,22 +5240,12 @@ test("leaves completion rows intact when a marketplace refresh has no effect", a
       cwd,
       gitOps: git.gitOps,
     });
-    const rows = await completionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "no-effect",
-      () => {
-        rebuildCount += 1;
-        return Promise.resolve([]);
-      },
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
       { message: "● no-effect [project] (skipped) {up-to-date}" },
     ]);
-    assert.deepStrictEqual(rows, expectedRows);
-    assert.strictEqual(rebuildCount, 1);
+    assert.strictEqual(await readFile(pluginCachePath, "utf8"), "still current\n");
     assert.deepStrictEqual(git.calls, []);
   });
 });
@@ -5485,7 +5466,7 @@ test("updateAllMarketplaces forwards the optional plugin cascade port", async (t
   });
 });
 
-test("all-target update drops changed rows in project-before-user order and isolates no-effect and peer rows", async (testContext) => {
+test("all-target update drops the cache files of changed targets in project-before-user order and keeps the file of an unchanged one", async (testContext) => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const now = new Date("2026-09-08T08:00:00.000Z");
@@ -5525,28 +5506,15 @@ test("all-target update drops changed rows in project-before-user order and isol
     });
     const { ctx, run, notifications } = makeCtx();
     const completionCache = createCompletionCache();
-    const peerCache = createCompletionCache();
     const drop = testContext.mock.method(completionCache, "dropMarketplaceCache");
     const targetPaths = {
       projectAlpha: await projectLocations.pluginCacheFile("alpha"),
       projectBeta: await projectLocations.pluginCacheFile("beta"),
       userAlpha: await userLocations.pluginCacheFile("alpha"),
     };
-    for (const [key, pluginCachePath] of Object.entries(targetPaths)) {
-      await completionCache.getPluginIndex(
-        pluginCachePath,
-        key.startsWith("project") ? "project" : "user",
-        key.endsWith("Alpha") ? "alpha" : "beta",
-        () => Promise.resolve([{ name: `owner-${key}`, status: "available" }]),
-      );
-      await rm(pluginCachePath, { force: true });
-      await peerCache.getPluginIndex(
-        pluginCachePath,
-        key.startsWith("project") ? "project" : "user",
-        key.endsWith("Alpha") ? "alpha" : "beta",
-        () => Promise.resolve([{ name: `peer-${key}`, status: "available" }]),
-      );
-      await rm(pluginCachePath, { force: true });
+    for (const pluginCachePath of Object.values(targetPaths)) {
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "cached\n", "utf8");
     }
 
     // act
@@ -5556,37 +5524,6 @@ test("all-target update drops changed rows in project-before-user order and isol
       run,
       cwd,
     });
-    const ownerRows = {
-      projectAlpha: await completionCache.getPluginIndex(
-        targetPaths.projectAlpha,
-        "project",
-        "alpha",
-        () => Promise.resolve([{ name: "fresh-projectAlpha", status: "available" }]),
-      ),
-      projectBeta: await completionCache.getPluginIndex(
-        targetPaths.projectBeta,
-        "project",
-        "beta",
-        () => Promise.resolve([{ name: "fresh-projectBeta", status: "available" }]),
-      ),
-      userAlpha: await completionCache.getPluginIndex(targetPaths.userAlpha, "user", "alpha", () =>
-        Promise.resolve([{ name: "fresh-userAlpha", status: "available" }]),
-      ),
-    };
-    const peerRows = {
-      projectAlpha: await peerCache.getPluginIndex(
-        targetPaths.projectAlpha,
-        "project",
-        "alpha",
-        () => Promise.resolve([{ name: "fresh-peer-projectAlpha", status: "available" }]),
-      ),
-      projectBeta: await peerCache.getPluginIndex(targetPaths.projectBeta, "project", "beta", () =>
-        Promise.resolve([{ name: "fresh-peer-projectBeta", status: "available" }]),
-      ),
-      userAlpha: await peerCache.getPluginIndex(targetPaths.userAlpha, "user", "alpha", () =>
-        Promise.resolve([{ name: "fresh-peer-userAlpha", status: "available" }]),
-      ),
-    };
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -5622,16 +5559,9 @@ test("all-target update drops changed rows in project-before-user order and isol
         },
       },
     });
-    assert.deepStrictEqual(ownerRows, {
-      projectAlpha: [{ name: "fresh-projectAlpha", status: "available" }],
-      projectBeta: [{ name: "owner-projectBeta", status: "available" }],
-      userAlpha: [{ name: "fresh-userAlpha", status: "available" }],
-    });
-    assert.deepStrictEqual(peerRows, {
-      projectAlpha: [{ name: "peer-projectAlpha", status: "available" }],
-      projectBeta: [{ name: "peer-projectBeta", status: "available" }],
-      userAlpha: [{ name: "peer-userAlpha", status: "available" }],
-    });
+    assert.strictEqual(await pathExists(targetPaths.projectAlpha), false);
+    assert.strictEqual(await readFile(targetPaths.projectBeta, "utf8"), "cached\n");
+    assert.strictEqual(await pathExists(targetPaths.userAlpha), false);
     assert.deepStrictEqual(
       drop.mock.calls.map((call) => call.arguments),
       [

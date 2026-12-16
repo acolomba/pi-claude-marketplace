@@ -8674,14 +8674,8 @@ test("Orchestrated-agent-foreign: agentForeignFailures -> postCommitWarnings has
 });
 
 test("D-03-INV :: install invalidates plugin cache for the target marketplace", async (t) => {
-  // invalidateMarketplaceCache runs in installPlugin's
-  // post-state-commit window (after the AS-6 pluginDataDir mkdir, before
-  // AS-7 surfaces foreign-content rows). The plugin moves from
-  // status="available" -> status="installed", so the cached plugin index
-  // for this (scope, marketplace) pair MUST be dropped. Memory-only op;
-  // the file is left intact as a rebuild source. Test pattern: pre-warm
-  // memory + delete the on-disk file -> run install -> next read MUST
-  // re-invoke rebuild (proves memory cleared).
+  // The install changes the plugin's row from available to installed, so the
+  // cache drop follows the state save.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-d03inv-"));
     try {
@@ -8696,22 +8690,11 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
         skills: [{ sourceName: "tool" }],
       });
 
-      // Pre-warm the plugin index memory entry.
       const pluginCachePath = await locations.pluginCacheFile("mp");
       const unrelatedCachePath = await locations.pluginCacheFile("unrelated");
-      let rebuildCount = 0;
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "available" }]);
-      });
-      assert.equal(rebuildCount, 1, "pre-test: rebuild invoked on first read");
-      await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-        Promise.resolve([{ name: "peer", status: "available" }]),
-      );
-
-      // Drop the on-disk cache file so the next memory-miss MUST rebuild.
-      await rm(pluginCachePath, { force: true });
-      await rm(unrelatedCachePath, { force: true });
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
+      await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
       const cacheDrops = observeCompletionDrops(t, completionCache, async () => {
         const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
         assert.ok(record !== undefined, "the durable state save must precede cache invalidation");
@@ -8730,21 +8713,11 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
       });
 
       // assert
-      // Memory must be cleared; with file absent, next read invokes rebuild.
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "installed" }]);
-      });
-      assert.equal(rebuildCount, 2, "post-invalidation read re-invokes rebuild");
       assert.deepStrictEqual(cacheDrops, [
         { cacheFilePath: pluginCachePath, marketplace: "mp", scope: "project" },
       ]);
-      assert.deepStrictEqual(
-        await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-          Promise.reject(new Error("the unrelated row must remain cached")),
-        ),
-        [{ name: "peer", status: "available" }],
-      );
+      assert.equal(await pathExists(pluginCachePath), false);
+      assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
