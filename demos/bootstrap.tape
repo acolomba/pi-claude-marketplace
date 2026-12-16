@@ -12,6 +12,8 @@ Set FontSize 24
 Set Width 1440
 Set Height 1080
 Set TypingSpeed 55ms
+# A slower machine drops frames at the default rate, and the GIF plays too fast.
+Set Framerate 10
 
 Hide
 Type "clear && demo-pi"
@@ -24,10 +26,12 @@ Sleep 1800ms
 
 Sleep 1400ms
 Type "/plu"
+Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "boot"
+Wait+Screen@10s /→ bootstrap/
 Sleep 170ms
 Tab
 Sleep 1800ms
@@ -38,29 +42,52 @@ Sleep 1800ms
 
 Sleep 1400ms
 Type "/plu"
+Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "ls"
+Wait+Screen@10s /→ claude-plugins-official/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "--a"
+Wait+Screen@10s /→ --available/
 Sleep 170ms
 Tab
 Sleep 1800ms
 Enter
+Wait+Screen@60s /Plugin list: \d+ success/
 
 Sleep 1800ms
 Type "/plu"
+Wait+Screen@10s /→ claude:plugin/
+Sleep 170ms
+Tab
+Sleep 170ms
+Type "sea"
+Wait+Screen@10s /→ search/
+Sleep 170ms
+Tab
+Sleep 170ms
+Type "feature"
+Sleep 1800ms
+Enter
+Wait+Screen@60s /Plugin search: \d+ matched/
+
+Sleep 3s
+Type "/plu"
+Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "i"
+Wait+Screen@10s /→ install/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "fea"
+Wait+Screen@10s /→ feature-dev@/
 Sleep 170ms
 Tab
 Sleep 1800ms
@@ -72,26 +99,32 @@ Sleep 1400ms
 Type "/reload"
 Sleep 1800ms
 Enter
+Wait+Screen@60s /Reloaded keybindings/
 
 Sleep 1400ms
 
 Type "/plu"
+Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "ls"
+Wait+Screen@10s /→ claude-plugins-official/
 Sleep 170ms
 Tab
 Sleep 170ms
 Type "--i"
+Wait+Screen@10s /→ --installed/
 Sleep 170ms
 Tab
 Sleep 1800ms
 Enter
+Wait+Screen@60s /Plugin list: 1 success/
 
 Sleep 1800ms
 
 Type "/fea"
+Wait+Screen@10s /→ feature-dev:feature-dev/
 Sleep 170ms
 Tab
 Sleep 170ms
