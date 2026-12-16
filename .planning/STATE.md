@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 04
 current_phase_name: Subagent Hooks
 status: executing
-stopped_at: Completed 04-08-PLAN.md
-last_updated: "2026-12-16T12:39:02.976Z"
+stopped_at: Completed 04-09-PLAN.md
+last_updated: "2026-12-16T14:03:26.351Z"
 last_activity: 2026-12-16
-last_activity_desc: Completed 04-08-PLAN.md
-state_head: 86ffa78cf74d4b8a5f67883547df95265395ec1f
+last_activity_desc: Completed 04-09-PLAN.md
+state_head: 6340f91a82a1c8b5854c622b78c548912a38a586
 progress:
   total_phases: 17
   completed_phases: 3
   total_plans: 39
-  completed_plans: 36
+  completed_plans: 37
   percent: 18
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 4 (Subagent Hooks) — EXECUTING
-Plan: 9 of 11
+Plan: 10 of 11
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 04-08-PLAN.md
+Last activity: 2026-12-16 — Completed 04-09-PLAN.md
 
 Progress: [██░░░░░░░░] 18%
 
@@ -840,6 +840,7 @@ archived milestone artifacts.
 | Phase 04 P06 | 85min | 3 tasks | 21 files |
 | Phase 04 P07 | 28min | 2 tasks | 14 files |
 | Phase 04 P08 | 46min | 3 tasks | 12 files |
+| Phase 04 P09 | 32min | 2 tasks | 17 files |
 
 ## Decisions
 
@@ -1151,6 +1152,8 @@ archived milestone artifacts.
 - [Phase 04]: An in-process workflow child is followed once an update shows it with activity, keyed by the tool call id and its childId, and ends at the results entry whose workflowKey is that key; an error, a non-zero exit code, or a time-out runs StopFailure (HEVT-07, D-RG4-04)
 - [Phase 04]: A workflow child whose run id pi-subagents announced on subagent:async-started runs no parent event; the bus keeps only the id, at most 256 (HEVT-07)
 - [Phase 04]: The adapter legs ran 254 s and 446 s locally; 1.5 times 446 s is under the 20-minute behavioral timeout, which stays (D-CF1-16)
+- [Phase 04]: A plugin needs pi-subagents when it has an agent, or a staged hook on SubagentStart or SubagentStop, or a tool hook whose matcher is an exact list of only Agent and Task; a regular expression never counts (HMAT-01, HMAT-02)
+- [Phase 04]: The pi-subagents marker of hooks is derived from the hook entries the record and the install summary already hold; no field is persisted (GEN-01)
 
 ### mcp-4 decisions
 
@@ -1566,8 +1569,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T12:39:02.329Z
-Stopped at: Completed 04-08-PLAN.md
+Last session: 2026-12-16T14:03:25.575Z
+Stopped at: Completed 04-09-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
