@@ -1621,7 +1621,10 @@ whose clock is more than two seconds behind; and P6-DC-10.
 A plugin whose version text is longer than 256 characters is read from its
 files on each run. This keeps a hostile marketplace from filling the cache.
 
-### MA-DC-04 (Low, open): two small leftovers stay in the code
+### MA-DC-04 (Low, closed): two small leftovers stay in the code
+
+Closed on 2026-12-16, in the review of PR #374: the function takes only the
+path of the cache file, and the comment is corrected.
 
 `dropMarketplaceCache` takes a scope and a marketplace name that it no longer
 needs. A comment in `marketplace/add.ts` says the cache is stale after a

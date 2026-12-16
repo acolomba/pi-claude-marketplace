@@ -6,7 +6,7 @@ date: 2026-12-16
 
 # plugin-search: runtime UAT
 
-Run on commit `5b3652b0`, the final code. No defect found. This record replaces the one of 2026-12-15, which tested the design with the search index.
+Run on commit `5b3652b0`, the final code of the six phases. No defect found. The later changes on PR #374 were not part of this run: the refusal of a catalog that repeats a plugin name (D-PS-16) and the review fixes. The unit tests and the cucumber scenarios cover them. This record replaces the one of 2026-12-15, which tested the design with the search index.
 
 ## Setup
 

@@ -1387,7 +1387,7 @@ export async function settleAddedMarketplace(args: {
     // Cache-refresh failures are swallowed: there is no clean notification
     // shape for "cache failure after a successful state mutation" and
     // emitting a second notify() would double severity routing. The state
-    // mutation already succeeded; only the completion-cache is stale.
+    // mutation already succeeded, and each read checks the cache (D-PS-14).
     hookDebugLog(`completion-cache invalidation after add failed: ${errorMessage(err)}`);
   }
 

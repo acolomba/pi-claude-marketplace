@@ -103,6 +103,14 @@ Flows, each proven: add and search; a phrase; the display name and the marketpla
 3. The project rule: offer the version bump before the pull request.
 4. SonarCloud must report zero new issues on the pull request before it merges.
 
+## Resolved after the audit (2026-12-16, on PR #374)
+
+- P6-DC-01: the maintainer confirmed that the cache holds what the plugin files say (D-PS-13).
+- P5-DC-08: the maintainer decided that a catalog with a repeated plugin name is refused (D-PS-16), so two entries cannot share a name.
+- MA-DC-04: `dropMarketplaceCache` takes only the path of the cache file, and the comment in `marketplace/add.ts` is corrected.
+- P4-DC-01: the CHANGELOG entry names #374.
+- The version bump was offered, and the maintainer declined it. The version stays 0.24.0.
+
 ## Deliberately carried
 
 - A search of one marketplace only (SRCH-F1), type-to-filter in `browse`, and an LLM tool for search are out of scope by the decision of 2026-12-13.
