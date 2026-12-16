@@ -213,7 +213,8 @@ function childFacts({ agentId, durationMs, toolCount }: ChildEntry): HookToolFac
 /**
  * Creates the observer of one bridge generation. Its record of calls starts
  * empty, so a bridge load forgets every child, and a handler that resumes
- * after a later load runs no hook.
+ * after a later load runs no hook. `readHeaderId` reads the id in the header
+ * of a child's session file, which becomes the child's `agent_id`.
  */
 export function createSubagentLifecycle(
   runtime: HooksRuntime,
@@ -222,6 +223,7 @@ export function createSubagentLifecycle(
   tools: AgentToolCheck,
   executor?: HookExecutor,
   isBackgroundRun: (runId: string) => boolean = () => false,
+  readHeaderId: (file: string) => Promise<string | undefined> = readSessionHeaderId,
 ): SubagentLifecycle {
   const entries = new Map<string, ChildEntry>();
   // HEVT-07: the ends in progress of each workflow call.
@@ -326,7 +328,7 @@ export function createSubagentLifecycle(
     toolCallId: string,
     ctx: ExtensionContext,
   ): Promise<string | undefined> {
-    const agentId = await readSessionHeaderId(sessionFile);
+    const agentId = await readHeaderId(sessionFile);
     if (agentId === undefined) {
       entry.claim = "none";
       hookDebugLog(`SubagentStart: the session header of tool call ${toolCallId} did not read`);

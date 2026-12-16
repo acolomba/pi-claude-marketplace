@@ -4742,15 +4742,23 @@ test("HEVT-07: a subagent_launch call of a workflow waits for the end in progres
     ],
     getCommands: (): SlashCommandInfo[] => [],
   });
+  const steps: string[] = [];
   let release = (): void => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
+  });
+  let begin = (): void => undefined;
+  const begun = new Promise<void>((resolve) => {
+    begin = resolve;
   });
   await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
     cwd,
     executor: async (entry) => {
       if (entry.claudeEvent === "SubagentStop") {
+        steps.push("SubagentStop begins");
+        begin();
         await held;
+        steps.push("SubagentStop ends");
       }
 
       return { kind: "noop" };
@@ -4788,24 +4796,19 @@ test("HEVT-07: a subagent_launch call of a workflow waits for the end in progres
     toolName: "subagent_launch",
     input: { workflowRunId: "workflow-call", key: "task-2", agent: "demo:plain" },
   } as unknown as ToolCallEvent;
-  let launched = false;
 
   // act
   const approval = Promise.resolve(
     registeredHandler(recording.registrations, "tool_call")(launch, context),
   ).then(() => {
-    launched = true;
+    steps.push("launch approved");
   });
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const launchedWhileHeld = launched;
+  await begun;
   release();
   await Promise.all([ending, approval]);
 
   // assert
-  assert.deepStrictEqual(
-    { launchedWhileHeld, launched },
-    { launchedWhileHeld: false, launched: true },
-  );
+  assert.deepStrictEqual(steps, ["SubagentStop begins", "SubagentStop ends", "launch approved"]);
 });
 
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {

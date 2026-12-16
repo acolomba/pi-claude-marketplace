@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
+import { readSessionHeaderId } from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-root-session.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { createSubagentLifecycle } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
@@ -171,6 +172,7 @@ function lifecycleOf(
   executor: HookExecutor,
   tools: AgentToolCheck = OWN_TOOL,
   isBackgroundRun?: (runId: string) => boolean,
+  readHeaderId?: (file: string) => Promise<string | undefined>,
 ): SubagentLifecycle {
   return createSubagentLifecycle(
     runtime,
@@ -179,6 +181,7 @@ function lifecycleOf(
     tools,
     executor,
     isBackgroundRun,
+    readHeaderId,
   );
 }
 
@@ -2164,21 +2167,32 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
 });
 
 // An executor that records when each run begins and ends, and holds each run
-// of the plugin `held` open until `release` is called.
+// of the plugin `held` open until `release` is called. `begun` settles when a
+// held run begins. `readHeaderId` reads a session header and records the read
+// first, so a start that does not wait shows in `steps` before `begun`
+// settles: its read follows the update with no file read in between, while
+// the held run begins only after the end has read the child's last message.
 function heldExecutor(held: string): {
   readonly executor: HookExecutor;
   readonly steps: string[];
+  readonly begun: Promise<void>;
   readonly release: () => void;
+  readonly readHeaderId: (file: string) => Promise<string | undefined>;
 } {
   const steps: string[] = [];
   let release = (): void => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let begin = (): void => undefined;
+  const begun = new Promise<void>((resolve) => {
+    begin = resolve;
+  });
   const executor: HookExecutor = async (entry, event) => {
     const step = `${entry.pluginId} ${String((event as { readonly agent_id?: unknown }).agent_id)}`;
     steps.push(`${step} begins`);
     if (entry.pluginId === held) {
+      begin();
       await gate;
     }
 
@@ -2189,15 +2203,15 @@ function heldExecutor(held: string): {
   return {
     executor,
     steps,
+    begun,
     release: () => {
       release();
     },
+    readHeaderId: (file) => {
+      steps.push(`header ${path.basename(file, ".jsonl")} read`);
+      return readSessionHeaderId(file);
+    },
   };
-}
-
-// Time for a start that does not wait to read its header and run its hooks.
-function settleWork(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 100));
 }
 
 const LEFT = "task-1";
@@ -2209,9 +2223,16 @@ describe("the order of a workflow's children (HEVT-07)", () => {
     const directory = await sessionDirectory(t);
     const left = await endedSessionFile(directory, "child-1", ANSWERED);
     const right = await sessionFile(directory, "child-2");
-    const { executor, steps, release } = heldExecutor("stopper");
+    const { executor, steps, begun, release, readHeaderId } = heldExecutor("stopper");
     const host = noticeHost();
-    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const lifecycle = lifecycleOf(
+      childRuntime(),
+      host.pi,
+      executor,
+      OWN_TOOL,
+      undefined,
+      readHeaderId,
+    );
     await lifecycle.onUpdate(
       childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
       host.context,
@@ -2229,19 +2250,21 @@ describe("the order of a workflow's children (HEVT-07)", () => {
       ]),
       host.context,
     );
-    await settleWork();
+    await begun;
     const whileHeld = [...steps];
     release();
     await Promise.all([ending, starting]);
 
     // assert
     assert.deepStrictEqual(whileHeld, [
+      "header child-1 read",
       "starter child-1 begins",
       "starter child-1 ends",
       "stopper child-1 begins",
     ]);
-    assert.deepStrictEqual(steps.slice(3), [
+    assert.deepStrictEqual(steps.slice(whileHeld.length), [
       "stopper child-1 ends",
+      "header child-2 read",
       "starter child-2 begins",
       "starter child-2 ends",
     ]);
@@ -2253,9 +2276,16 @@ describe("the order of a workflow's children (HEVT-07)", () => {
       const directory = await sessionDirectory(t);
       const left = await endedSessionFile(directory, "child-1", ANSWERED);
       const right = await sessionFile(directory, "child-2");
-      const { executor, steps, release } = heldExecutor("stopper");
+      const { executor, steps, begun, release, readHeaderId } = heldExecutor("stopper");
       const host = noticeHost();
-      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+      const lifecycle = lifecycleOf(
+        childRuntime(),
+        host.pi,
+        executor,
+        OWN_TOOL,
+        undefined,
+        readHeaderId,
+      );
       await lifecycle.onUpdate(
         childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
         host.context,
@@ -2270,19 +2300,21 @@ describe("the order of a workflow's children (HEVT-07)", () => {
         childrenUpdate("call-1", order === "the end row first" ? rows : rows.reverse()),
         host.context,
       );
-      await settleWork();
+      await begun;
       const whileHeld = [...steps];
       release();
       await update;
 
       // assert
       assert.deepStrictEqual(whileHeld, [
+        "header child-1 read",
         "starter child-1 begins",
         "starter child-1 ends",
         "stopper child-1 begins",
       ]);
-      assert.deepStrictEqual(steps.slice(3), [
+      assert.deepStrictEqual(steps.slice(whileHeld.length), [
         "stopper child-1 ends",
+        "header child-2 read",
         "starter child-2 begins",
         "starter child-2 ends",
       ]);
@@ -2330,9 +2362,16 @@ describe("the order of a workflow's children (HEVT-07)", () => {
     const directory = await sessionDirectory(t);
     const left = await endedSessionFile(directory, "child-1", FAILED);
     const right = await sessionFile(directory, "child-2");
-    const { executor, steps, release } = heldExecutor("failure");
+    const { executor, steps, begun, release, readHeaderId } = heldExecutor("failure");
     const host = noticeHost();
-    const lifecycle = lifecycleOf(failureRuntime(), host.pi, executor);
+    const lifecycle = lifecycleOf(
+      failureRuntime(),
+      host.pi,
+      executor,
+      OWN_TOOL,
+      undefined,
+      readHeaderId,
+    );
     await lifecycle.onUpdate(
       childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
       host.context,
@@ -2347,14 +2386,24 @@ describe("the order of a workflow's children (HEVT-07)", () => {
       childrenUpdate("call-1", [workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right })]),
       host.context,
     );
-    await settleWork();
+    await begun;
     const whileHeld = [...steps];
     release();
     await Promise.all([ending, starting]);
 
     // assert
-    assert.deepStrictEqual(whileHeld.at(-1), "failure child-1 begins");
-    assert.deepStrictEqual(steps.slice(-2), ["starter child-2 begins", "starter child-2 ends"]);
+    assert.deepStrictEqual(whileHeld, [
+      "header child-1 read",
+      "starter child-1 begins",
+      "starter child-1 ends",
+      "failure child-1 begins",
+    ]);
+    assert.deepStrictEqual(steps.slice(whileHeld.length), [
+      "failure child-1 ends",
+      "header child-2 read",
+      "starter child-2 begins",
+      "starter child-2 ends",
+    ]);
   });
 
   test("HEVT-07: an end whose hooks reject still lets the next child start", async (t) => {
@@ -2402,10 +2451,10 @@ describe("the order of a workflow's children (HEVT-07)", () => {
     const directory = await sessionDirectory(t);
     const left = await endedSessionFile(directory, "child-1", ANSWERED);
     const right = await sessionFile(directory, "child-2");
-    const { executor, steps, release } = heldExecutor("stopper");
+    const { executor, steps, begun, release, readHeaderId } = heldExecutor("stopper");
     const host = noticeHost();
     const runtime = childRuntime();
-    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+    const lifecycle = lifecycleOf(runtime, host.pi, executor, OWN_TOOL, undefined, readHeaderId);
     await lifecycle.onUpdate(
       childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: left })]),
       host.context,
@@ -2418,7 +2467,7 @@ describe("the order of a workflow's children (HEVT-07)", () => {
       childrenUpdate("call-1", [workflowChild(RIGHT, { agent: "demo:plain", sessionFile: right })]),
       host.context,
     );
-    await settleWork();
+    await begun;
 
     // act
     runtime.advanceGeneration();
@@ -2426,7 +2475,14 @@ describe("the order of a workflow's children (HEVT-07)", () => {
     await Promise.all([ending, starting]);
 
     // assert
-    assert.ok(!steps.some((step) => step.startsWith("starter child-2")));
+    assert.deepStrictEqual(steps, [
+      "header child-1 read",
+      "starter child-1 begins",
+      "starter child-1 ends",
+      "stopper child-1 begins",
+      "stopper child-1 ends",
+      "header child-2 read",
+    ]);
   });
 
   test("HEVT-07: a child of another workflow call starts while an end of the first is held", async (t) => {
@@ -2475,7 +2531,7 @@ describe("beforeLaunch (HEVT-07)", () => {
   test("HEVT-07: a subagent_launch call waits for the end in progress of its workflow call, and only that call's", async (t) => {
     // arrange
     const left = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
-    const { executor, steps, release } = heldExecutor("stopper");
+    const { executor, steps, begun, release } = heldExecutor("stopper");
     const host = noticeHost();
     const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
     await lifecycle.onUpdate(
@@ -2495,7 +2551,7 @@ describe("beforeLaunch (HEVT-07)", () => {
       lifecycle.beforeLaunch(nestedCall("bash", "call-1")),
     ];
     const launched = waits[0]?.then(() => [...steps]);
-    await settleWork();
+    await begun;
     release();
     await ending;
 
