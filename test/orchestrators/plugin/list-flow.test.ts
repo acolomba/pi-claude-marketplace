@@ -6332,7 +6332,13 @@ test("SCACHE-01: a list keeps the facts of each scope in that scope's cache file
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const projectRoot = await seedBetaCandidate("project", cwd, CLONED_SOURCE);
-    const userRoot = await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    await seedBetaCandidate("user", cwd, CLONED_SOURCE);
+    const projectManifestFolder = path.join(projectRoot, "plugins", "beta", ".claude-plugin");
+    await mkdir(projectManifestFolder);
+    await writeFile(
+      path.join(projectManifestFolder, "plugin.json"),
+      JSON.stringify({ name: "beta", version: "2.0.0" }),
+    );
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
 
     // act
@@ -6344,15 +6350,14 @@ test("SCACHE-01: a list keeps the facts of each scope in that scope's cache file
     });
 
     // assert
-    const catalogPathIn = async (scope: Scope): Promise<unknown> => {
+    const factsIn = async (scope: Scope): Promise<unknown> => {
       const cachePath = await locationsFor(scope, cwd).pluginCacheFile("mp1");
-      const { stamp } = JSON.parse(await readFile(cachePath, "utf8")) as { stamp: string };
-      return (JSON.parse(stamp) as unknown[])[3];
+      return (JSON.parse(await readFile(cachePath, "utf8")) as { facts: unknown }).facts;
     };
 
-    const catalogFile = path.join(".claude-plugin", "marketplace.json");
-    assert.strictEqual(await catalogPathIn("project"), path.join(projectRoot, catalogFile));
-    assert.strictEqual(await catalogPathIn("user"), path.join(userRoot, catalogFile));
+    const installable = { kind: "resolved", state: "installable", unsupported: [], reasons: [] };
+    assert.deepStrictEqual(await factsIn("project"), { "0": { ...installable, version: "2.0.0" } });
+    assert.deepStrictEqual(await factsIn("user"), { "0": { ...installable, version: "1.0.0" } });
     verify(ctx);
   });
 });

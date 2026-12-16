@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -135,7 +136,7 @@ async function identityOf(target: string): Promise<string> {
 }
 
 describe("openPluginFacts", () => {
-  test("writes one file of format 9 that holds the time, the check values, and the facts", async (t) => {
+  test("writes one file of format 9 that holds the time, a hash of the check values, and the facts", async (t) => {
     // arrange
     t.mock.timers.enable({ apis: ["Date"], now: CHECKED_AT });
     const request = await seedFactsRequest(t);
@@ -161,7 +162,7 @@ describe("openPluginFacts", () => {
     const expected = {
       schemaVersion: 9,
       checkedAt: 1_788_004_800_000,
-      stamp: checkValues,
+      stamp: createHash("sha256").update(checkValues).digest("hex"),
       facts: {
         0: { kind: "cold" },
         1: { kind: "failed", reason: "permission denied" },
@@ -201,6 +202,31 @@ describe("openPluginFacts", () => {
     await rm(request.cachePath);
     const reader = await cache.openPluginFacts(request);
     assert.deepStrictEqual([await reader.get(0), await reader.get(1)], [longestKept, undefined]);
+  });
+
+  test("D-PS-14: the file holds no part of the source address and no path", async (t) => {
+    // arrange
+    const request = {
+      ...(await seedFactsRequest(t)),
+      source: { kind: "url", url: "https://reader:secret-token@git.example.test/team/tools.git" },
+    };
+
+    // act
+    await saveFact(createCompletionCache(), request, 0, RESOLVED);
+
+    // assert
+    const savedText = await readFile(request.cachePath, "utf8");
+    const leaked = [
+      "reader",
+      "secret-token",
+      "git.example.test",
+      "team/tools",
+      request.catalogPath,
+      request.marketplaceRoot,
+      path.dirname(request.catalogPath),
+    ].filter((part) => savedText.includes(part));
+    assert.deepStrictEqual(leaked, []);
+    assert.deepStrictEqual(await readFact(createCompletionCache(), request, 0), RESOLVED);
   });
 
   test("serves a saved fact from memory when the file is gone", async (t) => {

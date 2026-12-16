@@ -33,6 +33,7 @@
 // (eslint BLOCK C) except platform/ for Pi API types, and this module takes
 // only one type from it (`ActiveMcpImplementation`).
 
+import { createHash } from "node:crypto";
 import { readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 
@@ -183,14 +184,19 @@ async function checkedStats(
   ];
 }
 
+/**
+ * Returns a hash of the check values. The values hold paths and the source
+ * address, which can hold a token, and the file must not copy them (D-PS-14).
+ */
 function stampOf(request: PluginFactsRequest, checked: readonly (FileStats | undefined)[]): string {
-  return JSON.stringify([
+  const values = JSON.stringify([
     ...checked.map((stats) => (stats === undefined ? "absent" : fileIdentity(stats))),
     request.catalogPath,
     request.marketplaceRoot,
     request.source,
     request.mcpImplementation,
   ]);
+  return createHash("sha256").update(values).digest("hex");
 }
 
 async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry | undefined> {
