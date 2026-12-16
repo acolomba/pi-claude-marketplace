@@ -89,6 +89,7 @@ import type {
   SessionStartEvent,
   StopReason,
   ToolCallEvent,
+  ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SessionHeader, SlashCommandInfo, ToolInfo } from "@earendil-works/pi-coding-agent";
@@ -656,6 +657,7 @@ test(
       "register:input",
       "register:input",
       "register:tool_call",
+      "register:tool_execution_update",
       "register:tool_result",
       "register:before_agent_start",
       "register:turn_start",
@@ -676,6 +678,7 @@ test(
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
+        { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
@@ -3731,7 +3734,7 @@ test(
     assert.strictEqual(sessionStartUpdate, undefined);
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 16);
+    assert.strictEqual(registrations.length, 17);
     assert.deepStrictEqual(diagnostics, [
       `[hooks] hydrate: loadState failed for scope=project extensionRoot=${path.basename(factoryProjectLocations.extensionRoot)}: factory project state refused`,
     ]);
@@ -3785,7 +3788,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
     locationsFor("project", projectRoot).extensionRoot,
   ]);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 32);
+  assert.strictEqual(registrations.length, 34);
 });
 
 test(
@@ -3882,7 +3885,7 @@ test(
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 32);
+    assert.strictEqual(registrations.length, 34);
   },
 );
 
@@ -4558,6 +4561,81 @@ test("a new bridge load reads the proxy rule again and its stale handlers read n
   assert.deepStrictEqual(reads, { getAllTools: 6, getCommands: 2 });
 });
 
+// A foreground pi-subagents call, its one update, and its result, whose child
+// has the session file `sessionFile`.
+function foregroundChildEvents(sessionFile: string): {
+  readonly update: ToolExecutionUpdateEvent;
+  readonly result: ToolResultEvent;
+} {
+  const input = { agent: "demo:plain", task: "Write the summary." };
+  const snapshot = { agent: "demo:plain", sessionFile, finalOutput: "Done." };
+  return {
+    update: {
+      type: "tool_execution_update",
+      toolCallId: "child-call",
+      toolName: "subagent",
+      args: input,
+      partialResult: { content: [], details: { mode: "single", results: [snapshot] } },
+    },
+    result: {
+      type: "tool_result",
+      toolCallId: "child-call",
+      toolName: "subagent",
+      input,
+      content: [{ type: "text", text: "Done." }],
+      isError: false,
+      details: { mode: "single", results: [snapshot] },
+    },
+  };
+}
+
+test("HEVT-05: an update of a foreground child runs SubagentStart, and its result runs SubagentStop before PostToolUse", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-foreground-child-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+      } as unknown as ToolInfo,
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  const ran: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: (entry) => {
+      ran.push(entry.claudeEvent);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  for (const claudeEvent of ["SubagentStart", "SubagentStop"] as const) {
+    runtime.setRoutingBucket(claudeEvent, [routeEntry(claudeEvent, "", claudeEvent, cwd)]);
+  }
+
+  runtime.setRoutingBucket("PostToolUse", [routeEntry("PostToolUse", "*", "PostToolUse", cwd)]);
+  const { update, result } = foregroundChildEvents(sessionFile);
+  const context = makeContext(cwd, root);
+
+  // act
+  const updateOutput = await registeredHandler(recording.registrations, "tool_execution_update")(
+    update,
+    context,
+  );
+  const ranAtUpdate = [...ran];
+  await registeredHandler(recording.registrations, "tool_result")(result, context);
+
+  // assert
+  assert.strictEqual(updateOutput, undefined);
+  assert.deepStrictEqual(ranAtUpdate, ["SubagentStart"]);
+  assert.deepStrictEqual(ran, ["SubagentStart", "SubagentStop", "PostToolUse"]);
+});
+
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-proxy-rule-register-");
@@ -4617,6 +4695,7 @@ test(
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
+        { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
@@ -4675,7 +4754,7 @@ test(
     assert.deepStrictEqual(dispatched, ["project", "user"]);
     assert.strictEqual(userSharedBytes, "regular-file-boundary");
     assert.strictEqual(projectSharedStat.isDirectory(), true);
-    assert.strictEqual(registrations.length, 16);
+    assert.strictEqual(registrations.length, 17);
   },
 );
 
@@ -4728,7 +4807,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
     assert.deepStrictEqual(messages, []);
     assert.deepStrictEqual(capture.entries, []);
     capture.assertValid();
-    assert.strictEqual(registrations.length, 16);
+    assert.strictEqual(registrations.length, 17);
   });
 }
 
@@ -6031,7 +6110,7 @@ test("session_start contains a lazy project cwd failure and still delegates safe
   assert.strictEqual(sessionStartUpdate, undefined);
   assert.deepStrictEqual(dispatches, []);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 16);
+  assert.strictEqual(registrations.length, 17);
 });
 
 /** A manual compaction event whose entry carries `summary`. */

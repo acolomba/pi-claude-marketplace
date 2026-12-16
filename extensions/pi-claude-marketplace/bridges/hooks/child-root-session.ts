@@ -32,7 +32,11 @@ function headerIdOf(line: string): string | undefined {
     : undefined;
 }
 
-async function readSessionHeaderId(file: string): Promise<string | undefined> {
+/**
+ * The id in the header line of the session file `file`, or `undefined` when
+ * the file does not read or its first line is not a session header.
+ */
+export async function readSessionHeaderId(file: string): Promise<string | undefined> {
   const head = await readFileHead(file, HEADER_READ_BYTES);
   if (head.kind !== "read") {
     return undefined;

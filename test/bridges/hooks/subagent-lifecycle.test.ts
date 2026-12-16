@@ -1,0 +1,811 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, test } from "node:test";
+
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { createSubagentLifecycle } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
+import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createJsonCapture } from "../../edge/json-capture.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+
+import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  AgentToolCheck,
+  SubagentLifecycle,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolExecutionUpdateEvent,
+  ToolResultEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { TestContext } from "node:test";
+
+const CALL = { agent: "demo:plain", task: "Secret task text." } as const;
+
+const OWN_TOOL = {
+  agentTool: (piName: string) => Promise.resolve(piName === "subagent"),
+} satisfies AgentToolCheck;
+
+type ChildEvent = "SubagentStart" | "SubagentStop";
+
+function hookEntry(pluginId: string, claudeEvent: ChildEvent, rawMatcher = ""): RoutingEntry {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId,
+    resolvedSource: asAbsolutePluginRoot("/test/plugin-root"),
+    claudeEvent,
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+    handlerDecl: { type: "command", command: `echo ${pluginId}` },
+    declarationIndex: 0,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+}
+
+// A runtime whose two child buckets each hold one hook that records its runs.
+function childRuntime(): HooksRuntime {
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("SubagentStart", [hookEntry("starter", "SubagentStart")]);
+  runtime.setRoutingBucket("SubagentStop", [hookEntry("stopper", "SubagentStop")]);
+  return runtime;
+}
+
+interface HookRun {
+  readonly pluginId: string;
+  readonly event: unknown;
+}
+
+// An executor that records each run and answers with the result of the
+// plugin it runs, or a noop.
+function recordingExecutor(results: Readonly<Record<string, HookExecResult>> = {}): {
+  readonly executor: HookExecutor;
+  readonly runs: HookRun[];
+} {
+  const runs: HookRun[] = [];
+  const executor: HookExecutor = (entry, event) => {
+    runs.push({ pluginId: entry.pluginId, event });
+    return Promise.resolve(results[entry.pluginId] ?? { kind: "noop" });
+  };
+
+  return { executor, runs };
+}
+
+// An RPC context and a Pi API that capture the hook notices a run shows.
+function noticeHost(): {
+  readonly context: ExtensionContext;
+  readonly pi: ExtensionAPI;
+  readonly capture: ReturnType<typeof createJsonCapture>;
+} {
+  const capture = createJsonCapture();
+  const context = { mode: "rpc" } as unknown as ExtensionContext;
+  const pi = {
+    getCommands: () => [],
+    getAllTools: () => [],
+    appendEntry: capture.entrySink.appendEntry,
+  } as unknown as ExtensionAPI;
+  return { context, pi, capture };
+}
+
+function noticeTexts(capture: ReturnType<typeof createJsonCapture>): unknown[] {
+  return capture.entries.map(({ payload }) => (payload as { readonly text?: unknown }).text);
+}
+
+async function sessionDirectory(t: TestContext): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), "subagent-lifecycle-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+// A child's session file whose header names `id`.
+async function sessionFile(directory: string, id: string): Promise<string> {
+  const file = path.join(directory, `${id}.jsonl`);
+  await writeFile(file, `${JSON.stringify({ type: "session", id })}\n`, "utf8");
+  return file;
+}
+
+function update(
+  toolCallId: string,
+  fields: { readonly agent?: string; readonly sessionFile?: string },
+  args: unknown = CALL,
+): ToolExecutionUpdateEvent {
+  return {
+    type: "tool_execution_update",
+    toolCallId,
+    toolName: "subagent",
+    args,
+    partialResult: {
+      content: [{ type: "text", text: "(running...)" }],
+      details: {
+        mode: "single",
+        results: [{ agent: fields.agent, task: "[prompt redacted]" }],
+        progress: [{ sessionFile: fields.sessionFile, durationMs: 1200, toolCount: 2 }],
+      },
+    },
+  };
+}
+
+function result(toolCallId: string, details: unknown, isError = false): ToolResultEvent {
+  return {
+    type: "tool_result",
+    toolCallId,
+    toolName: "subagent",
+    input: { ...CALL },
+    content: [{ type: "text", text: "Secret final output." }],
+    isError,
+    details,
+  };
+}
+
+function completed(
+  file: string | undefined,
+  finalOutput: unknown = "Secret final output.",
+): unknown {
+  return {
+    mode: "single",
+    results: [{ agent: "demo:plain", task: "[prompt redacted]", sessionFile: file, finalOutput }],
+  };
+}
+
+function lifecycleOf(
+  runtime: HooksRuntime,
+  pi: ExtensionAPI,
+  executor: HookExecutor,
+  tools: AgentToolCheck = OWN_TOOL,
+): SubagentLifecycle {
+  return createSubagentLifecycle(runtime, runtime.currentGeneration(), pi, tools, executor);
+}
+
+const START_EVENT = { agent_id: "child-1", agent_type: "demo:plain" } as const;
+
+describe("onUpdate", () => {
+  test("HEVT-05: an update that names the agent and a readable session file runs SubagentStart once", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+  });
+
+  test("HEVT-05: two overlapping updates of one call start the child once", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const snapshot = update("call-1", { agent: "demo:plain", sessionFile: file });
+
+    // act
+    await Promise.all([
+      lifecycle.onUpdate(snapshot, host.context),
+      lifecycle.onUpdate(snapshot, host.context),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+  });
+
+  test("HEVT-05: a header that does not read gives the claim back, so the next update starts the child", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const directory = await sessionDirectory(t);
+    const file = path.join(directory, "child-1.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const snapshot = update("call-1", { agent: "demo:plain", sessionFile: file });
+    await lifecycle.onUpdate(snapshot, host.context);
+    const runsBeforeHeader = [...runs];
+    await sessionFile(directory, "child-1");
+
+    // act
+    await lifecycle.onUpdate(snapshot, host.context);
+
+    // assert
+    assert.deepStrictEqual(runsBeforeHeader, []);
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the session header of tool call call-1 did not read",
+    ]);
+  });
+
+  test("HEVT-05: an update that names no session file starts nothing until a later update names it", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain" }), host.context);
+    const runsBeforeFile = [...runs];
+
+    // act
+    await lifecycle.onUpdate(update("call-1", { sessionFile: file }), host.context);
+
+    // assert
+    assert.deepStrictEqual(runsBeforeFile, []);
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+  });
+
+  for (const { label, toolName, args, tools } of [
+    { label: "another tool", toolName: "bash", args: CALL, tools: OWN_TOOL },
+    {
+      label: "a workflow call",
+      toolName: "subagent",
+      args: { workflow: "review", agent: "demo:plain" },
+      tools: OWN_TOOL,
+    },
+    {
+      label: "another extension's subagent tool",
+      toolName: "subagent",
+      args: CALL,
+      tools: { agentTool: () => Promise.resolve(false) } satisfies AgentToolCheck,
+    },
+  ]) {
+    test(`HEVT-07: an update of ${label} starts no child`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+
+      // act
+      await lifecycle.onUpdate(
+        { ...update("call-1", { agent: "demo:plain", sessionFile: file }, args), toolName },
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  test("HEVT-05: the observer runs in a pi-subagents child too", async (t) => {
+    // arrange
+    const previous = process.env.PI_SUBAGENT_CHILD;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.PI_SUBAGENT_CHILD;
+      } else {
+        process.env.PI_SUBAGENT_CHILD = previous;
+      }
+    });
+    process.env.PI_SUBAGENT_CHILD = "1";
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+  });
+
+  test("D-RG4-04: a SubagentStart context cannot reach a foreground child and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor } = recordingExecutor({
+      starter: { kind: "noop", additionalContext: "Use the house style." },
+    });
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: 1 additionalContext value(s) cannot reach the foreground child of tool call call-1",
+    ]);
+    assert.deepStrictEqual(noticeTexts(host.capture), []);
+  });
+
+  test("NFR-2: an update whose tool check fails writes one debug line naming the call and the failure class", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const tools = {
+      agentTool: () => Promise.reject(new TypeError("Secret task text.")),
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+
+    // act
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain" }), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the update of tool call call-1 failed (TypeError)",
+    ]);
+  });
+
+  test("NFR-2: a rejection that is not an Error is named by its type", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor } = recordingExecutor();
+    const host = noticeHost();
+    const tools = {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a rejection that is not an Error is the case
+      agentTool: () => Promise.reject("Secret task text."),
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+
+    // act
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain" }), host.context);
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the update of tool call call-1 failed (string)",
+    ]);
+  });
+
+  test("HEVT-05: an update that resumes after a later bridge load runs no hook", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const tools = {
+      agentTool: () => {
+        runtime.advanceGeneration();
+        return Promise.resolve(true);
+      },
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(runtime, host.pi, executor, tools);
+
+    // act
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-05: a bridge load during the header read keeps the child from starting", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const captured = runtime.currentGeneration();
+    let reads = 0;
+    t.mock.method(runtime, "currentGeneration", () => {
+      reads += 1;
+      return reads === 1 ? captured : captured + 1;
+    });
+    const lifecycle = createSubagentLifecycle(runtime, captured, host.pi, OWN_TOOL, executor);
+
+    // act
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+});
+
+describe("beforeToolResult", () => {
+  test("HEVT-06: the result runs SubagentStop after the start with the child's fields and stop_hook_active false", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "stopper",
+        event: {
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+          stop_hook_active: false,
+          last_assistant_message: "Secret final output.",
+          agent_transcript_path: file,
+        },
+      },
+    ]);
+  });
+
+  test("HEVT-07: a result with no update before it starts the child, then stops it", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file, 7)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "stopper",
+        event: {
+          agent_id: "child-1",
+          agent_type: "demo:plain",
+          stop_hook_active: false,
+          agent_transcript_path: file,
+        },
+      },
+    ]);
+  });
+
+  test("HEVT-07: a result that holds asyncId runs nothing and forgets the call", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain" }), host.context);
+
+    // act
+    await lifecycle.beforeToolResult(
+      result("call-1", { mode: "single", results: [], asyncId: "run-1" }),
+      host.context,
+    );
+    await lifecycle.onUpdate(update("call-1", { sessionFile: file }), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-07: a failed result runs no SubagentStop", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
+  });
+
+  test("HEVT-07: a result whose child header never reads runs neither event and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = path.join(await sessionDirectory(t), "missing.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the session header of tool call call-1 did not read",
+    ]);
+  });
+
+  test("HEVT-07: a result that names no child runs nothing and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", "not details"), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStop: the result of tool call call-1 names no child",
+    ]);
+  });
+
+  test("HEVT-05: two calls at once keep their children apart by tool call id", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const first = await sessionFile(directory, "child-1");
+    const second = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: first }),
+      host.context,
+    );
+    await lifecycle.onUpdate(
+      update("call-2", { agent: "demo:other", sessionFile: second }),
+      host.context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-2", completed(second, "two")), host.context);
+    await lifecycle.beforeToolResult(result("call-1", completed(first, "one")), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId, event }) => [pluginId, (event as { agent_id: string }).agent_id]),
+      [
+        ["starter", "child-1"],
+        ["starter", "child-2"],
+        ["stopper", "child-2"],
+        ["stopper", "child-1"],
+      ],
+    );
+  });
+
+  test("T-04-27: the 65th call drops the oldest with one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    await lifecycle.onUpdate(
+      update("call-0", { agent: "demo:plain", sessionFile: file }),
+      host.context,
+    );
+    for (let index = 1; index <= 64; index += 1) {
+      await lifecycle.onUpdate(update(`call-${index}`, { agent: "demo:plain" }), host.context);
+    }
+
+    // act
+    await lifecycle.beforeToolResult(result("call-0", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter", "starter", "stopper"],
+    );
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: dropped the oldest foreground child of 64",
+    ]);
+  });
+
+  test("HEVT-08: a SubagentStop group whose matcher does not fire on the agent type does not run", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("SubagentStop", [
+      hookEntry("named", "SubagentStop", "demo:plain"),
+      hookEntry("bare", "SubagentStop", "plain"),
+    ]);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["named"],
+    );
+  });
+
+  test("D-RG4-04: a SubagentStop block, stop, or context cannot reach the child and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("SubagentStop", [
+      hookEntry("blocker", "SubagentStop"),
+      hookEntry("exiter", "SubagentStop"),
+      hookEntry("stopper", "SubagentStop"),
+      hookEntry("speaker", "SubagentStop"),
+      hookEntry("quiet", "SubagentStop"),
+    ]);
+    const { executor } = recordingExecutor({
+      blocker: { kind: "block", reason: "Add a summary line." },
+      exiter: { kind: "block", reason: "fix it", fromStderr: true },
+      stopper: { kind: "stop", stopReason: "halt" },
+      speaker: { kind: "noop", additionalContext: "Secret hook output." },
+      quiet: { kind: "noop", additionalContext: "" },
+    });
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStop: 4 block, stop, or context answer(s) cannot reach the foreground child of tool call call-1",
+    ]);
+    assert.deepStrictEqual(noticeTexts(host.capture), []);
+  });
+
+  test("HEVT-06: a SubagentStop systemMessage and failure show under the child's label", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("SubagentStop", [
+      hookEntry("speaker", "SubagentStop"),
+      hookEntry("failer", "SubagentStop"),
+    ]);
+    const { executor } = recordingExecutor({
+      speaker: { kind: "noop", systemMessage: "Child done." },
+      failer: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },
+    });
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(noticeTexts(host.capture), [
+      "SubagentStop:demo:plain says: Child done.",
+      "SubagentStop:demo:plain hook error: Failed with non-blocking status code: boom",
+    ]);
+  });
+
+  test("HEVT-06: an empty SubagentStop bucket runs nothing at the result", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("SubagentStart", [hookEntry("starter", "SubagentStart")]);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
+  });
+
+  test("HEVT-07: a result of another tool runs nothing", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(
+      { ...result("call-1", completed(file)), toolName: "bash" },
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("NFR-2: a result whose tool check fails writes one debug line naming the call and the failure class", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const tools = {
+      agentTool: () => Promise.reject(new RangeError("Secret final output.")),
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor, tools);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(undefined)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStop: the result of tool call call-1 failed (RangeError)",
+    ]);
+  });
+
+  test("HEVT-06: a result that arrives after a later bridge load runs no hook", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const tools = {
+      agentTool: () => {
+        runtime.advanceGeneration();
+        return Promise.resolve(true);
+      },
+    } satisfies AgentToolCheck;
+    const lifecycle = lifecycleOf(runtime, host.pi, executor, tools);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("HEVT-06: a bridge load during the start keeps SubagentStop from running", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const host = noticeHost();
+    const runtime = childRuntime();
+    const runs: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      runs.push(entry.pluginId);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(runs, ["starter"]);
+  });
+
+  test("HEVT-06: a bridge load during the SubagentStop hooks shows nothing", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const host = noticeHost();
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("SubagentStop", [hookEntry("speaker", "SubagentStop")]);
+    const executor: HookExecutor = () => {
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "noop", systemMessage: "Child done." });
+    };
+
+    const lifecycle = lifecycleOf(runtime, host.pi, executor);
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), host.context);
+
+    // assert
+    assert.deepStrictEqual(noticeTexts(host.capture), []);
+  });
+});

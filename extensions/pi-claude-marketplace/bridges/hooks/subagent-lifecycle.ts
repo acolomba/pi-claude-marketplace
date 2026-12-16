@@ -1,0 +1,302 @@
+// bridges/hooks/subagent-lifecycle.ts
+//
+// The parent's observer of a foreground child of pi-subagents (HEVT-05,
+// HEVT-06, HEVT-07, D-RG4-04). pi-subagents runs such a child in the parent's
+// process without the parent's extensions, so the child runs no hook of its
+// own. Its progress updates and its result name the child's agent and session
+// file, and the parent runs SubagentStart and SubagentStop from those facts.
+//
+// SubagentStart runs at the first update whose session header reads, because
+// the header holds the child's id (D-PG6-01). The claim is taken before the
+// first await, since Pi starts the handlers of two updates without waiting,
+// and a failed read gives it back for the next update. Pi awaits every update
+// handler before `tool_result`, and the router awaits `beforeToolResult`
+// before the PostToolUse hooks, so the order is PreToolUse, SubagentStart,
+// SubagentStop, PostToolUse, as in Claude Code.
+//
+// A foreground child has started before its first update and has ended at its
+// result, so the start context and a stop block cannot reach it: each writes
+// one debug line. A launch whose result holds `asyncId` is a background child,
+// which runs both events itself. The observer is not gated by the child event
+// policy: a background child observes its own foreground children.
+
+import {
+  SUBAGENT_TOOL_NAME,
+  isAgentSubagentCall,
+} from "../../domain/components/hooks/agent-call.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { openNotificationRun } from "../../shared/notification-run.ts";
+
+import { readSessionHeaderId } from "./child-root-session.ts";
+import { collectBucketOutcomes } from "./dispatch.ts";
+import { laneFires, showStopNotices } from "./settle.ts";
+import { runSubagentStart } from "./subagent-start.ts";
+
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolExecutionUpdateEvent,
+  ToolResultEvent,
+} from "../../platform/pi-api.ts";
+import type { HookExecutor } from "./dispatch.ts";
+import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
+import type { HooksRuntime } from "./runtime.ts";
+import type { StopLane } from "./settle.ts";
+
+/** The proof that a tool is pi-subagents' own `subagent` tool (D-RG4-01). */
+export interface AgentToolCheck {
+  readonly agentTool: (piName: string) => Promise<boolean>;
+}
+
+/** The observer of the foreground children of one bridge generation. */
+export interface SubagentLifecycle {
+  /** Notes the facts of one progress update, and starts its child when they suffice. */
+  readonly onUpdate: (event: ToolExecutionUpdateEvent, ctx: ExtensionContext) => Promise<void>;
+  /** Ends the child of one result, before the result's PostToolUse hooks run. */
+  readonly beforeToolResult: (event: ToolResultEvent, ctx: ExtensionContext) => Promise<void>;
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+
+// What the observer knows of one call's child.
+interface ChildEntry {
+  claim: "none" | "starting" | "started";
+  agentId?: string;
+  agentType?: string;
+  sessionFile?: string;
+}
+
+// T-04-27: the most calls the observer follows at once.
+const MAX_ENTRIES = 64;
+
+function fieldsOf(value: unknown): Fields {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Fields)
+    : {};
+}
+
+function firstOf(value: unknown): Fields {
+  return Array.isArray(value) ? fieldsOf(value[0]) : {};
+}
+
+// T-04-29: a failure is named by its class, since its message may quote the
+// child's output.
+function failureClass(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}
+
+function textOf(fields: Fields, key: string): string | undefined {
+  const value = fields[key];
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/**
+ * Creates the observer of one bridge generation. Its record of calls starts
+ * empty, so a bridge load forgets every child, and a handler that resumes
+ * after a later load runs no hook.
+ */
+export function createSubagentLifecycle(
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  pi: ExtensionAPI,
+  tools: AgentToolCheck,
+  executor?: HookExecutor,
+): SubagentLifecycle {
+  const entries = new Map<string, ChildEntry>();
+  const current = (): boolean => runtime.currentGeneration() === capturedGeneration;
+
+  async function isAgentCall(toolName: string, input: unknown): Promise<boolean> {
+    return (
+      toolName === SUBAGENT_TOOL_NAME &&
+      isAgentSubagentCall(input) &&
+      (await tools.agentTool(toolName))
+    );
+  }
+
+  function entryFor(toolCallId: string): ChildEntry {
+    const known = entries.get(toolCallId);
+    if (known !== undefined) {
+      return known;
+    }
+
+    if (entries.size >= MAX_ENTRIES) {
+      for (const oldest of [...entries.keys()].slice(0, entries.size + 1 - MAX_ENTRIES)) {
+        entries.delete(oldest);
+      }
+
+      hookDebugLog(`SubagentStart: dropped the oldest foreground child of ${MAX_ENTRIES}`);
+    }
+
+    const entry: ChildEntry = { claim: "none" };
+    entries.set(toolCallId, entry);
+    return entry;
+  }
+
+  // Keeps the newest facts that a snapshot names; a fact it lacks stays.
+  function noteResult(entry: ChildEntry, result: Fields, sessionFile: string | undefined): void {
+    const agentType = textOf(result, "agent");
+    const file = sessionFile ?? textOf(result, "sessionFile");
+    if (agentType !== undefined) {
+      entry.agentType = agentType;
+    }
+
+    if (file !== undefined) {
+      entry.sessionFile = file;
+    }
+  }
+
+  // Runs SubagentStart once the header reads, and returns the child's id once
+  // it has started. A failed read gives the claim back for the next update.
+  async function start(
+    entry: ChildEntry,
+    toolCallId: string,
+    ctx: ExtensionContext,
+  ): Promise<string | undefined> {
+    const { agentType, sessionFile } = entry;
+    if (entry.claim !== "none" || agentType === undefined || sessionFile === undefined) {
+      return entry.agentId;
+    }
+
+    entry.claim = "starting";
+    const agentId = await readSessionHeaderId(sessionFile);
+    if (agentId === undefined) {
+      entry.claim = "none";
+      hookDebugLog(`SubagentStart: the session header of tool call ${toolCallId} did not read`);
+      return undefined;
+    }
+
+    entry.agentId = agentId;
+    entry.claim = "started";
+    if (!current()) {
+      return undefined;
+    }
+
+    const contexts = await runSubagentStart(runtime, pi, ctx, executor, { agentId, agentType });
+    if (contexts.length > 0) {
+      hookDebugLog(
+        `SubagentStart: ${contexts.length} additionalContext value(s) cannot reach the foreground child of tool call ${toolCallId}`,
+      );
+    }
+
+    return agentId;
+  }
+
+  // Runs the SubagentStop hooks of a child that has ended. Its notices show
+  // as in a background child, and an answer that would continue the child
+  // writes one debug line, since the child has already ended.
+  async function stop(
+    child: { readonly agentId: string; readonly agentType: string; readonly sessionFile: string },
+    finalOutput: string | undefined,
+    toolCallId: string,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    const bucket = runtime.getRoutingBucket("SubagentStop");
+    if (bucket.length === 0) {
+      return;
+    }
+
+    const lane: StopLane = {
+      event: "SubagentStop",
+      agentId: child.agentId,
+      agentType: child.agentType,
+      agentTranscriptPath: child.sessionFile,
+    };
+    const event: SubagentStopEvent = {
+      agent_id: child.agentId,
+      agent_type: child.agentType,
+      stop_hook_active: false,
+      agent_transcript_path: child.sessionFile,
+      ...(finalOutput === undefined ? {} : { last_assistant_message: finalOutput }),
+    };
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      bucket,
+      event,
+      ctx,
+      pi,
+      laneFires(lane),
+      executor,
+    );
+    if (!current()) {
+      return;
+    }
+
+    showStopNotices(runtime, ctx, openNotificationRun(pi, { kind: "hook" }), lane, outcomes);
+    const unreached = outcomes.filter(
+      ({ result }) =>
+        result.kind === "block" ||
+        result.kind === "stop" ||
+        (result.additionalContext !== undefined && result.additionalContext !== ""),
+    ).length;
+    if (unreached > 0) {
+      hookDebugLog(
+        `SubagentStop: ${unreached} block, stop, or context answer(s) cannot reach the foreground child of tool call ${toolCallId}`,
+      );
+    }
+  }
+
+  async function onUpdate(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void> {
+    if (!(await isAgentCall(event.toolName, event.args)) || !current()) {
+      return;
+    }
+
+    const details = fieldsOf(fieldsOf(event.partialResult).details);
+    const entry = entryFor(event.toolCallId);
+    noteResult(entry, firstOf(details.results), textOf(firstOf(details.progress), "sessionFile"));
+    await start(entry, event.toolCallId, ctx);
+  }
+
+  async function beforeToolResult(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
+    if (!(await isAgentCall(event.toolName, event.input)) || !current()) {
+      return;
+    }
+
+    const entry = entries.get(event.toolCallId) ?? { claim: "none" };
+    entries.delete(event.toolCallId);
+    const details = fieldsOf(event.details);
+    if (typeof details.asyncId === "string" || event.isError) {
+      return;
+    }
+
+    const result = firstOf(details.results);
+    noteResult(entry, result, undefined);
+    const { agentType, sessionFile } = entry;
+    if (agentType === undefined || sessionFile === undefined) {
+      hookDebugLog(`SubagentStop: the result of tool call ${event.toolCallId} names no child`);
+      return;
+    }
+
+    const agentId = await start(entry, event.toolCallId, ctx);
+    if (agentId === undefined || !current()) {
+      return;
+    }
+
+    await stop(
+      { agentId, agentType, sessionFile },
+      textOf(result, "finalOutput"),
+      event.toolCallId,
+      ctx,
+    );
+  }
+
+  return {
+    async onUpdate(event, ctx) {
+      try {
+        await onUpdate(event, ctx);
+      } catch (error: unknown) {
+        hookDebugLog(
+          `SubagentStart: the update of tool call ${event.toolCallId} failed (${failureClass(error)})`,
+        );
+      }
+    },
+    async beforeToolResult(event, ctx) {
+      try {
+        await beforeToolResult(event, ctx);
+      } catch (error: unknown) {
+        hookDebugLog(
+          `SubagentStop: the result of tool call ${event.toolCallId} failed (${failureClass(error)})`,
+        );
+      }
+    },
+  };
+}

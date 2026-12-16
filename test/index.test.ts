@@ -92,6 +92,7 @@ import type {
   SessionStartEvent,
   ToolCallEvent,
   ToolCallEventResult,
+  ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Notification } from "./edge/notification-boundary.ts";
@@ -461,6 +462,14 @@ async function loadExtension(
   const toolCallListener = It.willCapture<ToolCallListener>("tool call");
   when(() => {
     pi.on("tool_call", toolCallListener);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on(
+      "tool_execution_update",
+      It.willCapture<EventListener<ToolExecutionUpdateEvent>>("tool execution update"),
+    );
   })
     .thenReturn()
     .times(1);

@@ -461,7 +461,7 @@ function laneLabel(lane: StopLane): string {
  * failure notices of the hooks that failed without blocking, through the run
  * the settle handler opened. A notice never reaches the model.
  */
-function showStopNotices(
+export function showStopNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   run: NotificationRun,
@@ -530,9 +530,11 @@ function laneEvent(
   };
 }
 
-// Every Stop group runs; a SubagentStop group runs when its matcher fires on
-// the child's agent type (HEVT-08).
-function laneFires(lane: StopLane): (entry: RoutingEntry) => boolean {
+/**
+ * Every Stop group runs; a SubagentStop group runs when its matcher fires on
+ * the child's agent type (HEVT-08).
+ */
+export function laneFires(lane: StopLane): (entry: RoutingEntry) => boolean {
   return lane.event === "Stop"
     ? () => true
     : (entry) => matcherFiresOnCommandName(entry.matcher, lane.agentType);

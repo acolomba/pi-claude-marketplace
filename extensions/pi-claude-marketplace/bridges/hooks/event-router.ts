@@ -124,6 +124,7 @@ import {
   settleHandlerFor,
   type StopLane,
 } from "./settle.ts";
+import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
@@ -1684,8 +1685,9 @@ function sessionCompactCallback(
  *   4. Hydrate the parsed-config cache from disk, then rebuild routing tables.
  *   5. Reap persisted orphans per scope (D-62-05), then remove the scope's
  *      saved hook output older than 30 days (D-PG5-15).
- *   6. Register exactly 16 pi.on call sites -- 7 Bucket-A dispatch surfaces
- *      (DISP-01) plus `before_agent_start` (the drain point for the
+ *   6. Register exactly 17 pi.on call sites -- 7 Bucket-A dispatch surfaces
+ *      (DISP-01) plus `tool_execution_update` (the observer of a foreground
+ *      pi-subagents child, HEVT-05) plus `before_agent_start` (the drain point for the
  *      prompt `additionalContext` buffer) plus `turn_start` (marks a model
  *      turn, HKRL-03) plus `turn_end` (sends the context of a queued
  *      follow-up, D-CF5-13, and marks the run between two turns unless a
@@ -1706,8 +1708,8 @@ function sessionCompactCallback(
  *      `tool_result` splits on `event.isError` between the PostToolUse and
  *      PostToolUseFailure buckets (D-59-01); the Stop / StopFailure buckets
  *      are driven off the turn-boundary surfaces rather than a per-Pi-event
- *      surface. The Pi event-name set has 14 names (`input` appears three
- *      times), so 16 calls.
+ *      surface. The Pi event-name set has 15 names (`input` appears three
+ *      times), so 17 calls.
  *   7. Return the late SessionStart run of this generation, which the
  *      extension's load calls (HOOKLATESS-D1).
  *
@@ -1950,6 +1952,10 @@ async function registerHooksBridgeWith(
   // read the proxy rule's implementation at most once together. Creating the
   // view reads nothing (MSEL-01).
   const tools = createHookToolView(pi);
+  // HEVT-05, HEVT-06: the observer of this generation's foreground children.
+  // A child's updates may start it, and its result ends it before the
+  // result's PostToolUse hooks run, so the order is Claude Code's.
+  const subagents = createSubagentLifecycle(runtime, capturedGeneration, pi, tools, opts.executor);
   pi.on(
     "tool_call",
     bindWithMode((generation) =>
@@ -1957,10 +1963,18 @@ async function registerHooksBridgeWith(
     ),
   );
   pi.on(
+    "tool_execution_update",
+    bindWithMode(() => (event, ctx) => subagents.onUpdate(event, ctx)),
+  );
+  pi.on(
     "tool_result",
-    bindWithMode((generation) =>
-      toolResultCompositeHandler(runtime, generation, pi, opts.executor, tools),
-    ),
+    bindWithMode((generation) => {
+      const handler = toolResultCompositeHandler(runtime, generation, pi, opts.executor, tools);
+      return async (event, ctx) => {
+        await subagents.beforeToolResult(event, ctx);
+        return handler(event, ctx);
+      };
+    }),
   );
   // Hook additionalContext drain (D-CF5-13): every agent turn fires
   // before_agent_start; the handler returns early when both pending

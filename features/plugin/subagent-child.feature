@@ -639,6 +639,10 @@ Feature: Plugin subagent child
 
   @mcp
   Scenario: A real foreground child of an ordinary agent runs no plugin hook for its tool calls
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name        | event         | matcher    | form | on reentry | output |
+      | child-start | SubagentStart | demo:plain |      |            |        |
+      | child-stop  | SubagentStop  | demo:plain |      |            |        |
     When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
       | name  | background | tools      | tool calls         |
       | plain |            | Bash, Read | bash, failing read |
@@ -656,6 +660,8 @@ Feature: Plugin subagent child
       | main    | Stop             |           | none           |
       | main    | UserPromptSubmit |           | none           |
       | main    | PreToolUse       | Agent     | none           |
+      | main    | SubagentStart    |           | named          |
+      | main    | SubagentStop     |           | named          |
       | main    | PostToolUse      | Agent     | none           |
       | main    | Stop             |           | none           |
       | main    | Stop             |           | none           |

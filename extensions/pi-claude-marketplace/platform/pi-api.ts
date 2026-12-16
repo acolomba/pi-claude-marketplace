@@ -74,6 +74,7 @@ export type {
   Theme,
   ToolCallEvent,
   ToolCallEventResult,
+  ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 export type { AutocompleteProvider } from "@earendil-works/pi-tui";
