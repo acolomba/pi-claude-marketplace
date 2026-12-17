@@ -35,6 +35,7 @@ const START: ForkStart = {
   settings: undefined,
   sessionId: "session-1",
   cwd: "/work",
+  projectTrusted: true,
   mode: "rpc",
 };
 

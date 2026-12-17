@@ -365,6 +365,7 @@ const FORK_START: ForkStart = {
   settings: { effort: "high", limits: [] },
   sessionId: "session-1",
   cwd: "/workspace",
+  projectTrusted: true,
   mode: "rpc",
 };
 

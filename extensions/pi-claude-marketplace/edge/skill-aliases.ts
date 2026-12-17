@@ -208,6 +208,7 @@ export function registerSkillAliases(
   ): Promise<InputEventResult> => {
     const typed = `/${token}`;
     const { cwd, mode } = ctx;
+    const projectTrusted = ctx.isProjectTrusted();
     const sessionId = ctx.sessionManager.getSessionId();
     let outcome: SkillInvocationOutcome;
     try {
@@ -217,7 +218,7 @@ export function registerSkillAliases(
         typed,
         args: event.text.slice(token.length + 1).trim(),
         cwd,
-        projectTrusted: ctx.isProjectTrusted(),
+        projectTrusted,
         sessionId,
         thinkingLevel: pi.getThinkingLevel(),
         reloadCommand: reloadCommandFor(mode, ctx),
@@ -247,6 +248,7 @@ export function registerSkillAliases(
           settings,
           sessionId,
           cwd,
+          projectTrusted,
           mode,
         },
         { kind: "skill", shown: typed, commandId: "skill" },

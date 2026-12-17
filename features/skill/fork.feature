@@ -208,3 +208,135 @@ Feature: Skill fork
     Then the turn reports this warning diagnostic:
       | header | The skill /skill:demo-fork ran in this session, not in a child.                |
       | line   | This session is a pi-subagents child, and a child starts no child of its own. |
+
+  Scenario: A typed skill that forks to Explore runs in a child that has only the read-only tools
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Finds the notes.
+      context: fork
+      agent: Explore
+      background: false
+      ---
+
+      Find the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | Found two notes.     |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                     |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nFind the notes. |
+    Then the model call 1 is offered the tool "read"
+    Then the model call 1 is not offered the tool "write"
+
+  Scenario: A typed skill that forks to a plugin agent runs in a child with that agent's tools
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | tools | body              |
+      | reviewer.md | reviewer | Reviews the notes. | Read  | Review the notes. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Reviews the notes.
+      context: fork
+      agent: demo:reviewer
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are fine.  |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                      |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nCheck the notes. |
+    Then the model call 1 is offered the tool "read"
+    Then the model call 1 is not offered the tool "bash"
+
+  Scenario: A typed skill that forks to an agent that does not exist runs in a general-purpose child
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      agent: nosuch
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                        |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nSummarize the notes. |
+    Then the model call 1 is offered the tool "write"
+
+  Scenario: A typed skill that forks with an effort runs its child at that thinking level
+    Given pi runs with a scripted model that reasons and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      effort: high
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |

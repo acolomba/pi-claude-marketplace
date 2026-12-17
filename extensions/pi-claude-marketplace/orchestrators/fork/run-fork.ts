@@ -6,8 +6,11 @@
 //
 // D-RG6-06 / D-MB-12: inside a pi-subagents child, a fork runs in the child's
 // own session and nothing goes on the bus. A fork this path cannot honor yet,
-// one that names an agent, runs in the background lane, or has tool limits,
-// runs in the session with the settings of its frontmatter.
+// one that runs in the background lane or has tool limits, runs in the
+// session with the settings of its frontmatter.
+//
+// D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
+// the skill's effort wins over that agent's own thinking level.
 //
 // R9 / T-06-02: a wait ends only on pi-subagents' answer or at the session's
 // shutdown, which cancels each open delegation first; the runner sets no time
@@ -15,15 +18,14 @@
 
 import { randomUUID } from "node:crypto";
 
-import {
-  CLAUDE_GENERAL_PURPOSE,
-  forkAgentName,
-  generalPurposeAgent,
-} from "../../domain/fork-agent.ts";
+import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
 import { forkLane } from "../../domain/fork-plan.ts";
 import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 
+import { resolveForkAgent } from "./plugin-agent.ts";
+
+import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
 import type { ForkFrontmatter } from "../../domain/fork-plan.ts";
 import type { RunSettings } from "../../domain/run-settings.ts";
 import type { ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
@@ -39,6 +41,7 @@ export interface ForkStart {
   readonly settings: RunSettings | undefined;
   readonly sessionId: string;
   readonly cwd: string;
+  readonly projectTrusted: boolean;
   readonly mode: ExtensionMode;
 }
 
@@ -106,16 +109,22 @@ function forkEndOf(response: DelegationResponse): ForkEnd {
   return { kind: "result", status: "failed", text: firstParagraph(error) || status };
 }
 
-// The starts that run in a child now: the general-purpose agent, waiting,
-// with no limit of the skill's or of the session's run.
+// The starts that run in a child now: waiting, with no limit of the skill's
+// or of the session's run.
 function runsInChild(start: ForkStart, openLimits: () => readonly string[]): boolean {
-  const agent = start.fork.agent;
   return (
-    (agent === undefined || agent === CLAUDE_GENERAL_PURPOSE) &&
     forkLane(start.fork, start.mode) === "wait" &&
     (start.settings?.limits.length ?? 0) === 0 &&
     openLimits().length === 0
   );
+}
+
+// D-RG6-04: the skill's effort replaces the agent's own thinking level.
+function withThinking(
+  definition: ForkAgentDefinition,
+  thinking: string | undefined,
+): ForkAgentDefinition {
+  return thinking === undefined ? definition : { ...definition, thinking };
 }
 
 interface OpenWait {
@@ -141,6 +150,7 @@ export function createForkRunner(
   { env = process.env, createRequestId = randomUUID, openLimits }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
+  let shutdowns = 0;
 
   const wait = async (delegation: Extract<Delegation, { kind: "answered" }>): Promise<ForkEnd> => {
     const entry: OpenWait = { cancel: delegation.cancel, controller: new AbortController() };
@@ -165,8 +175,17 @@ export function createForkRunner(
     }
 
     const requestId = createRequestId();
-    const agent = forkAgentName(CLAUDE_GENERAL_PURPOSE, requestId);
-    const registration = registerRuntimeAgent(events, agent, generalPurposeAgent());
+    const shutdownsAtStart = shutdowns;
+    const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
+    // T-06-02: a shutdown can come while the agent file is read, before a
+    // delegation is open to cancel.
+    if (shutdowns !== shutdownsAtStart) {
+      return SHUTDOWN;
+    }
+
+    const agent = forkAgentName(claudeName, requestId);
+    const thinking = forkThinking(start.settings?.effort);
+    const registration = registerRuntimeAgent(events, agent, withThinking(definition, thinking));
     if (registration.kind === "no-owner") {
       return { kind: "inline", reason: "not-loaded" };
     }
@@ -199,6 +218,7 @@ export function createForkRunner(
   return {
     run,
     endAll: () => {
+      shutdowns += 1;
       for (const entry of [...open]) {
         entry.cancel();
         entry.controller.abort();

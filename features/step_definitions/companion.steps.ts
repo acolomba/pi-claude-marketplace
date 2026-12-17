@@ -42,7 +42,11 @@ async function startWithCompanions(
   world: ScenarioWorld,
   table: DataTable,
   trust: "trusted" | "untrusted",
-  start: { readonly workingSubdirectory?: string; readonly toolAllowlist?: readonly string[] } = {},
+  start: {
+    readonly workingSubdirectory?: string;
+    readonly toolAllowlist?: readonly string[];
+    readonly reasoningModel?: true;
+  } = {},
 ): Promise<void> {
   const [header, ...rows] = table.raw();
   assert.deepStrictEqual(header, ["companion"]);
@@ -78,6 +82,15 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
     await startWithCompanions(this, table, "trusted");
+  },
+);
+
+// D-RG6-04: a fork's child thinks at a level only with a model that reasons.
+Given(
+  "pi runs with a scripted model that reasons and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, table: DataTable) {
+    await startWithCompanions(this, table, "trusted", { reasoningModel: true });
   },
 );
 

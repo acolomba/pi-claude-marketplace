@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
-import { generalPurposeAgent } from "../../../extensions/pi-claude-marketplace/domain/fork-agent.ts";
+import {
+  exploreAgent,
+  generalPurposeAgent,
+} from "../../../extensions/pi-claude-marketplace/domain/fork-agent.ts";
 import { createForkRunner } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 
 import type { ForkStart } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
-import type { SubagentBusFakeOptions } from "../../platform/subagent-bus-fake.ts";
+import type { SubagentBusFake, SubagentBusFakeOptions } from "../../platform/subagent-bus-fake.ts";
+import type { TestContext } from "node:test";
 
 const REQUEST_ID = "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809";
 const AGENT = "general-purpose-fork-1a2b3c4d";
@@ -19,6 +26,8 @@ const STARTED = "prompt-template:subagent:started";
 const RESPONSE = "prompt-template:subagent:response";
 const CANCEL = "prompt-template:subagent:cancel";
 
+const DONE = { status: "completed", result: { kind: "text", text: "Done." } };
+
 const START: ForkStart = {
   name: "demo-fork",
   task: "Base directory for this skill: /s/d\n\nSummarize.",
@@ -26,8 +35,29 @@ const START: ForkStart = {
   settings: undefined,
   sessionId: "session-1",
   cwd: "/work",
+  projectTrusted: true,
   mode: "rpc",
 };
+
+// Lets the runner finish resolving a built-in agent, which reads no file.
+async function delegationOpened(): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+// The name and definition of the one runtime agent registration emitted.
+function registeredAgent(bus: SubagentBusFake): { name: unknown; definition: unknown } {
+  const registrations = bus.emitted.filter(({ channel }) => channel === REGISTER);
+  assert.strictEqual(registrations.length, 1);
+  const { name, definition } = registrations[0]?.data as Record<string, unknown>;
+  return { name, definition };
+}
+
+// The agent of the one delegation request emitted.
+function delegatedAgent(bus: SubagentBusFake): unknown {
+  const requests = bus.emitted.filter(({ channel }) => channel === REQUEST);
+  assert.strictEqual(requests.length, 1);
+  return (requests[0]?.data as Record<string, unknown>).agent;
+}
 
 function runnerOn(
   options: SubagentBusFakeOptions,
@@ -56,11 +86,6 @@ test("D-RG6-06: a fork inside a pi-subagents child runs inline and emits nothing
 
 for (const { label, start, openLimits } of [
   {
-    label: "names an agent",
-    start: { ...START, fork: { agent: "Explore", waits: true } },
-    openLimits: false,
-  },
-  {
     label: "runs in the background lane",
     start: { ...START, fork: { agent: undefined, waits: false } },
     openLimits: false,
@@ -85,7 +110,7 @@ for (const { label, start, openLimits } of [
   });
 }
 
-test("FMRUN-04: a fork that names the general-purpose agent and has an effort runs in a child", async () => {
+test("D-RG6-04: a general-purpose fork with an effort registers the agent at that thinking level", async () => {
   // arrange
   const { bus, runner } = runnerOn({
     owner: "registered",
@@ -102,7 +127,118 @@ test("FMRUN-04: a fork that names the general-purpose agent and has an effort ru
 
   // assert
   assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: AGENT,
+    definition: { ...generalPurposeAgent(), thinking: "high" },
+  });
   assert.strictEqual(bus.disposals(), 1);
+});
+
+test("D-RG6-03: a fork that names Explore registers the Explore agent under a fork name of its own", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run({ ...START, fork: { agent: "Explore", waits: true } });
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: "Explore-fork-1a2b3c4d",
+    definition: exploreAgent(),
+  });
+  assert.deepStrictEqual(delegatedAgent(bus), "Explore-fork-1a2b3c4d");
+});
+
+test("D-RG6-03: a fork that names an unknown agent registers the general-purpose agent", async (t) => {
+  // arrange
+  captureDebugLog(t);
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run({ ...START, fork: { agent: "nosuch", waits: true } });
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), { name: AGENT, definition: generalPurposeAgent() });
+});
+
+// A plugin agent `demo:reviewer` in the user scope of a temporary agent
+// directory, whose generated file sets the thinking level `low`.
+async function reviewerScope(t: TestContext): Promise<string> {
+  const environment = await createHermeticEnvironment(t, "fork-run-");
+  const root = environment.agentDir;
+  const file = path.join(root, "agents", "pi-claude-marketplace-demo-reviewer.md");
+  await mkdir(path.join(root, "agents"), { recursive: true });
+  await mkdir(path.join(root, "pi-claude-marketplace"), { recursive: true });
+  await writeFile(
+    path.join(root, "pi-claude-marketplace", "agents-index.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      agents: [
+        {
+          plugin: "demo",
+          marketplace: "mp",
+          sourceAgent: "reviewer",
+          generatedName: "pi-claude-marketplace-demo-reviewer",
+          sourcePath: "/plugins/demo/agents/reviewer.md",
+          targetPath: file,
+          sourceHash: "sha256:reviewer",
+          droppedFields: [],
+          droppedTools: [],
+          warnings: [],
+          mcpImplementation: "adapter",
+          mcpForms: { adapter: { frontmatter: "---\n---\n", warnings: [], droppedTools: [] } },
+        },
+      ],
+    }),
+  );
+  await writeFile(
+    file,
+    "---\nname: demo:reviewer\ndescription: Reviews.\nthinking: low\n---\n\nYou review.\n",
+  );
+  return environment.cwd;
+}
+
+const REVIEWER = {
+  description: "Reviews.",
+  systemPrompt: "You review.",
+  systemPromptMode: "replace",
+  inheritProjectContext: false,
+  inheritSkills: false,
+};
+
+test("D-RG6-04: the skill's effort replaces the thinking level of the plugin agent's own file", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run({
+    ...START,
+    cwd,
+    fork: { agent: "demo:reviewer", waits: true },
+    settings: { effort: "xhigh", limits: [] },
+  });
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: "demo:reviewer-fork-1a2b3c4d",
+    definition: { ...REVIEWER, thinking: "xhigh" },
+  });
+});
+
+test("D-RG6-04: a skill with no effort keeps the plugin agent's own thinking level", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run({ ...START, cwd, fork: { agent: "demo:reviewer", waits: true } });
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: "demo:reviewer-fork-1a2b3c4d",
+    definition: { ...REVIEWER, thinking: "low" },
+  });
 });
 
 test("FMRUN-04: a fork with no registration owner runs inline as not loaded", async () => {
@@ -157,6 +293,7 @@ test("FMRUN-04 / T-06-04: a fork registers, delegates, waits, and disposes in th
 
   // act
   const running = runner.run(START);
+  await delegationOpened();
   const disposedWhileRunning = bus.disposals();
   bus.respond(REQUEST_ID, { status: "completed", result: { kind: "text", text: "Done." } });
   const end = await running;
@@ -191,6 +328,7 @@ test("R9: endAll cancels an open delegation and ends its wait as a shutdown", as
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
   const running = runner.run(START);
+  await delegationOpened();
 
   // act
   runner.endAll();
@@ -200,6 +338,20 @@ test("R9: endAll cancels an open delegation and ends its wait as a shutdown", as
   assert.deepStrictEqual(end, { kind: "shutdown" });
   assert.deepStrictEqual(bus.emitted.slice(3), [{ channel: CANCEL, data: IDS }]);
   assert.strictEqual(bus.disposals(), 1);
+});
+
+test("T-06-02: endAll while the fork's agent resolves ends the fork as a shutdown and sends nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
+  const running = runner.run(START);
+
+  // act
+  runner.endAll();
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "shutdown" });
+  assert.deepStrictEqual(bus.emitted, []);
 });
 
 test("R9: endAll with no open fork sends nothing", () => {
@@ -272,6 +424,7 @@ test("R9: a response after endAll changes nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
   const running = runner.run(START);
+  await delegationOpened();
   runner.endAll();
   const end = await running;
 
@@ -288,6 +441,7 @@ test("NFR-2: endAll whose cancel emit throws gives one debug line and still ends
   const logged = captureDebugLog(t);
   const { runner } = runnerOn({ owner: "registered", answer: "started", throwOn: CANCEL });
   const running = runner.run(START);
+  await delegationOpened();
 
   // act
   runner.endAll();
