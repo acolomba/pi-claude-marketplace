@@ -38,7 +38,7 @@ belong to that PR. Final generic files are also retained here.
   passed / 7 skipped. Built-in: 249 passed. Direct coverage: 408 records.
   Required commit hooks passed on both branches.
 - Ready PR: https://github.com/acolomba/pi-claude-marketplace/pull/379.
-  Its 15-file diff contains only reusable skills/tools, test registration and
+  Its 16-file diff contains only reusable skills/tools, test registration and
   the changelog. Main remains untouched, and the prototype preview stays open.
 - Package version remains unchanged after the version offer for this internal work.
 
@@ -50,3 +50,16 @@ constrain that surface. Claude runs only after macOS sandbox probes deny network
 write access outside its fixture, and access to the credential canary. Its real
 credential/keychain paths remain denied. Unsupported platforms fail closed.
 Candidate Node code is explicitly trusted local code, not an OS sandbox.
+
+## Follow-up: explicit Pi differences inventory
+
+Added the source-linked inventory of all list statuses and glyphs, partial
+installation/update consent (`--partial`, not an invented `--force`), unsupported
+component kinds, hooks/MCP/options limitations, runtime companions, scopes and
+configuration layers, precedence, ownership, dependencies and recovery. Reviewers
+must record coverage of each applicable difference. The inventory distinguishes
+resolver partial states from per-file warnings and runtime readiness.
+
+This follow-up changes Markdown only. Source links and skill metadata validate,
+and Markdown hooks pass. The prior full check remains the evidence for unchanged
+executable inputs. The current prototype stays outside PR #379.

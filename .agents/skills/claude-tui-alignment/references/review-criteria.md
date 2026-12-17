@@ -14,6 +14,8 @@ Prefer one complete Info view over separate component and full-detail readers. O
 
 ## Pi-specific semantics
 
+Use the [explicit Pi differences inventory](pi-differences.md) for status meanings, partial-install consent, support causes, soft dependencies, scope/layer precedence and lifecycle behavior. The points below are UI constraints, not a replacement for that inventory.
+
 - Exactly two scopes: Project and User (SC-1). Base and Local select configuration files inside a scope; Local is not a third scope.
 - Read/list/filter views offer All, Project, and User, with All initially selected. Preserve each view's filter and query independently. Writes use the actual command's target semantics; bulk commands without a scope can differ from one scoped command repeated twice.
 - Plugin installation scope and marketplace registration scope are independent. Derive visible records and counts from the appropriate scope. Preserve other scopes when removing one record. Use the CLI's current scope notation, presently `[project]` and `[user]`, rather than guessing from memory or combining records.
