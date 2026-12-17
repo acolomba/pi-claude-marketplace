@@ -11,14 +11,17 @@
 // open.
 //
 // The late judge runs after the hooks bridge's PreToolUse handler, so it
-// judges the input that the hooks left (D-RG5-03).
+// judges the input that the hooks left (D-RG5-03). A `Bash(<rule>)` or
+// `PowerShell(<rule>)` limit refuses only the commands that match, so a hook
+// that rewrites a call into a limited command, or allows it, does not pass
+// the limit.
 
 import { homedir } from "node:os";
 
-import { compileIfPredicate, MATCH_ALL_IF } from "../../bridges/hooks/if-field/index.ts";
+import { compileIfPredicate, ifFires, MATCH_ALL_IF } from "../../bridges/hooks/if-field/index.ts";
 import { CLAUDE_TO_PI_TOOL_NAMES } from "../../domain/components/hook-tool-names.ts";
 
-import type { CompileIfPredicateContext } from "../../bridges/hooks/if-field/index.ts";
+import type { CompileIfPredicateContext, IfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import type { PiToolName } from "../../domain/components/hook-tool-names.ts";
 import type {
   ExtensionAPI,
@@ -47,7 +50,15 @@ interface WholeToolLimit {
   readonly piName: PiToolName;
 }
 
-type ToolLimit = WholeToolLimit;
+/** A `Bash(<rule>)` or `PowerShell(<rule>)` limit: the commands that match. */
+interface CommandLimit {
+  readonly kind: "command";
+  readonly claudeName: string;
+  readonly piName: PiToolName;
+  readonly predicate: IfPredicate;
+}
+
+type ToolLimit = WholeToolLimit | CommandLimit;
 
 const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
   Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
@@ -72,7 +83,14 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     return whole;
   }
 
-  return compileIfPredicate(rule, "PreToolUse", ctx()) === MATCH_ALL_IF ? whole : undefined;
+  const predicate = compileIfPredicate(rule, "PreToolUse", ctx());
+  if (predicate === MATCH_ALL_IF) {
+    return whole;
+  }
+
+  return predicate.kind === "bash" || predicate.kind === "powershell"
+    ? { kind: "command", claudeName, piName, predicate }
+    : undefined;
 }
 
 function compileLimits(rules: readonly string[], ctx: ExtensionContext): ToolLimit[] {
@@ -89,13 +107,31 @@ function denied(claudeName: string): ToolCallEventResult {
   return { block: true, reason: `Permission to use ${claudeName} has been denied.` };
 }
 
+// The command of a call that a command rule matched, as the call carries it.
+function commandOf(event: ToolCallEvent): unknown {
+  return (event.input as { readonly command?: unknown }).command;
+}
+
 function judgeLateToolCall(
   event: ToolCallEvent,
   ctx: ExtensionContext,
   rules: readonly string[],
 ): ToolCallEventResult | undefined {
-  const whole = compileLimits(rules, ctx).find((limit) => limit.piName === event.toolName);
-  return whole === undefined ? undefined : denied(whole.claudeName);
+  const limits = compileLimits(rules, ctx).filter((limit) => limit.piName === event.toolName);
+  const whole = limits.find((limit) => limit.kind === "tool");
+  if (whole !== undefined) {
+    return denied(whole.claudeName);
+  }
+
+  const command = limits.find(
+    (limit) => limit.kind === "command" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
+  );
+  return command === undefined
+    ? undefined
+    : {
+        block: true,
+        reason: `Permission to use ${command.claudeName} with command ${String(commandOf(event))} has been denied.`,
+      };
 }
 
 /** Creates the judge of one extension load. Creating it reads nothing from `pi`. */

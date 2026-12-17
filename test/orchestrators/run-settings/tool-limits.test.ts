@@ -143,3 +143,100 @@ test("FMRUN-02: the late judge leaves a write call that only a path rule names",
   assert.strictEqual(refusal, undefined);
   verify(ctx);
 });
+
+for (const { command, refusal } of [
+  {
+    command: "rm -f nofile",
+    refusal: {
+      block: true,
+      reason: "Permission to use Bash with command rm -f nofile has been denied.",
+    },
+  },
+  {
+    command: "echo hi && rm -rf build",
+    refusal: {
+      block: true,
+      reason: "Permission to use Bash with command echo hi && rm -rf build has been denied.",
+    },
+  },
+  {
+    command: "echo $(rm -f nofile)",
+    refusal: {
+      block: true,
+      reason: "Permission to use Bash with command echo $(rm -f nofile) has been denied.",
+    },
+  },
+  {
+    command: `echo ${"$(".repeat(10)}true${")".repeat(10)}`,
+    refusal: {
+      block: true,
+      reason: `Permission to use Bash with command echo ${"$(".repeat(10)}true${")".repeat(10)} has been denied.`,
+    },
+  },
+  { command: "echo hi", refusal: undefined },
+]) {
+  test(`D-RG5-03: a Bash(rm *) limit answers the command ${command}`, async () => {
+    // arrange
+    const ctx = projectContext();
+    const judge = createToolLimitJudge(quietPi());
+
+    // act
+    const answer = await judge.late(toolCall("bash", { command }), ctx, ["Bash(rm *)"]);
+
+    // assert
+    assert.deepStrictEqual(answer, refusal);
+    verify(ctx);
+  });
+}
+
+test("D-RG5-03: a whole-tool limit and a command rule of one tool give the whole-tool text", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi());
+
+  // act
+  const refusal = await judge.late(
+    toolCall("bash", { command: "rm -f nofile" }),
+    projectContext(),
+    ["Bash(rm *)", "Bash"],
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Permission to use Bash has been denied.",
+  });
+});
+
+test("D-RG5-03: a PowerShell rule refuses the matching command with its own name", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi());
+
+  // act
+  const refusal = await judge.late(
+    toolCall("powershell", { command: "Remove-Item notes.txt" }),
+    projectContext(),
+    ["PowerShell(Remove-Item *)"],
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Permission to use PowerShell with command Remove-Item notes.txt has been denied.",
+  });
+});
+
+for (const { label, call } of [
+  { label: "a powershell call", call: toolCall("powershell", { command: "rm notes.txt" }) },
+  { label: "a bash call with no command", call: toolCall("bash", {}) },
+]) {
+  test(`D-RG5-03: a Bash(rm *) limit passes ${label}`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(quietPi());
+
+    // act
+    const refusal = await judge.late(call, projectContext(), ["Bash(rm *)"]);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+}
