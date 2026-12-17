@@ -58,6 +58,20 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The session entry: its shape beside the Phase 5 entry, the boundary of a session, and what a forged entry could do. It names a skill of an installed plugin and never holds a command.
 - The order in a run: a `PreToolUse` hook of a skill that the model reads in the same batch of tool calls.
 
+### Rulings after the research (R1 to R9)
+
+`10-RESEARCH.md` answers the questions above. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R1, the source of the hooks** is a new optional field of the staged skill record, written at install from the raw frontmatter. The staged `SKILL.md` has its variables replaced already, so the refusal of `${CLAUDE_PLUGIN_DATA}` could not work from it. A start reads the record again. A skill that an earlier release installed gets its hooks at the next update or reinstall (HSRC-06, Phase 17).
+- **R2, a disable, an uninstall, or an update** removes the plugin's skill hooks at once, as it does for the plugin's other hooks. D-RG10-02 described that wrongly. After an update, the next start of the skill arms the new hooks.
+- **R3, success for `once`:** the hook started, ended within its time, exited with 0, and did not block. The executor must report a timeout apart from a success. A `once` hook that ran stays removed over `/reload`.
+- **R4, what makes the plugin need `--partial`:** only a hook that Claude Code would run from a skill and this extension cannot. An event that Claude Code ignores there, or does not know, and a value that is not a mapping give a warning at install and no degrade.
+- **R5, the reading at resolve time.** The resolver gets the hooks of each skill through one small reader in `domain/`, which the skills bridge uses too, so that both see the same skills. A skill file that cannot be read gives no hook reason. The plan measures `list` over a large catalog before and after, and records both times.
+- **R6, the limits** follow the documents (1,024 hooks, 16,384 characters for each plugin and session): above either one, the skill registers none of its hooks, with a debug line.
+- **R7, a required field** of the routing entry is better than an optional one that a writer can forget. The planner may keep the origin of a hook in a structure beside the entry if that touches fewer tests.
+- **R8, `/new`** is Pi's form of `/clear`. Pi builds each extension again, so the hooks are gone with no code. The session file gets a boundary entry only where a start precedes it.
+- **R9, a call in the same model message** as the skill's read is not covered, as in ruling R13 of Phase 5: a named Pi limit.
+
 </decisions>
 
 <canonical_refs>
