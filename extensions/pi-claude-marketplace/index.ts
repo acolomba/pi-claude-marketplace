@@ -440,8 +440,9 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   registerCommandInvocation(pi, runRecord);
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
-  // first, so PostToolUse hooks see the file as read.
-  registerSkillReadFill(pi);
+  // first, so PostToolUse hooks see the file as read. D-RG5-05: the read
+  // starts the skill's run settings.
+  registerSkillReadFill(pi, runRecord);
   // D-CF3-01: the model runs a plugin command through a tool.
   registerCommandTool(pi, runRecord);
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed

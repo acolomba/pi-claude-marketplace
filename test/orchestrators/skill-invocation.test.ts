@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   fillSkillRead,
   invokeBridgedSkill,
+  stagedSkillSettings,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -1208,6 +1209,114 @@ describe("fillSkillRead", () => {
       // assert
       assert.strictEqual(diagnostics.length, 1);
       assert.match(diagnostics[0] ?? "", expectedLog);
+    });
+  }
+});
+
+/** A staged skill whose frontmatter sets an effort and a tool limit. */
+const LIMITED_SKILL = skillFile("Guard.", ["effort: High", "disallowed-tools: Write, Bash"]);
+
+describe("stagedSkillSettings", () => {
+  test("D-RG5-05: gives the settings of a project skill the model reads", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: LIMITED_SKILL };
+
+    // act
+    const settings = await stagedSkillSettings(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(settings, { effort: "high", limits: ["Write", "Bash"] });
+  });
+
+  test("D-RG5-05: gives the settings of a user skill in a project Pi does not trust", async () => {
+    // arrange
+    const files = { [USER_SKILL]: LIMITED_SKILL };
+
+    // act
+    const settings = await stagedSkillSettings(
+      readRequest({
+        commands: [skillCommand("skill:demo-greet", USER_SKILL)],
+        file: USER_SKILL,
+        projectTrusted: false,
+      }),
+      dependencies(files),
+    );
+
+    // assert
+    assert.deepStrictEqual(settings, { effort: "high", limits: ["Write", "Bash"] });
+  });
+
+  for (const { title, overrides, files } of [
+    {
+      title: "a SKILL.md outside the staged directories with the skill's name",
+      overrides: { file: "/work/skills/demo-greet/SKILL.md" },
+      files: { "/work/skills/demo-greet/SKILL.md": LIMITED_SKILL, [PROJECT_SKILL]: LIMITED_SKILL },
+    },
+    {
+      title: "a file of the staged skill that is not its SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md` },
+      files: { [`${PROJECT_SKILL_DIR}/notes.md`]: LIMITED_SKILL },
+    },
+    {
+      title: "a staged SKILL.md that Pi did not load as a skill",
+      overrides: { commands: [] },
+      files: { [PROJECT_SKILL]: LIMITED_SKILL },
+    },
+    {
+      title: "a project skill in a project Pi does not trust",
+      overrides: { projectTrusted: false },
+      files: { [PROJECT_SKILL]: LIMITED_SKILL },
+    },
+    {
+      title: "a skill whose frontmatter sets no run setting",
+      overrides: {},
+      files: { [PROJECT_SKILL]: skillFile("Greet.") },
+    },
+    {
+      title: "a staged file whose frontmatter does not parse",
+      overrides: {},
+      files: { [PROJECT_SKILL]: "---\nname: [unclosed\n---\n\nGreet." },
+    },
+  ]) {
+    test(`D-RG5-05: gives no settings for ${title}`, async () => {
+      // arrange
+      const resolved = dependencies(files);
+
+      // act
+      const settings = await stagedSkillSettings(readRequest(overrides), resolved);
+
+      // assert
+      assert.strictEqual(settings, undefined);
+    });
+  }
+
+  for (const { title, failure, expectedLog } of [
+    {
+      title: "an error",
+      failure: new Error("EACCES"),
+      expectedLog: "[run-settings] a skill read start could not read the skill: Error",
+    },
+    {
+      title: "a value that is no error",
+      failure: "EACCES",
+      expectedLog: "[run-settings] a skill read start could not read the skill: string",
+    },
+  ]) {
+    test(`NFR-2: gives no settings with one debug line when the read rejects with ${title}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const resolved: SkillInvocationDependencies = {
+        ...dependencies({}),
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejection that is no Error
+        readFile: () => Promise.reject(failure),
+      };
+
+      // act
+      const settings = await stagedSkillSettings(readRequest(), resolved);
+
+      // assert
+      assert.strictEqual(settings, undefined);
+      assert.deepStrictEqual(diagnostics, [expectedLog]);
     });
   }
 });

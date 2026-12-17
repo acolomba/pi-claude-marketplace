@@ -1,10 +1,12 @@
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { fillSkillRead } from "../orchestrators/skill-invocation.ts";
+import { fillSkillRead, stagedSkillSettings } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
+import type { RunSettings } from "../domain/run-settings.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type { SkillReadRequest } from "../orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
@@ -46,20 +48,40 @@ function readText(event: ToolResultEvent): string | undefined {
  * failed fill keeps it too. So does a read whose text a PostToolUse hook
  * replaced: the fill runs only on the text Pi's read tool returns for the
  * staged file (D-CF1-03).
+ *
+ * D-RG5-05: the same read starts the skill's run settings in `record`, apart
+ * from the fill and whether or not the fill changed the text. A start that
+ * fails leaves one debug line (NFR-2).
  */
 export function registerSkillReadFill(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "start">,
   fill: (request: SkillReadRequest) => Promise<string | undefined> = fillSkillRead,
   home: () => string = homedir,
+  settingsOf: (request: SkillReadRequest) => Promise<RunSettings | undefined> = stagedSkillSettings,
 ): void {
-  const filled = async (
+  const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
+    try {
+      const settings = await settingsOf(request);
+      if (settings !== undefined) {
+        record.start(settings, ctx.model);
+      }
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`a skill read start failed: ${kind}`, "run-settings");
+    }
+  };
+
+  const handled = async (
     event: ToolResultEvent,
     ctx: ExtensionContext,
     text: string,
     requested: string,
   ): Promise<ToolResultEventResult | undefined> => {
+    let request: SkillReadRequest | undefined;
+    let result: ToolResultEventResult | undefined;
     try {
-      const replaced = await fill({
+      request = {
         commands: pi.getCommands(),
         file: readPath(requested, ctx.cwd, home()),
         text,
@@ -69,14 +91,21 @@ export function registerSkillReadFill(
         projectTrusted: ctx.isProjectTrusted(),
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
-      });
-      return replaced === undefined || replaced === text
-        ? undefined
-        : { content: [{ type: "text", text: replaced }] };
+      };
+      const replaced = await fill(request);
+      result =
+        replaced === undefined || replaced === text
+          ? undefined
+          : { content: [{ type: "text", text: replaced }] };
     } catch (err) {
       hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
-      return undefined;
     }
+
+    if (request !== undefined) {
+      await started(request, ctx);
+    }
+
+    return result;
   };
 
   pi.on("tool_result", (event, ctx) => {
@@ -84,6 +113,6 @@ export function registerSkillReadFill(
     const requested = event.input.path;
     return text === undefined || typeof requested !== "string"
       ? undefined
-      : filled(event, ctx, text, requested);
+      : handled(event, ctx, text, requested);
   });
 }

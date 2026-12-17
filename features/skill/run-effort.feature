@@ -361,3 +361,34 @@ Feature: Skill run effort
       | 1    | high           |
       | 2    | low            |
     Then pi's thinking level is "low"
+
+  Scenario: A skill the model reads sets its effort from the next model call
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                |
+      |           | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
+      | Reviewed. |      |                                                                                          |
+    When the user prompts "Review the change."
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | medium         |
+      | 2    | high           |
+    Then pi's thinking level is "medium"

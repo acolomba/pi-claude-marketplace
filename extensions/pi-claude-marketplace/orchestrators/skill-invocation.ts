@@ -27,6 +27,10 @@
 // blocks go inside the skill block, before the closing line, because Pi shows text after that
 // line as the user's own message (D-PG11-05). The model's read of a staged `SKILL.md` attaches
 // nothing.
+//
+// D-RG5-05 / FMRUN-01 / FMRUN-02: Pi has no Skill tool, so the model starts a skill by reading its
+// staged `SKILL.md`. `stagedSkillSettings` gives the run settings of that skill for the read
+// result, under the same file and trust rules as the fill.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -349,7 +353,10 @@ function bodyStartLine(content: string): number {
  * The staged skill that `file` names, when Pi loaded it from one of this
  * extension's two staged skills directories.
  */
-function readSkill(request: SkillReadRequest, agentDir: string): BridgedSkill | undefined {
+function readSkill(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
+  agentDir: string,
+): BridgedSkill | undefined {
   if (path.basename(request.file) !== "SKILL.md") {
     return undefined;
   }
@@ -363,6 +370,18 @@ function readSkill(request: SkillReadRequest, agentDir: string): BridgedSkill | 
     agentDir,
   );
   return skill !== undefined && path.resolve(skill.location) === request.file ? skill : undefined;
+}
+
+/**
+ * The staged skill that `file` names, unless it is a project skill in a
+ * project Pi does not trust (T-02-17).
+ */
+function trustedReadSkill(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
+  agentDir: string,
+): BridgedSkill | undefined {
+  const skill = readSkill(request, agentDir);
+  return skill === undefined || (skill.projectScope && !request.projectTrusted) ? undefined : skill;
 }
 
 /**
@@ -399,8 +418,8 @@ export async function fillSkillRead(
   request: SkillReadRequest,
   dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<string | undefined> {
-  const skill = readSkill(request, dependencies.getAgentDir());
-  if (skill === undefined || (skill.projectScope && !request.projectTrusted)) {
+  const skill = trustedReadSkill(request, dependencies.getAgentDir());
+  if (skill === undefined) {
     return undefined;
   }
 
@@ -441,6 +460,33 @@ export async function fillSkillRead(
       `a skill read fill could not substitute ${skill.location}: ${errorMessage(err)}`,
       "skills",
     );
+    return undefined;
+  }
+}
+
+/**
+ * D-RG5-05: the run settings of the staged skill whose loaded `SKILL.md` the
+ * read named, from that file's frontmatter. `undefined` for any other file, a
+ * project skill in a project Pi does not trust, a skill whose frontmatter sets
+ * no setting, and a file that cannot be read or parsed.
+ */
+export async function stagedSkillSettings(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
+  dependencies: Pick<
+    SkillInvocationDependencies,
+    "getAgentDir" | "readFile"
+  > = DEFAULT_DEPENDENCIES,
+): Promise<RunSettings | undefined> {
+  const skill = trustedReadSkill(request, dependencies.getAgentDir());
+  if (skill === undefined) {
+    return undefined;
+  }
+
+  try {
+    return runSettingsOf(parseFrontmatter(await dependencies.readFile(skill.location)).frontmatter);
+  } catch (err) {
+    const kind = err instanceof Error ? err.name : typeof err;
+    hookDebugLog(`a skill read start could not read the skill: ${kind}`, "run-settings");
     return undefined;
   }
 }
