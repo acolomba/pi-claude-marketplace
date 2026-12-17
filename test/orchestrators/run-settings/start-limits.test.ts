@@ -1146,7 +1146,7 @@ for (const { label, proof } of [
   });
 }
 
-test("D-RG4-01: a Workflow limit passes a workflow tool from another source", async () => {
+test("D-RG5-04: a Workflow limit passes a workflow tool from another source", async () => {
   // arrange
   const view = workflowView("workflow", Promise.resolve("foreign"));
 
@@ -1187,7 +1187,7 @@ for (const { label, input } of [
   });
 }
 
-test("D-RG4-01: a Workflow limit passes a workflow_control call that resumes a run of another source", async () => {
+test("D-RG5-04: a Workflow limit passes a workflow_control call that resumes a run of another source", async () => {
   // arrange
   const view = workflowView("workflow_control", Promise.resolve("foreign"));
 
