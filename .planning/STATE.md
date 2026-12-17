@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: plugin-search
 status: Awaiting next milestone
 stopped_at: "Milestone plugin-search closed; PR #374 merged"
-last_updated: "2026-12-17T10:12:03.504Z"
+last_updated: "2026-12-17T10:34:48.813Z"
 last_activity: 2026-12-17
 last_activity_desc: "Completed reusable TUI alignment skill and tools, PR #379"
-state_head: 03efb568dfbf19aacc921c353ba6f59408ee749b
+state_head: f84ebeda9a19f72e1c911546a0beaa2f6a85e0c3
 progress:
   total_phases: 6
   completed_phases: 6
@@ -583,6 +583,7 @@ hit the same wall; convert it rather than re-disclosing it.
 | 76 | Add the interactive TUI harness changelog entry for PR #373; retain version 0.24.0 | 2026-12-15 | d24e3354 | complete | — |
 | 261215-cez | Resolve PR #373 interactive TUI review findings | 2026-12-15 | 155c87b9 | complete | [261215-cez-resolve-pr-373-interactive-tui-harness-r](./quick/261215-cez-resolve-pr-373-interactive-tui-harness-r/) |
 | 261216-w2b | Create reusable Claude TUI alignment skill and tools; extract PR #379 | 2026-12-17 | 03efb568d | complete | [261216-w2b-create-reusable-claude-tui-alignment-ski](./quick/261216-w2b-create-reusable-claude-tui-alignment-ski/) |
+| 261217-7gs | Review and fix the terminal prototype against Claude Code and documented Pi differences | 2026-12-17 | f84ebeda9 | complete | [261217-7gs-review-and-refine-the-current-terminal-p](./quick/261217-7gs-review-and-refine-the-current-terminal-p/) |
 **Stopped at:** Completed 11-13-PLAN.md
 **Resume file:** None
 
