@@ -13,8 +13,14 @@
 // unknown action included, so that an action a later pi-subagents adds is
 // refused until it is known. A `steer` passes only when the call turns its
 // recovery off, because the recovery resumes the run. `Agent(<type>)`
-// refuses a `tasks` run or a `chain` that names the type in any step, a
-// `parallel` group included. The agent is read as pi-subagents resolves it,
+// refuses each call that names the type where pi-subagents starts it: the
+// call's `agent`, any step of a `tasks` run, a `chain`, or an `append-step`,
+// a `parallel` group included, and `reviewer` for a `refine`. It refuses a
+// `schedule.create`, whose script it cannot read. A call that names no
+// agent, such as a `resume`, a `steer`, a `subagent_launch` call that resumes
+// a child, or a schedule action that runs a schedule, passes: it continues a
+// child or a schedule that an earlier call started, and the limit judges that
+// call (D-RG5-04). The agent is read as pi-subagents resolves it,
 // trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
 // type refuses that name too. A tool named `subagent` that another package
@@ -126,6 +132,15 @@ const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
 // resumes it, unless the call sets `steeringRecovery: false`.
 const STEER_ACTION = "steer";
 
+const REFINE_ACTION = "refine";
+
+const REFINE_AGENT = "reviewer";
+
+// A schedule runs its workflow script later, with no tool call behind it, so
+// no `subagent_launch` call asks before its children, and the agents that the
+// script names cannot be read before it runs.
+const SCHEDULE_CREATE_ACTION = "schedule.create";
+
 type Fields = Readonly<Record<string, unknown>>;
 
 function isFields(value: unknown): value is Fields {
@@ -202,20 +217,23 @@ function fieldsIn(list: unknown): readonly Fields[] {
     : [];
 }
 
-// The steps of a `tasks` run or a `chain`, with the members of each
-// `parallel` group of a chain step.
+// The steps of a `tasks` run, a `chain`, or an `append-step`, with the
+// members of each `parallel` group of a step.
 function workflowSteps(input: Fields): readonly Fields[] {
-  return [...fieldsIn(input.tasks), ...fieldsIn(input.chain)].flatMap((step) => [
-    step,
-    ...fieldsIn(step.parallel),
-  ]);
+  return [...fieldsIn(input.tasks), ...fieldsIn(input.chain), ...fieldsIn([input.step])].flatMap(
+    (step) => [step, ...fieldsIn(step.parallel)],
+  );
 }
 
-// The agents a call names, as pi-subagents reads them: trimmed, and only
-// when a string, because it starts no child for any other value.
-function requestedAgents(input: object): readonly string[] {
-  const fields = input as Fields;
-  return [fields, ...workflowSteps(fields)].flatMap(({ agent }) =>
+// The agents a call starts, as pi-subagents reads them: trimmed, and only
+// when a string, because it starts no child for any other value. A `refine`
+// starts pi-subagents' `reviewer` agent, whatever agent it refines.
+function requestedAgents(input: Fields, action: string | undefined): readonly string[] {
+  if (action === REFINE_ACTION) {
+    return [REFINE_AGENT];
+  }
+
+  return [input, ...workflowSteps(input)].flatMap(({ agent }) =>
     typeof agent === "string" ? [agent.trim()] : [],
   );
 }
@@ -262,8 +280,15 @@ function agentRefusal(
     return denied("Agent");
   }
 
-  const requested = requestedAgents(event.input);
-  const typed = limits.find((limit) => limit.names.some((name) => requested.includes(name)));
+  const input = event.input as Fields;
+  const action = managementAction(input);
+  const requested = requestedAgents(input, action);
+  const unread = action === SCHEDULE_CREATE_ACTION;
+  const typed = limits.find(
+    (limit) =>
+      limit.agentType !== undefined &&
+      (unread || limit.names.some((name) => requested.includes(name))),
+  );
   return typed === undefined
     ? undefined
     : {

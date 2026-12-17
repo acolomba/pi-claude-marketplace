@@ -555,6 +555,12 @@ for (const { label, input } of [
   },
   { label: "a resume that names no agent", input: { action: "resume", id: "run-1" } },
   { label: "a steer of a child", input: { action: "steer", id: "run-1", message: "m" } },
+  { label: "a run of a schedule", input: { action: "schedule.run", id: "nightly" } },
+  { label: "a project pane, which runs a Pi of its own", input: { action: "project.open" } },
+  {
+    label: "a refine of that agent, which starts pi-subagents' reviewer",
+    input: { action: "refine", agent: "demo:runner" },
+  },
 ]) {
   test(`D-RG5-04: the limit Agent(demo:runner) passes ${label} and proves no source`, async () => {
     // arrange
@@ -573,6 +579,84 @@ for (const { label, input } of [
     verify(view);
   });
 }
+
+for (const { label, input } of [
+  {
+    label: "an append-step whose step names it",
+    input: { action: "append-step", id: "run-1", step: { agent: " demo:runner ", task: "Run." } },
+  },
+  {
+    label: "an append-step whose parallel step names its file's alias",
+    input: {
+      action: "append-step",
+      id: "run-1",
+      step: { parallel: [{ agent: "pi-claude-marketplace-demo-runner", task: "Run." }] },
+    },
+  },
+  {
+    label: "a schedule.create, whose workflow script it cannot read",
+    input: { action: "schedule.create", every: "day", workflow: true },
+  },
+]) {
+  test(`D-RG5-04: the limit Agent(demo:runner) refuses ${label}`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve("own"));
+
+    // act
+    const refusal = await judgeAgentCall(
+      listingPi(),
+      view,
+      limitsOf(["Agent(demo:runner)"]),
+      toolCall("subagent", input),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason:
+        "Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.",
+    });
+    verify(view);
+  });
+}
+
+test("D-RG5-04: the limit Agent(reviewer) refuses a refine, which starts pi-subagents' reviewer", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve("own"));
+
+  // act
+  const refusal = await judgeAgentCall(
+    listingPi(),
+    view,
+    limitsOf(["Agent(reviewer)"]),
+    toolCall("subagent", { action: " refine ", agent: "worker" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason:
+      "Agent type 'reviewer' has been denied by permission rule 'Agent(reviewer)' from command.",
+  });
+  verify(view);
+});
+
+test("D-RG5-04: the limit Agent(demo:runner) passes a subagent_launch call that resumes a child and names no agent", async () => {
+  // arrange
+  const view = quietView();
+
+  // act
+  const refusal = await judgeAgentCall(
+    quietPi(),
+    view,
+    limitsOf(["Agent(demo:runner)"]),
+    toolCall("subagent_launch", { key: "step-1", resume: "run-1" }),
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
 
 test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
   // arrange

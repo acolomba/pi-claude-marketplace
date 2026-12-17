@@ -351,6 +351,41 @@ Feature: Skill run tool limits
       | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}}                                                                                                                                                |
       | tool result | subagent failed: error                                                                                                                                                                                                                                    |
 
+  Scenario: An Agent type limit refuses a refine, which starts the reviewer agent, while a resume that names no agent reaches pi-subagents
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the reviewer.
+      disallowed-tools: Agent(reviewer)
+      ---
+
+      Keep the reviewer idle.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                           |
+      |       | subagent | {"action":"refine","agent":"worker"}                |
+      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."} |
+      | Idle. |          |                                                     |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                    |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the reviewer idle.\n</skill> |
+      | assistant   | tool call subagent {"action":"refine","agent":"worker"}                                                                                                                                                                                                 |
+      | tool result | subagent failed: Agent type 'reviewer' has been denied by permission rule 'Agent(reviewer)' from command.                                                                                                                                               |
+      | assistant   | tool call subagent {"action":"resume","id":"run-1","message":"Go on."}                                                                                                                                                                                  |
+      | tool result | subagent failed: error                                                                                                                                                                                                                                  |
+
   @mcp
   Scenario: A skill that limits an MCP tool has the call refused before its PreToolUse hooks
     Given the marketplace "fixtures" is published as a dir source
