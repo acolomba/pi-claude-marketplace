@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Internal: added a repeatable Claude/Pi TUI review skill and isolated terminal study tools. (#379)
+
 - The new Pi Claude Marketplace logo in the README adapts to light and dark themes on GitHub and npm. (#378)
 
 - The README gives each marketplace and plugin command its own heading, and its demo now shows `/claude:plugin search`. (#377)
