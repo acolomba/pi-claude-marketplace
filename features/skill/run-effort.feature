@@ -287,10 +287,10 @@ Feature: Skill run effort
     Given the user has reloaded pi
     Given the user has set the thinking level "medium"
     Given the scripted model plays these steps:
-      | reply     | tool | arguments                               |
-      |           | bash | {"command": "sleep 3 && echo reviewed"} |
-      | Reviewed. |      |                                         |
-    When the user prompts "/skill:demo-review" and steers with "also check the tests" while the tool runs
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and steers with "also check the tests" once the running tool has created "tool-running"
     Then the model calls run at these thinking levels:
       | call | thinking level |
       | 1    | high           |
@@ -317,10 +317,10 @@ Feature: Skill run effort
     Given the user has reloaded pi
     Given the user has set the thinking level "medium"
     Given the scripted model plays these steps:
-      | reply     | tool | arguments                            |
-      |           | bash | {"command": "sleep 3 && echo built"} |
-      | Reviewed. |      |                                      |
-    When the user prompts "check the build" and steers with "/skill:demo-review" while the tool runs
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "check the build" and steers with "/skill:demo-review" once the running tool has created "tool-running"
     Then the model calls run at these thinking levels:
       | call | thinking level |
       | 1    | medium         |

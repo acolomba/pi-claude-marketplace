@@ -42,7 +42,7 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../lib/pi-launch-environment.ts";
-import { listedCommands } from "../lib/pi-rpc.ts";
+import { listedCommands, promptDisposition } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
 import { promptUntilToolMarker } from "../lib/running-tool-marker.ts";
 import { finishPromptTurn, readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
@@ -440,6 +440,26 @@ When(
     await promptAndActWhileToolRuns(this, text, marker, async () => {
       const set = await this.pi.request({ type: "set_thinking_level", level });
       assert.strictEqual(set.response.success, true, JSON.stringify(set.response));
+    });
+  },
+);
+
+// D-RG5-01: the steer is queued while the tool still runs, so it joins the
+// run instead of starting one, however slow the machine is.
+When(
+  "the user prompts {string} and steers with {string} once the running tool has created {string}",
+  async function (this: ScenarioWorld, text: string, steerText: string, marker: string) {
+    await promptAndActWhileToolRuns(this, text, marker, async () => {
+      const queued = await this.pi.request({
+        type: "prompt",
+        message: expandTokens(steerText, this.tokens),
+        streamingBehavior: "steer",
+      });
+      assert.strictEqual(
+        promptDisposition(queued.response),
+        "queued",
+        JSON.stringify(queued.response),
+      );
     });
   },
 );
