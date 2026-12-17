@@ -1009,6 +1009,36 @@ for (const { rule, toolName, input, refusal } of [
     refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_srv2__ping" },
   },
   {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: "x" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: "x" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: null, server: "plugin_demo_other_" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: null },
+    refusal: NO_SUCH_PONG,
+  },
+  {
     rule: "mcp__plugin_demo_srv",
     toolName: "mcp",
     input: { tool: "files__read" },
@@ -1032,6 +1062,49 @@ for (const { rule, toolName, input, refusal } of [
 
     // assert
     assert.deepStrictEqual(judged, refusal);
+  });
+}
+
+for (const input of [
+  { tool: "pong", action: "status" },
+  { tool: "pong", action: "" },
+  { tool: "pong", action: null },
+  { tool: "pong", cancelTask: "plugin_demo_srv_/task-1" },
+  { tool: "" },
+  { tool: null },
+  { tool: 0 },
+]) {
+  test(`D-RG5-03: a limit passes the gateway input ${JSON.stringify(input)}, which calls no tool, and reads nothing from Pi`, async () => {
+    // arrange
+    const pi = quietPi();
+    const view = quietView();
+    const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.early(toolCall("mcp", input), quietContext(), [ADAPTER_PONG]);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(pi);
+    verify(view);
+  });
+}
+
+for (const input of [{ tool: "" }, { tool: 7 }, { args: {} }]) {
+  test(`D-RG5-03: a limit judges a namespace proxy input ${JSON.stringify(input)}, which calls no tool, as a direct call`, async () => {
+    // arrange
+    const name = "mcp__plugin_demo_srv_";
+    const view = placingView(name, adapterTool(name));
+    const judge = createToolLimitJudge(listingPi(name), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.early(toolCall(name, input), quietContext(), [
+      "mcp__plugin_demo_srv",
+    ]);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
   });
 }
 

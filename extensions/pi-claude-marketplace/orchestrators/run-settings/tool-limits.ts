@@ -469,16 +469,66 @@ function legacyKey(key: string): string {
   );
 }
 
-// A namespace proxy reaches its own server and ignores `input.server`.
-function proxyScope(toolName: string, server: string | undefined): ProxyScope {
-  if (toolName.startsWith(MCP_TOOL_PREFIX)) {
-    const namespace = toolName.slice(MCP_TOOL_PREFIX.length);
-    return namespace.startsWith(ENCODED_NAMESPACE_MARKER)
-      ? { kind: "unknown" }
-      : { kind: "namespace", namespace };
+/**
+ * The call that pi-mcp-adapter's proxy makes for an input: none, a call it
+ * cannot read, shown with its tool, or a call of `tool` in `scope`.
+ */
+type ProxyCall =
+  | { readonly kind: "none" }
+  | { readonly kind: "unreadable"; readonly shown: string }
+  | { readonly kind: "call"; readonly tool: string; readonly scope: ProxyScope };
+
+const NO_PROXY_CALL: ProxyCall = { kind: "none" };
+
+// A namespace proxy reaches its own server and reads only `input.tool`; it
+// calls nothing for a tool that is empty or not a string.
+function namespaceProxyCall(toolName: string, tool: unknown): ProxyCall {
+  if (typeof tool !== "string" || tool === "") {
+    return NO_PROXY_CALL;
   }
 
-  return server === undefined ? { kind: "unknown" } : { kind: "key", key: server };
+  const namespace = toolName.slice(MCP_TOOL_PREFIX.length);
+  return {
+    kind: "call",
+    tool,
+    scope: namespace.startsWith(ENCODED_NAMESPACE_MARKER)
+      ? { kind: "unknown" }
+      : { kind: "namespace", namespace },
+  };
+}
+
+// D-CF5-12: the `mcp` gateway calls a tool only for a set `tool` with no
+// `action` and no `cancelTask`, and reads an empty `server` as no server. Pi
+// coerces the model's own input to strings, so a tool or server that is not
+// a string comes from a hook's rewrite, and the judge refuses it.
+function proxyCall(toolName: string, input: object): ProxyCall {
+  const { tool, server, action, cancelTask } = input as {
+    readonly tool?: unknown;
+    readonly server?: unknown;
+    readonly action?: unknown;
+    readonly cancelTask?: unknown;
+  };
+  if (toolName.startsWith(MCP_TOOL_PREFIX)) {
+    return namespaceProxyCall(toolName, tool);
+  }
+
+  const shown = String(tool);
+  if (action !== undefined || cancelTask !== undefined || !tool) {
+    return NO_PROXY_CALL;
+  }
+
+  if (typeof tool !== "string" || (Boolean(server) && typeof server !== "string")) {
+    return { kind: "unreadable", shown };
+  }
+
+  return {
+    kind: "call",
+    tool,
+    scope:
+      typeof server === "string" && server !== ""
+        ? { kind: "key", key: server }
+        : { kind: "unknown" },
+  };
 }
 
 // Whether the scope is the server of `key`, or `undefined` when the call does
@@ -550,28 +600,19 @@ function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boo
     : !endsInLimitedTool(tool, key, limit.tool);
 }
 
-// A call through pi-mcp-adapter's proxy, named by its `input.tool`. An input
-// whose tool or server is not a string is refused.
+// A call through pi-mcp-adapter's proxy, named by its `input.tool`.
 function proxyRefusal(
   limits: readonly McpLimit[],
-  toolName: string,
-  input: object,
+  call: Exclude<ProxyCall, { readonly kind: "none" }>,
   refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
-  const { tool, server } = input as { readonly tool?: unknown; readonly server?: unknown };
-  if (typeof tool !== "string" || (server !== undefined && typeof server !== "string")) {
-    return refuse(String(tool));
+  if (call.kind === "unreadable") {
+    return refuse(call.shown);
   }
 
-  const scope = proxyScope(toolName, server);
-  return limits.every((limit) => proxyPassesLimit(limit, scope, tool)) ? undefined : refuse(tool);
-}
-
-// D-CF5-12: a call of the `mcp` proxy or of a namespace proxy that names a
-// tool, of any type, and sets no action.
-function isProxyShaped(event: ToolCallEvent): boolean {
-  const { tool, action } = event.input as { readonly tool?: unknown; readonly action?: unknown };
-  return isMcpProxyToolName(event.toolName) && tool !== undefined && action === undefined;
+  return limits.every((limit) => proxyPassesLimit(limit, call.scope, call.tool))
+    ? undefined
+    : refuse(call.tool);
 }
 
 // A direct MCP call, placed by the hooks' view. A name that Pi does not list
@@ -602,14 +643,19 @@ function mcpRefusal(
   refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
   const mcpLimits = limits.filter((limit) => limit.kind === "mcp");
-  const proxy = isProxyShaped(event);
-  if (mcpLimits.length === 0 || (!proxy && !event.toolName.startsWith(MCP_TOOL_PREFIX))) {
+  const proxy = isMcpProxyToolName(event.toolName)
+    ? proxyCall(event.toolName, event.input)
+    : NO_PROXY_CALL;
+  if (
+    mcpLimits.length === 0 ||
+    (proxy.kind === "none" && !event.toolName.startsWith(MCP_TOOL_PREFIX))
+  ) {
     return undefined;
   }
 
   const listed = pi.getAllTools();
-  return proxy && view.proxyRuleApplies()
-    ? proxyRefusal(mcpLimits, event.toolName, event.input, refuse)
+  return proxy.kind !== "none" && view.proxyRuleApplies()
+    ? proxyRefusal(mcpLimits, proxy, refuse)
     : directMcpRefusal(view, mcpLimits, listed, event.toolName, refuse);
 }
 

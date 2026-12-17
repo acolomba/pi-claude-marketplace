@@ -280,7 +280,7 @@ Feature: Skill run tool limits
       | tool result | mcp returned: spare:echo:ping                                                                                                                                                                                                                            |
 
   @adapter-only
-  Scenario: A proxy call that names a limited MCP tool whose own name holds two underscores is refused (D-RG5-03)
+  Scenario: A proxy call that names a limited MCP tool whose own name holds two underscores is refused, also with an empty server (D-RG5-03)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name      | version |
@@ -301,14 +301,18 @@ Feature: Skill run tool limits
     Given pi runs with the scripted model and the mcp implementation
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "limitdemo"
     Given the scripted model plays these steps:
-      | reply | tool | arguments                                     |
-      |       | mcp  | {"tool":"files__read","args":{"text":"ping"}} |
-      | Done. |      |                                               |
+      | reply | tool | arguments                                                 |
+      |       | mcp  | {"tool":"files__read","args":{"text":"ping"}}             |
+      |       | mcp  | {"tool":"files__read","server":"","args":{"text":"ping"}} |
+      | Done. |      |                                                           |
     When the user prompts "/skill:limitdemo-guard"
-    Then the last model call receives this failed tool result:
-      """
-      Error: No such tool available: files__read
-      """
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                     |
+      | user        | <skill name="limitdemo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call mcp {"tool":"files__read","args":{"text":"ping"}}                                                                                                                                                                                              |
+      | tool result | mcp failed: Error: No such tool available: files__read                                                                                                                                                                                                   |
+      | assistant   | tool call mcp {"tool":"files__read","server":"","args":{"text":"ping"}}                                                                                                                                                                                  |
+      | tool result | mcp failed: Error: No such tool available: files__read                                                                                                                                                                                                   |
 
   Scenario: A path rule refuses a read of its file before the PreToolUse hooks while another file reads
     Given pi runs with the scripted model
