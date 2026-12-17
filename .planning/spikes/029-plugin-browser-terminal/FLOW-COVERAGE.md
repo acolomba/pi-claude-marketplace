@@ -68,7 +68,7 @@ does not establish that every CLI option has a panel route.
 | --- | --- | --- | --- |
 | Open panel, five upstream tabs | Observed pass | Discover, Installed, Built-in, Marketplaces, Errors were all visited. Left/right switches tabs, including from some detail screens. | discover, builtin-list, marketplaces, errors |
 | Discover long catalog | Observed pass | 45 local entries, cursor distinct from checkboxes, two-line entries and a more-items count. | discover |
-| Search with no matches | Observed difference | Typing `/zz-no-result` showed explicit no-match text. Escape cleared the query and left search focus, whereas Pi's current editing Escape retains the query and ends editing. | search-empty, search-clear |
+| Search with no matches | Observed difference | Typing `/zz-no-result` showed explicit no-match text. Escape cleared the query and left search focus, The prototype now matches this behavior; the follow-up also verified successful and empty searches. | search-empty, search-clear |
 | Search filters | Unverified | No separate upstream Filters control appeared in these screens. This does not prove none exists in every mode. Pi's status/marketplace/scope filters remain required. | discover |
 | Available-plugin details | Observed pass | Name, marketplace, description, unknown-component notice, trust text, then three scope actions and Not now. | install-detail |
 | Single project install | Observed difference | Choosing project scope installed study-01, closed the panel, and reported active now. Pi stays open and offers its own apply/reload semantics. | project-install-result |
@@ -97,7 +97,7 @@ does not establish that every CLI option has a panel route.
 | Refresh local marketplace | Observed pass | Stayed in details with Updated 1 marketplace feedback. | market-refresh |
 | Marketplace automatic-update setting | Docs-only | The local fixture detail had no automatic-update action. Remote-source variants and their controls were not exercised. Do not claim that the setting is absent everywhere. | market-detail; install reference |
 | Marketplace removal confirmation | Observed difference | Defaulted to No cancel; named two installed plugins and warned that their settings and saved data would also be deleted. | market-remove-confirm |
-| Marketplace removal execution | Observed difference | Removed the fixture marketplace and its installed plugins, closed the panel, then auto-reloaded with zero plugins. Pi cascading behavior must be established from its own contract. | market-removed |
+| Marketplace removal execution | Observed difference | Removed the fixture marketplace and its installed plugins, closed the panel, then auto-reloaded with zero plugins. Pi cascading and configuration-layer behavior were subsequently traced and added to the prototype review flow. | market-removed |
 | Discover without local marketplaces | Observed pass | With the directory unavailable, said no plugins could be shown until it loaded. | discover-no-market |
 | Errors with usable local data | Observed pass | Directory failure coexisted with a usable local marketplace. Errors exposed a selectable subject and recovery explanation. | discover, errors |
 | Error resolve | Observed pass | Enter opened the affected directory's marketplace detail rather than a generic retry dialog. | error-resolve |
@@ -106,7 +106,7 @@ does not establish that every CLI option has a panel route.
 | Errors empty after recovery | Observed pass | After disabling the unavailable directory, Errors displayed No plugin errors. | errors-cleared |
 | Built-in inventory and details | Inapplicable | Eleven entries grouped by Interface, Commands, What Claude sees, Skills and agents, Background. Detail included default, ID, builtin scope, Disable/Favorite/Back. Toggle action was not executed. | builtin-list, builtin-detail |
 | Adaptive compact list | Observed pass | At 80×24, six two-line catalog entries fit, and help was shortened. | resize-80x24 |
-| Compact detail overflow | Observed difference | Metadata scrolled with Page Up/Down while action rows remained visible. The prototype currently truncates descriptions to two lines without an expansion route. | local-scope-detail, installed-local-detail, detail-scroll |
+| Compact detail overflow | Observed difference | Metadata scrolled with Page Up/Down while action rows remained visible. The prototype now offers Read full details with bounded pagination and one-line arrow scrolling. | local-scope-detail, installed-local-detail, detail-scroll |
 | Scrollbar hover, arrows, drag | Observed pass, earlier probe | Established in the earlier fullscreen evidence, not rerun during this flow pass. Glyphs and hover must not be inferred from an idle text capture. | ALIGNMENT-REVIEW.md; research skill evidence |
 | Root exit and reload outcomes | Observed difference | Escape closes the root. Some actions returned to lists; installs and several marketplace actions closed and emitted reload summaries. Pi intentionally keeps the browser open. | panel-exit, project-install-result, market-removed |
 | Remote/authenticated operations | Unverified | Network remained blocked. Downloads, auth prompts, rate limits, remote updates, official metadata/context-cost fields and successful directory recovery were not exercised. | Probe isolation |
@@ -115,23 +115,21 @@ does not establish that every CLI option has a panel route.
 
 ## Concrete design follow-ups
 
-1. **Show the effect of scope and configuration in uninstall.** Claude's project
-   confirmation distinguishes a shared removal from a personal override. Pi's
-   User/Project and Base/Local controls must explain the actual target and effect.
-   Research Pi handlers before mapping this to any flag. Keep the requested prune
-   default. Do not add Claude's third scope.
-2. **Show marketplace removal consequences from Pi's contract.** Upstream removal
-   and built-in directory disabling have different effects. Name affected plugins
-   and retained/deleted data only when the Pi operation actually has that effect.
-   The current fixture's simple marketplace deletion does not validate this.
-3. **Provide access to full detail content.** Claude's compact details retain the
-   action menu and scroll metadata. Our two-line description truncation loses
-   information. A bounded paginated detail/read-more route can preserve the user's
-   no-scrollback requirement while keeping all information reachable.
-4. **Revisit search Escape semantics with evidence.** Claude cleared the active
-   query in the no-match case. Our current Escape ends editing and retains text.
-   The existing honest label fixes the misleading cancellation claim, but this
-   remains a behavior difference to decide explicitly.
+1. **Implemented: scope-aware uninstall review.** The review names User or
+   Project, Base or Local, saved-data effects, and pruning. A declaration shared
+   by both configurations keeps the installation and skips pruning; selecting
+   the wrong configuration refuses removal. Other-scope installations remain.
+2. **Implemented: marketplace removal review.** The review names affected and
+   retained fixture plugins, explains data deletion and final-declaration cleanup
+   across both configuration files, and retains other-scope records. Conditional
+   dependency retention is explained; the fixture has no dependency graph.
+3. **Implemented: full detail content.** Read full details opens a read-only,
+   paginated view. Arrows scroll one line, Page Up/Down changes the viewport, and
+   Escape returns to the action menu. Long descriptions have an explicit link.
+4. **Implemented: search Escape.** Fresh Claude 2.1.348 probes established that
+   Escape clears a focused nonempty query and retains input focus. From an empty
+   input it returns to the list; from the list it closes the panel, even when the
+   query remains nonempty. The prototype follows this in its search fields.
 5. **Represent pending effects and failures precisely.** Keep Pi's accepted
    persistent browser and explicit Reload. Model declared, applied, and active
    states, meaningful failure subjects, and operation-specific recovery. A generic
@@ -176,3 +174,17 @@ whereas User and Local uninstall execute immediately. The personal-disable branc
 leaves the Project installation visible and reports a local configuration override.
 This is UI evidence of the intended action, not a separate disk-state or cross-user
 integration test. Pi's corresponding behavior still needs its own contract analysis.
+
+
+## Verification of the requested fixes
+
+The new behavior is covered by 27 prototype checks in `verify.mjs`, including
+44×16, 80×24, long-description paging, active-search Escape, confirmation/cancel,
+wrong-layer refusal, shared declarations, and removal confined to one scope.
+The independent follow-up is in `REMOVAL-DETAILS-REVIEW.md`.
+
+These are executable design fixtures. They do not mutate actual plugin data or
+implement a dependency resolver. Production integration must obtain affected,
+retained, dependent, and prunable records from the real operation plan; it must
+not copy the fixture's simplified declaration model. Pending/apply/reload and
+operation-specific failures remain separate work.

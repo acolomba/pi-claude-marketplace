@@ -113,7 +113,13 @@ export class BrowserPrototype {
       scope: m.scope,
       description:
         i === 0
-          ? "Review changes with skills and agents. LSP components are unsupported."
+          ? "Review changes with skills and agents. LSP components are unsupported. " +
+            "Start with a focused review of the current changes, then examine related callers and tests. " +
+            "The review skill helps identify behavior changes, missing cases, and compatibility risks. " +
+            "The agent can inspect a larger change and return findings with file references. " +
+            "Review findings before applying them; suggestions can need project-specific context. " +
+            "Supported skills and agents remain available when you choose Partial during installation. " +
+            "Language-server components cannot run through this plugin adapter."
           : i === 2
             ? "Remote manifest; fetch to inspect components."
             : `Skills and commands from ${m.name}.`,
@@ -217,6 +223,7 @@ export class BrowserPrototype {
       extra: this.detail,
     });
     this.page = page;
+    if (page === "removal") this.confirmRemoval = false;
     this.detail = extra;
     this.cursor = 0;
     this.offset = 0;
@@ -225,7 +232,14 @@ export class BrowserPrototype {
   }
   back() {
     if (this.editing) {
-      this.editing = null;
+      if (["query", "marketQuery"].includes(this.editing) && this[this.editing]) {
+        this[this.editing] = "";
+        this.cursor = 0;
+        this.offset = 0;
+      } else {
+        this.editing = null;
+        this.focus = -1;
+      }
       return;
     }
     const previous = this.stack.pop();
@@ -522,6 +536,16 @@ export class BrowserPrototype {
   items() {
     const d = this.detail || {};
     if (this.page === "root") return this.rootItems();
+    if (this.page === "document" || this.page === "removal") {
+      const paragraphs = this.page === "removal" ? this.removalPlan().lines : d.paragraphs;
+      return paragraphs.flatMap((text) =>
+        wrapTextWithAnsi(text || " ", this.width - 6).map((label) => ({
+          label,
+          readOnly: true,
+          run: () => {},
+        })),
+      );
+    }
     if (this.page === "plugin") {
       const p = d.plugin;
       return [
@@ -547,6 +571,24 @@ export class BrowserPrototype {
         ...(!p.remote
           ? [this.action("Components and support", () => this.go("components", { plugin: p }))]
           : []),
+        this.action("Read full details", () =>
+          this.go("document", {
+            title: "Plugin details",
+            paragraphs: [
+              `${icon(p)} ${this.pluginId(p)}`,
+              `Scope: ${p.scope} · Version: ${p.version || "1.0.0"}`,
+              `Status: ${p.installed ? (p.enabled === false ? "disabled" : p.partial ? "partially installed" : "installed") : p.remote ? "remote" : p.blocked ? "unavailable" : p.partial ? "partially available" : "available"}`,
+              p.partial
+                ? "⊖ LSP unsupported · skills and agents supported"
+                : p.remote
+                  ? "Fetch to inspect components."
+                  : p.blocked
+                    ? "Components unavailable."
+                    : "Components supported",
+              p.description || "No description provided.",
+            ],
+          }),
+        ),
         this.action("Back to plugins", () => this.back()),
       ];
     }
@@ -682,8 +724,11 @@ export class BrowserPrototype {
             ]
           : []),
         this.action(
-          `${["uninstall", "reset", "marketplace remove"].includes(op) ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
-          () => this.execute(),
+          `${["uninstall", "marketplace remove"].includes(op) ? "Review " : op === "reset" ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
+          () =>
+            ["uninstall", "marketplace remove"].includes(op)
+              ? this.go("removal", d)
+              : this.execute(),
         ),
         this.action("Cancel", () => this.back()),
       ];
@@ -903,6 +948,83 @@ export class BrowserPrototype {
       }[op] || op[0].toUpperCase() + op.slice(1)
     );
   }
+  layers(record) {
+    return record.layers || [record.local ? "local" : "base"];
+  }
+  removalPlan() {
+    const { operation: op, subject } = this.detail;
+    const t = this.target;
+    const layer = t.local ? "local" : "base";
+    const other = t.local ? "base" : "local";
+    const scope = t.scope === "project" ? "Project" : "User";
+    const records = [...this.installations.values()].filter((p) => p.scope === t.scope);
+    const removed = [],
+      retained = [],
+      changed = [];
+    let market, error;
+    const lines = [
+      `${scope} / ${t.local ? "Local" : "Base"} · ${subject.name}`,
+      t.scope === "project"
+        ? "Applies to this repository. User installations are unchanged."
+        : "Applies to all projects using this User installation. Project installations are unchanged.",
+    ];
+    if (op === "uninstall") {
+      const record = records.find((p) => this.pluginId(p) === this.pluginId(subject));
+      if (!record) error = `Plugin is not installed in ${scope} scope.`;
+      else if (!this.layers(record).includes(layer))
+        error = `Plugin is declared in ${other === "base" ? "Base" : "Local"}. Select that configuration to uninstall.`;
+      else if (this.layers(record).includes(other)) {
+        changed.push(record);
+        retained.push(record);
+        lines.push(
+          "Remove only this declaration. The other configuration still declares this plugin; its installation and saved data remain. Pruning is skipped.",
+        );
+      } else {
+        removed.push(record);
+        lines.push(t.keep ? "Keep saved plugin data." : "Delete saved plugin data.");
+        lines.push("Any plugins that require this plugin will be disabled on the next load.");
+        lines.push(
+          t.prune
+            ? "Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from both Base and Local."
+            : "Leave unused dependency installations in place.",
+        );
+      }
+    } else {
+      market = this.markets.find((m) => m.name === subject.name && m.scope === t.scope);
+      if (!market) error = `Marketplace is not registered in ${scope} scope.`;
+      else if (!this.layers(market).includes(layer))
+        error = `Marketplace is declared in ${other === "base" ? "Base" : "Local"}. Select that configuration to remove it.`;
+      else {
+        const shared = this.layers(market).includes(other);
+        lines.push(
+          shared
+            ? "Remove this marketplace declaration and its plugin declarations from the selected configuration. The other configuration retains the marketplace."
+            : "Remove the final marketplace declaration and its plugin declarations from both Base and Local.",
+        );
+        for (const p of records.filter((p) => p.market === market.name)) {
+          if (shared && this.layers(p).includes(other)) {
+            retained.push(p);
+            if (this.layers(p).includes(layer)) changed.push(p);
+          } else removed.push(p);
+        }
+        lines.push(
+          "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+        );
+      }
+    }
+    if (op === "marketplace remove" && !error)
+      lines.push(
+        "Dependency installations still needed by remaining plugins are retained, along with the marketplace data they need.",
+        "Plugins that lose a required dependency will be disabled on the next load.",
+      );
+    if (error) lines.push(`⊘ ${error}`);
+    if (removed.length)
+      lines.push("Will uninstall:", ...removed.map((p) => `  ${this.pluginId(p)}`));
+    if (retained.length)
+      lines.push("Will retain:", ...retained.map((p) => `  ${this.pluginId(p)}`));
+    lines.push("Reload after removal to update the active session.");
+    return { lines, removed, retained, changed, market, error, layer, other };
+  }
   commandFor(op, subject, t) {
     let command = `/claude:plugin ${op}`;
     if (typeof subject === "string") command += ` ${JSON.stringify(subject)}`;
@@ -959,7 +1081,24 @@ export class BrowserPrototype {
       this.notify(`Plugin is not installed in ${t.scope} scope.`, true, command);
       return;
     }
-    if (op === "bootstrap") {
+    if (["uninstall", "marketplace remove"].includes(op)) {
+      const plan = this.removalPlan();
+      if (plan.error) {
+        this.notify(plan.error, true, command);
+        return;
+      }
+      for (const p of plan.changed)
+        p.layers = this.layers(p).filter((layer) => layer !== plan.layer);
+      for (const p of plan.removed) this.installations.delete(`${this.pluginId(p)}:${t.scope}`);
+      if (plan.market) {
+        if (this.layers(plan.market).includes(plan.other)) plan.market.layers = [plan.other];
+        else this.markets = this.markets.filter((m) => m !== plan.market);
+        if (!this.markets.some((m) => m.name === subject.name))
+          this.selectedMarkets.delete(subject.name);
+      }
+      this.reloadScopes.add(t.scope);
+      if (this.page === "removal") this.back();
+    } else if (op === "bootstrap") {
       this.markets.push({
         name: official,
         scope: "user",
@@ -978,9 +1117,6 @@ export class BrowserPrototype {
       const name = String(subject).split("/").filter(Boolean).at(-1);
       this.markets.push({ name, scope: t.scope, source: subject, auto: false });
       this.selectedMarkets.add(name);
-    } else if (op === "marketplace remove") {
-      this.markets = this.markets.filter((m) => m !== subject);
-      this.selectedMarkets.delete(subject.name);
     } else if (op === "marketplace autoupdate" || op === "marketplace noautoupdate")
       this.markets
         .filter((m) => (!subject || m === subject) && m.scope === t.scope)
@@ -1002,9 +1138,7 @@ export class BrowserPrototype {
         for (const scope of t.scope ? [t.scope] : ["project", "user"]) {
           const id = `${this.pluginId(p)}:${scope}`,
             record = this.installations.get(id);
-          if (op === "uninstall") this.installations.delete(id);
-          else if ((op === "enable" || op === "disable") && record)
-            record.enabled = op === "enable";
+          if ((op === "enable" || op === "disable") && record) record.enabled = op === "enable";
           else if (op === "fetch" || op === "info --fetch") {
             const catalog = this.plugins.find((c) => this.pluginId(c) === this.pluginId(p));
             if (catalog) catalog.remote = false;
@@ -1014,6 +1148,9 @@ export class BrowserPrototype {
               installed: true,
               scope,
               local: t.local,
+              layers: [
+                ...new Set([...(record ? this.layers(record) : []), t.local ? "local" : "base"]),
+              ],
               enabled: true,
             });
         }
@@ -1025,6 +1162,11 @@ export class BrowserPrototype {
     if (this.page === "plugin") {
       this.detail.plugin = this.pluginView(this.detail.plugin, t.scope);
     }
+    if (op === "marketplace remove" && this.page === "market") {
+      const remaining = this.markets.find((m) => m.name === subject.name && m.scope === t.scope);
+      if (remaining) this.detail.market = remaining;
+      else this.switchTab(2);
+    }
     this.notify(`${this.operationLabel(op)}${t.dry ? " preview" : ""} completed.`, false, command);
   }
   reload() {
@@ -1034,6 +1176,9 @@ export class BrowserPrototype {
   }
   header() {
     if (this.page === "root") return tabs[this.tab];
+    if (this.page === "document") return this.detail.title;
+    if (this.page === "removal")
+      return `Review ${this.operationLabel(this.detail.operation).toLowerCase()}`;
     if (this.page === "operation")
       return (
         this.operationLabel(this.detail.operation) +
@@ -1101,7 +1246,17 @@ export class BrowserPrototype {
     }
     put(tabLine);
     put(muted("─".repeat(width - 1)));
-    put(cyan(this.header()) + (this.editing ? muted(" · Enter / Escape done") : ""));
+    const searchEditing = ["query", "marketQuery"].includes(this.editing);
+    const escapeAction = searchEditing
+      ? this[this.editing]
+        ? "clear"
+        : "results"
+      : this.editing
+        ? "done"
+        : this.page === "root"
+          ? "close"
+          : "back";
+    put(cyan(this.header()) + (this.editing ? muted(` · Esc ${escapeAction}`) : ""));
     this.activeControls = this.controls();
     for (let i = 0; i < this.activeControls.length; i++) {
       const item = this.activeControls[i];
@@ -1126,7 +1281,14 @@ export class BrowserPrototype {
         ),
       );
       if (p.partial) put("⊖ LSP unsupported · skills and agents supported");
-      for (const line of wrapTextWithAnsi(p.description || "", width - 1).slice(0, 2)) put(line);
+      const description = wrapTextWithAnsi(p.description || "", width - 1);
+      for (const line of description.slice(0, description.length > 2 ? 1 : 2)) put(line);
+      if (description.length > 2)
+        put(cyan("… Read full details"), () =>
+          this.items()
+            .find((item) => this.text(item) === "Read full details")
+            .run(),
+        );
     }
     if (this.page === "market") {
       const m = this.detail.market;
@@ -1134,11 +1296,16 @@ export class BrowserPrototype {
       put(muted(`Source: ${m.source}`));
       put(
         muted(
-          `${this.plugins.filter((p) => p.market === m.name).length} plugins · ${[...this.installations.values()].filter((p) => p.market === m.name).length} installed · automatic updates ${m.auto ? "on" : "off"}`,
+          `${this.plugins.filter((p) => p.market === m.name).length} plugins · ${[...this.installations.values()].filter((p) => p.market === m.name && p.scope === m.scope).length} installed · automatic updates ${m.auto ? "on" : "off"}`,
         ),
       );
     }
-    const footerRows = 3 + (this.notice ? 1 : 0) + (this.reloadScopes.size ? 1 : 0);
+    const readOnly = this.page === "document" || this.page === "removal";
+    const footerRows =
+      3 +
+      (this.page === "removal" ? 1 : 0) +
+      (this.notice ? 1 : 0) +
+      (this.reloadScopes.size ? 1 : 0);
     this.listTop = lines.length;
     this.listHeight = Math.max(1, height - lines.length - footerRows);
     this.activeItems = this.items();
@@ -1179,8 +1346,14 @@ export class BrowserPrototype {
       if (relative < count) {
         const text = rendered[index][sub] || "";
         line =
-          (sub === 0 ? (this.focus === -1 && this.cursor === index ? cyan("❯ ") : "  ") : "  ") +
-          (sub === 0 && this.focus === -1 && this.cursor === index ? cyan(text) : text);
+          (sub === 0
+            ? !readOnly && this.focus === -1 && this.cursor === index
+              ? cyan("❯ ")
+              : "  "
+            : "  ") +
+          (sub === 0 && !readOnly && this.focus === -1 && this.cursor === index
+            ? cyan(text)
+            : text);
         const item = this.activeItems[index];
         if (sub === 0 || (item.choice && text))
           this.hits.push({
@@ -1237,11 +1410,30 @@ export class BrowserPrototype {
         run: () => this.scroll(this.capacity),
       },
     );
+    if (this.page === "removal") {
+      if (this.removalPlan().error) put("Esc back · change scope or configuration");
+      else {
+        const cancel = " Cancel ",
+          confirm = " Confirm removal ";
+        const y = lines.length;
+        put(
+          (this.confirmRemoval ? cancel : inverse(cancel)) +
+            "  " +
+            (this.confirmRemoval ? inverse(confirm) : confirm),
+        );
+        this.hits.push(
+          { x: 0, y, width: cancel.length, run: () => this.back() },
+          { x: cancel.length + 2, y, width: confirm.length, run: () => this.execute() },
+        );
+      }
+    }
     if (this.reloadScopes.size) put(cyan("Changes applied. Reload now [r]"), () => this.reload());
     if (this.notice)
       put((this.notice.error ? red : cyan)(`${this.notice.error ? "⊘" : "●"} ${this.notice.text}`));
     const help = this.editing
-      ? "Type to edit · Backspace delete · Enter done · Esc done"
+      ? searchEditing
+        ? "Type to search · ↓ / Enter results"
+        : "Type to edit · Backspace delete · Enter done"
       : currentChoice(this)
         ? "↑ ↓ navigate · ← → choose · Enter/Space next choice"
         : this.page === "filters"
@@ -1251,12 +1443,26 @@ export class BrowserPrototype {
             : this.page === "root" && this.tab === 1
               ? "↑ ↓ navigate · Space enable/disable · Enter details · / search"
               : "↑ ↓ navigate · Enter select · ← → tabs";
-    put(muted(width < 70 ? "↑↓ move · Enter select · Space toggle" : help));
     put(
       muted(
-        width < 70
-          ? `Tab controls · PgUp/Dn page · Esc ${this.page === "root" ? "close" : "back"}`
-          : `Tab controls · PgUp/PgDn page · Esc ${this.page === "root" ? "close" : "back"} · ? help`,
+        readOnly
+          ? "↑↓ scroll · PgUp/PgDn page · Home/End"
+          : this.editing
+            ? help
+            : width < 70
+              ? "↑↓ move · Enter select · Space toggle"
+              : help,
+      ),
+    );
+    put(
+      muted(
+        this.page === "removal"
+          ? "Tab/←→ choose · Enter select · Esc back"
+          : this.page === "document"
+            ? "Enter / Esc back to actions"
+            : width < 70
+              ? `Tab controls · PgUp/Dn page · Esc ${escapeAction}`
+              : `Tab controls · PgUp/PgDn page · Esc ${escapeAction} · ? help`,
       ),
     );
     // Composite the bitmap behind controls; occupied text cells always win.
@@ -1358,8 +1564,14 @@ export class BrowserPrototype {
       return;
     }
     if (this.editing) {
-      if (matchesKey(data, "enter")) this.editing = null;
-      else if (matchesKey(data, "backspace")) this[this.editing] = this[this.editing].slice(0, -1);
+      if (
+        matchesKey(data, "enter") ||
+        (["query", "marketQuery"].includes(this.editing) && matchesKey(data, "down"))
+      ) {
+        this.editing = null;
+        this.focus = -1;
+      } else if (matchesKey(data, "backspace"))
+        this[this.editing] = this[this.editing].slice(0, -1);
       else {
         const pasted = data.replace(/^\x1b\[200~/, "").replace(/\x1b\[201~$/, "");
         const text =
@@ -1373,12 +1585,20 @@ export class BrowserPrototype {
     }
     const current =
       this.focus === -1 ? this.activeItems?.[this.cursor] : this.activeControls?.[this.focus];
-    if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
+    if (
+      this.page === "removal" &&
+      ["tab", "shift+tab", "left", "right"].some((key) => matchesKey(data, key))
+    ) {
+      if (matchesKey(data, "left")) this.confirmRemoval = false;
+      else if (matchesKey(data, "right")) this.confirmRemoval = true;
+      else this.confirmRemoval = !this.confirmRemoval;
+    } else if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
       const n = this.activeControls.length + 1;
       this.focus = ((this.focus + 1 + (matchesKey(data, "tab") ? 1 : -1) + n) % n) - 1;
     } else if (matchesKey(data, "up") || matchesKey(data, "down")) {
       const step = matchesKey(data, "up") ? -1 : 1;
-      if (this.focus === -1) this.move(step);
+      if (this.page === "document" || this.page === "removal") this.scroll(step);
+      else if (this.focus === -1) this.move(step);
       else this.focus = clamp(this.focus + step, 0, this.activeControls.length - 1);
     } else if (matchesKey(data, "left") || matchesKey(data, "right")) {
       const step = matchesKey(data, "left") ? -1 : 1;
@@ -1397,8 +1617,13 @@ export class BrowserPrototype {
     } else if (matchesKey(data, "end")) {
       this.cursor = Math.max(0, this.activeItems.length - 1);
       this.offset = this.maxOffset;
-    } else if (matchesKey(data, "enter")) current?.run();
-    else if (data === " ") {
+    } else if (matchesKey(data, "enter")) {
+      if (this.page === "removal") {
+        if (!this.confirmRemoval) this.back();
+        else if (!this.removalPlan().error) this.execute();
+      } else if (this.page === "document") this.back();
+      else current?.run();
+    } else if (data === " ") {
       if (current?.select) current.select();
       else if (current?.toggle || current?.choice) current.run();
     } else if (data === "/") {

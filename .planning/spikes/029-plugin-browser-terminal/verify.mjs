@@ -117,6 +117,10 @@ test("scope and configuration remain independent and uninstall starts with prune
   assert.equal(f.app.target.scope, "user");
   f.app.execute();
   assert.match(f.app.messages[0].command, /--scope user --local --prune/);
+  assert.equal(f.app.messages[0].error, true);
+  assert.equal(f.app.installations.has("formatter@marketplace-01:user"), true);
+  f.app.target.local = false;
+  f.app.execute();
   assert.equal(f.app.installations.has("formatter@marketplace-01:user"), false);
   f.app.dispose();
 });
@@ -307,7 +311,7 @@ test("each list retains its own search without hiding unrelated tabs", () => {
   assert.match(f.text(), /formatter/);
   f.key("/");
   f.key("formatter");
-  f.key("escape");
+  f.key("enter");
   f.key("right");
   assert.equal(f.app.query, "");
   assert.match(f.text(), /community-tools/);
@@ -391,4 +395,202 @@ test("clicking a checkbox toggles selection without opening plugin details", () 
   f.key(`\x1b[<0;12;${f.app.listTop + 1}M`);
   assert.equal(f.app.page, "plugin");
   f.app.dispose();
+});
+
+test("focused search Escape clears then returns to results; list Escape closes", () => {
+  for (const query of ["review", "nothing-matches-this-query"]) {
+    const f = fixture("mixed", 44, 16);
+    f.key("/");
+    f.key(query);
+    assert.match(f.text(), /Esc clear/);
+    f.key("escape");
+    assert.equal(f.app.query, "");
+    assert.equal(f.app.editing, "query");
+    assert.equal(f.closed(), false);
+    assert.match(f.text(), /Esc results/);
+    f.key("escape");
+    assert.equal(f.app.editing, null);
+    assert.equal(f.app.focus, -1);
+    assert.equal(f.closed(), false);
+    f.key("escape");
+    assert.equal(f.closed(), true);
+  }
+  const f = fixture();
+  f.key("/");
+  f.key("review");
+  f.key("down");
+  assert.equal(f.app.editing, null);
+  assert.equal(f.app.query, "review");
+  f.key("escape");
+  assert.equal(f.closed(), true);
+});
+
+test("full plugin details remain readable through paging and resize", () => {
+  for (const [columns, rows] of [
+    [44, 16],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", columns, rows);
+    const paragraphs = Array.from(
+      { length: 45 },
+      (_, i) => `Detail ${String(i).padStart(2, "0")}: complete content.`,
+    );
+    f.app.plugins[0].description = paragraphs.join("\n");
+    f.app.go("plugin", { plugin: f.app.plugins[0] });
+    assert.match(f.text(), /Read full details/);
+    f.app
+      .items()
+      .find((item) => f.app.text(item) === "Read full details")
+      .run();
+    f.app.render();
+    f.key("down");
+    assert.equal(f.app.offset, 1);
+    f.key("up");
+    assert.equal(f.app.offset, 0);
+    let seen = "";
+    for (let page = 0; page < 60; page++) {
+      const screen = f.app.render();
+      assert.equal(screen.length, rows);
+      assert.ok(screen.every((line) => visibleWidth(line) <= columns));
+      seen += f.text();
+      if (f.app.offset === f.app.maxOffset) break;
+      f.key("next");
+    }
+    for (const paragraph of paragraphs) assert.ok(seen.includes(paragraph), paragraph);
+    assert.doesNotMatch(f.text(), /❯/);
+    f.size.columns = 60;
+    f.key("end");
+    assert.match(f.text(), /Detail 44/);
+    f.key("escape");
+    assert.equal(f.app.page, "plugin");
+    assert.equal(f.app.text(f.app.activeItems[0]), "Install");
+    f.app.dispose();
+  }
+});
+
+test("uninstall review names scope and data effects and requires confirmation", () => {
+  const f = fixture("mixed", 80, 24),
+    a = f.app,
+    p = a.plugins[1];
+  a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
+  a.openOperation("uninstall", p);
+  a.items()
+    .find((item) => a.text(item) === "Review Uninstall")
+    .run();
+  assert.equal(a.page, "removal");
+  assert.match(f.text(), /User \/ Base/);
+  assert.match(f.text(), /Delete saved plugin data/);
+  assert.match(f.text(), /Prune unused dependency/);
+  assert.match(f.text(), /formatter@marketplace-01/);
+  assert.equal(a.installations.size, 2);
+  assert.equal(a.confirmRemoval, false);
+  f.key("enter");
+  assert.equal(a.page, "operation");
+  assert.equal(a.installations.size, 2);
+  a.target.keep = true;
+  a.target.prune = false;
+  a.items()
+    .find((item) => a.text(item) === "Review Uninstall")
+    .run();
+  assert.match(f.text(), /Keep saved plugin data/);
+  assert.match(f.text(), /Leave unused dependency/);
+  f.key("right");
+  assert.equal(a.confirmRemoval, true);
+  f.key("enter");
+  assert.equal(a.installations.has(`${a.pluginId(p)}:user`), false);
+  assert.equal(a.installations.has(`${a.pluginId(p)}:project`), true);
+  assert.equal(f.closed(), false);
+  a.dispose();
+});
+
+test("uninstall retains a declaration in the other configuration", () => {
+  const f = fixture(),
+    a = f.app,
+    p = a.installations.values().next().value;
+  p.layers = ["base", "local"];
+  a.openOperation("uninstall", p);
+  assert.match(a.removalPlan().lines.join("\n"), /installation and saved data remain/);
+  a.execute();
+  assert.equal(a.installations.size, 1);
+  assert.deepEqual(p.layers, ["local"]);
+  a.openOperation("uninstall", p);
+  assert.match(a.removalPlan().error, /declared in Local/);
+  a.target.local = true;
+  a.execute();
+  assert.equal(a.installations.size, 0);
+  a.dispose();
+});
+
+test("marketplace removal cascades only within the selected scope", () => {
+  const f = fixture(),
+    a = f.app,
+    m = a.markets[1],
+    p = a.plugins[1];
+  const otherMarket = { ...m, scope: "project" };
+  a.markets.push(otherMarket);
+  a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
+  a.openOperation("marketplace remove", m);
+  a.target.scope = "project";
+  const preview = a.removalPlan().lines.join("\n");
+  assert.match(preview, /both Base and Local/);
+  assert.match(preview, /no Keep data option/);
+  a.execute();
+  assert.ok(a.markets.includes(m));
+  assert.ok(!a.markets.includes(otherMarket));
+  assert.equal(a.installations.has(`${a.pluginId(p)}:user`), true);
+  assert.equal(a.installations.has(`${a.pluginId(p)}:project`), false);
+  assert.ok(a.selectedMarkets.has(m.name));
+  a.dispose();
+});
+
+test("marketplace layer removal retains shared installations and rejects wrong configuration", () => {
+  const f = fixture(),
+    a = f.app,
+    m = a.markets[1],
+    p = a.installations.values().next().value;
+  m.layers = ["base", "local"];
+  p.layers = ["base", "local"];
+  const onlyBase = { ...p, name: "base-only", layers: ["base"] };
+  a.installations.set(`${a.pluginId(onlyBase)}:user`, onlyBase);
+  a.openOperation("marketplace remove", m);
+  const plan = a.removalPlan();
+  assert.deepEqual(plan.removed, [onlyBase]);
+  assert.deepEqual(plan.retained, [p]);
+  a.execute();
+  assert.deepEqual(m.layers, ["local"]);
+  assert.deepEqual(p.layers, ["local"]);
+  assert.equal(a.installations.size, 1);
+  a.openOperation("marketplace remove", m);
+  assert.match(a.removalPlan().error, /declared in Local/);
+  a.execute();
+  assert.equal(a.messages[0].error, true);
+  assert.ok(a.markets.includes(m));
+  a.dispose();
+});
+
+test("removing the final marketplace declaration returns to its list without stale scope counts", () => {
+  const f = fixture(),
+    a = f.app,
+    m = a.markets[1],
+    p = a.plugins[1];
+  a.markets.push({ ...m, scope: "project" });
+  a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
+  a.switchTab(2);
+  a.go("market", { market: m });
+  assert.match(f.text(), /1 installed/);
+  a.openOperation("marketplace remove", m);
+  a.go("removal", a.detail);
+  a.render();
+  f.key("right");
+  f.key("enter");
+  assert.equal(a.page, "root");
+  assert.equal(a.tab, 2);
+  assert.equal(a.stack.length, 0);
+  f.key("/");
+  f.key("marketplace-01");
+  f.key("enter");
+  assert.match(f.text(), /marketplace-01.*project/);
+  assert.equal(a.installations.size, 1);
+  a.dispose();
 });
