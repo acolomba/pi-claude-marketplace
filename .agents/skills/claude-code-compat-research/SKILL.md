@@ -83,6 +83,14 @@ Prefer local-path fixtures and non-interactive `claude plugin` commands, run fro
 
 If isolation cannot be established, or the probe would need credentials, destructive behavior, or unrelated network access, do not run it. Record the unresolved question instead.
 
+## Interactive terminal research
+
+For questions about navigation, focus, selection, resizing, or mouse behavior, observe the installed Claude binary in a real pseudoterminal (PTY). Static documentation and command output cannot establish those interactions. Use the sandbox rules above and the [interactive research procedure](references/interactive-terminal-research.md), which describes the existing harness, input protocol, evidence capture, and cleanup.
+
+Record the renderer as well as the binary version. Run `/tui` inside the isolated session. Test hover before concluding that a scrollbar is absent: Claude Code 2.1.348 in fullscreen mode revealed its plugin scrollbar only when the pointer entered the list. Distinguish terminal-protocol observations from browser rendering and native-terminal observations. A PTY probe does not establish Ghostty font or operating-system mouse behavior.
+
+If a tool blocks an application for safety, respect that restriction. Do not route that tool through a browser-hosted terminal or another desktop interface to reach the blocked application. Research through an independently permitted, isolated CLI session must stay separate from the blocked application and its state.
+
 ## Present the choice
 
 Show the context compactly before asking the user:

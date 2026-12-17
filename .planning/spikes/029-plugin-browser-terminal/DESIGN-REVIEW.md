@@ -160,3 +160,34 @@ Still open before production sign-off: acceptance items 5 and the duplicate-mark
 part of 6; full reset/import/prune and configuration-inheritance semantics remain
 fixture simplifications. The exact octant logo and Ghostty-specific behavior are
 also unverified. The prototype does not claim a completed command implementation.
+
+## Fullscreen follow-up
+
+On 2026-12-16, the parent observed Claude Code 2.1.348 in a fresh isolated PTY.
+The `/tui` response explicitly reported fullscreen rendering. The probe used
+`serve.mjs`, its 45-plugin local fixture, a temporary home, and denied network
+and real credential access. The recording is `claude-fullscreen-review.events.json`.
+Claude enabled mouse modes 1000, 1002, 1003, and 1006. It exited with code 0.
+
+This resolves the earlier scrollbar uncertainty for the terminal protocol:
+
+- At 100×32, hover input `ESC[<35;96;20M` revealed a right scrollbar on Discover.
+  The arrows were at column 97, rows 12 and 30.
+- A down-arrow press/release at column 96, row 30 moved the first visible item
+  and cursor from `study-01` to `study-02`. The adjacent cell was in its hit area.
+- Page Down then moved focus to `study-10`, with `study-03` first visible.
+- A thumb drag from column 97, row 15 to row 28 displayed `study-37` through
+  `study-45`, with focus on `study-37`.
+- Moving the pointer outside the list hid the scrollbar.
+- Space, Enter, then Escape retained the checkbox and focus on `study-37`.
+  Returning from details shifted the visible range to `study-30` through `study-37`.
+- Resizing to 80×24 retained that selection and focus, displayed `study-34`
+  through `study-37`, and shortened the footer help.
+
+The [fullscreen documentation](https://code.claude.com/docs/en/fullscreen.md#use-the-mouse),
+retrieved on the same date, corroborates hover visibility, track clicks, thumb
+dragging, and one-row arrow movement. Confidence is high for the observed fixture
+interactions. This probe used terminal tools and a headless character grid. It
+did not use Computer, Ghostty, or browser automation. Ghostty font rendering and
+operating-system mouse behavior remain unverified. Computer became available
+after an app restart but explicitly denied access to Ghostty.
