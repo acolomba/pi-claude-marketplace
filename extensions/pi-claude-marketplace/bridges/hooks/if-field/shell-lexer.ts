@@ -28,12 +28,12 @@ export type ShellFeature =
   | "extended-glob"
   | "function-definition"
   | "heredoc-in-split-substitution"
-  | "here-string-substitution"
   | "line-continuation"
   | "multiple-heredocs"
   | "parameter-expansion"
   | "process-substitution"
   | "quoted-dollar"
+  | "redirect-substitution"
   | "substitution-in-arithmetic";
 
 /** A `$name`, `$1`, or `$?` of a word, and whether double quotes hold it. */
@@ -172,6 +172,7 @@ class ShellLexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
   private uses: VariableUse[] = [];
+  private assignmentValue = false;
 
   constructor(src: string, shared: Shared) {
     this.src = src;
@@ -675,24 +676,23 @@ class ShellLexer {
     this.i += length;
     const gap = this.skipBlanks();
     const before = this.shared.substitutionCount;
-    const target = this.readWord();
+    const { text: target, variables } = this.readToken();
     if (target.length === 0) {
       throw new Error(UNREADABLE);
     }
 
+    const heredoc = operator.startsWith("<<") && operator !== "<<<";
     this.push(list, {
       text: `${fd}${operator}${gap ? " " : ""}${target}`,
       redirect: true,
-      variables: [],
+      variables: heredoc ? [] : variables,
     });
     list.atStart = false;
     list.prefixOnly = false;
-    if (operator === "<<<") {
-      if (this.shared.substitutionCount > before) {
-        this.shared.features.add("here-string-substitution");
-      }
-    } else if (operator.startsWith("<<")) {
+    if (heredoc) {
       this.heredoc(operator, target);
+    } else if (this.shared.substitutionCount > before) {
+      this.shared.features.add("redirect-substitution");
     }
   }
 
@@ -761,6 +761,7 @@ class ShellLexer {
   /** The word at the cursor and its variables. */
   private readToken(): { readonly text: string; readonly variables: VariableUse[] } {
     const outer = this.uses;
+    const outerValue = this.assignmentValue;
     this.uses = [];
     ASSIGNMENT_HEAD.lastIndex = this.i;
     const word: WordState = {
@@ -769,12 +770,14 @@ class ShellLexer {
       braces: 0,
       list: false,
     };
+    this.assignmentValue = word.assignmentEnd >= 0;
     while (this.wordPart(word)) {
       // Each part moves the cursor.
     }
 
     const variables = this.uses;
     this.uses = outer;
+    this.assignmentValue = outerValue;
     return { text: this.src.slice(word.start, this.i), variables };
   }
 
@@ -1181,7 +1184,11 @@ class ShellLexer {
     }
 
     shared.substitutionCount++;
-    shared.features.add("command-substitution");
+    // Claude Code reads a substitution in an assignment's value as no expansion.
+    if (!this.assignmentValue) {
+      shared.features.add("command-substitution");
+    }
+
     if (split) {
       shared.splitSubstitutions++;
     }

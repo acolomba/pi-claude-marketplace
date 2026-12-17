@@ -143,6 +143,9 @@ describe("parseBashSubcommands", () => {
     { command: "printf '$LITERAL'", hasInterpolation: false },
     { command: "echo $", hasInterpolation: false },
     { command: "echo $((1+2))", hasInterpolation: false },
+    { command: "OUT=$(pwd); ls", hasInterpolation: false },
+    { command: 'OUT="$(pwd)/a" ls', hasInterpolation: false },
+    { command: "echo a > $HOME/x.log; L=/tmp/l; echo b >> $L", hasInterpolation: false },
   ]) {
     test(`reads ${JSON.stringify(command)} for a hook as ${hasInterpolation ? "an" : "no"} expansion that makes a specific rule run`, () => {
       // act
@@ -170,6 +173,16 @@ describe("parseBashSubcommands", () => {
     "f() ( ls )",
     "function f { ls; }",
     "echo $(( x + 1 ))",
+    'npm test > "$LOG" 2>&1',
+    "echo a >> $LOG",
+    'cat < "$f"',
+    'grep -q x <<< "$out"',
+    'echo a > "$(pwd)/z.log"',
+    "NODE_ENV=$ENV npm test",
+    'OUT="$x"; ls',
+    "OUT=$x/a; ls",
+    "export OUT=$x; ls",
+    "R=$(date); echo a > $R",
   ]) {
     test(`runs a hook whatever its if condition on ${JSON.stringify(command)}, which hides a value or a command`, () => {
       // arrange
@@ -626,7 +639,7 @@ describe("parseBashSubcommands", () => {
     const expectedParse = {
       ok: true,
       subcommands: ["R=rm", "$R a", "rm a", "${R} b", '"$R" c', "rm c", "R=$(x)", "x", "$R d"],
-      hasInterpolation: true,
+      hasInterpolation: false,
     };
 
     // act

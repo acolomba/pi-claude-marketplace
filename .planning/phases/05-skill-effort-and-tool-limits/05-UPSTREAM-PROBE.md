@@ -346,3 +346,15 @@ Run c57 typed a skill with the limit `Bash(rm *)` and called a shell with option
 | `bash -eo pipefail -c 'rm a'`, `bash -euo pipefail -c 'rm b'`, `bash -O extglob -c 'rm x.txt'`, `bash -c -- 'rm y.txt'`, `bash -e -o pipefail -c 'rm nofile1'`, `sh -ec 'rm nofile2'` | refused |
 
 So an `o` or an `O` in an option word takes the next word as its value, and a `--` ends the options. The extension reads the script the same way.
+
+Runs c55, c56, c58, and c59 had a `PreToolUse` hook on `Bash` with `if: Bash(rm *)` (c55, c58) or `if: Bash(git push *)` (c56, c59), and probed a variable in a redirection's target, in a here-string, and in an assignment's value `[probe c55, c56, c58, c59]`. The two hooks gave the same verdict on each row:
+
+| Command | Hook `Bash(rm *)` and `Bash(git push *)` |
+| --- | --- |
+| `echo a > "$LOG"`, `echo a >> $LOG`, `echo a 2> $LOG`, `echo a > "$x/y"`, `echo a > $x.log`, `echo a > "$TMPDIR/x"`, `cat < "$f"`, `while read l; do echo ok; done < "$f"` | ran |
+| `grep -q x <<< "$out"`, `cat <<< $out`, `cat <<< "a $out"`, `echo a > "$(pwd)/z.log"` | ran |
+| `NODE_ENV=$ENV echo a`, `NODE_ENV="$ENV" echo a`, `NODE_ENV="$ENV/a" echo a`, `OUT=$x; ls`, `OUT="$x"; ls`, `OUT=$x/a; ls`, `OUT="a$x"; ls`, `OUT="$x/a"; ls`, `OUT="$TMPDIR"; ls`, `export OUT=$x; ls`, `export OUT="$x"; ls` | ran |
+| `echo a > "$HOME/x.log"`, `cat <<< "$HOME"`, `OUT=$HOME; ls`, `OUT=$(pwd); ls`, `OUT="$(pwd)/a"; ls` | did not run |
+| `OUT=$TMPDIR; ls`, `OUT="$TMPDIR/a"; ls`, `export OUT="$TMPDIR/a"; ls` | did not run |
+
+So a variable that is not known makes the call unreadable in a redirection's target, in a here-string, and in an assignment's value, as in an argument, and a `$(...)` in an assignment's value is no expansion. The extension gives each verdict except those of the last row: Claude Code read `$TMPDIR` in these three spellings of an assignment's value but not in `OUT="$TMPDIR"`, and no rule follows from four rows, so the hook runs for all four.

@@ -320,14 +320,12 @@ function noteVariables(command: SimpleCommand, reading: CommandReading): void {
  * known value. A word that is only an unquoted variable that the call does
  * not set reads like a command substitution; any other variable that is
  * not known, such as `"$x"`, `$x/y`, a `for` loop's name, or one in a
- * `[[ ... ]]` test, makes the call unreadable. A tool limit judges the
- * words as written.
+ * `[[ ... ]]` test, a redirection's target, or an assignment's value, makes
+ * the call unreadable. A tool limit judges the words as written.
  */
 function checkVariables(command: SimpleCommand, reading: CommandReading): void {
   const test = command.tokens[0]?.text === "[[";
-  const words = command.tokens.filter((token) => !token.redirect);
-  const firstWord = words.findIndex((token) => !ASSIGNMENT_RE.test(token.text));
-  for (const token of firstWord < 0 ? [] : words.slice(firstWord)) {
+  for (const token of command.tokens) {
     for (const use of token.variables) {
       checkVariable(use, !test && !use.quoted && token.text === `$${use.name}`, reading);
     }

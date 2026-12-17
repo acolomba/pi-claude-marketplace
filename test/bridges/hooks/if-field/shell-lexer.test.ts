@@ -22,8 +22,8 @@ function word(text: string, ...variables: VariableUse[]): ShellToken {
   return { text, redirect: false, variables };
 }
 
-function redirect(text: string): ShellToken {
-  return { text, redirect: true, variables: [] };
+function redirect(text: string, ...variables: VariableUse[]): ShellToken {
+  return { text, redirect: true, variables };
 }
 
 function words(text: string): ShellToken[] {
@@ -176,7 +176,7 @@ const ROWS: ReadonlyArray<{
       command([word("x=$(cat <<'EOF'\nhello\nEOF\n)")]),
       command([word("cat"), redirect("<<'EOF'")], true),
     ],
-    features: ["command-substitution"],
+    features: [],
   },
   {
     text: "echo $(rm a) `rm b` <(rm c) >(rm d)",
@@ -222,7 +222,29 @@ const ROWS: ReadonlyArray<{
       command([word("cat"), redirect("<<<hello"), redirect('<<<"$(rm a)"')]),
       command(words("rm a"), true),
     ],
-    features: ["command-substitution", "here-string-substitution"],
+    features: ["command-substitution", "redirect-substitution"],
+  },
+  {
+    text: 'echo a > "$LOG" 2>$e <<< "a $s" <<EOF\n$x\nEOF',
+    commands: [
+      command([
+        word("echo"),
+        word("a"),
+        redirect('> "$LOG"', quoted("LOG")),
+        redirect("2>$e", variable("e")),
+        redirect('<<< "a $s"', quoted("s")),
+        redirect("<<EOF"),
+      ]),
+    ],
+    features: ["expanding-heredoc"],
+  },
+  {
+    text: "echo a > $(pwd)/z.log",
+    commands: [
+      command([word("echo"), word("a"), redirect("> $(pwd)/z.log")]),
+      command(words("pwd"), true),
+    ],
+    features: ["command-substitution", "redirect-substitution"],
   },
   {
     text: "echo ${x:-'}'} \"${y:-'}\"",
