@@ -58,6 +58,20 @@ The maintainer asked for an autonomous run, so the decisions that the roadmap le
 - Where each of the 14 admitted events maps a failure, as a table.
 - What other code of ours parses the config files, and whether an older version drops or keeps the two new keys.
 
+### Rulings after the research (R1 to R9)
+
+`11-RESEARCH.md` answers the questions above. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R1, the module** uses `node:http` and `node:https` with a `lookup` of our own, so the connection goes to the address that the guard checked. The exemption is in `no-network-modules`, for this one file, and the same rule also bans `node:dns`. `fetch-chokepoint` does not change. The first plan corrects HTYP-04 and the roadmap, which name the wrong rule.
+- **R2, the guard** is our own code, with the measured table and the two sentences. The IPv6 reader of `hosted-manifest-fetch.ts` moves to a shared place.
+- **R3, a proxy** is honored through Node's own agent, with no package. A request through a proxy skips the guard, as in Claude Code, and the decision row says so. Loopback never uses the proxy.
+- **R4, credentials.** A user name and password in the URL itself are sent as basic authentication, as in Claude Code. The decision row says so. The existing list of credential variables decides which names a header never gets.
+- **R5, the lists of a project** count only in a trusted project, by the gate that project hooks use. Else a folder that the user does not trust could widen the user's own list. In Claude Code, no hook runs in an untrusted folder at all.
+- **R6, a wrong type** of one of the two keys makes the config file invalid, like any other wrong type in it. A hook URL that does not parse is an invalid hook at install.
+- **R7, the default** for "no list" is one constant, because the maintainer may change it.
+- **R8, differences that stay:** no `User-Agent` of another program is sent, and a failure shows each time, as for a command hook. A key in the path of a URL is shown in a failure text, as in Claude Code.
+- **R9, a plugin that was installed with `--partial`** because of such a hook gets it at the next update or reinstall. The docs say so.
+
 </decisions>
 
 <canonical_refs>
