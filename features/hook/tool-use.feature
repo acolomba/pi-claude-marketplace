@@ -952,6 +952,31 @@ Feature: Hook tool use
       | 2    | assistant   | tool call bash {"command":"echo from-model"}                                                       |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: blocked by policy |
 
+  Scenario: A PreToolUse hook whose if condition names rm does not run for a commit whose message a quoted heredoc holds
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | if         | form   | exit code | stderr      |
+      | guard | PreToolUse | Bash    | Bash(rm *) | script | 2         | no removals |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                                                                                                                                                                                       |
+      |       | bash | {"command":"git init -q && git -c user.name=demo -c user.email=demo@example.com -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m \"$(cat <<'EOF'\\nfix: rename the helper\\n\\n`helper` now takes a path.\\nEOF\\n)\" && git log -1 --format=%s"} |
+      | Done. |      |                                                                                                                                                                                                                                                                                 |
+    When the user prompts "commit the rename"
+    Then the hooks record no runs
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | commit the rename                                                                                                                                                                                                                                                                              |
+      | 2    | user        | commit the rename                                                                                                                                                                                                                                                                              |
+      | 2    | assistant   | tool call bash {"command":"git init -q && git -c user.name=demo -c user.email=demo@example.com -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m \"$(cat <<'EOF'\\nfix: rename the helper\\n\\n`helper` now takes a path.\\nEOF\\n)\" && git log -1 --format=%s"} |
+      | 2    | tool result | bash returned: fix: rename the helper\n                                                                                                                                                                                                                                                        |
+
   Scenario: A PreToolUse hook that fails with onFailure block shows the model Claude Code's message
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

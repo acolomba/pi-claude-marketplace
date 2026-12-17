@@ -132,28 +132,63 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("detects supported interpolation forms while preserving the complete command", () => {
+  for (const { command, hasInterpolation } of [
+    { command: "echo $(date)", hasInterpolation: true },
+    { command: "echo `date`", hasInterpolation: true },
+    { command: "echo $x", hasInterpolation: true },
+    { command: "echo $1", hasInterpolation: true },
+    { command: "echo $?", hasInterpolation: true },
+    { command: "echo $HOME", hasInterpolation: false },
+    { command: "x=1; echo $x", hasInterpolation: false },
+    { command: "printf '$LITERAL'", hasInterpolation: false },
+    { command: "echo $", hasInterpolation: false },
+    { command: "echo $((1+2))", hasInterpolation: false },
+  ]) {
+    test(`reads ${JSON.stringify(command)} for a hook as ${hasInterpolation ? "an" : "no"} expansion that makes a specific rule run`, () => {
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(
+        parsedCommand.ok ? parsedCommand.hasInterpolation : parsedCommand,
+        hasInterpolation,
+      );
+    });
+  }
+
+  for (const command of [
+    'echo "$x"',
+    'echo "a $x b"',
+    "echo $x/y",
+    'echo "$PWD"',
+    "for x in a b; do echo $x; done",
+    "[[ $x == a ]]",
+    "R=$(date); echo $R",
+    "R=a | true; echo $R",
+    "case a in a) ls;; esac",
+    "{ ls; }",
+    "f() ( ls )",
+    "function f { ls; }",
+    "echo $(( x + 1 ))",
+  ]) {
+    test(`runs a hook whatever its if condition on ${JSON.stringify(command)}, which hides a value or a command`, () => {
+      // arrange
+      const expectedParse = { ok: false, reason: "a command cannot be read" };
+
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(parsedCommand, expectedParse);
+    });
+  }
+
+  test("reads $HOME, a variable that the call sets, and a test of them for a hook", () => {
     // arrange
-    const command = "printf '$LITERAL' \"$DOUBLE\" ${BRACED} $1";
+    const command = '[[ $HOME == a ]] && echo "$HOME/x"; x=1; echo "$x"';
     const expectedParse = {
       ok: true,
-      subcommands: ["printf '$LITERAL' \"$DOUBLE\" ${BRACED} $1"],
-      hasInterpolation: true,
-    };
-
-    // act
-    const parsedCommand = parseBashSubcommands(command);
-
-    // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
-  });
-
-  test("does not classify positional parameters or a lone dollar as interpolation", () => {
-    // arrange
-    const command = "printf $1 $9 $";
-    const expectedParse = {
-      ok: true,
-      subcommands: ["printf $1 $9 $"],
+      subcommands: ["[[ $HOME == a ]]", 'echo "$HOME/x"', "x=1", 'echo "$x"'],
       hasInterpolation: false,
     };
 
@@ -164,37 +199,18 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("preserves an unmatched quote without splitting its literal separators", () => {
-    // arrange
-    const command = "printf 'unterminated && npm test";
-    const expectedParse = {
-      ok: true,
-      subcommands: ["printf 'unterminated && npm test"],
-      hasInterpolation: false,
-    };
+  for (const command of ["printf 'unterminated && npm test", "echo $(date `pwd", 'echo "a']) {
+    test(`cannot read ${JSON.stringify(command)}, whose quote or substitution does not close`, () => {
+      // arrange
+      const expectedParse = { ok: false, reason: "a command cannot be read" };
 
-    // act
-    const parsedCommand = parseBashSubcommands(command);
+      // act
+      const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
 
-    // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
-  });
-
-  test("preserves unmatched dollar and backtick substitutions as literal text", () => {
-    // arrange
-    const command = "echo $(date `pwd";
-    const expectedParse = {
-      ok: true,
-      subcommands: ["echo $(date `pwd"],
-      hasInterpolation: true,
-    };
-
-    // act
-    const parsedCommand = parseBashSubcommands(command);
-
-    // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
-  });
+      // assert
+      assert.deepStrictEqual(parsed, [expectedParse, expectedParse]);
+    });
+  }
 
   test("preserves a terminal backslash as part of the command", () => {
     // arrange
@@ -379,7 +395,7 @@ describe("parseBashSubcommands", () => {
   test("judges the command behind env, sudo, command, and exec, with their options and assignments", () => {
     // arrange
     const command =
-      "env -i -u HOME -C /tmp FOO=1 npm test && sudo -u root -n npm test && command -p npm test && exec -a x npm test && /usr/bin/env npm test && env - npm test";
+      "env -i -u HOME -C /tmp FOO=1 npm test && sudo -u root -n npm test && command -p npm test && exec -a x npm test && /usr/bin/env npm test && env - npm a && sudo -iu root npm b";
     const expectedParse = {
       ok: true,
       subcommands: [
@@ -389,8 +405,10 @@ describe("parseBashSubcommands", () => {
         "command -p npm test",
         "exec -a x npm test",
         "/usr/bin/env npm test",
-        "env - npm test",
-        "- npm test",
+        "env - npm a",
+        "npm a",
+        "sudo -iu root npm b",
+        "npm b",
       ],
       hasInterpolation: false,
     };
@@ -404,10 +422,17 @@ describe("parseBashSubcommands", () => {
 
   test("keeps a wrapper as written when it runs no command of its words", () => {
     // arrange
-    const command = "command -v npm && sudo -l npm && env -S 'npm test' && xargs -0 npm test";
+    const command =
+      "command -v npm && command -pv npm && sudo -l npm && env -S 'npm test' && xargs -0 npm test";
     const expectedParse = {
       ok: true,
-      subcommands: ["command -v npm", "sudo -l npm", "env -S 'npm test'", "xargs -0 npm test"],
+      subcommands: [
+        "command -v npm",
+        "command -pv npm",
+        "sudo -l npm",
+        "env -S 'npm test'",
+        "xargs -0 npm test",
+      ],
       hasInterpolation: false,
     };
 
@@ -446,27 +471,13 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("judges the command after reserved words, assignments, and group openers", () => {
+  test("judges the commands of an if, a negation, and a loop, without their reserved words", () => {
     // arrange
     const command =
-      "if true; then FOO=1 npm test; fi && ! npm test && { npm test; } && while false; do npm test; done";
+      "if true; then FOO=1 npm test; fi && ! npm test && while false; do npm test; done";
     const expectedParse = {
       ok: true,
-      subcommands: [
-        "if true",
-        "true",
-        "then FOO=1 npm test",
-        "FOO=1 npm test",
-        "npm test",
-        "fi",
-        "! npm test",
-        "{ npm test",
-        "}",
-        "while false",
-        "false",
-        "do npm test",
-        "done",
-      ],
+      subcommands: ["true", "FOO=1 npm test", "npm test", "false"],
       hasInterpolation: false,
     };
 
@@ -477,7 +488,7 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("splits a subshell, a case arm, and a function body, and keeps substitutions and redirections whole", () => {
+  test("reads the commands of a subshell, a case arm, a function body, and each substitution for a limit", () => {
     // arrange
     const command =
       "(npm test) && case x in x) git status;; esac && f() { pwd; } && cat < in.txt && echo $(date) <(ls) >(cat)";
@@ -485,22 +496,19 @@ describe("parseBashSubcommands", () => {
       ok: true,
       subcommands: [
         "npm test",
-        "case x in x",
         "git status",
-        "esac",
-        "f",
-        "{ pwd",
         "pwd",
-        "}",
         "cat < in.txt",
         "echo $(date) <(ls) >(cat)",
         "date",
+        "ls",
+        "cat",
       ],
       hasInterpolation: true,
     };
 
     // act
-    const parsedCommand = parseBashSubcommands(command);
+    const parsedCommand = parseBashSubcommands(command, true);
 
     // assert
     assert.deepStrictEqual(parsedCommand, expectedParse);
@@ -561,25 +569,28 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("does not recurse into process substitution arguments", () => {
+  test("reads the commands of a process substitution for a limit, which a hook cannot read", () => {
     // arrange
     const command = "cat <(git status) >(npm test)";
-    const expectedParse = {
-      ok: true,
-      subcommands: ["cat <(git status) >(npm test)"],
-      hasInterpolation: false,
-    };
+    const expectedParse = [
+      { ok: false, reason: "a command cannot be read" },
+      {
+        ok: true,
+        subcommands: ["cat <(git status) >(npm test)", "git status", "npm test"],
+        hasInterpolation: true,
+      },
+    ];
 
     // act
-    const parsedCommand = parseBashSubcommands(command);
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
 
     // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
+    assert.deepStrictEqual(parsed, expectedParse);
   });
   test("reads a command name without its quotes and backslashes, as written too", () => {
     // arrange
     const command =
-      "r''m a && \"rm\" b && \\rm c && \\\\rm d && r\\m e && 'r'm f && \"r'm\" g && rm$ h && 'rm i";
+      "r''m a && \"rm\" b && \\rm c && \\\\rm d && r\\m e && 'r'm f && \"r'm\" g && rm$ h";
     const expectedParse = {
       ok: true,
       subcommands: [
@@ -598,8 +609,6 @@ describe("parseBashSubcommands", () => {
         '"r\'m" g',
         "r'm g",
         "rm$ h",
-        "'rm i",
-        "rm i",
       ],
       hasInterpolation: false,
     };
@@ -616,18 +625,7 @@ describe("parseBashSubcommands", () => {
     const command = 'R=rm; $R a; ${R} b; "$R" c; R=$(x); $R d';
     const expectedParse = {
       ok: true,
-      subcommands: [
-        "R=rm",
-        "$R a",
-        "rm a",
-        "${R} b",
-        "rm b",
-        '"$R" c',
-        "rm c",
-        "R=$(x)",
-        "x",
-        "$R d",
-      ],
+      subcommands: ["R=rm", "$R a", "rm a", "${R} b", '"$R" c', "rm c", "R=$(x)", "x", "$R d"],
       hasInterpolation: true,
     };
 
@@ -636,6 +634,48 @@ describe("parseBashSubcommands", () => {
 
     // assert
     assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  for (const command of [
+    "R=rm; (R=ls); $R a",
+    "R=rm | true; $R a",
+    "true && R=rm; $R a",
+    "R=rm & $R a",
+    "R=ls; R=rm; $R a",
+    "R=rm; read R; $R a",
+    "R=rm; unset R; $R a",
+    "R=rm; R+=x; $R a",
+    "for R in rm; do :; done; $R a",
+  ]) {
+    test(`forgets a variable that ${JSON.stringify(command)} may leave unset or set to another value`, () => {
+      // arrange
+      const expectedParse = { ok: false, reason: "a command cannot be read" };
+
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(parsedCommand, expectedParse);
+    });
+  }
+
+  test("reads a variable that a declaration sets, and one that local sets only for a limit", () => {
+    // arrange
+    const command = "export A=1 R=rm; $R a; local L=rm; $L b";
+    const expectedParse = [
+      { ok: false, reason: "a command cannot be read" },
+      {
+        ok: true,
+        subcommands: ["export A=1 R=rm", "$R a", "rm a", "local L=rm", "$L b", "rm b"],
+        hasInterpolation: false,
+      },
+    ];
+
+    // act
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
+
+    // assert
+    assert.deepStrictEqual(parsed, expectedParse);
   });
 
   for (const command of [
@@ -662,7 +702,73 @@ describe("parseBashSubcommands", () => {
   test("keeps a command whose name cannot be read as written for a limit", () => {
     // arrange
     const command = "$R a && $'rm' b";
-    const expectedParse = { ok: true, subcommands: ["$R a", "$'rm' b"], hasInterpolation: true };
+    const expectedParse = { ok: true, subcommands: ["$R a", "$'rm' b"], hasInterpolation: false };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("reads a wrapper's option cluster with its value and a redirection before its command", () => {
+    // arrange
+    const command = "sudo -uroot npm a && sudo >out npm b && sudo -nE npm c";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "sudo -uroot npm a",
+        "npm a",
+        "sudo >out npm b",
+        "npm b",
+        "sudo -nE npm c",
+        "npm c",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("keeps a command name that a line continuation splits as written for a limit", () => {
+    // arrange
+    const command = "r\\\nm a";
+    const expectedParse = [
+      { ok: false, reason: "a command cannot be read" },
+      { ok: true, subcommands: ["r\\\nm a"], hasInterpolation: false },
+    ];
+
+    // act
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
+
+    // assert
+    assert.deepStrictEqual(parsed, expectedParse);
+  });
+
+  test("cannot read a command with more than 64 heads", () => {
+    // arrange
+    const command = `${"! ".repeat(10)}${"env ".repeat(65)}rm a`;
+    const expectedParse = { ok: false, reason: "too many heads in one command" };
+
+    // act
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
+
+    // assert
+    assert.deepStrictEqual(parsed, [expectedParse, expectedParse]);
+  });
+
+  test("reads a command after a redirection, a line continuation, or a comment", () => {
+    // arrange
+    const command = ">out rm a; 2>&1 rm b; sudo \\\n  rm c # don't\nrm d";
+    const expectedParse = {
+      ok: true,
+      subcommands: [">out rm a", "rm a", "2>&1 rm b", "rm b", "sudo rm c", "rm c", "rm d"],
+      hasInterpolation: false,
+    };
 
     // act
     const parsedCommand = parseBashSubcommands(command, true);
@@ -731,13 +837,13 @@ describe("parseShellScripts", () => {
     assert.deepStrictEqual(parsedScripts, expectedParse);
   });
 
-  test("reads a nested script and the interpolation of a script", () => {
+  test("reads a nested script, and a script with a variable as written", () => {
     // arrange
     const command = "sh -c \"bash -c 'rm a'\" && sh -c 'rm $F'";
     const expectedParse = {
       ok: true,
       subcommands: ["bash -c 'rm a'", "rm a", "rm $F"],
-      hasInterpolation: true,
+      hasInterpolation: false,
     };
 
     // act

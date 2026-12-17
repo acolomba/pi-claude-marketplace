@@ -190,6 +190,42 @@ Feature: Skill run tool limits
       | assistant   | tool call bash {"command":"echo kept"}                                                                                                                                                                                                                      |
       | tool result | bash returned: kept\n                                                                                                                                                                                                                                       |
 
+  Scenario: A command rule refuses its command after a comment line or a heredoc that holds an apostrophe
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: Bash(rm *)
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                  |
+      |       | bash | {"command":"# clean up, don't keep it\\nrm -f nofile"}     |
+      |       | bash | {"command":"cat <<'EOF'\\nit's kept\\nEOF\\nrm -f nofile"} |
+      |       | bash | {"command":"echo kept"}                                    |
+      | Kept. |      |                                                            |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                        |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill> |
+      | assistant   | tool call bash {"command":"# clean up, don't keep it\\nrm -f nofile"}                                                                                                                                                                                       |
+      | tool result | bash failed: Permission to use Bash with command # clean up, don't keep it\nrm -f nofile has been denied.                                                                                                                                                   |
+      | assistant   | tool call bash {"command":"cat <<'EOF'\\nit's kept\\nEOF\\nrm -f nofile"}                                                                                                                                                                                   |
+      | tool result | bash failed: Permission to use Bash with command cat <<'EOF'\nit's kept\nEOF\nrm -f nofile has been denied.                                                                                                                                                 |
+      | assistant   | tool call bash {"command":"echo kept"}                                                                                                                                                                                                                      |
+      | tool result | bash returned: kept\n                                                                                                                                                                                                                                       |
+
   Scenario: A command rule refuses only the commands that it matches, whatever expansion a command holds
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
