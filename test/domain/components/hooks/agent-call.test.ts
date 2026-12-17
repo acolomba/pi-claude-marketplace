@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   AGENT_TOOL_NAME,
   isAgentSubagentCall,
+  startsWorkflowChildren,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/agent-call.ts";
 
 describe("isAgentSubagentCall", () => {
@@ -54,6 +55,41 @@ describe("isAgentSubagentCall", () => {
 
       // assert
       assert.strictEqual(agentCall, false);
+    });
+  }
+});
+
+describe("startsWorkflowChildren", () => {
+  for (const { label, input } of [
+    { label: "a named workflow", input: { workflow: "parallel" } },
+    { label: "the workflow of the reply", input: { workflow: true } },
+    { label: "a tasks list with one task", input: { tasks: [{ agent: "x", task: "t" }] } },
+    { label: "a chain with one step", input: { chain: [{ agent: "x" }] } },
+    { label: "a script with text", input: { options: { script: " s " } } },
+    { label: 'action "null" and a workflow', input: { action: "null", workflow: "w" } },
+  ]) {
+    test(`D-RG5-04: counts a call with ${label} as one that starts workflow children`, () => {
+      // act
+      const starts = startsWorkflowChildren(input);
+
+      // assert
+      assert.strictEqual(starts, true);
+    });
+  }
+
+  for (const { label, input } of [
+    { label: "an agent and a task", input: { agent: "x", task: "t" } },
+    { label: "a management action and a workflow", input: { action: "list", workflow: "w" } },
+    { label: 'workflow "false"', input: { workflow: "false" } },
+    { label: "an empty tasks list", input: { tasks: [] } },
+    { label: "an input that is not an object", input: "workflow" },
+  ]) {
+    test(`D-RG5-04: does not count a call with ${label} as one that starts workflow children`, () => {
+      // act
+      const starts = startsWorkflowChildren(input);
+
+      // assert
+      assert.strictEqual(starts, false);
     });
   }
 });

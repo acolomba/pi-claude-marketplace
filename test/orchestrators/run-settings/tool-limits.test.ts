@@ -593,6 +593,181 @@ for (const { rule, agent } of [
   });
 }
 
+/** A Pi whose tool list the judge reads `times` times, listing `names`. */
+function listingPiTimes(times: number, ...names: string[]): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getAllTools())
+    .thenReturn(names.map((name) => toolInfo(name)))
+    .times(times);
+  return pi;
+}
+
+const TASKS_CALL = toolCall("subagent", {
+  tasks: [
+    { agent: "demo:reviewer", task: "Review." },
+    { agent: " demo:runner ", task: "Run." },
+  ],
+});
+
+for (const action of [
+  "resume",
+  " schedule.run ",
+  "schedule.run-due",
+  "schedule.create",
+  "schedule.resume",
+]) {
+  test(`D-RG5-04: a whole Agent limit refuses the subagent action ${JSON.stringify(action)}, which starts a child with no subagent_launch call`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(
+      toolCall("subagent", { action, id: "run-1" }),
+      quietContext(),
+      ["Agent"],
+      false,
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(view);
+  });
+}
+
+for (const { label, call } of [
+  { label: "a tasks run", call: TASKS_CALL },
+  { label: "a chain", call: toolCall("subagent", { chain: [{ agent: "demo:reviewer" }] }) },
+  { label: "a named workflow", call: toolCall("subagent", { workflow: "review" }) },
+]) {
+  test(`D-RG5-04: a whole Agent limit refuses ${label} when Pi has no subagent_launch to ask before each child`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const pi = listingPiTimes(2, "subagent");
+    const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(call, quietContext(), ["Agent"], false);
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(pi);
+    verify(view);
+  });
+
+  test(`D-RG5-04: a whole Agent limit leaves ${label} to the subagent_launch call before each child`, async () => {
+    // arrange
+    const view = quietView();
+    const pi = listingPiTimes(1, "subagent", "subagent_launch");
+    const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(call, quietContext(), ["Agent"], false);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(pi);
+    verify(view);
+  });
+}
+
+test("D-RG5-04: a whole Agent limit refuses a workflow when the read of Pi's tools throws", async () => {
+  // arrange
+  const view = quietView();
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getAllTools())
+    .thenThrow(new Error("tools unreadable"))
+    .times(2);
+  const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("subagent", { workflow: "review" }),
+    quietContext(),
+    ["Agent"],
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  verify(pi);
+});
+
+for (const { label, call } of [
+  { label: "a tasks run with one task for it", call: TASKS_CALL },
+  {
+    label: "a chain with a parallel group that names its file's alias",
+    call: toolCall("subagent", {
+      chain: [
+        { agent: "demo:reviewer" },
+        { parallel: [{ agent: "demo:other" }, { agent: "pi-claude-marketplace-demo-runner" }] },
+      ],
+    }),
+  },
+]) {
+  test(`D-RG5-04: the limit Agent(demo:runner) refuses ${label}`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(call, quietContext(), ["Agent(demo:runner)"], false);
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason:
+        "Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.",
+    });
+    verify(view);
+  });
+}
+
+for (const { label, input } of [
+  {
+    label: "a chain whose steps name other agents or are not objects",
+    input: { chain: ["demo:runner", { agent: "demo:other", parallel: "demo:runner" }, null] },
+  },
+  { label: "a resume that names no agent", input: { action: "resume", id: "run-1" } },
+  { label: "a steer of a child", input: { action: "steer", id: "run-1", message: "m" } },
+]) {
+  test(`D-RG5-04: the limit Agent(demo:runner) passes ${label} and proves no source`, async () => {
+    // arrange
+    const view = quietView();
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(
+      toolCall("subagent", input),
+      quietContext(),
+      ["Agent(demo:runner)"],
+      false,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+test("D-RG5-04: the run whose limits could not reach a child refuses a resume of a child", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(true));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("subagent", { action: "resume", id: "run-1" }),
+    quietContext(),
+    [],
+    true,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  verify(view);
+});
+
 test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
   // arrange
   const view = provingView("subagent", Promise.resolve(true));
@@ -1717,6 +1892,23 @@ for (const rule of ["Agent", "Task"]) {
     verify(view);
   });
 }
+
+test("D-RG5-07: an inherited Agent refuses a resume of a child before the hooks with the child text", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(true));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
+
+  // act
+  const refusal = await judge.early(
+    toolCall("subagent", { action: "resume", id: "run-1" }),
+    quietContext(),
+    [],
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("subagent"));
+  verify(view);
+});
 
 test("D-RG4-01: an inherited Agent passes a subagent tool from another source", async () => {
   // arrange

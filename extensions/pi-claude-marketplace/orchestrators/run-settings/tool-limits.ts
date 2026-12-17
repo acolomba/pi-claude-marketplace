@@ -18,7 +18,14 @@
 //
 // D-RG4-01 / D-RG4-02: `Agent` and `Task`, bare or with `*`, limit every call
 // of pi-subagents' own tool that starts one child, and `Agent(<type>)` limits
-// the calls for that agent type. The agent is read as pi-subagents resolves
+// the calls for that agent type. pi-subagents starts each child of a
+// workflow, a `tasks` run, or a `chain` through its workflow runner, which
+// calls `subagent_launch` first when Pi has that tool, so that call is judged
+// as one child. A whole limit therefore refuses such a run outright only when
+// Pi lacks the tool, and refuses the actions that start a child with no such
+// call: `resume` and the schedule actions that run or plan a run.
+// `Agent(<type>)` refuses a `tasks` run or a `chain` that names the type in
+// any step, a `parallel` group included. The agent is read as pi-subagents resolves
 // it, trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
 // type refuses that name too. A tool named `subagent` from another source
@@ -95,6 +102,7 @@ import {
 } from "../../domain/components/hook-tool-names.ts";
 import {
   isAgentSubagentCall,
+  startsWorkflowChildren,
   SUBAGENT_TOOL_NAME,
 } from "../../domain/components/hooks/agent-call.ts";
 import {
@@ -691,29 +699,117 @@ function mcpRefusal(
     : directMcpRefusal(view, mcpLimits, listed, event.toolName, refuse);
 }
 
-// A call of a tool named `subagent` that starts one child, or of
-// `subagent_launch`, before the source proof.
-function startsAgent(event: ToolCallEvent): boolean {
+// pi-subagents' management actions that start a child, now or on a
+// schedule, with no `subagent_launch` call.
+const CHILD_STARTING_ACTIONS: ReadonlySet<string> = new Set([
+  "resume",
+  "schedule.create",
+  "schedule.resume",
+  "schedule.run",
+  "schedule.run-due",
+]);
+
+/**
+ * How a call can start children, before the source proof: one child that
+ * the call names (`child`), the children of a workflow, a `tasks` run, or a
+ * `chain`, each of which asks `subagent_launch` when Pi has that tool
+ * (`workflow`), a child that no `subagent_launch` call precedes
+ * (`unasked`), or none.
+ */
+type AgentStart = "child" | "workflow" | "unasked" | "none";
+
+function agentStart(event: ToolCallEvent): AgentStart {
+  if (event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+    return "child";
+  }
+
+  if (event.toolName !== SUBAGENT_TOOL_NAME) {
+    return "none";
+  }
+
+  const { action } = event.input as { readonly action?: unknown };
+  if (typeof action === "string" && CHILD_STARTING_ACTIONS.has(action.trim())) {
+    return "unasked";
+  }
+
+  if (startsWorkflowChildren(event.input)) {
+    return "workflow";
+  }
+
+  return isAgentSubagentCall(event.input) ? "child" : "none";
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+
+// The objects of `list`, or none when it is not a list.
+function fieldsIn(list: unknown): readonly Fields[] {
+  return Array.isArray(list)
+    ? (list as unknown[]).filter(
+        (item): item is Fields => typeof item === "object" && item !== null && !Array.isArray(item),
+      )
+    : [];
+}
+
+// The steps of a `tasks` run or a `chain`, with the members of each
+// `parallel` group of a chain step.
+function workflowSteps(input: Fields): readonly Fields[] {
+  return [...fieldsIn(input.tasks), ...fieldsIn(input.chain)].flatMap((step) => [
+    step,
+    ...fieldsIn(step.parallel),
+  ]);
+}
+
+// The agents a call names, as pi-subagents reads them: trimmed, and only
+// when a string, because it starts no child for any other value.
+function requestedAgents(input: object): readonly string[] {
+  const fields = input as Fields;
+  return [fields, ...workflowSteps(fields)].flatMap(({ agent }) =>
+    typeof agent === "string" ? [agent.trim()] : [],
+  );
+}
+
+// The class of a thrown value for the debug log, which never shows its text.
+function failureKind(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}
+
+// Whether Pi has the tool through which pi-subagents asks before each
+// workflow child; a read that throws counts as no, so the limit holds.
+function asksBeforeWorkflowChildren(pi: PiTools): boolean {
+  try {
+    return pi.getAllTools().some((tool) => tool.name === SUBAGENT_LAUNCH_TOOL_NAME);
+  } catch (err) {
+    hookDebugLog(
+      `listing the tools for subagent_launch failed: ${failureKind(err)}`,
+      "run-settings",
+    );
+    return false;
+  }
+}
+
+// Whether a whole `Agent` limit refuses a call that `start` describes: one
+// that starts a child, or the children of a workflow that no
+// `subagent_launch` call will ask for.
+function wholeAgentRefuses(pi: PiTools, start: AgentStart): boolean {
   return (
-    event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ||
-    (event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input))
+    start === "child" ||
+    start === "unasked" ||
+    (start === "workflow" && !asksBeforeWorkflowChildren(pi))
   );
 }
 
 function agentRefusal(
+  pi: PiTools,
   limits: readonly AgentLimit[],
   event: ToolCallEvent,
+  start: AgentStart,
 ): ToolCallEventResult | undefined {
-  if (limits.some((limit) => limit.agentType === undefined)) {
+  if (limits.some((limit) => limit.agentType === undefined) && wholeAgentRefuses(pi, start)) {
     return denied("Agent");
   }
 
-  // pi-subagents trims the name and cannot start a child for one that is not
-  // a string.
-  const { agent } = event.input as { readonly agent?: unknown };
-  const requested = typeof agent === "string" ? agent.trim() : undefined;
-  const typed =
-    requested === undefined ? undefined : limits.find((limit) => limit.names.includes(requested));
+  const requested = requestedAgents(event.input);
+  const typed = limits.find((limit) => limit.names.some((name) => requested.includes(name)));
   return typed === undefined
     ? undefined
     : {
@@ -734,8 +830,7 @@ async function isProvenAgentTool(
     pi.getAllTools();
     return await view.agentTool(toolName);
   } catch (err) {
-    const kind = err instanceof Error ? err.name : typeof err;
-    hookDebugLog(`source proof of ${toolName} failed: ${kind}`, "run-settings");
+    hookDebugLog(`source proof of ${toolName} failed: ${failureKind(err)}`, "run-settings");
     return true;
   }
 }
@@ -747,8 +842,8 @@ async function judgeAgentCall(
   event: ToolCallEvent,
 ): Promise<ToolCallEventResult | undefined> {
   const agentLimits = limits.filter((limit) => limit.kind === "agent");
-  const refusal =
-    agentLimits.length > 0 && startsAgent(event) ? agentRefusal(agentLimits, event) : undefined;
+  const start = agentLimits.length > 0 ? agentStart(event) : "none";
+  const refusal = start === "none" ? undefined : agentRefusal(pi, agentLimits, event, start);
   if (refusal === undefined) {
     return undefined;
   }
@@ -897,7 +992,7 @@ export function createToolLimitJudge(
     }
 
     return whole.some((limit) => limit.kind === "agent") &&
-      startsAgent(event) &&
+      wholeAgentRefuses(pi, agentStart(event)) &&
       (await isProvenAgentTool(pi, view, event.toolName))
       ? disabledInChild(event.toolName)
       : undefined;

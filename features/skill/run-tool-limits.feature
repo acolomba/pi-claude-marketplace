@@ -239,6 +239,45 @@ Feature: Skill run tool limits
       | assistant   | tool call subagent {"agent":" demo:runner ","task":"Run the tests.","async":false}                                                                                                                                                                    |
       | tool result | subagent failed: Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.                                                                                                                                       |
 
+  Scenario: An Agent limit refuses a resume of a child, and a tasks run when pi has no subagent_launch to ask before each child
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the runner.
+      disallowed-tools: Agent
+      ---
+
+      Keep the runner idle.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                                    |
+      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."}          |
+      |       | subagent | {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]} |
+      | Idle. |          |                                                              |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                  |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the runner idle.\n</skill> |
+      | assistant   | tool call subagent {"action":"resume","id":"run-1","message":"Go on."}                                                                                                                                                                                |
+      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                             |
+      | assistant   | tool call subagent {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]}                                                                                                                                                                        |
+      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                             |
+
   @mcp
   Scenario: A skill that limits an MCP tool has the call refused before its PreToolUse hooks
     Given the marketplace "fixtures" is published as a dir source

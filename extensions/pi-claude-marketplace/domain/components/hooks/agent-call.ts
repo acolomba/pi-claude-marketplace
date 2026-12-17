@@ -67,3 +67,21 @@ function startsNoSingleChild(input: Fields): boolean {
 export function isAgentSubagentCall(input: unknown): boolean {
   return !isFields(input) || !startsNoSingleChild(input);
 }
+
+/**
+ * D-RG5-04: whether a `subagent` call with `input` runs a workflow, a `tasks`
+ * run, or a `chain`: a workflow named or written in the reply, a non-empty
+ * `tasks` or `chain`, or a script in `options`. pi-subagents starts each child
+ * of such a call through its workflow runner. A management call runs none.
+ */
+export function startsWorkflowChildren(input: unknown): boolean {
+  return (
+    isFields(input) &&
+    !namesText(input.action) &&
+    (input.workflow === true ||
+      namesWorkflow(input.workflow) ||
+      holdsSteps(input.tasks) ||
+      holdsSteps(input.chain) ||
+      holdsScript(input.options))
+  );
+}
