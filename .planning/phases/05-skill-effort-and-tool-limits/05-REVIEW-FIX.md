@@ -1,10 +1,10 @@
 ---
 phase: 05-skill-effort-and-tool-limits
-fixed_at: 2026-12-17T09:27:00Z
+fixed_at: 2026-12-17T10:30:00Z
 review_path: .planning/phases/05-skill-effort-and-tool-limits/05-REVIEW.md
-iteration: 1
-findings_in_scope: 16
-fixed: 16
+iteration: 2
+findings_in_scope: 7
+fixed: 7
 skipped: 0
 status: all_fixed
 ---
@@ -153,11 +153,12 @@ limits, `mcp-limits.ts` judges the MCP limits, and `start-limits.ts` judges the
 and `STRUCTURE.md` name the new modules; no fallow entry named the file.
 **Tests and scenarios:** before the split, `tool-limits.test.ts` held 235 cases,
 95 `assert.*` calls, and 85 `verify(...)` calls. After it, the same 235 titles
-(compared as sorted lists) are split as 92 in `tool-limits.test.ts`, 52 in
-`mcp-limits.test.ts`, and 91 in `start-limits.test.ts`, with the same 95
-asserts and 85 verifies. The MCP and the Agent and Skill cases call their
-part's function; the cases of the judge's order, of the early and late judges,
-of a rejecting read, and of inherited rules stay with the judge. New:
+(compared as sorted lists) and the new Skill case below are split as 92 in
+`tool-limits.test.ts`, 56 in `mcp-limits.test.ts`, and 88 in
+`start-limits.test.ts`, with the same 95 asserts and 85 verifies. The MCP and
+the Agent and Skill cases call their part's function; the cases of the judge's
+order, of the early and late judges, of a rejecting read, and of inherited rules
+stay with the judge. New:
 `limit-rules.test.ts` (25 cases) and one Skill case for a call under no Skill
 limit, so each of the four pairs reaches full direct coverage alone. Shared
 doubles moved to `test/orchestrators/run-settings/tool-call-doubles.ts`. 261
@@ -274,8 +275,159 @@ last fix commit (7044294f), so they can be repeated from this tree.
   passed.
 - The full `npm run check` was not run here; the orchestrator runs it.
 
+## Iteration 2
+
+**Fixed at:** 2026-12-17T10:30:00Z
+**Source review:** the `## Iteration 2` section of
+.planning/phases/05-skill-effort-and-tool-limits/05-REVIEW.md
+**Iteration:** 2
+
+**Summary:**
+
+- Findings in scope: 7 (1 Critical, 1 Warning, 5 Info)
+- Fixed: 7 (R2-WR-01 by a document, as ruled; R2-IN-01 in part, as ruled)
+- Skipped: 0
+
+The fixes ran in the main checkout on `features/runtime-gaps`, with no
+worktree, from base 629524b2. Each commit passed the commit hook (`npm run
+check:commit`). The red runs are kept in the session scratch directory as
+`05-fix-R2-<finding>-red.txt` (scenario) and `05-fix-R2-<finding>-unit-red.txt`
+(unit).
+
+### R2-CR-01: `disallowed-tools: Agent` does not stop the `refine` action, nor a `steer` that relaunches a paused run
+
+**Status:** fixed: requires human verification (logic)
+**Commit:** bfd076e0
+**What changed:** A whole `Agent` limit now names the management actions of
+pi-subagents 0.89.2 that start no child, read one by one in its source, and
+refuses every other action, an unknown one included. Those that start none:
+list, get, models, children.list, guide, validate, create, update, delete,
+eject, disable, enable, reset, the mission actions (create, list, show,
+update, resolve-decision, attach-run, close), worktree.discard,
+worktree.cleanup, lane.status, lane.recordMerge, lane.recordSupersession,
+refine.show, refine.rollback, the inspector actions (open, command, status,
+close), project.status, project.close, status, debug.run, grant-spawn-budget,
+interrupt, stop, command.status, command.yield, command.cancel, dismiss,
+doctor, the watchdog actions (status, check, configure, recommend-model),
+schedule.list, schedule.show, schedule.history, schedule.pause, and
+schedule.delete. Those it refuses: resume, refine (a `reviewer` child),
+append-step, project.open (a Pi session in a new pane), schedule.create,
+schedule.resume, schedule.run, schedule.run-due, every unknown action, and
+steer, unless the call sets `steeringRecovery` to `false`, at the top level or
+in `options`, with no other value beside it. The source shows that the steer
+relaunches a paused run only through its recovery callback; its other paths
+deliver to a running child. Stopping and reading a child stay possible. The
+action is trimmed as pi-subagents trims it, and a field whose value is the
+text `null` counts as absent, as pi-subagents drops it.
+**Tests and scenarios:** `test/orchestrators/run-settings/start-limits.test.ts`
+names each action of the floor on its side; scenario "An Agent limit refuses a
+refine and a steer that can start a child, while a stop and a steer with no
+recovery reach pi-subagents".
+**Red evidence:** `05-fix-R2-CR-01-red.txt` (the refine reached pi-subagents),
+`05-fix-R2-CR-01-unit-red.txt` (12 cases failed against the old source).
+
+### R2-WR-01: A skill or command that an earlier release installed keeps its rewritten `disallowed-tools`
+
+**Status:** fixed (documented, as ruled)
+**Commit:** d3d1c9fc
+**What changed:** `docs/skills-commands-compatibility.md` says that a
+`Skill(<name>)` rule in a plugin that an earlier release installed matches
+nothing until the plugin is staged again, by `/claude:plugin reinstall`, or by
+`/claude:plugin update` when it has a new version. The old spelling is not read
+(RMV-07).
+**Tests and scenarios:** none (documents).
+**Red evidence:** none.
+
+### R2-IN-01: `Agent(<type>)` lets through a `resume`, a schedule, and a workflow's resumed child, with no recorded reason
+
+**Status:** fixed in part, as ruled: requires human verification (logic)
+**Commit:** a8995c85
+**What changed:** `Agent(<type>)` refuses a call that names the agent anywhere
+pi-subagents starts it from: the call's `agent`, a `tasks` step, a `chain` step,
+the `step` of an `append-step`, a `parallel` group in any of them, and
+`reviewer` for a `refine`. A `schedule.create` is refused under any typed limit,
+because the script it schedules cannot be read before it runs. A call that names
+no agent (resume, steer, a schedule that only continues) passes, because it
+continues a child or a schedule that passed the limit at its start (D-RG5-04).
+The reason is in the module header and in the compatibility document.
+**Tests and scenarios:** `start-limits.test.ts`; scenario "An Agent type limit
+refuses a refine, which starts the reviewer agent, while a resume that names no
+agent reaches pi-subagents".
+**Red evidence:** `05-fix-R2-IN-01-red.txt`, `05-fix-R2-IN-01-unit-red.txt`.
+
+### R2-IN-02: `asksBeforeWorkflowChildren` reads `getAllTools()`, but pi-subagents asks only when `subagent_launch` is callable
+
+**Status:** fixed: requires human verification (logic)
+**Commit:** fd0d4e2a
+**What changed:** The judge asks what Pi gives the model to call: a
+`subagent_launch` tool with exposure `codemode` or `deferred`, or `direct` and
+active (`pi.getActiveTools()`). A read that throws refuses the workflow, with one
+debug line for the tool list. The judge's Pi port gains `getActiveTools`.
+**Tests and scenarios:** `start-limits.test.ts` (each exposure, and a throw of
+either read). No scenario: the harness cannot make pi-subagents register
+`subagent_launch` as an inactive direct tool.
+**Red evidence:** `05-fix-R2-IN-02-03-unit-red.txt` (with R2-IN-03).
+
+### R2-IN-03: `mayBeAgentTool` reads Pi's tool list a second time for nothing
+
+**Status:** fixed
+**Commit:** fd0d4e2a (with R2-IN-02)
+**What changed:** The read is gone, and so is the function's `pi` parameter. The
+view already answers that a source proves nothing when its read of Pi's tools
+throws, and the judge refuses such a source.
+**Tests and scenarios:** the Agent cases of `start-limits.test.ts` and
+`tool-limits.test.ts` now use a Pi that must not be read.
+**Red evidence:** `05-fix-R2-IN-02-03-unit-red.txt`.
+
+### R2-IN-04: An unproved source is read again at every hook event, and its debug line still calls it foreign
+
+**Status:** fixed: requires human verification (logic)
+**Commit:** 8c43cdbb
+**What changed:** The source proof keeps every answer except one that comes
+from a failed `package.json` read, which the next ask reads again. The debug
+line reads "the tool source <path> proves nothing: <reason>".
+**Tests and scenarios:** `test/bridges/hooks/agent-tool-source.test.ts`. No
+scenario: `features/lib/foreign-subagent-tool.ts` sits under the repository's
+`package.json`, so a foreign tool with no `package.json` above it would need an
+extension written outside the repository at run time.
+**Red evidence:** `05-fix-R2-IN-04-unit-red.txt` (12 cases failed against the
+old source).
+
+### R2-IN-05: Comments that the fixes moved or left behind
+
+**Status:** fixed
+**Commits:** fd0d4e2a (the `start-limits.ts` header now leads with FMRUN-02 and
+D-RG5-04 and keeps D-RG4-01 for the source proof), 126b7aec (the domain module
+exports `SEGMENT_SEPARATOR`; the limit rules and the MCP limits import it, and
+the copy is gone), c12f07f4 (the HAR-03 comment is back above the prompt step).
+**Tests and scenarios:** none; no behavior change.
+**Red evidence:** none.
+
+### Iteration 1 report
+
+The iteration 1 text above said that the split put 52 cases in
+`mcp-limits.test.ts` and 91 in `start-limits.test.ts`. A run of the three files
+at 7044294f gives 92, 56, and 88; the text now says so, and that the 236 cases
+are the 235 moved cases and the new Skill case.
+
+### Verification of iteration 2
+
+All checks ran in the main checkout at `features/runtime-gaps`, after the last
+fix commit (c12f07f4), so they can be repeated from this tree.
+
+- `npm run check:static`: passed (typecheck, lint, lint:workflows, fallow,
+  format:check, test:corresponding, check:features).
+- Direct coverage of the six source-test pairs that the fixes changed
+  (`npm run test:coverage:direct -- <tests>`): passed, 100% for each pair.
+- Unit tests of those pairs plus `test/index.test.ts`: 497 passed, 0 failed.
+- `npm run test:cucumber:profile -- --profile adapter features/skill
+  features/slash-command features/hook/agent-tool.feature
+  features/plugin/subagent-child.feature`: 293 scenarios passed, 3,770 steps
+  passed, no timeout.
+- The full `npm run check` was not run here; the orchestrator runs it.
+
 ---
 
-_Fixed: 2026-12-17T09:27:00Z_
+_Fixed: 2026-12-17T10:30:00Z_
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 1_
+_Iteration: 2_
