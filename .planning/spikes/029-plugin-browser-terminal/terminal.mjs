@@ -264,6 +264,9 @@ export class BrowserPrototype {
   action(label, run, description = "") {
     return { label, run, description, toggle: label.startsWith("[x]") || label.startsWith("[ ]") };
   }
+  reference(label, description = "") {
+    return { ...this.action(label, () => {}, description), readOnly: true };
+  }
   choice(label, object, key, values) {
     return {
       label: () =>
@@ -374,7 +377,7 @@ export class BrowserPrototype {
       button("Actions", () => this.go("market-bulk"));
     }
     if ((this.tab === 0 || this.tab === 2) && !this.markets.some((m) => m.name === official))
-      button("Add official marketplace", () => this.openOperation("bootstrap"));
+      button("Bootstrap", () => this.openOperation("bootstrap"));
     if (this.tab === 4 && this.messages.length)
       button("Clear messages", () => this.go("clear-messages"));
     return result;
@@ -530,17 +533,15 @@ export class BrowserPrototype {
         },
         "Choose scope and configuration layer",
       ),
-      this.action("Import Claude configuration", () => this.openOperation("import")),
-      this.action("Import Claude configuration · both scopes", () =>
-        this.openOperation("import", undefined, true),
-      ),
+      this.action("Import", () => this.openOperation("import")),
+      this.action("Import · both scopes", () => this.openOperation("import", undefined, true)),
       this.action(
-        "Reset affected scopes",
+        "Reset · affected scopes",
         () => this.openOperation("reset", undefined, true),
         "Preview which scopes need recovery",
       ),
       this.action(
-        "Reset scope",
+        "Reset · one scope",
         () => this.openOperation("reset"),
         "Remove generated state and rebuild the chosen scope",
       ),
@@ -591,12 +592,9 @@ export class BrowserPrototype {
               ),
             ]
           : []),
-        ...(!p.remote
-          ? [this.action("Info", () => this.go("components", { plugin: p }))]
-          : []),
-        this.action("Read full details", () =>
+        this.action("Info", () =>
           this.go("document", {
-            title: "Plugin details",
+            title: "Info",
             paragraphs: [
               `${icon(p)} ${this.pluginId(p)} [${p.scope}]`,
               `Version: ${p.version || "1.0.0"}`,
@@ -609,26 +607,17 @@ export class BrowserPrototype {
                     ? "Components unavailable."
                     : "Components supported",
               p.description || "No description provided.",
+              ...(!p.remote && !p.blocked
+                ? [
+                    "Skills · supported",
+                    p.partial ? "Agents · supported" : "Commands · supported",
+                    ...(p.partial ? ["⊖ LSP servers · unsupported"] : []),
+                  ]
+                : []),
             ],
           }),
         ),
         this.action("Back to plugins", () => this.back()),
-      ];
-    }
-    if (this.page === "components") {
-      const p = d.plugin;
-      return [
-        this.action("Skills · supported", () => {}, "Review instructions and reusable prompts"),
-        this.action("Agents · supported", () => {}, "Claude agents translated to Pi agents"),
-        ...(p.partial
-          ? [
-              this.action(
-                "⊖ LSP servers · unsupported",
-                () => {},
-                "Install supported components with the Partial option.",
-              ),
-            ]
-          : []),
       ];
     }
     if (this.page === "market") {
@@ -641,13 +630,13 @@ export class BrowserPrototype {
           this.scopes.Browse = "all";
           this.statusFilters.clear();
         }),
-        this.action("Read full details", () =>
+        this.action("Info", () =>
           this.go("document", {
-            title: "Marketplace details",
+            title: "Info",
             paragraphs: [
               `● ${m.name} [${m.scope}]`,
               `Source: ${m.source}`,
-              `Automatic updates: ${m.auto ? "on" : "off"}`,
+              `Autoupdate: ${m.auto ? "on" : "off"}`,
             ],
           }),
         ),
@@ -663,12 +652,12 @@ export class BrowserPrototype {
         ].map((op) =>
           this.action(
             {
-              "marketplace update": "Refresh catalog",
+              "marketplace update": "Update marketplace",
               update: "Update plugins",
-              fetch: this.sourceLabel(this.plugins.filter((p) => p.market === m.name)),
+              fetch: "Fetch plugins",
               reinstall: "Reinstall plugins",
-              "marketplace autoupdate": "Enable automatic updates",
-              "marketplace noautoupdate": "Disable automatic updates",
+              "marketplace autoupdate": "Enable autoupdate",
+              "marketplace noautoupdate": "Disable autoupdate",
               "marketplace remove": "Remove marketplace",
             }[op],
             () => this.openOperation(op, m),
@@ -719,22 +708,20 @@ export class BrowserPrototype {
       return [
         ...(fixed
           ? [
-              this.action(
+              this.reference(
                 "Add the official marketplace in User scope",
-                () => {},
                 "Download the official catalog.",
               ),
             ]
           : d.allScopes
             ? [
-                this.action(
+                this.reference(
                   op === "reset"
                     ? "Affected scopes: Project and User"
                     : "Targets: Project and User",
-                  () => {},
                   op === "reset"
-                    ? "No incompatible generations in this fixture; reset covers both."
-                    : "One operation using the command’s no-scope behavior.",
+                    ? "Reset scopes that need recovery."
+                    : "Apply to User and Project.",
                 ),
                 ...(["update", "reinstall"].includes(op) ? this.options().slice(1) : []),
               ]
@@ -751,25 +738,21 @@ export class BrowserPrototype {
               )),
         ...(["install", "update"].includes(op)
           ? [
-              this.toggle("Allow unsupported components and collisions (Partial)", "partial"),
-              this.toggle("Map Claude models to Pi models", "map"),
+              this.toggle("Partial (allow unsupported components and collisions)", "partial"),
+              this.toggle("Map model (Claude to Pi)", "map"),
             ]
           : []),
-        ...(["uninstall", "reset"].includes(op) ? [this.toggle("Keep plugin data", "keep")] : []),
+        ...(["uninstall", "reset"].includes(op) ? [this.toggle("Keep data", "keep")] : []),
         ...(op === "uninstall" ? [this.toggle("Prune unused dependencies", "prune")] : []),
-        ...(op === "prune" ? [this.toggle("Preview only (dry run)", "dry")] : []),
+        ...(op === "prune" ? [this.toggle("Dry run", "dry")] : []),
         ...(Array.isArray(d.subject)
-          ? [
-              this.action(`Review selected plugins (${d.subject.length})`, () =>
-                this.go("targets", d),
-              ),
-            ]
+          ? [this.action(`Selected plugins (${d.subject.length})`, () => this.go("targets", d))]
           : []),
         ...(noSources
           ? [{ ...this.action("No sources need fetching in this scope", () => {}), readOnly: true }]
           : [
               this.action(
-                `${["uninstall", "marketplace remove"].includes(op) ? "Review " : op === "reset" ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
+                `${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
                 () =>
                   ["uninstall", "marketplace remove"].includes(op)
                     ? this.go("removal", d)
@@ -809,25 +792,19 @@ export class BrowserPrototype {
           ...(this.plugins.some((p) => this.sourceAction(p)) ? ["fetch"] : []),
           "reinstall",
         ].flatMap((op) => [
-          this.action(
-            (op === "fetch" ? this.sourceLabel(this.plugins) : this.operationLabel(op)) +
-              (op === "fetch" ? " · one scope" : " plugins in one scope"),
-            () => this.openOperation(op),
+          this.action(this.operationLabel(op) + " plugins · one scope", () =>
+            this.openOperation(op),
           ),
-          this.action(
-            (op === "fetch" ? this.sourceLabel(this.plugins) : this.operationLabel(op)) +
-              (op === "fetch" ? " · both scopes" : " all plugins · both scopes"),
-            () => this.openOperation(op, undefined, true),
+          this.action(this.operationLabel(op) + " all plugins · both scopes", () =>
+            this.openOperation(op, undefined, true),
           ),
         ]),
         this.action("Prune unused dependencies", () => this.openOperation("prune")),
       ];
     if (this.page === "market-bulk")
       return [
-        this.action("Refresh catalogs · all marketplaces", () =>
-          this.openOperation("marketplace update"),
-        ),
-        this.action("Automatic updates · all marketplaces", () => {
+        this.action("Update all marketplaces", () => this.openOperation("marketplace update")),
+        this.action("Autoupdate · all marketplaces", () => {
           this.target = { scope: "user", local: false };
           this.go("market-auto");
         }),
@@ -843,7 +820,7 @@ export class BrowserPrototype {
           return count
             ? [
                 this.action(
-                  `${enabled ? "Disable" : "Enable"} automatic updates (${count})`,
+                  `${enabled ? "Disable" : "Enable"} autoupdate (${count})`,
                   () => {
                     this.detail = {
                       operation: enabled ? "marketplace noautoupdate" : "marketplace autoupdate",
@@ -855,7 +832,7 @@ export class BrowserPrototype {
               ]
             : [];
         }),
-        ...(!markets.length ? [this.action("No marketplaces in this scope", () => {})] : []),
+        ...(!markets.length ? [this.reference("No marketplaces in this scope")] : []),
         this.action("Back", () => this.back()),
       ];
     }
@@ -879,15 +856,9 @@ export class BrowserPrototype {
     if (this.page === "message") {
       const m = d.message;
       return [
-        this.action(
-          "Read full message",
-          () =>
-            this.go("document", {
-              title: "Message",
-              paragraphs: [m.text, `Scope: [${m.scope}]`, m.command || ""],
-            }),
-          m.text,
-        ),
+        ...[m.text, `Scope: [${m.scope}]`, m.command || ""]
+          .flatMap((text) => wrapTextWithAnsi(text || " ", this.width - 8))
+          .map((label) => ({ label, readOnly: true, run: () => {} })),
         ...(m.intent?.detail.subject?.market
           ? [
               this.action("Open plugin", () =>
@@ -930,24 +901,20 @@ export class BrowserPrototype {
       ];
     if (this.page === "help")
       return [
-        this.action(
+        this.reference(
           "Navigation",
-          () => {},
           "← → tabs · ↑ ↓ rows · Enter open · Escape back · Tab controls",
         ),
-        this.action(
+        this.reference(
           "Search and choices",
-          () => {},
           "/ search · Space select/toggle · ← → change radio choice",
         ),
-        this.action(
+        this.reference(
           "Long lists",
-          () => {},
           "Page Up/Down page · Home/End bounds · scrollbar arrows one row · drag thumb",
         ),
-        this.action(
+        this.reference(
           "Plugin states",
-          () => {},
           "● installed · ○ available · ◍ disabled · ◌ remote · ◉ partially installed · ⊖ partially available · ⊘ unavailable",
         ),
         ...[
@@ -981,27 +948,24 @@ export class BrowserPrototype {
       ];
     if (this.page === "command-help")
       return [
-        this.action(
+        this.reference(
           `/claude:plugin ${d.operation}${this.signature(d.operation)}`,
-          () => {},
           d.operation === "search"
             ? "Every term must match name, display name, description or marketplace; quotes group a phrase."
             : "Read views offer All, Project and User. Writes use an explicit scope or the command’s no-scope behavior.",
         ),
         ...completionFlagEntries(d.operation).map((flag) =>
-          this.action(
+          this.reference(
             flag.name,
-            () => {},
             flag.name === "--limit"
               ? flag.description + " The browser provides pagination instead."
               : flag.description,
           ),
         ),
-        ...(!["bootstrap", "reload"].includes(d.operation)
+        ...(!["bootstrap", "browse", "reload", "help", "marketplace help"].includes(d.operation)
           ? [
-              this.action(
+              this.reference(
                 "--scope user|project",
-                () => {},
                 "Read filters default to All. Configuration Base / Local is independent of scope.",
               ),
             ]
@@ -1025,8 +989,8 @@ export class BrowserPrototype {
     return "";
   }
   sourceAction(plugin) {
-    if (plugin.remote) return "Fetch and inspect";
-    return plugin.sourceType === "git" && !plugin.pinned ? "Refresh source" : null;
+    if (plugin.remote) return "Fetch";
+    return plugin.sourceType === "git" && !plugin.pinned ? "Fetch" : null;
   }
   sourceTargets() {
     const subject = this.detail?.subject;
@@ -1040,22 +1004,17 @@ export class BrowserPrototype {
             : p.market === subject.name)),
     );
   }
-  sourceLabel(plugins) {
-    const missing = plugins.some((p) => p.remote);
-    const warm = plugins.some((p) => !p.remote && this.sourceAction(p));
-    return missing ? (warm ? "Fetch and refresh sources" : "Fetch sources") : "Refresh sources";
-  }
   operationLabel(op) {
     return (
       {
-        "info --fetch": "Fetch and inspect",
-        fetch: this.sourceLabel(this.sourceTargets()),
-        bootstrap: "Add official marketplace",
+        "info --fetch": "Fetch",
+        fetch: "Fetch",
+        bootstrap: "Bootstrap",
         "marketplace add": "Add marketplace",
         "marketplace remove": "Remove marketplace",
-        "marketplace update": "Refresh catalogs",
-        "marketplace autoupdate": "Enable automatic updates",
-        "marketplace noautoupdate": "Disable automatic updates",
+        "marketplace update": this.detail?.subject ? "Update marketplace" : "Update marketplaces",
+        "marketplace autoupdate": "Enable autoupdate",
+        "marketplace noautoupdate": "Disable autoupdate",
       }[op] || op[0].toUpperCase() + op.slice(1)
     );
   }
@@ -1201,7 +1160,7 @@ export class BrowserPrototype {
     }
     if (["install", "update"].includes(op) && targets.some((p) => p.blocked)) {
       this.notify(
-        "An unavailable plugin cannot be installed. Review its support details.",
+        "An unavailable plugin cannot be installed. Open Info for details.",
         true,
         command,
       );
@@ -1320,7 +1279,7 @@ export class BrowserPrototype {
     if (this.page === "root") return tabs[this.tab];
     if (this.page === "document") return this.detail.title;
     if (this.page === "removal")
-      return `Review ${this.operationLabel(this.detail.operation).toLowerCase()}`;
+      return `${this.operationLabel(this.detail.operation)} ${this.detail.subject.name}?`;
     if (this.page === "operation")
       return (
         this.operationLabel(this.operation()) +
@@ -1339,10 +1298,9 @@ export class BrowserPrototype {
         add: "Add marketplace",
         bulk: "Plugin actions",
         "market-bulk": "Marketplace actions",
-        "market-auto": "Automatic updates · all marketplaces",
+        "market-auto": "Autoupdate · all marketplaces",
         autoapply: "Autoapply",
         message: "Message",
-        components: "Info",
         "clear-messages": "Clear messages",
         "command-help": "Command help",
         help: "Help",
@@ -1433,22 +1391,20 @@ export class BrowserPrototype {
       );
       if (p.partial && spacious) put("⊖ LSP unsupported · skills and agents supported");
       const description = wrapTextWithAnsi(p.description || "", width - 3);
-      if (spacious)
-        for (const line of description.slice(0, description.length > 2 ? 1 : 2)) put(line);
-      if (!spacious || description.length > 2)
-        put(cyan("… Read full details"), () =>
-          this.items()
-            .find((item) => this.text(item) === "Read full details")
-            .run(),
-        );
+      if (spacious) {
+        if (description.length > 2)
+          put(truncateToWidth((p.description || "").replace(/\s+/g, " "), width - 3));
+        else for (const line of description) put(line);
+      }
     }
     if (this.page === "market") {
       const m = this.detail.market;
+      const pluginCount = this.plugins.filter((p) => p.market === m.name).length;
       put(`● ${m.name} [${m.scope}]`);
       put(muted(`Source: ${m.source}`));
       put(
         muted(
-          `${this.plugins.filter((p) => p.market === m.name).length} plugins · ${[...this.installations.values()].filter((p) => p.market === m.name && p.scope === m.scope).length} installed · automatic updates ${m.auto ? "on" : "off"}`,
+          `${pluginCount} plugin${pluginCount === 1 ? "" : "s"} · ${[...this.installations.values()].filter((p) => p.market === m.name && p.scope === m.scope).length} installed · autoupdate ${m.auto ? "on" : "off"}`,
         ),
       );
     }
@@ -1533,7 +1489,7 @@ export class BrowserPrototype {
           (sub === 0 && !readOnly && !item.readOnly && this.focus === -1 && this.cursor === index
             ? cyan(text)
             : text);
-        if (sub === 0 || (item.choice && text))
+        if (!item.readOnly && (sub === 0 || (item.choice && text)))
           this.hits.push({
             x: 2,
             y: lines.length,
@@ -1595,7 +1551,7 @@ export class BrowserPrototype {
       if (this.removalPlan().error) put("Esc back · change scope or configuration");
       else {
         const cancel = " Cancel ",
-          confirm = " Confirm removal ";
+          confirm = this.detail.operation === "uninstall" ? " Uninstall " : " Remove ";
         const y = lines.length;
         put(
           (this.confirmRemoval ? cancel : inverse(cancel)) +
@@ -1638,7 +1594,7 @@ export class BrowserPrototype {
                 : "↑↓ move · Enter select";
     put(
       muted(
-        readOnly
+        readOnly || (this.focus === -1 && this.activeItems[this.cursor]?.readOnly)
           ? "↑↓ scroll · PgUp/PgDn page · Home/End"
           : this.editing
             ? help
@@ -1654,8 +1610,8 @@ export class BrowserPrototype {
           : this.page === "document"
             ? "Enter / Esc back to actions"
             : width < 70
-              ? `Tab controls · PgUp/Dn page · Esc ${escapeAction}`
-              : `Tab controls · PgUp/PgDn page · Esc ${escapeAction} · ? help`,
+              ? `${this.activeControls.length ? "Tab controls · " : ""}PgUp/Dn page · Esc ${escapeAction}`
+              : `${this.activeControls.length ? "Tab controls · " : ""}PgUp/PgDn page · Esc ${escapeAction} · ? help`,
       ),
     );
     // Keep the logo in the header. A narrow tab menu may cover it; body content cannot.
@@ -1677,7 +1633,18 @@ export class BrowserPrototype {
     );
   }
   move(step) {
-    this.cursor = clamp(this.cursor + step, 0, Math.max(0, this.activeItems.length - 1));
+    if (this.activeItems[this.cursor]?.readOnly) {
+      if (clamp(this.offset + step, 0, this.maxOffset) !== this.offset) {
+        this.scroll(step);
+        return;
+      }
+      let next = this.cursor + step;
+      while (this.activeItems[next]?.readOnly) next += step;
+      if (!this.activeItems[next]) return;
+      this.cursor = next;
+    } else {
+      this.cursor = clamp(this.cursor + step, 0, Math.max(0, this.activeItems.length - 1));
+    }
     if (this.cursor < this.offset) this.offset = this.cursor;
     if (this.cursor >= this.offset + this.capacity) this.offset = this.cursor - this.capacity + 1;
   }

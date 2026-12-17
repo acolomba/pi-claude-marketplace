@@ -156,7 +156,7 @@ test("every read view starts with all scopes and bootstrap remains available whe
   }
   f.app.switchTab(2);
   f.app.render();
-  assert.ok(f.app.activeControls.some((c) => f.app.text(c) === "Add official marketplace"));
+  assert.ok(f.app.activeControls.some((c) => f.app.text(c) === "Bootstrap"));
   f.app.openOperation("bootstrap");
   f.app.execute();
   assert.ok(f.app.markets.some((m) => m.name === "claude-plugins-official"));
@@ -348,9 +348,7 @@ test("batch options expose all selected targets even when search hides some", ()
   f.app.render();
   f.key("i");
   assert.match(f.text(), /Install · 27 plugins/);
-  const review = f.app.activeItems.find(
-    (item) => f.app.text(item) === "Review selected plugins (27)",
-  );
+  const review = f.app.activeItems.find((item) => f.app.text(item) === "Selected plugins (27)");
   assert.ok(review);
   f.app.target.local = true;
   review.run();
@@ -438,10 +436,10 @@ test("full plugin details remain readable through paging and resize", () => {
     );
     f.app.plugins[0].description = paragraphs.join("\n");
     f.app.go("plugin", { plugin: f.app.plugins[0] });
-    assert.match(f.text(), /Read full details/);
+    assert.match(f.text(), /Info/);
     f.app
       .items()
-      .find((item) => f.app.text(item) === "Read full details")
+      .find((item) => f.app.text(item) === "Info")
       .run();
     f.app.render();
     f.key("down");
@@ -476,7 +474,7 @@ test("uninstall review names scope and data effects and requires confirmation", 
   a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
   a.openOperation("uninstall", p);
   a.items()
-    .find((item) => a.text(item) === "Review Uninstall")
+    .find((item) => a.text(item) === "Uninstall")
     .run();
   assert.equal(a.page, "removal");
   assert.match(f.text(), /User \/ Base/);
@@ -491,7 +489,7 @@ test("uninstall review names scope and data effects and requires confirmation", 
   a.target.keep = true;
   a.target.prune = false;
   a.items()
-    .find((item) => a.text(item) === "Review Uninstall")
+    .find((item) => a.text(item) === "Uninstall")
     .run();
   assert.match(f.text(), /Keep saved plugin data/);
   assert.match(f.text(), /Leave unused dependency/);
@@ -595,16 +593,16 @@ test("removing the final marketplace declaration returns to its list without sta
   a.dispose();
 });
 
-test("marketplace automatic updates expose one inverse action and refresh after toggling", () => {
+test("marketplace autoupdate exposes one inverse action and refresh after toggling", () => {
   const f = fixture(),
     a = f.app,
     market = a.markets[0];
   a.go("market", { market });
   for (const enabled of [false, true]) {
     assert.equal(market.auto, enabled);
-    const actions = a.items().filter((item) => /automatic updates/.test(a.text(item)));
+    const actions = a.items().filter((item) => /autoupdate/.test(a.text(item)));
     assert.equal(actions.length, 1);
-    assert.equal(a.text(actions[0]), `${enabled ? "Disable" : "Enable"} automatic updates`);
+    assert.equal(a.text(actions[0]), `${enabled ? "Disable" : "Enable"} autoupdate`);
     actions[0].run();
     a.execute();
     assert.equal(market.auto, !enabled);
@@ -628,8 +626,8 @@ test("state actions follow the selected scope for both plugins and marketplaces"
   a.markets.push(userMarket);
   a.openOperation("marketplace autoupdate", market);
   a.target.scope = "user";
-  assert.match(a.header(), /Disable automatic updates/);
-  assert.ok(a.items().some((item) => a.text(item) === "Disable automatic updates"));
+  assert.match(a.header(), /Disable autoupdate/);
+  assert.ok(a.items().some((item) => a.text(item) === "Disable autoupdate"));
   a.execute();
   assert.equal(userMarket.auto, false);
   assert.equal(market.auto, false);
@@ -649,28 +647,28 @@ test("bulk automatic update actions reflect all-off, mixed, all-on, and empty sc
   const f = fixture(),
     a = f.app;
   a.go("market-bulk");
-  const menu = a.items().filter((item) => /[Aa]utomatic updates/.test(a.text(item)));
+  const menu = a.items().filter((item) => /[Aa]utoupdate/.test(a.text(item)));
   assert.equal(menu.length, 1);
   menu[0].run();
   const labels = () =>
     a
       .items()
       .map((item) => a.text(item))
-      .filter((label) => /^(Enable|Disable) automatic/.test(label));
-  assert.deepEqual(labels(), ["Enable automatic updates (15)"]);
+      .filter((label) => /^(Enable|Disable) autoupdate/.test(label));
+  assert.deepEqual(labels(), ["Enable autoupdate (15)"]);
   a.markets.find((m) => m.scope === "user").auto = true;
-  assert.deepEqual(labels(), ["Enable automatic updates (14)", "Disable automatic updates (1)"]);
+  assert.deepEqual(labels(), ["Enable autoupdate (14)", "Disable autoupdate (1)"]);
   a.items()
-    .find((item) => a.text(item).startsWith("Enable automatic"))
+    .find((item) => a.text(item).startsWith("Enable autoupdate"))
     .run();
   assert.ok(a.markets.filter((m) => m.scope === "user").every((m) => m.auto));
   assert.ok(a.markets.filter((m) => m.scope === "project").every((m) => !m.auto));
   a.items()
-    .find((item) => /Automatic updates/.test(a.text(item)))
+    .find((item) => /Autoupdate/.test(a.text(item)))
     .run();
-  assert.deepEqual(labels(), ["Disable automatic updates (15)"]);
+  assert.deepEqual(labels(), ["Disable autoupdate (15)"]);
   a.target.scope = "project";
-  assert.deepEqual(labels(), ["Enable automatic updates (16)"]);
+  assert.deepEqual(labels(), ["Enable autoupdate (16)"]);
   a.markets = a.markets.filter((m) => m.scope !== "project");
   assert.deepEqual(labels(), []);
   assert.ok(a.items().some((item) => a.text(item) === "No marketplaces in this scope"));
@@ -767,7 +765,7 @@ test("wrapped choices do not insert blank rows between short actions", () => {
     a = f.app;
   a.openOperation("uninstall", a.plugins[1]);
   const lines = f.text().split("\n");
-  const keep = lines.findIndex((line) => line.includes("Keep plugin data"));
+  const keep = lines.findIndex((line) => line.includes("Keep data"));
   const prune = lines.findIndex((line) => line.includes("Prune unused dependencies"));
   assert.equal(prune, keep + 1);
   a.go("plugin", { plugin: a.plugins[0] });
@@ -775,7 +773,7 @@ test("wrapped choices do not insert blank rows between short actions", () => {
   a.notify("Completed");
   a.render();
   assert.ok(a.listHeight >= 3);
-  assert.match(f.text(), /Read full details/);
+  assert.match(f.text(), /Info/);
   a.dispose();
 });
 
@@ -785,9 +783,6 @@ test("message and marketplace full text remain reachable from useful actions", (
   const text = Array.from({ length: 30 }, (_, i) => `Message line ${i}`).join("\n");
   a.notify(text, false, "/claude:plugin update --scope project");
   a.go("message", { message: a.messages[0] });
-  a.items()
-    .find((item) => a.text(item) === "Read full message")
-    .run();
   f.key("end");
   assert.match(f.text(), /Message line 29/);
   f.key("escape");
@@ -795,7 +790,7 @@ test("message and marketplace full text remain reachable from useful actions", (
   market.source = "/" + "long-path/".repeat(20) + "source-end";
   a.go("market", { market });
   a.items()
-    .find((item) => a.text(item) === "Read full details")
+    .find((item) => a.text(item) === "Info")
     .run();
   f.key("end");
   assert.match(f.text(), /source-end/);
@@ -807,23 +802,23 @@ test("source actions omit local and cached pinned sources but retain meaningful 
     a = f.app;
   const labels = () => a.items().map((item) => a.text(item));
   a.go("plugin", { plugin: a.plugins[0] });
-  assert.ok(!labels().some((label) => /Fetch|Refresh source/.test(label)));
+  assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   const remote = a.plugins[2];
   a.go("plugin", { plugin: remote });
-  assert.ok(labels().includes("Fetch and inspect"));
+  assert.ok(labels().includes("Fetch"));
   a.items()
-    .find((item) => a.text(item) === "Fetch and inspect")
+    .find((item) => a.text(item) === "Fetch")
     .run();
   a.execute();
   assert.equal(remote.remote, false);
-  assert.ok(labels().includes("Refresh source"));
+  assert.ok(labels().includes("Fetch"));
   a.detail.plugin.pinned = true;
-  assert.ok(!labels().some((label) => /Fetch|Refresh source/.test(label)));
+  assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   a.go("market", { market: a.markets[0] });
-  assert.ok(!labels().some((label) => /Fetch|Refresh sources/.test(label)));
+  assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   a.plugins[2].pinned = true;
   a.go("bulk");
-  assert.ok(!labels().some((label) => /Fetch|Refresh sources/.test(label)));
+  assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   a.dispose();
 });
 
@@ -833,24 +828,24 @@ test("source actions use only the selected marketplace and scope", () => {
     warm = a.plugins[1];
   warm.sourceType = "git";
   a.openOperation("fetch", a.markets[1]);
-  assert.match(a.header(), /^Refresh sources/);
+  assert.match(a.header(), /^Fetch/);
   assert.equal(a.target.scope, "user");
   a.target.scope = "project";
   assert.ok(a.items().some((item) => a.text(item) === "No sources need fetching in this scope"));
-  assert.ok(!a.items().some((item) => /^(Fetch|Refresh) sources$/.test(a.text(item))));
+  assert.ok(!a.items().some((item) => /^Fetch$/.test(a.text(item))));
   a.execute();
   assert.equal(a.messages[0].error, true);
   assert.equal(a.plugins[2].remote, true);
   warm.sourceType = "path";
   a.target.scope = "user";
   a.go("bulk");
-  assert.ok(a.items().some((item) => a.text(item) === "Fetch sources · one scope"));
+  assert.ok(a.items().some((item) => a.text(item) === "Fetch plugins · one scope"));
   a.openOperation("fetch");
   assert.equal(a.target.scope, "project");
-  assert.match(a.header(), /^Fetch sources/);
+  assert.match(a.header(), /^Fetch/);
   a.execute();
   assert.equal(a.plugins[2].remote, false);
-  assert.equal(a.messages[0].text, "Fetch sources completed.");
+  assert.equal(a.messages[0].text, "Fetch completed.");
   a.dispose();
 });
 
@@ -878,7 +873,7 @@ test("logo stays in the header across tabs and body content", () => {
       a.go("plugin", { plugin: a.plugins[0] });
       check(header);
       a.items()
-        .find((item) => a.text(item) === "Read full details")
+        .find((item) => a.text(item) === "Info")
         .run();
       check(header);
       a.openOperation("uninstall", a.plugins[0]);
@@ -886,4 +881,66 @@ test("logo stays in the header across tabs and body content", () => {
     }
     a.dispose();
   }
+});
+
+test("Info combines full metadata and components without a second reader or implicit fetch", () => {
+  const f = fixture("mixed", 44, 16),
+    a = f.app;
+  for (const plugin of [a.plugins[0], a.plugins[1], a.plugins[2]]) {
+    a.go("plugin", { plugin });
+    const info = a.items().filter((item) => a.text(item) === "Info");
+    assert.equal(info.length, 1);
+    assert.ok(!a.items().some((item) => /Read full|Components and support/.test(a.text(item))));
+    const remote = plugin.remote;
+    info[0].run();
+    assert.equal(a.header(), "Info");
+    assert.ok(a.detail.paragraphs.includes(plugin.description));
+    assert.ok(a.detail.paragraphs.some((line) => line.includes(a.pluginId(plugin))));
+    if (remote) assert.ok(a.detail.paragraphs.includes("Fetch to inspect components."));
+    else assert.ok(a.detail.paragraphs.includes("Skills · supported"));
+    assert.equal(plugin.remote, remote);
+    assert.equal(a.messages.length, 0);
+    assert.ok(a.items().every((item) => item.readOnly));
+    f.key("escape");
+    assert.equal(a.page, "plugin");
+  }
+  a.dispose();
+});
+
+test("message selection opens the complete text and keeps recovery actions reachable", () => {
+  const f = fixture("mixed", 44, 16),
+    a = f.app;
+  a.openOperation("update", a.plugins[1]);
+  a.failNext = true;
+  a.execute();
+  const message = a.messages[0];
+  message.text = Array.from({ length: 35 }, (_, i) => `Failure detail ${i}`).join("\n");
+  a.switchTab(4);
+  a.rootItems()[0].run();
+  assert.equal(a.page, "message");
+  assert.match(f.text(), /Failure detail 0/);
+  assert.doesNotMatch(f.text().split("\n").at(-2), /Enter select/);
+  f.key("down");
+  assert.equal(a.offset, 1);
+  f.key("up");
+  assert.equal(a.offset, 0);
+  assert.ok(!a.items().some((item) => a.text(item) === "Read full message"));
+  let seen = "";
+  for (let page = 0; page < 40; page++) {
+    seen += f.text();
+    if (a.offset === a.maxOffset) break;
+    f.key("next");
+  }
+  for (let i = 0; i < 35; i++) assert.ok(seen.includes(`Failure detail ${i}`));
+  assert.match(seen, /Retry/);
+  assert.match(seen, /Dismiss message/);
+  f.key("home");
+  for (let step = 0; step < 50 && a.text(a.activeItems[a.cursor]) !== "Retry"; step++) {
+    f.key("down");
+  }
+  assert.equal(a.text(a.activeItems[a.cursor]), "Retry");
+  assert.match(f.text(), /❯ Retry/);
+  f.key("enter");
+  assert.equal(a.messages[0].error, false);
+  a.dispose();
 });
