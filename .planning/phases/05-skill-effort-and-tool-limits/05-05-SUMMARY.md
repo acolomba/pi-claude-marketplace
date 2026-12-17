@@ -48,7 +48,7 @@ actuals:
   tasks: 3
   commits: 3
 plan_head_before: 99acc922a9041df0cb719cfd3bf8b1d81444e03c
-plan_head_after: 57d0f096be1c84df0aeda2ad8b3b1d0dd8f1e2d0
+plan_head_after: 57d0f0966690e5713bdb58a842b39cdd4ef1509a
 coverage:
   - id: D1
     description: "A command the model runs with run_plugin_command sets its effort from the next model call, and the session's level comes back after the run"

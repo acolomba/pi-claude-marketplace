@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-12-17T03:04:40.766Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-12-17T04:08:35.628Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 2e1b219be7fb1f57db66dcc04a86881abf86945b
+state_head: 6008b876bb5bd443594312f3502634b220224cc2
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 44
+  completed_plans: 45
   percent: 24
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 4 of 8 complete (05-05 next)
+Plan: 5 of 8 complete (05-06 next)
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 05-04 (MCP, proxy, and path tool limits)
+Last activity: 2026-12-16 — Completed 05-05 (model starts of skills and commands, Skill limits)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -848,6 +848,7 @@ archived milestone artifacts.
 | Phase 05 P02 | 39min | 3 tasks | 15 files |
 | Phase 05 P03 | 63min | 3 tasks | 20 files |
 | Phase 05 P04 | 75min | 3 tasks | 12 files |
+| Phase 05 P05 | 45min | 3 tasks | 15 files |
 
 ## Decisions
 
@@ -1179,6 +1180,10 @@ archived milestone artifacts.
 - [Phase 05]: A proxy call of pi-mcp-adapter under an MCP limit runs only when it shows another server or another tool; a bare name, a non-string tool or server, and a cut form of a limited tool are refused (D-RG5-03)
 - [Phase 05]: A path rule refuses before the hooks with Claude Code's R6 text, and a hook's rewrite into a limited path gets the two-line rewrite text naming the called tool (D-RG5-03)
 - [Phase 05]: A read of Pi's tools that throws refuses an Agent call under an Agent limit, while the hooks keep their own answer (D-RG4-01)
+- [Phase 05]: A command the model runs through run_plugin_command starts its run settings when the tool returns its body (FMRUN-01, D-RG5-01)
+- [Phase 05]: A successful read of a staged SKILL.md starts the skill's effort and limits at the read result, whether or not the fill changed the text (D-RG5-05)
+- [Phase 05]: Skill, Skill(), and Skill(*) refuse run_plugin_command and a staged SKILL.md read after the PreToolUse hooks; Skill(<name>) refuses the names it matches by the forms of probe run r3 (FMRUN-02, D-RG5-04)
+- [Phase 05]: A Skill name limit reads the Claude-form name from the factory's one plugin name table, and a table that fails to load refuses the call (D-PG6-19, D-RG5-04)
 
 ### mcp-4 decisions
 
@@ -1594,8 +1599,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T03:04:40.022Z
-Stopped at: Completed 05-04-PLAN.md
+Last session: 2026-12-17T04:08:18.085Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
