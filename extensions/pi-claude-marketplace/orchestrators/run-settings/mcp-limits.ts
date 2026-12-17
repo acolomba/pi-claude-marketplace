@@ -29,6 +29,7 @@ import {
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
+import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -63,9 +64,13 @@ type ProxyScope =
   | { readonly kind: "namespace"; readonly namespace: string }
   | { readonly kind: "unknown" };
 
-/** Claude Code's text for a call of an MCP tool that a limit names. */
+/**
+ * Claude Code's text for a call of an MCP tool that a limit names. A plugin's
+ * server or the model can put a hidden character into the name, so the text
+ * shows each one by its code point.
+ */
 export function noSuchTool(name: string): ToolCallEventResult {
-  return { block: true, reason: `Error: No such tool available: ${name}` };
+  return { block: true, reason: `Error: No such tool available: ${showHiddenCharacters(name)}` };
 }
 
 // Whether `limit` names `tool`, as a hook matcher's literal or server prefix

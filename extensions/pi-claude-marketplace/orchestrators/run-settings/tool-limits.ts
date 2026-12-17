@@ -41,6 +41,7 @@ import { homedir } from "node:os";
 import { ifFires } from "../../bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import { createLimitCompiler, denied, hasSpecifier, WHOLE_AGENT_LIMIT } from "./limit-rules.ts";
 import { mcpRefusal, noSuchTool } from "./mcp-limits.ts";
@@ -97,11 +98,13 @@ const PATH_DENIED = "File is in a directory that is denied by your permission se
 const INHERITED_UNREADABLE =
   "The inherited tool limits cannot be read, so every tool call is refused.";
 
-// D-RG5-07: Claude Code's text for a tool that a child's inherited rules take away.
+// D-RG5-07: Claude Code's text for a tool that a child's inherited rules take
+// away, with each hidden character of the name shown by its code point.
 function disabledInChild(name: string): ToolCallEventResult {
+  const shown = showHiddenCharacters(name);
   return {
     block: true,
-    reason: `Error: No such tool available: ${name}. ${name} is disabled for this session, in subagents as well as here.`,
+    reason: `Error: No such tool available: ${shown}. ${shown} is disabled for this session, in subagents as well as here.`,
   };
 }
 

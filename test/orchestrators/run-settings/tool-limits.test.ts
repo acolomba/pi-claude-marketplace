@@ -797,6 +797,25 @@ test("D-RG5-07: an inherited Agent passes a call that starts no child and proves
   verify(view);
 });
 
+test("D-RG5-07: the child text shows each hidden character of the called name by its code point", async () => {
+  // arrange
+  const judge = createToolLimitJudge(
+    listingPi("mcp"),
+    idleNames(),
+    inheritedRules("mcp__plugin_demo_srv"),
+    { view: proxyView(true) },
+  );
+
+  // act
+  const refusal = await judge.early(toolCall("mcp", { tool: "po\u202Eng" }), quietContext(), []);
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: String.raw`Error: No such tool available: po\u{202E}ng. po\u{202E}ng is disabled for this session, in subagents as well as here.`,
+  });
+});
+
 test("D-RG5-07: an inherited MCP rule refuses a direct call before the hooks with the child text", async () => {
   // arrange
   const view = placingView(ADAPTER_PONG, adapterTool(ADAPTER_PONG));

@@ -143,6 +143,26 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
   });
 }
 
+test("D-RG5-03: an Agent type refusal shows each hidden character of the plugin's rule by its code point", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve("own"));
+
+  // act
+  const refusal = await judgeAgentCall(
+    quietPi(),
+    view,
+    limitsOf(["Agent(demo:ru\u202Enner)"]),
+    toolCall("subagent", { agent: "demo:ru\u202Enner", task: "Run the tests." }),
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: String.raw`Agent type 'demo:ru\u{202E}nner' has been denied by permission rule 'Agent(demo:ru\u{202E}nner)' from command.`,
+  });
+  verify(view);
+});
+
 for (const { toolName, agent } of [
   { toolName: "subagent", agent: " demo:runner " },
   { toolName: "subagent", agent: "pi-claude-marketplace-demo-runner" },

@@ -53,6 +53,7 @@ import {
   SUBAGENT_TOOL_NAME,
 } from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
 import { skillReadPath, stagedSkillName } from "../skill-invocation.ts";
 
@@ -304,7 +305,7 @@ function agentRefusal(
     ? undefined
     : {
         block: true,
-        reason: `Agent type '${String(typed.agentType)}' has been denied by permission rule '${typed.rule}' from command.`,
+        reason: `Agent type '${showHiddenCharacters(String(typed.agentType))}' has been denied by permission rule '${showHiddenCharacters(typed.rule)}' from command.`,
       };
 }
 

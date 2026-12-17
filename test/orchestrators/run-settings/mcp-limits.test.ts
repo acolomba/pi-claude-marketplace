@@ -373,6 +373,12 @@ for (const { rule, toolName, input, refusal } of [
     input: { tool: "mcp__plugin_demo_other__pong" },
     refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_other__pong" },
   },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "po\u0007ng\u001B[2J" },
+    refusal: { block: true, reason: String.raw`Error: No such tool available: po\u{7}ng\u{1B}[2J` },
+  },
 ]) {
   test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, () => {
     // act
