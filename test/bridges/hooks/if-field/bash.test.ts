@@ -837,6 +837,28 @@ describe("parseShellScripts", () => {
     assert.deepStrictEqual(parsedScripts, expectedParse);
   });
 
+  for (const { command, script } of [
+    { command: "bash -eo pipefail -c 'rm a'", script: "rm a" },
+    { command: "bash -euo pipefail -c 'rm b'", script: "rm b" },
+    { command: "bash --noprofile --norc -eo pipefail -c 'rm c'", script: "rm c" },
+    { command: "bash -O extglob -c 'rm d'", script: "rm d" },
+    { command: "bash +O extglob -co pipefail 'rm e'", script: "rm e" },
+    { command: "bash -c -- 'rm f'", script: "rm f" },
+    { command: "bash -c -x 'rm g'", script: "rm g" },
+    { command: "bash --rcfile x.rc -c 'rm h'", script: "rm h" },
+  ]) {
+    test(`reads the script of ${command} after the values of its options`, () => {
+      // arrange
+      const expectedParse = { ok: true, subcommands: [script], hasInterpolation: false };
+
+      // act
+      const parsedScripts = parseShellScripts(command);
+
+      // assert
+      assert.deepStrictEqual(parsedScripts, expectedParse);
+    });
+  }
+
   test("reads a nested script, and a script with a variable as written", () => {
     // arrange
     const command = "sh -c \"bash -c 'rm a'\" && sh -c 'rm $F'";

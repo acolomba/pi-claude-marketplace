@@ -129,6 +129,7 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
  * `sh -c 'ls a'` under `Bash(ls *)` and `fish -c 'rm a'` under `Bash(rm *)`.
  */
 const SCRIPT_SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+const VALUE_LONG_OPTIONS: ReadonlySet<string> = new Set(["--rcfile", "--init-file"]);
 const REMOVAL_FORM_RE = /^rm(?:dir)?(?: |$)/;
 
 /**
@@ -413,21 +414,27 @@ function wrapperLength(spec: WrapperSpec, tokens: readonly ShellToken[], head: n
   return at - head + spec.operands;
 }
 
-/** The script word of a shell call's `args`, after its `-c` option word. */
+/** The script word of a shell call's `args`: its first operand when an option word holds `-c`. */
 function scriptWord(args: readonly string[]): string | undefined {
   let at = 0;
-  let word = args[at];
-  while (word !== undefined && /^[-+]./.test(word) && word !== "--") {
-    // A short option word that holds `c`, such as `-c`, `-lc`, or `-xc`.
-    if (SHORT_OPTIONS_RE.test(word) && word.includes("c")) {
-      return args[at + 1];
+  let script = false;
+  for (let word = args[at]; word !== undefined && /^[-+]./.test(word); word = args[at]) {
+    at++;
+    if (word === "--") {
+      break;
     }
 
-    at += word === "-o" || word === "+o" ? 2 : 1;
-    word = args[at];
+    // A short option word, such as `-lc` or `-eo pipefail`, whose `o` and
+    // `O` each take the next word as a value.
+    if (SHORT_OPTIONS_RE.test(word.replace(/^\+/, "-"))) {
+      script ||= word.startsWith("-") && word.includes("c");
+      at += word.replaceAll(/[^oO]/g, "").length;
+    } else if (VALUE_LONG_OPTIONS.has(word)) {
+      at++;
+    }
   }
 
-  return undefined;
+  return script ? args[at] : undefined;
 }
 
 // Claude Code runs a hook whatever its `if` for `eval` and a shell `-c` whose

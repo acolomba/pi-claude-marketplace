@@ -1115,6 +1115,12 @@ const CLAUDE_CODE_VERDICTS: ReadonlyArray<{
   { rule: "rm *", command: 'echo "`rm a`"', limit: true },
   { rule: "rm *", command: "echo `rm a`", limit: true },
   { rule: "rm *", command: "$NOPE_UNSET_VAR a", limit: false },
+  { rule: "rm *", command: "bash -eo pipefail -c 'rm a'", limit: true },
+  { rule: "rm *", command: "bash -euo pipefail -c 'rm b'", limit: true },
+  { rule: "rm *", command: "bash -O extglob -c 'rm x.txt'", limit: true },
+  { rule: "rm *", command: "bash -c -- 'rm y.txt'", limit: true },
+  { rule: "rm *", command: "bash -e -o pipefail -c 'rm nofile1'", limit: true },
+  { rule: "rm *", command: "sh -ec 'rm nofile2'", limit: true },
 ];
 
 for (const { rule, command, limit, hook } of CLAUDE_CODE_VERDICTS) {

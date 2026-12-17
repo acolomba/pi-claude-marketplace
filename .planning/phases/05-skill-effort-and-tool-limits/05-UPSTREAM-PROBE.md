@@ -297,7 +297,7 @@ Runs c33 to c37 added the forms that hide a command's name. Run c33 and c37 type
 
 ## Addendum: how the text of a shell call is read (Claude Code 2.1.348, 2026-12-17)
 
-Runs c40 to c54 probed how Claude Code reads the text of a call around the commands: heredocs, comments, quotes, redirections, line continuations, variables, and compound commands. Runs c40, c42, c44, c49, and c52 typed a skill with a limit: `Bash(rm *)`, except `Bash(git push *)` in c42. Runs c41, c43, c45, c46, c47, c48, c50, c51, c53, and c54 had no skill and a `PreToolUse` hook on `Bash` with `if: Bash(rm *)` (c41, c45, c47, c50, c53) or `if: Bash(git push *)` (c43, c46, c48, c51, c54). Run c52 set `RMV=rm` in the settings `env` `[probe c40 to c54]`. A dash marks a cell that no run probed. The extension now gives each verdict in this table, except the one that the last paragraph names.
+Runs c40 to c54 probed how Claude Code reads the text of a call around the commands: heredocs, comments, quotes, redirections, line continuations, variables, and compound commands. Runs c40, c42, c44, c49, and c52 typed a skill with a limit: `Bash(rm *)`, except `Bash(git push *)` in c42. Runs c41, c43, c45, c46, c47, c48, c50, c51, c53, and c54 had no skill and a `PreToolUse` hook on `Bash` with `if: Bash(rm *)` (c41, c45, c47, c50, c53) or `if: Bash(git push *)` (c43, c46, c48, c51, c54). Run c52 set `RMV=rm` in the settings `env` `[probe c40 to c54]`. A dash marks a cell that no run probed. The extension now gives each verdict in this table, except the one that the paragraph after the table names.
 
 | Command | Limit `Bash(rm *)` | Hook `Bash(rm *)` | Hook `Bash(git push *)` |
 | --- | --- | --- | --- |
@@ -338,3 +338,11 @@ Runs c40 to c54 probed how Claude Code reads the text of a call around the comma
 | `(( 1 + 1 )) && rm a`, `rm !(keep)`, `cat <(rm a)` | refused | ran | - |
 
 Claude Code's hooks read only a few kinds of text. A word that is only an unquoted variable that the call does not set reads like a command substitution: the hook runs when its rule is more specific than a command name. `$HOME` and a variable set to a known value read as text. Any other variable that is not known, a `{ }` group, a function, `case`, and the other constructs in the rows that ran under both hooks make the hook run whatever its `if`. A limit reads every command of these and judges each one as written. It reads a quoted heredoc's body, a comment, and single-quoted text as text, a heredoc's backquoted command as text, and the body of the second heredoc on one line as commands. The one row the extension does not follow is `cat <<'A' <<'B'\nx\nA\nit's\nB\nrm a`: the second body is read as commands, and its quote does not close, so the extension cannot read the call and refuses it, because a limit must not fail open (D-RG5-04). The rows that no run probed follow the shell.
+
+Run c57 typed a skill with the limit `Bash(rm *)` and called a shell with options before its script `[probe c57]`. Claude Code refused each call with the text of a shell `-c` script:
+
+| Command | Limit `Bash(rm *)` |
+| --- | --- |
+| `bash -eo pipefail -c 'rm a'`, `bash -euo pipefail -c 'rm b'`, `bash -O extglob -c 'rm x.txt'`, `bash -c -- 'rm y.txt'`, `bash -e -o pipefail -c 'rm nofile1'`, `sh -ec 'rm nofile2'` | refused |
+
+So an `o` or an `O` in an option word takes the next word as its value, and a `--` ends the options. The extension reads the script the same way.
