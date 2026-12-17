@@ -56,7 +56,6 @@ export interface McpToolIdentity {
 }
 
 /** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */
-// fallow-ignore-next-line unused-export -- isMcpProxyCall and recoverAdapterToolName below use it in production, and its own test reads it.
 export function looksLikeCutAdapterToolName(name: string): boolean {
   return (
     name.length === PI_NAME_LIMIT &&
@@ -90,21 +89,25 @@ export function isMcpProxyCall(event: {
   readonly toolName: string;
   readonly input: object;
 }): boolean {
-  const { toolName } = event;
-  if (looksLikeCutAdapterToolName(toolName)) {
-    return false;
-  }
-
-  const proxy =
-    toolName === MCP_PROXY_TOOL ||
-    (toolName.startsWith(MCP_TOOL_PREFIX) &&
-      !toolName.slice(MCP_TOOL_PREFIX.length).includes("__"));
-  if (!proxy) {
+  if (!isMcpProxyToolName(event.toolName)) {
     return false;
   }
 
   const { tool, action } = event.input as { readonly tool?: unknown; readonly action?: unknown };
   return typeof tool === "string" && action === undefined;
+}
+
+/**
+ * D-CF5-12: whether `toolName` is the name of pi-mcp-adapter's `mcp` proxy or
+ * of a namespace proxy `mcp__<server>`, whatever the call's input.
+ */
+export function isMcpProxyToolName(toolName: string): boolean {
+  return (
+    !looksLikeCutAdapterToolName(toolName) &&
+    (toolName === MCP_PROXY_TOOL ||
+      (toolName.startsWith(MCP_TOOL_PREFIX) &&
+        !toolName.slice(MCP_TOOL_PREFIX.length).includes(SEGMENT_SEPARATOR)))
+  );
 }
 
 /**

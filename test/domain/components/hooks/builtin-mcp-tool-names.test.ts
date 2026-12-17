@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   claudeFormToolName,
   isMcpProxyCall,
+  isMcpProxyToolName,
   looksLikeCutAdapterToolName,
   recoverAdapterToolName,
   serverPrefixNames,
@@ -58,6 +59,20 @@ describe("looksLikeCutAdapterToolName", () => {
 
       // assert
       assert.strictEqual(looksCut, cut);
+    });
+  }
+});
+
+describe("isMcpProxyToolName", () => {
+  for (const { toolName, proxy } of [
+    { toolName: "mcp", proxy: true },
+    { toolName: "mcp__stub", proxy: true },
+    { toolName: "mcp__stub__echo", proxy: false },
+    { toolName: "mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plug_aa6b8bc3", proxy: false },
+    { toolName: "read", proxy: false },
+  ]) {
+    test(`reads ${toolName} as a proxy name: ${proxy} (D-CF5-12)`, () => {
+      assert.strictEqual(isMcpProxyToolName(toolName), proxy);
     });
   }
 });

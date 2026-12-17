@@ -621,17 +621,199 @@ test("MHK-02: a proxy-shaped call while the adapter's proxy rule does not apply 
   verify(view);
 });
 
-test("FMRUN-02: a proxy call that names another tool of the server passes", () => {
+const LONG_TOOL_RULE = `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`;
+const NO_SUCH_PONG = { block: true, reason: "Error: No such tool available: pong" };
+
+for (const { rule, toolName, input, refusal } of [
+  { rule: ADAPTER_PONG, toolName: "mcp", input: { tool: "pong" }, refusal: NO_SUCH_PONG },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "plugin_demo_srv_" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_srv__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: plugin_demo_srv__pong" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: ADAPTER_PONG },
+    refusal: { block: true, reason: `Error: No such tool available: ${ADAPTER_PONG}` },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo-srv__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo-srv__pong" },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b",
+    },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_srv__long_tool_name_long_tool_name_long_too_1f072f77" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: plugin_demo_srv__long_tool_name_long_tool_name_long_too_1f072f77",
+    },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_00000000" },
+    refusal: undefined,
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_sr_long_tool_name_long_tool_name_long_t_00000000" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns_0123",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: 7 },
+    refusal: { block: true, reason: "Error: No such tool available: 7" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "ping", server: 7 },
+    refusal: {
+      block: true,
+      reason: "Error: No such tool available: ping",
+    },
+  },
+  { rule: ADAPTER_PONG, toolName: "mcp", input: { tool: "ping" }, refusal: undefined },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "plugin_demo_other_" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_other__pong" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__ping" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_other_",
+    input: { tool: "pong" },
+    refusal: undefined,
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_0123abcd` },
+    refusal: {
+      block: true,
+      reason: `Error: No such tool available: mcp__plugin_demo_${"s".repeat(38)}_0123abcd`,
+    },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "ping" },
+    refusal: { block: true, reason: "Error: No such tool available: ping" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "ping", server: "plugin_demo_srv2_" },
+    refusal: undefined,
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv2__ping" },
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, () => {
+    // arrange
+    const judge = createToolLimitJudge(listingPi(toolName), proxyView(true));
+
+    // act
+    const judged = judge.early(toolCall(toolName, input), quietContext(), [rule]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
+
+test("D-RG5-03: a proxy call that another tool made is judged as the model's own call", () => {
   // arrange
   const judge = createToolLimitJudge(listingPi("mcp"), proxyView(true));
+  const call: ToolCallEvent = { ...toolCall("mcp", { tool: "pong" }), parentToolCallId: "outer" };
 
   // act
-  const refusal = judge.early(
-    toolCall("mcp", { tool: "mcp__plugin_demo_srv__ping" }),
-    quietContext(),
-    [ADAPTER_PONG],
-  );
+  const refusal = judge.early(call, quietContext(), [ADAPTER_PONG]);
 
   // assert
-  assert.strictEqual(refusal, undefined);
+  assert.deepStrictEqual(refusal, NO_SUCH_PONG);
 });
+
+for (const { label, input, refusal } of [
+  {
+    label: "a rewrite that drops the other server",
+    input: { tool: "echo" },
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    label: "a rewrite that names the other server",
+    input: { tool: "echo", server: "plugin_limitdemo_spare_" },
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG5-03: the late judge answers ${label} with the early text`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(listingPi("mcp"), proxyView(true));
+
+    // act
+    const judged = await judge.late(toolCall("mcp", input), quietContext(), [
+      "mcp__plugin_limitdemo_stub__echo",
+    ]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
