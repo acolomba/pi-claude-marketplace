@@ -545,7 +545,7 @@ Feature: Skill run tool limits
       | assistant   | tool call mcp {"tool":"files__read","server":"","args":{"text":"ping"}}                                                                                                                                                                                  |
       | tool result | mcp failed: Error: No such tool available: files__read                                                                                                                                                                                                   |
 
-  Scenario: A path rule refuses a read of its file before the PreToolUse hooks while another file reads
+  Scenario: A path rule refuses a read or a write of its file before the PreToolUse hooks while another file reads
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -556,10 +556,10 @@ Feature: Skill run tool limits
       ---
       name: guard
       description: Guards a file.
-      disallowed-tools: Read(./a.txt)
+      disallowed-tools: Read(./a.txt), Write(./c.txt)
       ---
 
-      Leave a.txt unread.
+      Leave a.txt unread and c.txt unwritten.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name   | event      | matcher |
@@ -570,18 +570,21 @@ Feature: Skill run tool limits
     Given the project holds the file "a.txt" with the text "secret" for a tool hook
     Given the project holds the file "b.txt" with the text "open" for a tool hook
     Given the scripted model plays these steps:
-      | reply | tool | arguments        |
-      |       | read | {"path":"a.txt"} |
-      |       | read | {"path":"b.txt"} |
-      | Read. |      |                  |
+      | reply | tool  | arguments                            |
+      |       | read  | {"path":"a.txt"}                     |
+      |       | read  | {"path":"b.txt"}                     |
+      |       | write | {"path":"c.txt","content":"changed"} |
+      | Read. |       |                                      |
     When the user prompts "/skill:demo-guard"
-    Then the model call 3 receives these messages:
-      | role        | text                                                                                                                                                                                                                                                |
-      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave a.txt unread.\n</skill> |
-      | assistant   | tool call read {"path":"a.txt"}                                                                                                                                                                                                                     |
-      | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                     |
-      | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                     |
-      | tool result | read returned: open                                                                                                                                                                                                                                 |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                    |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave a.txt unread and c.txt unwritten.\n</skill> |
+      | assistant   | tool call read {"path":"a.txt"}                                                                                                                                                                                                                                         |
+      | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                         |
+      | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                                         |
+      | tool result | read returned: open                                                                                                                                                                                                                                                     |
+      | assistant   | tool call write {"path":"c.txt","content":"changed"}                                                                                                                                                                                                                    |
+      | tool result | write failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                        |
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/b.txt"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
@@ -907,3 +910,124 @@ Feature: Skill run tool limits
       | 2    | user        | write the notes                                          |
       | 2    | assistant   | tool call write {"path":"notes.txt","content":"changed"} |
       | 2    | tool result | write returned: Successfully wrote to notes.txt          |
+
+  Scenario: Two skills of one run hold both limits at the later level until the user stops the run with Escape
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      effort: low
+      disallowed-tools: Write
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      disallowed-tools: Bash(rm *)
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                                                                           |
+      |       | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                            |
+      |       | write | {"path":"notes.txt","content":"changed"}                                                                            |
+      |       | bash  | {"command":"rm -f nofile"}                                                                                          |
+      |       | bash  | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      |       | write | {"path":"notes.txt","content":"later"}                                                                              |
+      |       | bash  | {"command":"rm -f nofile"}                                                                                          |
+      | Done. |       |                                                                                                                     |
+    When the user prompts "/skill:demo-guard" and interrupts the running tool once it has created "tool-running"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | low            |
+      | 2    | high           |
+      | 3    | high           |
+      | 4    | high           |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                         |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill>                                                                                  |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                                                                                                      |
+      | tool result | read returned: ---\nname: demo-review\ndescription: Reviews the change.\neffort: high\ndisallowed-tools: Bash(rm *)\npi-claude-marketplace: {"names":["demo:review","review"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nReview the change. |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                       |
+      | assistant   | tool call bash {"command":"rm -f nofile"}                                                                                                                                                                                                                                                                                                    |
+      | tool result | bash failed: Permission to use Bash with command rm -f nofile has been denied.                                                                                                                                                                                                                                                               |
+    Then pi's thinking level is "medium"
+    When the user prompts "Write the notes."
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 5    | medium         |
+      | 6    | medium         |
+      | 7    | medium         |
+    Then the model call 7 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                         |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill>                                                                                  |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                                                                                                      |
+      | tool result | read returned: ---\nname: demo-review\ndescription: Reviews the change.\neffort: high\ndisallowed-tools: Bash(rm *)\npi-claude-marketplace: {"names":["demo:review","review"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nReview the change. |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                       |
+      | assistant   | tool call bash {"command":"rm -f nofile"}                                                                                                                                                                                                                                                                                                    |
+      | tool result | bash failed: Permission to use Bash with command rm -f nofile has been denied.                                                                                                                                                                                                                                                               |
+      | assistant   | tool call bash {"command":"touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"}                                                                                                                                                                                                            |
+      | tool result | bash failed: Command aborted                                                                                                                                                                                                                                                                                                                 |
+      | assistant   |                                                                                                                                                                                                                                                                                                                                              |
+      | user        | Write the notes.                                                                                                                                                                                                                                                                                                                             |
+      | assistant   | tool call write {"path":"notes.txt","content":"later"}                                                                                                                                                                                                                                                                                       |
+      | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                                                                                                                                              |
+      | assistant   | tool call bash {"command":"rm -f nofile"}                                                                                                                                                                                                                                                                                                    |
+      | tool result | bash returned: (no output)                                                                                                                                                                                                                                                                                                                   |
+
+  Scenario: A new session started during the run of a skill has the session level and no limit of the skill
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      effort: high
+      disallowed-tools: Write
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply    | tool  | arguments                                                                                                          |
+      |          | bash  | {"command":"touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      |          | write | {"path":"notes.txt","content":"changed"}                                                                           |
+      | Written. |       |                                                                                                                    |
+    When the user prompts "/skill:demo-guard" and starts a new pi session once the running tool has created "tool-running"
+    Then pi's thinking level is "medium"
+    When the user prompts "Write the notes."
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 2    | medium         |
+      | 3    | medium         |
+    Then the model call 3 receives these messages:
+      | role        | text                                                     |
+      | user        | Write the notes.                                         |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"} |
+      | tool result | write returned: Successfully wrote to notes.txt          |

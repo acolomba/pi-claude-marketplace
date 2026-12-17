@@ -421,3 +421,49 @@ Feature: Skill run effort
       | 1    | medium         |
       | 2    | high           |
     Then pi's thinking level is "medium"
+
+  Scenario: A compaction during the run of a skill keeps the level and the limits of the skill
+    Given pi keeps only one recent token when the hooks session compacts
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      disallowed-tools: Write
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply      | tool  | arguments                                | error                                              |
+      |            | bash  | {"command":"printf ok"}                  |                                                    |
+      |            |       |                                          | prompt is too long: 200000 tokens > 128000 maximum |
+      | Summary A. |       |                                          |                                                    |
+      |            | write | {"path":"notes.txt","content":"changed"} |                                                    |
+      | Reviewed.  |       |                                          |                                                    |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | high           |
+      | 3    | high           |
+      | 4    | high           |
+      | 5    | high           |
+    Then the model call 5 receives these messages:
+      | role        | text                                                                                                                                                                                    |
+      | user        | The conversation history before this point was compacted into the following summary:\n\n<summary>\nNo prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A.\n</summary> |
+      | assistant   | tool call bash {"command":"printf ok"}                                                                                                                                                  |
+      | tool result | bash returned: ok                                                                                                                                                                       |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                  |
+    Then pi's thinking level is "medium"

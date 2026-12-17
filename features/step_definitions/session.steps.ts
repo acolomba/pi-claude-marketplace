@@ -23,7 +23,8 @@
  * that compares it (HAR-04). A profile Pi can also die while the tool of a
  * prompt runs, and start again on the session it left (FMRUN-03): the dying
  * step waits for a marker file that the running tool creates, kills Pi, and
- * removes the marker, which ends the tool's wait loop.
+ * removes the marker, which ends the tool's wait loop. A new session can start
+ * the same way while the tool of a prompt runs.
  */
 
 import assert from "node:assert/strict";
@@ -87,15 +88,25 @@ Given("the user has reloaded pi", async function (this: ScenarioWorld) {
   assertAllInfo((await reloadSession(this.pi)).payloads);
 });
 
-// FMRUN-03: Pi dies as a killed process does, with no end of the run. The
-// marker's removal is registered before the prompt, so it ends the tool's
-// wait loop whatever fails.
+// Prompts `text` and returns the marker file once the running tool has
+// created `marker`. The marker's removal is registered before the prompt, so
+// it ends the tool's wait loop whatever fails.
+async function promptUntilRunningTool(
+  world: ScenarioWorld,
+  text: string,
+  marker: string,
+): Promise<string> {
+  const markerFile = path.join(world.tokens.projectDir, marker);
+  world.onRelease(() => rm(markerFile, { force: true }));
+  await promptUntilToolMarker(world.pi, expandTokens(text, world.tokens), markerFile);
+  return markerFile;
+}
+
+// FMRUN-03: Pi dies as a killed process does, with no end of the run.
 Given(
   "pi's process has died during the run of the prompt {string}, once its tool created {string}",
   async function (this: ScenarioWorld, text: string, marker: string) {
-    const markerFile = path.join(this.tokens.projectDir, marker);
-    this.onRelease(() => rm(markerFile, { force: true }));
-    await promptUntilToolMarker(this.pi, expandTokens(text, this.tokens), markerFile);
+    const markerFile = await promptUntilRunningTool(this, text, marker);
     await this.crashPi();
     await rm(markerFile, { force: true });
   },
@@ -109,6 +120,18 @@ Given(
 When("the user starts a new pi session", async function (this: ScenarioWorld) {
   keepSession(this, await startSession(this.pi));
 });
+
+// FMRUN-03: Pi's new_session aborts the run and waits for it to settle before
+// it replaces the session, so the step starts the new session while the tool
+// still runs and needs no wait of its own.
+When(
+  "the user prompts {string} and starts a new pi session once the running tool has created {string}",
+  async function (this: ScenarioWorld, text: string, marker: string) {
+    const markerFile = await promptUntilRunningTool(this, text, marker);
+    keepSession(this, await startSession(this.pi));
+    await rm(markerFile, { force: true });
+  },
+);
 
 When("the user reloads pi", async function (this: ScenarioWorld) {
   keepSession(this, await reloadSession(this.pi));
