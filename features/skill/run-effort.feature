@@ -178,3 +178,186 @@ Feature: Skill run effort
       | 1    | high           |
       | 2    | medium         |
     Then pi's thinking level is "low"
+
+  Scenario: The level comes back after the user stops the run of a skill with Escape
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                           |
+      |       | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+    When the user prompts "/skill:demo-review" and interrupts the running tool once it has created "tool-running"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+    Then pi's thinking level is "medium"
+
+  Scenario: The level comes back after the run of a skill fails
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply | error                 |
+      |       | Invalid request (400) |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+    Then pi's thinking level is "medium"
+
+  Scenario: A message queued during the run of a skill keeps its level
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                               |
+      |           | bash | {"command": "sleep 3 && echo reviewed"} |
+      | Reviewed. |      |                                         |
+    When the user prompts "/skill:demo-review" and steers with "also check the tests" while the tool runs
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | high           |
+
+  Scenario: A skill typed while a run goes on starts its level at its own message
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                            |
+      |           | bash | {"command": "sleep 3 && echo built"} |
+      | Reviewed. |      |                                      |
+    When the user prompts "check the build" and steers with "/skill:demo-review" while the tool runs
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | medium         |
+      | 2    | high           |
+    Then pi's thinking level is "medium"
+
+  Scenario: A Stop hook block keeps the level of the skill for the continued run
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event | matcher | form   | on reentry | output                                    |
+      | guard | Stop  |         | script | allow      | {"decision":"block","reason":"try again"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     |
+      | Done.     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review" and the stop hooks continue the run
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | high           |
+
+  Scenario: A level the user chooses during the run of a skill stays after it
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and sets the thinking level "low" once the running tool has created "tool-running"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | low            |
+    Then pi's thinking level is "low"

@@ -408,20 +408,39 @@ When(
 );
 
 // FMRUN-03: the turn starts before the prompt, so it holds every call of the
-// run, before and after the switch. The marker's removal is registered before
-// the prompt, so it ends the tool's wait loop whatever fails.
+// run, before and after `act`. The marker's removal is registered before the
+// prompt, so it ends the tool's wait loop whatever fails.
+async function promptAndActWhileToolRuns(
+  world: ScenarioWorld,
+  text: string,
+  marker: string,
+  act: () => Promise<void>,
+): Promise<void> {
+  const markerFile = path.join(world.tokens.projectDir, marker);
+  world.onRelease(() => rm(markerFile, { force: true }));
+  const harness = world.profileHarness();
+  const start = await readTurnStart(world.pi, harness);
+  const prompt = expandTokens(text, world.tokens);
+  await promptUntilToolMarker(world.pi, prompt, markerFile);
+  await act();
+  await rm(markerFile, { force: true });
+  world.recordTurn(await finishPromptTurn(world.pi, harness, prompt, "started", start));
+}
+
 When(
   "the user prompts {string} and switches the model to {string} once the running tool has created {string}",
   async function (this: ScenarioWorld, text: string, model: string, marker: string) {
-    const markerFile = path.join(this.tokens.projectDir, marker);
-    this.onRelease(() => rm(markerFile, { force: true }));
-    const harness = this.profileHarness();
-    const start = await readTurnStart(this.pi, harness);
-    const prompt = expandTokens(text, this.tokens);
-    await promptUntilToolMarker(this.pi, prompt, markerFile);
-    await this.switchModel(model);
-    await rm(markerFile, { force: true });
-    this.recordTurn(await finishPromptTurn(this.pi, harness, prompt, "started", start));
+    await promptAndActWhileToolRuns(this, text, marker, () => this.switchModel(model));
+  },
+);
+
+When(
+  "the user prompts {string} and sets the thinking level {string} once the running tool has created {string}",
+  async function (this: ScenarioWorld, text: string, level: string, marker: string) {
+    await promptAndActWhileToolRuns(this, text, marker, async () => {
+      const set = await this.pi.request({ type: "set_thinking_level", level });
+      assert.strictEqual(set.response.success, true, JSON.stringify(set.response));
+    });
   },
 );
 
