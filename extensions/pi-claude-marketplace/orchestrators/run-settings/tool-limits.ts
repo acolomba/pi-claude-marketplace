@@ -230,10 +230,6 @@ const PATH_DENIED = "File is in a directory that is denied by your permission se
 const INHERITED_UNREADABLE =
   "The inherited tool limits cannot be read, so every tool call is refused.";
 
-// D-RG5-07: the rule that holds an open run's limits when they are too large
-// for the variable, because a background child it starts would get none.
-const WHOLE_AGENT_RULE = "Agent";
-
 const SKILL_TOOL = "Skill";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
@@ -371,7 +367,13 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     return whole;
   }
 
-  const predicate = compileIfPredicate(rule, "PreToolUse", ctx());
+  // The compiler's line holds the rule, which may carry a secret.
+  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), () => {
+    hookDebugLog(
+      `a ${claudeName} limit that the specifier compiler cannot read limits every call`,
+      "run-settings",
+    );
+  });
   if (predicate === MATCH_ALL_IF) {
     return whole;
   }
@@ -381,22 +383,60 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     : { kind: "command", claudeName, piName, predicate };
 }
 
-/** The limits of the record's `rules` and of the inherited ones, anchored with one read. */
-function compileLimits(
-  rules: readonly string[],
+// D-RG5-07: the limit that holds an open run's limits when they are too
+// large for the variable, because a background child it starts would get none.
+const WHOLE_AGENT_LIMIT = agentLimit("Agent", -1);
+
+interface CompiledLimits {
+  readonly limits: readonly ToolLimit[];
+  readonly inheritedLimits: readonly ToolLimit[];
+}
+
+interface CompiledRules extends CompiledLimits {
+  readonly key: string;
+  readonly anchors: CompileIfPredicateContext | undefined;
+}
+
+function sameAnchors(left: CompileIfPredicateContext, right: CompileIfPredicateContext): boolean {
+  return (
+    left.cwd === right.cwd &&
+    left.homedir === right.homedir &&
+    left.projectRoot === right.projectRoot
+  );
+}
+
+/**
+ * The limits of a record's rules and of the inherited ones, anchored with one
+ * read of the session's directory. The compiler keeps the last rules it
+ * compiled, so a record's rules compile again only when they change or a
+ * specifier's anchors move.
+ */
+function createLimitCompiler(
   inherited: readonly string[],
-  ctx: ExtensionContext,
-): { readonly limits: ToolLimit[]; readonly inheritedLimits: ToolLimit[] } {
-  let anchors: CompileIfPredicateContext | undefined;
-  const anchorsOf = (): CompileIfPredicateContext => {
-    anchors ??= ifContext(ctx);
-    return anchors;
+): (rules: readonly string[], ctx: ExtensionContext) => CompiledLimits {
+  let last: CompiledRules | undefined;
+  return (rules, ctx) => {
+    const key = JSON.stringify(rules);
+    let anchors: CompileIfPredicateContext | undefined;
+    const anchorsOf = (): CompileIfPredicateContext => {
+      anchors ??= ifContext(ctx);
+      return anchors;
+    };
+
+    if (
+      last?.key === key &&
+      (last.anchors === undefined || sameAnchors(last.anchors, anchorsOf()))
+    ) {
+      return last;
+    }
+
+    const compile = (list: readonly string[]): ToolLimit[] =>
+      list.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
+    const limits = compile(rules);
+    const inheritedLimits = compile(inherited);
+    last = { key, anchors, limits, inheritedLimits };
+    return last;
   };
-
-  const compile = (list: readonly string[]): ToolLimit[] =>
-    list.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
-
-  return { limits: compile(rules), inheritedLimits: compile(inherited) };
 }
 
 function denied(claudeName: string): ToolCallEventResult {
@@ -973,6 +1013,7 @@ export function createToolLimitJudge(
   }: { readonly view?: HookToolView; readonly home?: () => string } = {},
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
+  const compileLimits = createLimitCompiler(inheritedRules);
 
   // D-RG5-07: an inherited whole `Skill` or `Agent` rule, with the child
   // text. A PreToolUse hook can rewrite a call that starts nothing into one
@@ -1014,7 +1055,7 @@ export function createToolLimitJudge(
         return { block: true, reason: INHERITED_UNREADABLE };
       }
 
-      const { limits, inheritedLimits } = compileLimits(rules, inheritedRules, ctx);
+      const { limits, inheritedLimits } = compileLimits(rules, ctx);
       return (
         (await inheritedWholeRefusal(
           inheritedLimits.filter((limit) => !hasSpecifier(limit)),
@@ -1026,11 +1067,9 @@ export function createToolLimitJudge(
       );
     },
     late: async (event, ctx, rules, agentLimitLost) => {
-      const { limits, inheritedLimits } = compileLimits(
-        agentLimitLost ? [...rules, WHOLE_AGENT_RULE] : rules,
-        inheritedRules,
-        ctx,
-      );
+      const compiled = compileLimits(rules, ctx);
+      const { inheritedLimits } = compiled;
+      const limits = agentLimitLost ? [...compiled.limits, WHOLE_AGENT_LIMIT] : compiled.limits;
       const judged = [...limits, ...inheritedLimits.filter(hasSpecifier)];
       return (
         wholeToolRefusal(limits, event) ??

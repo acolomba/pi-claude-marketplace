@@ -267,8 +267,9 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
 
 /**
  * MATCH-03 parse-time entry. Pure and total: every failure path
- * collapses to MATCH_ALL_IF and emits a `hookDebugLog` warning. The
- * function NEVER throws past its return type.
+ * collapses to MATCH_ALL_IF and writes a warning to `log`, the debug log
+ * unless the caller passes its own. The function NEVER throws past its
+ * return type.
  *
  * Each compile path is guarded so a downstream compile throw (broken
  * glob, malformed command syntax) still falls open:
@@ -295,15 +296,16 @@ export function compileIfPredicate(
   rawIf: string,
   claudeEvent: BucketAEvent,
   ctx: CompileIfPredicateContext,
+  log: (line: string) => void = hookDebugLog,
 ): IfPredicate {
   const trimmed = rawIf.trim();
   if (trimmed.length === 0) {
-    hookDebugLog(`compileIfPredicate: empty if value on ${claudeEvent}; falling open`);
+    log(`compileIfPredicate: empty if value on ${claudeEvent}; falling open`);
     return MATCH_ALL_IF;
   }
 
   if (!TOOL_EVENT_MEMBERS_FOR_IF.has(claudeEvent)) {
-    hookDebugLog(
+    log(
       `compileIfPredicate: if value "${trimmed}" on non-tool event ${claudeEvent}; the hook never runs`,
     );
     return TOOL_LESS_EVENT_IF;
@@ -317,7 +319,13 @@ export function compileIfPredicate(
     // The regex's prefix class holds no `(` and its form ends in `)`, so the
     // first `(` opens the inner pattern and the last character closes it.
     const open = trimmed.indexOf("(");
-    return compileIfPrefixForm(trimmed, trimmed.slice(0, open), trimmed.slice(open + 1, -1), ctx);
+    return compileIfPrefixForm(
+      trimmed,
+      trimmed.slice(0, open),
+      trimmed.slice(open + 1, -1),
+      ctx,
+      log,
+    );
   }
 
   if (matchMcpLiteral(trimmed)) {
@@ -329,7 +337,7 @@ export function compileIfPredicate(
     return { kind: "mcp-server-prefix", serverPrefix: `mcp__${mcpServer}__` };
   }
 
-  hookDebugLog(`compileIfPredicate: unrecognized if shape "${trimmed}"; falling open`);
+  log(`compileIfPredicate: unrecognized if shape "${trimmed}"; falling open`);
   return MATCH_ALL_IF;
 }
 
@@ -344,6 +352,7 @@ function compileIfPrefixForm(
   prefix: string,
   inner: string,
   ctx: CompileIfPredicateContext,
+  log: (line: string) => void,
 ): IfPredicate {
   if (prefix === "Bash") {
     return {
@@ -371,14 +380,14 @@ function compileIfPrefixForm(
       const pathGlob = compilePathGlob(inner, ctx);
       return { kind: "path-tool", piEvents: target.piEvents, pathGlob };
     } catch (err) {
-      hookDebugLog(
+      log(
         `compileIfPredicate: ${prefix} path glob compile failed for "${raw}": ${errorMessage(err)}; falling open`,
       );
       return MATCH_ALL_IF;
     }
   }
 
-  hookDebugLog(`compileIfPredicate: unsupported prefix "${prefix}" in "${raw}"; falling open`);
+  log(`compileIfPredicate: unsupported prefix "${prefix}" in "${raw}"; falling open`);
   return MATCH_ALL_IF;
 }
 

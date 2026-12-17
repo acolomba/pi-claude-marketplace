@@ -151,6 +151,34 @@ for (const { rule, toolName, claudeName } of [
   });
 }
 
+test("D-RG5-04: compiles a record's rules once and writes no rule text to the debug log", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const ctx = projectContext(3);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+  const rules = ["Bash(curl -H token-a1b2c3", "Grep(secret-d4e5)"];
+  const call = toolCall("bash", { command: "ls" });
+
+  // act
+  const refusals = [
+    await judge.early(call, ctx, rules),
+    await judge.late(call, ctx, rules, false),
+    await judge.late(call, ctx, rules, true),
+  ];
+
+  // assert
+  assert.deepStrictEqual(refusals, [
+    undefined,
+    { block: true, reason: "Permission to use Bash has been denied." },
+    { block: true, reason: "Permission to use Bash has been denied." },
+  ]);
+  assert.deepStrictEqual(diagnostics, [
+    "[run-settings] a Bash limit that the specifier compiler cannot read limits every call",
+    "[run-settings] a Grep limit that the specifier compiler cannot read limits every call",
+  ]);
+  verify(ctx);
+});
+
 test("D-RG5-04: the specifiers of one call are anchored with one read of the session's directory", async () => {
   // arrange
   const ctx = projectContext();
@@ -176,6 +204,28 @@ const PATH_DENIED = {
   block: true,
   reason: "File is in a directory that is denied by your permission settings.",
 };
+
+test("D-RG5-03: compiles a record's path rules again when the session's directory changes", async () => {
+  // arrange
+  const first = projectContext();
+  const second = mock<ExtensionContext>({ exactParams: true, name: "other context" });
+  when(() => second.cwd)
+    .thenReturn("/other")
+    .once();
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+  const call = toolCall("read", { path: "/other/a.txt" });
+
+  // act
+  const refusals = [
+    await judge.early(call, first, ["Read(./a.txt)"]),
+    await judge.early(call, second, ["Read(./a.txt)"]),
+  ];
+
+  // assert
+  assert.deepStrictEqual(refusals, [undefined, PATH_DENIED]);
+  verify(first);
+  verify(second);
+});
 
 /** The text of a path rule that a hook's rewrite broke, naming `claudeName`. */
 function rewriteDenied(claudeName: string): { block: boolean; reason: string } {

@@ -459,6 +459,40 @@ test("compiles MCP literals and both server-prefix forms exactly", () => {
   assert.deepStrictEqual(compiledPredicates, expected);
 });
 
+test("writes each fall-open line of a compile to the log it is given", () => {
+  // arrange
+  const lines: string[] = [];
+  const compileContext = {
+    homedir: "/home/plugin-user",
+    get cwd(): string {
+      throw new Error("case-owned path compiler failure");
+    },
+    projectRoot: "/workspace/plugin",
+  } satisfies CompileIfPredicateContext;
+  const log = (line: string): void => {
+    lines.push(line);
+  };
+
+  // act
+  const predicates = [
+    compileIfPredicate(" ", "PreToolUse", compileContext, log),
+    compileIfPredicate("Bash(x)", "SessionStart", compileContext, log),
+    compileIfPredicate("Bash(git push", "PreToolUse", compileContext, log),
+    compileIfPredicate("Read(src/**)", "PreToolUse", compileContext, log),
+    compileIfPredicate("Grep(TODO)", "PreToolUse", compileContext, log),
+  ];
+
+  // assert
+  assert.strictEqual(predicates.filter((predicate) => predicate === MATCH_ALL_IF).length, 4);
+  assert.deepStrictEqual(lines, [
+    "compileIfPredicate: empty if value on PreToolUse; falling open",
+    'compileIfPredicate: if value "Bash(x)" on non-tool event SessionStart; the hook never runs',
+    'compileIfPredicate: unrecognized if shape "Bash(git push"; falling open',
+    'compileIfPredicate: Read path glob compile failed for "Read(src/**)": case-owned path compiler failure; falling open',
+    'compileIfPredicate: unsupported prefix "Grep" in "Grep(TODO)"; falling open',
+  ]);
+});
+
 test("falls open when path predicate compilation throws", () => {
   // arrange
   const compileContext = {
