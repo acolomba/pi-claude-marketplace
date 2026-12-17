@@ -2,6 +2,14 @@
 
 ## Milestones
 
+### In progress scope-isolation -- Scope Isolation
+
+Discuss ownership, recovery and path choices with the operator before
+implementation. The [research summary](research/SUMMARY.md) records both
+failures and the checks that still need a live test.
+
+### Completed milestones
+
 - ✅ **plugin-search** Plugin Search — completed 2026-12-16 on branch `features/plugin-search` (first closed 2026-12-15, reopened for the maintainer's decisions; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`); 6 phases, 35 plans, 42/42 active requirements (5 retired). [Archive](milestones/plugin-search-ROADMAP.md), [requirements](milestones/plugin-search-REQUIREMENTS.md), [audit](milestones/plugin-search-MILESTONE-AUDIT.md).
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
@@ -146,6 +154,50 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 **Outcome:** 64/64 requirements, 11/11 phases, 12/12 integration groups, and 10/10 end-to-end flows pass. The audit has no blockers and carries only the accepted HOSTED-DNS-01 residual under D-PL5-31.
 
 </details>
+
+### scope-isolation -- Scope Isolation
+
+- [ ] **Phase 1: Identical Scope Roots** - Protect a single installation store reached through both scope names.
+- [ ] **Phase 2: Shared Workflow Directories** - Protect workflows when independent stores use the same saved directory.
+
+## Phase Details
+
+### Phase 1: Identical Scope Roots
+
+**Goal**: Users can recognize a shared installation store and manage plugins without changing the other scope's data.
+**Depends on**: Nothing
+**Requirements**: ISO-01, ISO-02, ISO-03, ISO-04, ISO-05, ISO-06
+**Success Criteria**:
+
+1. When the agent directory and project `.pi` coincide, the user can identify the overlap and sees at most one installation for the same record.
+2. Scoped plugin and marketplace operations preserve the other scope's configuration, records, artifacts and plugin data. The same protection applies through symlinks, including a linked parent before `.pi` exists.
+3. In trusted and untrusted projects, loading Pi, applying configuration and automatic updates respect the same protections and process a shared store at most once per operation.
+4. With ambiguous ownership, scoped and unscoped reset preserve existing data and give the user a safe way to recover and retry.
+5. With distinct roots, users can list, update and remove two installations of the same plugin independently, including a skills-only plugin at home.
+
+**Plans**: TBD
+
+### Phase 2: Shared Workflow Directories
+
+**Goal**: Users can manage workflows without silently exposing a project workflow elsewhere or overwriting another installation's files.
+**Depends on**: Phase 1
+**Requirements**: WISO-01, WISO-02, WISO-03, WISO-04, WISO-05, WISO-06
+**Success Criteria**:
+
+1. At home with `PI_CODING_AGENT_DIR` unset, a new project install cannot silently expose even a uniquely named workflow to other projects.
+2. In either install order, the first owner's script and record survive a second same-name install, including with `--partial`. Re-enabling a disabled plugin cannot claim a script the other scope installed in the meantime.
+3. Update, rollback, uninstall and reset leave the other scope's script bytes and record intact, even when older records claim the same name.
+4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
+5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
+
+**Plans**: TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. Identical Scope Roots | 0/TBD | Not started | - |
+| 2. Shared Workflow Directories | 0/TBD | Not started | - |
 
 ## Carried Forward
 

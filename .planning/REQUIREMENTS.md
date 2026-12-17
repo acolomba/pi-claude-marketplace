@@ -52,3 +52,17 @@ No additional features are proposed.
 
 | Requirement | Phase | Status |
 | --- | --- | --- |
+| ISO-01 | Phase 1 | Pending |
+| ISO-02 | Phase 1 | Pending |
+| ISO-03 | Phase 1 | Pending |
+| ISO-04 | Phase 1 | Pending |
+| ISO-05 | Phase 1 | Pending |
+| ISO-06 | Phase 1 | Pending |
+| WISO-01 | Phase 2 | Pending |
+| WISO-02 | Phase 2 | Pending |
+| WISO-03 | Phase 2 | Pending |
+| WISO-04 | Phase 2 | Pending |
+| WISO-05 | Phase 2 | Pending |
+| WISO-06 | Phase 2 | Pending |
+
+All 12 requirements map to exactly one phase each.

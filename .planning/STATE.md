@@ -2,11 +2,15 @@
 gsd_state_version: "1.0"
 milestone: scope-isolation
 milestone_name: Scope Isolation
+current_phase: 1
+current_phase_name: Identical Scope Roots
 status: planning
-last_updated: "2026-12-17T14:18:16.642Z"
+stopped_at: "Ready for $gsd-discuss-phase 1"
+last_updated: "2026-12-17T14:26:46.616Z"
 last_activity: 2026-12-17
+last_activity_desc: Scope Isolation roadmap ready for discussion
 progress:
-  total_phases: 0
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,19 +21,21 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone closed)
+See: .planning/PROJECT.md (updated 2026-12-17 for Scope Isolation)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the next milestone
+**Current focus:** Scope Isolation, Phase 1 — Identical Scope Roots
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-17 — Milestone scope-isolation started
+Phase: 1 of 2 (Identical Scope Roots)
+Plan: None yet
+Status: Ready for discussion
+Last activity: 2026-12-17 — Mapped 12 requirements to two phases
+
+Progress: [░░░░░░░░░░] 0%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -657,10 +663,10 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-
-
-- Start the next milestone with `/new-gsd-milestone <name>`.
-
+- Read the [research summary](research/SUMMARY.md) and run `$gsd-discuss-phase 1`.
+- Discuss ambiguous ownership, safe recovery and path choices with the operator
+  before implementation. Start with identical scope roots. The separate case
+  of shared workflow directories at home belongs to Phase 2.
 
 ## Performance Metrics
 
@@ -673,7 +679,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
-## Current Verification Checkpoint
+## Earlier Verification Checkpoint
 
 Phase 6 implements all four plans. CR-01 is fixed by `e7a8182f`, `6680ff1b`,
 and `045f53cd`. The independent review is clean and all fifteen declared
@@ -934,9 +940,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T12:00:00.000Z
-Stopped at: Milestone plugin-search closed and archived; PR #374 merged
-Resume file: None
+Last session: 2026-12-17T14:26:46.616Z
+Stopped at: Scope Isolation roadmap ready. Continue with `$gsd-discuss-phase 1` before changing policy or paths.
+Resume file: [Scope Isolation research](research/SUMMARY.md)
 
 ### Phase 2 completion-helper notes
 
