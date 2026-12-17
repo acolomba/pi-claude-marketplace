@@ -1,7 +1,14 @@
+import { mapPiToClaudeToolName } from "../domain/components/hook-tool-names.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
-import type { ExtensionAPI, InputEventResult, MessageStartEvent } from "../platform/pi-api.ts";
+import type { ToolLimitJudge } from "../orchestrators/run-settings/tool-limits.ts";
+import type {
+  ExtensionAPI,
+  InputEventResult,
+  MessageStartEvent,
+  ToolCallEventResult,
+} from "../platform/pi-api.ts";
 
 type UserMessage = Extract<MessageStartEvent["message"], { readonly role: "user" }>;
 
@@ -21,6 +28,12 @@ const CONTINUE: InputEventResult = { action: "continue" };
 function logFailure(event: string, err: unknown): void {
   const kind = err instanceof Error ? err.name : typeof err;
   hookDebugLog(`${event} failed: ${kind}`, "run-settings");
+}
+
+/** The debug line of a judge that threw: the tool name and the error class only. */
+function logJudgeFailure(toolName: string, err: unknown): void {
+  const kind = err instanceof Error ? err.name : typeof err;
+  hookDebugLog(`tool_call of ${toolName} failed: ${kind}`, "run-settings");
 }
 
 /**
@@ -59,8 +72,19 @@ export function registerRunSettingsEarly(pi: ExtensionAPI, record: RunRecord): v
  * level the record set (D-RG5-02). Register this after the hooks bridge, so a
  * StopFailure hook still reads the run's level. No throw leaves a handler
  * (NFR-2).
+ *
+ * FMRUN-02 / D-RG5-03: a tool call that the open record's limits name is
+ * refused after the hooks bridge's PreToolUse handler, so `judge` reads the
+ * input that the hooks left. The handler is a registration of its own, so a
+ * stale bridge generation, an empty hook bucket, and a mode without
+ * notifications still judge, and a judge that throws refuses the call while a
+ * limit is open.
  */
-export function registerRunSettings(pi: ExtensionAPI, record: RunRecord): void {
+export function registerRunSettings(
+  pi: ExtensionAPI,
+  record: RunRecord,
+  judge: ToolLimitJudge,
+): void {
   pi.on("message_start", (event, ctx) => {
     if (event.message.role !== "user") {
       return;
@@ -94,6 +118,23 @@ export function registerRunSettings(pi: ExtensionAPI, record: RunRecord): void {
       record.modelSelected();
     } catch (err) {
       logFailure(event.type, err);
+    }
+  });
+
+  pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
+    const rules = record.limits();
+    if (rules.length === 0) {
+      return undefined;
+    }
+
+    try {
+      return await judge.late(event, ctx, rules);
+    } catch (err) {
+      logJudgeFailure(event.toolName, err);
+      return {
+        block: true,
+        reason: `Permission to use ${mapPiToClaudeToolName(event.toolName)} has been denied.`,
+      };
     }
   });
 }

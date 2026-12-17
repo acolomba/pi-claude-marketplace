@@ -335,11 +335,15 @@ test("FMRUN-01: keeps the run settings of a command as a pending start keyed on 
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "/demo:other Ada", settings: { effort: "high" } })
+    .thenResolve({
+      kind: "send",
+      text: "/demo:other Ada",
+      settings: { effort: "high", limits: [] },
+    })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
-    record.expect("\u200B/demo:other Ada", { effort: "high" });
+    record.expect("\u200B/demo:other Ada", { effort: "high", limits: [] });
   })
     .thenReturn()
     .times(1);

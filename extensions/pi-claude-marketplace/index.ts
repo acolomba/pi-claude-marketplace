@@ -44,6 +44,7 @@ import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/op
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
+import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
@@ -148,6 +149,9 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // bridge, so the SessionStart hooks read the healed level.
   const runRecord = createRunRecord(pi);
   registerRunSettingsEarly(pi, runRecord);
+  // FMRUN-02: one judge of the run's tool limits per extension load. Creating
+  // it reads nothing from Pi.
+  const toolLimitJudge = createToolLimitJudge(pi);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
   // the one reader of its stored servers.
@@ -442,5 +446,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.
-  registerRunSettings(pi, runRecord);
+  // D-RG5-03: its `tool_call` handler comes after the bridge's PreToolUse
+  // handler, so a limit judges the input that the hooks left.
+  registerRunSettings(pi, runRecord, toolLimitJudge);
 }

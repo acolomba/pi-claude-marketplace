@@ -16,6 +16,7 @@ import { profileFor } from "../../domain/mcp-implementation.ts";
 import { declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import { splitToolList, toolNameOf } from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
@@ -226,65 +227,6 @@ type ValidatedToolMapping =
   (ExplicitToolMapping & { readonly mapped: [string, ...string[]] }) | OmittedToolMapping;
 
 /**
- * D-CF4-08 as amended: splits a `tools`, `disallowedTools`, or `skills` value
- * as Claude Code does, on commas and on whitespace outside parentheses, so
- * `Read Grep` is two entries and `Bash(git log *)` stays one. Empty parts
- * are dropped.
- */
-function splitToolList(value: string | undefined): string[] {
-  if (value === undefined) {
-    return [];
-  }
-
-  // The YAML reader hands a flow or block sequence over already joined with
-  // commas and unquoted (D-PG7-05). The bracket form can still arrive inside
-  // a quoted string (`tools: "[Read, 'Bash']"`), so it is unwrapped here with
-  // the quotes of its items. A quote mark left in any other value is part of
-  // the name, as Claude Code reads it.
-  const trimmed = value.trim();
-  const bracketed = trimmed.startsWith("[") && trimmed.endsWith("]");
-  const parts = topLevelParts(bracketed ? trimmed.slice(1, -1) : trimmed).map((part) =>
-    part.trim(),
-  );
-  return (bracketed ? parts.map(withoutMatchingQuotes) : parts).filter((part) => part !== "");
-}
-
-/** The parts of `raw` between commas and whitespace outside parentheses. */
-function topLevelParts(raw: string): string[] {
-  const parts: string[] = [];
-  let current = "";
-  let depth = 0;
-  for (const char of raw) {
-    if (depth === 0 && (char === "," || /\s/.test(char))) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-
-    if (char === "(") {
-      depth += 1;
-    } else if (char === ")" && depth > 0) {
-      depth -= 1;
-    }
-
-    current += char;
-  }
-
-  parts.push(current);
-  return parts;
-}
-
-/**
- * D-CF4-08 as amended: Claude Code resolves a `Tool(spec)` entry to its
- * tool, so the bridge maps it by the tool name and drops the spec. A grant
- * becomes the whole tool and a disallow removes the whole tool.
- */
-function toolNameOf(token: string): string {
-  const open = token.indexOf("(");
-  return open > 0 && token.endsWith(")") ? token.slice(0, open) : token;
-}
-
-/**
  * D-CF4-08 as amended: the tool names a `tools` or `disallowedTools` value
  * lists, split as Claude Code splits it, with a `Tool(spec)` entry read as
  * its tool. An absent or blank value lists none.
@@ -299,18 +241,6 @@ export function listedToolNames(value: string | undefined): readonly string[] {
  */
 function isSkillToken(token: string): boolean {
   return toolNameOf(token) === "Skill";
-}
-
-/** The value with one pair of matching surrounding quotes removed. */
-function withoutMatchingQuotes(value: string): string {
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    return value.slice(1, -1);
-  }
-
-  return value;
 }
 
 function dedupePreservingOrder(values: readonly string[]): string[] {

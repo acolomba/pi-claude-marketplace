@@ -1,0 +1,96 @@
+// domain/tool-list.ts
+//
+// D-CF4-08 as amended / D-RG5-04: a tool list as Claude Code reads it, in an
+// agent's `tools` and `disallowedTools` and in a skill's or command's
+// `disallowed-tools`.
+
+/**
+ * D-CF4-08 as amended: splits a `tools`, `disallowedTools`, or `skills` value
+ * as Claude Code does, on commas and on whitespace outside parentheses, so
+ * `Read Grep` is two entries and `Bash(git log *)` stays one. Empty parts
+ * are dropped.
+ */
+export function splitToolList(value: string | undefined): string[] {
+  if (value === undefined) {
+    return [];
+  }
+
+  // The YAML reader hands a flow or block sequence over already joined with
+  // commas and unquoted (D-PG7-05). The bracket form can still arrive inside
+  // a quoted string (`tools: "[Read, 'Bash']"`), so it is unwrapped here with
+  // the quotes of its items. A quote mark left in any other value is part of
+  // the name, as Claude Code reads it.
+  const trimmed = value.trim();
+  const bracketed = trimmed.startsWith("[") && trimmed.endsWith("]");
+  const parts = topLevelParts(bracketed ? trimmed.slice(1, -1) : trimmed).map((part) =>
+    part.trim(),
+  );
+  return (bracketed ? parts.map(withoutMatchingQuotes) : parts).filter((part) => part !== "");
+}
+
+/** The parts of `raw` between commas and whitespace outside parentheses. */
+function topLevelParts(raw: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let depth = 0;
+  for (const char of raw) {
+    if (depth === 0 && (char === "," || /\s/.test(char))) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")" && depth > 0) {
+      depth -= 1;
+    }
+
+    current += char;
+  }
+
+  parts.push(current);
+  return parts;
+}
+
+/**
+ * D-CF4-08 as amended: Claude Code resolves a `Tool(spec)` entry to its
+ * tool, so the bridge maps it by the tool name and drops the spec. A grant
+ * becomes the whole tool and a disallow removes the whole tool.
+ */
+export function toolNameOf(token: string): string {
+  const open = token.indexOf("(");
+  return open > 0 && token.endsWith(")") ? token.slice(0, open) : token;
+}
+
+/** The value with one pair of matching surrounding quotes removed. */
+function withoutMatchingQuotes(value: string): string {
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+
+  return value;
+}
+
+/**
+ * D-RG5-04: the entries of a skill's or command's `disallowed-tools` value.
+ * Pi's frontmatter reader gives a YAML list as an array, so the strings of a
+ * list are joined with commas and split as a string is. Any other value, and
+ * an item of a list that is no string, lists none.
+ */
+export function toolListEntries(value: unknown): readonly string[] {
+  if (typeof value === "string") {
+    return splitToolList(value);
+  }
+
+  if (Array.isArray(value)) {
+    return splitToolList(
+      value.filter((entry): entry is string => typeof entry === "string").join(","),
+    );
+  }
+
+  return [];
+}

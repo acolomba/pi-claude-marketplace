@@ -97,7 +97,7 @@ describe("messageStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.messageStarted("<skill>review</skill>", undefined);
@@ -111,7 +111,7 @@ describe("messageStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.messageStarted("<skill>review</skill>\n[image 1]", undefined);
@@ -124,7 +124,7 @@ describe("messageStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.messageStarted("Thanks.", undefined);
@@ -138,7 +138,7 @@ describe("messageStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.messageStarted("<skill>review</skill>", undefined);
     level.choose("low");
 
@@ -158,7 +158,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     record.settle();
 
     // assert
@@ -171,7 +171,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: undefined }, undefined);
+    record.start({ effort: undefined, limits: [] }, undefined);
     record.settle();
 
     // assert
@@ -184,8 +184,8 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" }, undefined);
-    record.start({ effort: "low" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
+    record.start({ effort: "low", limits: [] }, undefined);
     const during = level.pi.getThinkingLevel();
     record.settle();
 
@@ -199,7 +199,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // assert
     assert.deepStrictEqual(level.entries, [
@@ -217,7 +217,7 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // assert
     assert.deepStrictEqual(level.entries, [
@@ -232,8 +232,8 @@ describe("start", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "high" }, undefined);
-    record.start({ effort: undefined }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
+    record.start({ effort: undefined, limits: [] }, undefined);
 
     // assert
     assert.deepStrictEqual(level.entries, []);
@@ -243,11 +243,11 @@ describe("start", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
     // act
-    record.start({ effort: "max" }, undefined);
+    record.start({ effort: "max", limits: [] }, undefined);
     const during = level.pi.getThinkingLevel();
     record.settle();
 
@@ -266,11 +266,11 @@ describe("start", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
     // act
-    record.start({ effort: undefined }, undefined);
+    record.start({ effort: undefined, limits: [] }, undefined);
     level.choose("high");
     record.settle();
 
@@ -285,7 +285,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // act
     record.settle();
@@ -299,7 +299,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
     // act
@@ -314,7 +314,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     record.settle();
     level.choose("xhigh");
 
@@ -330,7 +330,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // act
     record.settle();
@@ -348,7 +348,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: undefined }, undefined);
+    record.start({ effort: undefined, limits: [] }, undefined);
 
     // act
     record.settle();
@@ -361,7 +361,7 @@ describe("settle", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.settle();
 
     // act
@@ -379,7 +379,7 @@ describe("start for a model", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "low" }, piModel(true, { low: null }));
+    record.start({ effort: "low", limits: [] }, piModel(true, { low: null }));
 
     // assert
     assert.deepStrictEqual(level.set, ["minimal"]);
@@ -391,7 +391,7 @@ describe("start for a model", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "low" }, piModel(true, { minimal: null, low: null }));
+    record.start({ effort: "low", limits: [] }, piModel(true, { minimal: null, low: null }));
 
     // assert
     assert.deepStrictEqual(level.set, ["low"]);
@@ -403,7 +403,7 @@ describe("start for a model", () => {
     const record = createRunRecord(level.pi);
 
     // act
-    record.start({ effort: "low" }, piModel(true, { low: null }));
+    record.start({ effort: "low", limits: [] }, piModel(true, { low: null }));
     record.settle();
 
     // assert
@@ -414,7 +414,7 @@ describe("start for a model", () => {
     // arrange
     const level = sessionLevel("high", (next) => (next === "low" ? "medium" : next));
     const record = createRunRecord(level.pi);
-    record.start({ effort: "low" }, piModel(true, { minimal: null, low: null }));
+    record.start({ effort: "low", limits: [] }, piModel(true, { minimal: null, low: null }));
 
     // act
     record.settle();
@@ -428,7 +428,7 @@ describe("start for a model", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.messageStarted("<skill>review</skill>", piModel(true, { high: null }));
@@ -443,7 +443,7 @@ describe("sessionStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // act
     record.sessionStarted(branchOf());
@@ -460,7 +460,7 @@ describe("sessionStarted", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.sessionStarted(branchOf());
@@ -526,7 +526,7 @@ describe("inputArrived", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.inputArrived(false);
@@ -540,7 +540,7 @@ describe("inputArrived", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.inputArrived(false);
@@ -556,9 +556,9 @@ describe("inputArrived", () => {
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
     record.inputArrived(true);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.inputArrived(true);
-    record.expect("<skill>audit</skill>", { effort: "max" });
+    record.expect("<skill>audit</skill>", { effort: "max", limits: [] });
 
     // act
     record.messageStarted("<skill>review</skill>", undefined);
@@ -574,7 +574,7 @@ describe("runStarting", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // act
     record.runStarting("Thanks.", undefined);
@@ -595,7 +595,7 @@ describe("runStarting", () => {
       // arrange
       const level = sessionLevel("medium");
       const record = createRunRecord(level.pi);
-      record.expect("<skill>review</skill>", { effort: "high" });
+      record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
       // act
       record.runStarting(prompt, undefined);
@@ -612,7 +612,7 @@ describe("runStarting", () => {
     const diagnostics = captureDebugLog(t);
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.expect("<skill>review</skill>", { effort: "high" });
+    record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
     record.runStarting("Rewritten review.", undefined);
@@ -629,8 +629,8 @@ describe("runStarting", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
-    record.expect("<skill>audit</skill>", { effort: "max" });
+    record.start({ effort: "high", limits: [] }, undefined);
+    record.expect("<skill>audit</skill>", { effort: "max", limits: [] });
 
     // act
     record.runStarting("Rewritten audit.", undefined);
@@ -650,8 +650,8 @@ describe("runStarting", () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
-    record.expect("<skill>review</skill>", { effort: "max" });
+    record.start({ effort: "high", limits: [] }, undefined);
+    record.expect("<skill>review</skill>", { effort: "max", limits: [] });
 
     // act
     record.runStarting(undefined, undefined);
@@ -671,7 +671,7 @@ describe("modelSelected", () => {
     // arrange
     const level = sessionLevel("low");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
     level.choose("medium");
 
     // act
@@ -691,7 +691,7 @@ describe("modelSelected", () => {
     // arrange
     const level = sessionLevel("low");
     const record = createRunRecord(level.pi);
-    record.start({ effort: "high" }, undefined);
+    record.start({ effort: "high", limits: [] }, undefined);
 
     // act
     record.modelSelected();
@@ -706,7 +706,7 @@ describe("modelSelected", () => {
     // arrange
     const level = sessionLevel("low");
     const record = createRunRecord(level.pi);
-    record.start({ effort: undefined }, undefined);
+    record.start({ effort: undefined, limits: [] }, undefined);
     const readsBefore = level.reads();
 
     // act
@@ -717,5 +717,79 @@ describe("modelSelected", () => {
       { reads: level.reads() - readsBefore, calls: level.calls },
       { reads: 0, calls: [] },
     );
+  });
+});
+
+describe("limits", () => {
+  test("FMRUN-02: a record that no start opened has no limits", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    const limits = record.limits();
+
+    // assert
+    assert.deepStrictEqual({ limits, reads: level.reads() }, { limits: [], reads: 0 });
+  });
+
+  test("FMRUN-02: a start with limits and no effort holds its limits and sets no level", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: undefined, limits: ["Write", "Bash(rm *)"] }, undefined);
+
+    // assert
+    assert.deepStrictEqual(
+      { limits: record.limits(), set: level.set, entries: level.entries },
+      { limits: ["Write", "Bash(rm *)"], set: [], entries: [] },
+    );
+  });
+
+  test("D-RG5-01: two starts keep the last effort and the union of their limits, and the end restores the level once", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "high", limits: ["Bash", "Write"] }, undefined);
+    record.start({ effort: "low", limits: ["Write", "Read"] }, undefined);
+    const during = { level: level.pi.getThinkingLevel(), limits: record.limits() };
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(during, { level: "low", limits: ["Bash", "Write", "Read"] });
+    assert.deepStrictEqual(
+      { limits: record.limits(), set: level.set },
+      { limits: [], set: ["high", "low", "medium"] },
+    );
+  });
+
+  test("FMRUN-03: the start of the next run drops the limits of a record left open", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // act
+    record.runStarting("Thanks.", undefined);
+
+    // assert
+    assert.deepStrictEqual(record.limits(), []);
+  });
+
+  test("FMRUN-03: a session start drops the limits of the open record", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // act
+    record.sessionStarted([]);
+
+    // assert
+    assert.deepStrictEqual(record.limits(), []);
   });
 });

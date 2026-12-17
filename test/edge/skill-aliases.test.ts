@@ -293,11 +293,11 @@ test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on th
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill(greetRequest("Ada")))
-    .thenResolve({ kind: "ok", text: "/greet Ada", settings: { effort: "high" } })
+    .thenResolve({ kind: "ok", text: "/greet Ada", settings: { effort: "high", limits: [] } })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
-    record.expect("​/greet Ada", { effort: "high" });
+    record.expect("​/greet Ada", { effort: "high", limits: [] });
   })
     .thenReturn()
     .times(1);

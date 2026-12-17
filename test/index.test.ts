@@ -656,6 +656,11 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("tool_call", It.willCapture<ToolCallListener>("run settings tool limits"));
+  })
+    .thenReturn()
+    .times(1);
 
   await claudeMarketplaceExtension(pi);
 

@@ -167,7 +167,7 @@ describe("invokeBridgedSkill", () => {
   });
 
   for (const { effort, settings, filled } of [
-    { effort: "High", settings: { effort: "high" }, filled: "high" },
+    { effort: "High", settings: { effort: "high", limits: [] }, filled: "high" },
     { effort: "banana", settings: undefined, filled: "medium" },
   ] as const) {
     test(`FMRUN-01: a skill whose frontmatter effort is ${effort} runs with settings ${JSON.stringify(settings)} and fills the effort ${filled}`, async () => {

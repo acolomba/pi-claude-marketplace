@@ -29,6 +29,10 @@
 // model, so the record takes that level as the one it set, and the session's
 // level still comes back at the end.
 //
+// FMRUN-02 / D-RG5-01: the tool limits of every start in the run add up, and
+// they end with the record. They live in memory only: after a killed Pi the
+// run is over, so no limit applies.
+//
 // D-RG5-02 / FMRUN-03: before the record sets a level it appends an open
 // session entry with the level to restore and the level it sets, and when it
 // closes a record that appended one it appends a closed entry. A session that
@@ -66,6 +70,8 @@ export interface RunRecord {
   readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => void;
   /** Takes the level Pi set for a model switch as the level the record set. */
   readonly modelSelected: () => void;
+  /** The tool limits of every start of the open record, each once; none while closed. */
+  readonly limits: () => readonly string[];
   /**
    * Drops the record and every pending start without touching the level,
    * then heals the level that the last run settings entry of `branch` left.
@@ -85,6 +91,8 @@ interface OpenRecord {
   set: ThinkingLevel | undefined;
   /** Whether the record appended an open session entry. */
   entered: boolean;
+  /** The tool limits of every start of the run. */
+  readonly limits: Set<string>;
 }
 
 /** Creates an empty record. Creating it calls nothing on `pi`. */
@@ -103,7 +111,7 @@ export function createRunRecord(
   // set one as the level to restore.
   function openRecord(current: ThinkingLevel): OpenRecord {
     if (open === undefined) {
-      open = { restore: current, set: undefined, entered: false };
+      open = { restore: current, set: undefined, entered: false, limits: new Set() };
     } else if (current !== (open.set ?? open.restore)) {
       open.restore = current;
       open.set = undefined;
@@ -115,6 +123,10 @@ export function createRunRecord(
   function start(settings: RunSettings, model: PiModel | undefined): void {
     const current = pi.getThinkingLevel();
     const record = openRecord(current);
+    for (const limit of settings.limits) {
+      record.limits.add(limit);
+    }
+
     if (settings.effort === undefined) {
       return;
     }
@@ -203,6 +215,7 @@ export function createRunRecord(
         record.set = level;
       }
     },
+    limits: () => (open === undefined ? [] : [...open.limits]),
     sessionStarted: (branch) => {
       open = undefined;
       pending.length = 0;

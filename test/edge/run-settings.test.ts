@@ -12,6 +12,7 @@ import { piModel } from "../platform/pi-model-seed.ts";
 
 import type { SessionBranch } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
+import type { ToolLimitJudge } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
 import type {
   AgentSettledEvent,
   BeforeAgentStartEvent,
@@ -23,15 +24,20 @@ import type {
   ModelSelectEvent,
   PiModel,
   SessionStartEvent,
+  ToolCallEvent,
+  ToolCallEventResult,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
 
 /**
  * A run record that writes each call it gets to `calls`, and runs `fault`
- * after each call when a case passes one.
+ * after each call when a case passes one. Its limits are `limits`.
  */
-function recordingRecord(fault?: () => never): {
+function recordingRecord(
+  fault?: () => never,
+  limits: readonly string[] = [],
+): {
   readonly record: RunRecord;
   readonly calls: string[];
 } {
@@ -67,6 +73,7 @@ function recordingRecord(fault?: () => never): {
       modelSelected: () => {
         called("model selected");
       },
+      limits: () => limits,
     },
     calls,
   };
@@ -86,19 +93,31 @@ function capturedListener<E, R = void>(
   };
 }
 
+type ToolCallListener = Listener<ToolCallEvent, Promise<ToolCallEventResult | undefined>>;
+
+/** A judge that the handler may not call. */
+function quietJudge(): ToolLimitJudge {
+  return mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+}
+
 /** Registers the late handlers on a strict Pi mock, in order, and captures their listeners. */
-function register(record: RunRecord): {
+function register(
+  record: RunRecord,
+  judge: ToolLimitJudge = quietJudge(),
+): {
   readonly pi: ExtensionAPI;
   readonly messageStart: Listener<MessageStartEvent>;
   readonly settled: Listener<AgentSettledEvent>;
   readonly runStart: Listener<BeforeAgentStartEvent>;
   readonly modelSelect: Listener<ModelSelectEvent>;
+  readonly toolCall: ToolCallListener;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const messageStart = It.willCapture<Listener<MessageStartEvent>>("message start");
   const settled = It.willCapture<Listener<AgentSettledEvent>>("agent settled");
   const runStart = It.willCapture<Listener<BeforeAgentStartEvent>>("before agent start");
   const modelSelect = It.willCapture<Listener<ModelSelectEvent>>("model select");
+  const toolCall = It.willCapture<ToolCallListener>("tool call");
   when(() => {
     pi.on("message_start", messageStart);
   })
@@ -119,13 +138,19 @@ function register(record: RunRecord): {
   })
     .thenReturn()
     .times(1);
-  registerRunSettings(pi, record);
+  when(() => {
+    pi.on("tool_call", toolCall);
+  })
+    .thenReturn()
+    .times(1);
+  registerRunSettings(pi, record, judge);
   return {
     pi,
     messageStart: capturedListener(messageStart, "message start"),
     settled: capturedListener(settled, "agent settled"),
     runStart: capturedListener(runStart, "before agent start"),
     modelSelect: capturedListener(modelSelect, "model select"),
+    toolCall: capturedListener(toolCall, "tool call"),
   };
 }
 
@@ -510,4 +535,144 @@ test("NFR-2: a model switch whose record throws returns with one debug line", (t
 
   // assert
   assert.deepStrictEqual(diagnostics, ["[run-settings] model_select failed: RangeError"]);
+});
+
+const WRITE_CALL: ToolCallEvent = {
+  type: "tool_call",
+  toolCallId: "call-1",
+  toolName: "write",
+  input: { path: "notes.txt", content: "changed" },
+};
+
+const WRITE_REFUSAL: ToolCallEventResult = {
+  block: true,
+  reason: "Permission to use Write has been denied.",
+};
+
+test("FMRUN-02: a tool call while the record holds no limit reads nothing and is left", async () => {
+  // arrange
+  const { record } = recordingRecord();
+  const judge = quietJudge();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { pi, toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(WRITE_CALL, ctx);
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  verify(pi);
+  verify(judge);
+  verify(ctx);
+});
+
+test("FMRUN-02: a tool call under the record's limits gets the judge's answer", async () => {
+  // arrange
+  const { record } = recordingRecord(undefined, ["Write", "Bash"]);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.late(WRITE_CALL, ctx, ["Write", "Bash"]))
+    .thenResolve(WRITE_REFUSAL)
+    .times(1);
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(WRITE_CALL, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, WRITE_REFUSAL);
+  verify(judge);
+  verify(ctx);
+});
+
+test("FMRUN-02: a tool call that the judge leaves is left", async () => {
+  // arrange
+  const { record } = recordingRecord(undefined, ["Bash"]);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.late(WRITE_CALL, ctx, ["Bash"]))
+    .thenResolve(undefined)
+    .times(1);
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(WRITE_CALL, ctx);
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  verify(judge);
+});
+
+for (const mode of ["tui", "print", "json", "rpc"] as const) {
+  test(`D-RG5-03: a limited call in ${mode} mode is refused`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const { record } = recordingRecord(undefined, ["Write"]);
+    const ctx = new Proxy(mock<ExtensionContext>({ exactParams: true, name: "context" }), {
+      get(target, property, receiver): unknown {
+        return property === "mode" ? mode : Reflect.get(target, property, receiver);
+      },
+    });
+    const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+    when(() => judge.late(WRITE_CALL, ctx, ["Write"]))
+      .thenResolve(WRITE_REFUSAL)
+      .times(1);
+    const { toolCall } = register(record, judge);
+
+    // act
+    const outcome = await toolCall(WRITE_CALL, ctx);
+
+    // assert
+    assert.deepStrictEqual(outcome, WRITE_REFUSAL);
+    assert.deepStrictEqual(diagnostics, []);
+    verify(judge);
+  });
+}
+
+test("NFR-2: a judge that throws refuses the call while a limit is open, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(undefined, ["Bash"]);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.late(WRITE_CALL, ctx, ["Bash"]))
+    .thenReject(new TypeError("no tools"))
+    .times(1);
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(WRITE_CALL, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, WRITE_REFUSAL);
+  assert.deepStrictEqual(diagnostics, ["[run-settings] tool_call of write failed: TypeError"]);
+  verify(judge);
+});
+
+test("NFR-2: a judge that throws a value that is no Error refuses the call by the name the model called", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(undefined, ["Agent"]);
+  const call: ToolCallEvent = {
+    type: "tool_call",
+    toolCallId: "call-2",
+    toolName: "subagent",
+    input: { agent: "runner", task: "go" },
+  };
+  const judge: ToolLimitJudge = {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejected value that is no Error
+    late: () => Promise.reject("lost"),
+  };
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(call, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    block: true,
+    reason: "Permission to use subagent has been denied.",
+  });
+  assert.deepStrictEqual(diagnostics, ["[run-settings] tool_call of subagent failed: string"]);
 });

@@ -2,15 +2,19 @@
 //
 // FMRUN-01 / D-RG5-02: the settings that a skill or command's frontmatter
 // gives the run it starts. A value that does not parse gives no setting, so
-// the session keeps its own.
+// the session keeps its own. FMRUN-02 / D-RG5-04: the `disallowed-tools`
+// entries are the run's tool limits.
 
 import { CLAUDE_EFFORTS } from "./argument-substitution.ts";
+import { toolListEntries } from "./tool-list.ts";
 
 import type { ClaudeEffort } from "./argument-substitution.ts";
 
 /** The settings of one start of a run, from the frontmatter of what started it. */
 export interface RunSettings {
   readonly effort: ClaudeEffort | undefined;
+  /** The `disallowed-tools` entries, in their order, each once. */
+  readonly limits: readonly string[];
 }
 
 /** An effort word trimmed and in lower case, with Claude Code's `med` read as `medium`. */
@@ -43,5 +47,8 @@ export function runSettingsOf(
   const effort = Object.hasOwn(frontmatter, "effort")
     ? parseSkillEffort(frontmatter.effort)
     : undefined;
-  return effort === undefined ? undefined : { effort };
+  const limits = Object.hasOwn(frontmatter, "disallowed-tools")
+    ? [...new Set(toolListEntries(frontmatter["disallowed-tools"]))]
+    : [];
+  return effort === undefined && limits.length === 0 ? undefined : { effort, limits };
 }

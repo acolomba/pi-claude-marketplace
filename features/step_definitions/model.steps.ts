@@ -542,6 +542,21 @@ Then(
   },
 );
 
+// D-RG5-03: a tool that one call of the last turn offered. A scenario that
+// uses it also states that call's messages, so this step leaves the turn for
+// that step to mark compared.
+Then(
+  "the model call {int} is offered the tool {string}",
+  function (this: ScenarioWorld, number: number, name: string) {
+    const { tools } = numberedModelCall(this.requireTurn().logs, number);
+    const offered = tools.map((tool) => tool.name);
+    assert.deepStrictEqual(
+      offered.filter((offeredName) => offeredName === name),
+      [name],
+    );
+  },
+);
+
 // FMRUN-01: one row per call of the last turn, numbered as the calls step
 // numbers them, with the thinking level Pi sent the model for that call.
 Then(

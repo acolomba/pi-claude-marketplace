@@ -16,7 +16,7 @@ for (const { raw, effort } of [
     const settings = runSettingsOf({ name: "review", effort: raw });
 
     // assert
-    assert.deepStrictEqual(settings, { effort });
+    assert.deepStrictEqual(settings, { effort, limits: [] });
   });
 }
 
@@ -55,6 +55,47 @@ for (const { label, frontmatter } of [
   },
 ]) {
   test(`FMRUN-01: gives no settings for a frontmatter that ${label}`, () => {
+    // act
+    const settings = runSettingsOf(frontmatter);
+
+    // assert
+    assert.strictEqual(settings, undefined);
+  });
+}
+
+for (const { label, raw, limits } of [
+  { label: "a string", raw: "Bash(rm *), Write", limits: ["Bash(rm *)", "Write"] },
+  { label: "a list", raw: ["Read", "Bash(echo *)"], limits: ["Read", "Bash(echo *)"] },
+  { label: "a name given twice", raw: "Write Bash Write", limits: ["Write", "Bash"] },
+  { label: "names it does not know", raw: "WebFetch, bash", limits: ["WebFetch", "bash"] },
+]) {
+  test(`FMRUN-02: reads the tool limits of ${label} in their order`, () => {
+    // act
+    const settings = runSettingsOf({ name: "guard", "disallowed-tools": raw });
+
+    // assert
+    assert.deepStrictEqual(settings, { effort: undefined, limits });
+  });
+}
+
+test("FMRUN-02: gives the effort and the tool limits of one frontmatter together", () => {
+  // act
+  const settings = runSettingsOf({ effort: "low", "disallowed-tools": "Write" });
+
+  // assert
+  assert.deepStrictEqual(settings, { effort: "low", limits: ["Write"] });
+});
+
+for (const { label, frontmatter } of [
+  { label: "an empty string", frontmatter: { "disallowed-tools": "" } },
+  { label: "an empty list", frontmatter: { "disallowed-tools": [] } },
+  { label: "a number", frontmatter: { "disallowed-tools": 3 } },
+  {
+    label: "a value it only inherits",
+    frontmatter: Object.create({ "disallowed-tools": "Write" }) as Record<string, unknown>,
+  },
+]) {
+  test(`FMRUN-02: gives no settings for tool limits that are ${label}`, () => {
     // act
     const settings = runSettingsOf(frontmatter);
 
