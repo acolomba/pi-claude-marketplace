@@ -1,0 +1,4 @@
+interface:
+  display_name: "Claude TUI alignment"
+  short_description: "Compare and refine the Pi TUI against Claude Code"
+  default_prompt: "Use $claude-tui-alignment to compare our plugin TUI with the current Claude Code interface, fix unnecessary differences, and verify the result."
