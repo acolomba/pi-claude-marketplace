@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   decodeHookToolInput,
   toHookToolInput,
+  toolPath,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/tool-input.ts";
 
 const CWD = "/workspace/project";
@@ -127,6 +128,23 @@ describe("toHookToolInput", () => {
 
       // assert
       assert.strictEqual(hookInput, input);
+    });
+  }
+});
+
+describe("toolPath", () => {
+  for (const { requested, file } of [
+    { requested: "@~/wide\u00a0name.txt", file: `${HOME}/wide name.txt` },
+    { requested: "file:///workspace/project/note%20one.txt", file: `${CWD}/note one.txt` },
+    { requested: "sub/../notes.txt", file: `${CWD}/notes.txt` },
+    { requested: "file://host/notes.txt", file: `${CWD}/file:/host/notes.txt` },
+  ]) {
+    test(`resolves ${requested} to the file Pi's tools open, or its text when they refuse it`, () => {
+      // act
+      const resolved = toolPath(requested, CWD, HOME);
+
+      // assert
+      assert.strictEqual(resolved, file);
     });
   }
 });

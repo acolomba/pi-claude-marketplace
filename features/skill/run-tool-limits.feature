@@ -541,6 +541,46 @@ Feature: Skill run tool limits
       | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/b.txt"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: A path rule refuses a read of its file in the spellings that pi's read tool opens
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the keys and a file.
+      disallowed-tools:
+        - Read(~/keys/**)
+        - Read(./a.txt)
+      ---
+
+      Leave the keys and a.txt unread.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the project holds the file "b.txt" with the text "open" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                |
+      |       | read | {"path":"~/keys/id.txt"} |
+      |       | read | {"path":"@a.txt"}        |
+      |       | read | {"path":"b.txt"}         |
+      | Read. |      |                          |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                             |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the keys and a.txt unread.\n</skill> |
+      | assistant   | tool call read {"path":"~/keys/id.txt"}                                                                                                                                                                                                                          |
+      | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                  |
+      | assistant   | tool call read {"path":"@a.txt"}                                                                                                                                                                                                                                 |
+      | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                  |
+      | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                                  |
+      | tool result | read returned: open                                                                                                                                                                                                                                              |
+
   Scenario: A PreToolUse rewrite of a read into the file of a path rule is refused with the text of the rewrite
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

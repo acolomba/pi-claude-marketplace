@@ -9,6 +9,7 @@ This file records what Claude Code does with the `effort` and `disallowed-tools`
   - 2.1.348 for the runs of the research, r1, r2plain, and r2allow, on 2026-12-16. The installed command-line tool moved to 2.1.348 between the two probes.
   - 2.1.348 for the two runs of the addendum, r3 and r4, on 2026-12-16.
   - 2.1.348 for run c21, on 2026-12-17: a `disallowed-tools` value whose parenthesis is not closed.
+  - 2.1.348 for runs c22 to c29, on 2026-12-17: the forms of a shell command under a command rule, the spellings of a path under a path rule, and the `Workflow` tool.
 - Pi version: `@earendil-works/pi-coding-agent` 1.9.1, `@earendil-works/pi-agent-core` 1.9.1, and `@earendil-works/pi-ai` 1.9.1, the installed packages. Two runs of Pi, p1 and p2, ran on 2026-12-16.
 - pi-mcp-adapter version: 7.0.1, the floor of this extension, as the integration tests install it.
 - pi-subagents version: 0.89.2, the floor of this extension (D-CPR-01), as the integration tests install it.
@@ -101,6 +102,19 @@ The forms of `Skill(...)`, from run r3: each skill was typed, and the model then
 | `Skill(*)` and `Skill()`                 | refused with the bare `Skill` text | the same  |
 
 So a trailing `:*` is a prefix of the name, a trailing space and `*` fall away, as in `Skill(probeplug:efflow *)`, and any other `*` inside the name matches nothing.
+
+The spellings of a path, from runs c24 and c25. The home folder held `keys/a` and `other/b`. In c24, a typed skill set `disallowed-tools: Read(~/keys/**)`. In c25, no skill ran, and a `PreToolUse` hook on `Read` had `if: Read(~/keys/**)` `[probe c24, c25]`.
+
+| `file_path` of the `Read` call            | c24, the limit          | c25, the `if` hook |
+| ----------------------------------------- | ----------------------- | ------------------ |
+| `~/keys/a`                                | refused                 | ran                |
+| `<home>/keys/a`                           | refused                 | ran                |
+| `../home/keys/a`, from the project folder | refused                 | ran                |
+| `@~/keys/a`                               | the file does not exist | did not run        |
+| `file://<home>/keys/a`                    | the file does not exist | did not run        |
+| `~/other/b` and `<home>/other/b`          | read                    | did not run        |
+
+So Claude Code reads `~`, `~/`, and a relative path both for a limit and for a hook's `if`, and the hook's `tool_input` holds the absolute path. Claude Code's `Read` does not read a leading `@` or a `file://` URL. Pi's tools read both, so this extension judges the path that Pi's tool opens.
 
 ### What the model reads
 

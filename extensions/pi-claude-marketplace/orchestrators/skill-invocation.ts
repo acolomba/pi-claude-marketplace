@@ -35,6 +35,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { toolPath } from "../bridges/hooks/tool-input.ts";
 import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import {
   claudeEffort,
@@ -334,17 +335,13 @@ export interface SkillReadRequest {
 }
 
 /**
- * The file a read tool call names, resolved as Pi's read tool resolves it: a
- * leading `@` dropped, a leading `~` read as the home directory, and a
- * relative path read against the session's directory. The read's fill, its
- * start, and the `Skill` limit all resolve a read with it, so they agree on
- * the file (D-RG5-05).
+ * The file a read tool call names, resolved as Pi's read tool resolves it
+ * (`toolPath`). The read's fill, its start, and the `Skill` limit all resolve
+ * a read with it, and a path limit judges a read with `toolPath` too, so they
+ * agree on the file (D-RG5-05).
  */
 export function skillReadPath(requested: string, cwd: string, home: string): string {
-  const stripped = requested.startsWith("@") ? requested.slice(1) : requested;
-  const expanded =
-    stripped === "~" || stripped.startsWith("~/") ? home + stripped.slice(1) : stripped;
-  return path.resolve(cwd, expanded);
+  return toolPath(requested, cwd, home);
 }
 
 /**

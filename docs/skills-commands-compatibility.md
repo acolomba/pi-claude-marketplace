@@ -151,6 +151,8 @@ More rules:
 
 - A rule that the bridge cannot read limits its whole tool, because a limit must not fail open (D-RG5-04). For example, `Glob(*.md)` limits the whole `find` tool, and an unclosed `Bash(` limits the whole `bash` tool.
 - A parenthesis that is not closed takes in the rest of a string value, as in Claude Code, so `Bash(git push, Write` is one rule, which limits the whole `bash` tool and not `Write`. Claude Code reads such a rule as one that limits nothing. In a YAML list, each item is a rule of its own, so the next item still applies.
+- A path rule judges the file that Pi's tool opens. The bridge reads the call's path as Pi's tools read it: it drops a leading `@`, reads `~` and `~/` as your home folder, converts a `file://` URL, and reads Unicode spaces as plain spaces. A relative path counts from the session's folder. So `Read(~/keys/**)` refuses a read of `~/keys/a` and of `@~/keys/a`. Claude Code also reads `~` and a relative path this way.
+- When the file does not exist, Pi's read tool tries three other spellings of the name: a narrow no-break space before `AM` or `PM`, the decomposed Unicode form, and a curly apostrophe for a straight one. A path rule does not judge these spellings, so such a read can open a file that the rule names in its other spelling. A path rule does not follow a symbolic link either. Claude Code refuses a link to a file that a deny rule matches.
 - A limited tool stays in the model's tool list. Claude Code also keeps a limited built-in tool in the list (D-RG5-03).
 - The limits of nested skills add up, and all of them end with the run (D-RG5-01).
 - A limit wins over `allowed-tools`, as in Claude Code.

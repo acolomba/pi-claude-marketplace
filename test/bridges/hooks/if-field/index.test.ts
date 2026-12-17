@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { homedir } from "node:os";
 import { test } from "node:test";
 
 import {
@@ -771,6 +772,54 @@ test("evaluates path membership, non-membership, absolute paths, and cwd fallbac
   const outcomes = rows.map(({ name, predicate, event }) => ({
     name,
     fires: ifFires(predicate, event, extensionContext, "PreToolUse"),
+  }));
+
+  // assert
+  assert.deepStrictEqual(outcomes, expected);
+});
+
+test("evaluates a path in each spelling that Pi's tools open", () => {
+  // arrange
+  const compileContext = {
+    homedir: homedir(),
+    cwd: "/workspace/plugin",
+    projectRoot: "/workspace/plugin",
+  } satisfies CompileIfPredicateContext;
+  const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+  const homePredicate = compileIfPredicate("Read(~/keys/**)", "PreToolUse", compileContext);
+  const sourcePredicate = compileIfPredicate("Read(./my notes/**)", "PreToolUse", compileContext);
+  const rows = [
+    { name: "home tilde", predicate: homePredicate, path: "~/keys/a" },
+    { name: "at sign and home tilde", predicate: homePredicate, path: "@~/keys/a" },
+    { name: "at sign", predicate: sourcePredicate, path: "@my notes/a" },
+    { name: "file URL", predicate: sourcePredicate, path: "file:///workspace/plugin/my%20notes/a" },
+    { name: "Unicode space", predicate: sourcePredicate, path: "my\u2007notes/a" },
+    {
+      name: "file URL that does not convert",
+      predicate: sourcePredicate,
+      path: "file://host/my notes/a",
+    },
+    { name: "tilde of another user", predicate: homePredicate, path: "~other/keys/a" },
+  ];
+  const expected = [
+    { name: "home tilde", fires: true },
+    { name: "at sign and home tilde", fires: true },
+    { name: "at sign", fires: true },
+    { name: "file URL", fires: true },
+    { name: "Unicode space", fires: true },
+    { name: "file URL that does not convert", fires: false },
+    { name: "tilde of another user", fires: false },
+  ];
+
+  // act
+  const outcomes = rows.map(({ name, predicate, path }) => ({
+    name,
+    fires: ifFires(
+      predicate,
+      { toolName: "read", input: { path } },
+      extensionContext,
+      "PreToolUse",
+    ),
   }));
 
   // assert

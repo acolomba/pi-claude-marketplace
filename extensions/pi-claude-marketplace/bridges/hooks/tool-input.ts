@@ -39,6 +39,21 @@ export function requestedPath(input: string, cwd: string, home: string): string 
   return path.resolve(cwd, normalized);
 }
 
+/**
+ * The file that a path names when one of Pi's tools opens it, as
+ * `requestedPath` reads it. A file URL that does not convert gives its text
+ * read against `cwd`: Pi's tools refuse that URL, so it opens no file. A
+ * tool limit, an `if` path rule, and the start of a skill that the model
+ * reads judge the path with it (D-RG5-05).
+ */
+export function toolPath(input: string, cwd: string, home: string): string {
+  try {
+    return requestedPath(input, cwd, home);
+  } catch (_error: unknown) {
+    return path.resolve(cwd, input);
+  }
+}
+
 function toHookFileInput(tool: "read" | "write", input: Input, cwd: string, home: string): Input {
   if (typeof input.path !== "string") {
     return input;

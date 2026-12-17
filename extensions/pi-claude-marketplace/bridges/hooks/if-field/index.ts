@@ -57,7 +57,7 @@
 // so this fallback preserves byte-for-byte upstream truth-table
 // fidelity until a richer Pi context surfaces.
 
-import path from "node:path";
+import { homedir } from "node:os";
 
 import { TOOL_EVENTS, type BucketAEvent } from "../../../domain/components/hook-events.ts";
 import { IF_PREFIX_TARGETS } from "../../../domain/components/hook-if-targets.ts";
@@ -68,6 +68,7 @@ import {
 import { AGENT_MATCHER_NAMES } from "../../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
+import { toolPath } from "../tool-input.ts";
 
 import { bashSubcommandFires, parseBashSubcommands } from "./bash.ts";
 import { compileBashGlob, compilePathGlob } from "./glob.ts";
@@ -479,18 +480,15 @@ function commandArmFires(arm: CommandArm, event: unknown): boolean {
 }
 
 /**
- * D-61-03 substitute-cwd helper: if the runtime path is relative, resolve
- * it against `ctx.cwd`. Absolute paths are normalized in place. No
+ * D-61-03 substitute-cwd helper: the file that the runtime path names when
+ * Pi's tool opens it (`toolPath`: a leading `@`, `~`, a file URL, and
+ * Unicode spaces), with a relative path read against `ctx.cwd`. No
  * `fs.realpath` -- pure string comparison only (T-61-05:
  * symlink resolution at dispatch time would add I/O cost and surface
  * race conditions).
  */
 function resolveTarget(p: string, ctx: ExtensionContext): string {
-  if (path.isAbsolute(p)) {
-    return path.normalize(p);
-  }
-
-  return path.resolve(ctx.cwd, p);
+  return toolPath(p, ctx.cwd, homedir());
 }
 
 /**
