@@ -414,3 +414,42 @@ Feature: Skill fork
       | event         | session | agent type | agent id | error   | last assistant message            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | SubagentStart | first   | Explore    | second   |         |                                   | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | StopFailure   | first   | Explore    | second   | unknown | The provider refused the request. | {project dir} |                 | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A typed skill that forks refuses in its child a tool that its disallowed-tools names
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Writes the notes.
+      context: fork
+      background: false
+      disallowed-tools: Write
+      ---
+
+      Write the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool  | arguments                              |
+      |        | write | {"path":"out.txt","content":"changed"} |
+      | Done.  |       |                                        |
+      | Noted. |       |                                        |
+    When the user prompts "/skill:demo-fork"
+    Then the model call 1 receives these messages:
+      | role | text                                                                                                                     |
+      | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
+    Then the project has no file "out.txt" after the fork
+    When the user prompts "And then?"
+    Then the model receives these calls:
+      | call | role | text                      |
+      | 3    | user | /skill:demo-fork\n\nDone. |
+      | 3    | user | And then?                 |

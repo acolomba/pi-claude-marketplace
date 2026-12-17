@@ -1,8 +1,9 @@
 /**
  * @fileoverview Steps about a typed skill that forks: typing it in a one-shot
  * Pi in json mode that loads pi-subagents, the fork result message that
- * output holds, and the diagnostic a turn reports when the fork runs in the
- * session instead (FMRUN-04, D-RG6-02).
+ * output holds, the diagnostic a turn reports when the fork runs in the
+ * session instead, and a file that a fork's child did not write (FMRUN-04,
+ * D-RG6-02, D-RG6-04).
  *
  * The one-shot Pi shares the sandbox HOME with the profile Pi, so its model
  * calls land in the profile Pi's harness directory, and the step keeps them
@@ -10,6 +11,8 @@
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import { type DataTable, Then, When } from "@cucumber/cucumber";
 import { Type } from "typebox";
@@ -123,3 +126,12 @@ Then("the turn reports this warning diagnostic:", function (this: ScenarioWorld,
   );
   this.markTurnCompared();
 });
+
+// D-RG6-04: a tool call that a fork's limits refuse in its child writes
+// nothing, which the project directory shows.
+Then(
+  "the project has no file {string} after the fork",
+  async function (this: ScenarioWorld, name: string) {
+    await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
+  },
+);

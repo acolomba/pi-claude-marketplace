@@ -160,9 +160,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // main Pi's record carries its limits to the background children it starts.
   const runRecord = createRunRecord(pi, { env: process.env, child });
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
-  // emits nothing and subscribes to nothing. A fork while a run's tool limits
-  // are open runs in the session, with those limits. The main session runs
-  // the subagent events of a waiting fork (D-RG6-03).
+  // emits nothing and subscribes to nothing. A waiting fork's child judges
+  // the tool limits of the skill and of the run open at the fork's start
+  // (D-RG6-04). The main session runs the subagent events of a waiting fork
+  // (D-RG6-03).
   const forks = createForkRunner(pi.events, {
     openLimits: runRecord.limits,
     hooks: createForkHookObserver(hooksRuntime, pi),

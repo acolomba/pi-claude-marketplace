@@ -6,8 +6,15 @@
 //
 // D-RG6-06 / D-MB-12: inside a pi-subagents child, a fork runs in the child's
 // own session and nothing goes on the bus. A fork this path cannot honor yet,
-// one that runs in the background lane or has tool limits, runs in the
-// session with the settings of its frontmatter.
+// one that runs in the background lane, runs in the session with the
+// settings of its frontmatter.
+//
+// D-RG6-04: a waiting fork's agent loads this extension's child entry,
+// `fork-child.ts`, which judges each tool call of the child against the
+// fork's launch. The runner sets the launch under the fork's agent name
+// before it registers the agent and deletes it at every end. A launch with a
+// rule ends with the whole rule `Agent`: no child of the child loads the
+// entry, so the child may start none.
 //
 // D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
 // the skill's effort wins over that agent's own thinking level.
@@ -23,6 +30,8 @@
 // limit of its own.
 
 import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
 import { forkLane } from "../../domain/fork-plan.ts";
@@ -30,6 +39,7 @@ import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { deleteForkLaunch, setForkLaunch } from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
@@ -96,7 +106,23 @@ export interface ForkRunnerOptions {
   /** The tool limits of the session's open run now; none while no run is open. */
   readonly openLimits: () => readonly string[];
   readonly hooks: ForkHooks;
+  /** The holder of the launches that the children read; `globalThis` in production. */
+  readonly slot?: object;
 }
+
+// D-RG6-04: the absolute path of the entry that a waiting fork's child
+// loads, two directories up from this module.
+const FORK_CHILD_ENTRY = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "fork-child.ts",
+);
+
+const LAUNCH_TAKEN =
+  "The tool limits of this fork cannot be passed to its child, so the fork failed.";
+
+const WHOLE_AGENT_RULE = "Agent";
 
 const SHUTDOWN: ForkEnd = { kind: "shutdown" };
 
@@ -142,22 +168,27 @@ function forkEndOf(response: DelegationResponse): ForkResult {
   return { kind: "result", status: "failed", text: firstParagraph(error) || status };
 }
 
-// The starts that run in a child now: waiting, with no limit of the skill's
-// or of the session's run.
-function runsInChild(start: ForkStart, openLimits: () => readonly string[]): boolean {
-  return (
-    forkLane(start.fork, start.mode) === "wait" &&
-    (start.settings?.limits.length ?? 0) === 0 &&
-    openLimits().length === 0
-  );
+// D-RG6-04: the rules a fork's child judges as its own: the skill's limits,
+// then the open run's, each once, and the whole rule `Agent` after a list
+// that is not empty and lacks it.
+function launchRules(start: ForkStart, openLimits: () => readonly string[]): readonly string[] {
+  const rules = [...new Set([...(start.settings?.limits ?? []), ...openLimits()])];
+  return rules.length === 0 || rules.includes(WHOLE_AGENT_RULE)
+    ? rules
+    : [...rules, WHOLE_AGENT_RULE];
 }
 
-// D-RG6-04: the skill's effort replaces the agent's own thinking level.
-function withThinking(
+// D-RG6-04: the skill's effort replaces the agent's own thinking level, and
+// the child loads the entry that judges its tool calls.
+function childDefinition(
   definition: ForkAgentDefinition,
   thinking: string | undefined,
 ): ForkAgentDefinition {
-  return thinking === undefined ? definition : { ...definition, thinking };
+  return {
+    ...definition,
+    ...(thinking === undefined ? {} : { thinking }),
+    subagentOnlyExtensions: [FORK_CHILD_ENTRY],
+  };
 }
 
 interface OpenWait {
@@ -190,7 +221,13 @@ async function runHooks(event: string, hooks: () => Promise<void>): Promise<void
 /** FMRUN-04: the runner of one extension load's forks over Pi's event bus. */
 export function createForkRunner(
   events: PiEventBus,
-  { env = process.env, createRequestId = randomUUID, openLimits, hooks }: ForkRunnerOptions,
+  {
+    env = process.env,
+    createRequestId = randomUUID,
+    openLimits,
+    hooks,
+    slot = globalThis,
+  }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
   let shutdowns = 0;
@@ -242,27 +279,17 @@ export function createForkRunner(
     return response === undefined ? SHUTDOWN : ended(ctx, child, response);
   };
 
-  const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
-    if (isSubagentChild(env)) {
-      return { kind: "inline", reason: "child" };
-    }
-
-    if (!runsInChild(start, openLimits)) {
-      return { kind: "inline", reason: "pending" };
-    }
-
-    const requestId = createRequestId();
-    const shutdownsAtStart = shutdowns;
-    const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
-    // T-06-02: a shutdown can come while the agent file is read, before a
-    // delegation is open to cancel.
-    if (shutdowns !== shutdownsAtStart) {
-      return SHUTDOWN;
-    }
-
-    const agent = forkAgentName(claudeName, requestId);
-    const thinking = forkThinking(start.settings?.effort);
-    const registration = registerRuntimeAgent(events, agent, withThinking(definition, thinking));
+  // Registers the fork's agent, delegates the task, and waits for its end;
+  // the agent is disposed and the delegation closed at every end.
+  const delegated = async (
+    start: ForkStart,
+    ctx: ExtensionContext,
+    requestId: string,
+    agent: string,
+    claudeName: string,
+    definition: ForkAgentDefinition,
+  ): Promise<ForkEnd> => {
+    const registration = registerRuntimeAgent(events, agent, definition);
     if (registration.kind === "no-owner") {
       return { kind: "inline", reason: "not-loaded" };
     }
@@ -289,6 +316,45 @@ export function createForkRunner(
       if (delegation.kind === "answered") {
         delegation.close();
       }
+    }
+  };
+
+  const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
+    if (isSubagentChild(env)) {
+      return { kind: "inline", reason: "child" };
+    }
+
+    if (forkLane(start.fork, start.mode) !== "wait") {
+      return { kind: "inline", reason: "pending" };
+    }
+
+    const requestId = createRequestId();
+    const shutdownsAtStart = shutdowns;
+    const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
+    // T-06-02: a shutdown can come while the agent file is read, before a
+    // delegation is open to cancel.
+    if (shutdowns !== shutdownsAtStart) {
+      return SHUTDOWN;
+    }
+
+    const agent = forkAgentName(claudeName, requestId);
+    // T-06-16: two forks never share a launch.
+    if (setForkLaunch(agent, { rules: launchRules(start, openLimits) }, slot) === "taken") {
+      return { kind: "result", status: "failed", text: LAUNCH_TAKEN };
+    }
+
+    try {
+      const thinking = forkThinking(start.settings?.effort);
+      return await delegated(
+        start,
+        ctx,
+        requestId,
+        agent,
+        claudeName,
+        childDefinition(definition, thinking),
+      );
+    } finally {
+      deleteForkLaunch(agent, slot);
     }
   };
 

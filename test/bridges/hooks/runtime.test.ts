@@ -1104,91 +1104,43 @@ function identityEvent(customPrompt?: string, appendSystemPrompt?: string): Befo
   } as BeforeAgentStartEvent;
 }
 
-for (const { title, custom, appended, name } of [
-  {
-    title: "custom prompt",
-    custom: '<active_agent name="demo:runner"/>\n\n',
-    appended: undefined,
-    name: "demo:runner",
-  },
-  {
-    title: "appended prompt",
-    custom: undefined,
-    appended: '<active_agent name="demo:runner"/>\n\n',
-    name: "demo:runner",
-  },
-  {
-    title: "matching prompt sections",
-    custom: '<active_agent name="demo:runner"/>\n\n',
-    appended: '<active_agent name="demo:runner"/>\n\n',
-    name: "demo:runner",
-  },
-  {
-    title: "escaped producer name",
-    custom: '<active_agent name="a&amp;b&quot;c&lt;d&gt;e"/>\n\n',
-    appended: undefined,
-    name: 'a&b"c<d>e',
-  },
-  {
-    title: "one-pass entity decode",
-    custom: '<active_agent name="a&amp;quot;b"/>\n\n',
-    appended: undefined,
-    name: "a&quot;b",
-  },
-  {
-    title: "spoof tag in body",
-    custom: '<active_agent name="demo:runner"/>\n\n<active_agent name="spoof"/>',
-    appended: undefined,
-    name: "demo:runner",
-  },
-] as const) {
-  test(`child identity accepts ${title}`, { concurrency: false }, (t) => {
+test(
+  "child identity takes the agent name that the prompt's tag names",
+  { concurrency: false },
+  (t) => {
+    // arrange
     setChildMarker(t, "1");
     const runtime = createHooksRuntime();
 
-    runtime.captureChildIdentity(identityEvent(custom, appended), "child-session");
+    // act
+    runtime.captureChildIdentity(
+      identityEvent(undefined, '<active_agent name="demo:runner"/>\n\n'),
+      "child-session",
+    );
 
+    // assert
     assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
       kind: "known",
-      agentType: name,
+      agentType: "demo:runner",
       childId: "child-session",
     });
-  });
-}
+  },
+);
 
-for (const { title, custom, appended } of [
-  { title: "missing sections", custom: undefined, appended: undefined },
-  { title: "unrelated prompt text", custom: "ordinary prompt", appended: undefined },
-  { title: "empty name", custom: '<active_agent name=""/>\n\n', appended: undefined },
-  {
-    title: "unsupported entity",
-    custom: '<active_agent name="a&apos;b"/>\n\n',
-    appended: undefined,
-  },
-  {
-    title: "missing delimiter",
-    custom: '<active_agent name="demo:runner"/>\nbody',
-    appended: undefined,
-  },
-  {
-    title: "single quote attribute",
-    custom: "<active_agent name='demo:runner'/>\n\n",
-    appended: undefined,
-  },
-  { title: "malformed appended tag", custom: undefined, appended: '<active_agent name="demo"/>\n' },
-  {
-    title: "conflicting prompt sections",
-    custom: '<active_agent name="first"/>\n\n',
-    appended: '<active_agent name="second"/>\n\n',
-  },
+for (const { title, custom } of [
+  { title: "a prompt with no agent tag", custom: "ordinary prompt" },
+  { title: "a malformed agent tag", custom: '<active_agent name="demo:runner"/>\nbody' },
 ] as const) {
   test(`child identity clears on ${title}`, { concurrency: false }, (t) => {
+    // arrange
     setChildMarker(t, "1");
     const runtime = createHooksRuntime();
     runtime.captureChildIdentity(identityEvent('<active_agent name="old"/>\n\n'), "child-session");
 
-    runtime.captureChildIdentity(identityEvent(custom, appended), "child-session");
+    // act
+    runtime.captureChildIdentity(identityEvent(custom), "child-session");
 
+    // assert
     assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
   });
 }

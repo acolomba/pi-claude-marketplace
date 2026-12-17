@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   exploreAgent,
   generalPurposeAgent,
 } from "../../../extensions/pi-claude-marketplace/domain/fork-agent.ts";
+import {
+  readForkLaunch,
+  setForkLaunch,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import { createForkRunner } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -31,6 +36,15 @@ const RESPONSE = "prompt-template:subagent:response";
 const CANCEL = "prompt-template:subagent:cancel";
 
 const CTX = { mode: "rpc" } as unknown as ExtensionContext;
+
+// The field that names the child entry in a waiting fork's agent.
+const CHILD_ENTRY = {
+  subagentOnlyExtensions: [
+    fileURLToPath(
+      new URL("../../../extensions/pi-claude-marketplace/fork-child.ts", import.meta.url),
+    ),
+  ],
+};
 
 /** One call of a fork's hooks, as the runner made it. */
 interface HookCall {
@@ -96,16 +110,23 @@ function runnerOn(
   options: SubagentBusFakeOptions,
   {
     env = {},
-    openLimits = false,
+    openLimits = [],
     hooks = recordingHooks().hooks,
-  }: { env?: NodeJS.ProcessEnv; openLimits?: boolean; hooks?: ForkHooks } = {},
+    slot = {},
+  }: {
+    env?: NodeJS.ProcessEnv;
+    openLimits?: readonly string[];
+    hooks?: ForkHooks;
+    slot?: object;
+  } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
   const runner = createForkRunner(bus, {
     env,
     createRequestId: () => REQUEST_ID,
-    openLimits: () => (openLimits ? ["Bash"] : []),
+    openLimits: () => openLimits,
     hooks,
+    slot,
   });
   return { bus, runner };
 }
@@ -122,31 +143,90 @@ test("D-RG6-06: a fork inside a pi-subagents child runs inline and emits nothing
   assert.deepStrictEqual(bus.emitted, []);
 });
 
-for (const { label, start, openLimits } of [
+test("FMRUN-04: a fork that runs in the background lane runs inline with its settings and emits nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered" });
+
+  // act
+  const end = await runner.run({ ...START, fork: { agent: undefined, waits: false } }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "inline", reason: "pending" });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+// The launch of the fork's agent when the delegation request is emitted.
+function launchAtRequest(bus: SubagentBusFake, slot: object): () => unknown {
+  let launch: unknown = "no request";
+  bus.on(REQUEST, () => {
+    launch = readForkLaunch(AGENT, slot);
+  });
+  return () => launch;
+}
+
+for (const { label, limits, openLimits, rules } of [
+  { label: "a fork with no rule", limits: [], openLimits: [], rules: [] },
   {
-    label: "runs in the background lane",
-    start: { ...START, fork: { agent: undefined, waits: false } },
-    openLimits: false,
+    label: "a skill that limits Write",
+    limits: ["Write"],
+    openLimits: [],
+    rules: ["Write", "Agent"],
   },
   {
-    label: "has tool limits",
-    start: { ...START, settings: { effort: undefined, limits: ["Bash"] } },
-    openLimits: false,
+    label: "a skill and an open run that limit tools",
+    limits: ["Write", "Bash"],
+    openLimits: ["Bash", "Read"],
+    rules: ["Write", "Bash", "Read", "Agent"],
   },
-  { label: "starts while a run's limits are open", start: START, openLimits: true },
+  {
+    label: "a list that holds Agent",
+    limits: ["Agent", "Write"],
+    openLimits: [],
+    rules: ["Agent", "Write"],
+  },
 ]) {
-  test(`FMRUN-04: a fork that ${label} runs inline with its settings and emits nothing`, async () => {
+  test(`D-RG6-04: ${label} delegates with the launch ${JSON.stringify(rules)} set and deletes it at the end`, async () => {
     // arrange
-    const { bus, runner } = runnerOn({ owner: "registered" }, { openLimits });
+    const slot = {};
+    const { bus, runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal: DONE },
+      { openLimits, slot },
+    );
+    const launch = launchAtRequest(bus, slot);
 
     // act
-    const end = await runner.run(start, CTX);
+    const end = await runner.run({ ...START, settings: { effort: undefined, limits } }, CTX);
 
     // assert
-    assert.deepStrictEqual(end, { kind: "inline", reason: "pending" });
-    assert.deepStrictEqual(bus.emitted, []);
+    assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+    assert.deepStrictEqual(launch(), { kind: "launch", launch: { rules } });
+    assert.deepStrictEqual(readForkLaunch(AGENT, slot), { kind: "missing" });
   });
 }
+
+test("T-06-16: a fork whose agent name has a launch already fails and keeps that launch", async () => {
+  // arrange
+  const slot = {};
+  setForkLaunch(AGENT, { rules: ["Bash"] }, slot);
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { slot },
+  );
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "failed",
+    text: "The tool limits of this fork cannot be passed to its child, so the fork failed.",
+  });
+  assert.deepStrictEqual(
+    [bus.emitted, readForkLaunch(AGENT, slot)],
+    [[], { kind: "launch", launch: { rules: ["Bash"] } }],
+  );
+});
 
 test("D-RG6-04: a general-purpose fork with an effort registers the agent at that thinking level", async () => {
   // arrange
@@ -170,7 +250,7 @@ test("D-RG6-04: a general-purpose fork with an effort registers the agent at tha
   assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
   assert.deepStrictEqual(registeredAgent(bus), {
     name: AGENT,
-    definition: { ...generalPurposeAgent(), thinking: "high" },
+    definition: { ...generalPurposeAgent(), thinking: "high", ...CHILD_ENTRY },
   });
   assert.strictEqual(bus.disposals(), 1);
 });
@@ -185,7 +265,7 @@ test("D-RG6-03: a fork that names Explore registers the Explore agent under a fo
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
     name: "Explore-fork-1a2b3c4d",
-    definition: exploreAgent(),
+    definition: { ...exploreAgent(), ...CHILD_ENTRY },
   });
   assert.deepStrictEqual(delegatedAgent(bus), "Explore-fork-1a2b3c4d");
 });
@@ -199,7 +279,10 @@ test("D-RG6-03: a fork that names an unknown agent registers the general-purpose
   await runner.run({ ...START, fork: { agent: "nosuch", waits: true } }, CTX);
 
   // assert
-  assert.deepStrictEqual(registeredAgent(bus), { name: AGENT, definition: generalPurposeAgent() });
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: AGENT,
+    definition: { ...generalPurposeAgent(), ...CHILD_ENTRY },
+  });
 });
 
 // A plugin agent `demo:reviewer` in the user scope of a temporary agent
@@ -266,7 +349,7 @@ test("D-RG6-04: the skill's effort replaces the thinking level of the plugin age
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
     name: "demo:reviewer-fork-1a2b3c4d",
-    definition: { ...REVIEWER, thinking: "xhigh" },
+    definition: { ...REVIEWER, thinking: "xhigh", ...CHILD_ENTRY },
   });
 });
 
@@ -281,7 +364,7 @@ test("D-RG6-04: a skill with no effort keeps the plugin agent's own thinking lev
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
     name: "demo:reviewer-fork-1a2b3c4d",
-    definition: { ...REVIEWER, thinking: "low" },
+    definition: { ...REVIEWER, thinking: "low", ...CHILD_ENTRY },
   });
 });
 
@@ -352,7 +435,7 @@ test("FMRUN-04 / T-06-04: a fork registers, delegates, waits, and disposes in th
   const { version, name, definition } = registration?.data as Record<string, unknown>;
   assert.deepStrictEqual(
     [registration?.channel, version, name, definition],
-    [REGISTER, 1, AGENT, generalPurposeAgent()],
+    [REGISTER, 1, AGENT, { ...generalPurposeAgent(), ...CHILD_ENTRY }],
   );
   assert.deepStrictEqual(request, {
     channel: REQUEST,

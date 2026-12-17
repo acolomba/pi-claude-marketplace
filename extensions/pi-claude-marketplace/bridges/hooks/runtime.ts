@@ -1,4 +1,4 @@
-import { isSubagentChild } from "../../platform/subagent-child.ts";
+import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
 
 import { findMcpServer } from "./mcp-server-table.ts";
 
@@ -50,30 +50,6 @@ export interface KnownChildIdentity {
 }
 
 export type ChildIdentity = MainChildIdentity | UnavailableChildIdentity | KnownChildIdentity;
-
-const ACTIVE_AGENT_PREFIX = /^<active_agent name="((?:[^"&<>]|&(?:amp|quot|lt|gt);)+)"\/>\n\n/;
-const XML_ENTITY_VALUES = {
-  "&amp;": "&",
-  "&quot;": '"',
-  "&lt;": "<",
-  "&gt;": ">",
-} as const;
-
-function parseIdentitySection(section: string | undefined): string | null | undefined {
-  if (!section?.startsWith("<active_agent")) {
-    return undefined;
-  }
-
-  const encoded = ACTIVE_AGENT_PREFIX.exec(section)?.[1];
-  if (encoded === undefined) {
-    return null;
-  }
-
-  return encoded.replace(
-    /&(?:amp|quot|lt|gt);/g,
-    (entity) => XML_ENTITY_VALUES[entity as keyof typeof XML_ENTITY_VALUES],
-  );
-}
 
 /** One live async-rewake child owned by a hooks runtime. */
 export interface HooksRuntimeChildEntry {
@@ -631,22 +607,11 @@ export function createHooksRuntime(): HooksRuntime {
         return;
       }
 
-      const custom = parseIdentitySection(event.systemPromptOptions.customPrompt);
-      const appended = parseIdentitySection(event.systemPromptOptions.appendSystemPrompt);
-      if (
-        custom === null ||
-        appended === null ||
-        (custom !== undefined && appended !== undefined && custom !== appended)
-      ) {
-        childIdentity = { kind: "unavailable" };
-        return;
-      }
-
-      const agentType = custom ?? appended;
+      const agentType = activeAgentName(event.systemPromptOptions);
       childIdentity =
-        agentType === undefined
-          ? { kind: "unavailable" }
-          : { kind: "known", agentType, childId: sessionId };
+        typeof agentType === "string"
+          ? { kind: "known", agentType, childId: sessionId }
+          : { kind: "unavailable" };
     },
 
     childIdentityFor(sessionId: string): ChildIdentity {

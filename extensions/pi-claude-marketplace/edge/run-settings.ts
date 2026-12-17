@@ -38,29 +38,26 @@ function logJudgeFailure(toolName: string, err: unknown): void {
   hookDebugLog(`tool_call of ${toolName} failed: ${kind}`, "run-settings");
 }
 
-type ToolCallHandler = (
-  event: ToolCallEvent,
-  ctx: ExtensionContext,
-) => Promise<ToolCallEventResult | undefined>;
-
 /**
- * FMRUN-02 / D-RG5-03: a `tool_call` handler that `decide` decides while the
- * open record has limits or the load inherited some (D-RG5-07). With neither
+ * FMRUN-02 / D-RG5-03: a `tool_call` handler that `decide` decides while
+ * `rulesOf` gives limits or the load inherited some (D-RG5-07). With neither
  * it returns at once and reads nothing else of the judge, so a background
  * child with inherited rules judges every call, though it has no open record.
- * A judge that throws refuses the call while a limit is open (NFR-2).
+ * A judge that throws refuses the call while a limit is open (NFR-2). The
+ * main session's handlers read the open record's limits, and a waiting fork's
+ * child reads its launch (D-RG6-04).
  */
-function toolLimitHandler(
-  record: RunRecord,
-  judge: ToolLimitJudge,
+export function judgedToolCall(
+  rulesOf: () => readonly string[],
+  judge: Pick<ToolLimitJudge, "inheritsLimits">,
   decide: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
     rules: readonly string[],
   ) => Promise<ToolCallEventResult | undefined>,
-): ToolCallHandler {
+): (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | undefined> {
   return async (event, ctx) => {
-    const rules = record.limits();
+    const rules = rulesOf();
     if (rules.length === 0 && !judge.inheritsLimits()) {
       return undefined;
     }
@@ -109,7 +106,10 @@ export function registerRunSettingsEarly(
     return CONTINUE;
   });
 
-  pi.on("tool_call", toolLimitHandler(record, judge, judge.early));
+  pi.on(
+    "tool_call",
+    judgedToolCall(() => record.limits(), judge, judge.early),
+  );
 }
 
 /**
@@ -171,8 +171,10 @@ export function registerRunSettings(
 
   pi.on(
     "tool_call",
-    toolLimitHandler(record, judge, (event, ctx, rules) =>
-      judge.late(event, ctx, rules, record.agentLimitLost()),
+    judgedToolCall(
+      () => record.limits(),
+      judge,
+      (event, ctx, rules) => judge.late(event, ctx, rules, record.agentLimitLost()),
     ),
   );
 }

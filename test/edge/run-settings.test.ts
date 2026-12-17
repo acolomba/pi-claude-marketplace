@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { It, mock, verify, when } from "strong-mock";
 
 import {
+  judgedToolCall,
   registerRunSettings,
   registerRunSettingsEarly,
 } from "../../extensions/pi-claude-marketplace/edge/run-settings.ts";
@@ -877,4 +878,47 @@ test("D-RG5-07: the late handler passes whether the open record lost its limits 
   // assert
   assert.strictEqual(outcome, undefined);
   verify(judge);
+});
+
+test("D-RG6-04: judgedToolCall with no rule and no inherited limit decides nothing", async () => {
+  // arrange
+  const decide = mock<() => Promise<ToolCallEventResult | undefined>>({
+    exactParams: true,
+    name: "decide",
+  });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const handler = judgedToolCall(() => [], quietJudge(1), decide);
+
+  // act
+  const outcome = await handler(WRITE_CALL, ctx);
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  verify(decide);
+});
+
+test("NFR-2: judgedToolCall refuses a call whose decision throws, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const decide = mock<
+    (
+      event: ToolCallEvent,
+      ctx: ExtensionContext,
+      rules: readonly string[],
+    ) => Promise<ToolCallEventResult | undefined>
+  >({ exactParams: true, name: "decide" });
+  when(() => decide(WRITE_CALL, ctx, ["Write"]))
+    .thenReject(new RangeError("judge failed"))
+    .times(1);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const handler = judgedToolCall(() => ["Write"], judge, decide);
+
+  // act
+  const outcome = await handler(WRITE_CALL, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, WRITE_REFUSAL);
+  assert.deepStrictEqual(diagnostics, ["[run-settings] tool_call of write failed: RangeError"]);
+  verify(decide);
 });
