@@ -107,6 +107,23 @@ describe("messageStarted", () => {
     assert.strictEqual(level.pi.getThinkingLevel(), "high");
   });
 
+  test("FMRUN-02: a typed start runs and adds its limits while a Skill limit is open", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: undefined, limits: ["Skill"] }, undefined);
+    record.expect("<skill>review</skill>", { effort: "high", limits: ["Write"] });
+
+    // act
+    record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(
+      { set: level.set, limits: record.limits() },
+      { set: ["high"], limits: ["Skill", "Write"] },
+    );
+  });
+
   test("FMRUN-01: opens the record at a user message whose text starts with the pending text", () => {
     // arrange
     const level = sessionLevel("medium");

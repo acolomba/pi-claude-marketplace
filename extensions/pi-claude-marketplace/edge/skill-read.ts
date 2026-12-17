@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
-import path from "node:path";
 
-import { fillSkillRead, stagedSkillSettings } from "../orchestrators/skill-invocation.ts";
+import {
+  fillSkillRead,
+  skillReadPath,
+  stagedSkillSettings,
+} from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
@@ -14,18 +17,6 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
-
-/**
- * The file a read tool call names, resolved as Pi's read tool resolves it: a
- * leading `@` dropped, a leading `~` read as the home directory, and a
- * relative path read against the session's directory.
- */
-function readPath(requested: string, cwd: string, home: string): string {
-  const stripped = requested.startsWith("@") ? requested.slice(1) : requested;
-  const expanded =
-    stripped === "~" || stripped.startsWith("~/") ? home + stripped.slice(1) : stripped;
-  return path.resolve(cwd, expanded);
-}
 
 /** A read tool call's `offset` or `limit`, when it is a number. */
 function numberInput(input: unknown): number | undefined {
@@ -83,7 +74,7 @@ export function registerSkillReadFill(
     try {
       request = {
         commands: pi.getCommands(),
-        file: readPath(requested, ctx.cwd, home()),
+        file: skillReadPath(requested, ctx.cwd, home()),
         text,
         offset: numberInput(event.input.offset),
         limit: numberInput(event.input.limit),

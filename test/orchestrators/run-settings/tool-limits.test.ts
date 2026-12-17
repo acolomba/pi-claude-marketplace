@@ -9,11 +9,17 @@ import { toolInfo } from "../../platform/pi-inventory-seed.ts";
 
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
+import type { PluginNamesCache } from "../../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
   ToolCallEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+/** A plugin name table that the judge may not read. */
+function idleNames(): Pick<PluginNamesCache, "get"> {
+  return mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+}
 
 /** A Pi that the judge may not call. */
 function quietPi(): ExtensionAPI {
@@ -65,7 +71,7 @@ test("FMRUN-02: refuses a write call under a Write limit with Claude Code's text
   // arrange
   const pi = quietPi();
   const ctx = quietContext();
-  const judge = createToolLimitJudge(pi);
+  const judge = createToolLimitJudge(pi, idleNames());
 
   // act
   const refusal = await judge.late(WRITE_CALL, ctx, ["Write"]);
@@ -81,7 +87,7 @@ test("FMRUN-02: refuses a write call under a Write limit with Claude Code's text
 
 test("FMRUN-02: passes a read call under a Write limit", async () => {
   // arrange
-  const judge = createToolLimitJudge(quietPi());
+  const judge = createToolLimitJudge(quietPi(), idleNames());
 
   // act
   const refusal = await judge.late(toolCall("read", { path: "notes.txt" }), quietContext(), [
@@ -99,7 +105,7 @@ for (const { label, rules } of [
 ]) {
   test(`D-RG5-04: a limit with ${label} passes a bash call`, async () => {
     // arrange
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const refusal = await judge.late(
@@ -123,7 +129,7 @@ for (const { rule, toolName, claudeName } of [
   test(`D-RG5-04: a rule ${rule} that the specifier compiler cannot read refuses every ${toolName} call`, async () => {
     // arrange
     const ctx = projectContext();
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const refusal = await judge.late(toolCall(toolName, { pattern: "x" }), ctx, [rule]);
@@ -140,7 +146,7 @@ for (const { rule, toolName, claudeName } of [
 test("D-RG5-04: the specifiers of one call are anchored with one read of the session's directory", async () => {
   // arrange
   const ctx = projectContext();
-  const judge = createToolLimitJudge(quietPi());
+  const judge = createToolLimitJudge(quietPi(), idleNames());
 
   // act
   const refusal = await judge.late(toolCall("grep", { pattern: "x" }), ctx, [
@@ -222,7 +228,7 @@ for (const { rule, call, reads, refusal } of [
   test(`D-RG5-03: the early judge answers the rule ${rule} for a ${call.toolName} of ${JSON.stringify(call.input)}`, () => {
     // arrange
     const ctx = projectContext(reads);
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const judged = judge.early(call, ctx, [rule]);
@@ -254,7 +260,7 @@ for (const { rule, call, refusal } of [
   test(`D-RG5-03: the late judge answers a rewrite into ${JSON.stringify(call.input)} under ${rule} with the text of the rewrite`, async () => {
     // arrange
     const ctx = projectContext(2);
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const judged = await judge.late(call, ctx, [rule]);
@@ -268,7 +274,7 @@ for (const { rule, call, refusal } of [
 test("D-RG5-03: a whole Read limit and a path rule give a rewrite into the path the whole-tool text", async () => {
   // arrange
   const ctx = projectContext();
-  const judge = createToolLimitJudge(quietPi());
+  const judge = createToolLimitJudge(quietPi(), idleNames());
 
   // act
   const refusal = await judge.late(toolCall("read", { path: "a.txt" }), ctx, [
@@ -318,7 +324,7 @@ for (const { command, refusal } of [
   test(`D-RG5-03: a Bash(rm *) limit answers the command ${command}`, async () => {
     // arrange
     const ctx = projectContext();
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const answer = await judge.late(toolCall("bash", { command }), ctx, ["Bash(rm *)"]);
@@ -331,7 +337,7 @@ for (const { command, refusal } of [
 
 test("D-RG5-03: a whole-tool limit and a command rule of one tool give the whole-tool text", async () => {
   // arrange
-  const judge = createToolLimitJudge(quietPi());
+  const judge = createToolLimitJudge(quietPi(), idleNames());
 
   // act
   const refusal = await judge.late(
@@ -349,7 +355,7 @@ test("D-RG5-03: a whole-tool limit and a command rule of one tool give the whole
 
 test("D-RG5-03: a PowerShell rule refuses the matching command with its own name", async () => {
   // arrange
-  const judge = createToolLimitJudge(quietPi());
+  const judge = createToolLimitJudge(quietPi(), idleNames());
 
   // act
   const refusal = await judge.late(
@@ -371,7 +377,7 @@ for (const { label, call } of [
 ]) {
   test(`D-RG5-03: a Bash(rm *) limit passes ${label}`, async () => {
     // arrange
-    const judge = createToolLimitJudge(quietPi());
+    const judge = createToolLimitJudge(quietPi(), idleNames());
 
     // act
     const refusal = await judge.late(call, projectContext(), ["Bash(rm *)"]);
@@ -403,7 +409,7 @@ for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]
   test(`D-RG4-02: the limit ${rule} refuses a call of pi-subagents' subagent that starts one child`, async () => {
     // arrange
     const view = provingView("subagent", Promise.resolve(true));
-    const judge = createToolLimitJudge(listingPi(), view);
+    const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
     // act
     const refusal = await judge.late(RUNNER_CALL, quietContext(), [rule]);
@@ -417,7 +423,7 @@ for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]
 test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", async () => {
   // arrange
   const view = provingView("subagent_launch", Promise.resolve(true));
-  const judge = createToolLimitJudge(listingPi(), view);
+  const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
   // act
   const refusal = await judge.late(toolCall("subagent_launch", {}), quietContext(), ["Agent"]);
@@ -430,7 +436,7 @@ test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", 
 test("D-RG4-01: an Agent limit passes a subagent tool from another source", async () => {
   // arrange
   const view = provingView("subagent", Promise.resolve(false));
-  const judge = createToolLimitJudge(listingPi(), view);
+  const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
   // act
   const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
@@ -457,7 +463,7 @@ for (const { label, call, rules } of [
   test(`D-RG4-02: an Agent limit passes ${label} and proves no source`, async () => {
     // arrange
     const view = quietView();
-    const judge = createToolLimitJudge(quietPi(), view);
+    const judge = createToolLimitJudge(quietPi(), idleNames(), view);
 
     // act
     const refusal = await judge.late(call, quietContext(), rules);
@@ -472,7 +478,7 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
   test(`D-RG5-03: the limit ${rule} refuses that agent type with its rule`, async () => {
     // arrange
     const view = provingView("subagent", Promise.resolve(true));
-    const judge = createToolLimitJudge(listingPi(), view);
+    const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
     // act
     const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:reviewer)", rule]);
@@ -489,7 +495,7 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
 test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
   // arrange
   const view = provingView("subagent", Promise.resolve(true));
-  const judge = createToolLimitJudge(listingPi(), view);
+  const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
   // act
   const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:runner)", "Agent"]);
@@ -515,7 +521,7 @@ for (const { label, rejection, kind } of [
     // arrange
     const diagnostics = captureDebugLog(t);
     const view = provingView("subagent", rejection());
-    const judge = createToolLimitJudge(listingPi(), view);
+    const judge = createToolLimitJudge(listingPi(), idleNames(), view);
 
     // act
     const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
@@ -532,7 +538,7 @@ test("D-RG4-01: a read of Pi's tools that throws refuses an Agent call with one 
   // arrange
   const diagnostics = captureDebugLog(t);
   const view = quietView();
-  const judge = createToolLimitJudge(failingPi(new RangeError("no session")), view);
+  const judge = createToolLimitJudge(failingPi(new RangeError("no session")), idleNames(), view);
 
   // act
   const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
@@ -588,7 +594,7 @@ for (const { rule, toolName, tool } of [
   test(`FMRUN-02: the limit ${rule} refuses a direct call of ${toolName} before the hooks`, () => {
     // arrange
     const view = placingView(toolName, tool);
-    const judge = createToolLimitJudge(listingPi("read", toolName), view);
+    const judge = createToolLimitJudge(listingPi("read", toolName), idleNames(), view);
 
     // act
     const refusal = judge.early(toolCall(toolName, { text: "ping" }), quietContext(), [rule]);
@@ -610,6 +616,7 @@ for (const { rule, toolName } of [
     // arrange
     const judge = createToolLimitJudge(
       listingPi(toolName),
+      idleNames(),
       placingView(toolName, adapterTool(toolName)),
     );
 
@@ -625,7 +632,11 @@ test("D-PG1-08: an MCP limit refuses the adapter's cut name of the tool it names
   // arrange
   const rule = `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`;
   const cut = "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b";
-  const judge = createToolLimitJudge(listingPi(cut), placingView(cut, adapterTool(cut)));
+  const judge = createToolLimitJudge(
+    listingPi(cut),
+    idleNames(),
+    placingView(cut, adapterTool(cut)),
+  );
 
   // act
   const refusal = judge.early(toolCall(cut, {}), quietContext(), [rule]);
@@ -637,7 +648,7 @@ test("D-PG1-08: an MCP limit refuses the adapter's cut name of the tool it names
 test("FMRUN-02: a direct MCP call whose name Pi does not list passes, because Pi refuses it", () => {
   // arrange
   const view = quietView();
-  const judge = createToolLimitJudge(listingPi("read"), view);
+  const judge = createToolLimitJudge(listingPi("read"), idleNames(), view);
 
   // act
   const refusal = judge.early(toolCall(ADAPTER_PONG, {}), quietContext(), [ADAPTER_PONG]);
@@ -650,7 +661,7 @@ test("FMRUN-02: a direct MCP call whose name Pi does not list passes, because Pi
 test("FMRUN-02: a proxy call that names a limited tool Pi does not list is refused with that name", () => {
   // arrange
   const view = proxyView(true);
-  const judge = createToolLimitJudge(listingPi("mcp"), view);
+  const judge = createToolLimitJudge(listingPi("mcp"), idleNames(), view);
 
   // act
   const refusal = judge.early(toolCall("mcp", { tool: ADAPTER_PONG, args: {} }), quietContext(), [
@@ -672,7 +683,7 @@ for (const { label, call } of [
   test(`FMRUN-02: a read of Pi's tools that throws rejects ${label} under an MCP limit`, () => {
     // arrange
     const view = quietView();
-    const judge = createToolLimitJudge(failingPi(new RangeError("no session")), view);
+    const judge = createToolLimitJudge(failingPi(new RangeError("no session")), idleNames(), view);
 
     // act
     const judged = (): unknown => judge.early(call, quietContext(), [ADAPTER_PONG]);
@@ -696,7 +707,7 @@ for (const { label, call, rules } of [
     // arrange
     const pi = quietPi();
     const view = quietView();
-    const judge = createToolLimitJudge(pi, view);
+    const judge = createToolLimitJudge(pi, idleNames(), view);
 
     // act
     const refusal = judge.early(call, quietContext(), rules);
@@ -712,6 +723,7 @@ test("FMRUN-02: the late judge refuses an MCP call that the hooks left with the 
   // arrange
   const judge = createToolLimitJudge(
     listingPi(ADAPTER_PONG),
+    idleNames(),
     placingView(ADAPTER_PONG, adapterTool(ADAPTER_PONG)),
   );
 
@@ -729,7 +741,7 @@ test("MHK-02: a proxy-shaped call while the adapter's proxy rule does not apply 
   // arrange
   const name = "mcp__plugin_demo_srv";
   const view = proxyView(false);
-  const judge = createToolLimitJudge(listingPi("read"), view);
+  const judge = createToolLimitJudge(listingPi("read"), idleNames(), view);
 
   // act
   const refusal = judge.early(toolCall(name, { tool: "pong" }), quietContext(), [ADAPTER_PONG]);
@@ -888,7 +900,7 @@ for (const { rule, toolName, input, refusal } of [
 ]) {
   test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, () => {
     // arrange
-    const judge = createToolLimitJudge(listingPi(toolName), proxyView(true));
+    const judge = createToolLimitJudge(listingPi(toolName), idleNames(), proxyView(true));
 
     // act
     const judged = judge.early(toolCall(toolName, input), quietContext(), [rule]);
@@ -900,7 +912,7 @@ for (const { rule, toolName, input, refusal } of [
 
 test("D-RG5-03: a proxy call that another tool made is judged as the model's own call", () => {
   // arrange
-  const judge = createToolLimitJudge(listingPi("mcp"), proxyView(true));
+  const judge = createToolLimitJudge(listingPi("mcp"), idleNames(), proxyView(true));
   const call: ToolCallEvent = { ...toolCall("mcp", { tool: "pong" }), parentToolCallId: "outer" };
 
   // act
@@ -924,7 +936,7 @@ for (const { label, input, refusal } of [
 ]) {
   test(`D-RG5-03: the late judge answers ${label} with the early text`, async () => {
     // arrange
-    const judge = createToolLimitJudge(listingPi("mcp"), proxyView(true));
+    const judge = createToolLimitJudge(listingPi("mcp"), idleNames(), proxyView(true));
 
     // act
     const judged = await judge.late(toolCall("mcp", input), quietContext(), [
@@ -935,3 +947,271 @@ for (const { label, input, refusal } of [
     assert.deepStrictEqual(judged, refusal);
   });
 }
+
+type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
+
+const STAGED_REVIEW = "/project/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md";
+
+function skillCommand(name: string, file: string): PiCommand {
+  return {
+    name,
+    source: "skill",
+    sourceInfo: { path: file, source: "extension", scope: "temporary", origin: "top-level" },
+  };
+}
+
+const REVIEW_COMMAND = skillCommand("skill:demo-review", STAGED_REVIEW);
+
+/** A Pi whose command list the judge reads once. */
+function commandsPi(...commands: PiCommand[]): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  return pi;
+}
+
+/** A plugin name table that the judge reads once for the trusted project, mapping `skills`. */
+function namesOf(skills: Record<string, string>): Pick<PluginNamesCache, "get"> {
+  const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/project", true))
+    .thenResolve({
+      aliases: new Map(),
+      skills: new Map(Object.entries(skills)),
+      commands: new Set(),
+    })
+    .times(1);
+  return names;
+}
+
+/** A context whose directory the judge reads once, and its trust `trust` times. */
+function readContext(trust: number): ExtensionContext {
+  const ctx = projectContext();
+  if (trust > 0) {
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .times(trust);
+  }
+
+  return ctx;
+}
+
+const SKILL_DENIED = { block: true, reason: "Permission to use Skill has been denied." };
+const SKILL_BLOCKED = { block: true, reason: "Skill execution blocked by permission rules" };
+
+for (const rule of ["Skill", "Skill()", "Skill(*)", "Skill(demo:review"]) {
+  test(`FMRUN-02: the limit ${rule} refuses a run_plugin_command call with the text of the whole tool`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(quietPi(), idleNames());
+
+    // act
+    const refusal = await judge.late(
+      toolCall("run_plugin_command", { command: "demo:deploy" }),
+      quietContext(),
+      [rule],
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, SKILL_DENIED);
+  });
+}
+
+test("FMRUN-02: the limit Skill refuses a read of a staged SKILL.md without reading the name table", async () => {
+  // arrange
+  const pi = commandsPi(REVIEW_COMMAND);
+  const ctx = projectContext();
+  const judge = createToolLimitJudge(pi, idleNames());
+
+  // act
+  const refusal = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, ["Skill"]);
+
+  // assert
+  assert.deepStrictEqual(refusal, SKILL_DENIED);
+  verify(pi);
+  verify(ctx);
+});
+
+test("FMRUN-02: the whole Skill limit refuses before a name limit, with its own text", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi(), idleNames());
+
+  // act
+  const refusal = await judge.late(
+    toolCall("run_plugin_command", { command: "demo:review" }),
+    quietContext(),
+    ["Skill(demo:review)", "Skill"],
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, SKILL_DENIED);
+});
+
+for (const { rule, command, refusal } of [
+  { rule: "Skill(demo:review)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:review)", command: "/demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:review)", command: "demo:other", refusal: undefined },
+  { rule: "Skill(demo:review *)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:review *)", command: "demo:other", refusal: undefined },
+  { rule: "Skill(demo:*)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:*)", command: "demo:revert", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:rev:*)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:rev:*)", command: "demo:revert", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:rev*)", command: "demo:review", refusal: undefined },
+  { rule: "Skill(demo:rev*)", command: "demo:revert", refusal: undefined },
+  { rule: "Skill(demo:review:*)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(demo:review:*)", command: "demo:revert", refusal: undefined },
+  { rule: "Skill(review)", command: "demo:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(review)", command: "other:review", refusal: SKILL_BLOCKED },
+  { rule: "Skill(review)", command: "demo:revert", refusal: undefined },
+]) {
+  test(`FMRUN-02: the limit ${rule} answers a run_plugin_command call of ${command}`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(quietPi(), idleNames());
+
+    // act
+    const judged = await judge.late(toolCall("run_plugin_command", { command }), quietContext(), [
+      rule,
+    ]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
+
+test("FMRUN-02: a name limit passes a run_plugin_command call whose command is not a string", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi(), idleNames());
+
+  // act
+  const judged = await judge.late(toolCall("run_plugin_command", { command: 7 }), quietContext(), [
+    "Skill(demo:review)",
+  ]);
+
+  // assert
+  assert.strictEqual(judged, undefined);
+});
+
+for (const { label, requested, home } of [
+  { label: "the plain path", requested: STAGED_REVIEW, home: "/home/ada" },
+  { label: "a path with @", requested: `@${STAGED_REVIEW}`, home: "/home/ada" },
+  {
+    label: "a path with ~",
+    requested: "~/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md",
+    home: "/project",
+  },
+  {
+    label: "a path with ..",
+    requested: "/project/sub/../.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md",
+    home: "/home/ada",
+  },
+  {
+    label: "a relative path",
+    requested: ".pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md",
+    home: "/home/ada",
+  },
+]) {
+  test(`FMRUN-02: the limit Skill(demo:review) refuses a read of the staged demo:review SKILL.md by ${label}`, async () => {
+    // arrange
+    const pi = commandsPi(REVIEW_COMMAND);
+    const names = namesOf({ "demo-review": "demo:review" });
+    const ctx = readContext(1);
+    const judge = createToolLimitJudge(pi, names, undefined, () => home);
+
+    // act
+    const refusal = await judge.late(toolCall("read", { path: requested }), ctx, [
+      "Skill(demo:review)",
+    ]);
+
+    // assert
+    assert.deepStrictEqual(refusal, SKILL_BLOCKED);
+    verify(pi);
+    verify(names);
+    verify(ctx);
+  });
+}
+
+for (const { rule, claudeName } of [
+  { rule: "Skill(demo:other)", claudeName: "demo:review" },
+  { rule: "Skill(demo:review)", claudeName: undefined },
+]) {
+  test(`FMRUN-02: the limit ${rule} passes a read of a staged SKILL.md named ${String(claudeName)}`, async () => {
+    // arrange
+    const pi = commandsPi(REVIEW_COMMAND);
+    const names = namesOf(claudeName === undefined ? {} : { "demo-review": claudeName });
+    const ctx = readContext(1);
+    const judge = createToolLimitJudge(pi, names);
+
+    // act
+    const judged = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, [rule]);
+
+    // assert
+    assert.strictEqual(judged, undefined);
+    verify(names);
+  });
+}
+
+test("FMRUN-02: a Skill limit passes a read of one of Pi's own skills", async () => {
+  // arrange
+  const own = "/project/.pi/skills/review/SKILL.md";
+  const pi = commandsPi(skillCommand("skill:review", own));
+  const ctx = projectContext();
+  const judge = createToolLimitJudge(pi, idleNames());
+
+  // act
+  const judged = await judge.late(toolCall("read", { path: own }), ctx, ["Skill"]);
+
+  // assert
+  assert.strictEqual(judged, undefined);
+  verify(pi);
+  verify(ctx);
+});
+
+test("FMRUN-02: a Skill limit passes a read of another file of a staged skill without reading Pi's commands", async () => {
+  // arrange
+  const ctx = projectContext();
+  const judge = createToolLimitJudge(quietPi(), idleNames());
+
+  // act
+  const judged = await judge.late(
+    toolCall("read", {
+      path: "/project/.pi/pi-claude-marketplace/resources/skills/demo-review/notes.md",
+    }),
+    ctx,
+    ["Skill"],
+  );
+
+  // assert
+  assert.strictEqual(judged, undefined);
+  verify(ctx);
+});
+
+for (const { label, call } of [
+  { label: "a bash call", call: toolCall("bash", { command: "cat SKILL.md" }) },
+  { label: "a read whose path is not a string", call: toolCall("read", { path: 7 }) },
+]) {
+  test(`FMRUN-02: a Skill limit passes ${label} without reading anything`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(quietPi(), idleNames());
+
+    // act
+    const judged = await judge.late(call, quietContext(), ["Skill"]);
+
+    // assert
+    assert.strictEqual(judged, undefined);
+  });
+}
+
+test("FMRUN-02: a name table that fails to load under a Skill name limit rejects the judge", async () => {
+  // arrange
+  const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/project", true))
+    .thenReject(new RangeError("state unreadable"))
+    .times(1);
+  const judge = createToolLimitJudge(commandsPi(REVIEW_COMMAND), names);
+
+  // act & assert
+  await assert.rejects(
+    judge.late(toolCall("read", { path: STAGED_REVIEW }), readContext(1), ["Skill(demo:review)"]),
+    RangeError,
+  );
+});

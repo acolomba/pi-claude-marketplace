@@ -148,10 +148,14 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // from Pi. FMRUN-03: its session start heal registers before the hooks
   // bridge, so the SessionStart hooks read the healed level.
   const runRecord = createRunRecord(pi);
+  // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
+  // line, the skill alias handler, and the tool limit judge share, so all
+  // see the same table. Creating it calls nothing on Pi.
+  const pluginNames = createPluginNamesCache(pi, loadPluginNames);
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
-  const toolLimitJudge = createToolLimitJudge(pi);
+  const toolLimitJudge = createToolLimitJudge(pi, pluginNames);
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
@@ -219,12 +223,8 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // the pi.on call sites + user-scope cache hydrate inside `registerHooksBridge`
   // are guaranteed to complete BEFORE the first Pi event fires.
   //
-  // D-PG6-18: the bridge's resolver of a typed line and the skill alias
-  // handler read one plugin name cache, so both see the same table.
-  //
   // HOOKLATESS-D1: the registration returns the late SessionStart run that the
   // load calls.
-  const pluginNames = createPluginNamesCache(pi, loadPluginNames);
   const hooksBridge = await hooksHydration.registerHooksBridge(pi, {
     cwd: homedir(),
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),

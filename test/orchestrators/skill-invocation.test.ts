@@ -6,6 +6,8 @@ import { describe, test } from "node:test";
 import {
   fillSkillRead,
   invokeBridgedSkill,
+  skillReadPath,
+  stagedSkillName,
   stagedSkillSettings,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -1317,6 +1319,81 @@ describe("stagedSkillSettings", () => {
       // assert
       assert.strictEqual(settings, undefined);
       assert.deepStrictEqual(diagnostics, [expectedLog]);
+    });
+  }
+});
+
+describe("skillReadPath", () => {
+  for (const { requested, file } of [
+    { requested: PROJECT_SKILL, file: PROJECT_SKILL },
+    { requested: `@${PROJECT_SKILL}`, file: PROJECT_SKILL },
+    {
+      requested: ".pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md",
+      file: PROJECT_SKILL,
+    },
+    {
+      requested: "/work/sub/../.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md",
+      file: PROJECT_SKILL,
+    },
+    { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+    { requested: "@~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+    { requested: "~", file: "/home/ada" },
+    { requested: "~ada/SKILL.md", file: "/work/~ada/SKILL.md" },
+  ]) {
+    test(`D-RG5-05: resolves the read path ${requested} as Pi's read tool does`, () => {
+      // act
+      const resolved = skillReadPath(requested, CWD, "/home/ada");
+
+      // assert
+      assert.strictEqual(resolved, file);
+    });
+  }
+});
+
+describe("stagedSkillName", () => {
+  test("D-RG5-05: names the staged skill whose loaded SKILL.md the file is", () => {
+    // act
+    const name = stagedSkillName(readRequest(), dependencies({}));
+
+    // assert
+    assert.strictEqual(name, "demo-greet");
+  });
+
+  test("D-RG5-05: names a user skill under the agent directory", () => {
+    // act
+    const name = stagedSkillName(
+      readRequest({ commands: [skillCommand("skill:demo-greet", USER_SKILL)], file: USER_SKILL }),
+      dependencies({}),
+    );
+
+    // assert
+    assert.strictEqual(name, "demo-greet");
+  });
+
+  for (const { title, overrides } of [
+    {
+      title: "a SKILL.md outside the staged directories with the skill's name",
+      overrides: { file: "/work/skills/demo-greet/SKILL.md" },
+    },
+    {
+      title: "a file of the staged skill that is not its SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md` },
+    },
+    { title: "a staged SKILL.md that Pi did not load as a skill", overrides: { commands: [] } },
+    {
+      title: "one of Pi's own skills",
+      overrides: {
+        commands: [skillCommand("skill:review", "/work/.pi/skills/review/SKILL.md")],
+        file: "/work/.pi/skills/review/SKILL.md",
+      },
+    },
+  ]) {
+    test(`D-RG5-05: names no skill for ${title}`, () => {
+      // act
+      const name = stagedSkillName(readRequest(overrides), dependencies({}));
+
+      // assert
+      assert.strictEqual(name, undefined);
     });
   }
 });

@@ -14,6 +14,7 @@ import { piModel } from "../platform/pi-model-seed.ts";
 import type { SessionBranch } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type { ToolLimitJudge } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
+import type { PluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import type {
   AgentSettledEvent,
   BeforeAgentStartEvent,
@@ -28,6 +29,11 @@ import type {
   ToolCallEvent,
   ToolCallEventResult,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+/** A plugin name table that the judge may not read. */
+function idleNames(): Pick<PluginNamesCache, "get"> {
+  return mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+}
 
 type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
 
@@ -766,7 +772,7 @@ test("FMRUN-02: a write call under only an MCP limit reads no tool list in eithe
   // arrange
   const { record } = recordingRecord(undefined, ["mcp__plugin_demo_srv__pong"]);
   const tools = mock<ExtensionAPI>({ exactParams: true, name: "Pi tools" });
-  const judge = createToolLimitJudge(tools);
+  const judge = createToolLimitJudge(tools, idleNames());
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const early = registerEarly(record, judge);
   const late = register(record, judge);

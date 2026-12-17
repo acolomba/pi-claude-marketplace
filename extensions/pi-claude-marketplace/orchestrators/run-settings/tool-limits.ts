@@ -44,8 +44,22 @@
 // hook. Pi stops at the first block, and between the two handlers only the
 // hooks run, so a call that the late judge finds matched was matched by a
 // hook's rewrite, and its text says so.
+//
+// FMRUN-02 / D-RG5-04: Pi has no Skill tool. The model starts a plugin
+// command with `run_plugin_command` and a plugin skill by reading its staged
+// `SKILL.md` (D-CF3-01, D-RG5-05), so a `Skill` limit refuses those two calls
+// after the PreToolUse hooks. The bare `Skill`, `Skill()`, and `Skill(*)`
+// refuse every such call with Claude Code's text for the tool. `Skill(<name>)`
+// refuses only the plugin skills and commands that `<name>` names, with
+// Claude Code's other text: a trailing ` *` is dropped, a trailing `:*`
+// matches each Claude-form name that starts with the text before it, a name
+// with no plugin matches that skill or command of every plugin, and any other
+// `*` matches nothing. A skill's Claude-form name comes from the plugin name
+// table (D-PG6-19); a skill with no entry there meets only the whole limit.
+// Pi's own skills and typed starts never reach these calls.
 
 import { homedir } from "node:os";
+import path from "node:path";
 
 import { compileIfPredicate, ifFires, MATCH_ALL_IF } from "../../bridges/hooks/if-field/index.ts";
 import {
@@ -71,6 +85,8 @@ import {
 import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
+import { skillReadPath, stagedSkillName } from "../skill-invocation.ts";
 
 import type { CompileIfPredicateContext, IfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
@@ -82,6 +98,7 @@ import type {
   ToolCallEvent,
   ToolCallEventResult,
 } from "../../platform/pi-api.ts";
+import type { PluginNamesCache } from "../skill-alias-state.ts";
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
@@ -148,7 +165,16 @@ interface McpLimit {
   readonly tool: string | undefined;
 }
 
-type ToolLimit = WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit;
+/**
+ * A `Skill` rule: the whole tool when `names` is undefined, else the plugin
+ * skills and commands whose Claude-form name `names` accepts.
+ */
+interface SkillLimit {
+  readonly kind: "skill";
+  readonly names: ((claudeName: string) => boolean) | undefined;
+}
+
+type ToolLimit = WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit;
 
 type PiTools = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
 
@@ -156,6 +182,10 @@ const SEGMENT_SEPARATOR = "__";
 const WHOLE_SERVER_SUFFIX = "__*";
 
 const PATH_DENIED = "File is in a directory that is denied by your permission settings.";
+
+const SKILL_TOOL = "Skill";
+const SKILL_BLOCKED = "Skill execution blocked by permission rules";
+const SKILL_FILE = "SKILL.md";
 
 // pi-mcp-adapter's `formatServerNamespace` starts a namespace it encodes or
 // hashes with this marker, so such a namespace names no server we can read.
@@ -193,6 +223,32 @@ function agentLimit(rule: string, open: number): AgentLimit {
   return { kind: "agent", rule, agentType: inner === "" || inner === "*" ? undefined : inner };
 }
 
+// The Claude-form names that the specifier of `Skill(<name>)` accepts.
+function skillNameMatcher(inner: string): (claudeName: string) => boolean {
+  const name = inner.endsWith(" *") ? inner.slice(0, -2) : inner;
+  if (name.endsWith(":*")) {
+    const prefix = name.slice(0, -2);
+    return (claudeName) => claudeName.startsWith(prefix);
+  }
+
+  if (name.includes("*")) {
+    return () => false;
+  }
+
+  return name.includes(":")
+    ? (claudeName) => claudeName === name
+    : (claudeName) => claudeName.slice(claudeName.indexOf(":") + 1) === name;
+}
+
+// A specifier that is empty, `*`, or not closed limits the whole tool.
+function skillLimit(rule: string, open: number): SkillLimit {
+  const inner = open > 0 && rule.endsWith(")") ? rule.slice(open + 1, -1) : "";
+  return {
+    kind: "skill",
+    names: inner === "" || inner === "*" ? undefined : skillNameMatcher(inner),
+  };
+}
+
 // `mcp__<server>__<tool>` limits one tool; `mcp__<server>` and
 // `mcp__<server>__*` limit the whole server.
 function mcpLimit(rule: string): McpLimit {
@@ -221,6 +277,10 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
   const claudeName = open > 0 ? rule.slice(0, open) : rule;
   if (AGENT_MATCHER_NAMES.includes(claudeName)) {
     return agentLimit(rule, open);
+  }
+
+  if (claudeName === SKILL_TOOL) {
+    return skillLimit(rule, open);
   }
 
   const piName = PI_TOOL_NAMES.get(claudeName);
@@ -535,19 +595,95 @@ async function judgeAgentCall(
   return (await isProvenAgentTool(pi, view, event.toolName)) ? refusal : undefined;
 }
 
+// The Claude-form name of the plugin command a `run_plugin_command` call
+// runs, read as the tool reads it, or `undefined` for a command that is not
+// a string.
+function commandCallName(event: ToolCallEvent): string | undefined {
+  const { command } = event.input as { readonly command?: unknown };
+  return typeof command === "string" ? command.trim().replace(/^\//, "") : undefined;
+}
+
+/** A call that starts a plugin skill or command, with the lookup of its Claude-form name. */
+interface SkillStart {
+  readonly claudeName: () => Promise<string | undefined>;
+}
+
+// D-RG5-05: a `run_plugin_command` call, or a read of a staged `SKILL.md`
+// that Pi loaded. Pi's commands are read only for a file named `SKILL.md`,
+// and the name table only when a rule needs the name.
+function skillStart(
+  pi: PiTools,
+  pluginNames: Pick<PluginNamesCache, "get">,
+  home: () => string,
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): SkillStart | undefined {
+  if (event.toolName === RUN_PLUGIN_COMMAND_TOOL) {
+    const claudeName = commandCallName(event);
+    return { claudeName: () => Promise.resolve(claudeName) };
+  }
+
+  const { path: requested } = event.input as { readonly path?: unknown };
+  if (event.toolName !== "read" || typeof requested !== "string") {
+    return undefined;
+  }
+
+  const { cwd } = ctx;
+  const file = skillReadPath(requested, cwd, home());
+  const generatedName =
+    path.basename(file) === SKILL_FILE
+      ? stagedSkillName({ commands: pi.getCommands(), file, cwd })
+      : undefined;
+  return generatedName === undefined
+    ? undefined
+    : {
+        claudeName: async () =>
+          (await pluginNames.get(cwd, ctx.isProjectTrusted())).skills.get(generatedName),
+      };
+}
+
+// The whole limit refuses first, with its own text; a name limit refuses a
+// start whose Claude-form name it accepts.
+async function judgeSkillCall(
+  pi: PiTools,
+  pluginNames: Pick<PluginNamesCache, "get">,
+  home: () => string,
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): Promise<ToolCallEventResult | undefined> {
+  const skillLimits = limits.filter((limit) => limit.kind === "skill");
+  const start = skillLimits.length > 0 ? skillStart(pi, pluginNames, home, event, ctx) : undefined;
+  if (start === undefined) {
+    return undefined;
+  }
+
+  if (skillLimits.some((limit) => limit.names === undefined)) {
+    return denied(SKILL_TOOL);
+  }
+
+  const claudeName = await start.claudeName();
+  return claudeName !== undefined && skillLimits.some((limit) => limit.names?.(claudeName))
+    ? { block: true, reason: SKILL_BLOCKED }
+    : undefined;
+}
+
 /**
  * Creates the judge of one extension load. Creating it reads nothing from
- * `pi`; `view` places an MCP tool and proves a `subagent` tool's source at
- * the call.
+ * `pi` or `pluginNames`; `pluginNames` is the factory's one plugin name
+ * table (D-PG6-19), `view` places an MCP tool and proves a `subagent` tool's
+ * source at the call, and `home` anchors a read path that starts with `~`.
  *
  * The late judge refuses in this order, so a call that more than one rule
  * refuses gets the text of the first: whole built-in tools, the second pass
  * over the path and MCP limits on the input that the hooks left, then the
- * command rules and the Agent limits.
+ * command rules, the Agent limits, and the Skill limits.
  */
 export function createToolLimitJudge(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">,
+  pluginNames: Pick<PluginNamesCache, "get">,
   view: HookToolView = createHookToolView(pi),
+  home: () => string = homedir,
 ): ToolLimitJudge {
   return {
     early: (event, ctx, rules) => {
@@ -561,7 +697,8 @@ export function createToolLimitJudge(
         rewritePathRefusal(limits, event, ctx) ??
         mcpRefusal(pi, view, limits, event) ??
         commandRefusal(limits, event, ctx) ??
-        (await judgeAgentCall(pi, view, limits, event))
+        (await judgeAgentCall(pi, view, limits, event)) ??
+        (await judgeSkillCall(pi, pluginNames, home, limits, event, ctx))
       );
     },
   };

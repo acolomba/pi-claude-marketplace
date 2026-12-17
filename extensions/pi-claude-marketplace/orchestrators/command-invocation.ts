@@ -60,6 +60,12 @@ import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shel
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
 
+/**
+ * D-CF3-01: the name of the tool the model runs a plugin command with, close
+ * to Claude Code's Skill tool for commands.
+ */
+export const RUN_PLUGIN_COMMAND_TOOL = "run_plugin_command";
+
 /** One typed invocation of a slash command, such as `/demo:greet Ada`. */
 export interface CommandInvocationRequest {
   /** Pi's commands, as `pi.getCommands()` returns them. */

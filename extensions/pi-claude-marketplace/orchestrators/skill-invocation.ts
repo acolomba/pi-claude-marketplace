@@ -334,6 +334,20 @@ export interface SkillReadRequest {
 }
 
 /**
+ * The file a read tool call names, resolved as Pi's read tool resolves it: a
+ * leading `@` dropped, a leading `~` read as the home directory, and a
+ * relative path read against the session's directory. The read's fill, its
+ * start, and the `Skill` limit all resolve a read with it, so they agree on
+ * the file (D-RG5-05).
+ */
+export function skillReadPath(requested: string, cwd: string, home: string): string {
+  const stripped = requested.startsWith("@") ? requested.slice(1) : requested;
+  const expanded =
+    stripped === "~" || stripped.startsWith("~/") ? home + stripped.slice(1) : stripped;
+  return path.resolve(cwd, expanded);
+}
+
+/**
  * The 0-based index of the first body line of `content`, found as Pi's
  * frontmatter parser finds the closing fence: the first line after the first
  * that starts with `---`, when the text starts with `---`. A text without a
@@ -370,6 +384,18 @@ function readSkill(
     agentDir,
   );
   return skill !== undefined && path.resolve(skill.location) === request.file ? skill : undefined;
+}
+
+/**
+ * D-RG5-05: the generated name of the staged skill whose loaded `SKILL.md`
+ * `file` is, or `undefined` for any other file. This is the one test of
+ * whether a read starts a plugin skill.
+ */
+export function stagedSkillName(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
+  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+): string | undefined {
+  return readSkill(request, dependencies.getAgentDir())?.name;
 }
 
 /**

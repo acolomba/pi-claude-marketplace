@@ -25,7 +25,11 @@
 
 import Type from "typebox";
 
-import { expandStagedCommand, listModelCommands } from "../orchestrators/command-invocation.ts";
+import {
+  expandStagedCommand,
+  listModelCommands,
+  RUN_PLUGIN_COMMAND_TOOL,
+} from "../orchestrators/command-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
@@ -44,9 +48,6 @@ import type {
   PiModel,
   PiTextContentBlock,
 } from "../platform/pi-api.ts";
-
-/** The tool's name, close to Claude Code's Skill tool for commands. */
-const RUN_PLUGIN_COMMAND_TOOL = "run_plugin_command";
 
 const PARAMETERS = Type.Object({
   command: Type.String({
