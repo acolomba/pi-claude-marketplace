@@ -127,3 +127,14 @@ current choice. The untracked scratchpad records uncertain decisions.
 The original status glyphs are retained. The logo uses the exact 16×12 bitmap in
 an 8×3 Braille fallback. `PI_BROWSER_LOGO=octant` selects the denser octant form;
 that form still requires font verification in Ghostty.
+
+### State-aware controls
+
+Known on/off states expose one action that changes the current state. Marketplace
+updates and plugin enablement recalculate that action when the target scope
+changes. Autoapply and boolean options use one checkbox.
+
+Bulk controls show one action when all targets share a state, both actions with
+change counts when states are mixed, and neither action when there are no targets.
+Select all and Clear selection also omit actions that would change nothing.
+The command reference still documents both explicit command forms.

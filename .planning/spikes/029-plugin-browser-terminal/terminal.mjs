@@ -623,8 +623,7 @@ export class BrowserPrototype {
           "update",
           "fetch",
           "reinstall",
-          "marketplace autoupdate",
-          "marketplace noautoupdate",
+          m.auto ? "marketplace noautoupdate" : "marketplace autoupdate",
           "marketplace remove",
         ].map((op) =>
           this.action(
@@ -644,10 +643,16 @@ export class BrowserPrototype {
     }
     if (this.page === "filters")
       return [
-        this.action("Select all marketplaces", () => {
-          this.selectedMarkets = new Set(this.markets.map((m) => m.name));
-        }),
-        this.action("Clear marketplace selection", () => this.selectedMarkets.clear()),
+        ...(!this.markets.every((m) => this.selectedMarkets.has(m.name))
+          ? [
+              this.action("Select all marketplaces", () => {
+                this.selectedMarkets = new Set(this.markets.map((m) => m.name));
+              }),
+            ]
+          : []),
+        ...(this.selectedMarkets.size
+          ? [this.action("Clear marketplace selection", () => this.selectedMarkets.clear())]
+          : []),
         ...["installed", "available", "unavailable", "partial", "remote"].map((s) => ({
           label: () =>
             `[${this.statusFilters.has(s) ? "x" : " "}] ${s[0].toUpperCase() + s.slice(1)}`,
@@ -672,7 +677,7 @@ export class BrowserPrototype {
         }),
       ];
     if (this.page === "operation") {
-      const op = d.operation;
+      const op = this.operation();
       const fixed = op === "bootstrap";
       return [
         ...(fixed
@@ -769,12 +774,42 @@ export class BrowserPrototype {
         this.action("Prune unused dependencies", () => this.openOperation("prune")),
       ];
     if (this.page === "market-bulk")
-      return ["marketplace update", "marketplace autoupdate", "marketplace noautoupdate"].map(
-        (op) =>
-          this.action(this.operationLabel(op) + " · all marketplaces", () =>
-            this.openOperation(op),
-          ),
-      );
+      return [
+        this.action("Refresh catalogs · all marketplaces", () =>
+          this.openOperation("marketplace update"),
+        ),
+        this.action("Automatic updates · all marketplaces", () => {
+          this.target = { scope: "user", local: false };
+          this.go("market-auto");
+        }),
+      ];
+    if (this.page === "market-auto") {
+      const markets = this.markets.filter((m) => m.scope === this.target.scope);
+      const on = markets.filter((m) => m.auto).length,
+        off = markets.length - on;
+      return [
+        ...this.options(),
+        ...[false, true].flatMap((enabled) => {
+          const count = enabled ? on : off;
+          return count
+            ? [
+                this.action(
+                  `${enabled ? "Disable" : "Enable"} automatic updates (${count})`,
+                  () => {
+                    this.detail = {
+                      operation: enabled ? "marketplace noautoupdate" : "marketplace autoupdate",
+                    };
+                    this.execute();
+                  },
+                  `${count} marketplace${count === 1 ? "" : "s"} currently ${enabled ? "on" : "off"}; set all ${enabled ? "off" : "on"}.`,
+                ),
+              ]
+            : [];
+        }),
+        ...(!markets.length ? [this.action("No marketplaces in this scope", () => {})] : []),
+        this.action("Back", () => this.back()),
+      ];
+    }
     if (this.page === "autoapply")
       return [
         ...this.options(),
@@ -948,6 +983,20 @@ export class BrowserPrototype {
       }[op] || op[0].toUpperCase() + op.slice(1)
     );
   }
+  operation() {
+    const { operation, subject } = this.detail;
+    if (subject && ["enable", "disable"].includes(operation)) {
+      const record = this.installations.get(`${this.pluginId(subject)}:${this.target.scope}`);
+      if (record) return record.enabled === false ? "enable" : "disable";
+    }
+    if (subject && ["marketplace autoupdate", "marketplace noautoupdate"].includes(operation)) {
+      const market = this.markets.find(
+        (m) => m.name === subject.name && m.scope === this.target.scope,
+      );
+      if (market) return market.auto ? "marketplace noautoupdate" : "marketplace autoupdate";
+    }
+    return operation;
+  }
   layers(record) {
     return record.layers || [record.local ? "local" : "base"];
   }
@@ -1041,9 +1090,10 @@ export class BrowserPrototype {
     return command;
   }
   execute() {
-    const { operation: op, subject } = this.detail;
+    const { subject } = this.detail;
+    const op = this.operation();
     const t = this.target;
-    const intent = { detail: { ...this.detail }, target: { ...t } };
+    const intent = { detail: { ...this.detail, operation: op }, target: { ...t } };
     const command = (Array.isArray(subject) ? subject : [subject])
       .map((s) => this.commandFor(op, s, t))
       .join("\n");
@@ -1117,11 +1167,16 @@ export class BrowserPrototype {
       const name = String(subject).split("/").filter(Boolean).at(-1);
       this.markets.push({ name, scope: t.scope, source: subject, auto: false });
       this.selectedMarkets.add(name);
-    } else if (op === "marketplace autoupdate" || op === "marketplace noautoupdate")
-      this.markets
-        .filter((m) => (!subject || m === subject) && m.scope === t.scope)
-        .forEach((m) => (m.auto = op === "marketplace autoupdate"));
-    else if (op === "import") {
+    } else if (op === "marketplace autoupdate" || op === "marketplace noautoupdate") {
+      const markets = this.markets.filter(
+        (m) => (!subject || m.name === subject.name) && m.scope === t.scope,
+      );
+      if (!markets.length) {
+        this.notify(`No matching marketplaces in ${t.scope} scope.`, true, command);
+        return;
+      }
+      markets.forEach((m) => (m.auto = op === "marketplace autoupdate"));
+    } else if (op === "import") {
       for (const scope of t.scope ? [t.scope] : ["project", "user"])
         if (!this.pending.includes(scope)) this.pending.push(scope);
     } else if (op === "apply") {
@@ -1162,7 +1217,10 @@ export class BrowserPrototype {
     if (this.page === "plugin") {
       this.detail.plugin = this.pluginView(this.detail.plugin, t.scope);
     }
-    if (op === "marketplace remove" && this.page === "market") {
+    if (
+      ["marketplace remove", "marketplace autoupdate", "marketplace noautoupdate"].includes(op) &&
+      this.page === "market"
+    ) {
       const remaining = this.markets.find((m) => m.name === subject.name && m.scope === t.scope);
       if (remaining) this.detail.market = remaining;
       else this.switchTab(2);
@@ -1181,7 +1239,7 @@ export class BrowserPrototype {
       return `Review ${this.operationLabel(this.detail.operation).toLowerCase()}`;
     if (this.page === "operation")
       return (
-        this.operationLabel(this.detail.operation) +
+        this.operationLabel(this.operation()) +
         (Array.isArray(this.detail.subject)
           ? ` · ${this.detail.subject.length} plugin${this.detail.subject.length === 1 ? "" : "s"}`
           : this.detail.subject?.name
@@ -1197,6 +1255,7 @@ export class BrowserPrototype {
         add: "Add marketplace",
         bulk: "Plugin actions",
         "market-bulk": "Marketplace actions",
+        "market-auto": "Automatic updates · all marketplaces",
         autoapply: "Autoapply",
         message: "Message",
         components: "Components and support",

@@ -594,3 +594,112 @@ test("removing the final marketplace declaration returns to its list without sta
   assert.equal(a.installations.size, 1);
   a.dispose();
 });
+
+test("marketplace automatic updates expose one inverse action and refresh after toggling", () => {
+  const f = fixture(),
+    a = f.app,
+    market = a.markets[0];
+  a.go("market", { market });
+  for (const enabled of [false, true]) {
+    assert.equal(market.auto, enabled);
+    const actions = a.items().filter((item) => /automatic updates/.test(a.text(item)));
+    assert.equal(actions.length, 1);
+    assert.equal(a.text(actions[0]), `${enabled ? "Disable" : "Enable"} automatic updates`);
+    actions[0].run();
+    a.execute();
+    assert.equal(market.auto, !enabled);
+    assert.equal(a.page, "market");
+    assert.match(
+      a.messages[0].command,
+      new RegExp(
+        `marketplace ${enabled ? "noautoupdate" : "autoupdate"} community-tools --scope project`,
+      ),
+    );
+  }
+  a.dispose();
+});
+
+test("state actions follow the selected scope for both plugins and marketplaces", () => {
+  const f = fixture(),
+    a = f.app,
+    market = a.markets[0],
+    p = a.plugins[1];
+  const userMarket = { ...market, scope: "user", auto: true };
+  a.markets.push(userMarket);
+  a.openOperation("marketplace autoupdate", market);
+  a.target.scope = "user";
+  assert.match(a.header(), /Disable automatic updates/);
+  assert.ok(a.items().some((item) => a.text(item) === "Disable automatic updates"));
+  a.execute();
+  assert.equal(userMarket.auto, false);
+  assert.equal(market.auto, false);
+  assert.match(a.messages[0].command, /marketplace noautoupdate community-tools --scope user/);
+  a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project", enabled: false });
+  a.openOperation("disable", p);
+  a.target.scope = "project";
+  assert.match(a.header(), /Enable/);
+  a.execute();
+  assert.equal(a.installations.get(`${a.pluginId(p)}:project`).enabled, true);
+  assert.equal(a.installations.get(`${a.pluginId(p)}:user`).enabled, true);
+  assert.match(a.messages[0].command, /enable formatter@marketplace-01 --scope project/);
+  a.dispose();
+});
+
+test("bulk automatic update actions reflect all-off, mixed, all-on, and empty scopes", () => {
+  const f = fixture(),
+    a = f.app;
+  a.go("market-bulk");
+  const menu = a.items().filter((item) => /[Aa]utomatic updates/.test(a.text(item)));
+  assert.equal(menu.length, 1);
+  menu[0].run();
+  const labels = () =>
+    a
+      .items()
+      .map((item) => a.text(item))
+      .filter((label) => /^(Enable|Disable) automatic/.test(label));
+  assert.deepEqual(labels(), ["Enable automatic updates (15)"]);
+  a.markets.find((m) => m.scope === "user").auto = true;
+  assert.deepEqual(labels(), ["Enable automatic updates (14)", "Disable automatic updates (1)"]);
+  a.items()
+    .find((item) => a.text(item).startsWith("Enable automatic"))
+    .run();
+  assert.ok(a.markets.filter((m) => m.scope === "user").every((m) => m.auto));
+  assert.ok(a.markets.filter((m) => m.scope === "project").every((m) => !m.auto));
+  a.items()
+    .find((item) => /Automatic updates/.test(a.text(item)))
+    .run();
+  assert.deepEqual(labels(), ["Disable automatic updates (15)"]);
+  a.target.scope = "project";
+  assert.deepEqual(labels(), ["Enable automatic updates (16)"]);
+  a.markets = a.markets.filter((m) => m.scope !== "project");
+  assert.deepEqual(labels(), []);
+  assert.ok(a.items().some((item) => a.text(item) === "No marketplaces in this scope"));
+  a.dispose();
+});
+
+test("selection actions omit no-ops and Autoapply remains one scope-aware toggle", () => {
+  const f = fixture(),
+    a = f.app;
+  a.go("filters");
+  const labels = () => a.items().map((item) => a.text(item));
+  assert.ok(!labels().includes("Select all marketplaces"));
+  assert.ok(labels().includes("Clear marketplace selection"));
+  a.selectedMarkets.delete(a.markets[0].name);
+  assert.ok(labels().includes("Select all marketplaces"));
+  assert.ok(labels().includes("Clear marketplace selection"));
+  a.selectedMarkets.clear();
+  assert.ok(labels().includes("Select all marketplaces"));
+  assert.ok(!labels().includes("Clear marketplace selection"));
+  a.target = { scope: "user", local: false };
+  a.go("autoapply");
+  const toggle = () => a.items().find((item) => /Autoapply/.test(a.text(item)));
+  assert.equal(a.text(toggle()), "[ ] Autoapply");
+  toggle().run();
+  assert.equal(a.text(toggle()), "[x] Autoapply");
+  a.target.local = true;
+  assert.equal(a.text(toggle()), "[ ] Autoapply");
+  a.target.local = false;
+  toggle().run();
+  assert.equal(a.text(toggle()), "[ ] Autoapply");
+  a.dispose();
+});
