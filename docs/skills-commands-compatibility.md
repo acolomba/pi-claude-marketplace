@@ -136,6 +136,8 @@ The effort words are `low`, `medium`, `high`, `xhigh`, and `max`, trimmed and in
 
 The name is the one Claude Code gives a command, even where Pi shows another one: `/demo:lint` for `commands/demo-lint.md` is `demo:demo-lint`, the Windows `/demo.deploy` is `demo:deploy`, and a command whose frontmatter sets `name: fancy` is `demo:fancy`. A command staged before its Claude Code name was recorded is judged by its Pi name. Install rewrites the plugin's references to its own skills and commands into Pi names, but not in the `disallowed-tools` value, which keeps the names the plugin wrote. The model's command tool lists and takes the Pi names.
 
+An earlier release of this extension rewrote the `disallowed-tools` value too, into Pi names, and did not apply the field. So a `Skill(<name>)` rule in a plugin that an earlier release installed matches nothing until the plugin is staged again: run `/claude:plugin reinstall` for it, or `/claude:plugin update` when it has a new version. Nothing that worked before stops working, and the other rules of the field work without that step.
+
 A rule is judged on the input that the `PreToolUse` hooks leave. A hook's `allow` or `ask` does not lift a limit. A hook that rewrites a call into a limited command, tool, or file gets the call refused after the hooks. For a path rule, the text has two lines:
 
 ```text
