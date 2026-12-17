@@ -59,18 +59,18 @@ test("scrollbar arrows move one entry, paging moves one viewport, dragging reach
   const a = f.app,
     click = (x, y, b = 0) => f.key(`\x1b[<${b};${x + 1};${y + 1}M`);
   const size = a.capacity;
-  click(a.width - 2, a.listTop + a.listHeight - 1);
+  click(a.width - 4, a.listTop + a.listHeight - 1);
   assert.equal(a.offset, 1);
   f.key("next");
   assert.equal(a.offset, size + 1);
   f.key("previous");
   assert.equal(a.offset, 1);
-  click(a.width - 2, a.listTop);
+  click(a.width - 4, a.listTop);
   assert.equal(a.offset, 0);
-  click(a.width - 2, a.listTop + a.thumbStart);
-  click(a.width - 2, a.listTop + a.listHeight - 2, 32);
+  click(a.width - 4, a.listTop + a.thumbStart);
+  click(a.width - 4, a.listTop + a.listHeight - 2, 32);
   assert.equal(a.offset, a.maxOffset);
-  f.key("\x1b[<0;99;25m");
+  f.key("\x1b[<0;97;25m");
   f.key("home");
   assert.equal(a.offset, 0);
   a.dispose();

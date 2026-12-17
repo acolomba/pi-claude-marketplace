@@ -19,6 +19,7 @@ const ESC = "\x1b[";
 const reset = `${ESC}0m`;
 const cyan = (s) => `${ESC}38;5;117m${s}${reset}`;
 const muted = (s) => `${ESC}38;5;245m${s}${reset}`;
+const scrollbarTrack = (s) => `${ESC}38;2;168;168;168m${s}${reset}`;
 const red = (s) => `${ESC}38;2;255;82;82m${s}${reset}`;
 const inverse = (s) => `${ESC}7m${s}${reset}`;
 const tabs = ["Search", "Installed", "Marketplaces", "Changes", "Messages", "Settings"];
@@ -1185,7 +1186,7 @@ export class BrowserPrototype {
           this.hits.push({
             x: 0,
             y: lines.length,
-            width: width - 3,
+            width: width - 4,
             run: (x) => {
               if (item.choice) {
                 const start = this.text(item).indexOf(text);
@@ -1204,16 +1205,16 @@ export class BrowserPrototype {
             },
           });
       } else if (!this.activeItems.length && row === 0) line = muted("  No matching items.");
-      line += " ".repeat(Math.max(0, width - 2 - visibleWidth(line)));
+      line += " ".repeat(Math.max(0, width - 4 - visibleWidth(line)));
       if (this.activeItems.length > this.capacity)
         line +=
           row === 0
-            ? muted("↑")
+            ? scrollbarTrack("↑")
             : row === this.listHeight - 1
-              ? muted("↓")
+              ? scrollbarTrack("↓")
               : row >= this.thumbStart && row < this.thumbStart + thumbSize
                 ? "┃"
-                : muted("│");
+                : scrollbarTrack("│");
       put(line);
     }
     const total = this.activeItems.length;
@@ -1304,7 +1305,7 @@ export class BrowserPrototype {
     }
     if (b !== 0) return true;
     if (
-      x === this.width - 2 &&
+      x === this.width - 4 &&
       y >= this.listTop &&
       y < this.listTop + this.listHeight &&
       this.maxOffset > 0
