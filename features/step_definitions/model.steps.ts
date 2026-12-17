@@ -23,11 +23,14 @@
  * restored for it, and names the default model in the user's settings before
  * Pi starts, so that a resumed session's PostModelSwitch run has a fresh
  * model to switch from (D-RG3-04). A scenario reads the thinking level Pi
- * holds over RPC, as the user sees it in Pi's footer (FMRUN-03).
+ * holds over RPC, as the user sees it in Pi's footer (FMRUN-03), and switch
+ * the model while the tool of a prompt runs: the step waits for a marker file
+ * that the running tool creates, switches, and removes the marker, which ends
+ * the tool's wait loop.
  */
 
 import assert from "node:assert/strict";
-import { access, readFile, realpath } from "node:fs/promises";
+import { access, readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -41,7 +44,8 @@ import {
 } from "../lib/pi-launch-environment.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
-import { readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
+import { promptUntilToolMarker } from "../lib/running-tool-marker.ts";
+import { finishPromptTurn, readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import {
   callMessageRows,
   modelCallsOf,
@@ -400,6 +404,24 @@ When(
     await this.switchModel(model);
     const prompt = expandTokens(text, this.tokens);
     this.recordTurn(await runPromptTurn(this.pi, harness, prompt, start));
+  },
+);
+
+// FMRUN-03: the turn starts before the prompt, so it holds every call of the
+// run, before and after the switch. The marker's removal is registered before
+// the prompt, so it ends the tool's wait loop whatever fails.
+When(
+  "the user prompts {string} and switches the model to {string} once the running tool has created {string}",
+  async function (this: ScenarioWorld, text: string, model: string, marker: string) {
+    const markerFile = path.join(this.tokens.projectDir, marker);
+    this.onRelease(() => rm(markerFile, { force: true }));
+    const harness = this.profileHarness();
+    const start = await readTurnStart(this.pi, harness);
+    const prompt = expandTokens(text, this.tokens);
+    await promptUntilToolMarker(this.pi, prompt, markerFile);
+    await this.switchModel(model);
+    await rm(markerFile, { force: true });
+    this.recordTurn(await finishPromptTurn(this.pi, harness, prompt, "started", start));
   },
 );
 

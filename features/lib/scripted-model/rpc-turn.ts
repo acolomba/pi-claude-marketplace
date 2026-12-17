@@ -70,6 +70,21 @@ export async function runPromptTurn(
     assert.fail(`Pi refused the prompt: ${JSON.stringify(response)}`);
   }
 
+  return finishPromptTurn(pi, harness, prompt, disposition, start);
+}
+
+/**
+ * Waits for the end of the turn of `prompt`, which Pi took with
+ * `disposition`, and returns the turn from `start` on. Fails when the turn
+ * ends aborted, faults, or calls the model past the end of its script.
+ */
+export async function finishPromptTurn(
+  pi: PiProcess,
+  harness: string,
+  prompt: string,
+  disposition: string,
+  start: TurnStart,
+): Promise<PromptTurn> {
   if (disposition !== "handled") {
     const settled = await pi.waitForRecord(
       start.from,

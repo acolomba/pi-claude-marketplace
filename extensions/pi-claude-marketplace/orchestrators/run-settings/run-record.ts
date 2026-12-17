@@ -18,12 +18,24 @@
 // another level since the record last set one, that level becomes the one to
 // restore.
 //
+// FMRUN-03: a run can also end with no `agent_settled`, when its
+// `before_agent_start` fails, so the next run closes a record still open when
+// it starts. A typed start whose text no user message matched, because a
+// later `input` handler rewrote it, opens the record when its run starts. An
+// idle prompt drops the pending starts of an earlier prompt whose run never
+// started; a prompt queued during a run keeps them.
+//
+// D-RG5-02: a model switch during the run makes Pi set the level for the new
+// model, so the record takes that level as the one it set, and the session's
+// level still comes back at the end.
+//
 // D-RG5-02 / FMRUN-03: before the record sets a level it appends an open
 // session entry with the level to restore and the level it sets, and when it
 // closes a record that appended one it appends a closed entry. A session that
 // starts again after a killed Pi heals from the last such entry.
 
 import { thinkingLevelAtOrBelow } from "../../platform/pi-api.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { lastRunSettingsEntry, RUN_SETTINGS_ENTRY_TYPE } from "./run-entry.ts";
 
@@ -44,6 +56,16 @@ export interface RunRecord {
   readonly start: (settings: RunSettings, model: PiModel | undefined) => void;
   /** Closes the record at the end of the run and drops every pending start. */
   readonly settle: () => void;
+  /** Drops every pending start when the user's input is idle, not queued into a run. */
+  readonly inputArrived: (queued: boolean) => void;
+  /**
+   * Closes a record that is still open when a run starts. For a user prompt,
+   * a pending start that `prompt` equals or starts with waits for its
+   * message, and any other one opens the record for `model`.
+   */
+  readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => void;
+  /** Takes the level Pi set for a model switch as the level the record set. */
+  readonly modelSelected: () => void;
   /**
    * Drops the record and every pending start without touching the level,
    * then heals the level that the last run settings entry of `branch` left.
@@ -113,6 +135,24 @@ export function createRunRecord(
     record.set = kept;
   }
 
+  // Closes the open record: the session gets its level back while the level
+  // the record set is still current, and a closed entry follows an open one.
+  function close(): void {
+    const record = open;
+    open = undefined;
+    if (record === undefined) {
+      return;
+    }
+
+    if (record.set !== undefined && pi.getThinkingLevel() === record.set) {
+      pi.setThinkingLevel(record.restore);
+    }
+
+    if (record.entered) {
+      append({ state: "closed" });
+    }
+  }
+
   return {
     expect: (text, settings) => {
       pending.push({ text, settings });
@@ -126,15 +166,41 @@ export function createRunRecord(
     },
     start,
     settle: () => {
-      const record = open;
-      open = undefined;
       pending.length = 0;
-      if (record?.set !== undefined && pi.getThinkingLevel() === record.set) {
-        pi.setThinkingLevel(record.restore);
+      close();
+    },
+    inputArrived: (queued) => {
+      if (!queued) {
+        pending.length = 0;
+      }
+    },
+    runStarting: (prompt, model) => {
+      close();
+      if (prompt === undefined) {
+        return;
       }
 
-      if (record?.entered === true) {
-        append({ state: "closed" });
+      const waiting = pending.filter((entry) => prompt.startsWith(entry.text));
+      const unmatched = pending.filter((entry) => !waiting.includes(entry));
+      pending.splice(0, pending.length, ...waiting);
+      for (const entry of unmatched) {
+        hookDebugLog(
+          "before_agent_start opened a start that no user message matched",
+          "run-settings",
+        );
+        start(entry.settings, model);
+      }
+    },
+    modelSelected: () => {
+      const record = open;
+      if (record?.set === undefined) {
+        return;
+      }
+
+      const level = pi.getThinkingLevel();
+      if (level !== record.set) {
+        append({ state: "open", restore: record.restore, set: level });
+        record.set = level;
       }
     },
     sessionStarted: (branch) => {

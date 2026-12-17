@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import { RUN_SETTINGS_ENTRY_TYPE } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import { createRunRecord } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type { SessionBranch } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
@@ -518,4 +519,203 @@ describe("sessionStarted", () => {
       assert.deepStrictEqual({ reads: level.reads(), calls: level.calls }, { reads: 0, calls: [] });
     });
   }
+});
+
+describe("inputArrived", () => {
+  test("FMRUN-03: an idle input drops every pending start", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.expect("<skill>review</skill>", { effort: "high" });
+
+    // act
+    record.inputArrived(false);
+    record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, []);
+  });
+
+  test("FMRUN-03: a pending start that a failed prompt left opens nothing at the next idle prompt", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.expect("<skill>review</skill>", { effort: "high" });
+
+    // act
+    record.inputArrived(false);
+    record.runStarting("Thanks.", undefined);
+    record.messageStarted("Thanks.", undefined);
+
+    // assert
+    assert.deepStrictEqual({ set: level.set, entries: level.entries }, { set: [], entries: [] });
+  });
+
+  test("FMRUN-03: two skills queued during a run keep their starts until their messages start", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.inputArrived(true);
+    record.expect("<skill>review</skill>", { effort: "high" });
+    record.inputArrived(true);
+    record.expect("<skill>audit</skill>", { effort: "max" });
+
+    // act
+    record.messageStarted("<skill>review</skill>", undefined);
+    record.messageStarted("<skill>audit</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high", "max"]);
+  });
+});
+
+describe("runStarting", () => {
+  test("FMRUN-03: closes a record that is still open when the next run starts", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+
+    // act
+    record.runStarting("Thanks.", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high", "medium"]);
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "medium", set: "high" }),
+      runEntry({ state: "closed" }),
+    ]);
+  });
+
+  for (const { label, prompt } of [
+    { label: "equals", prompt: "<skill>review</skill>" },
+    { label: "starts with", prompt: "<skill>review</skill>\n[image 1]" },
+  ]) {
+    test(`FMRUN-01: a pending start that the prompt ${label} waits for its user message`, () => {
+      // arrange
+      const level = sessionLevel("medium");
+      const record = createRunRecord(level.pi);
+      record.expect("<skill>review</skill>", { effort: "high" });
+
+      // act
+      record.runStarting(prompt, undefined);
+      const atRunStart = [...level.set];
+      record.messageStarted(prompt, undefined);
+
+      // assert
+      assert.deepStrictEqual({ atRunStart, set: level.set }, { atRunStart: [], set: ["high"] });
+    });
+  }
+
+  test("FMRUN-01: a pending start whose text a later handler rewrote opens the record at the start of its run, with one debug line", (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.expect("<skill>review</skill>", { effort: "high" });
+
+    // act
+    record.runStarting("Rewritten review.", undefined);
+    record.messageStarted("Rewritten review.", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high"]);
+    assert.deepStrictEqual(diagnostics, [
+      "[run-settings] before_agent_start opened a start that no user message matched",
+    ]);
+  });
+
+  test("FMRUN-03: closes the old record before it opens a start that no user message matched", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+    record.expect("<skill>audit</skill>", { effort: "max" });
+
+    // act
+    record.runStarting("Rewritten audit.", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.calls, [
+      'entry {"state":"open","restore":"medium","set":"high"}',
+      "set high",
+      "set medium",
+      'entry {"state":"closed"}',
+      'entry {"state":"open","restore":"medium","set":"max"}',
+      "set max",
+    ]);
+  });
+
+  test("FMRUN-03: a run that a custom message starts only closes the record", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+    record.expect("<skill>review</skill>", { effort: "max" });
+
+    // act
+    record.runStarting(undefined, undefined);
+    const afterRunStart = [...level.set];
+    record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(
+      { afterRunStart, set: level.set },
+      { afterRunStart: ["high", "medium"], set: ["high", "medium", "max"] },
+    );
+  });
+});
+
+describe("modelSelected", () => {
+  test("D-RG5-02: takes the level Pi set for a model switch as the level the record set", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+    level.choose("medium");
+
+    // act
+    record.modelSelected();
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high", "low"]);
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "low", set: "high" }),
+      runEntry({ state: "open", restore: "low", set: "medium" }),
+      runEntry({ state: "closed" }),
+    ]);
+  });
+
+  test("D-RG5-02: a switch that keeps the level the record set appends nothing", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+
+    // act
+    record.modelSelected();
+
+    // assert
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "low", set: "high" }),
+    ]);
+  });
+
+  test("D-RG5-02: a switch while no record set a level reads and changes nothing", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: undefined }, undefined);
+    const readsBefore = level.reads();
+
+    // act
+    record.modelSelected();
+
+    // assert
+    assert.deepStrictEqual(
+      { reads: level.reads() - readsBefore, calls: level.calls },
+      { reads: 0, calls: [] },
+    );
+  });
 });

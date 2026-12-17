@@ -14,14 +14,18 @@ import type { SessionBranch } from "../../extensions/pi-claude-marketplace/orche
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   AgentSettledEvent,
+  BeforeAgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
+  InputEvent,
+  InputEventResult,
   MessageStartEvent,
+  ModelSelectEvent,
   PiModel,
   SessionStartEvent,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-type Listener<E> = (event: E, ctx: ExtensionContext) => void;
+type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
 
 /**
  * A run record that writes each call it gets to `calls`, and runs `fault`
@@ -54,34 +58,47 @@ function recordingRecord(fault?: () => never): {
       sessionStarted: (branch) => {
         called(`session started with ${String(branch.length)} entries`);
       },
+      inputArrived: (queued) => {
+        called(`input arrived, queued ${String(queued)}`);
+      },
+      runStarting: (prompt, model) => {
+        called(`run starting ${prompt ?? "with no prompt"} on ${model?.id ?? "no model"}`);
+      },
+      modelSelected: () => {
+        called("model selected");
+      },
     },
     calls,
   };
 }
 
 /** A listener that runs the captured one, and fails when none was captured. */
-function capturedListener<E>(
-  captured: { readonly value: Listener<E> | undefined },
+function capturedListener<E, R = void>(
+  captured: { readonly value: Listener<E, R> | undefined },
   name: string,
-): Listener<E> {
+): Listener<E, R> {
   return (event, ctx) => {
     if (captured.value === undefined) {
       throw new Error(`the handler registered no ${name} listener`);
     }
 
-    captured.value(event, ctx);
+    return captured.value(event, ctx);
   };
 }
 
-/** Registers the handlers on a strict Pi mock and captures both listeners. */
+/** Registers the late handlers on a strict Pi mock, in order, and captures their listeners. */
 function register(record: RunRecord): {
   readonly pi: ExtensionAPI;
   readonly messageStart: Listener<MessageStartEvent>;
   readonly settled: Listener<AgentSettledEvent>;
+  readonly runStart: Listener<BeforeAgentStartEvent>;
+  readonly modelSelect: Listener<ModelSelectEvent>;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const messageStart = It.willCapture<Listener<MessageStartEvent>>("message start");
   const settled = It.willCapture<Listener<AgentSettledEvent>>("agent settled");
+  const runStart = It.willCapture<Listener<BeforeAgentStartEvent>>("before agent start");
+  const modelSelect = It.willCapture<Listener<ModelSelectEvent>>("model select");
   when(() => {
     pi.on("message_start", messageStart);
   })
@@ -92,29 +109,92 @@ function register(record: RunRecord): {
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("before_agent_start", runStart);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("model_select", modelSelect);
+  })
+    .thenReturn()
+    .times(1);
   registerRunSettings(pi, record);
   return {
     pi,
     messageStart: capturedListener(messageStart, "message start"),
     settled: capturedListener(settled, "agent settled"),
+    runStart: capturedListener(runStart, "before agent start"),
+    modelSelect: capturedListener(modelSelect, "model select"),
   };
 }
 
-/** Registers the early handler on a strict Pi mock and captures its listener. */
+/** Registers the early handlers on a strict Pi mock and captures their listeners. */
 function registerEarly(record: RunRecord): {
   readonly pi: ExtensionAPI;
   readonly sessionStart: Listener<SessionStartEvent>;
+  readonly input: Listener<InputEvent, InputEventResult>;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const sessionStart = It.willCapture<Listener<SessionStartEvent>>("session start");
+  const input = It.willCapture<Listener<InputEvent, InputEventResult>>("input");
   when(() => {
     pi.on("session_start", sessionStart);
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("input", input);
+  })
+    .thenReturn()
+    .times(1);
   registerRunSettingsEarly(pi, record);
-  return { pi, sessionStart: capturedListener(sessionStart, "session start") };
+  return {
+    pi,
+    sessionStart: capturedListener(sessionStart, "session start"),
+    input: capturedListener(input, "input"),
+  };
 }
+
+/** A context that a run start reads its model from once. */
+function runContext(model: PiModel | undefined): ExtensionContext {
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.model)
+    .thenReturn(model)
+    .times(1);
+  return ctx;
+}
+
+function userRunStart(prompt: string): BeforeAgentStartEvent {
+  return {
+    type: "before_agent_start",
+    messageType: "user",
+    prompt,
+    systemPrompt: "",
+    systemPromptOptions: {},
+  } as BeforeAgentStartEvent;
+}
+
+const CUSTOM_RUN_START = {
+  type: "before_agent_start",
+  messageType: "custom",
+  message: { role: "custom", customType: "note", content: "go", display: false, timestamp: 1 },
+  systemPrompt: "",
+  systemPromptOptions: {},
+} as BeforeAgentStartEvent;
+
+function input(streamingBehavior?: "steer" | "followUp"): InputEvent {
+  return streamingBehavior === undefined
+    ? { type: "input", text: "go", source: "rpc" }
+    : { type: "input", text: "go", source: "rpc", streamingBehavior };
+}
+
+const MODEL_SELECTED: ModelSelectEvent = {
+  type: "model_select",
+  model: piModel(true),
+  previousModel: undefined,
+  source: "set",
+};
 
 /** A context whose session branch a session start reads once. */
 function branchContext(branch: SessionBranch): ExtensionContext {
@@ -321,4 +401,113 @@ test("NFR-2: a session start whose record throws returns with one debug line", (
   // assert
   assert.deepStrictEqual(calls, ["session started with 0 entries"]);
   assert.deepStrictEqual(diagnostics, ["[run-settings] session_start failed: TypeError"]);
+});
+
+for (const { label, behavior, queued } of [
+  { label: "an idle input", behavior: undefined, queued: false },
+  { label: "a steer", behavior: "steer" as const, queued: true },
+  { label: "a follow-up", behavior: "followUp" as const, queued: true },
+]) {
+  test(`FMRUN-03: ${label} reaches the record as queued ${String(queued)} and continues`, () => {
+    // arrange
+    const { record, calls } = recordingRecord();
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const { input: inputListener } = registerEarly(record);
+
+    // act
+    const outcome = inputListener(input(behavior), ctx);
+
+    // assert
+    assert.deepStrictEqual(outcome, { action: "continue" });
+    assert.deepStrictEqual(calls, [`input arrived, queued ${String(queued)}`]);
+  });
+}
+
+test("NFR-2: an input whose record throws continues with one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(() => {
+    throw new RangeError("no pending");
+  });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { input: inputListener } = registerEarly(record);
+
+  // act
+  const outcome = inputListener(input(), ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "continue" });
+  assert.deepStrictEqual(diagnostics, ["[run-settings] input failed: RangeError"]);
+});
+
+test("FMRUN-03: a run that a user prompt starts passes the prompt and the model to the record", () => {
+  // arrange
+  const { record, calls } = recordingRecord();
+  const ctx = runContext(piModel(true));
+  const { runStart } = register(record);
+
+  // act
+  runStart(userRunStart("<skill>review</skill>"), ctx);
+
+  // assert
+  assert.deepStrictEqual(calls, ["run starting <skill>review</skill> on faux-1"]);
+  verify(ctx);
+});
+
+test("FMRUN-03: a run that a custom message starts passes no prompt to the record", () => {
+  // arrange
+  const { record, calls } = recordingRecord();
+  const ctx = runContext(undefined);
+  const { runStart } = register(record);
+
+  // act
+  runStart(CUSTOM_RUN_START, ctx);
+
+  // assert
+  assert.deepStrictEqual(calls, ["run starting with no prompt on no model"]);
+});
+
+test("NFR-2: a run start whose record throws returns with one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(() => {
+    throw new TypeError("no level");
+  });
+  const ctx = runContext(undefined);
+  const { runStart } = register(record);
+
+  // act
+  runStart(userRunStart("go"), ctx);
+
+  // assert
+  assert.deepStrictEqual(diagnostics, ["[run-settings] before_agent_start failed: TypeError"]);
+});
+
+test("D-RG5-02: a model switch reaches the record", () => {
+  // arrange
+  const { record, calls } = recordingRecord();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { modelSelect } = register(record);
+
+  // act
+  modelSelect(MODEL_SELECTED, ctx);
+
+  // assert
+  assert.deepStrictEqual(calls, ["model selected"]);
+});
+
+test("NFR-2: a model switch whose record throws returns with one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(() => {
+    throw new RangeError("no level");
+  });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { modelSelect } = register(record);
+
+  // act
+  modelSelect(MODEL_SELECTED, ctx);
+
+  // assert
+  assert.deepStrictEqual(diagnostics, ["[run-settings] model_select failed: RangeError"]);
 });

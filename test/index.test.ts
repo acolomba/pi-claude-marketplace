@@ -436,6 +436,11 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("input", It.willCapture<EventListener<InputEvent>>("run settings input"));
+  })
+    .thenReturn()
+    .times(1);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {
@@ -635,6 +640,19 @@ async function loadExtension(
     .times(1);
   when(() => {
     pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("run settings end"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on(
+      "before_agent_start",
+      It.willCapture<EventListener<BeforeAgentStartEvent>>("run settings run start"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("model_select", It.willCapture<EventListener<ModelSelectEvent>>("run settings model"));
   })
     .thenReturn()
     .times(1);

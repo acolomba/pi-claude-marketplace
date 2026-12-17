@@ -147,3 +147,34 @@ Feature: Skill run effort
     Given pi's process has died during the run of the prompt "/skill:demo-review", once its tool created "tool-running"
     When the user starts pi again after the crash and continues the last session
     Then pi's thinking level is "medium"
+
+  Scenario: A model switch during the run of a skill still gives the session its level back
+    Given pi runs with a scripted model that reasons and the extra model "lean" that lacks the thinking level "high"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "low"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and switches the model to "lean" once the running tool has created "tool-running"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | medium         |
+    Then pi's thinking level is "low"
