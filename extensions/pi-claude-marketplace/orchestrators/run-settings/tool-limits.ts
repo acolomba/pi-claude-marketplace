@@ -57,6 +57,16 @@
 // `*` matches nothing. A skill's Claude-form name comes from the plugin name
 // table (D-PG6-19); a skill with no entry there meets only the whole limit.
 // Pi's own skills and typed starts never reach these calls.
+//
+// D-RG5-07: a pi-subagents background child judges the rules it inherited
+// from the run that started it beside the rules of its own open record. The
+// early judge refuses a tool that an inherited rule without a specifier names,
+// before any PreToolUse hook, with Claude Code's text for a tool that a child
+// lacks, and judges inherited path and MCP rules as it judges the record's.
+// The late judge judges the inherited rules with a specifier with the main
+// session's texts, and the inherited MCP rules again with the child text, on
+// the input that the hooks left. A child whose inherited value cannot be read
+// refuses every call, because a limit must not fail open (D-RG5-04).
 
 import { homedir } from "node:os";
 import path from "node:path";
@@ -99,19 +109,21 @@ import type {
   ToolCallEventResult,
 } from "../../platform/pi-api.ts";
 import type { PluginNamesCache } from "../skill-alias-state.ts";
+import type { ChildLimits } from "./child-limits.ts";
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
   /**
-   * The refusal of a call that `rules` limit, judged on the model's own
-   * input before the PreToolUse hooks run, or `undefined` for a call they
-   * leave. Throws when the read of Pi's tools throws.
+   * Resolves to the refusal of a call that `rules` or the inherited rules
+   * limit, judged on the model's own input before the PreToolUse hooks run,
+   * or to `undefined` for a call they leave. Rejects when the read of Pi's
+   * tools throws.
    */
   readonly early: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
     rules: readonly string[],
-  ) => ToolCallEventResult | undefined;
+  ) => Promise<ToolCallEventResult | undefined>;
   /**
    * Resolves to the refusal of a call that `rules` limit, judged on the input
    * as the PreToolUse hooks left it, or to `undefined` for a call they leave.
@@ -121,6 +133,8 @@ export interface ToolLimitJudge {
     ctx: ExtensionContext,
     rules: readonly string[],
   ) => Promise<ToolCallEventResult | undefined>;
+  /** Whether the load inherited one or more rules, or a value it cannot read. */
+  readonly inheritsLimits: () => boolean;
 }
 
 /** A rule that limits a whole built-in tool. */
@@ -182,6 +196,9 @@ const SEGMENT_SEPARATOR = "__";
 const WHOLE_SERVER_SUFFIX = "__*";
 
 const PATH_DENIED = "File is in a directory that is denied by your permission settings.";
+
+const INHERITED_UNREADABLE =
+  "The inherited tool limits cannot be read, so every tool call is refused.";
 
 const SKILL_TOOL = "Skill";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
@@ -303,14 +320,22 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     : { kind: "command", claudeName, piName, predicate };
 }
 
-function compileLimits(rules: readonly string[], ctx: ExtensionContext): ToolLimit[] {
+/** The limits of the record's `rules` and of the inherited ones, anchored with one read. */
+function compileLimits(
+  rules: readonly string[],
+  inherited: readonly string[],
+  ctx: ExtensionContext,
+): { readonly limits: ToolLimit[]; readonly inheritedLimits: ToolLimit[] } {
   let anchors: CompileIfPredicateContext | undefined;
   const anchorsOf = (): CompileIfPredicateContext => {
     anchors ??= ifContext(ctx);
     return anchors;
   };
 
-  return rules.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
+  const compile = (list: readonly string[]): ToolLimit[] =>
+    list.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
+
+  return { limits: compile(rules), inheritedLimits: compile(inherited) };
 }
 
 function denied(claudeName: string): ToolCallEventResult {
@@ -388,8 +413,19 @@ function rewritePathRefusal(
     : undefined;
 }
 
+/** The refusal of a limited MCP call, given the name the model called. */
+type McpRefuse = (name: string) => ToolCallEventResult;
+
 function noSuchTool(name: string): ToolCallEventResult {
   return { block: true, reason: `Error: No such tool available: ${name}` };
+}
+
+// D-RG5-07: Claude Code's text for a tool that a child's inherited rules take away.
+function disabledInChild(name: string): ToolCallEventResult {
+  return {
+    block: true,
+    reason: `Error: No such tool available: ${name}. ${name} is disabled for this session, in subagents as well as here.`,
+  };
 }
 
 // Whether `limit` names `tool`, as a hook matcher's literal or server prefix
@@ -478,16 +514,15 @@ function proxyRefusal(
   limits: readonly McpLimit[],
   toolName: string,
   input: object,
+  refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
   const { tool, server } = input as { readonly tool?: unknown; readonly server?: unknown };
   if (typeof tool !== "string" || (server !== undefined && typeof server !== "string")) {
-    return noSuchTool(String(tool));
+    return refuse(String(tool));
   }
 
   const scope = proxyScope(toolName, server);
-  return limits.every((limit) => proxyPassesLimit(limit, scope, tool))
-    ? undefined
-    : noSuchTool(tool);
+  return limits.every((limit) => proxyPassesLimit(limit, scope, tool)) ? undefined : refuse(tool);
 }
 
 // D-CF5-12: a call of the `mcp` proxy or of a namespace proxy that names a
@@ -504,6 +539,7 @@ function directMcpRefusal(
   limits: readonly McpLimit[],
   listed: readonly { readonly name: string }[],
   toolName: string,
+  refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
   if (!toolName.startsWith(MCP_TOOL_PREFIX) || !listed.some((tool) => tool.name === toolName)) {
     return undefined;
@@ -511,7 +547,7 @@ function directMcpRefusal(
 
   const literals = limits.flatMap((limit) => (limit.tool === undefined ? [] : [limit.rule]));
   const tool = recoverAdapterToolName(view.identify(toolName), () => literals);
-  return limits.some((limit) => mcpLimitNames(limit, tool)) ? noSuchTool(toolName) : undefined;
+  return limits.some((limit) => mcpLimitNames(limit, tool)) ? refuse(toolName) : undefined;
 }
 
 // FMRUN-02: the MCP limits of a call. Pi's tool list is read only for an
@@ -521,6 +557,7 @@ function mcpRefusal(
   view: HookToolView,
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
+  refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
   const mcpLimits = limits.filter((limit) => limit.kind === "mcp");
   const proxy = isProxyShaped(event);
@@ -530,8 +567,8 @@ function mcpRefusal(
 
   const listed = pi.getAllTools();
   return proxy && view.proxyRuleApplies()
-    ? proxyRefusal(mcpLimits, event.toolName, event.input)
-    : directMcpRefusal(view, mcpLimits, listed, event.toolName);
+    ? proxyRefusal(mcpLimits, event.toolName, event.input, refuse)
+    : directMcpRefusal(view, mcpLimits, listed, event.toolName, refuse);
 }
 
 // A call of a tool named `subagent` that starts one child, or of
@@ -668,38 +705,100 @@ async function judgeSkillCall(
     : undefined;
 }
 
+// Whether a limit reads a specifier: a command or path rule, `Agent(<type>)`,
+// or `Skill(<name>)`.
+function hasSpecifier(limit: ToolLimit): boolean {
+  switch (limit.kind) {
+    case "command":
+    case "path":
+      return true;
+    case "agent":
+      return limit.agentType !== undefined;
+    case "skill":
+      return limit.names !== undefined;
+    case "tool":
+    case "mcp":
+      return false;
+  }
+}
+
 /**
  * Creates the judge of one extension load. Creating it reads nothing from
  * `pi` or `pluginNames`; `pluginNames` is the factory's one plugin name
- * table (D-PG6-19), `view` places an MCP tool and proves a `subagent` tool's
- * source at the call, and `home` anchors a read path that starts with `~`.
+ * table (D-PG6-19), `inherited` holds what a background child inherited from
+ * the run that started it (D-RG5-07), `view` places an MCP tool and proves a
+ * `subagent` tool's source at the call, and `home` anchors a read path that
+ * starts with `~`.
  *
- * The late judge refuses in this order, so a call that more than one rule
- * refuses gets the text of the first: whole built-in tools, the second pass
- * over the path and MCP limits on the input that the hooks left, then the
- * command rules, the Agent limits, and the Skill limits.
+ * The early judge refuses in this order: an unreadable inherited value, the
+ * inherited rules without a specifier, the path limits, and the MCP limits of
+ * the record. The late judge refuses in this order, so a call that more than
+ * one rule refuses gets the text of the first: whole built-in tools, the
+ * second pass over the path and MCP limits on the input that the hooks left,
+ * then the command rules, the Agent limits, and the Skill limits.
  */
 export function createToolLimitJudge(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">,
   pluginNames: Pick<PluginNamesCache, "get">,
-  view: HookToolView = createHookToolView(pi),
-  home: () => string = homedir,
+  inherited: ChildLimits,
+  {
+    view = createHookToolView(pi),
+    home = homedir,
+  }: { readonly view?: HookToolView; readonly home?: () => string } = {},
 ): ToolLimitJudge {
+  const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
+
+  // D-RG5-07: the inherited rules without a specifier, with the child text.
+  async function inheritedWholeRefusal(
+    limits: readonly ToolLimit[],
+    event: ToolCallEvent,
+    ctx: ExtensionContext,
+  ): Promise<ToolCallEventResult | undefined> {
+    const whole = limits.filter((limit) => !hasSpecifier(limit));
+    const named =
+      builtinLimits(whole, event).length > 0 ||
+      (whole.some((limit) => limit.kind === "skill") &&
+        skillStart(pi, pluginNames, home, event, ctx) !== undefined);
+    if (named) {
+      return disabledInChild(event.toolName);
+    }
+
+    const refusal = mcpRefusal(pi, view, whole, event, disabledInChild);
+    if (refusal !== undefined || !whole.some((limit) => limit.kind === "agent")) {
+      return refusal;
+    }
+
+    return startsAgent(event) && (await isProvenAgentTool(pi, view, event.toolName))
+      ? disabledInChild(event.toolName)
+      : undefined;
+  }
+
   return {
-    early: (event, ctx, rules) => {
-      const limits = compileLimits(rules, ctx);
-      return pathRefusal(limits, event, ctx) ?? mcpRefusal(pi, view, limits, event);
-    },
-    late: async (event, ctx, rules) => {
-      const limits = compileLimits(rules, ctx);
+    early: async (event, ctx, rules) => {
+      if (inherited.kind === "unreadable") {
+        return { block: true, reason: INHERITED_UNREADABLE };
+      }
+
+      const { limits, inheritedLimits } = compileLimits(rules, inheritedRules, ctx);
       return (
-        wholeToolRefusal(limits, event) ??
-        rewritePathRefusal(limits, event, ctx) ??
-        mcpRefusal(pi, view, limits, event) ??
-        commandRefusal(limits, event, ctx) ??
-        (await judgeAgentCall(pi, view, limits, event)) ??
-        (await judgeSkillCall(pi, pluginNames, home, limits, event, ctx))
+        (await inheritedWholeRefusal(inheritedLimits, event, ctx)) ??
+        pathRefusal([...limits, ...inheritedLimits], event, ctx) ??
+        mcpRefusal(pi, view, limits, event, noSuchTool)
       );
     },
+    late: async (event, ctx, rules) => {
+      const { limits, inheritedLimits } = compileLimits(rules, inheritedRules, ctx);
+      const judged = [...limits, ...inheritedLimits.filter(hasSpecifier)];
+      return (
+        wholeToolRefusal(limits, event) ??
+        rewritePathRefusal(judged, event, ctx) ??
+        mcpRefusal(pi, view, inheritedLimits, event, disabledInChild) ??
+        mcpRefusal(pi, view, limits, event, noSuchTool) ??
+        commandRefusal(judged, event, ctx) ??
+        (await judgeAgentCall(pi, view, judged, event)) ??
+        (await judgeSkillCall(pi, pluginNames, home, judged, event, ctx))
+      );
+    },
+    inheritsLimits: () => inherited.kind === "unreadable" || inheritedRules.length > 0,
   };
 }

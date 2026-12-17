@@ -206,6 +206,12 @@ export interface PiProfile {
    */
   readonly subagentChild?: true;
   /**
+   * The raw value of `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` in the profile Pi's
+   * spawn environment: the tool limits a background child inherits from the
+   * run that started it, or a value it cannot read (D-RG5-07).
+   */
+  readonly runSettingsVariable?: string;
+  /**
    * The profile Pi starts with the run's git environment minus
    * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`, and a terminal session the
    * scenario starts afterwards gets the same environment and loads the same
@@ -1636,6 +1642,9 @@ export class ScenarioWorld extends World {
       environment: {
         TMPDIR: path.join(sandbox.home, "tmp"),
         ...(launch.subagentChild === true ? { PI_SUBAGENT_CHILD: "1" } : {}),
+        ...(launch.runSettingsVariable === undefined
+          ? {}
+          : { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: launch.runSettingsVariable }),
         ...hookGate.environment,
         ...(adapterLoaded ? adapterCredentialStoreEnvironment() : {}),
       },

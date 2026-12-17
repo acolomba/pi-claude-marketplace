@@ -44,26 +44,29 @@ type ToolCallHandler = (
 ) => Promise<ToolCallEventResult | undefined>;
 
 /**
- * FMRUN-02 / D-RG5-03: a `tool_call` handler that `judge` decides while the
- * open record has limits. With no limit it returns at once and reads nothing.
+ * FMRUN-02 / D-RG5-03: a `tool_call` handler that `decide` decides while the
+ * open record has limits or the load inherited some (D-RG5-07). With neither
+ * it returns at once and reads nothing else of the judge, so a background
+ * child with inherited rules judges every call, though it has no open record.
  * A judge that throws refuses the call while a limit is open (NFR-2).
  */
 function toolLimitHandler(
   record: RunRecord,
-  judge: (
+  judge: ToolLimitJudge,
+  decide: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
     rules: readonly string[],
-  ) => ToolCallEventResult | undefined | Promise<ToolCallEventResult | undefined>,
+  ) => Promise<ToolCallEventResult | undefined>,
 ): ToolCallHandler {
   return async (event, ctx) => {
     const rules = record.limits();
-    if (rules.length === 0) {
+    if (rules.length === 0 && !judge.inheritsLimits()) {
       return undefined;
     }
 
     try {
-      return await judge(event, ctx, rules);
+      return await decide(event, ctx, rules);
     } catch (err) {
       logJudgeFailure(event.toolName, err);
       return {
@@ -84,7 +87,9 @@ function toolLimitHandler(
  *
  * FMRUN-02 / D-RG5-03: a call that an MCP limit of the open record names is
  * refused before the hooks bridge's PreToolUse handler, so no PreToolUse hook
- * runs for it, as in Claude Code.
+ * runs for it, as in Claude Code. D-RG5-07: so is a call that a background
+ * child's inherited rule without a specifier names, and every call of a child
+ * that cannot read what it inherited.
  */
 export function registerRunSettingsEarly(
   pi: ExtensionAPI,
@@ -109,7 +114,7 @@ export function registerRunSettingsEarly(
     return CONTINUE;
   });
 
-  pi.on("tool_call", toolLimitHandler(record, judge.early));
+  pi.on("tool_call", toolLimitHandler(record, judge, judge.early));
 }
 
 /**
@@ -169,5 +174,5 @@ export function registerRunSettings(
     }
   });
 
-  pi.on("tool_call", toolLimitHandler(record, judge.late));
+  pi.on("tool_call", toolLimitHandler(record, judge, judge.late));
 }

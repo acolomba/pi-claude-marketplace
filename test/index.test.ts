@@ -163,6 +163,8 @@ interface LoadedExtension {
   readonly backgroundInput: BackgroundInputListener;
   readonly backgroundShutdown: BackgroundShutdownListener;
   readonly toolCall: ToolCallListener;
+  /** The run settings' early and late `tool_call` listeners, in that order. */
+  readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
   readonly commandInvocation: CommandInvocationListener;
   readonly tools: readonly (ToolRegistration | undefined)[];
@@ -441,8 +443,11 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const runSettingsEarlyToolCall = It.willCapture<ToolCallListener>(
+    "run settings early tool limits",
+  );
   when(() => {
-    pi.on("tool_call", It.willCapture<ToolCallListener>("run settings early tool limits"));
+    pi.on("tool_call", runSettingsEarlyToolCall);
   })
     .thenReturn()
     .times(1);
@@ -661,8 +666,9 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const runSettingsToolCall = It.willCapture<ToolCallListener>("run settings tool limits");
   when(() => {
-    pi.on("tool_call", It.willCapture<ToolCallListener>("run settings tool limits"));
+    pi.on("tool_call", runSettingsToolCall);
   })
     .thenReturn()
     .times(1);
@@ -675,6 +681,8 @@ async function loadExtension(
   const backgroundInput = backgroundInputListener.value;
   const backgroundShutdown = backgroundShutdownListener.value;
   const toolCall = toolCallListener.value;
+  const earlyLimits = runSettingsEarlyToolCall.value;
+  const lateLimits = runSettingsToolCall.value;
   const command = commandRegistration.value;
   const commandInvocation = commandInvocationListener.value;
   const publishStatus = statusListener.value;
@@ -686,6 +694,8 @@ async function loadExtension(
     backgroundInput === undefined ||
     backgroundShutdown === undefined ||
     toolCall === undefined ||
+    earlyLimits === undefined ||
+    lateLimits === undefined ||
     command === undefined ||
     commandInvocation === undefined
   ) {
@@ -700,6 +710,7 @@ async function loadExtension(
     backgroundInput,
     backgroundShutdown,
     toolCall,
+    runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
     tools: [firstTool.value, secondTool.value],
@@ -3103,5 +3114,56 @@ for (const mode of ["print", "json"] as const) {
     // assert
     assert.deepStrictEqual(timers.delays, []);
     verifyBoundary();
+  });
+}
+
+/** Sets each variable of `values`, or removes it for `undefined`, until the case `t` ends. */
+function setEnvForCase(t: TestContext, values: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(values)) {
+    const previous = process.env[key];
+    t.after(() => {
+      restoreEnv(key, previous);
+    });
+    restoreEnv(key, value);
+  }
+}
+
+const WRITE_TOOL_CALL: ToolCallEvent = {
+  type: "tool_call",
+  toolCallId: "call-1",
+  toolName: "write",
+  input: { path: "notes.txt", content: "changed" },
+};
+
+for (const { label, child, outcome } of [
+  { label: "a factory outside a pi-subagents child ignores", child: undefined, outcome: undefined },
+  {
+    label: "a factory in a pi-subagents child applies",
+    child: "1",
+    outcome: {
+      block: true,
+      reason:
+        "Error: No such tool available: write. write is disabled for this session, in subagents as well as here.",
+    },
+  },
+]) {
+  test(`D-RG5-07: ${label} the inherited tool limits in both tool_call handlers`, async (t) => {
+    // arrange
+    await createHermeticScope(t, "child-limits");
+    setEnvForCase(t, {
+      PI_SUBAGENT_CHILD: child,
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Write"]',
+    });
+    const { runSettingsToolCalls, verifyBoundary } = await loadExtension(0, 0);
+    const [early, late] = runSettingsToolCalls;
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+
+    // act
+    const outcomes = [await early(WRITE_TOOL_CALL, ctx), await late(WRITE_TOOL_CALL, ctx)];
+
+    // assert
+    assert.deepStrictEqual(outcomes, [outcome, undefined]);
+    verifyBoundary();
+    verify(ctx);
   });
 }

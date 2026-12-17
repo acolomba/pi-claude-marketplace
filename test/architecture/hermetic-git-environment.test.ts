@@ -122,6 +122,7 @@ const SHELL_ONLY_VARIABLES = {
   FORCE_AUTOUPDATE_PLUGINS: "1",
   TMPDIR: "/shell/tmp",
   PI_SUBAGENT_CHILD: "1",
+  PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Read"]',
   PI_CM_HOOK_GATE: "shell-gate",
   PI_MCP_ADAPTER_TEST_AUTH_STORE: "unavailable",
 } as const;
@@ -620,6 +621,43 @@ describe("rpcChildEnvironment", () => {
       PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
       TMPDIR: "/sandbox/home/tmp",
       PI_SUBAGENT_CHILD: "1",
+    });
+  });
+
+  test("D-RG5-07: adds the profile's inherited tool limits, not the shell's", (t) => {
+    // arrange
+    setShellVariables(t);
+    const git = {
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+    } satisfies RpcGitEnvironment;
+    const profile = {
+      TMPDIR: "/sandbox/home/tmp",
+      PI_SUBAGENT_CHILD: "1",
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: "not json",
+    } satisfies RpcProfileEnvironment;
+
+    // act
+    const environment = rpcChildEnvironment(sandbox, git, profile);
+
+    // assert
+    assert.deepStrictEqual(environment, {
+      HOME: "/sandbox/home",
+      PI_CODING_AGENT_DIR: "/sandbox/agent",
+      PI_OFFLINE: "1",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+      TMPDIR: "/sandbox/home/tmp",
+      PI_SUBAGENT_CHILD: "1",
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: "not json",
     });
   });
 

@@ -50,6 +50,7 @@ const TOUCHED_ENV = [
   "CLAUDE_PROJECT_DIR",
   "CLAUDE_SESSION_ID",
   "PI_CLAUDE_MARKETPLACE_EMPTY",
+  "PI_CLAUDE_MARKETPLACE_RUN_SETTINGS",
 ] as const;
 
 type Handler = (event: unknown, ctx: ExtensionContext) => unknown;

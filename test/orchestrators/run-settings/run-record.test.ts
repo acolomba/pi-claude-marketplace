@@ -7,6 +7,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type { SessionBranch } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
+import type { RunRecord } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
   ThinkingLevel,
@@ -83,7 +84,7 @@ test("FMRUN-01: creating the record calls nothing on pi", () => {
   const level = sessionLevel("medium");
 
   // act
-  createRunRecord(level.pi);
+  createRunRecord(level.pi, { env: {} });
 
   // assert
   assert.deepStrictEqual(
@@ -96,7 +97,7 @@ describe("messageStarted", () => {
   test("FMRUN-01: opens the record at the user message whose text is the pending text", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -110,7 +111,7 @@ describe("messageStarted", () => {
   test("FMRUN-02: a typed start runs and adds its limits while a Skill limit is open", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: undefined, limits: ["Skill"] }, undefined);
     record.expect("<skill>review</skill>", { effort: "high", limits: ["Write"] });
 
@@ -127,7 +128,7 @@ describe("messageStarted", () => {
   test("FMRUN-01: opens the record at a user message whose text starts with the pending text", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -140,7 +141,7 @@ describe("messageStarted", () => {
   test("FMRUN-01: a user message that matches no pending start opens nothing", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -154,7 +155,7 @@ describe("messageStarted", () => {
   test("FMRUN-01: a pending start opens the record only once", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.messageStarted("<skill>review</skill>", undefined);
     level.choose("low");
@@ -172,7 +173,7 @@ describe("start", () => {
   test("D-RG5-02: an effort equal to the current level sets no level", () => {
     // arrange
     const level = sessionLevel("high");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: [] }, undefined);
@@ -185,7 +186,7 @@ describe("start", () => {
   test("D-RG5-01: settings with no effort open the record and set no level", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: undefined, limits: [] }, undefined);
@@ -198,7 +199,7 @@ describe("start", () => {
   test("D-RG5-01: two starts end at the second effort, and the end restores the first level once", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: [] }, undefined);
@@ -213,7 +214,7 @@ describe("start", () => {
   test("D-RG5-02: appends an open entry with the level to restore and the level it sets before it sets the level", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: [] }, undefined);
@@ -231,7 +232,7 @@ describe("start", () => {
   test("D-RG5-02: appends one more open entry with the level Pi kept when Pi keeps another one", () => {
     // arrange
     const level = sessionLevel("low", (next) => (next === "high" ? "medium" : next));
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: [] }, undefined);
@@ -246,7 +247,7 @@ describe("start", () => {
   test("D-RG5-02: a start that sets no level appends no entry", () => {
     // arrange
     const level = sessionLevel("high");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: [] }, undefined);
@@ -259,7 +260,7 @@ describe("start", () => {
   test("D-RG5-02: a later start keeps the level the user chose since the record set one, as the level to restore", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
@@ -282,7 +283,7 @@ describe("start", () => {
   test("D-RG5-02: a later start with no effort keeps the level the user chose since the record set one", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
@@ -301,7 +302,7 @@ describe("settle", () => {
   test("FMRUN-03: gives the session its level back at the end of the run", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
@@ -315,7 +316,7 @@ describe("settle", () => {
   test("D-RG5-02: keeps a level that the user chose during the run", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     level.choose("low");
 
@@ -330,7 +331,7 @@ describe("settle", () => {
   test("FMRUN-03: closes the record, so a second end restores nothing", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     record.settle();
     level.choose("xhigh");
@@ -346,7 +347,7 @@ describe("settle", () => {
   test("FMRUN-03: appends a closed entry after it gives the level back", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
@@ -364,7 +365,7 @@ describe("settle", () => {
   test("FMRUN-03: a run that appended no entry appends none at its end", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: undefined, limits: [] }, undefined);
 
     // act
@@ -377,7 +378,7 @@ describe("settle", () => {
   test("FMRUN-03: drops every pending start", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.settle();
 
@@ -393,7 +394,7 @@ describe("start for a model", () => {
   test("D-RG5-02: sets the nearest lower level that the model supports", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "low", limits: [] }, piModel(true, { low: null }));
@@ -405,7 +406,7 @@ describe("start for a model", () => {
   test("D-RG5-02: sets the effort itself when the model supports no lower level above off", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "low", limits: [] }, piModel(true, { minimal: null, low: null }));
@@ -417,7 +418,7 @@ describe("start for a model", () => {
   test("D-RG5-02: sets no level when the nearest supported level is the current one", () => {
     // arrange
     const level = sessionLevel("minimal");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "low", limits: [] }, piModel(true, { low: null }));
@@ -430,7 +431,7 @@ describe("start for a model", () => {
   test("D-RG5-02: restores the session level when the level Pi kept is still current", () => {
     // arrange
     const level = sessionLevel("high", (next) => (next === "low" ? "medium" : next));
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "low", limits: [] }, piModel(true, { minimal: null, low: null }));
 
     // act
@@ -444,7 +445,7 @@ describe("start for a model", () => {
   test("D-RG5-02: a pending start runs for the model of its user message", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -459,7 +460,7 @@ describe("sessionStarted", () => {
   test("FMRUN-03: drops the open record without touching the level", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
@@ -476,7 +477,7 @@ describe("sessionStarted", () => {
   test("FMRUN-03: drops every pending start", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -490,7 +491,7 @@ describe("sessionStarted", () => {
   test("D-RG5-02: restores the level of an open last entry while the level it set is current, then closes it", () => {
     // arrange
     const level = sessionLevel("high");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
@@ -503,7 +504,7 @@ describe("sessionStarted", () => {
   test("D-RG5-02: keeps a level other than the one an open last entry set, and closes the entry", () => {
     // arrange
     const level = sessionLevel("low");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
@@ -527,7 +528,7 @@ describe("sessionStarted", () => {
     test(`D-RG5-02: ${label} heals nothing`, () => {
       // arrange
       const level = sessionLevel("high");
-      const record = createRunRecord(level.pi);
+      const record = createRunRecord(level.pi, { env: {} });
 
       // act
       record.sessionStarted(branch);
@@ -542,7 +543,7 @@ describe("inputArrived", () => {
   test("FMRUN-03: an idle input drops every pending start", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -556,7 +557,7 @@ describe("inputArrived", () => {
   test("FMRUN-03: a pending start that a failed prompt left opens nothing at the next idle prompt", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -571,7 +572,7 @@ describe("inputArrived", () => {
   test("FMRUN-03: two skills queued during a run keep their starts until their messages start", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.inputArrived(true);
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
     record.inputArrived(true);
@@ -590,7 +591,7 @@ describe("runStarting", () => {
   test("FMRUN-03: closes a record that is still open when the next run starts", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
@@ -611,7 +612,7 @@ describe("runStarting", () => {
     test(`FMRUN-01: a pending start that the prompt ${label} waits for its user message`, () => {
       // arrange
       const level = sessionLevel("medium");
-      const record = createRunRecord(level.pi);
+      const record = createRunRecord(level.pi, { env: {} });
       record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
       // act
@@ -628,7 +629,7 @@ describe("runStarting", () => {
     // arrange
     const diagnostics = captureDebugLog(t);
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
@@ -645,7 +646,7 @@ describe("runStarting", () => {
   test("FMRUN-03: closes the old record before it opens a start that no user message matched", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     record.expect("<skill>audit</skill>", { effort: "max", limits: [] });
 
@@ -666,7 +667,7 @@ describe("runStarting", () => {
   test("FMRUN-03: a run that a custom message starts only closes the record", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     record.expect("<skill>review</skill>", { effort: "max", limits: [] });
 
@@ -687,7 +688,7 @@ describe("modelSelected", () => {
   test("D-RG5-02: takes the level Pi set for a model switch as the level the record set", () => {
     // arrange
     const level = sessionLevel("low");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
     level.choose("medium");
 
@@ -707,7 +708,7 @@ describe("modelSelected", () => {
   test("D-RG5-02: a switch that keeps the level the record set appends nothing", () => {
     // arrange
     const level = sessionLevel("low");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
@@ -722,7 +723,7 @@ describe("modelSelected", () => {
   test("D-RG5-02: a switch while no record set a level reads and changes nothing", () => {
     // arrange
     const level = sessionLevel("low");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: undefined, limits: [] }, undefined);
     const readsBefore = level.reads();
 
@@ -741,7 +742,7 @@ describe("limits", () => {
   test("FMRUN-02: a record that no start opened has no limits", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     const limits = record.limits();
@@ -753,7 +754,7 @@ describe("limits", () => {
   test("FMRUN-02: a start with limits and no effort holds its limits and sets no level", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: undefined, limits: ["Write", "Bash(rm *)"] }, undefined);
@@ -768,7 +769,7 @@ describe("limits", () => {
   test("D-RG5-01: two starts keep the last effort and the union of their limits, and the end restores the level once", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
 
     // act
     record.start({ effort: "high", limits: ["Bash", "Write"] }, undefined);
@@ -787,7 +788,7 @@ describe("limits", () => {
   test("FMRUN-03: the start of the next run drops the limits of a record left open", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: undefined, limits: ["Write"] }, undefined);
 
     // act
@@ -800,7 +801,7 @@ describe("limits", () => {
   test("FMRUN-03: a session start drops the limits of the open record", () => {
     // arrange
     const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi);
+    const record = createRunRecord(level.pi, { env: {} });
     record.start({ effort: undefined, limits: ["Write"] }, undefined);
 
     // act
@@ -808,5 +809,132 @@ describe("limits", () => {
 
     // assert
     assert.deepStrictEqual(record.limits(), []);
+  });
+});
+
+describe("the variable of a background child", () => {
+  test("D-RG5-07: a start that adds limits writes the record's rules, each once", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env });
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // act
+    record.start({ effort: "high", limits: ["Write", "Bash(rm *)"] }, undefined);
+
+    // assert
+    assert.deepStrictEqual(env, { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Write","Bash(rm *)"]' });
+  });
+
+  test("D-RG5-07: a start that adds no limit leaves the variable as it is", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env });
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+    env.PI_CLAUDE_MARKETPLACE_RUN_SETTINGS = "kept";
+
+    // act
+    record.start({ effort: "high", limits: ["Write"] }, undefined);
+
+    // assert
+    assert.deepStrictEqual(env, { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: "kept" });
+  });
+
+  test("D-RG5-07: a start with only an effort sets no variable", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env });
+
+    // act
+    record.start({ effort: "high", limits: [] }, undefined);
+
+    // assert
+    assert.deepStrictEqual(env, {});
+  });
+
+  test("D-RG5-07: rules over 65,536 bytes set no variable", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env });
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // act
+    record.start({ effort: undefined, limits: ["x".repeat(65_536)] }, undefined);
+
+    // assert
+    assert.deepStrictEqual(env, {});
+  });
+
+  for (const { label, close } of [
+    {
+      label: "the end of the run",
+      close: (record: RunRecord): void => {
+        record.settle();
+      },
+    },
+    {
+      label: "the start of the next run",
+      close: (record: RunRecord): void => {
+        record.runStarting("Thanks.", undefined);
+      },
+    },
+    {
+      label: "a session start",
+      close: (record: RunRecord): void => {
+        record.sessionStarted([]);
+      },
+    },
+  ]) {
+    test(`D-RG5-07: ${label} removes the variable`, () => {
+      // arrange
+      const level = sessionLevel("medium");
+      const env: NodeJS.ProcessEnv = { PI_SUBAGENT_PARENT_SESSION: "s1" };
+      const record = createRunRecord(level.pi, { env });
+      record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+      // act
+      close(record);
+
+      // assert
+      assert.deepStrictEqual(env, { PI_SUBAGENT_PARENT_SESSION: "s1" });
+    });
+  }
+
+  test("D-RG5-07: a session start removes a variable that the record did not set", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Write"]' };
+    const record = createRunRecord(level.pi, { env });
+
+    // act
+    record.sessionStarted([]);
+
+    // assert
+    assert.deepStrictEqual(env, {});
+  });
+
+  test("D-RG5-07: a child's record never writes or removes the variable", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const env: NodeJS.ProcessEnv = { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Read"]' };
+    const record = createRunRecord(level.pi, { env, child: true });
+
+    // act
+    record.sessionStarted([]);
+    record.start({ effort: "high", limits: ["Write"] }, undefined);
+    const during = record.limits();
+    record.runStarting("Thanks.", undefined);
+    record.start({ effort: undefined, limits: ["Bash"] }, undefined);
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(
+      { during, env },
+      { during: ["Write"], env: { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Read"]' } },
+    );
   });
 });

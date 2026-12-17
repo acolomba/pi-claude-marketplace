@@ -1,8 +1,9 @@
 Feature: Skill run tool limits
 
   Protects the tools that a typed skill's disallowed-tools frontmatter limits during the run it
-  starts: a call of a limited tool is refused, the tool stays offered, and the limit ends with the
-  run. A local marketplace and a scripted model stand in for published and real ones.
+  starts: a call of a limited tool is refused, the tool stays offered, the limit ends with the run,
+  and a background child that the run starts inherits it. A local marketplace, a scripted model, and
+  a Pi started as a pi-subagents background child stand in for published, real, and launched ones.
 
   Scenario: A skill that limits Write has its write call refused while write stays offered
     Given pi runs with the scripted model
@@ -436,3 +437,67 @@ Feature: Skill run tool limits
       | tool result | run_plugin_command failed: Permission to use Skill has been denied.                                                                                                                                                                                        |
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                   |
       | tool result | read failed: Permission to use Skill has been denied.                                                                                                                                                                                                      |
+
+  Scenario: A background child refuses a tool that the run which started it limits
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event      | matcher |
+      | write-guard | PreToolUse | Write   |
+      | bash-guard  | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with the scripted model as a pi-subagents background child that inherits this tool limits value:
+      """
+      ["Write","Bash(rm *)"]
+      """
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                |
+      |       | write | {"path":"notes.txt","content":"changed"} |
+      |       | bash  | {"command":"rm -f marker"}               |
+      | Done. |       |                                          |
+    When the user prompts "tidy up"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                  |
+      | 1    | user        | tidy up                                                                                                               |
+      | 2    | user        | tidy up                                                                                                               |
+      | 2    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                              |
+      | 2    | tool result | write failed: Error: No such tool available: write. write is disabled for this session, in subagents as well as here. |
+      | 3    | user        | tidy up                                                                                                               |
+      | 3    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                              |
+      | 3    | tool result | write failed: Error: No such tool available: write. write is disabled for this session, in subagents as well as here. |
+      | 3    | assistant   | tool call bash {"command":"rm -f marker"}                                                                             |
+      | 3    | tool result | bash failed: Permission to use Bash with command rm -f marker has been denied.                                        |
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                 | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"rm -f marker"} | {project dir} |                 | bash-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A background child that cannot read the tool limits it inherits refuses every tool call
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher |
+      | read-guard | PreToolUse | Read    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given pi runs with the scripted model as a pi-subagents background child that inherits this tool limits value:
+      """
+      not json
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Done. |      |                      |
+    When the user prompts "read the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                  |
+      | 1    | user        | read the notes                                                                        |
+      | 2    | user        | read the notes                                                                        |
+      | 2    | assistant   | tool call read {"path":"notes.txt"}                                                   |
+      | 2    | tool result | read failed: The inherited tool limits cannot be read, so every tool call is refused. |
+    Then the hooks record no runs

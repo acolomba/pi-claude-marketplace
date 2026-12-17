@@ -102,9 +102,20 @@ function capturedListener<E, R = void>(
 
 type ToolCallListener = Listener<ToolCallEvent, Promise<ToolCallEventResult | undefined>>;
 
-/** A judge that the handler may not call. */
-function quietJudge(): ToolLimitJudge {
-  return mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+/**
+ * A judge that the handler may only ask, `times` times or any number of
+ * times, whether the load inherited limits, which it did not.
+ */
+function quietJudge(times?: number): ToolLimitJudge {
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const asked = when(() => judge.inheritsLimits()).thenReturn(false);
+  if (times === undefined) {
+    asked.anyTimes();
+  } else {
+    asked.times(times);
+  }
+
+  return judge;
 }
 
 /** Registers the late handlers on a strict Pi mock, in order, and captures their listeners. */
@@ -570,7 +581,7 @@ const WRITE_REFUSAL: ToolCallEventResult = {
 test("FMRUN-02: a tool call while the record holds no limit reads nothing and is left", async () => {
   // arrange
   const { record } = recordingRecord();
-  const judge = quietJudge();
+  const judge = quietJudge(1);
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const { pi, toolCall } = register(record, judge);
 
@@ -678,9 +689,10 @@ test("NFR-2: a judge that throws a value that is no Error refuses the call by th
     input: { agent: "runner", task: "go" },
   };
   const judge: ToolLimitJudge = {
-    early: () => undefined,
+    early: () => Promise.resolve(undefined),
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejected value that is no Error
     late: () => Promise.reject("lost"),
+    inheritsLimits: () => false,
   };
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const { toolCall } = register(record, judge);
@@ -711,7 +723,7 @@ const MCP_REFUSAL: ToolCallEventResult = {
 test("FMRUN-02: an early tool call while the record holds no limit reads nothing and is left", async () => {
   // arrange
   const { record } = recordingRecord();
-  const judge = quietJudge();
+  const judge = quietJudge(1);
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const { pi, toolCall } = registerEarly(record, judge);
 
@@ -731,7 +743,7 @@ test("D-RG5-03: an early tool call under the record's limits gets the early judg
   const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   when(() => judge.early(MCP_CALL, ctx, ["mcp__plugin_demo_srv__pong"]))
-    .thenReturn(MCP_REFUSAL)
+    .thenResolve(MCP_REFUSAL)
     .times(1);
   const { toolCall } = registerEarly(record, judge);
 
@@ -751,7 +763,7 @@ test("NFR-2: an early judge that throws refuses the call while a limit is open, 
   const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   when(() => judge.early(MCP_CALL, ctx, ["mcp__plugin_demo_srv__pong"]))
-    .thenThrow(new RangeError("no session"))
+    .thenReject(new RangeError("no session"))
     .times(1);
   const { toolCall } = registerEarly(record, judge);
 
@@ -772,7 +784,7 @@ test("FMRUN-02: a write call under only an MCP limit reads no tool list in eithe
   // arrange
   const { record } = recordingRecord(undefined, ["mcp__plugin_demo_srv__pong"]);
   const tools = mock<ExtensionAPI>({ exactParams: true, name: "Pi tools" });
-  const judge = createToolLimitJudge(tools, idleNames());
+  const judge = createToolLimitJudge(tools, idleNames(), { kind: "none" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const early = registerEarly(record, judge);
   const late = register(record, judge);
@@ -782,6 +794,78 @@ test("FMRUN-02: a write call under only an MCP limit reads no tool list in eithe
 
   // assert
   assert.deepStrictEqual(outcomes, [undefined, undefined]);
+  verify(tools);
+  verify(ctx);
+});
+
+const READ_CALL: ToolCallEvent = {
+  type: "tool_call",
+  toolCallId: "call-4",
+  toolName: "read",
+  input: { path: "notes.txt" },
+};
+
+for (const { label, inherited, call, refusal } of [
+  {
+    label: "an inherited Write refuses a write call with the child text",
+    inherited: { kind: "rules", rules: ["Write"] } as const,
+    call: WRITE_CALL,
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: write. write is disabled for this session, in subagents as well as here.",
+    },
+  },
+  {
+    label: "an unreadable inherited value refuses a read call",
+    inherited: { kind: "unreadable" } as const,
+    call: READ_CALL,
+    refusal: {
+      block: true,
+      reason: "The inherited tool limits cannot be read, so every tool call is refused.",
+    },
+  },
+]) {
+  test(`D-RG5-07: through the early handler of a child with no open record, ${label}`, async () => {
+    // arrange
+    const { record } = recordingRecord();
+    const tools = mock<ExtensionAPI>({ exactParams: true, name: "Pi tools" });
+    const judge = createToolLimitJudge(tools, idleNames(), inherited);
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const { toolCall } = registerEarly(record, judge);
+
+    // act
+    const outcome = await toolCall(call, ctx);
+
+    // assert
+    assert.deepStrictEqual(outcome, refusal);
+    verify(tools);
+    verify(ctx);
+  });
+}
+
+test("D-RG5-07: through the late handler of a child with no open record, an inherited Bash(rm *) refuses rm -f x", async () => {
+  // arrange
+  const { record } = recordingRecord();
+  const tools = mock<ExtensionAPI>({ exactParams: true, name: "Pi tools" });
+  const judge = createToolLimitJudge(tools, idleNames(), { kind: "rules", rules: ["Bash(rm *)"] });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.cwd)
+    .thenReturn("/project")
+    .times(1);
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(
+    { type: "tool_call", toolCallId: "call-5", toolName: "bash", input: { command: "rm -f x" } },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    block: true,
+    reason: "Permission to use Bash with command rm -f x has been denied.",
+  });
   verify(tools);
   verify(ctx);
 });

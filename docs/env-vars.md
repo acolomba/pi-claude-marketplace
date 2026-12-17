@@ -37,6 +37,7 @@ Legend: **S** = install-time substitution · **E** = runtime env injection · **
 | `PI_CLAUDE_MARKETPLACE_OPTIONS` (pi-only)       | --          | --     | --       | --     | E◊   | E◊    | --         | E‡      |
 | `PI_CLAUDE_MARKETPLACE_OPTION_<hash>` (pi-only) | --          | --     | --       | --     | E◊   | E◊    | --         | E‡      |
 | `PI_CLAUDE_MARKETPLACE_EMPTY` (pi-only)         | --          | --     | --       | --     | E    | E     | --         | E‡      |
+| `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` (pi-only)  | --          | --     | --       | --     | E    | E     | --         | E‡      |
 | `AI_AGENT` (pi-only)                            | --          | --     | --       | --     | E¶   | E¶    | --         | E¶      |
 | `CLAUDE_CODE_REMOTE`                            | ✓           | --     | --       | --     | --   | ✗     | --         | --      |
 
@@ -246,6 +247,12 @@ Bash children inherit the same value. Claude Code sets no `CLAUDE_PROJECT_DIR` f
 ### Reserved `PI_CLAUDE_MARKETPLACE_EMPTY`
 
 This extension sets `PI_CLAUDE_MARKETPLACE_EMPTY` to the empty string on Pi's process at load and at every `session_start` (AVAR-03). The MCP entries that it writes use a reference to this variable as a split token. pi-mcp-adapter expands the reference to nothing, so text such as `{env:NAME}` reaches the server unchanged. The variable must stay set, because pi-mcp-adapter refuses a server whose `url` references a variable that is not set. Bash children and hook children inherit it too. See [Syntax that only pi-mcp-adapter knows](mcp-compatibility.md#syntax-that-only-pi-mcp-adapter-knows).
+
+### Pi-only `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`
+
+A skill or command can limit tools with `disallowed-tools` for the run that it starts. While such a run is open, this extension sets `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` on Pi's process to a JSON list of the run's rules, such as `["Write","Bash(rm *)"]`. It removes the variable when the run ends, when the next run starts, and at every `session_start` (D-RG5-07). A pi-subagents background child copies Pi's environment when it starts, so a background child that the run starts gets the run's limits. A foreground child gets none of them, and no child gets the run's effort. Do not set the variable yourself. Bash children, hook children, and MCP servers that start during the run inherit the variable too, and nothing reads it there.
+
+Only a Pi that pi-subagents starts as a background child (`PI_SUBAGENT_CHILD=1`) reads the variable, once, when the extension loads. Any other Pi ignores it. The child refuses each tool that an inherited rule names, also when no skill runs in the child. A rule on a whole tool refuses the call before the hooks run, with `Error: No such tool available: <tool>. <tool> is disabled for this session, in subagents as well as here.` A rule with a pattern, such as `Bash(rm *)`, refuses with the same text as in the main session. When the value of `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` is longer than 65,536 bytes, is not JSON, or is not a list of strings, the child cannot read the limits, so it refuses every tool call with `The inherited tool limits cannot be read, so every tool call is refused.` The extension never writes a list longer than 65,536 bytes: it removes the variable instead.
 
 ### Pi-only `AI_AGENT`
 

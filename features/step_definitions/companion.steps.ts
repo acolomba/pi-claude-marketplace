@@ -161,6 +161,22 @@ Given(
   },
 );
 
+// D-RG5-07: the stand-in background child gets the tool limits of the run
+// that started it as the raw value the doc string states, a JSON list or text
+// that cannot be read, as pi-subagents' runner copies the launching Pi's
+// environment.
+Given(
+  "pi runs with the scripted model as a pi-subagents background child that inherits this tool limits value:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, value: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      subagentChild: true,
+      runSettingsVariable: value,
+    });
+  },
+);
+
 // D-CF1-07: an untrusted profile Pi starts with no entry in Pi's trust store.
 Given(
   "pi runs with the scripted model and these companions in an untrusted project:",

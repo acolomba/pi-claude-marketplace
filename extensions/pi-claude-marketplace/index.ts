@@ -43,6 +43,7 @@ import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
 import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
+import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
@@ -52,6 +53,7 @@ import { loadState } from "./persistence/state-io.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
 import { createMcpStatusTracker } from "./platform/mcp-status.ts";
 import { createSubagentBus } from "./platform/subagent-bus.ts";
+import { isSubagentChild } from "./platform/subagent-child.ts";
 import { createCompletionCache } from "./shared/completion-cache.ts";
 import { hookDebugLog } from "./shared/debug-log.ts";
 import { errorMessage } from "./shared/errors.ts";
@@ -144,10 +146,16 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
+  // D-RG5-07: a pi-subagents background child reads the tool limits of the
+  // run that started it once, here, and only a child reads them, so a `pi`
+  // that a Bash command starts ignores the variable.
+  const child = isSubagentChild(process.env);
+  const inheritedLimits = child ? readChildLimits(process.env) : { kind: "none" as const };
   // FMRUN-01: one run record per extension load. Creating it reads nothing
   // from Pi. FMRUN-03: its session start heal registers before the hooks
-  // bridge, so the SessionStart hooks read the healed level.
-  const runRecord = createRunRecord(pi);
+  // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a
+  // main Pi's record carries its limits to the background children it starts.
+  const runRecord = createRunRecord(pi, { env: process.env, child });
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the skill alias handler, and the tool limit judge share, so all
   // see the same table. Creating it calls nothing on Pi.
@@ -155,7 +163,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
-  const toolLimitJudge = createToolLimitJudge(pi, pluginNames);
+  const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through

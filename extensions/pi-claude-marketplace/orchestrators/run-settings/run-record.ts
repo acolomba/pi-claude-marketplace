@@ -37,10 +37,16 @@
 // session entry with the level to restore and the level it sets, and when it
 // closes a record that appended one it appends a closed entry. A session that
 // starts again after a killed Pi heals from the last such entry.
+//
+// D-RG5-07: a main Pi's record puts its limits in the variable that a
+// pi-subagents background child reads at load, and removes it at every close
+// and at every session start. A child's record never touches it, because a
+// runner holds several child sessions in one process.
 
 import { thinkingLevelAtOrBelow } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { clearChildLimits, writeChildLimits } from "./child-limits.ts";
 import { lastRunSettingsEntry, RUN_SETTINGS_ENTRY_TYPE } from "./run-entry.ts";
 
 import type { RunSettings } from "../../domain/run-settings.ts";
@@ -95,12 +101,27 @@ interface OpenRecord {
   readonly limits: Set<string>;
 }
 
-/** Creates an empty record. Creating it calls nothing on `pi`. */
+/**
+ * Creates an empty record. Creating it calls nothing on `pi` and reads
+ * nothing of `env`, the environment whose variable carries the limits to a
+ * background child; `child` tells a record of such a child, which leaves the
+ * variable alone.
+ */
 export function createRunRecord(
   pi: Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel">,
+  {
+    env = process.env,
+    child = false,
+  }: { readonly env?: NodeJS.ProcessEnv; readonly child?: boolean } = {},
 ): RunRecord {
   let open: OpenRecord | undefined;
   const pending: PendingStart[] = [];
+
+  function clearChild(): void {
+    if (!child) {
+      clearChildLimits(env);
+    }
+  }
 
   function append(entry: RunSettingsEntry): void {
     // eslint-disable-next-line no-restricted-syntax -- D-RG5-02: a session state entry, not an output; JOUT-01 covers the notification entries
@@ -123,8 +144,13 @@ export function createRunRecord(
   function start(settings: RunSettings, model: PiModel | undefined): void {
     const current = pi.getThinkingLevel();
     const record = openRecord(current);
+    const known = record.limits.size;
     for (const limit of settings.limits) {
       record.limits.add(limit);
+    }
+
+    if (!child && record.limits.size > known) {
+      writeChildLimits(env, [...record.limits]);
     }
 
     if (settings.effort === undefined) {
@@ -152,6 +178,7 @@ export function createRunRecord(
   function close(): void {
     const record = open;
     open = undefined;
+    clearChild();
     if (record === undefined) {
       return;
     }
@@ -219,6 +246,7 @@ export function createRunRecord(
     sessionStarted: (branch) => {
       open = undefined;
       pending.length = 0;
+      clearChild();
       const entry = lastRunSettingsEntry(branch);
       if (entry?.state !== "open") {
         return;
