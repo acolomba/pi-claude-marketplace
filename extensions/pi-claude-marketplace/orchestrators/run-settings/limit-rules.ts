@@ -17,7 +17,10 @@ import { homedir } from "node:os";
 
 import { compileIfPredicate, MATCH_ALL_IF } from "../../bridges/hooks/if-field/index.ts";
 import { CLAUDE_TO_PI_TOOL_NAMES } from "../../domain/components/hook-tool-names.ts";
-import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import {
+  MCP_TOOL_PREFIX,
+  SEGMENT_SEPARATOR,
+} from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 import { generatedAgentName } from "../../domain/name.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -93,7 +96,6 @@ export interface CompiledLimits {
   readonly inheritedLimits: readonly ToolLimit[];
 }
 
-export const SEGMENT_SEPARATOR = "__";
 const WHOLE_SERVER_SUFFIX = "__*";
 
 export const SKILL_TOOL = "Skill";

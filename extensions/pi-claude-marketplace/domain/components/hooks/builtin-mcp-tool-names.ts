@@ -32,7 +32,8 @@ const PI_FOLDED_CHARACTER = /\W/g;
 /** The text that starts every MCP tool name, in Claude Code and in Pi. */
 export const MCP_TOOL_PREFIX = "mcp__";
 
-const SEGMENT_SEPARATOR = "__";
+/** The text between the server and the tool of an MCP tool name. */
+export const SEGMENT_SEPARATOR = "__";
 
 /**
  * The tool of a tool event, as hook matchers and `if` fields compare it

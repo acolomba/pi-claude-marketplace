@@ -24,12 +24,11 @@ import {
   looksLikeCutAdapterToolName,
   MCP_TOOL_PREFIX,
   recoverAdapterToolName,
+  SEGMENT_SEPARATOR,
   serverPrefixNames,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
-
-import { SEGMENT_SEPARATOR } from "./limit-rules.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
