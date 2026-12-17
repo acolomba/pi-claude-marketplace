@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
@@ -849,4 +850,28 @@ describe("compilePathGlob", () => {
     assert.deepStrictEqual(metadata, expectedMetadata);
     assert.deepStrictEqual(matches, expectedMatches);
   });
+
+  for (const { raw, file, fires } of [
+    { raw: "~/secret/**", file: "C:\\Users\\me\\secret\\a.txt", fires: true },
+    { raw: "./src/*.ts", file: "C:\\work\\src\\a.ts", fires: true },
+    { raw: "/docs/**", file: "C:\\work\\docs\\a\\b.md", fires: true },
+    { raw: "a.txt", file: "C:\\work\\deep\\a.txt", fires: true },
+    { raw: "~/secret/**", file: "C:\\Users\\me\\open\\a.txt", fires: false },
+    { raw: "./src/*.ts", file: "C:\\work\\src\\deep\\a.ts", fires: false },
+  ]) {
+    test(`matches ${raw} against the Windows path ${file} (${fires}) by its segments`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(
+        raw,
+        { homedir: "C:\\Users\\me", cwd: "C:\\work", projectRoot: "C:\\work" },
+        path.win32,
+      );
+
+      // act
+      const matched = pathGlob.testAbsolute(file);
+
+      // assert
+      assert.strictEqual(matched, fires);
+    });
+  }
 });

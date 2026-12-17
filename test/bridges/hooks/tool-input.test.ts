@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
@@ -142,6 +143,29 @@ describe("toolPath", () => {
     test(`resolves ${requested} to the file Pi's tools open, or its text when they refuse it`, () => {
       // act
       const resolved = toolPath(requested, CWD, HOME);
+
+      // assert
+      assert.strictEqual(resolved, file);
+    });
+  }
+
+  for (const { requested, file } of [
+    { requested: "~\\secret\\a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "~/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "~", file: "C:\\Users\\me" },
+    { requested: "/c/Users/me/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "/mnt/c/Users/me/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "/cygdrive/d/a.txt", file: "D:\\a.txt" },
+    { requested: "/c", file: "C:\\" },
+    { requested: "//server/share/a.txt", file: "\\\\server\\share\\a.txt" },
+    { requested: "/c\\a.txt", file: "C:\\c\\a.txt" },
+    { requested: "/workspace/a.txt", file: "C:\\workspace\\a.txt" },
+    { requested: "file:///C:/Users/me/a%20b.txt", file: "C:\\Users\\me\\a b.txt" },
+    { requested: "src\\a.txt", file: "C:\\work\\src\\a.txt" },
+  ]) {
+    test(`resolves ${requested} on Windows to the file Pi's tools open`, () => {
+      // act
+      const resolved = toolPath(requested, "C:\\work", "C:\\Users\\me", path.win32);
 
       // assert
       assert.strictEqual(resolved, file);

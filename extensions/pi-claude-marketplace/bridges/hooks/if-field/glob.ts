@@ -525,16 +525,28 @@ function matchPathGlob(
   }
 }
 
+// A path of the platform of `pathApi` with `/` separators, as a glob reads it.
+function slashed(p: string, pathApi: typeof path): string {
+  return p.split(pathApi.sep).join("/");
+}
+
 /**
  * Compile a path-tool glob pattern. Pure-and-total: never throws.
  *
  * Resolves the anchor at parse time (`//abs` / `~/` / `./` / `/` /
  * gitignore-bare) against the supplied `PathAnchorContext` so the
- * dispatch hot path performs only string-prefix + token matching.
+ * dispatch hot path performs only string-prefix + token matching. The base
+ * and each path are read with `/` separators, so a rule matches a Windows
+ * path too.
  */
-export function compilePathGlob(raw: string, ctx: PathAnchorContext): CompiledPathGlob {
+export function compilePathGlob(
+  raw: string,
+  ctx: PathAnchorContext,
+  pathApi: typeof path = path,
+): CompiledPathGlob {
   const { anchor, absoluteBase, remaining } = resolveAnchor(raw, ctx);
-  const normalizedBase = absoluteBase === "" ? "" : path.normalize(absoluteBase);
+  const normalizedBase =
+    absoluteBase === "" ? "" : slashed(pathApi.normalize(absoluteBase), pathApi);
   const tokens = tokenize(remaining);
   return {
     raw,
@@ -542,7 +554,7 @@ export function compilePathGlob(raw: string, ctx: PathAnchorContext): CompiledPa
     absoluteBase: normalizedBase,
     tokens,
     testAbsolute(absPath: string): boolean {
-      return matchPathGlob(anchor, normalizedBase, tokens, absPath);
+      return matchPathGlob(anchor, normalizedBase, tokens, slashed(absPath, pathApi));
     },
   };
 }

@@ -20,23 +20,52 @@ function record(input: unknown): input is Input {
   return input !== null && typeof input === "object" && !Array.isArray(input);
 }
 
-export function requestedPath(input: string, cwd: string, home: string): string {
+const WINDOWS_SHELL_DRIVE = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i;
+
+// On Windows, Pi's tools open a Git Bash, MSYS, Cygwin, or WSL drive path,
+// such as `/c/a` or `/mnt/c/a`, as `C:\a`.
+function windowsShellPath(input: string): string {
+  const match =
+    input.startsWith("//") || input.includes("\\") ? null : WINDOWS_SHELL_DRIVE.exec(input);
+  if (match === null) {
+    return input;
+  }
+
+  const [, drive = "", suffix = ""] = match;
+  return `${drive.toUpperCase()}:\\${suffix.replaceAll("/", "\\")}`;
+}
+
+/**
+ * The path that one of Pi's tools opens for `input`, read as Pi's
+ * `resolveToCwd` reads it on the platform of `pathApi`.
+ */
+export function requestedPath(
+  input: string,
+  cwd: string,
+  home: string,
+  pathApi: typeof path = path,
+): string {
+  const windows = pathApi.sep === "\\";
   let normalized = input.replace(UNICODE_SPACES, " ");
   if (normalized.startsWith("@")) {
     normalized = normalized.slice(1);
   }
 
+  if (windows) {
+    normalized = windowsShellPath(normalized);
+  }
+
   if (normalized === "~") {
     normalized = home;
-  } else if (normalized.startsWith("~/")) {
-    normalized = path.join(home, normalized.slice(2));
+  } else if (normalized.startsWith("~/") || (windows && normalized.startsWith("~\\"))) {
+    normalized = pathApi.join(home, normalized.slice(2));
   }
 
   if (normalized.startsWith("file://")) {
-    normalized = fileURLToPath(normalized);
+    normalized = fileURLToPath(normalized, { windows });
   }
 
-  return path.resolve(cwd, normalized);
+  return pathApi.resolve(cwd, normalized);
 }
 
 /**
@@ -46,11 +75,16 @@ export function requestedPath(input: string, cwd: string, home: string): string 
  * tool limit, an `if` path rule, and the start of a skill that the model
  * reads judge the path with it (D-RG5-05).
  */
-export function toolPath(input: string, cwd: string, home: string): string {
+export function toolPath(
+  input: string,
+  cwd: string,
+  home: string,
+  pathApi: typeof path = path,
+): string {
   try {
-    return requestedPath(input, cwd, home);
+    return requestedPath(input, cwd, home, pathApi);
   } catch (_error: unknown) {
-    return path.resolve(cwd, input);
+    return pathApi.resolve(cwd, input);
   }
 }
 
