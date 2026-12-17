@@ -1,6 +1,6 @@
 ---
 quick: 261216-w2b
-status: verification
+status: complete
 ---
 
 # Repeatable TUI alignment skill and tools
@@ -33,7 +33,13 @@ belong to that PR. Final generic files are also retained here.
 - Parent observed real Pi keyboard input and resize in xterm, then loaded and
   inspected a passive Claude recording in the extracted viewer. Replay showed
   no connected process and disabled terminal input.
-- Full repository check and commit hooks are required before PR handoff.
+- Full `npm run check` passed on Node 26.15.0 against the extracted branch
+  (build inputs identical to c12d44516; final head f1f560c6e). Adapter: 2,651
+  passed / 7 skipped. Built-in: 249 passed. Direct coverage: 408 records.
+  Required commit hooks passed on both branches.
+- Ready PR: https://github.com/acolomba/pi-claude-marketplace/pull/379.
+  Its 15-file diff contains only reusable skills/tools, test registration and
+  the changelog. Main remains untouched, and the prototype preview stays open.
 - Package version remains unchanged after the version offer for this internal work.
 
 ## Threat Flags
