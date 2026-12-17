@@ -340,13 +340,13 @@ Plans:
   2. While a skill or command with `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends (FMRUN-02).
   3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, is compacted, or ends in a session switch. When one skill starts another, the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
   4. Install no longer warns that `effort` or `disallowed-tools` is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 2/8 plans executed
+**Plans**: 3/8 plans executed
 
 Plans:
 
 - [x] 05-01-PLAN.md — A typed skill or command runs at its `effort`, and the session's own level is back when the run settles (wave 1)
 - [x] 05-02-PLAN.md — Every way a run can end gives the level back, and a crash heals at the next start (wave 2)
-- [ ] 05-03-PLAN.md — Limits on built-in tools, command rules, and `Agent` types refuse the call after the `PreToolUse` hooks (wave 3)
+- [x] 05-03-PLAN.md — Limits on built-in tools, command rules, and `Agent` types refuse the call after the `PreToolUse` hooks (wave 3)
 - [ ] 05-04-PLAN.md — Limits on MCP tools, pi-mcp-adapter's proxy, and paths, judged before the hooks and again on what the hooks leave (wave 4)
 - [ ] 05-05-PLAN.md — A skill or command that the model starts gets its settings, and a `Skill` limit refuses such a start (wave 5)
 - [ ] 05-06-PLAN.md — A background child gets the tool limits of the run that started it, and refuses every call when it cannot read them (wave 6)
@@ -659,7 +659,7 @@ Plans:
 | 2. Hook Sources | 8/8 | Complete    | 2026-12-15 |
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
 | 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
-| 5. Skill Effort and Tool Limits | 2/8 | In Progress | - |
+| 5. Skill Effort and Tool Limits | 3/8 | In Progress | - |
 | 6. Forked Skills | 0/0 | Not started | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |
 | 8. Typed Command Refusal | 0/0 | Not started | - |

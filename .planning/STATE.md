@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-12-17T00:35:45.499Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-12-17T01:41:52.734Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 811fceb4221ef9028b1d96973807c2badc440a4a
+state_head: f8381f480a8ea9bf8ff61f3eb72534f04b0cefe7
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 42
+  completed_plans: 43
   percent: 24
 ---
 
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 5 (Skill Effort and Tool Limits) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-16 — Phase 05 planned (8 plans)
+Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
+Plan: 3 of 8 complete (05-04 next)
+Status: Executing
+Last activity: 2026-12-16 — Completed 05-03 (skill tool limits)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -846,6 +846,7 @@ archived milestone artifacts.
 | Phase 04 P12 | 35min | 2 tasks | 11 files |
 | Phase 05 P01 | 47min | 3 tasks | 32 files |
 | Phase 05 P02 | 39min | 3 tasks | 15 files |
+| Phase 05 P03 | 63min | 3 tasks | 20 files |
 
 ## Decisions
 
@@ -1170,6 +1171,9 @@ archived milestone artifacts.
 - [Phase 05]: The run record writes a claude-run-settings session entry before it sets a level and a closed one when it closes; session_start heals an open last entry while its level is current (D-RG5-02, FMRUN-03)
 - [Phase 05]: A later start after the user chose another level takes that level as the one to restore; a model switch takes the level Pi set as the level the record set (D-RG5-02)
 - [Phase 05]: The record also closes at the next before_agent_start; an idle input drops pending starts and a queued input keeps them (FMRUN-03)
+- [Phase 05]: A limit's tool name is the text before its first parenthesis, so a malformed Bash( limits the whole Bash tool (D-RG5-04)
+- [Phase 05]: A rejected source proof of a subagent tool refuses the call with the limit's own text (D-RG4-01, fail closed)
+- [Phase 05]: Agent(), Agent(*), and an unclosed Agent( limit every agent type, like a bare Agent (D-RG5-04)
 
 ### mcp-4 decisions
 
@@ -1585,8 +1589,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T00:35:44.802Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-12-17T01:41:52.015Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
