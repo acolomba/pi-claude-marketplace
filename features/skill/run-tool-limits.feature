@@ -277,3 +277,82 @@ Feature: Skill run tool limits
       | tool result | mcp failed: Error: No such tool available: echo                                                                                                                                                                                                          |
       | assistant   | tool call mcp {"tool":"echo","server":"plugin_limitdemo_spare_","args":{"text":"ping"}}                                                                                                                                                                  |
       | tool result | mcp returned: spare:echo:ping                                                                                                                                                                                                                            |
+
+  Scenario: A path rule refuses a read of its file before the PreToolUse hooks while another file reads
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: Read(./a.txt)
+      ---
+
+      Leave a.txt unread.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher |
+      | before | PreToolUse | Read    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the project holds the file "b.txt" with the text "open" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments        |
+      |       | read | {"path":"a.txt"} |
+      |       | read | {"path":"b.txt"} |
+      | Read. |      |                  |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave a.txt unread.\n</skill> |
+      | assistant   | tool call read {"path":"a.txt"}                                                                                                                                                                                                                     |
+      | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                     |
+      | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                     |
+      | tool result | read returned: open                                                                                                                                                                                                                                 |
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/b.txt"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A PreToolUse rewrite of a read into the file of a path rule is refused with the text of the rewrite
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: Read(./a.txt)
+      ---
+
+      Leave a.txt unread.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | form   | output                                                                                     |
+      | rewrite | PreToolUse | Read    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"file_path":"a.txt"}}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the project holds the file "b.txt" with the text "open" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments        |
+      |       | read | {"path":"b.txt"} |
+      | Read. |      |                  |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      PreToolUse hook for Read returned updatedInput that the tool refused: File is in a directory that is denied by your permission settings.
+      The tool input from the model was valid; the hook's rewrite of it was not.
+      """
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/b.txt"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

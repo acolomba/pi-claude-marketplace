@@ -43,12 +43,15 @@ function quietContext(): ExtensionContext {
   return mock<ExtensionContext>({ exactParams: true, name: "context" });
 }
 
-/** A context whose directory the judge reads once, to anchor the specifiers. */
-function projectContext(): ExtensionContext {
+/**
+ * A context whose directory the judge reads `reads` times: once to anchor the
+ * specifiers, and once more for each relative path it resolves.
+ */
+function projectContext(reads = 1): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   when(() => ctx.cwd)
     .thenReturn("/project")
-    .times(1);
+    .times(reads);
   return ctx;
 }
 
@@ -153,16 +156,131 @@ test("D-RG5-04: the specifiers of one call are anchored with one read of the ses
   verify(ctx);
 });
 
-test("FMRUN-02: the late judge leaves a write call that only a path rule names", async () => {
+const PATH_DENIED = {
+  block: true,
+  reason: "File is in a directory that is denied by your permission settings.",
+};
+
+/** The text of a path rule that a hook's rewrite broke, naming `claudeName`. */
+function rewriteDenied(claudeName: string): { block: boolean; reason: string } {
+  return {
+    block: true,
+    reason: `PreToolUse hook for ${claudeName} returned updatedInput that the tool refused: File is in a directory that is denied by your permission settings.\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
+  };
+}
+
+for (const { rule, call, reads, refusal } of [
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "./a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "sub/../a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "/project/a.txt" }),
+    reads: 1,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "b.txt" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("edit", { path: "src/notes.txt", edits: [] }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("write", { path: "src/notes.txt", content: "changed" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("edit", { path: "lib/notes.txt", edits: [] }),
+    reads: 2,
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG5-03: the early judge answers the rule ${rule} for a ${call.toolName} of ${JSON.stringify(call.input)}`, () => {
+    // arrange
+    const ctx = projectContext(reads);
+    const judge = createToolLimitJudge(quietPi());
+
+    // act
+    const judged = judge.early(call, ctx, [rule]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
+  });
+}
+
+for (const { rule, call, refusal } of [
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("read", { path: "a.txt" }),
+    refusal: rewriteDenied("Read"),
+  },
+  {
+    rule: "Read(a.txt)",
+    call: toolCall("read", { path: "a.txt" }),
+    refusal: rewriteDenied("Read"),
+  },
+  { rule: "Read(./a.txt)", call: toolCall("read", { path: "b.txt" }), refusal: undefined },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("write", { path: "src/notes.txt", content: "changed" }),
+    refusal: rewriteDenied("Write"),
+  },
+]) {
+  test(`D-RG5-03: the late judge answers a rewrite into ${JSON.stringify(call.input)} under ${rule} with the text of the rewrite`, async () => {
+    // arrange
+    const ctx = projectContext(2);
+    const judge = createToolLimitJudge(quietPi());
+
+    // act
+    const judged = await judge.late(call, ctx, [rule]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
+  });
+}
+
+test("D-RG5-03: a whole Read limit and a path rule give a rewrite into the path the whole-tool text", async () => {
   // arrange
   const ctx = projectContext();
   const judge = createToolLimitJudge(quietPi());
 
   // act
-  const refusal = await judge.late(WRITE_CALL, ctx, ["Write(notes.txt)"]);
+  const refusal = await judge.late(toolCall("read", { path: "a.txt" }), ctx, [
+    "Read",
+    "Read(./a.txt)",
+  ]);
 
   // assert
-  assert.strictEqual(refusal, undefined);
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Permission to use Read has been denied.",
+  });
   verify(ctx);
 });
 

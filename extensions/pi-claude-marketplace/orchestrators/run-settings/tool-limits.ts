@@ -37,6 +37,13 @@
 // call through it is refused unless it is shown not to be a limited tool: its
 // server is another one, its tool carries another server's prefix, or, for a
 // limit on one tool, no spelling of its tool ends in that tool's name.
+//
+// D-RG5-03: a `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit is
+// read as the hooks' `if` reads that rule, path anchors included. The early
+// judge refuses a call whose own input it matches, before any PreToolUse
+// hook. Pi stops at the first block, and between the two handlers only the
+// hooks run, so a call that the late judge finds matched was matched by a
+// hook's rewrite, and its text says so.
 
 import { homedir } from "node:os";
 
@@ -45,7 +52,10 @@ import {
   createHookToolView,
   SUBAGENT_LAUNCH_TOOL_NAME,
 } from "../../bridges/hooks/mcp-tool-view.ts";
-import { CLAUDE_TO_PI_TOOL_NAMES } from "../../domain/components/hook-tool-names.ts";
+import {
+  CLAUDE_TO_PI_TOOL_NAMES,
+  mapPiToClaudeToolName,
+} from "../../domain/components/hook-tool-names.ts";
 import {
   isAgentSubagentCall,
   SUBAGENT_TOOL_NAME,
@@ -103,11 +113,20 @@ interface WholeToolLimit {
   readonly piName: PiToolName;
 }
 
-/** A `Bash(<rule>)` or `PowerShell(<rule>)` limit: the commands that match. */
+/**
+ * A `Bash(<rule>)` or `PowerShell(<rule>)` limit: the commands that match. The
+ * `if` compiler gives every other built-in rule a path predicate or none.
+ */
 interface CommandLimit {
   readonly kind: "command";
   readonly claudeName: string;
   readonly piName: PiToolName;
+  readonly predicate: IfPredicate;
+}
+
+/** A `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit: the paths that match. */
+interface PathLimit {
+  readonly kind: "path";
   readonly predicate: IfPredicate;
 }
 
@@ -129,12 +148,14 @@ interface McpLimit {
   readonly tool: string | undefined;
 }
 
-type ToolLimit = WholeToolLimit | CommandLimit | AgentLimit | McpLimit;
+type ToolLimit = WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit;
 
 type PiTools = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
 
 const SEGMENT_SEPARATOR = "__";
 const WHOLE_SERVER_SUFFIX = "__*";
+
+const PATH_DENIED = "File is in a directory that is denied by your permission settings.";
 
 // pi-mcp-adapter's `formatServerNamespace` starts a namespace it encodes or
 // hashes with this marker, so such a namespace names no server we can read.
@@ -162,7 +183,8 @@ const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
 
 /** The anchors of a specifier, from the session's directory, as the hooks read an `if`. */
 function ifContext(ctx: ExtensionContext): CompileIfPredicateContext {
-  return { homedir: homedir(), cwd: ctx.cwd, projectRoot: ctx.cwd };
+  const { cwd } = ctx;
+  return { homedir: homedir(), cwd, projectRoot: cwd };
 }
 
 // A specifier that is empty, `*`, or not closed limits every agent type.
@@ -216,9 +238,9 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     return whole;
   }
 
-  return predicate.kind === "bash" || predicate.kind === "powershell"
-    ? { kind: "command", claudeName, piName, predicate }
-    : undefined;
+  return predicate.kind === "path-tool"
+    ? { kind: "path", predicate }
+    : { kind: "command", claudeName, piName, predicate };
 }
 
 function compileLimits(rules: readonly string[], ctx: ExtensionContext): ToolLimit[] {
@@ -273,6 +295,37 @@ function commandRefusal(
         block: true,
         reason: `Permission to use ${command.claudeName} with command ${String(commandOf(event))} has been denied.`,
       };
+}
+
+function pathMatched(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): boolean {
+  return limits.some(
+    (limit) => limit.kind === "path" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
+  );
+}
+
+function pathRefusal(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): ToolCallEventResult | undefined {
+  return pathMatched(limits, event, ctx) ? { block: true, reason: PATH_DENIED } : undefined;
+}
+
+function rewritePathRefusal(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): ToolCallEventResult | undefined {
+  return pathMatched(limits, event, ctx)
+    ? {
+        block: true,
+        reason: `PreToolUse hook for ${mapPiToClaudeToolName(event.toolName)} returned updatedInput that the tool refused: ${PATH_DENIED}\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
+      }
+    : undefined;
 }
 
 function noSuchTool(name: string): ToolCallEventResult {
@@ -489,19 +542,23 @@ async function judgeAgentCall(
  *
  * The late judge refuses in this order, so a call that more than one rule
  * refuses gets the text of the first: whole built-in tools, the second pass
- * over the MCP limits on the input that the hooks left, then the command
- * rules and the Agent limits.
+ * over the path and MCP limits on the input that the hooks left, then the
+ * command rules and the Agent limits.
  */
 export function createToolLimitJudge(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">,
   view: HookToolView = createHookToolView(pi),
 ): ToolLimitJudge {
   return {
-    early: (event, ctx, rules) => mcpRefusal(pi, view, compileLimits(rules, ctx), event),
+    early: (event, ctx, rules) => {
+      const limits = compileLimits(rules, ctx);
+      return pathRefusal(limits, event, ctx) ?? mcpRefusal(pi, view, limits, event);
+    },
     late: async (event, ctx, rules) => {
       const limits = compileLimits(rules, ctx);
       return (
         wholeToolRefusal(limits, event) ??
+        rewritePathRefusal(limits, event, ctx) ??
         mcpRefusal(pi, view, limits, event) ??
         commandRefusal(limits, event, ctx) ??
         (await judgeAgentCall(pi, view, limits, event))
