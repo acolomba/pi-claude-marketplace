@@ -138,3 +138,20 @@ Bulk controls show one action when all targets share a state, both actions with
 change counts when states are mixed, and neither action when there are no targets.
 Select all and Clear selection also omit actions that would change nothing.
 The command reference still documents both explicit command forms.
+
+### Layout and naming
+
+The first tab is Browse, matching the browser command. Tabs identify root views;
+there is no repeated root heading. Search fields use `⌕` and a plain placeholder,
+with the shortcut shown once in help. Plugin summaries occupy one line beneath
+the name; full descriptions remain available through Read full details.
+
+Headers, controls, content, feedback, navigation, and help share a two-column
+left margin. Forms pack wrapped rows individually. Compact terminals omit optional
+spacing and move expanded metadata to the reading view. Feedback and Reload appear
+above pagination. Marketplace and plugin rows retain Pi's glyphs and `[project]`
+or `[user]` notation; separate scope records remain separate rows.
+
+Source actions follow available work: local and cached pinned sources have no
+Fetch action; missing sources offer Fetch and inspect; cached unpinned Git sources
+can offer Refresh source. Scope changes recalculate eligibility and wording.

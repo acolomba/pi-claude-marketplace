@@ -22,7 +22,7 @@ const muted = (s) => `${ESC}38;5;245m${s}${reset}`;
 const scrollbarTrack = (s) => `${ESC}38;2;168;168;168m${s}${reset}`;
 const red = (s) => `${ESC}38;2;255;82;82m${s}${reset}`;
 const inverse = (s) => `${ESC}7m${s}${reset}`;
-const tabs = ["Search", "Installed", "Marketplaces", "Changes", "Messages", "Settings"];
+const tabs = ["Browse", "Installed", "Marketplaces", "Changes", "Messages", "Settings"];
 const official = "claude-plugins-official";
 const bitmap = [
   "################",
@@ -125,6 +125,7 @@ export class BrowserPrototype {
             : `Skills and commands from ${m.name}.`,
       partial: i === 0,
       remote: i === 2,
+      sourceType: i === 2 ? "git" : "path",
       blocked: i === 3,
       installed: i === 1,
       enabled: true,
@@ -327,17 +328,24 @@ export class BrowserPrototype {
     if (this.page !== "root" && this.page !== "filters") return [];
     if (this.page === "filters")
       return [
-        this.action(`Search marketplaces: ${this.marketQuery || "type / to search"}`, () => {
-          this.editing = "marketQuery";
-        }),
+        {
+          ...this.action(`⌕ ${this.marketQuery || "Search marketplaces…"}`, () => {
+            this.editing = "marketQuery";
+          }),
+          search: true,
+        },
       ];
     const result = [];
     if (this.tab < 3)
-      result.push(
-        this.action(`Search: ${this.query || "type / to search"}`, () => {
-          this.editing = "query";
-        }),
-      );
+      result.push({
+        ...this.action(
+          `⌕ ${this.query || (this.tab === 2 ? "Search marketplaces…" : "Search plugins…")}`,
+          () => {
+            this.editing = "query";
+          },
+        ),
+        search: true,
+      });
     if (this.tab < 5)
       result.push(
         this.choice("Scope", this.scopes, tabs[this.tab], [
@@ -385,6 +393,9 @@ export class BrowserPrototype {
       prune: true,
       dry: false,
     };
+    if (["fetch", "info --fetch"].includes(operation))
+      this.target.scope =
+        subject?.scope || this.plugins.find((p) => this.sourceAction(p))?.scope || "user";
     if (allScopes) this.target.scope = undefined;
     this.go("operation", { operation, subject, allScopes });
   }
@@ -402,7 +413,7 @@ export class BrowserPrototype {
       this.tab === 1
         ? [...this.installations.values()].map((p) => ({ ...p, installed: true }))
         : this.plugins.map((p) =>
-            this.pluginView(p, this.scopes.Search === "all" ? undefined : this.scopes.Search),
+            this.pluginView(p, this.scopes.Browse === "all" ? undefined : this.scopes.Browse),
           );
     const terms = tokenizeArgs(this.query).map((t) => t.value);
     if (!terms.length) return rows;
@@ -441,10 +452,12 @@ export class BrowserPrototype {
         )
         .map((p) => ({
           ...this.action(
-            `${this.tab === 0 ? (p.installed || p.blocked ? "    " : `[${this.selected.has(this.pluginId(p)) ? "x" : " "}] `) : ""}${icon(p)} ${p.name}  @${p.market}  · ${p.scope}`,
+            `${this.tab === 0 ? (p.installed || p.blocked ? "    " : `[${this.selected.has(this.pluginId(p)) ? "x" : " "}] `) : ""}${icon(p)} ${p.name}  @${p.market}  [${p.scope}]`,
             () => this.go("plugin", { plugin: p }),
             p.description,
           ),
+          compact: true,
+          descriptionIndent: this.tab === 0 ? 6 : 2,
           select: () => {
             if (this.tab === 1) {
               this.openOperation(p.enabled === false ? "enable" : "disable", p);
@@ -459,9 +472,15 @@ export class BrowserPrototype {
     if (this.tab === 2)
       return this.filtered(this.markets)
         .filter((m) => m.name.includes(this.query))
-        .map((m) =>
-          this.action(`${m.name}  · ${m.scope}`, () => this.go("market", { market: m }), m.source),
-        );
+        .map((m) => ({
+          ...this.action(
+            `● ${m.name} [${m.scope}]`,
+            () => this.go("market", { market: m }),
+            m.source,
+          ),
+          compact: true,
+          descriptionIndent: 2,
+        }));
     if (this.tab === 3)
       return [
         ...(this.pending.length > 1
@@ -496,7 +515,7 @@ export class BrowserPrototype {
     if (this.tab === 4)
       return this.filtered(this.messages).map((m) =>
         this.action(
-          `${m.error ? "⊘" : "●"} ${m.text}  · ${m.scope}`,
+          `${m.error ? "⊘" : "●"} ${m.text}  [${m.scope}]`,
           () => this.go("message", { message: m }),
           m.command,
         ),
@@ -539,7 +558,7 @@ export class BrowserPrototype {
     if (this.page === "document" || this.page === "removal") {
       const paragraphs = this.page === "removal" ? this.removalPlan().lines : d.paragraphs;
       return paragraphs.flatMap((text) =>
-        wrapTextWithAnsi(text || " ", this.width - 6).map((label) => ({
+        wrapTextWithAnsi(text || " ", this.width - 8).map((label) => ({
           label,
           readOnly: true,
           run: () => {},
@@ -565,9 +584,13 @@ export class BrowserPrototype {
           : !p.blocked
             ? [this.action("Install", () => this.openOperation("install", p))]
             : []),
-        this.action(p.remote ? "Fetch and inspect" : "Fetch", () =>
-          this.openOperation(p.remote ? "info --fetch" : "fetch", p),
-        ),
+        ...(this.sourceAction(p)
+          ? [
+              this.action(this.sourceAction(p), () =>
+                this.openOperation(p.remote ? "info --fetch" : "fetch", p),
+              ),
+            ]
+          : []),
         ...(!p.remote
           ? [this.action("Components and support", () => this.go("components", { plugin: p }))]
           : []),
@@ -575,8 +598,8 @@ export class BrowserPrototype {
           this.go("document", {
             title: "Plugin details",
             paragraphs: [
-              `${icon(p)} ${this.pluginId(p)}`,
-              `Scope: ${p.scope} · Version: ${p.version || "1.0.0"}`,
+              `${icon(p)} ${this.pluginId(p)} [${p.scope}]`,
+              `Version: ${p.version || "1.0.0"}`,
               `Status: ${p.installed ? (p.enabled === false ? "disabled" : p.partial ? "partially installed" : "installed") : p.remote ? "remote" : p.blocked ? "unavailable" : p.partial ? "partially available" : "available"}`,
               p.partial
                 ? "⊖ LSP unsupported · skills and agents supported"
@@ -615,13 +638,25 @@ export class BrowserPrototype {
           this.selectedMarkets = new Set([m.name]);
           this.switchTab(0);
           this.query = "";
-          this.scopes.Search = "all";
+          this.scopes.Browse = "all";
           this.statusFilters.clear();
         }),
+        this.action("Read full details", () =>
+          this.go("document", {
+            title: "Marketplace details",
+            paragraphs: [
+              `● ${m.name} [${m.scope}]`,
+              `Source: ${m.source}`,
+              `Automatic updates: ${m.auto ? "on" : "off"}`,
+            ],
+          }),
+        ),
         ...[
           "marketplace update",
           "update",
-          "fetch",
+          ...(this.plugins.some((p) => p.market === m.name && this.sourceAction(p))
+            ? ["fetch"]
+            : []),
           "reinstall",
           m.auto ? "marketplace noautoupdate" : "marketplace autoupdate",
           "marketplace remove",
@@ -630,7 +665,7 @@ export class BrowserPrototype {
             {
               "marketplace update": "Refresh catalog",
               update: "Update plugins",
-              fetch: "Fetch plugins",
+              fetch: this.sourceLabel(this.plugins.filter((p) => p.market === m.name)),
               reinstall: "Reinstall plugins",
               "marketplace autoupdate": "Enable automatic updates",
               "marketplace noautoupdate": "Disable automatic updates",
@@ -663,7 +698,8 @@ export class BrowserPrototype {
         ...this.markets
           .filter((m) => m.name.includes(this.marketQuery))
           .map((m) => ({
-            label: () => `[${this.selectedMarkets.has(m.name) ? "x" : " "}] ${m.name} · ${m.scope}`,
+            label: () =>
+              `[${this.selectedMarkets.has(m.name) ? "x" : " "}] ● ${m.name} [${m.scope}]`,
             run: () =>
               this.selectedMarkets.has(m.name)
                 ? this.selectedMarkets.delete(m.name)
@@ -679,6 +715,7 @@ export class BrowserPrototype {
     if (this.page === "operation") {
       const op = this.operation();
       const fixed = op === "bootstrap";
+      const noSources = ["fetch", "info --fetch"].includes(op) && !this.sourceTargets().length;
       return [
         ...(fixed
           ? [
@@ -728,13 +765,17 @@ export class BrowserPrototype {
               ),
             ]
           : []),
-        this.action(
-          `${["uninstall", "marketplace remove"].includes(op) ? "Review " : op === "reset" ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
-          () =>
-            ["uninstall", "marketplace remove"].includes(op)
-              ? this.go("removal", d)
-              : this.execute(),
-        ),
+        ...(noSources
+          ? [{ ...this.action("No sources need fetching in this scope", () => {}), readOnly: true }]
+          : [
+              this.action(
+                `${["uninstall", "marketplace remove"].includes(op) ? "Review " : op === "reset" ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
+                () =>
+                  ["uninstall", "marketplace remove"].includes(op)
+                    ? this.go("removal", d)
+                    : this.execute(),
+              ),
+            ]),
         this.action("Cancel", () => this.back()),
       ];
     }
@@ -763,12 +804,20 @@ export class BrowserPrototype {
       ];
     if (this.page === "bulk")
       return [
-        ...["update", "fetch", "reinstall"].flatMap((op) => [
-          this.action(this.operationLabel(op) + " plugins in one scope", () =>
-            this.openOperation(op),
+        ...[
+          "update",
+          ...(this.plugins.some((p) => this.sourceAction(p)) ? ["fetch"] : []),
+          "reinstall",
+        ].flatMap((op) => [
+          this.action(
+            (op === "fetch" ? this.sourceLabel(this.plugins) : this.operationLabel(op)) +
+              (op === "fetch" ? " · one scope" : " plugins in one scope"),
+            () => this.openOperation(op),
           ),
-          this.action(this.operationLabel(op) + " all plugins · both scopes", () =>
-            this.openOperation(op, undefined, true),
+          this.action(
+            (op === "fetch" ? this.sourceLabel(this.plugins) : this.operationLabel(op)) +
+              (op === "fetch" ? " · both scopes" : " all plugins · both scopes"),
+            () => this.openOperation(op, undefined, true),
           ),
         ]),
         this.action("Prune unused dependencies", () => this.openOperation("prune")),
@@ -830,11 +879,15 @@ export class BrowserPrototype {
     if (this.page === "message") {
       const m = d.message;
       return [
-        this.action(m.text, () => {}),
-        ...m.command
-          .split("\n")
-          .filter(Boolean)
-          .map((command) => this.action(command, () => {})),
+        this.action(
+          "Read full message",
+          () =>
+            this.go("document", {
+              title: "Message",
+              paragraphs: [m.text, `Scope: [${m.scope}]`, m.command || ""],
+            }),
+          m.text,
+        ),
         ...(m.intent?.detail.subject?.market
           ? [
               this.action("Open plugin", () =>
@@ -899,6 +952,7 @@ export class BrowserPrototype {
         ),
         ...[
           "bootstrap",
+          "browse",
           "list",
           "info",
           "search",
@@ -970,10 +1024,32 @@ export class BrowserPrototype {
       return " [name]";
     return "";
   }
+  sourceAction(plugin) {
+    if (plugin.remote) return "Fetch and inspect";
+    return plugin.sourceType === "git" && !plugin.pinned ? "Refresh source" : null;
+  }
+  sourceTargets() {
+    const subject = this.detail?.subject;
+    return this.plugins.filter(
+      (p) =>
+        this.sourceAction(p) &&
+        (!this.target.scope || p.scope === this.target.scope) &&
+        (!subject ||
+          (subject.market
+            ? this.pluginId(p) === this.pluginId(subject)
+            : p.market === subject.name)),
+    );
+  }
+  sourceLabel(plugins) {
+    const missing = plugins.some((p) => p.remote);
+    const warm = plugins.some((p) => !p.remote && this.sourceAction(p));
+    return missing ? (warm ? "Fetch and refresh sources" : "Fetch sources") : "Refresh sources";
+  }
   operationLabel(op) {
     return (
       {
         "info --fetch": "Fetch and inspect",
+        fetch: this.sourceLabel(this.sourceTargets()),
         bootstrap: "Add official marketplace",
         "marketplace add": "Add marketplace",
         "marketplace remove": "Remove marketplace",
@@ -1092,16 +1168,24 @@ export class BrowserPrototype {
   execute() {
     const { subject } = this.detail;
     const op = this.operation();
+    const operationLabel = this.operationLabel(op);
     const t = this.target;
     const intent = { detail: { ...this.detail, operation: op }, target: { ...t } };
     const command = (Array.isArray(subject) ? subject : [subject])
       .map((s) => this.commandFor(op, s, t))
       .join("\n");
-    const targets = Array.isArray(subject)
-      ? subject
-      : subject?.market
-        ? [subject]
-        : this.plugins.filter((p) => !subject || p.market === subject.name);
+    const sourceOperation = ["fetch", "info --fetch"].includes(op);
+    const targets = sourceOperation
+      ? this.sourceTargets()
+      : Array.isArray(subject)
+        ? subject
+        : subject?.market
+          ? [subject]
+          : this.plugins.filter((p) => !subject || p.market === subject.name);
+    if (sourceOperation && !targets.length) {
+      this.notify("No sources need fetching in this scope.", true, command);
+      return;
+    }
     if (this.failNext) {
       this.failNext = false;
       this.notify("Operation failed. Open Messages to inspect and retry.", true, command, intent);
@@ -1225,7 +1309,7 @@ export class BrowserPrototype {
       if (remaining) this.detail.market = remaining;
       else this.switchTab(2);
     }
-    this.notify(`${this.operationLabel(op)}${t.dry ? " preview" : ""} completed.`, false, command);
+    this.notify(`${operationLabel}${t.dry ? " preview" : ""} completed.`, false, command);
   }
   reload() {
     this.reloadScopes.clear();
@@ -1280,23 +1364,24 @@ export class BrowserPrototype {
         .map((l) => truncateToWidth(l, width));
     const lines = [];
     const put = (text, run) => {
-      if (run) this.hits.push({ x: 0, y: lines.length, width: width - 1, run });
-      lines.push(truncateToWidth(text, width - 1));
+      if (run) this.hits.push({ x: 2, y: lines.length, width: width - 3, run });
+      lines.push("  " + truncateToWidth(text, width - 3));
     };
-    put(cyan("Plugins") + muted("  · terminal design fixture"));
-    let tabLine = "";
+    const spacious = height >= 24;
+    put(muted("─".repeat(width - 5)));
+    let tabLine = "\x1b[1mPlugins\x1b[22m  ";
     for (let i = 0; i < tabs.length; i++) {
       const n =
         i === 4 && this.messages.length
           ? `${tabs[i]} (${this.messages.length > 100 ? "100+" : this.messages.length})`
           : tabs[i];
       const text = ` ${n} `;
-      if (visibleWidth(tabLine) + text.length > width - 1) {
+      if (visibleWidth(tabLine) + text.length > width - 3) {
         put(tabLine);
         tabLine = "";
       }
       this.hits.push({
-        x: visibleWidth(tabLine),
+        x: visibleWidth(tabLine) + 2,
         y: lines.length,
         width: text.length,
         run: () => this.switchTab(i),
@@ -1304,7 +1389,6 @@ export class BrowserPrototype {
       tabLine += i === this.tab ? inverse(text) : text;
     }
     put(tabLine);
-    put(muted("─".repeat(width - 1)));
     const searchEditing = ["query", "marketQuery"].includes(this.editing);
     const escapeAction = searchEditing
       ? this[this.editing]
@@ -1315,34 +1399,42 @@ export class BrowserPrototype {
         : this.page === "root"
           ? "close"
           : "back";
-    put(cyan(this.header()) + (this.editing ? muted(` · Esc ${escapeAction}`) : ""));
+    if (this.page !== "root") put(cyan(this.header()));
+    if (spacious) put("");
     this.activeControls = this.controls();
     for (let i = 0; i < this.activeControls.length; i++) {
       const item = this.activeControls[i];
       put(
-        (this.focus === i ? cyan("❯ ") : "  ") +
-          (this.focus === i ? inverse(this.text(item)) : this.text(item)),
+        item.search
+          ? this.editing || this.focus === i
+            ? cyan(this.text(item))
+            : muted(this.text(item))
+          : (this.focus === i ? cyan("❯ ") : "  ") +
+              (this.focus === i ? inverse(this.text(item)) : this.text(item)),
         (x) => {
           this.focus = i;
-          if (item.choice) item.pick(x - 2);
+          if (item.choice) item.pick(x - 4);
           else item.run();
           this.cursor = 0;
           this.offset = 0;
         },
       );
+      if (item.search && spacious) put("");
     }
+    if (this.activeControls.length && spacious) put("");
     if (this.page === "plugin") {
       const p = this.detail.plugin;
-      put(`${icon(p)} ${p.name}@${p.market}`);
+      put(`${icon(p)} ${p.name}@${p.market} [${p.scope}]`);
       put(
         muted(
-          `Status: ${p.installed ? (p.enabled === false ? "disabled" : p.partial ? "partially installed" : "installed") : p.remote ? "remote" : p.blocked ? "unavailable" : p.partial ? "partially available" : "available"} · ${p.installed ? "Scope" : "Marketplace scope"}: ${p.scope} · Version: 1.0.0`,
+          `Status: ${p.installed ? (p.enabled === false ? "disabled" : p.partial ? "partially installed" : "installed") : p.remote ? "remote" : p.blocked ? "unavailable" : p.partial ? "partially available" : "available"} · Version: ${p.version || "1.0.0"}`,
         ),
       );
-      if (p.partial) put("⊖ LSP unsupported · skills and agents supported");
-      const description = wrapTextWithAnsi(p.description || "", width - 1);
-      for (const line of description.slice(0, description.length > 2 ? 1 : 2)) put(line);
-      if (description.length > 2)
+      if (p.partial && spacious) put("⊖ LSP unsupported · skills and agents supported");
+      const description = wrapTextWithAnsi(p.description || "", width - 3);
+      if (spacious)
+        for (const line of description.slice(0, description.length > 2 ? 1 : 2)) put(line);
+      if (!spacious || description.length > 2)
         put(cyan("… Read full details"), () =>
           this.items()
             .find((item) => this.text(item) === "Read full details")
@@ -1351,7 +1443,7 @@ export class BrowserPrototype {
     }
     if (this.page === "market") {
       const m = this.detail.market;
-      put(`${m.name} · ${m.scope}`);
+      put(`● ${m.name} [${m.scope}]`);
       put(muted(`Source: ${m.source}`));
       put(
         muted(
@@ -1369,25 +1461,53 @@ export class BrowserPrototype {
     this.listHeight = Math.max(1, height - lines.length - footerRows);
     this.activeItems = this.items();
     this.cursor = clamp(this.cursor, 0, Math.max(0, this.activeItems.length - 1));
-    const rendered = this.activeItems.map((item) => [
-      ...wrapTextWithAnsi(this.text(item), width - 6),
-      ...(item.description
-        ? wrapTextWithAnsi(muted(item.description), width - 8)
-            .slice(0, 2)
-            .map((s) => "  " + s)
-        : []),
-    ]);
-    const rowHeight = Math.max(1, ...rendered.map((row) => row.length));
-    this.rowHeight = rowHeight;
-    this.capacity = Math.max(1, Math.floor(this.listHeight / rowHeight));
-    this.maxOffset = Math.max(0, this.activeItems.length - this.capacity);
+    const rendered = this.activeItems.map((item) => {
+      const indent = item.descriptionIndent ?? 2;
+      return [
+        ...(item.compact
+          ? [truncateToWidth(this.text(item).replace(/[\r\n]+/g, " "), width - 8)]
+          : wrapTextWithAnsi(this.text(item), width - 8)),
+        ...(item.description
+          ? item.compact
+            ? [
+                " ".repeat(indent) +
+                  muted(truncateToWidth(item.description.replace(/\s+/g, " "), width - 8 - indent)),
+              ]
+            : wrapTextWithAnsi(muted(item.description), width - 10)
+                .slice(0, 2)
+                .map((line) => "  " + line)
+          : []),
+      ];
+    });
+    const countAt = (start) => {
+      let used = 0,
+        count = 0;
+      for (let i = start; i < rendered.length; i++) {
+        if (count && used + rendered[i].length > this.listHeight) break;
+        used += rendered[i].length;
+        count++;
+      }
+      return count;
+    };
+    let tailHeight = 0;
+    this.maxOffset = rendered.length;
+    while (this.maxOffset > 0) {
+      const next = rendered[this.maxOffset - 1].length;
+      if (tailHeight && tailHeight + next > this.listHeight) break;
+      tailHeight += next;
+      this.maxOffset--;
+    }
     this.offset = clamp(this.offset, 0, this.maxOffset);
     if (this.focus === -1) {
       if (this.cursor < this.offset) this.offset = this.cursor;
-      if (this.cursor >= this.offset + this.capacity)
-        this.offset = clamp(this.cursor - this.capacity + 1, 0, this.maxOffset);
+      while (this.offset < this.maxOffset && this.cursor >= this.offset + countAt(this.offset))
+        this.offset++;
     }
-    const count = Math.min(this.capacity, this.activeItems.length - this.offset);
+    const count = countAt(this.offset);
+    this.capacity = Math.max(1, count);
+    const viewport = [];
+    for (let index = this.offset; index < this.offset + count; index++)
+      rendered[index].forEach((text, sub) => viewport.push({ index, text, sub }));
     const trackSize = Math.max(1, this.listHeight - 2);
     const thumbSize = Math.max(
       1,
@@ -1398,34 +1518,32 @@ export class BrowserPrototype {
       1 + Math.round(this.maxOffset ? (this.offset / this.maxOffset) * this.thumbTravel : 0);
     this.thumbSize = thumbSize;
     for (let row = 0; row < this.listHeight; row++) {
-      const relative = Math.floor(row / rowHeight),
-        index = this.offset + relative,
-        sub = row % rowHeight;
+      const entry = viewport[row];
       let line = "";
-      if (relative < count) {
-        const text = rendered[index][sub] || "";
+      if (entry) {
+        const { index, text, sub } = entry;
+        const item = this.activeItems[index];
         line =
           (sub === 0
-            ? !readOnly && this.focus === -1 && this.cursor === index
+            ? !readOnly && !item.readOnly && this.focus === -1 && this.cursor === index
               ? cyan("❯ ")
               : "  "
             : "  ") +
-          (sub === 0 && !readOnly && this.focus === -1 && this.cursor === index
+          (sub === 0 && !readOnly && !item.readOnly && this.focus === -1 && this.cursor === index
             ? cyan(text)
             : text);
-        const item = this.activeItems[index];
         if (sub === 0 || (item.choice && text))
           this.hits.push({
-            x: 0,
+            x: 2,
             y: lines.length,
-            width: width - 4,
+            width: width - 6,
             run: (x) => {
               if (item.choice) {
                 const start = this.text(item).indexOf(text);
-                item.pick(visibleWidth(this.text(item).slice(0, start)) + x - 2);
+                item.pick(visibleWidth(this.text(item).slice(0, start)) + x - 4);
                 this.cursor = index;
                 this.focus = -1;
-              } else if (item.select && /^\[[x ]\]/.test(this.text(item)) && x >= 2 && x < 5) {
+              } else if (item.select && /^\[[x ]\]/.test(this.text(item)) && x >= 4 && x < 7) {
                 item.select();
                 this.cursor = index;
                 this.focus = -1;
@@ -1437,7 +1555,7 @@ export class BrowserPrototype {
             },
           });
       } else if (!this.activeItems.length && row === 0) line = muted("  No matching items.");
-      line += " ".repeat(Math.max(0, width - 4 - visibleWidth(line)));
+      line += " ".repeat(Math.max(0, width - 6 - visibleWidth(line)));
       if (this.activeItems.length > this.capacity)
         line +=
           row === 0
@@ -1449,6 +1567,9 @@ export class BrowserPrototype {
                 : scrollbarTrack("│");
       put(line);
     }
+    if (this.reloadScopes.size) put(cyan("Changes applied. Reload now [r]"), () => this.reload());
+    if (this.notice)
+      put((this.notice.error ? red : cyan)(`${this.notice.error ? "⊘" : "●"} ${this.notice.text}`));
     const total = this.activeItems.length;
     const range = total ? `${this.offset + 1}–${this.offset + count} of ${total}` : "0 items";
     put(
@@ -1457,13 +1578,13 @@ export class BrowserPrototype {
     );
     this.hits.push(
       {
-        x: range.length + 3,
+        x: range.length + 5,
         y: lines.length - 1,
         width: 10,
         run: () => this.scroll(-this.capacity),
       },
       {
-        x: range.length + 16,
+        x: range.length + 18,
         y: lines.length - 1,
         width: 6,
         run: () => this.scroll(this.capacity),
@@ -1481,14 +1602,11 @@ export class BrowserPrototype {
             (this.confirmRemoval ? inverse(confirm) : confirm),
         );
         this.hits.push(
-          { x: 0, y, width: cancel.length, run: () => this.back() },
-          { x: cancel.length + 2, y, width: confirm.length, run: () => this.execute() },
+          { x: 2, y, width: cancel.length, run: () => this.back() },
+          { x: cancel.length + 4, y, width: confirm.length, run: () => this.execute() },
         );
       }
     }
-    if (this.reloadScopes.size) put(cyan("Changes applied. Reload now [r]"), () => this.reload());
-    if (this.notice)
-      put((this.notice.error ? red : cyan)(`${this.notice.error ? "⊘" : "●"} ${this.notice.text}`));
     const help = this.editing
       ? searchEditing
         ? "Type to search · ↓ / Enter results"
@@ -1501,7 +1619,22 @@ export class BrowserPrototype {
             ? `↑ ↓ navigate · Space select · ${this.selected.size ? "i install " + this.selected.size : "Enter details"} · / search`
             : this.page === "root" && this.tab === 1
               ? "↑ ↓ navigate · Space enable/disable · Enter details · / search"
-              : "↑ ↓ navigate · Enter select · ← → tabs";
+              : this.page === "root" && this.tab === 2
+                ? "↑ ↓ navigate · Enter details · / search"
+                : "↑ ↓ navigate · Enter select · ← → tabs";
+    const compactHelp = currentChoice(this)
+      ? "↑↓ move · ←→ choose · Space change"
+      : this.page === "filters"
+        ? "↑↓ move · Space toggle · / search"
+        : this.page === "root" && this.tab === 0
+          ? "Enter open · Space select · / search"
+          : this.page === "root" && this.tab === 1
+            ? "Enter open · Space toggle · / search"
+            : this.page === "root" && this.tab === 2
+              ? "↑↓ move · Enter open · / search"
+              : this.activeItems[this.cursor]?.toggle
+                ? "↑↓ move · Space toggle · Enter select"
+                : "↑↓ move · Enter select";
     put(
       muted(
         readOnly
@@ -1509,7 +1642,7 @@ export class BrowserPrototype {
           : this.editing
             ? help
             : width < 70
-              ? "↑↓ move · Enter select · Space toggle"
+              ? compactHelp
               : help,
       ),
     );
@@ -1688,6 +1821,7 @@ export class BrowserPrototype {
     } else if (data === "/") {
       if (this.page === "root" && this.tab < 3) this.editing = "query";
       else if (this.page === "filters") this.editing = "marketQuery";
+      if (this.editing) this.focus = 0;
     } else if (data === "?") this.go("help");
     else if (data === "f" && this.page === "root" && this.tab === 0) this.go("filters");
     else if (data === "i" && this.page === "root" && this.tab === 0 && this.selected.size)

@@ -150,7 +150,7 @@ test("every read view starts with all scopes and bootstrap remains available whe
     f.app.switchTab(tab);
     f.app.render();
     assert.equal(
-      f.app.scopes[["Search", "Installed", "Marketplaces", "Changes", "Messages"][tab]],
+      f.app.scopes[["Browse", "Installed", "Marketplaces", "Changes", "Messages"][tab]],
       "all",
     );
   }
@@ -279,11 +279,11 @@ test("radio clicks select the displayed value, including wrapped scope options",
     f.key(`\x1b[<0;${x + 1};${y + 1}M`);
   };
   clickText("All");
-  assert.equal(f.app.scopes.Search, "all");
+  assert.equal(f.app.scopes.Browse, "all");
   clickText("User");
-  assert.equal(f.app.scopes.Search, "user");
+  assert.equal(f.app.scopes.Browse, "user");
   clickText("Project");
-  assert.equal(f.app.scopes.Search, "project");
+  assert.equal(f.app.scopes.Browse, "project");
   assert.match(f.text(), /Enter\/Space next choice/);
   f.app.openOperation("install", f.app.plugins[4]);
   f.size.columns = 44;
@@ -367,10 +367,10 @@ test("batch options expose all selected targets even when search hides some", ()
   f.app.dispose();
 });
 
-test("browsing a marketplace clears unrelated Search filters", () => {
+test("browsing a marketplace clears unrelated Browse filters", () => {
   const f = fixture();
   f.app.query = "review";
-  f.app.scopes.Search = "project";
+  f.app.scopes.Browse = "project";
   f.app.statusFilters.add("installed");
   f.app.switchTab(2);
   f.app.go("market", { market: f.app.markets[5] });
@@ -378,7 +378,7 @@ test("browsing a marketplace clears unrelated Search filters", () => {
   f.app.activeItems.find((item) => f.app.text(item) === "Browse plugins").run();
   f.app.render();
   assert.equal(f.app.query, "");
-  assert.equal(f.app.scopes.Search, "all");
+  assert.equal(f.app.scopes.Browse, "all");
   assert.equal(f.app.activeItems.length, 1);
   assert.match(f.text(), /tool-05/);
   f.app.dispose();
@@ -387,10 +387,10 @@ test("browsing a marketplace clears unrelated Search filters", () => {
 test("clicking a checkbox toggles selection without opening plugin details", () => {
   const f = fixture();
   const y = f.app.listTop + 1;
-  f.key(`\x1b[<0;4;${y}M`);
+  f.key(`\x1b[<0;6;${y}M`);
   assert.equal(f.app.page, "root");
   assert.equal(f.app.selected.size, 1);
-  f.key(`\x1b[<0;4;${f.app.listTop + 1}M`);
+  f.key(`\x1b[<0;6;${f.app.listTop + 1}M`);
   assert.equal(f.app.selected.size, 0);
   f.key(`\x1b[<0;12;${f.app.listTop + 1}M`);
   assert.equal(f.app.page, "plugin");
@@ -701,5 +701,154 @@ test("selection actions omit no-ops and Autoapply remains one scope-aware toggle
   a.target.local = false;
   toggle().run();
   assert.equal(a.text(toggle()), "[ ] Autoapply");
+  a.dispose();
+});
+
+test("root views use tabs as headings and keep feedback above navigation", () => {
+  for (const [columns, rows] of [
+    [44, 16],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", columns, rows),
+      a = f.app;
+    for (const [tab, name] of [
+      "Browse",
+      "Installed",
+      "Marketplaces",
+      "Changes",
+      "Messages",
+      "Settings",
+    ].entries()) {
+      a.switchTab(tab);
+      a.notify("Layout feedback");
+      a.reloadScopes.add("project");
+      const lines = f.text().split("\n");
+      assert.equal(lines.length, rows);
+      assert.ok(lines.every((line) => visibleWidth(line) <= columns));
+      assert.equal(lines.filter((line) => line.trim() === name).length, 0);
+      const feedback = lines.findIndex((line) => line.includes("Layout feedback"));
+      const navigation = lines.findIndex((line) => /\d+–\d+ of \d+|0 items/.test(line));
+      assert.ok(feedback >= 0 && feedback < navigation);
+      assert.match(lines.at(-1), /Esc close/);
+      if (tab < 3) {
+        assert.match(f.text(), /⌕ Search (plugins|marketplaces)…/);
+        assert.doesNotMatch(f.text(), /type \/ to search/);
+        assert.equal((f.text().match(/\/ search/g) || []).length, 1);
+      }
+    }
+    a.dispose();
+  }
+});
+
+test("plugin summaries stay one line and align with names across every status", () => {
+  const f = fixture("mixed", 100, 32),
+    a = f.app;
+  const lines = f.text().split("\n");
+  for (let index = 0; index < 4; index++) {
+    const p = a.plugins[index],
+      title = lines[a.listTop + index * 2],
+      description = lines[a.listTop + index * 2 + 1];
+    assert.ok(title.includes(p.name));
+    assert.equal(title.indexOf(p.name), 10);
+    assert.equal(description.search(/\S/), 10);
+    assert.match(title, /\[(project|user)\]/);
+  }
+  assert.equal(a.capacity, Math.floor(a.listHeight / 2));
+  assert.ok(lines[a.listTop + 1].endsWith("│") || lines[a.listTop + 1].endsWith("┃"));
+  a.switchTab(1);
+  assert.match(f.text(), /● formatter.*\[user\]/);
+  a.dispose();
+});
+
+test("wrapped choices do not insert blank rows between short actions", () => {
+  const f = fixture("mixed", 44, 16),
+    a = f.app;
+  a.openOperation("uninstall", a.plugins[1]);
+  const lines = f.text().split("\n");
+  const keep = lines.findIndex((line) => line.includes("Keep plugin data"));
+  const prune = lines.findIndex((line) => line.includes("Prune unused dependencies"));
+  assert.equal(prune, keep + 1);
+  a.go("plugin", { plugin: a.plugins[0] });
+  a.reloadScopes.add("project");
+  a.notify("Completed");
+  a.render();
+  assert.ok(a.listHeight >= 3);
+  assert.match(f.text(), /Read full details/);
+  a.dispose();
+});
+
+test("message and marketplace full text remain reachable from useful actions", () => {
+  const f = fixture("mixed", 44, 16),
+    a = f.app;
+  const text = Array.from({ length: 30 }, (_, i) => `Message line ${i}`).join("\n");
+  a.notify(text, false, "/claude:plugin update --scope project");
+  a.go("message", { message: a.messages[0] });
+  a.items()
+    .find((item) => a.text(item) === "Read full message")
+    .run();
+  f.key("end");
+  assert.match(f.text(), /Message line 29/);
+  f.key("escape");
+  const market = a.markets[0];
+  market.source = "/" + "long-path/".repeat(20) + "source-end";
+  a.go("market", { market });
+  a.items()
+    .find((item) => a.text(item) === "Read full details")
+    .run();
+  f.key("end");
+  assert.match(f.text(), /source-end/);
+  a.dispose();
+});
+
+test("source actions omit local and cached pinned sources but retain meaningful refresh", () => {
+  const f = fixture(),
+    a = f.app;
+  const labels = () => a.items().map((item) => a.text(item));
+  a.go("plugin", { plugin: a.plugins[0] });
+  assert.ok(!labels().some((label) => /Fetch|Refresh source/.test(label)));
+  const remote = a.plugins[2];
+  a.go("plugin", { plugin: remote });
+  assert.ok(labels().includes("Fetch and inspect"));
+  a.items()
+    .find((item) => a.text(item) === "Fetch and inspect")
+    .run();
+  a.execute();
+  assert.equal(remote.remote, false);
+  assert.ok(labels().includes("Refresh source"));
+  a.detail.plugin.pinned = true;
+  assert.ok(!labels().some((label) => /Fetch|Refresh source/.test(label)));
+  a.go("market", { market: a.markets[0] });
+  assert.ok(!labels().some((label) => /Fetch|Refresh sources/.test(label)));
+  a.plugins[2].pinned = true;
+  a.go("bulk");
+  assert.ok(!labels().some((label) => /Fetch|Refresh sources/.test(label)));
+  a.dispose();
+});
+
+test("source actions use only the selected marketplace and scope", () => {
+  const f = fixture(),
+    a = f.app,
+    warm = a.plugins[1];
+  warm.sourceType = "git";
+  a.openOperation("fetch", a.markets[1]);
+  assert.match(a.header(), /^Refresh sources/);
+  assert.equal(a.target.scope, "user");
+  a.target.scope = "project";
+  assert.ok(a.items().some((item) => a.text(item) === "No sources need fetching in this scope"));
+  assert.ok(!a.items().some((item) => /^(Fetch|Refresh) sources$/.test(a.text(item))));
+  a.execute();
+  assert.equal(a.messages[0].error, true);
+  assert.equal(a.plugins[2].remote, true);
+  warm.sourceType = "path";
+  a.target.scope = "user";
+  a.go("bulk");
+  assert.ok(a.items().some((item) => a.text(item) === "Fetch sources · one scope"));
+  a.openOperation("fetch");
+  assert.equal(a.target.scope, "project");
+  assert.match(a.header(), /^Fetch sources/);
+  a.execute();
+  assert.equal(a.plugins[2].remote, false);
+  assert.equal(a.messages[0].text, "Fetch sources completed.");
   a.dispose();
 });
