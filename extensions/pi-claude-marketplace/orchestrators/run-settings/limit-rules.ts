@@ -1,0 +1,300 @@
+// orchestrators/run-settings/limit-rules.ts
+//
+// D-RG5-04: the rules of a run's tool limits, read as limits. A rule names a
+// tool by Claude Code's name, case-sensitive. The Pi tool comes from
+// `CLAUDE_TO_PI_TOOL_NAMES`, and an unknown name limits nothing. A rule with
+// a specifier is read by the hooks' `if` compiler; a rule that it cannot read
+// limits the whole tool, because a limit must not fail open.
+//
+// `Agent` and `Task`, bare, with `*`, or with an empty or unclosed specifier,
+// limit every agent type; `Agent(<type>)` limits that type, and a plugin
+// agent's type also names the alias install gives its file (AG-1a). `Skill`
+// with no name limits the whole tool, and `Skill(<name>)` the plugin skills
+// and commands that `<name>` names. `mcp__<server>__<tool>` limits one tool,
+// and `mcp__<server>` and `mcp__<server>__*` a whole server.
+
+import { homedir } from "node:os";
+
+import { compileIfPredicate, MATCH_ALL_IF } from "../../bridges/hooks/if-field/index.ts";
+import { CLAUDE_TO_PI_TOOL_NAMES } from "../../domain/components/hook-tool-names.ts";
+import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
+import { generatedAgentName } from "../../domain/name.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+
+import type { CompileIfPredicateContext, IfPredicate } from "../../bridges/hooks/if-field/index.ts";
+import type { PiToolName } from "../../domain/components/hook-tool-names.ts";
+import type { ExtensionAPI, ExtensionContext, ToolCallEventResult } from "../../platform/pi-api.ts";
+
+/** A rule that limits a whole built-in tool. */
+export interface WholeToolLimit {
+  readonly kind: "tool";
+  readonly claudeName: string;
+  readonly piName: PiToolName;
+}
+
+/**
+ * A `Bash(<rule>)` or `PowerShell(<rule>)` limit: the commands that match. The
+ * `if` compiler gives every other built-in rule a path predicate or none.
+ */
+export interface CommandLimit {
+  readonly kind: "command";
+  readonly claudeName: string;
+  readonly piName: PiToolName;
+  readonly predicate: IfPredicate;
+}
+
+/** A `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit: the paths that match. */
+export interface PathLimit {
+  readonly kind: "path";
+  readonly predicate: IfPredicate;
+}
+
+/**
+ * An `Agent` or `Task` limit: every agent type, or the one it names, with the
+ * names that pi-subagents starts that agent under.
+ */
+export interface AgentLimit {
+  readonly kind: "agent";
+  readonly rule: string;
+  readonly agentType: string | undefined;
+  readonly names: readonly string[];
+}
+
+/**
+ * An MCP limit in Claude Code's form: one tool when `tool` is set, else every
+ * tool of the server.
+ */
+export interface McpLimit {
+  readonly kind: "mcp";
+  readonly rule: string;
+  readonly server: string;
+  readonly tool: string | undefined;
+}
+
+/**
+ * A `Skill` rule: the whole tool when `names` is undefined, else the plugin
+ * skills and commands whose Claude-form name `names` accepts.
+ */
+export interface SkillLimit {
+  readonly kind: "skill";
+  readonly names: ((claudeName: string) => boolean) | undefined;
+}
+
+export type ToolLimit =
+  WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit;
+
+/** The reads of Pi's tools and commands that the judges make. */
+export type PiTools = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
+
+/** The limits of a record's rules and of the rules a background child inherited. */
+export interface CompiledLimits {
+  readonly limits: readonly ToolLimit[];
+  readonly inheritedLimits: readonly ToolLimit[];
+}
+
+export const SEGMENT_SEPARATOR = "__";
+const WHOLE_SERVER_SUFFIX = "__*";
+
+export const SKILL_TOOL = "Skill";
+
+const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
+  Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
+);
+
+/** Claude Code's text for a call of a tool that a limit names. */
+export function denied(claudeName: string): ToolCallEventResult {
+  return { block: true, reason: `Permission to use ${claudeName} has been denied.` };
+}
+
+/** The anchors of a specifier, from the session's directory, as the hooks read an `if`. */
+function ifContext(ctx: ExtensionContext): CompileIfPredicateContext {
+  const { cwd } = ctx;
+  return { homedir: homedir(), cwd, projectRoot: cwd };
+}
+
+// A specifier that is empty, `*`, or not closed limits every agent type.
+// AG-1a: the alias of the file of the plugin agent of type `<plugin>:<agent>`,
+// with its folders between the two, or none for a type no install generates.
+function pluginAgentAlias(agentType: string): readonly string[] {
+  const [plugin = "", ...rest] = agentType.split(":");
+  const source = rest.pop();
+  if (source === undefined) {
+    return [];
+  }
+
+  try {
+    return [generatedAgentName(plugin, source, rest)];
+  } catch {
+    return [];
+  }
+}
+
+function agentLimit(rule: string, open: number): AgentLimit {
+  const inner = open > 0 && rule.endsWith(")") ? rule.slice(open + 1, -1) : "";
+  const agentType = inner === "" || inner === "*" ? undefined : inner;
+  return {
+    kind: "agent",
+    rule,
+    agentType,
+    names: agentType === undefined ? [] : [agentType, ...pluginAgentAlias(agentType)],
+  };
+}
+
+// The Claude-form names that the specifier of `Skill(<name>)` accepts.
+function skillNameMatcher(inner: string): (claudeName: string) => boolean {
+  const name = inner.endsWith(" *") ? inner.slice(0, -2) : inner;
+  if (name.endsWith(":*")) {
+    const prefix = name.slice(0, -2);
+    return (claudeName) => claudeName.startsWith(prefix);
+  }
+
+  if (name.includes("*")) {
+    return () => false;
+  }
+
+  return name.includes(":")
+    ? (claudeName) => claudeName === name
+    : (claudeName) => claudeName.slice(claudeName.indexOf(":") + 1) === name;
+}
+
+// A specifier that is empty, `*`, or not closed limits the whole tool.
+function skillLimit(rule: string, open: number): SkillLimit {
+  const inner = open > 0 && rule.endsWith(")") ? rule.slice(open + 1, -1) : "";
+  return {
+    kind: "skill",
+    names: inner === "" || inner === "*" ? undefined : skillNameMatcher(inner),
+  };
+}
+
+// `mcp__<server>__<tool>` limits one tool; `mcp__<server>` and
+// `mcp__<server>__*` limit the whole server.
+function mcpLimit(rule: string): McpLimit {
+  const rest = rule.slice(MCP_TOOL_PREFIX.length);
+  const named = rest.endsWith(WHOLE_SERVER_SUFFIX)
+    ? rest.slice(0, -WHOLE_SERVER_SUFFIX.length)
+    : rest;
+  const split = named.indexOf(SEGMENT_SEPARATOR);
+  return split < 0
+    ? { kind: "mcp", rule, server: named, tool: undefined }
+    : {
+        kind: "mcp",
+        rule,
+        server: named.slice(0, split),
+        tool: named.slice(split + SEGMENT_SEPARATOR.length),
+      };
+}
+
+// One rule as a limit, or `undefined` for a rule that limits nothing here.
+function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolLimit | undefined {
+  if (rule.startsWith(MCP_TOOL_PREFIX)) {
+    return mcpLimit(rule);
+  }
+
+  const open = rule.indexOf("(");
+  const claudeName = open > 0 ? rule.slice(0, open) : rule;
+  if (AGENT_MATCHER_NAMES.includes(claudeName)) {
+    return agentLimit(rule, open);
+  }
+
+  if (claudeName === SKILL_TOOL) {
+    return skillLimit(rule, open);
+  }
+
+  const piName = PI_TOOL_NAMES.get(claudeName);
+  if (piName === undefined) {
+    return undefined;
+  }
+
+  const whole: WholeToolLimit = { kind: "tool", claudeName, piName };
+  if (open <= 0) {
+    return whole;
+  }
+
+  // The compiler's line holds the rule, which may carry a secret.
+  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), () => {
+    hookDebugLog(
+      `a ${claudeName} limit that the specifier compiler cannot read limits every call`,
+      "run-settings",
+    );
+  });
+  if (predicate === MATCH_ALL_IF) {
+    return whole;
+  }
+
+  return predicate.kind === "path-tool"
+    ? { kind: "path", predicate }
+    : { kind: "command", claudeName, piName, predicate };
+}
+
+/**
+ * D-RG5-07: the limit that holds an open run's limits when they are too
+ * large for the variable, because a background child it starts would get none.
+ */
+export const WHOLE_AGENT_LIMIT = agentLimit("Agent", -1);
+
+interface CompiledRules extends CompiledLimits {
+  readonly key: string;
+  readonly anchors: CompileIfPredicateContext | undefined;
+}
+
+function sameAnchors(left: CompileIfPredicateContext, right: CompileIfPredicateContext): boolean {
+  return (
+    left.cwd === right.cwd &&
+    left.homedir === right.homedir &&
+    left.projectRoot === right.projectRoot
+  );
+}
+
+/**
+ * The limits of a record's rules and of the inherited ones, anchored with one
+ * read of the session's directory. The compiler keeps the last rules it
+ * compiled, so a record's rules compile again only when they change or a
+ * specifier's anchors move.
+ */
+export function createLimitCompiler(
+  inherited: readonly string[],
+): (rules: readonly string[], ctx: ExtensionContext) => CompiledLimits {
+  let last: CompiledRules | undefined;
+  return (rules, ctx) => {
+    const key = JSON.stringify(rules);
+    let anchors: CompileIfPredicateContext | undefined;
+    const anchorsOf = (): CompileIfPredicateContext => {
+      anchors ??= ifContext(ctx);
+      return anchors;
+    };
+
+    if (
+      last?.key === key &&
+      (last.anchors === undefined || sameAnchors(last.anchors, anchorsOf()))
+    ) {
+      return last;
+    }
+
+    const compile = (list: readonly string[]): ToolLimit[] =>
+      list.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
+    const limits = compile(rules);
+    const inheritedLimits = compile(inherited);
+    last = { key, anchors, limits, inheritedLimits };
+    return last;
+  };
+}
+
+/**
+ * Whether a limit reads a specifier: a command or path rule, `Agent(<type>)`,
+ * or `Skill(<name>)`.
+ */
+export function hasSpecifier(limit: ToolLimit): boolean {
+  switch (limit.kind) {
+    case "command":
+    case "path":
+      return true;
+    case "agent":
+      return limit.agentType !== undefined;
+    case "skill":
+      return limit.names !== undefined;
+    case "tool":
+    case "mcp":
+      return false;
+  }
+}

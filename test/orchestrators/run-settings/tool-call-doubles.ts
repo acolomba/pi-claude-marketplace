@@ -1,0 +1,170 @@
+import { mock, when } from "strong-mock";
+
+import { createLimitCompiler } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
+import { toolInfo } from "../../platform/pi-inventory-seed.ts";
+
+import type { AgentToolProof } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
+import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
+import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
+import type { ToolLimit } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
+import type { PluginNamesCache } from "../../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolCallEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+/** A plugin name table that the judge may not read. */
+export function idleNames(): Pick<PluginNamesCache, "get"> {
+  return mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+}
+
+/** A Pi that the judge may not call. */
+export function quietPi(): ExtensionAPI {
+  return mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+}
+
+/** A Pi whose tool list the judge reads once, listing `names`. */
+export function listingPi(...names: string[]): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getAllTools())
+    .thenReturn(names.map((name) => toolInfo(name)))
+    .times(1);
+  return pi;
+}
+
+/** A Pi whose one read of its tool list throws `error`. */
+export function failingPi(error: Error): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getAllTools())
+    .thenThrow(error)
+    .times(1);
+  return pi;
+}
+
+/** A context that the judge may not read. */
+export function quietContext(): ExtensionContext {
+  return mock<ExtensionContext>({ exactParams: true, name: "context" });
+}
+
+/**
+ * A context whose directory the judge reads `reads` times: once to anchor the
+ * specifiers, and once more for each relative path it resolves.
+ */
+export function projectContext(reads = 1): ExtensionContext {
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.cwd)
+    .thenReturn("/project")
+    .times(reads);
+  return ctx;
+}
+
+export function toolCall(toolName: string, input: Record<string, unknown>): ToolCallEvent {
+  return { type: "tool_call", toolCallId: "call-1", toolName, input };
+}
+
+/** The limits of `rules`, none of which reads the session's directory. */
+export function limitsOf(rules: readonly string[]): readonly ToolLimit[] {
+  return createLimitCompiler([])(rules, quietContext()).limits;
+}
+
+/** A tool view that answers the source proof of `toolName` once with `proof`. */
+export function provingView(toolName: string, proof: Promise<AgentToolProof>): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.agentToolProof(toolName))
+    .thenReturn(proof)
+    .times(1);
+  return view;
+}
+
+/** A tool view that the judge may not call. */
+export function quietView(): HookToolView {
+  return mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+}
+
+export const RUNNER_CALL = toolCall("subagent", { agent: "demo:runner", task: "Run the tests." });
+
+export const AGENT_REFUSAL = { block: true, reason: "Permission to use Agent has been denied." };
+
+export const ADAPTER_PONG = "mcp__plugin_demo_srv__pong";
+
+/** The identity of a tool that no built-in MCP server serves. */
+export function adapterTool(piName: string): McpToolIdentity {
+  return { piName, builtinServer: undefined };
+}
+
+/** A tool view that places `piName` once as `tool`. */
+export function placingView(piName: string, tool: McpToolIdentity): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.identify(piName))
+    .thenReturn(tool)
+    .times(1);
+  return view;
+}
+
+/** A tool view that answers once whether pi-mcp-adapter's proxy rule applies. */
+export function proxyView(applies: boolean): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.proxyRuleApplies())
+    .thenReturn(applies)
+    .times(1);
+  return view;
+}
+
+type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
+
+export const STAGED_REVIEW =
+  "/project/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md";
+
+export function skillCommand(name: string, file: string): PiCommand {
+  return {
+    name,
+    source: "skill",
+    sourceInfo: { path: file, source: "extension", scope: "temporary", origin: "top-level" },
+  };
+}
+
+export const REVIEW_COMMAND = skillCommand("skill:demo-review", STAGED_REVIEW);
+
+/** A Pi whose command list the judge reads once. */
+export function commandsPi(...commands: PiCommand[]): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  return pi;
+}
+
+/**
+ * A plugin name table that the judge reads once for the trusted project,
+ * mapping `skills`, and the Pi names of commands to their Claude-form names.
+ */
+export function namesOf(
+  skills: Record<string, string>,
+  commands: Record<string, string> = {},
+): Pick<PluginNamesCache, "get"> {
+  const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/project", true))
+    .thenResolve({
+      aliases: new Map(),
+      skills: new Map(Object.entries(skills)),
+      commands: new Set(Object.keys(commands)),
+      commandClaudeNames: new Map(Object.entries(commands)),
+    })
+    .times(1);
+  return names;
+}
+
+/** A context whose directory the judge reads once, and its trust `trust` times. */
+export function readContext(trust: number): ExtensionContext {
+  const ctx = projectContext();
+  if (trust > 0) {
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .times(trust);
+  }
+
+  return ctx;
+}
+
+export const SKILL_BLOCKED = { block: true, reason: "Skill execution blocked by permission rules" };

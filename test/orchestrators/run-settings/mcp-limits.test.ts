@@ -1,0 +1,458 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { verify } from "strong-mock";
+
+import {
+  mcpRefusal,
+  noSuchTool,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts";
+
+import {
+  ADAPTER_PONG,
+  adapterTool,
+  limitsOf,
+  listingPi,
+  placingView,
+  proxyView,
+  quietPi,
+  quietView,
+  toolCall,
+} from "./tool-call-doubles.ts";
+
+import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+for (const { rule, toolName } of [
+  { rule: "mcp__plugin_demo_srv__ping", toolName: ADAPTER_PONG },
+  { rule: "mcp__plugin_demo_srv", toolName: "mcp__plugin_demo_srv2__ping" },
+]) {
+  test(`FMRUN-02: the limit ${rule} passes a direct call of ${toolName}`, () => {
+    // act
+    const refusal = mcpRefusal(
+      listingPi(toolName),
+      placingView(toolName, adapterTool(toolName)),
+      limitsOf([rule]),
+      toolCall(toolName, {}),
+      noSuchTool,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+}
+
+test("D-PG1-08: an MCP limit refuses the adapter's cut name of the tool it names", () => {
+  // arrange
+  const rule = `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`;
+  const cut = "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b";
+
+  // act
+  const refusal = mcpRefusal(
+    listingPi(cut),
+    placingView(cut, adapterTool(cut)),
+    limitsOf([rule]),
+    toolCall(cut, {}),
+    noSuchTool,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, { block: true, reason: `Error: No such tool available: ${cut}` });
+});
+
+test("FMRUN-02: a direct MCP call whose name Pi does not list passes, because Pi refuses it", () => {
+  // arrange
+  const view = quietView();
+
+  // act
+  const refusal = mcpRefusal(
+    listingPi("read"),
+    view,
+    limitsOf([ADAPTER_PONG]),
+    toolCall(ADAPTER_PONG, {}),
+    noSuchTool,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+test("FMRUN-02: a proxy call that names a limited tool Pi does not list is refused with that name", () => {
+  // arrange
+  const view = proxyView(true);
+
+  // act
+  const refusal = mcpRefusal(
+    listingPi("mcp"),
+    view,
+    limitsOf([ADAPTER_PONG]),
+    toolCall("mcp", { tool: ADAPTER_PONG, args: {} }),
+    noSuchTool,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: `Error: No such tool available: ${ADAPTER_PONG}`,
+  });
+  verify(view);
+});
+
+test("MHK-02: a proxy-shaped call while the adapter's proxy rule does not apply is judged as a direct call", () => {
+  // arrange
+  const name = "mcp__plugin_demo_srv";
+  const view = proxyView(false);
+
+  // act
+  const refusal = mcpRefusal(
+    listingPi("read"),
+    view,
+    limitsOf([ADAPTER_PONG]),
+    toolCall(name, { tool: "pong" }),
+    noSuchTool,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+const LONG_TOOL_RULE = `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`;
+const NO_SUCH_PONG = { block: true, reason: "Error: No such tool available: pong" };
+
+for (const { rule, toolName, input, refusal } of [
+  { rule: ADAPTER_PONG, toolName: "mcp", input: { tool: "pong" }, refusal: NO_SUCH_PONG },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "plugin_demo_srv_" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_srv__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: plugin_demo_srv__pong" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: ADAPTER_PONG },
+    refusal: { block: true, reason: `Error: No such tool available: ${ADAPTER_PONG}` },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo-srv__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo-srv__pong" },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_4398669b",
+    },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_srv__long_tool_name_long_tool_name_long_too_1f072f77" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: plugin_demo_srv__long_tool_name_long_tool_name_long_too_1f072f77",
+    },
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lon_00000000" },
+    refusal: undefined,
+  },
+  {
+    rule: LONG_TOOL_RULE,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_sr_long_tool_name_long_tool_name_long_t_00000000" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns_0123",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: 7 },
+    refusal: { block: true, reason: "Error: No such tool available: 7" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "ping", server: 7 },
+    refusal: {
+      block: true,
+      reason: "Error: No such tool available: ping",
+    },
+  },
+  { rule: ADAPTER_PONG, toolName: "mcp", input: { tool: "ping" }, refusal: undefined },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "plugin_demo_other_" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: plugin_demo_other__pong" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_5f_demo_5f_srv_5f__pong" },
+    refusal: {
+      block: true,
+      reason: "Error: No such tool available: mcp__plugin_5f_demo_5f_srv_5f__pong",
+    },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong", server: "plugin_demo_srv_" },
+    refusal: undefined,
+  },
+  {
+    rule: "mcp__plugin_demo_srv__files__read",
+    toolName: "mcp",
+    input: { tool: "files__read" },
+    refusal: { block: true, reason: "Error: No such tool available: files__read" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv__mcp__plugin_demo_other__pong",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_other__pong" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv__do_it",
+    toolName: "mcp",
+    input: { tool: "do it" },
+    refusal: { block: true, reason: "Error: No such tool available: do it" },
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}__pong`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_eaf3d36a` },
+    refusal: {
+      block: true,
+      reason: `Error: No such tool available: mcp__plugin_demo_${"s".repeat(38)}_eaf3d36a`,
+    },
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}__pong`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_0123abcd` },
+    refusal: undefined,
+  },
+  {
+    rule: `mcp__plugin_demo-x_srv__${"long-tool-name-".repeat(5)}`,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo-x_srv__long_tool_name_long_tool_name_l_b780a5ca" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo-x_srv__long_tool_name_long_tool_name_l_b780a5ca",
+    },
+  },
+  {
+    rule: `mcp__plugin_demo-x_srv__${"long-tool-name-".repeat(5)}`,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_x_srv__long_tool_name_long_tool_name_l_0a8f1429" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo_x_srv__long_tool_name_long_tool_name_l_0a8f1429",
+    },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv__ping" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_other_",
+    input: { tool: "pong" },
+    refusal: undefined,
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_0123abcd` },
+    refusal: {
+      block: true,
+      reason: `Error: No such tool available: mcp__plugin_demo_${"s".repeat(38)}_0123abcd`,
+    },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "ping" },
+    refusal: { block: true, reason: "Error: No such tool available: ping" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "ping", server: "plugin_demo_srv2_" },
+    refusal: undefined,
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_srv2__ping" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_srv2__ping" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: "x" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: "x" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp__plugin_demo_srv_",
+    input: { tool: "pong", action: null, server: "plugin_demo_other_" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: "" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "pong", server: null },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "files__read" },
+    refusal: { block: true, reason: "Error: No such tool available: files__read" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_other__pong" },
+  },
+]) {
+  test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, () => {
+    // act
+    const judged = mcpRefusal(
+      listingPi(toolName),
+      proxyView(true),
+      limitsOf([rule]),
+      toolCall(toolName, input),
+      noSuchTool,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
+
+for (const input of [
+  { tool: "pong", action: "status" },
+  { tool: "pong", action: "" },
+  { tool: "pong", action: null },
+  { tool: "pong", cancelTask: "plugin_demo_srv_/task-1" },
+  { tool: "" },
+  { tool: null },
+  { tool: 0 },
+]) {
+  test(`D-RG5-03: a limit passes the gateway input ${JSON.stringify(input)}, which calls no tool, and reads nothing from Pi`, () => {
+    // arrange
+    const pi = quietPi();
+    const view = quietView();
+
+    // act
+    const refusal = mcpRefusal(
+      pi,
+      view,
+      limitsOf([ADAPTER_PONG]),
+      toolCall("mcp", input),
+      noSuchTool,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(pi);
+    verify(view);
+  });
+}
+
+for (const input of [{ tool: "" }, { tool: 7 }, { args: {} }]) {
+  test(`D-RG5-03: a limit judges a namespace proxy input ${JSON.stringify(input)}, which calls no tool, as a direct call`, () => {
+    // arrange
+    const name = "mcp__plugin_demo_srv_";
+    const view = placingView(name, adapterTool(name));
+
+    // act
+    const refusal = mcpRefusal(
+      listingPi(name),
+      view,
+      limitsOf(["mcp__plugin_demo_srv"]),
+      toolCall(name, input),
+      noSuchTool,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+test("D-RG5-03: a proxy call that another tool made is judged as the model's own call", () => {
+  // arrange
+  const call: ToolCallEvent = { ...toolCall("mcp", { tool: "pong" }), parentToolCallId: "outer" };
+
+  // act
+  const refusal = mcpRefusal(
+    listingPi("mcp"),
+    proxyView(true),
+    limitsOf([ADAPTER_PONG]),
+    call,
+    noSuchTool,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, NO_SUCH_PONG);
+});
