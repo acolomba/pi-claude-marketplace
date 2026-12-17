@@ -87,6 +87,7 @@ import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type {
+  MainObservation,
   RealChildFixtureOptions,
   RealChildObservation,
   RealWorkflowShape,
@@ -124,6 +125,7 @@ const IDENTITY_DIAGNOSTIC = "Child hook identity unavailable";
 // in launch order, and the main session.
 const REAL_CHILDREN_LOG = "real-pi-subagents-children";
 const REAL_MAIN_LOG = "real-pi-subagents-main";
+const REAL_PROJECT_FILES_LOG = "real-pi-subagents-project-files";
 
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
@@ -138,6 +140,8 @@ interface RealChildSession {
   readonly firstUserTexts?: readonly string[];
   // Every user text of the child's last request, when the run kept them.
   readonly lastUserTexts?: readonly string[];
+  // Every tool result text of the child's last request, when the run kept them.
+  readonly lastToolResults?: readonly string[];
 }
 
 // The main session as a run of real children records it in the turn, and
@@ -280,7 +284,17 @@ function asyncByDefaultOption(word: string): { readonly asyncByDefault?: boolean
 // The child sessions of a run of real children, in launch order.
 function childSessions(observed: RealChildObservation): RealChildSession[] {
   return observed.children.map(
-    ({ agent, mode, state, sessionId, sessionFile, pid, firstUserTexts, lastUserTexts }) => ({
+    ({
+      agent,
+      mode,
+      state,
+      sessionId,
+      sessionFile,
+      pid,
+      firstUserTexts,
+      lastUserTexts,
+      lastToolResults,
+    }) => ({
       generation: 1,
       agent: agent ?? "",
       mode,
@@ -290,27 +304,33 @@ function childSessions(observed: RealChildObservation): RealChildSession[] {
       pid,
       ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
       ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
+      ...(lastToolResults === undefined ? {} : { lastToolResults }),
     }),
   );
 }
 
 // Keeps a run of real children as the last turn: its hook runs, its child
-// sessions in launch order, and its main session.
+// sessions in launch order, its main session, and the files of its project.
 function recordRealChildren(
   world: ScenarioWorld,
   prompt: string,
-  hookRuns: readonly HookRun[],
+  observed: MainObservation,
   sessions: readonly RealChildSession[],
-  main: RealMainSession,
 ): void {
+  const main: RealMainSession = {
+    sessionId: observed.mainSessionId,
+    sessionFile: observed.mainSessionFile,
+    startupSessionId: observed.startupSessionId,
+  };
   world.recordTurn({
     prompt,
     disposition: "started",
     records: [],
     logs: new Map<string, readonly unknown[]>([
-      [HOOK_RUNS_LOG, hookRuns],
+      [HOOK_RUNS_LOG, observed.hookRuns],
       [REAL_CHILDREN_LOG, sessions],
       [REAL_MAIN_LOG, [main]],
+      [REAL_PROJECT_FILES_LOG, observed.projectFiles],
     ]),
   });
 }
@@ -518,11 +538,7 @@ When(
       agents: parseRealChildAgents(table.raw()),
       ...asyncByDefaultOption(asyncByDefault),
     });
-    recordRealChildren(this, "real children", observed.hookRuns, childSessions(observed), {
-      sessionId: observed.mainSessionId,
-      sessionFile: observed.mainSessionFile,
-      startupSessionId: observed.startupSessionId,
-    });
+    recordRealChildren(this, "real children", observed, childSessions(observed));
   },
 );
 
@@ -543,11 +559,7 @@ async function runRealWorkflow(
     },
     shape,
   );
-  recordRealChildren(world, "real workflow children", observed.hookRuns, childSessions(observed), {
-    sessionId: observed.mainSessionId,
-    sessionFile: observed.mainSessionFile,
-    startupSessionId: observed.startupSessionId,
-  });
+  recordRealChildren(world, "real workflow children", observed, childSessions(observed));
 }
 
 // HEVT-07: one `subagent` call of pi-subagents' named `parallel` workflow,
@@ -604,11 +616,7 @@ When(
         pid,
       })),
     );
-    recordRealChildren(this, "concurrent children", observed.hookRuns, sessions, {
-      sessionId: observed.mainSessionId,
-      sessionFile: observed.mainSessionFile,
-      startupSessionId: observed.startupSessionId,
-    });
+    recordRealChildren(this, "concurrent children", observed, sessions);
   },
 );
 
@@ -789,16 +797,18 @@ Then(
   },
 );
 
-// The user texts that `texts` picks of each child session's requests, by
-// the session's launch-order ordinal, in order, under the step's header.
+// The texts that `texts` picks of each child session's requests, by the
+// session's launch-order ordinal, in order, under the header `session` and
+// `column`.
 function requestTextRows(
   world: ScenarioWorld,
   texts: (session: RealChildSession) => readonly string[] | undefined,
+  column = "text",
 ): string[][] {
   const sessions = realChildSessions(world);
   const ordinals = childOrdinals(sessions);
   return [
-    ["session", "text"],
+    ["session", column],
     ...sessions.flatMap((session) =>
       (texts(session) ?? []).map((text) => [ordinals.get(session.sessionId ?? "") ?? "", text]),
     ),
@@ -826,6 +836,28 @@ Then(
       requestTextRows(this, ({ lastUserTexts }) => lastUserTexts),
       table.raw(),
     );
+  },
+);
+
+// D-RG5-07: each child session's tool results of its last request to the
+// provider, as its model got them.
+Then(
+  "each real child's last request holds these tool results:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ lastToolResults }) => lastToolResults, "result"),
+      table.raw(),
+    );
+  },
+);
+
+// D-RG5-07: the regular files at the top of the real children's project,
+// once every child ended.
+Then(
+  "the project of the real children holds these files:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const files = (this.requireTurn().logs.get(REAL_PROJECT_FILES_LOG) ?? []) as readonly string[];
+    assert.deepStrictEqual([["name"], ...files.map((file) => [file])], table.raw());
   },
 );
 

@@ -834,6 +834,28 @@ Feature: Plugin subagent child
       | main    | PostToolUse   | Bash      | demo:right | second   | session file of main | main                   |
       | main    | SubagentStop  |           | demo:right | second   | session file of main | main                   |
 
+  @mcp
+  Scenario: A real background child started during the run of a skill cannot call a tool the skill limits, and one started after the run can
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | tool calls       | launching skill limits |
+      | first  | true       | Write | write first.txt  | Write                  |
+      | second | true       | Write | write second.txt |                        |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:first  | background | complete | recorded       | first   |
+      | demo:second | background | complete | recorded       | second  |
+    Then each real child's last request holds these tool results:
+      | session | result                                                                                                  |
+      | first   | Error: No such tool available: write. write is disabled for this session, in subagents as well as here. |
+      | second  | Successfully wrote to second.txt                                                                        |
+    Then the project of the real children holds these files:
+      | name       |
+      | second.txt |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event       | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse  | Write     | demo:second | second   | session file of main | main                   |
+      | main    | PostToolUse | Write     | demo:second | second   | session file of main | main                   |
+
   Scenario: Concurrent companion children keep separate hook identities
     When a pi-subagents runner process starts these child sessions of a plugin whose hooks record every event at once, prompts them all at once twice, and starts them again as new sessions:
       | agent      | mode    | body                         | fork cache key | tool calls |

@@ -32,7 +32,10 @@
  *
  * `runRealSubagentChild` has the main Pi's model call pi-subagents'
  * `subagent` tool for each agent in turn, naming no launch mode, so the
- * agent's frontmatter and pi-subagents' configuration decide it. For a
+ * agent's frontmatter and pi-subagents' configuration decide it. An agent
+ * with tools that a launching skill limits gets a plugin skill of its own with
+ * that `disallowed-tools`, and the user types that skill to launch it, so the
+ * child starts inside the skill's run (D-RG5-07). For a
  * detached child it waits for the runner's status to end and for the runner
  * to exit, and reads the child's Pi session id from the header of the session
  * file pi-subagents records, apart from any hook, and keeps that file.
@@ -190,6 +193,11 @@ export interface RealChildAgent {
   readonly calls: readonly ScriptedToolCall[];
   /** The model call after the tool calls gets an HTTP 400 error, not a text. */
   readonly finalCallFails?: true;
+  /**
+   * The `disallowed-tools` of the plugin skill that the user types to launch
+   * the child; with none, a plain prompt launches it.
+   */
+  readonly launchingSkillLimits?: string;
 }
 
 /** What every run installs and how it configures pi-subagents. */
@@ -265,6 +273,8 @@ export interface DetachedChildObservation {
   readonly firstUserTexts?: readonly string[];
   /** Every user text of the child's last request to the provider, in order. */
   readonly lastUserTexts?: readonly string[];
+  /** The text of each tool result of the child's last request, in order. */
+  readonly lastToolResults?: readonly string[];
 }
 
 /** What the concurrent runner reported about one child session. */
@@ -286,6 +296,8 @@ export interface MainObservation {
   readonly mainSessionFile: string;
   /** Every hook run, in the order the hook processes appended them. */
   readonly hookRuns: readonly HookRun[];
+  /** The names of the regular files at the top of the project, sorted. */
+  readonly projectFiles: readonly string[];
 }
 
 /** What one run of `runRealSubagentChild` observed. */
@@ -318,6 +330,8 @@ interface ProviderRequest {
   readonly marker: string | undefined;
   /** How many tool results follow the user text of `marker`. */
   readonly toolResults: number;
+  /** The text of each tool result after the marked user text, in order. */
+  readonly toolResultTexts: readonly string[];
   readonly tools: readonly string[];
 }
 
@@ -378,13 +392,15 @@ function markedUserIndex(messages: readonly ProviderMessage[]): number {
 function receivedRequest(body: ProviderRequestBody): ProviderRequest {
   const messages = body.messages ?? [];
   const markedAt = markedUserIndex(messages);
+  const toolResults = messages.slice(markedAt + 1).filter((message) => message.role === "tool");
   return {
     model: body.model,
     userTexts: messages
       .filter((message) => message.role === "user")
       .map((message) => messageText(message.content)),
     marker: MARKER_PATTERN.exec(messageText(messages[markedAt]?.content))?.[0],
-    toolResults: messages.slice(markedAt + 1).filter((message) => message.role === "tool").length,
+    toolResults: toolResults.length,
+    toolResultTexts: toolResults.map((message) => messageText(message.content)),
     tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ""),
   };
 }
@@ -509,6 +525,20 @@ function agentText(agent: RealChildAgent): string {
   return `---\n${lines.join("\n")}\n---\n${agent.body}\n`;
 }
 
+/** The name of the plugin skill that launches the child of the agent `name`. */
+function launchingSkillName(name: string): string {
+  return `launch-${name}`;
+}
+
+function launchingSkillText(name: string, limits: string): string {
+  const lines = [
+    `name: ${launchingSkillName(name)}`,
+    "description: Launches the agent its arguments name.",
+    `disallowed-tools: ${limits}`,
+  ];
+  return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
+}
+
 // Writes the fixture of one run: its directories, the trusted project, the
 // marketplace with the plugin, and pi-subagents' configuration.
 async function createFixture(
@@ -551,6 +581,20 @@ async function createFixture(
   await mkdir(agentsDir, { recursive: true });
   for (const agent of agents) {
     await writeFile(path.join(agentsDir, `${agent.name}.md`), agentText(agent));
+    if (agent.launchingSkillLimits !== undefined) {
+      const skill = path.join(
+        marketplace,
+        "plugins",
+        PLUGIN,
+        "skills",
+        launchingSkillName(agent.name),
+      );
+      await mkdir(skill, { recursive: true });
+      await writeFile(
+        path.join(skill, "SKILL.md"),
+        launchingSkillText(agent.name, agent.launchingSkillLimits),
+      );
+    }
   }
 
   const settings = {
@@ -730,9 +774,25 @@ interface ChildLaunch {
   readonly calls: readonly ScriptedToolCall[];
 }
 
+interface PromptedLaunch extends ChildLaunch {
+  /** The user's prompt that launches the child: its marker, or a typed skill with it. */
+  readonly prompt: string;
+}
+
 // Each agent's launch, by the name pi-subagents launches it as.
-function childLaunches(agents: readonly RealChildAgent[]): ChildLaunch[] {
-  return agents.map(({ name, calls }) => ({ agent: `${PLUGIN}:${name}`, calls }));
+function childLaunches(agents: readonly RealChildAgent[]): PromptedLaunch[] {
+  return agents.map(({ name, calls, launchingSkillLimits }) => {
+    const agent = `${PLUGIN}:${name}`;
+    const marker = launchMarker(agent);
+    return {
+      agent,
+      calls,
+      prompt:
+        launchingSkillLimits === undefined
+          ? marker
+          : `/skill:${PLUGIN}-${launchingSkillName(name)} ${marker}`,
+    };
+  });
 }
 
 function taskText(agent: string): string {
@@ -996,10 +1056,9 @@ function assertCallsAnswered(
 // agent and session file are the ones the tool result names.
 async function launchChild(
   run: MainRun,
-  agent: string,
-  calls: readonly ScriptedToolCall[],
+  { agent, calls, prompt }: PromptedLaunch,
 ): Promise<DetachedChildObservation> {
-  const from = await promptMain(run, launchMarker(agent), CHILD_TIMEOUT_MS);
+  const from = await promptMain(run, prompt, CHILD_TIMEOUT_MS);
   const launched = run.pi
     .recordsSince(from)
     .find((record) => record.type === "tool_execution_end" && record.toolName === "subagent");
@@ -1026,7 +1085,21 @@ async function launchChild(
   const last = requests.at(-1);
   return first === undefined || last === undefined
     ? child
-    : { ...child, firstUserTexts: first.userTexts, lastUserTexts: last.userTexts };
+    : {
+        ...child,
+        firstUserTexts: first.userTexts,
+        lastUserTexts: last.userTexts,
+        lastToolResults: last.toolResultTexts,
+      };
+}
+
+// The names of the regular files at the top of the project `cwd`, sorted.
+async function projectFiles(cwd: string): Promise<string[]> {
+  const entries = await readdir(cwd, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map(({ name }) => name)
+    .sort((left, right) => left.localeCompare(right));
 }
 
 // What the run observed of the main Pi and the hooks, after asserting that
@@ -1043,6 +1116,7 @@ async function observeMain(run: MainRun): Promise<MainObservation> {
     mainSessionId: run.mainSession.id,
     mainSessionFile: run.mainSession.file,
     hookRuns: await readHookRuns(run.fixture.harness),
+    projectFiles: await projectFiles(run.fixture.sandbox.cwd),
   };
 }
 
@@ -1059,8 +1133,8 @@ export async function runRealSubagentChild(
     await promptMain(run, MAIN_CONTROL_PROMPT, READY_TIMEOUT_MS);
     await settleMainPi(run);
     const children: DetachedChildObservation[] = [];
-    for (const { agent, calls } of launches) {
-      children.push(await launchChild(run, agent, calls));
+    for (const launch of launches) {
+      children.push(await launchChild(run, launch));
     }
 
     return { ...(await observeMain(run)), children };
@@ -1309,18 +1383,31 @@ const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
 };
 
-function namedCalls(cell: string): ScriptedToolCall[] {
-  return cell.split(",").map((name) => {
-    const call = NAMED_CALLS[name.trim()];
-    if (call === undefined) {
-      throw new Error(
-        `no tool call is named ${name}; expected ${Object.keys(NAMED_CALLS).join(", ")}`,
-      );
-    }
+// A `write <file>` call writes the line `from-child` to the project file `file`.
+const WRITE_CALL_PREFIX = "write ";
 
-    return call;
-  });
+function namedCall(name: string): ScriptedToolCall {
+  if (name.startsWith(WRITE_CALL_PREFIX)) {
+    const file = name.slice(WRITE_CALL_PREFIX.length);
+    return { tool: "write", arguments: { path: file, content: "from-child\n" } };
+  }
+
+  const call = NAMED_CALLS[name];
+  if (call === undefined) {
+    throw new Error(
+      `no tool call is named ${name}; expected write <file> or ${Object.keys(NAMED_CALLS).join(", ")}`,
+    );
+  }
+
+  return call;
 }
+
+function namedCalls(cell: string): ScriptedToolCall[] {
+  return cell.split(",").map((name) => namedCall(name.trim()));
+}
+
+// The optional column of an agents table that types a skill to launch the child.
+const LAUNCHING_SKILL_COLUMN = "launching skill limits";
 
 // The rows of a table as records of its columns, throwing when the header is
 // not `columns` in that order.
@@ -1344,14 +1431,18 @@ function tableRecords(
  * agent's whole body, so an empty cell gives an agent with an empty body. A
  * table without the `body` column gives every agent the body "Run the tools
  * the task names.". `tool calls` names the calls the agent's child makes, from
- * `bash`, `failing read`, and `stub mcp tool`, separated by commas. A `final
- * model call` cell is `answers`, the default, or `fails`, which answers the
- * child's model call after its tool calls with an HTTP 400 error.
+ * `bash`, `failing read`, `stub mcp tool`, and `write <file>`, separated by
+ * commas. A `final model call` cell is `answers`, the default, or `fails`,
+ * which answers the child's model call after its tool calls with an HTTP 400
+ * error. An optional last column, `launching skill limits`, gives the
+ * `disallowed-tools` of a skill that the user types to launch the child; an
+ * empty cell launches it with a plain prompt.
  */
 export function parseRealChildAgents(rows: readonly (readonly string[])[]): RealChildAgent[] {
   const header = rows[0] ?? [];
   const withBody = header.includes("body");
   const withFinal = header.includes("final model call");
+  const withSkill = header.includes(LAUNCHING_SKILL_COLUMN);
   const columns = [
     "name",
     "background",
@@ -1359,6 +1450,7 @@ export function parseRealChildAgents(rows: readonly (readonly string[])[]): Real
     ...(withBody ? ["body"] : []),
     "tool calls",
     ...(withFinal ? ["final model call"] : []),
+    ...(withSkill ? [LAUNCHING_SKILL_COLUMN] : []),
   ];
   return tableRecords(rows, columns).map((row) => ({
     name: row.name ?? "",
@@ -1369,7 +1461,12 @@ export function parseRealChildAgents(rows: readonly (readonly string[])[]): Real
     body: withBody ? (row.body ?? "") : "Run the tools the task names.",
     calls: namedCalls(row["tool calls"] ?? ""),
     ...(finalCallFails(row["final model call"] ?? "answers") ? { finalCallFails: true } : {}),
+    ...launchingSkill(row[LAUNCHING_SKILL_COLUMN] ?? ""),
   }));
+}
+
+function launchingSkill(cell: string): { readonly launchingSkillLimits?: string } {
+  return cell === "" ? {} : { launchingSkillLimits: cell };
 }
 
 // Whether a `final model call` cell makes the call fail.
