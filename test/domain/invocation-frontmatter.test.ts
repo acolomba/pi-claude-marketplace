@@ -113,6 +113,11 @@ for (const { label, effort, shown } of [
     effort: "\u001b[31mred\n",
     shown: '"\\u001b[31mred\\n"',
   },
+  {
+    label: "a string that holds an 8-bit CSI, a bidi override, and a line separator",
+    effort: "\u009b31mred\u202eder\u2028x",
+    shown: '"\\u{9B}31mred\\u{202E}der\\u{2028}x"',
+  },
 ]) {
   test(`D-RG5-06: names an effort value that is ${label} as ${shown}`, () => {
     // arrange

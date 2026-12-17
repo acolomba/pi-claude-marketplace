@@ -52,6 +52,27 @@ Feature: Skill frontmatter
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: Installing a skill whose effort holds a control or bidi character shows each one by its code point
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews a change.
+      effort: "turbo\x9b2J\u202eobrut"
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                                                 |
+      | cascade    | info     | true         |                                                                     |                                                                                                       |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] unknown effort value "turbo\\u{9B}2J\\u{202E}obrut" -- the session's thinking level applies |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: A skill that sets every field pi cannot honor reports them in its frontmatter order
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "audit" with this skill file:
       """

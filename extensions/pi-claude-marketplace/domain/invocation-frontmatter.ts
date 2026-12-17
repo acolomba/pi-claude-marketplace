@@ -1,3 +1,5 @@
+import { showHiddenCharacters } from "../shared/hidden-characters.ts";
+
 import { parseSkillEffort } from "./run-settings.ts";
 
 /**
@@ -25,17 +27,20 @@ const UNHONORED_FIELDS: readonly string[] = Object.freeze([
 // The longest part of an effort string that an install line shows.
 const SHOWN_EFFORT_CHARS = 64;
 
-// An effort value as an install line shows it: a string JSON-quoted, so a
-// control character or an escape sequence shows escaped, and cut to
+// An effort value as an install line shows it: a string JSON-quoted, with
+// every other control or format character and each line or paragraph
+// separator shown as its code point (T-03-25), and cut to
 // `SHOWN_EFFORT_CHARS` characters with `...` inside the quotes; a list or a
 // mapping by its kind only.
 function shownEffort(value: unknown): string {
   if (typeof value === "string") {
     const chars = Array.from(value);
-    return JSON.stringify(
-      chars.length > SHOWN_EFFORT_CHARS
-        ? `${chars.slice(0, SHOWN_EFFORT_CHARS).join("")}...`
-        : value,
+    return showHiddenCharacters(
+      JSON.stringify(
+        chars.length > SHOWN_EFFORT_CHARS
+          ? `${chars.slice(0, SHOWN_EFFORT_CHARS).join("")}...`
+          : value,
+      ),
     );
   }
 

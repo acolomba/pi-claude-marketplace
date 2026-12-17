@@ -73,6 +73,7 @@ import { commandMapKeyRefusal } from "../../shared/command-map-key.ts";
 import { CommandNameError } from "../../shared/errors-bridges.ts";
 import { causeChainTrailer, errorMessage, isErrnoException } from "../../shared/errors.ts";
 import { isPlainMarkdownFile, readDirEntriesTolerant } from "../../shared/fs-utils.ts";
+import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import type { CommandMapEntry, MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { CommandOverrides, DiscoveredCommand } from "./types.ts";
@@ -456,18 +457,6 @@ async function discoverDeclaredPath(
 
   found.push({ kind: "file", sourceName, generatedName: named.name, commandFile: declared });
   return found;
-}
-
-/**
- * T-03-25: a control or format character of a map key is shown as its code
- * point, so a warning never carries a character that hides text or turns
- * its direction around.
- */
-function showHiddenCharacters(text: string): string {
-  return text.replace(
-    /[\p{Cc}\p{Cf}]/gu,
-    (character) => String.raw`\u{${Number(character.codePointAt(0)).toString(16).toUpperCase()}}`,
-  );
 }
 
 /**
