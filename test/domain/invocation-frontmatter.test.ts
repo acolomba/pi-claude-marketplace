@@ -22,7 +22,8 @@ const ROWS: readonly WarningRow[] = [
     warning: "[greet] dropped fields: model, hooks",
   },
   {
-    behavior: "lists all eight unhonored fields in frontmatter key order",
+    behavior:
+      "lists the six unhonored fields in frontmatter key order, without effort and disallowed-tools",
     frontmatter: {
       paths: "src/**",
       background: true,
@@ -33,8 +34,17 @@ const ROWS: readonly WarningRow[] = [
       agent: "a",
       effort: "high",
     },
-    warning:
-      "[greet] dropped fields: paths, background, hooks, disallowed-tools, context, model, agent, effort",
+    warning: "[greet] dropped fields: paths, background, hooks, context, model, agent",
+  },
+  {
+    behavior: "lists model alone beside effort and disallowed-tools",
+    frontmatter: { model: "opus", effort: "high", "disallowed-tools": "Bash" },
+    warning: "[greet] dropped fields: model",
+  },
+  {
+    behavior: "gives no warning for effort and disallowed-tools, which apply during the run",
+    frontmatter: { effort: "high", "disallowed-tools": "Bash" },
+    warning: undefined,
   },
   {
     behavior: "gives no warning for fields Pi reads or the bridge honors",

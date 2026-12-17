@@ -1462,7 +1462,7 @@ describe("prepareStageSkills", () => {
           '"acme-tool"; ignoring duplicate.',
       },
       { kind: "discovery", message: "[acme-tool] dropped fields: agent" },
-      { kind: "discovery", message: "[review] dropped fields: model, effort" },
+      { kind: "discovery", message: "[review] dropped fields: model" },
     ]);
   });
 

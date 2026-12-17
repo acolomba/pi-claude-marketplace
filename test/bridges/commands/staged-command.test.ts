@@ -371,7 +371,7 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ndescription: Deploys the branch.\nmodel: opus\neffort: high\n---\nDeploy the branch.\n",
+    "---\ndescription: Deploys the branch.\nmodel: opus\neffort: high\nagent: helper\n---\nDeploy the branch.\n",
   );
 
   // act
@@ -380,10 +380,10 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n' +
+      '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n"agent": "helper"\n' +
       RECORD_LINE +
       "---\nDeploy the branch.\n",
-    droppedFields: "[deploy] dropped fields: model, effort",
+    droppedFields: "[deploy] dropped fields: model, agent",
   });
 });
 
@@ -689,24 +689,10 @@ test("D-CF3-10 adds a manifest argument hint the command does not set after its 
 test("D-CF3-09 counts a manifest model as a set model field without staging it", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
-    ...(await commandWithSource(t, "---\ndescription: From the file.\neffort: high\n---\nBody.\n")),
-    overrides: { model: "opus" },
-  };
-
-  // act
-  const staged = await buildStagedCommand(command, context);
-
-  // assert
-  assert.deepStrictEqual(staged, {
-    text: '---\n"description": "From the file."\n"effort": "high"\n' + RECORD_LINE + "---\nBody.\n",
-    droppedFields: "[deploy] dropped fields: effort, model",
-  });
-});
-
-test("D-CF3-09 names a model the command and the manifest both set once, in its place", async (t) => {
-  // arrange
-  const command: DiscoveredCommand = {
-    ...(await commandWithSource(t, "---\nmodel: sonnet\neffort: high\n---\nBody.\n")),
+    ...(await commandWithSource(
+      t,
+      "---\ndescription: From the file.\nagent: helper\n---\nBody.\n",
+    )),
     overrides: { model: "opus" },
   };
 
@@ -716,10 +702,28 @@ test("D-CF3-09 names a model the command and the manifest both set once, in its 
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"model": "sonnet"\n"effort": "high"\n"description": "Body."\n' +
+      '---\n"description": "From the file."\n"agent": "helper"\n' + RECORD_LINE + "---\nBody.\n",
+    droppedFields: "[deploy] dropped fields: agent, model",
+  });
+});
+
+test("D-CF3-09 names a model the command and the manifest both set once, in its place", async (t) => {
+  // arrange
+  const command: DiscoveredCommand = {
+    ...(await commandWithSource(t, "---\nmodel: sonnet\nagent: helper\n---\nBody.\n")),
+    overrides: { model: "opus" },
+  };
+
+  // act
+  const staged = await buildStagedCommand(command, context);
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text:
+      '---\n"model": "sonnet"\n"agent": "helper"\n"description": "Body."\n' +
       RECORD_LINE +
       "---\nBody.\n",
-    droppedFields: "[deploy] dropped fields: model, effort",
+    droppedFields: "[deploy] dropped fields: model, agent",
   });
 });
 

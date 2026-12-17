@@ -872,7 +872,7 @@ test("D-CF3-09 returns the discover warnings, then each dropped-fields line in c
           kind: "discovery",
           message: `command source "tools/lint" in "${commandsRoot}" elides to generated name "acme:tools:lint", already produced by command source "acme-tools/lint"; ignoring duplicate.`,
         },
-        { kind: "discovery", message: "[acme-tools/lint] dropped fields: model, effort" },
+        { kind: "discovery", message: "[acme-tools/lint] dropped fields: model" },
       ],
     },
   );
