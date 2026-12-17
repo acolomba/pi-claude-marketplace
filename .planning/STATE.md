@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-12-17T20:25:48.825Z"
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-12-17T21:39:17.503Z"
 last_activity: 2026-12-17
-last_activity_desc: Completed 06-02-PLAN.md
-state_head: c09c80fcc973a9dc4a85cbd54e434c57f6232a71
+last_activity_desc: Completed 06-03-PLAN.md
+state_head: 0fe362d163a929872676e8fceca50de4b3ec7981
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 50
+  completed_plans: 51
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 3 of 9
+Plan: 4 of 9
 Status: Ready to execute
-Last activity: 2026-12-17 — Completed 06-02-PLAN.md
+Last activity: 2026-12-17 — Completed 06-03-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -854,6 +854,7 @@ archived milestone artifacts.
 | Phase 05 P08 | 9min | 3 tasks | 9 files |
 | Phase 06 P01 | 75min | 2 tasks | 20 files |
 | Phase 06 P02 | 66min | 2 tasks | 20 files |
+| Phase 06 P03 | 49min | 3 tasks | 18 files |
 
 ## Decisions
 
@@ -1205,6 +1206,10 @@ archived milestone artifacts.
 - [Phase 06]: 06-02: a shutdown during a fork's agent resolution ends the fork as a shutdown before anything goes on the bus (T-06-02)
 - [Phase 06]: 06-02: a fork's SubagentStart context cannot reach the started child and writes one debug line, as for a foreground child
 - [Phase 06]: 06-02: a fork's child session file is named only for a run id of one path segment (T-06-11)
+- [Phase 06]: 06-03: a waiting fork with tool limits runs in its child, which loads fork-child.ts and judges each tool call against the fork's launch (D-RG6-04)
+- [Phase 06]: 06-03: a fork's launch rules are the skill's limits, then the open run's, each once, then the whole rule Agent when the list is not empty
+- [Phase 06]: 06-03: no Workflow rule is added: a waiting child loads no pi-dynamic-workflows tool, so a Workflow call cannot start a grandchild there
+- [Phase 06]: 06-03: a fork with a rule fails when fork-child.ts is missing or its child left no mark; a fork with no rule runs on with one debug line
 
 ### mcp-4 decisions
 
@@ -1620,8 +1625,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T20:25:47.610Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-12-17T21:39:16.265Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
