@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-06-PLAN.md
-last_updated: "2026-12-17T05:46:28.421Z"
+stopped_at: Completed 05-07-PLAN.md
+last_updated: "2026-12-17T06:29:39.852Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 8e06087ce8eec2e74ab858945890082a71328093
+state_head: 4a4234a637ae6bffbd2adc4d3ba13d26e2d3fffe
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 46
+  completed_plans: 47
   percent: 24
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 6 of 8 complete (05-07 next)
+Plan: 7 of 8 complete (05-08 next)
 Status: Ready to execute
-Last activity: 2026-12-17 — Completed 05-06 (tool limits of background children)
+Last activity: 2026-12-17 — Completed 05-07 (install lines for effort and tool limits)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -850,6 +850,7 @@ archived milestone artifacts.
 | Phase 05 P04 | 75min | 3 tasks | 12 files |
 | Phase 05 P05 | 45min | 3 tasks | 15 files |
 | Phase 05 P06 | 77min | 3 tasks | 20 files |
+| Phase 05 P07 | 22min | 2 tasks | 14 files |
 
 ## Decisions
 
@@ -1189,6 +1190,9 @@ archived milestone artifacts.
 - [Phase 05]: Only a Pi with PI_SUBAGENT_CHILD=1 reads the variable, once in the factory; an inherited rule without a specifier is refused before the PreToolUse hooks with Claude Code's child text, and a rule with a specifier uses the main texts (D-RG5-07)
 - [Phase 05]: A value over 65,536 bytes, not JSON, or not a list of strings is unreadable, and the child refuses every tool call; an empty list is no limit (D-RG5-04)
 - [Phase 05]: When the run's rules are too large for the variable, the main Pi removes it and refuses every Agent call that starts a child while the record is open (D-RG5-07)
+- [Phase 05]: Install no longer names effort or disallowed-tools as dropped fields; the six other fields keep the one dropped-fields line (D-RG5-06, amends D-CF1-05)
+- [Phase 05]: Install names an effort value that is not an effort word with [<source>] unknown effort value <value> -- the session's thinking level applies, after the dropped-fields line; a string is cut to 64 characters, then JSON-quoted, and a list or a mapping shows only its kind (D-RG5-06)
+- [Phase 05]: In a pi-subagents child, the late judge also refuses a hook's rewrite into a skill start or a child start under an inherited whole Skill or Agent rule, with the child text; an inherited whole built-in tool stays with the early judge (D-RG5-07)
 
 ### mcp-4 decisions
 
@@ -1604,8 +1608,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T05:46:27.658Z
-Stopped at: Completed 05-06-PLAN.md
+Last session: 2026-12-17T06:29:24.355Z
+Stopped at: Completed 05-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
