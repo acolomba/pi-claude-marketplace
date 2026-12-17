@@ -7,6 +7,7 @@ import {
   compileIfPredicate,
   ifFires,
   MATCH_ALL_IF,
+  scriptLimitFires,
   type CompileIfPredicateContext,
   type IfPredicate,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
@@ -546,50 +547,77 @@ test("evaluates Bash matches, misses, and missing commands independently", () =>
   assert.deepStrictEqual(outcomes, expected);
 });
 
-for (const { command, limit, hook } of [
-  { command: "rm a", limit: true, hook: true },
-  { command: "rm", limit: true, hook: true },
-  { command: "(rm a)", limit: true, hook: true },
-  { command: "{ rm a; }", limit: true, hook: true },
-  { command: "if true; then rm a; fi", limit: true, hook: true },
-  { command: "for f in a; do rm $f; done", limit: true, hook: true },
-  { command: "while false; do rm a; done", limit: true, hook: true },
-  { command: "until true; do rm a; done", limit: true, hook: true },
-  { command: "case x in x) rm a;; esac", limit: true, hook: true },
-  { command: "f() { rm a; }", limit: true, hook: true },
-  { command: "! rm a", limit: true, hook: true },
-  { command: "FOO=1 rm a", limit: true, hook: true },
-  { command: 'FOO="a b" rm a', limit: true, hook: true },
-  { command: "env rm a", limit: true, hook: true },
-  { command: "env -i rm a", limit: true, hook: true },
-  { command: "env -u X rm a", limit: true, hook: true },
-  { command: "env FOO=1 rm a", limit: true, hook: true },
-  { command: "/usr/bin/env rm a", limit: true, hook: true },
-  { command: "sudo rm a", limit: true, hook: true },
-  { command: "sudo -u root rm a", limit: true, hook: true },
-  { command: "sudo -n rm a", limit: true, hook: true },
-  { command: "sudo env FOO=1 rm a", limit: true, hook: true },
-  { command: "command rm a", limit: true, hook: true },
-  { command: "command -p rm a", limit: true, hook: true },
-  { command: "command -v rm", limit: false, hook: false },
-  { command: "exec rm a", limit: true, hook: true },
-  { command: "exec -a x rm a", limit: true, hook: true },
-  { command: "time rm a", limit: true, hook: true },
-  { command: "nice -n 5 rm a", limit: true, hook: true },
-  { command: "nohup rm a", limit: true, hook: true },
-  { command: "timeout 5 rm a", limit: true, hook: true },
-  { command: "rm\ta", limit: true, hook: true },
-  { command: "rm  a", limit: true, hook: true },
-  { command: "/bin/rm a", limit: true, hook: false },
-  { command: "./rm a", limit: true, hook: false },
-  { command: "eval rm a", limit: false, hook: false },
-  { command: "sh -c 'rm a'", limit: false, hook: false },
-  { command: "r''m a", limit: false, hook: false },
-  { command: '"rm" a', limit: false, hook: false },
-  { command: "R=rm; $R a", limit: false, hook: false },
-  { command: "echo ok", limit: false, hook: false },
+for (const { command, limit, script, hook } of [
+  { command: "rm a", limit: true, script: false, hook: true },
+  { command: "rm", limit: true, script: false, hook: true },
+  { command: "(rm a)", limit: true, script: false, hook: true },
+  { command: "{ rm a; }", limit: true, script: false, hook: true },
+  { command: "if true; then rm a; fi", limit: true, script: false, hook: true },
+  { command: "for f in a; do rm $f; done", limit: true, script: false, hook: true },
+  { command: "while false; do rm a; done", limit: true, script: false, hook: true },
+  { command: "until true; do rm a; done", limit: true, script: false, hook: true },
+  { command: "case x in x) rm a;; esac", limit: true, script: false, hook: true },
+  { command: "f() { rm a; }", limit: true, script: false, hook: true },
+  { command: "! rm a", limit: true, script: false, hook: true },
+  { command: "FOO=1 rm a", limit: true, script: false, hook: true },
+  { command: 'FOO="a b" rm a', limit: true, script: false, hook: true },
+  { command: "env rm a", limit: true, script: false, hook: true },
+  { command: "env -i rm a", limit: true, script: false, hook: true },
+  { command: "env -u X rm a", limit: true, script: false, hook: true },
+  { command: "env FOO=1 rm a", limit: true, script: false, hook: true },
+  { command: "/usr/bin/env rm a", limit: true, script: false, hook: true },
+  { command: "sudo rm a", limit: true, script: false, hook: true },
+  { command: "sudo -u root rm a", limit: true, script: false, hook: true },
+  { command: "sudo -n rm a", limit: true, script: false, hook: true },
+  { command: "sudo env FOO=1 rm a", limit: true, script: false, hook: true },
+  { command: "command rm a", limit: true, script: false, hook: true },
+  { command: "command -p rm a", limit: true, script: false, hook: true },
+  { command: "command -v rm", limit: false, script: false, hook: false },
+  { command: "exec rm a", limit: true, script: false, hook: true },
+  { command: "exec -a x rm a", limit: true, script: false, hook: true },
+  { command: "time rm a", limit: true, script: false, hook: true },
+  { command: "nice -n 5 rm a", limit: true, script: false, hook: true },
+  { command: "nohup rm a", limit: true, script: false, hook: true },
+  { command: "timeout 5 rm a", limit: true, script: false, hook: true },
+  { command: "rm\ta", limit: true, script: false, hook: true },
+  { command: "rm  a", limit: true, script: false, hook: true },
+  { command: "/bin/rm a", limit: true, script: false, hook: false },
+  { command: "./rm a", limit: true, script: false, hook: false },
+  { command: "eval rm a", limit: false, script: false, hook: false },
+  { command: "sh -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "r''m a", limit: true, script: false, hook: true },
+  { command: '"rm" a', limit: true, script: false, hook: true },
+  { command: "R=rm; $R a", limit: true, script: false, hook: true },
+  { command: "\\rm a", limit: true, script: false, hook: true },
+  { command: "\\\\rm a", limit: true, script: false, hook: true },
+  { command: "r\\m a", limit: true, script: false, hook: true },
+  { command: "'r'm a", limit: true, script: false, hook: true },
+  { command: 'R=rm; "$R" a', limit: true, script: false, hook: true },
+  { command: "R=ls; $R a", limit: false, script: false, hook: false },
+  { command: "$R a", limit: false, script: false, hook: true },
+  { command: "${R} a", limit: false, script: false, hook: true },
+  { command: "R=rm; echo $R", limit: false, script: false, hook: false },
+  { command: "echo $R", limit: false, script: false, hook: false },
+  { command: "$(echo rm) a", limit: false, script: false, hook: true },
+  { command: "$'rm' a", limit: false, script: false, hook: true },
+  { command: 'bash -c "$X"', limit: false, script: false, hook: true },
+  { command: "bash -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "bash -lc 'rm a'", limit: false, script: true, hook: false },
+  { command: "zsh -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "dash -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "ksh -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "/bin/sh -c 'rm a'", limit: false, script: true, hook: false },
+  { command: "sh -xc 'rm a'", limit: false, script: true, hook: false },
+  { command: "env sh -c 'rm a'", limit: false, script: true, hook: false },
+  { command: 'sh -c "rm a"', limit: false, script: true, hook: false },
+  { command: "sh -c 'rm a' x", limit: false, script: true, hook: false },
+  { command: "bash -c 'echo ok; rm a'", limit: false, script: true, hook: false },
+  { command: "fish -c 'rm a'", limit: false, script: false, hook: false },
+  { command: "sh -c 'echo ok'", limit: false, script: false, hook: false },
+  { command: "sh -c 'ls a'", limit: false, script: false, hook: false },
+  { command: "echo ok", limit: false, script: false, hook: false },
 ]) {
-  test(`D-RG5-04: the rule Bash(rm *) judges ${JSON.stringify(command)} as a limit (${limit}) and as an if condition (${hook})`, () => {
+  test(`D-RG5-04: the rule Bash(rm *) judges ${JSON.stringify(command)} as a limit (${limit}), in a shell script (${script}), and as an if condition (${hook})`, () => {
     // arrange
     const compileContext = {
       homedir: "/home/plugin-user",
@@ -603,11 +631,72 @@ for (const { command, limit, hook } of [
     // act
     const judged = {
       limit: commandLimitFires(predicate, event, extensionContext),
+      script: scriptLimitFires(predicate, event),
       hook: ifFires(predicate, event, extensionContext, "PreToolUse"),
     };
 
     // assert
-    assert.deepStrictEqual(judged, { limit, hook });
+    assert.deepStrictEqual(judged, { limit, script, hook });
+  });
+}
+
+for (const { command, script } of [
+  { command: "sh -c 'rm a; ls a'", script: true },
+  { command: "sh -c 'rmdir a; ls a'", script: true },
+  { command: "sh -c 'ls a; /bin/rm a'", script: true },
+  { command: "sh -c 'rm -f a && ls a'", script: true },
+  { command: "sh -c \"sh -c 'rm a'; ls a\"", script: true },
+  { command: "sh -c 'echo rm; ls a'", script: false },
+  { command: "sh -c 'ls a' rm", script: false },
+  { command: "sh -c 'ls a'", script: false },
+]) {
+  test(`D-RG5-04: the limit Bash(ls *) judges the shell script of ${JSON.stringify(command)} (${script}) only when the script removes a file`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const predicate = compileIfPredicate("Bash(ls *)", "PreToolUse", compileContext);
+    const event = { toolName: "bash", input: { command } };
+
+    // act
+    const refused = scriptLimitFires(predicate, event);
+
+    // assert
+    assert.strictEqual(refused, script);
+  });
+}
+
+for (const { command, hook } of [
+  { command: "$R a", hook: true },
+  { command: "$'git' a", hook: true },
+  { command: "$(echo git) a", hook: true },
+  { command: 'bash -c "$X"', hook: true },
+  { command: "eval $X", hook: true },
+  { command: "R=git; $R a", hook: true },
+  { command: "git a", hook: true },
+  { command: "R=ls; $R a", hook: false },
+  { command: "echo $R", hook: false },
+  { command: "sh -c 'git a'", hook: false },
+  { command: "eval git a", hook: false },
+]) {
+  test(`D-RG5-04: the if condition Bash(git *) judges ${JSON.stringify(command)} (${hook}), with every command whose name or code cannot be read`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+    const predicate = compileIfPredicate("Bash(git *)", "PreToolUse", compileContext);
+    const event = { toolName: "bash", input: { command } };
+
+    // act
+    const fires = ifFires(predicate, event, extensionContext, "PreToolUse");
+
+    // assert
+    assert.strictEqual(fires, hook);
   });
 }
 

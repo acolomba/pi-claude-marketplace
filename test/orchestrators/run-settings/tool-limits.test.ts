@@ -349,6 +349,30 @@ for (const { command, refusal } of [
       reason: `Permission to use Bash with command echo ${"$(".repeat(10)}true${")".repeat(10)} has been denied.`,
     },
   },
+  {
+    command: "R=rm; $R a",
+    refusal: {
+      block: true,
+      reason: "Permission to use Bash with command R=rm; $R a has been denied.",
+    },
+  },
+  {
+    command: "bash -c 'rm -f nofile'",
+    refusal: {
+      block: true,
+      reason:
+        "A permission rule denies a command inside this shell -c script, so Claude Code could not check it for dangerous removals. Approving runs the whole script, including that command.",
+    },
+  },
+  {
+    command: "bash -c 'echo hi' && rm -f nofile",
+    refusal: {
+      block: true,
+      reason:
+        "Permission to use Bash with command bash -c 'echo hi' && rm -f nofile has been denied.",
+    },
+  },
+  { command: "$R a", refusal: undefined },
   { command: "echo hi", refusal: undefined },
 ]) {
   test(`D-RG5-03: a Bash(rm *) limit answers the command ${command}`, async () => {

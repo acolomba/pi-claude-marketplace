@@ -10,7 +10,9 @@
 // judges the input that the hooks left (D-RG5-03). A `Bash(<rule>)` or
 // `PowerShell(<rule>)` limit refuses only the commands that match, so a hook
 // that rewrites a call into a limited command, or allows it, does not pass
-// the limit.
+// the limit. A `Bash` limit also refuses a shell `-c` call whose script
+// removes a file and runs a command that it matches, with Claude Code's text
+// for such a script (D-RG5-04).
 //
 // FMRUN-02 / D-RG5-03: an MCP limit is judged by the early judge, which runs
 // before the hooks bridge, so no PreToolUse hook runs for a refused MCP call,
@@ -38,7 +40,11 @@
 
 import { homedir } from "node:os";
 
-import { commandLimitFires, ifFires } from "../../bridges/hooks/if-field/index.ts";
+import {
+  commandLimitFires,
+  ifFires,
+  scriptLimitFires,
+} from "../../bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
@@ -97,6 +103,9 @@ export interface ToolLimitJudge {
 
 const PATH_DENIED = "File is in a directory that is denied by your permission settings.";
 
+const SCRIPT_DENIED =
+  "A permission rule denies a command inside this shell -c script, so Claude Code could not check it for dangerous removals. Approving runs the whole script, including that command.";
+
 const INHERITED_UNREADABLE =
   "The inherited tool limits cannot be read, so every tool call is refused.";
 
@@ -142,12 +151,18 @@ function commandRefusal(
   const command = builtinLimits(limits, event).find(
     (limit) => limit.kind === "command" && commandLimitFires(limit.predicate, event, ctx),
   );
-  return command === undefined
-    ? undefined
-    : {
-        block: true,
-        reason: `Permission to use ${command.claudeName} with command ${String(commandOf(event))} has been denied.`,
-      };
+  if (command !== undefined) {
+    return {
+      block: true,
+      reason: `Permission to use ${command.claudeName} with command ${String(commandOf(event))} has been denied.`,
+    };
+  }
+
+  return builtinLimits(limits, event).some(
+    (limit) => limit.kind === "command" && scriptLimitFires(limit.predicate, event),
+  )
+    ? { block: true, reason: SCRIPT_DENIED }
+    : undefined;
 }
 
 function pathMatched(

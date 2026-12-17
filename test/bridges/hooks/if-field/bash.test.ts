@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   bashSubcommandFires,
   parseBashSubcommands,
+  parseShellScripts,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts";
 import { compileBashGlob } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/glob.ts";
 
@@ -253,17 +254,17 @@ describe("parseBashSubcommands", () => {
 
   test("extracts seven nested substitution levels without failing open", () => {
     // arrange
-    const command = "$($($($($($($(echo)))))))";
+    const command = "echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo)))))))";
     const expectedParse = {
       ok: true,
       subcommands: [
-        "$($($($($($($(echo)))))))",
-        "$($($($($($(echo))))))",
-        "$($($($($(echo)))))",
-        "$($($($(echo))))",
-        "$($($(echo)))",
-        "$($(echo))",
-        "$(echo)",
+        "echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo)))))))",
+        "echo $(echo $(echo $(echo $(echo $(echo $(echo))))))",
+        "echo $(echo $(echo $(echo $(echo $(echo)))))",
+        "echo $(echo $(echo $(echo $(echo))))",
+        "echo $(echo $(echo $(echo)))",
+        "echo $(echo $(echo))",
+        "echo $(echo)",
         "echo",
       ],
       hasInterpolation: true,
@@ -575,6 +576,200 @@ describe("parseBashSubcommands", () => {
     // assert
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
+  test("reads a command name without its quotes and backslashes, as written too", () => {
+    // arrange
+    const command =
+      "r''m a && \"rm\" b && \\rm c && \\\\rm d && r\\m e && 'r'm f && \"r'm\" g && rm$ h && 'rm i";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "r''m a",
+        "rm a",
+        '"rm" b',
+        "rm b",
+        "\\rm c",
+        "rm c",
+        "\\\\rm d",
+        "rm d",
+        "r\\m e",
+        "rm e",
+        "'r'm f",
+        "rm f",
+        '"r\'m" g',
+        "r'm g",
+        "rm$ h",
+        "'rm i",
+        "rm i",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("fills a command name from the variable that an earlier assignment command sets", () => {
+    // arrange
+    const command = 'R=rm; $R a; ${R} b; "$R" c; R=$(x); $R d';
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "R=rm",
+        "$R a",
+        "rm a",
+        "${R} b",
+        "rm b",
+        '"$R" c',
+        "rm c",
+        "R=$(x)",
+        "x",
+        "$R d",
+      ],
+      hasInterpolation: true,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  for (const command of [
+    "$R a",
+    "$(echo rm) a",
+    "`x` a",
+    "$'rm' a",
+    "$1 a",
+    "eval $X",
+    'bash -c "$X"',
+  ]) {
+    test(`fails open for an if condition on ${JSON.stringify(command)}, whose command or code cannot be read`, () => {
+      // arrange
+      const expectedParse = { ok: false, reason: "a command cannot be read" };
+
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(parsedCommand, expectedParse);
+    });
+  }
+
+  test("keeps a command whose name cannot be read as written for a limit", () => {
+    // arrange
+    const command = "$R a && $'rm' b";
+    const expectedParse = { ok: true, subcommands: ["$R a", "$'rm' b"], hasInterpolation: true };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("keeps eval and shell code that can be read, and a shell -c with no script, as written", () => {
+    // arrange
+    const command = "eval rm a && sh -c 'rm a' && bash -c";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["eval rm a", "sh -c 'rm a'", "bash -c"],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+});
+
+describe("parseShellScripts", () => {
+  test("reads the commands of each shell -c script that removes a file", () => {
+    // arrange
+    const command =
+      "sh -c 'rm a; ls b' && bash -lc \"rmdir c\" && zsh -xc 'rm d' x && /bin/dash -c 'rm e' && env ksh -c 'rm f'";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["rm a", "ls b", "rmdir c", "rm d", "rm e", "rm f"],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedScripts = parseShellScripts(command);
+
+    // assert
+    assert.deepStrictEqual(parsedScripts, expectedParse);
+  });
+
+  test("leaves a script that removes nothing, a fish script, and a shell that runs no -c script", () => {
+    // arrange
+    const command =
+      "sh -c 'ls a' && fish -c 'rm a' && sh script.sh && sh -- -c 'rm a' && bash -o pipefail -c 'ls' && sh -c \"$X\" && sh -c";
+    const expectedParse = { ok: true, subcommands: [], hasInterpolation: false };
+
+    // act
+    const parsedScripts = parseShellScripts(command);
+
+    // assert
+    assert.deepStrictEqual(parsedScripts, expectedParse);
+  });
+
+  test("reads the options of a shell before its -c option", () => {
+    // arrange
+    const command = "bash -o errexit +o nounset -e -c 'rm a'";
+    const expectedParse = { ok: true, subcommands: ["rm a"], hasInterpolation: false };
+
+    // act
+    const parsedScripts = parseShellScripts(command);
+
+    // assert
+    assert.deepStrictEqual(parsedScripts, expectedParse);
+  });
+
+  test("reads a nested script and the interpolation of a script", () => {
+    // arrange
+    const command = "sh -c \"bash -c 'rm a'\" && sh -c 'rm $F'";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["bash -c 'rm a'", "rm a", "rm $F"],
+      hasInterpolation: true,
+    };
+
+    // act
+    const parsedScripts = parseShellScripts(command);
+
+    // assert
+    assert.deepStrictEqual(parsedScripts, expectedParse);
+  });
+
+  for (const { levels, expectedParse } of [
+    { levels: 8, expectedParse: { ok: true, subcommands: ["rm a"], hasInterpolation: false } },
+    { levels: 9, expectedParse: { ok: false, reason: "max recursion depth exceeded" } },
+  ]) {
+    test(`reads scripts nested ${levels} levels deep up to the eight-level cap`, () => {
+      // arrange
+      let command = "rm a";
+      for (let level = 0; level < levels; level++) {
+        command = `sh -c '${command.replaceAll("'", "'\\''")}'`;
+      }
+
+      // act
+      const parsedScripts = parseShellScripts(command);
+
+      // assert
+      assert.deepStrictEqual(
+        parsedScripts.ok
+          ? { ...parsedScripts, subcommands: parsedScripts.subcommands.slice(-1) }
+          : parsedScripts,
+        expectedParse,
+      );
+    });
+  }
 });
 
 describe("bashSubcommandFires", () => {

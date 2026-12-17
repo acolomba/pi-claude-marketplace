@@ -20,8 +20,19 @@
 //     bare `xargs`, `env`, `sudo`, `command`, `exec`), by its name or its
 //     path. `xargs -n1 grep pattern` stays `xargs` (NOT `grep`), and
 //     `command -v rm` runs nothing.
+//   - A command name is also judged as the shell reads it: without its
+//     quotes and backslashes, so `r''m`, `"rm"`, and `\rm` are `rm`, and
+//     with a variable that an earlier `NAME=value` command of the call sets,
+//     so `R=rm; $R a` is `rm a`. A name that holds any other expansion, such
+//     as `$R` with no such command, `$(...)`, or `$'rm'`, cannot be read:
+//     a hook's `if` runs the hook, and a tool limit leaves the command.
+//     A hook's `if` also runs the hook for `eval` and a shell `-c` whose
+//     code holds such an expansion.
 //   - A tool limit also judges a command by its name without its path, so
 //     `/bin/rm a` is `rm a` there; a hook's `if` does not.
+//   - A tool limit also judges the commands of the script of a `sh`, `bash`,
+//     `zsh`, `dash`, or `ksh` `-c` call when the script runs `rm` or
+//     `rmdir` (`parseShellScripts`). A hook's `if` does not.
 //   - Recursive subcommand extraction: `$(...)` and backtick `` `...` ``
 //     bodies are recursively parsed and each inner subcommand is checked
 //     independently. Process substitution `<(...)` / `>(...)` is NOT
@@ -34,9 +45,8 @@
 //     interpolation in the command, even when no subcommand matches
 //     directly (matches upstream's "patterns more specific than the
 //     command name run the hook anyway on interpolation").
-//   - Left as written, as a model does not write them by mistake: quotes
-//     inside a command name (`r''m`, `"rm"`), a name in a variable, `eval`,
-//     and `sh -c`.
+//   - `eval` with code that can be read stays as written, as in Claude
+//     Code, so `eval rm a` is not `rm a`.
 //
 // Fail-open: returning `{ ok: false, reason }` is the dispatch signal to
 // fire the hook regardless (upstream's "best-effort, not a security
@@ -154,6 +164,30 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
   ["command", wrapper([], ["-v", "-V"])],
   ["exec", wrapper(["-a"])],
 ]);
+
+/**
+ * D-RG5-04: the shells whose `-c` script a tool limit reads, and the
+ * removals that make it read one. Claude Code 2.1.348 refused `sh -c 'rm a'`
+ * under `Bash(rm *)` and `sh -c 'rmdir a; ls a'` under `Bash(ls *)`, and ran
+ * `sh -c 'ls a'` under `Bash(ls *)` and `fish -c 'rm a'` under `Bash(rm *)`.
+ */
+const SCRIPT_SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+const REMOVAL_FORM_RE = /^rm(?:dir)?(?: |$)/;
+
+const SHORT_OPTIONS_RE = /^-[A-Za-z]+$/;
+
+const VARIABLE_RE = /^\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)/;
+
+/**
+ * What the forms of one call read and collect across its commands: whether
+ * a tool limit reads them, the values of the variables that its `NAME=value`
+ * commands set so far, and the shell `-c` scripts that it runs.
+ */
+interface CommandReading {
+  readonly limit: boolean;
+  readonly variables: Map<string, string>;
+  readonly scripts: string[];
+}
 
 // ──────────────────────────────────────────────────────────────────────────
 // Interpolation regex
@@ -514,45 +548,245 @@ function wrapperLength(spec: WrapperSpec, words: readonly string[]): number {
   return at + spec.operands;
 }
 
-/**
- * The number of head words before the command that `words`, which start
- * with `head`, run, or 0.
- */
-function headLength(head: string, words: readonly string[]): number {
-  if (RESERVED_HEADS.has(head) || ASSIGNMENT_RE.test(head)) {
-    return 1;
+/** The text and the end of one step of `readWord`, and its double-quote state. */
+interface WordStep {
+  readonly text: string;
+  readonly end: number;
+  readonly inDouble: boolean;
+}
+
+// The value of the expansion at `i`: a variable that `variables` holds, or a
+// `$` that ends the word. Any other expansion has no value that can be read.
+function expansionStep(
+  word: string,
+  i: number,
+  inDouble: boolean,
+  variables: ReadonlyMap<string, string>,
+): WordStep | undefined {
+  const variable = VARIABLE_RE.exec(word.slice(i));
+  if (variable === null) {
+    return i + 1 === word.length ? { text: "$", end: i + 1, inDouble } : undefined;
   }
 
-  const spec = WRAPPERS.get(commandName(head));
-  return spec === undefined ? 0 : wrapperLength(spec, words);
+  const value = variables.get(variable[0].slice(1).replaceAll(/[{}]/g, ""));
+  return value === undefined ? undefined : { text: value, end: i + variable[0].length, inDouble };
+}
+
+// One character or quoted part of `readWord`. Claude Code drops each
+// backslash of a command name, so `\\rm` is `rm` as well as `\rm`.
+function wordStep(
+  word: string,
+  i: number,
+  inDouble: boolean,
+  variables: ReadonlyMap<string, string>,
+): WordStep | undefined {
+  const c = word.charAt(i);
+  if (c === "\\") {
+    const next = word.charAt(i + 1);
+    return { text: next === "\\" ? "" : next, end: i + 2, inDouble };
+  }
+
+  if (c === '"') {
+    return { text: "", end: i + 1, inDouble: !inDouble };
+  }
+
+  if (c === "'" && !inDouble) {
+    const close = word.indexOf("'", i + 1);
+    const end = close < 0 ? word.length : close;
+    return { text: word.slice(i + 1, end), end: end + 1, inDouble };
+  }
+
+  if (c === "$") {
+    return expansionStep(word, i, inDouble, variables);
+  }
+
+  return c === "`" ? undefined : { text: c, end: i + 1, inDouble };
+}
+
+/**
+ * `word` as the shell reads it, without its quotes and backslashes and with
+ * the variables of `variables` filled in, or undefined when it holds an
+ * expansion whose value is not known here.
+ */
+function readWord(word: string, variables: ReadonlyMap<string, string>): string | undefined {
+  let text = "";
+  let at = 0;
+  let inDouble = false;
+  while (at < word.length) {
+    const step = wordStep(word, at, inDouble, variables);
+    if (step === undefined) {
+      return undefined;
+    }
+
+    text += step.text;
+    at = step.end;
+    inDouble = step.inDouble;
+  }
+
+  return text;
+}
+
+// A command of only `NAME=value` words sets its variables for the commands
+// after it, so `R=rm; $R a` runs `rm a`.
+function noteAssignments(words: readonly string[], variables: Map<string, string>): void {
+  if (words.length === 0 || !words.every((word) => ASSIGNMENT_RE.test(word))) {
+    return;
+  }
+
+  for (const word of words) {
+    const split = word.indexOf("=");
+    const value = readWord(word.slice(split + 1), variables);
+    if (value === undefined) {
+      variables.delete(word.slice(0, split));
+    } else {
+      variables.set(word.slice(0, split), value);
+    }
+  }
+}
+
+/** The script word of a shell call's `args`, after its `-c` option word. */
+function scriptWord(args: readonly string[]): string | undefined {
+  let at = 0;
+  let word = args[at];
+  while (word !== undefined && /^[-+]./.test(word) && word !== "--") {
+    // A short option word that holds `c`, such as `-c`, `-lc`, or `-xc`.
+    if (SHORT_OPTIONS_RE.test(word) && word.includes("c")) {
+      return args[at + 1];
+    }
+
+    at += word === "-o" || word === "+o" ? 2 : 1;
+    word = args[at];
+  }
+
+  return undefined;
+}
+
+// Claude Code runs a hook whatever its `if` for `eval` and a shell `-c` whose
+// code holds an expansion that cannot be read.
+function codeUnreadable(
+  name: string,
+  args: readonly string[],
+  variables: ReadonlyMap<string, string>,
+): boolean {
+  if (name === "eval") {
+    return args.some((word) => readWord(word, variables) === undefined);
+  }
+
+  const script = SCRIPT_SHELLS.has(name) ? scriptWord(args) : undefined;
+  return script !== undefined && readWord(script, variables) === undefined;
+}
+
+/**
+ * The command name of `words` as the shell reads it. For a hook's `if`, a
+ * name or code that cannot be read throws, so the hook runs; a tool limit
+ * gets undefined and judges the command as written only.
+ */
+function readCommandName(
+  head: string,
+  args: readonly string[],
+  reading: CommandReading,
+): string | undefined {
+  const name = readWord(head, reading.variables);
+  if (
+    !reading.limit &&
+    (name === undefined || codeUnreadable(commandName(name), args, reading.variables))
+  ) {
+    throw new Error("a command cannot be read");
+  }
+
+  return name;
+}
+
+// A tool limit keeps the script of a shell `-c` call that can be read.
+function noteScript(name: string, args: readonly string[], reading: CommandReading): void {
+  const script = reading.limit && SCRIPT_SHELLS.has(name) ? scriptWord(args) : undefined;
+  const text = script === undefined ? undefined : readWord(script, reading.variables);
+  if (text !== undefined) {
+    reading.scripts.push(text);
+  }
+}
+
+/**
+ * The words that `words`, which start with `head`, run after their head,
+ * with the forms of `words` by their command's read name pushed on `forms`;
+ * none when the head runs no other command.
+ */
+function commandRest(
+  head: string,
+  words: readonly string[],
+  reading: CommandReading,
+  forms: string[],
+): readonly string[] {
+  const args = words.slice(1);
+  if (RESERVED_HEADS.has(head) || ASSIGNMENT_RE.test(head)) {
+    return args;
+  }
+
+  const name = readCommandName(head, args, reading);
+  if (name === undefined) {
+    return [];
+  }
+
+  const bare = commandName(name);
+  forms.push([name, ...args].join(" "));
+  if (reading.limit && bare.length > 0) {
+    forms.push([bare, ...args].join(" "));
+  }
+
+  noteScript(bare, args, reading);
+  const spec = WRAPPERS.get(bare);
+  const skip = spec === undefined ? 0 : wrapperLength(spec, words);
+  return skip === 0 ? [] : words.slice(skip);
 }
 
 /**
  * The forms of one piece that a rule is judged against: the piece as
- * written, then the rest after each head that runs it. With `commandPaths`,
- * a form whose command carries a path also counts by the command's name.
+ * written, then the rest after each head that runs it, each also by its
+ * command's read name and, for a tool limit, by that name without its path.
  */
-function commandForms(piece: string, commandPaths: boolean): string[] {
+function commandForms(piece: string, reading: CommandReading): string[] {
   const forms: string[] = [];
-  let words = shellWords(piece);
+  let words: readonly string[] = shellWords(piece);
+  noteAssignments(words, reading.variables);
   let head = words[0];
   while (head !== undefined) {
     forms.push(words.join(" "));
-    const name = commandName(head);
-    if (commandPaths && name.length > 0 && name !== head) {
-      forms.push([name, ...words.slice(1)].join(" "));
-    }
-
-    const skip = headLength(head, words);
-    if (skip === 0) {
-      break;
-    }
-
-    words = words.slice(skip);
+    words = commandRest(head, words, reading, forms);
     head = words[0];
   }
 
   return forms;
+}
+
+/** The deduplicated forms of the commands of `command`, read for `reading`. */
+function readCommands(command: string, reading: CommandReading): string[] {
+  const pieces = splitOnCompoundSeparators(command);
+  const recursed: string[] = [];
+  for (const piece of pieces) {
+    recursed.push(piece);
+    pushRecursed(piece, recursed, 0);
+  }
+
+  return [...new Set(recursed.flatMap((piece) => commandForms(piece, reading)))];
+}
+
+function freshReading(limit: boolean): CommandReading {
+  return { limit, variables: new Map(), scripts: [] };
+}
+
+// The forms of each script in `scripts` that runs a removal, with the
+// scripts that it runs in turn.
+function removalScriptForms(scripts: readonly string[], depth: number): string[] {
+  if (depth >= MAX_RECURSION_DEPTH && scripts.length > 0) {
+    throw new Error("max recursion depth exceeded");
+  }
+
+  return scripts.flatMap((script) => {
+    const reading = freshReading(true);
+    const forms = readCommands(script, reading);
+    forms.push(...removalScriptForms(reading.scripts, depth + 1));
+    return forms.some((form) => REMOVAL_FORM_RE.test(form)) ? forms : [];
+  });
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -570,21 +804,38 @@ function commandForms(piece: string, commandPaths: boolean): string[] {
  *   3. For each piece, push the piece itself, then recurse into `$(...)`
  *      and backtick bodies (depth-capped at `MAX_RECURSION_DEPTH`).
  *   4. Expand every accumulated subcommand into its forms: as written,
- *      after each head, and, with `commandPaths`, by the command's name.
+ *      after each head, by the command's read name, and, with `limit`, by
+ *      that name without its path. Without `limit`, a command that cannot
+ *      be read gives `{ ok: false }`, so the hook runs.
  *   5. Return the deduplicated subcommand list + the interpolation flag.
  */
-export function parseBashSubcommands(command: string, commandPaths = false): ParseResult {
+export function parseBashSubcommands(command: string, limit = false): ParseResult {
   try {
     const hasInterpolation = INTERPOLATION_RE.test(command);
-    const pieces = splitOnCompoundSeparators(command);
-    const recursed: string[] = [];
-    for (const piece of pieces) {
-      recursed.push(piece);
-      pushRecursed(piece, recursed, 0);
-    }
+    return { ok: true, subcommands: readCommands(command, freshReading(limit)), hasInterpolation };
+  } catch (err) {
+    return { ok: false, reason: errorMessage(err) };
+  }
+}
 
-    const forms = recursed.flatMap((s) => commandForms(s, commandPaths));
-    return { ok: true, subcommands: [...new Set(forms)], hasInterpolation };
+/**
+ * D-RG5-04: for a tool limit, the forms of the commands of each `sh`,
+ * `bash`, `zsh`, `dash`, or `ksh` `-c` script of `command` that runs `rm`
+ * or `rmdir`, nested scripts included, as `parseBashSubcommands` reads them
+ * with `limit`. Claude Code refuses a call whose script holds a command that
+ * a rule matches only then. A script nested past `MAX_RECURSION_DEPTH`
+ * gives `{ ok: false }`.
+ */
+export function parseShellScripts(command: string): ParseResult {
+  try {
+    const reading = freshReading(true);
+    readCommands(command, reading);
+    const subcommands = [...new Set(removalScriptForms(reading.scripts, 0))];
+    return {
+      ok: true,
+      subcommands,
+      hasInterpolation: subcommands.some((form) => INTERPOLATION_RE.test(form)),
+    };
   } catch (err) {
     return { ok: false, reason: errorMessage(err) };
   }

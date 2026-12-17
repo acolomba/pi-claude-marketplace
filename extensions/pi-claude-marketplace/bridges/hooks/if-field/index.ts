@@ -70,7 +70,7 @@ import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
 import { toolPath } from "../tool-input.ts";
 
-import { bashSubcommandFires, parseBashSubcommands } from "./bash.ts";
+import { bashSubcommandFires, parseBashSubcommands, parseShellScripts } from "./bash.ts";
 import { compileBashGlob, compilePathGlob } from "./glob.ts";
 import {
   compilePowerShellRule,
@@ -492,17 +492,17 @@ function resolveTarget(p: string, ctx: ExtensionContext): string {
 }
 
 /**
- * The Bash command arm of `predicate`. With `commandPaths`, a command also
- * counts by its name without its path, as a tool limit judges it.
+ * The Bash command arm of `predicate`. With `limit`, the command is read as
+ * a tool limit reads it (`parseBashSubcommands`).
  */
 function bashArm(
   predicate: Extract<IfPredicate, { readonly kind: "bash" }>,
-  commandPaths: boolean,
+  limit: boolean,
 ): CommandArm {
   return {
     piEvents: predicate.piEvents,
     shell: "Bash",
-    parse: (command) => parseBashSubcommands(command, commandPaths),
+    parse: (command) => parseBashSubcommands(command, limit),
     fires: (subcommand, hasInterpolation) =>
       bashSubcommandFires(predicate.bashGlob, subcommand, hasInterpolation),
   };
@@ -512,7 +512,8 @@ function bashArm(
  * D-RG5-04: whether a command limit refuses the call. It judges a `Bash`
  * rule as `ifFires` does, and also by each command's name without its path,
  * because Claude Code 2.1.348 refused `/bin/rm a` under `Bash(rm *)` and
- * ran a hook whose `if` is `Bash(rm *)` for no such call.
+ * ran a hook whose `if` is `Bash(rm *)` for no such call. A command whose
+ * name cannot be read passes the limit, where it runs the hook.
  */
 export function commandLimitFires(
   predicate: IfPredicate,
@@ -522,6 +523,19 @@ export function commandLimitFires(
   return predicate.kind === "bash"
     ? commandArmFires(bashArm(predicate, true), event)
     : ifFires(predicate, event, ctx, "PreToolUse");
+}
+
+/**
+ * D-RG5-04: whether a `Bash` command limit refuses the call for a command
+ * inside the script of a shell `-c` call that removes a file
+ * (`parseShellScripts`). Claude Code refuses such a call with a text of its
+ * own; a hook's `if` does not read the script.
+ */
+export function scriptLimitFires(predicate: IfPredicate, event: unknown): boolean {
+  return (
+    predicate.kind === "bash" &&
+    commandArmFires({ ...bashArm(predicate, true), parse: parseShellScripts }, event)
+  );
 }
 
 /**
