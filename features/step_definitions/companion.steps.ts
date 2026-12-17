@@ -190,6 +190,21 @@ Given(
   },
 );
 
+// D-RG5-07 / D-RG6-04: pi-subagents writes the extension bindings of a launch
+// into the environment of each child it starts, so the stand-in background
+// child gets the raw value the doc string states, readable or not.
+Given(
+  "pi runs with the scripted model as a pi-subagents background child with these extension bindings:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, value: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      subagentChild: true,
+      extensionBindings: value,
+    });
+  },
+);
+
 // D-RG5-07: a Pi that a Bash command of a limited run starts copies the
 // variable too, but carries no background-child marker.
 Given(

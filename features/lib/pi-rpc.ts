@@ -19,9 +19,11 @@
 // companions after the real extension, and gets a typed `TMPDIR` inside the
 // sandbox home, so the temporary files of Pi and its companions stay in the
 // sandbox (HAR-05), and pi-subagents' background-child marker
-// `PI_SUBAGENT_CHILD` and the tool limits a child inherits,
-// `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, when its profile sets them (D-BG-10,
-// D-RG5-07). The shell's `TMPDIR`, marker, and limits are never inherited.
+// `PI_SUBAGENT_CHILD`, the tool limits a child inherits,
+// `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and the extension bindings of its
+// launch, `PI_SUBAGENT_EXTENSION_BINDINGS`, when its profile sets them
+// (D-BG-10, D-RG5-07, D-RG6-04). The shell's `TMPDIR`, marker, limits, and
+// bindings are never inherited.
 // `--no-extensions` is never passed, because it also removes `builtin:mcp`.
 import { spawn } from "node:child_process";
 import { realpath } from "node:fs/promises";
@@ -171,6 +173,11 @@ export interface RpcProfileEnvironment {
    */
   readonly PI_CLAUDE_MARKETPLACE_RUN_SETTINGS?: string;
   /**
+   * The extension bindings that pi-subagents writes into each child it
+   * launches, as the scenario states the raw value (D-RG6-04).
+   */
+  readonly PI_SUBAGENT_EXTENSION_BINDINGS?: string;
+  /**
    * The id of the hook gate that lets the lifecycle hook scripts of the
    * cucumber harness run; every hook of the Pi inherits it (D-BG-12).
    */
@@ -187,6 +194,7 @@ export interface RpcProfileEnvironment {
 const OPTIONAL_PROFILE_VARIABLES = [
   "PI_SUBAGENT_CHILD",
   "PI_CLAUDE_MARKETPLACE_RUN_SETTINGS",
+  "PI_SUBAGENT_EXTENSION_BINDINGS",
   "PI_CM_HOOK_GATE",
   "PI_MCP_ADAPTER_TEST_AUTH_STORE",
 ] as const satisfies ReadonlyArray<keyof RpcProfileEnvironment>;

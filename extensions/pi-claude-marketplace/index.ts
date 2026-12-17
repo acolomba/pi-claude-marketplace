@@ -15,6 +15,7 @@ import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settin
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
+import { readForkBinding, withForkRules } from "./orchestrators/fork/fork-launch.ts";
 import { createForkRunner } from "./orchestrators/fork/run-fork.ts";
 import { createBackgroundGate } from "./orchestrators/marketplace/background-gate.ts";
 import { createBackgroundPass } from "./orchestrators/marketplace/background-pass.ts";
@@ -64,6 +65,7 @@ import { notifyPluginPathSkipped, notifyReconcileAborted } from "./shared/notifi
 import { openNotificationRun, requireNotificationMode } from "./shared/notification-run.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -130,6 +132,19 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // D-PG10-25: and for the same reason, a user-scope server that names an
   // option of a record whose options do not parse is held back here.
   await withholdUserOptionServersAtStartup(process.cwd(), process.env);
+  // D-RG5-07: a pi-subagents background child reads the tool limits of the
+  // run that started it once, here, and only a child reads them, so a `pi`
+  // that a Bash command starts ignores the variable. D-RG6-04: a fork's child
+  // reads its fork's binding once, here, too, because an in-process child of
+  // a runner holds its bindings in `process.env` only while its extensions
+  // load. The binding's rules join the inherited ones.
+  const child = isSubagentChild(process.env);
+  const binding: ForkBinding | "unreadable" | undefined = child
+    ? readForkBinding(process.env)
+    : undefined;
+  const inheritedLimits = child
+    ? withForkRules(readChildLimits(process.env), binding)
+    : { kind: "none" as const };
   const hooksRuntime = createHooksRuntime();
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
   const completionCache = createCompletionCache();
@@ -149,11 +164,6 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
-  // D-RG5-07: a pi-subagents background child reads the tool limits of the
-  // run that started it once, here, and only a child reads them, so a `pi`
-  // that a Bash command starts ignores the variable.
-  const child = isSubagentChild(process.env);
-  const inheritedLimits = child ? readChildLimits(process.env) : { kind: "none" as const };
   // FMRUN-01: one run record per extension load. Creating it reads nothing
   // from Pi. FMRUN-03: its session start heal registers before the hooks
   // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a

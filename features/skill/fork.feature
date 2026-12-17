@@ -489,3 +489,38 @@ Feature: Skill fork
       | 3    | user        | Summarize the notes for me.                                                                                                    |
       | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"}                          |
       | 3    | tool result | read returned: Skill "demo:fork" completed (forked execution).\n\nResult:\nThe notes are short.                                |
+
+  Scenario: A fork's background child refuses a tool that its extension bindings limit
+    Given pi runs with the scripted model as a pi-subagents background child with these extension bindings:
+      """
+      {"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Write"]}}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                |
+      |       | write | {"path":"notes.txt","content":"changed"} |
+      | Done. |       |                                          |
+    When the user prompts "write the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                  |
+      | 1    | user        | write the notes                                                                                                       |
+      | 2    | user        | write the notes                                                                                                       |
+      | 2    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                              |
+      | 2    | tool result | write failed: Error: No such tool available: write. write is disabled for this session, in subagents as well as here. |
+
+  Scenario: A fork's background child whose extension bindings cannot be read refuses every tool call
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given pi runs with the scripted model as a pi-subagents background child with these extension bindings:
+      """
+      {"pi-claude-marketplace/1":{"rules":"Write"}}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Done. |      |                      |
+    When the user prompts "read the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                  |
+      | 1    | user        | read the notes                                                                        |
+      | 2    | user        | read the notes                                                                        |
+      | 2    | assistant   | tool call read {"path":"notes.txt"}                                                   |
+      | 2    | tool result | read failed: The inherited tool limits cannot be read, so every tool call is refused. |

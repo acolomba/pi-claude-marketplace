@@ -20,8 +20,19 @@
 // Each function takes the slot as a defaulted last parameter, so a test
 // passes an object of its own. Production passes nothing.
 
+//
+// D-RG6-04 / D-RG5-07: a background fork's child is a separate Pi that loads
+// the whole extension. pi-subagents writes the `extensionBindings` of each
+// launch into the environment of the child it starts, and only there, so a
+// child reads its fork's binding from this extension's namespace at load. A
+// binding only adds rules to the ones the child inherits, and bindings that
+// cannot be read refuse every tool call, as an unreadable inherited value
+// does.
+
 import Type from "typebox";
 import { Compile } from "typebox/compile";
+
+import type { ChildLimits } from "../run-settings/child-limits.ts";
 
 const FORK_LAUNCH_KEY = Symbol.for("pi-claude-marketplace.fork-launch.v1");
 
@@ -124,4 +135,98 @@ export function readForkLaunch(name: string, slot: object = globalThis): ForkLau
   } catch {
     return UNREADABLE;
   }
+}
+
+// pi-subagents' `PI_SUBAGENT_EXTENSION_BINDINGS_ENV`.
+const EXTENSION_BINDINGS_VARIABLE = "PI_SUBAGENT_EXTENSION_BINDINGS";
+
+const BINDING_NAMESPACE = "pi-claude-marketplace/1";
+
+// The cap of the inherited tool limits of D-RG5-07, in UTF-8 bytes.
+const MAX_BINDINGS_BYTES = 65_536;
+
+/** What a background fork's child reads from its launch: the agent and the skill by name, and the limits. */
+export interface ForkBinding {
+  /** Claude Code's name of the fork's agent, which the child's hooks see. */
+  readonly claudeAgent: string;
+  /** The generated name of the forked skill, whose start the child refuses. */
+  readonly skill: string;
+  readonly rules: readonly string[];
+}
+
+const BINDING_VALIDATOR = Compile(
+  Type.Object(
+    {
+      claudeAgent: Type.String({ minLength: 1 }),
+      skill: Type.String({ minLength: 1 }),
+      rules: Type.Array(Type.String()),
+    },
+    { additionalProperties: false },
+  ),
+);
+
+function parsedBindings(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+const NO_ENTRY = Symbol("no entry");
+
+// The entry of this extension's namespace in the bindings `text`, `NO_ENTRY`
+// when they hold none, and undefined when they cannot be read. The size is
+// checked before the parse.
+function namespaceEntry(text: string): unknown {
+  if (Buffer.byteLength(text, "utf8") > MAX_BINDINGS_BYTES) {
+    return undefined;
+  }
+
+  const bindings = parsedBindings(text);
+  if (typeof bindings !== "object" || bindings === null || Array.isArray(bindings)) {
+    return undefined;
+  }
+
+  return Object.hasOwn(bindings, BINDING_NAMESPACE)
+    ? (Reflect.get(bindings, BINDING_NAMESPACE) as unknown)
+    : NO_ENTRY;
+}
+
+/**
+ * D-RG6-04: the binding of this extension in the bindings that `env`
+ * carries. No variable, or bindings without this extension's namespace, give
+ * undefined. Bindings over the size cap, not JSON, or not an object, and an
+ * entry of another shape, are `unreadable`.
+ */
+export function readForkBinding(env: NodeJS.ProcessEnv): ForkBinding | "unreadable" | undefined {
+  const text = env[EXTENSION_BINDINGS_VARIABLE];
+  const entry = text === undefined ? NO_ENTRY : namespaceEntry(text);
+  if (entry === NO_ENTRY) {
+    return undefined;
+  }
+
+  return BINDING_VALIDATOR.Check(entry) ? entry : "unreadable";
+}
+
+/**
+ * D-RG5-07 / D-RG6-04: the limits of a child that inherits `inherited` and
+ * reads `binding`: the inherited rules first, then the binding's, each rule
+ * once. An unreadable side makes the whole value unreadable.
+ */
+export function withForkRules(
+  inherited: ChildLimits,
+  binding: ForkBinding | "unreadable" | undefined,
+): ChildLimits {
+  if (binding === undefined) {
+    return inherited;
+  }
+
+  if (binding === "unreadable" || inherited.kind === "unreadable") {
+    return { kind: "unreadable" };
+  }
+
+  const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
+  const rules = [...new Set([...inheritedRules, ...binding.rules])];
+  return rules.length === 0 ? { kind: "none" } : { kind: "rules", rules };
 }

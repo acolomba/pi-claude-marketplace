@@ -123,6 +123,8 @@ const SHELL_ONLY_VARIABLES = {
   TMPDIR: "/shell/tmp",
   PI_SUBAGENT_CHILD: "1",
   PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Read"]',
+  PI_SUBAGENT_EXTENSION_BINDINGS:
+    '{"pi-claude-marketplace/1":{"claudeAgent":"Explore","skill":"shell-scan","rules":[]}}',
   PI_CM_HOOK_GATE: "shell-gate",
   PI_MCP_ADAPTER_TEST_AUTH_STORE: "unavailable",
 } as const;
@@ -658,6 +660,43 @@ describe("rpcChildEnvironment", () => {
       TMPDIR: "/sandbox/home/tmp",
       PI_SUBAGENT_CHILD: "1",
       PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: "not json",
+    });
+  });
+
+  test("D-RG6-04: adds the profile's extension bindings, not the shell's", (t) => {
+    // arrange
+    setShellVariables(t);
+    const git = {
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+    } satisfies RpcGitEnvironment;
+    const profile = {
+      TMPDIR: "/sandbox/home/tmp",
+      PI_SUBAGENT_CHILD: "1",
+      PI_SUBAGENT_EXTENSION_BINDINGS: '{"pi-claude-marketplace/1":{"rules":"Write"}}',
+    } satisfies RpcProfileEnvironment;
+
+    // act
+    const environment = rpcChildEnvironment(sandbox, git, profile);
+
+    // assert
+    assert.deepStrictEqual(environment, {
+      HOME: "/sandbox/home",
+      PI_CODING_AGENT_DIR: "/sandbox/agent",
+      PI_OFFLINE: "1",
+      PATH: "/run/ssh-host/bin:/usr/bin",
+      NODE_EXTRA_CA_CERTS: "/run/cert.pem",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/sandbox/home/.gitconfig",
+      GIT_SSL_CAINFO: "/run/cert.pem",
+      PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL: "https://127.0.0.1:8443",
+      TMPDIR: "/sandbox/home/tmp",
+      PI_SUBAGENT_CHILD: "1",
+      PI_SUBAGENT_EXTENSION_BINDINGS: '{"pi-claude-marketplace/1":{"rules":"Write"}}',
     });
   });
 

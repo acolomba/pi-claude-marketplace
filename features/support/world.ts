@@ -212,6 +212,12 @@ export interface PiProfile {
    */
   readonly runSettingsVariable?: string;
   /**
+   * The raw value of `PI_SUBAGENT_EXTENSION_BINDINGS` in the profile Pi's
+   * spawn environment: the extension bindings that pi-subagents writes into
+   * a child of a launch that carries them (D-RG6-04).
+   */
+  readonly extensionBindings?: string;
+  /**
    * The profile Pi starts with the run's git environment minus
    * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`, and a terminal session the
    * scenario starts afterwards gets the same environment and loads the same
@@ -1645,6 +1651,9 @@ export class ScenarioWorld extends World {
         ...(launch.runSettingsVariable === undefined
           ? {}
           : { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: launch.runSettingsVariable }),
+        ...(launch.extensionBindings === undefined
+          ? {}
+          : { PI_SUBAGENT_EXTENSION_BINDINGS: launch.extensionBindings }),
         ...hookGate.environment,
         ...(adapterLoaded ? adapterCredentialStoreEnvironment() : {}),
       },

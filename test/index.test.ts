@@ -3181,3 +3181,55 @@ for (const { label, child, outcome } of [
     verify(ctx);
   });
 }
+
+const WRITE_BINDINGS =
+  '{"pi-claude-marketplace/1":{"claudeAgent":"Explore","skill":"demo-scan","rules":["Write"]}}';
+
+for (const { label, child, bindings, outcome } of [
+  {
+    label: "a factory outside a pi-subagents child reads no",
+    child: undefined,
+    bindings: WRITE_BINDINGS,
+    outcome: undefined,
+  },
+  {
+    label: "a factory in a pi-subagents child applies the rules of its",
+    child: "1",
+    bindings: WRITE_BINDINGS,
+    outcome: {
+      block: true,
+      reason:
+        "Error: No such tool available: write. write is disabled for this session, in subagents as well as here.",
+    },
+  },
+  {
+    label: "a factory in a pi-subagents child refuses every tool call for unreadable",
+    child: "1",
+    bindings: '{"pi-claude-marketplace/1":{"rules":"Write"}}',
+    outcome: {
+      block: true,
+      reason: "The inherited tool limits cannot be read, so every tool call is refused.",
+    },
+  },
+]) {
+  test(`D-RG6-04: ${label} extension bindings`, async (t) => {
+    // arrange
+    await createHermeticScope(t, "child-bindings");
+    setEnvForCase(t, {
+      PI_SUBAGENT_CHILD: child,
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: undefined,
+      PI_SUBAGENT_EXTENSION_BINDINGS: bindings,
+    });
+    const { runSettingsToolCalls, verifyBoundary } = await loadExtension(0, 0);
+    const [early] = runSettingsToolCalls;
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+
+    // act
+    const decision = await early(WRITE_TOOL_CALL, ctx);
+
+    // assert
+    assert.deepStrictEqual(decision, outcome);
+    verifyBoundary();
+    verify(ctx);
+  });
+}
