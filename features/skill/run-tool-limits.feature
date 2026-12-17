@@ -145,6 +145,48 @@ Feature: Skill run tool limits
       | PreToolUse  | first   | Bash      | {tool use 2} |                | {"command":"rm -f nofile2"}   |                                                                               | {project dir} |                 | rewrite-echo   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | Bash      | {tool use 2} | {milliseconds} | {"command":"echo safe2"}      | {"interrupted":false,"structuredContent":[{"type":"text","text":"safe2\\n"}]} | {project dir} |                 | after          | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: A command rule refuses its command behind an assignment, a subshell, or env, and by a path to it
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: Bash(rm *)
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                        |
+      |       | bash | {"command":"FOO=1 rm -f nofile"} |
+      |       | bash | {"command":"(rm -f nofile)"}     |
+      |       | bash | {"command":"env rm -f nofile"}   |
+      |       | bash | {"command":"/bin/rm -f nofile"}  |
+      |       | bash | {"command":"echo kept"}          |
+      | Kept. |      |                                  |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                        |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill> |
+      | assistant   | tool call bash {"command":"FOO=1 rm -f nofile"}                                                                                                                                                                                                             |
+      | tool result | bash failed: Permission to use Bash with command FOO=1 rm -f nofile has been denied.                                                                                                                                                                        |
+      | assistant   | tool call bash {"command":"(rm -f nofile)"}                                                                                                                                                                                                                 |
+      | tool result | bash failed: Permission to use Bash with command (rm -f nofile) has been denied.                                                                                                                                                                            |
+      | assistant   | tool call bash {"command":"env rm -f nofile"}                                                                                                                                                                                                               |
+      | tool result | bash failed: Permission to use Bash with command env rm -f nofile has been denied.                                                                                                                                                                          |
+      | assistant   | tool call bash {"command":"/bin/rm -f nofile"}                                                                                                                                                                                                              |
+      | tool result | bash failed: Permission to use Bash with command /bin/rm -f nofile has been denied.                                                                                                                                                                         |
+      | assistant   | tool call bash {"command":"echo kept"}                                                                                                                                                                                                                      |
+      | tool result | bash returned: kept\n                                                                                                                                                                                                                                       |
+
   Scenario: A PreToolUse hook that allows a limited command does not pass the limit
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

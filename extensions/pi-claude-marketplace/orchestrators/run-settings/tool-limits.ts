@@ -38,7 +38,7 @@
 
 import { homedir } from "node:os";
 
-import { ifFires } from "../../bridges/hooks/if-field/index.ts";
+import { commandLimitFires, ifFires } from "../../bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
@@ -138,7 +138,7 @@ function commandRefusal(
   ctx: ExtensionContext,
 ): ToolCallEventResult | undefined {
   const command = builtinLimits(limits, event).find(
-    (limit) => limit.kind === "command" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
+    (limit) => limit.kind === "command" && commandLimitFires(limit.predicate, event, ctx),
   );
   return command === undefined
     ? undefined

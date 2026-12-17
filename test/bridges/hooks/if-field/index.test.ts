@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { test } from "node:test";
 
 import {
+  commandLimitFires,
   compileIfPredicate,
   ifFires,
   MATCH_ALL_IF,
@@ -543,6 +544,92 @@ test("evaluates Bash matches, misses, and missing commands independently", () =>
 
   // assert
   assert.deepStrictEqual(outcomes, expected);
+});
+
+for (const { command, limit, hook } of [
+  { command: "rm a", limit: true, hook: true },
+  { command: "rm", limit: true, hook: true },
+  { command: "(rm a)", limit: true, hook: true },
+  { command: "{ rm a; }", limit: true, hook: true },
+  { command: "if true; then rm a; fi", limit: true, hook: true },
+  { command: "for f in a; do rm $f; done", limit: true, hook: true },
+  { command: "while false; do rm a; done", limit: true, hook: true },
+  { command: "until true; do rm a; done", limit: true, hook: true },
+  { command: "case x in x) rm a;; esac", limit: true, hook: true },
+  { command: "f() { rm a; }", limit: true, hook: true },
+  { command: "! rm a", limit: true, hook: true },
+  { command: "FOO=1 rm a", limit: true, hook: true },
+  { command: 'FOO="a b" rm a', limit: true, hook: true },
+  { command: "env rm a", limit: true, hook: true },
+  { command: "env -i rm a", limit: true, hook: true },
+  { command: "env -u X rm a", limit: true, hook: true },
+  { command: "env FOO=1 rm a", limit: true, hook: true },
+  { command: "/usr/bin/env rm a", limit: true, hook: true },
+  { command: "sudo rm a", limit: true, hook: true },
+  { command: "sudo -u root rm a", limit: true, hook: true },
+  { command: "sudo -n rm a", limit: true, hook: true },
+  { command: "sudo env FOO=1 rm a", limit: true, hook: true },
+  { command: "command rm a", limit: true, hook: true },
+  { command: "command -p rm a", limit: true, hook: true },
+  { command: "command -v rm", limit: false, hook: false },
+  { command: "exec rm a", limit: true, hook: true },
+  { command: "exec -a x rm a", limit: true, hook: true },
+  { command: "time rm a", limit: true, hook: true },
+  { command: "nice -n 5 rm a", limit: true, hook: true },
+  { command: "nohup rm a", limit: true, hook: true },
+  { command: "timeout 5 rm a", limit: true, hook: true },
+  { command: "rm\ta", limit: true, hook: true },
+  { command: "rm  a", limit: true, hook: true },
+  { command: "/bin/rm a", limit: true, hook: false },
+  { command: "./rm a", limit: true, hook: false },
+  { command: "eval rm a", limit: false, hook: false },
+  { command: "sh -c 'rm a'", limit: false, hook: false },
+  { command: "r''m a", limit: false, hook: false },
+  { command: '"rm" a', limit: false, hook: false },
+  { command: "R=rm; $R a", limit: false, hook: false },
+  { command: "echo ok", limit: false, hook: false },
+]) {
+  test(`D-RG5-04: the rule Bash(rm *) judges ${JSON.stringify(command)} as a limit (${limit}) and as an if condition (${hook})`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+    const predicate = compileIfPredicate("Bash(rm *)", "PreToolUse", compileContext);
+    const event = { toolName: "bash", input: { command } };
+
+    // act
+    const judged = {
+      limit: commandLimitFires(predicate, event, extensionContext),
+      hook: ifFires(predicate, event, extensionContext, "PreToolUse"),
+    };
+
+    // assert
+    assert.deepStrictEqual(judged, { limit, hook });
+  });
+}
+
+test("D-RG5-04: a PowerShell limit is judged as its if condition is", () => {
+  // arrange
+  const compileContext = {
+    homedir: "/home/plugin-user",
+    cwd: "/workspace/plugin",
+    projectRoot: "/workspace/plugin",
+  } satisfies CompileIfPredicateContext;
+  const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+  const predicate = compileIfPredicate("PowerShell(Remove-Item *)", "PreToolUse", compileContext);
+  const events = [
+    { toolName: "powershell", input: { command: "Remove-Item a" } },
+    { toolName: "powershell", input: { command: "Get-Item a" } },
+  ];
+
+  // act
+  const judged = events.map((event) => commandLimitFires(predicate, event, extensionContext));
+
+  // assert
+  assert.deepStrictEqual(judged, [true, false]);
 });
 
 test("keeps command-bearing rules on their own shell tool", () => {

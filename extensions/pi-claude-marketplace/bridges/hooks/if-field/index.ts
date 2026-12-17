@@ -492,6 +492,39 @@ function resolveTarget(p: string, ctx: ExtensionContext): string {
 }
 
 /**
+ * The Bash command arm of `predicate`. With `commandPaths`, a command also
+ * counts by its name without its path, as a tool limit judges it.
+ */
+function bashArm(
+  predicate: Extract<IfPredicate, { readonly kind: "bash" }>,
+  commandPaths: boolean,
+): CommandArm {
+  return {
+    piEvents: predicate.piEvents,
+    shell: "Bash",
+    parse: (command) => parseBashSubcommands(command, commandPaths),
+    fires: (subcommand, hasInterpolation) =>
+      bashSubcommandFires(predicate.bashGlob, subcommand, hasInterpolation),
+  };
+}
+
+/**
+ * D-RG5-04: whether a command limit refuses the call. It judges a `Bash`
+ * rule as `ifFires` does, and also by each command's name without its path,
+ * because Claude Code 2.1.348 refused `/bin/rm a` under `Bash(rm *)` and
+ * ran a hook whose `if` is `Bash(rm *)` for no such call.
+ */
+export function commandLimitFires(
+  predicate: IfPredicate,
+  event: unknown,
+  ctx: ExtensionContext,
+): boolean {
+  return predicate.kind === "bash"
+    ? commandArmFires(bashArm(predicate, true), event)
+    : ifFires(predicate, event, ctx, "PreToolUse");
+}
+
+/**
  * MATCH-03 dispatch-time consult. Returns true iff the routing entry's
  * `if` field permits dispatch for the current event. Total switch over
  * `IfPredicate.kind` with no default arm (NFR-7).
@@ -558,16 +591,7 @@ export function ifFires(
       return tool?.agentCall === true;
 
     case "bash":
-      return commandArmFires(
-        {
-          piEvents: predicate.piEvents,
-          shell: "Bash",
-          parse: parseBashSubcommands,
-          fires: (subcommand, hasInterpolation) =>
-            bashSubcommandFires(predicate.bashGlob, subcommand, hasInterpolation),
-        },
-        event,
-      );
+      return commandArmFires(bashArm(predicate, false), event);
 
     case "powershell":
       return commandArmFires(

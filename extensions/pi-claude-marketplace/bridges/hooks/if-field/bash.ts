@@ -1,22 +1,27 @@
 // bridges/hooks/if-field/bash.ts
 //
-// MATCH-03 hand-authored Bash subcommand parser implementing upstream
-// Claude Code's permission-rule contract verbatim per
-// `code.claude.com/docs/en/permissions` § "Bash" / § "Process wrappers" /
-// § "Compound commands".
+// MATCH-03 hand-authored Bash subcommand parser for upstream Claude Code's
+// permission-rule contract (`code.claude.com/docs/en/permissions` § "Bash" /
+// § "Process wrappers" / § "Compound commands"), with the forms that
+// sandboxed runs of Claude Code 2.1.348 showed (D-RG5-04).
 //
-// D-61-04 strip / split / recurse rules:
-//   - Strip wrappers (closed set, NO flags): `timeout`, `time`, `nice`,
-//     `nohup`, `stdbuf`, bare `xargs`. `xargs -n1 grep pattern` matches
-//     as `xargs` (NOT `grep`) -- the xargs-with-flags clause is
-//     load-bearing.
-//   - Do NOT strip: `env`, `sudo`, `chronic`, `watch`, `setsid`,
-//     `ionice`, `flock`, `devbox run`, `mise exec`, `npx`, `docker exec`.
-//     Upstream intentionally treats these environment runners as opaque
-//     command heads.
+// Split / head / recurse rules:
 //   - Compound separators (longest first to honor precedence): `&&`,
-//     `||`, `|&`, `|`, `&`, `;`, newline. Single + double quotes prevent
-//     splitting; backticks do NOT prevent splitting (recursed).
+//     `||`, `|&`, `|`, `&`, `;`, newline, and an unquoted `(` or `)`, so a
+//     subshell, a `case` arm, and a function body are judged as their own
+//     commands. `$(...)`, `<(...)`, and `>(...)` stay whole inside their
+//     piece. Single + double quotes prevent splitting; backticks do NOT
+//     prevent splitting (recursed).
+//   - Each piece is judged as written, with its unquoted blanks read as one
+//     space, and again after each head that runs the rest of the words:
+//     a reserved word (`!`, `{`, `if`, `then`, `elif`, `else`, `do`,
+//     `while`, `until`), a `NAME=value` assignment, or a process wrapper
+//     with its own options (`timeout`, `time`, `nice`, `nohup`, `stdbuf`,
+//     bare `xargs`, `env`, `sudo`, `command`, `exec`), by its name or its
+//     path. `xargs -n1 grep pattern` stays `xargs` (NOT `grep`), and
+//     `command -v rm` runs nothing.
+//   - A tool limit also judges a command by its name without its path, so
+//     `/bin/rm a` is `rm a` there; a hook's `if` does not.
 //   - Recursive subcommand extraction: `$(...)` and backtick `` `...` ``
 //     bodies are recursively parsed and each inner subcommand is checked
 //     independently. Process substitution `<(...)` / `>(...)` is NOT
@@ -29,13 +34,15 @@
 //     interpolation in the command, even when no subcommand matches
 //     directly (matches upstream's "patterns more specific than the
 //     command name run the hook anyway on interpolation").
+//   - Left as written, as a model does not write them by mistake: quotes
+//     inside a command name (`r''m`, `"rm"`), a name in a variable, `eval`,
+//     and `sh -c`.
 //
 // Fail-open: returning `{ ok: false, reason }` is the dispatch signal to
 // fire the hook regardless (upstream's "best-effort, not a security
 // boundary" contract per MATCH-03 §3). `parseBashSubcommands` catches
 // every internal error and surfaces it through the discriminated
-// `ParseResult`; consumers (the dispatch consult in a follow-up plan)
-// read `!ok` as fire-the-hook.
+// `ParseResult`; consumers read `!ok` as fire-the-hook.
 //
 // Stack-overflow guard: nested `$()` / backtick recursion is capped at
 // `MAX_RECURSION_DEPTH = 8`. Pathological input (deeply nested command
@@ -44,8 +51,7 @@
 //
 // IL-2 / channel discipline: no `ctx.ui.notify`, no `process.stdout` /
 // `process.stderr` writes. The fall-open warning seam lives in the
-// dispatch consult (a follow-up plan) which calls `hookDebugLog` once
-// per fall-open event.
+// dispatch consult, which calls `hookDebugLog` once per fall-open event.
 
 import { errorMessage } from "../../../shared/errors.ts";
 
@@ -72,26 +78,81 @@ export type ParseResult =
   | { readonly ok: false; readonly reason: string };
 
 // ──────────────────────────────────────────────────────────────────────────
-// Closed-set wrapper list (D-61-04)
+// Command heads (D-61-04, D-RG5-04)
 // ──────────────────────────────────────────────────────────────────────────
 
+/** Reserved words and group openers that the rest of their words follow. */
+const RESERVED_HEADS: ReadonlySet<string> = new Set<string>([
+  "!",
+  "{",
+  "if",
+  "then",
+  "elif",
+  "else",
+  "do",
+  "while",
+  "until",
+]);
+
+const ASSIGNMENT_RE = /^[A-Za-z_]\w*=/;
+
 /**
- * The six closed-set process wrappers upstream strips from the head of a
- * Bash command before glob matching. `xargs` is a special case (see
- * `stripWrappers`): the bare form strips, but `xargs -n1 ...` does NOT.
- *
- * Upstream-verbatim list -- adding to this set (e.g. `env`, `sudo`,
- * `npx`) would deviate from upstream and create plugin-portability
- * asymmetry. `code.claude.com/docs/en/permissions` § "Process wrappers"
- * is the authority.
+ * How a process wrapper reads its words before the command it runs:
+ * `valued` options take the next word, `stops` options make it run no
+ * command of its words (`optionsStop` makes every option do so),
+ * `operands` words follow the options (`timeout`'s duration), and
+ * `assignments` lets `NAME=value` words follow them (`env`).
  */
-const WRAPPER_STRIP: ReadonlySet<string> = new Set<string>([
-  "timeout",
-  "time",
-  "nice",
-  "nohup",
-  "stdbuf",
-  "xargs",
+interface WrapperSpec {
+  readonly valued: ReadonlySet<string>;
+  readonly stops: ReadonlySet<string>;
+  readonly optionsStop: boolean;
+  readonly operands: number;
+  readonly assignments: boolean;
+}
+
+function wrapper(
+  valued: readonly string[] = [],
+  stops: readonly string[] = [],
+  shape: Partial<Pick<WrapperSpec, "optionsStop" | "operands" | "assignments">> = {},
+): WrapperSpec {
+  return {
+    valued: new Set(valued),
+    stops: new Set(stops),
+    optionsStop: shape.optionsStop ?? false,
+    operands: shape.operands ?? 0,
+    assignments: shape.assignments ?? false,
+  };
+}
+
+/**
+ * The process wrappers whose command is judged too, by their name. Claude
+ * Code 2.1.348 refused `rm a` under `Bash(rm *)` behind each of them, with
+ * and without their options, and a rule on the wrapper itself still
+ * matched the whole command.
+ */
+const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
+  ["timeout", wrapper(["-s", "--signal", "-k", "--kill-after"], [], { operands: 1 })],
+  ["time", wrapper()],
+  ["nice", wrapper(["-n", "--adjustment"])],
+  ["nohup", wrapper()],
+  ["stdbuf", wrapper(["-i", "-o", "-e", "--input", "--output", "--error"])],
+  ["xargs", wrapper([], [], { optionsStop: true })],
+  [
+    "env",
+    wrapper(["-u", "--unset", "-C", "--chdir"], ["-S", "--split-string"], { assignments: true }),
+  ],
+  [
+    "sudo",
+    wrapper(
+      ["-u", "--user", "-g", "--group", "-C", "--close-from", "-D", "--chdir", "-h", "--host"]
+        .concat(["-p", "--prompt", "-r", "--role", "-t", "--type", "-T", "--command-timeout"])
+        .concat(["-U", "--other-user"]),
+      ["-e", "--edit", "-l", "--list", "-v", "--validate", "-V", "--version", "-K"],
+    ),
+  ],
+  ["command", wrapper([], ["-v", "-V"])],
+  ["exec", wrapper(["-a"])],
 ]);
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -139,11 +200,26 @@ function separatorAt(command: string, i: number): SeparatorMatch | null {
   }
 
   const one = command[i];
-  if (one === "|" || one === "&" || one === ";" || one === "\n") {
+  if (one === "|" || one === "&" || one === ";" || one === "\n" || one === "(" || one === ")") {
     return { start: i, end: i + 1 };
   }
 
   return null;
+}
+
+/**
+ * The index past a `$(...)`, `<(...)`, or `>(...)` group that starts at
+ * `i`, so the splitter keeps it whole, or past its opener when it does not
+ * close, so the opener stays literal text; `i` when none starts there.
+ */
+function substitutionEnd(command: string, i: number): number {
+  const opener = command[i];
+  if ((opener !== "$" && opener !== "<" && opener !== ">") || command[i + 1] !== "(") {
+    return i;
+  }
+
+  const group = readBalancedParens(command, i + 2);
+  return group === null ? i + 2 : group.end + 1;
 }
 
 /**
@@ -223,6 +299,12 @@ function splitOnCompoundSeparators(command: string): string[] {
 
     if (consumeQuoteChar(qc, command[i])) {
       i++;
+      continue;
+    }
+
+    const groupEnd = substitutionEnd(command, i);
+    if (groupEnd > i) {
+      i = groupEnd;
       continue;
     }
 
@@ -339,57 +421,138 @@ function readBalancedParens(text: string, start: number): { readonly end: number
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Wrapper stripping
+// Command heads
 // ──────────────────────────────────────────────────────────────────────────
 
-/**
- * Strip head wrappers from a subcommand per D-61-04. Iterates as long as
- * the head token is a member of `WRAPPER_STRIP`. Two upstream-faithful
- * special cases:
- *
- *   - `xargs` with a flag arg (`xargs -n1 grep ...`) is NOT stripped;
- *     the bare `xargs grep ...` IS. The flag detection is the load-
- *     bearing signal.
- *   - `timeout` / `nice` / `stdbuf` take a non-option argument (a
- *     duration, niceness, or option-value pair) that upstream
- *     considers part of the wrapper invocation. The next non-option
- *     token is also stripped when it does NOT look like a command
- *     itself. `nohup` / `time` take no argument; we strip only the
- *     wrapper head for those.
- *
- * `find` is intentionally NOT in `WRAPPER_STRIP`: this naturally keeps
- * `find -exec rm {} \;` as a single subcommand whose head is `find`
- * (upstream-faithful "find -exec opaque" behavior).
- */
-const WRAPPERS_WITH_ARG = new Set<string>(["timeout", "nice", "stdbuf"]);
+function isBlank(c: string | undefined): boolean {
+  return c === " " || c === "\t";
+}
 
-function stripWrappers(subcmd: string): string {
-  let cur = subcmd.trim();
-  while (cur.length > 0) {
-    const parts = cur.split(/\s+/);
-    const head = parts[0];
-    if (head === undefined || !WRAPPER_STRIP.has(head)) {
-      return cur;
-    }
-
-    if (head === "xargs" && parts[1]?.startsWith("-") === true) {
-      return cur;
-    }
-
-    // Strip the wrapper head; for the with-arg wrappers, also consume
-    // the next non-option token (the duration / niceness / option-value
-    // upstream rolls into the wrapper invocation).
-    cur = cur.slice(head.length).trim();
-    if (WRAPPERS_WITH_ARG.has(head)) {
-      const nextParts = cur.split(/\s+/);
-      const next = nextParts[0];
-      if (next !== undefined && next.length > 0 && !next.startsWith("-")) {
-        cur = cur.slice(next.length).trim();
-      }
-    }
+// The index after the character of a word at `i`, with `qc` moved past it.
+// Outside single quotes, a backslash takes the next character with it.
+function wordCharEnd(text: string, i: number, qc: QuoteCursor): number {
+  if (!qc.inSingle && text[i] === "\\") {
+    return i + 2;
   }
 
-  return cur;
+  consumeQuoteChar(qc, text[i]);
+  return i + 1;
+}
+
+/**
+ * The words of `text`, split at unquoted spaces and tabs. A word keeps its
+ * quotes and backslashes as written.
+ */
+function shellWords(text: string): string[] {
+  const words: string[] = [];
+  const qc: QuoteCursor = { inSingle: false, inDouble: false };
+  let i = 0;
+  while (i < text.length) {
+    if (isBlank(text[i])) {
+      i++;
+      continue;
+    }
+
+    const start = i;
+    while (i < text.length && (qc.inSingle || qc.inDouble || !isBlank(text[i]))) {
+      i = wordCharEnd(text, i, qc);
+    }
+
+    words.push(text.slice(start, i));
+  }
+
+  return words;
+}
+
+/** A command word without its path, such as `rm` for `/bin/rm`. */
+function commandName(word: string): string {
+  return word.slice(word.lastIndexOf("/") + 1);
+}
+
+/**
+ * The number of words that one word after a wrapper's name takes: 1 or 2
+ * for an option, 1 for an assignment that `env` reads, 0 when the command
+ * starts there, and undefined when the wrapper runs no command.
+ */
+function wrapperWordLength(spec: WrapperSpec, word: string): number | undefined {
+  if (word.length > 1 && word.startsWith("-")) {
+    if (spec.optionsStop || spec.stops.has(word)) {
+      return undefined;
+    }
+
+    return spec.valued.has(word) ? 2 : 1;
+  }
+
+  return spec.assignments && ASSIGNMENT_RE.test(word) ? 1 : 0;
+}
+
+/**
+ * The number of words that `spec`'s wrapper reads before the command it
+ * runs, or 0 when it runs no command of its words.
+ */
+function wrapperLength(spec: WrapperSpec, words: readonly string[]): number {
+  let at = 1;
+  let word = words[at];
+  while (word !== undefined) {
+    if (word === "--") {
+      return at + 1 + spec.operands;
+    }
+
+    const length = wrapperWordLength(spec, word);
+    if (length === undefined) {
+      return 0;
+    }
+
+    if (length === 0) {
+      break;
+    }
+
+    at += length;
+    word = words[at];
+  }
+
+  return at + spec.operands;
+}
+
+/**
+ * The number of head words before the command that `words`, which start
+ * with `head`, run, or 0.
+ */
+function headLength(head: string, words: readonly string[]): number {
+  if (RESERVED_HEADS.has(head) || ASSIGNMENT_RE.test(head)) {
+    return 1;
+  }
+
+  const spec = WRAPPERS.get(commandName(head));
+  return spec === undefined ? 0 : wrapperLength(spec, words);
+}
+
+/**
+ * The forms of one piece that a rule is judged against: the piece as
+ * written, then the rest after each head that runs it. With `commandPaths`,
+ * a form whose command carries a path also counts by the command's name.
+ */
+function commandForms(piece: string, commandPaths: boolean): string[] {
+  const forms: string[] = [];
+  let words = shellWords(piece);
+  let head = words[0];
+  while (head !== undefined) {
+    forms.push(words.join(" "));
+    const name = commandName(head);
+    if (commandPaths && name.length > 0 && name !== head) {
+      forms.push([name, ...words.slice(1)].join(" "));
+    }
+
+    const skip = headLength(head, words);
+    if (skip === 0) {
+      break;
+    }
+
+    words = words.slice(skip);
+    head = words[0];
+  }
+
+  return forms;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -406,10 +569,11 @@ function stripWrappers(subcmd: string): string {
  *   2. Quote-aware split on compound separators.
  *   3. For each piece, push the piece itself, then recurse into `$(...)`
  *      and backtick bodies (depth-capped at `MAX_RECURSION_DEPTH`).
- *   4. Strip head wrappers from every accumulated subcommand.
+ *   4. Expand every accumulated subcommand into its forms: as written,
+ *      after each head, and, with `commandPaths`, by the command's name.
  *   5. Return the deduplicated subcommand list + the interpolation flag.
  */
-export function parseBashSubcommands(command: string): ParseResult {
+export function parseBashSubcommands(command: string, commandPaths = false): ParseResult {
   try {
     const hasInterpolation = INTERPOLATION_RE.test(command);
     const pieces = splitOnCompoundSeparators(command);
@@ -419,8 +583,8 @@ export function parseBashSubcommands(command: string): ParseResult {
       pushRecursed(piece, recursed, 0);
     }
 
-    const stripped = recursed.map((s) => stripWrappers(s)).filter((s) => s.length > 0);
-    return { ok: true, subcommands: [...new Set(stripped)], hasInterpolation };
+    const forms = recursed.flatMap((s) => commandForms(s, commandPaths));
+    return { ok: true, subcommands: [...new Set(forms)], hasInterpolation };
   } catch (err) {
     return { ok: false, reason: errorMessage(err) };
   }

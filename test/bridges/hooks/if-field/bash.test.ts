@@ -288,34 +288,19 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("strips the complete closed wrapper vocabulary through a nested chain", () => {
+  test("judges the command behind each wrapper of a nested chain, and each step as written", () => {
     // arrange
-    const command = "timeout 30 time nice 5 nohup stdbuf 0 xargs npm test";
-    const expectedParse = {
-      ok: true,
-      subcommands: ["npm test"],
-      hasInterpolation: false,
-    };
-
-    // act
-    const parsedCommand = parseBashSubcommands(command);
-
-    // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
-  });
-
-  test("retains wrapper options and consumes only declared non-option arguments", () => {
-    // arrange
-    const command =
-      "timeout --signal=TERM 30 npm test && time -p npm test && nice -n 5 npm test && nohup -- npm test && stdbuf -oL npm test";
+    const command = "timeout 30 time nice -n 5 nohup stdbuf -oL xargs npm test";
     const expectedParse = {
       ok: true,
       subcommands: [
-        "--signal=TERM 30 npm test",
-        "-p npm test",
-        "-n 5 npm test",
-        "-- npm test",
-        "-oL npm test",
+        "timeout 30 time nice -n 5 nohup stdbuf -oL xargs npm test",
+        "time nice -n 5 nohup stdbuf -oL xargs npm test",
+        "nice -n 5 nohup stdbuf -oL xargs npm test",
+        "nohup stdbuf -oL xargs npm test",
+        "stdbuf -oL xargs npm test",
+        "xargs npm test",
+        "npm test",
       ],
       hasInterpolation: false,
     };
@@ -327,25 +312,21 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("drops wrapper-only commands after stripping their empty remainder", () => {
-    // arrange
-    const command = "timeout && time && nice && nohup && stdbuf && xargs";
-    const expectedParse = { ok: true, subcommands: [], hasInterpolation: false };
-
-    // act
-    const parsedCommand = parseBashSubcommands(command);
-
-    // assert
-    assert.deepStrictEqual(parsedCommand, expectedParse);
-  });
-
-  test("strips bare xargs but preserves flagged xargs as the command head", () => {
+  test("reads the options of each wrapper and the duration of timeout before its command", () => {
     // arrange
     const command =
-      "xargs grep pattern && xargs -n1 grep pattern && xargs --max-args=1 grep pattern";
+      "timeout --signal=TERM 30 npm test && timeout -s KILL 5 npm test && time -p npm test && nice -n 5 npm test && nohup -- npm test && stdbuf -o L npm test";
     const expectedParse = {
       ok: true,
-      subcommands: ["grep pattern", "xargs -n1 grep pattern", "xargs --max-args=1 grep pattern"],
+      subcommands: [
+        "timeout --signal=TERM 30 npm test",
+        "npm test",
+        "timeout -s KILL 5 npm test",
+        "time -p npm test",
+        "nice -n 5 npm test",
+        "nohup -- npm test",
+        "stdbuf -o L npm test",
+      ],
       hasInterpolation: false,
     };
 
@@ -356,15 +337,93 @@ describe("parseBashSubcommands", () => {
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
 
-  test("keeps unsupported wrappers and find execution arguments opaque", () => {
+  test("keeps a wrapper with no command as written", () => {
+    // arrange
+    const command = "timeout && time && nice && nohup && stdbuf && xargs";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["timeout", "time", "nice", "nohup", "stdbuf", "xargs"],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("judges bare xargs by its command too, and flagged xargs only as written", () => {
     // arrange
     const command =
-      "env npm test && sudo npm test && chronic npm test && watch npm test && setsid npm test && ionice npm test && flock lock npm test && devbox run npm test && mise exec npm test && npx npm test && docker exec box npm test && find . -exec rm {} \\;";
+      "xargs grep pattern && xargs -n1 grep pattern && xargs --max-args=1 grep pattern";
     const expectedParse = {
       ok: true,
       subcommands: [
-        "env npm test",
-        "sudo npm test",
+        "xargs grep pattern",
+        "grep pattern",
+        "xargs -n1 grep pattern",
+        "xargs --max-args=1 grep pattern",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("judges the command behind env, sudo, command, and exec, with their options and assignments", () => {
+    // arrange
+    const command =
+      "env -i -u HOME -C /tmp FOO=1 npm test && sudo -u root -n npm test && command -p npm test && exec -a x npm test && /usr/bin/env npm test && env - npm test";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "env -i -u HOME -C /tmp FOO=1 npm test",
+        "npm test",
+        "sudo -u root -n npm test",
+        "command -p npm test",
+        "exec -a x npm test",
+        "/usr/bin/env npm test",
+        "env - npm test",
+        "- npm test",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("keeps a wrapper as written when it runs no command of its words", () => {
+    // arrange
+    const command = "command -v npm && sudo -l npm && env -S 'npm test' && xargs -0 npm test";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["command -v npm", "sudo -l npm", "env -S 'npm test'", "xargs -0 npm test"],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("keeps other environment runners and find execution arguments opaque", () => {
+    // arrange
+    const command =
+      "chronic npm test && watch npm test && setsid npm test && ionice npm test && flock lock npm test && devbox run npm test && mise exec npm test && npx npm test && docker exec box npm test && find . -exec rm {} \\;";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
         "chronic npm test",
         "watch npm test",
         "setsid npm test",
@@ -376,6 +435,121 @@ describe("parseBashSubcommands", () => {
         "docker exec box npm test",
         "find . -exec rm {} \\;",
       ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("judges the command after reserved words, assignments, and group openers", () => {
+    // arrange
+    const command =
+      "if true; then FOO=1 npm test; fi && ! npm test && { npm test; } && while false; do npm test; done";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "if true",
+        "true",
+        "then FOO=1 npm test",
+        "FOO=1 npm test",
+        "npm test",
+        "fi",
+        "! npm test",
+        "{ npm test",
+        "}",
+        "while false",
+        "false",
+        "do npm test",
+        "done",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("splits a subshell, a case arm, and a function body, and keeps substitutions and redirections whole", () => {
+    // arrange
+    const command =
+      "(npm test) && case x in x) git status;; esac && f() { pwd; } && cat < in.txt && echo $(date) <(ls) >(cat)";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "npm test",
+        "case x in x",
+        "git status",
+        "esac",
+        "f",
+        "{ pwd",
+        "pwd",
+        "}",
+        "cat < in.txt",
+        "echo $(date) <(ls) >(cat)",
+        "date",
+      ],
+      hasInterpolation: true,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("reads unquoted blanks as one space and keeps quoted and escaped blanks", () => {
+    // arrange
+    const command = "rm\t a  'b  c'\\ d \"e  f\"";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["rm a 'b  c'\\ d \"e  f\""],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("judges a command by its name without its path when asked", () => {
+    // arrange
+    const command = "/bin/rm a && ./tools/ x && /usr/bin/env FOO=1 rm b";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "/bin/rm a",
+        "rm a",
+        "./tools/ x",
+        "/usr/bin/env FOO=1 rm b",
+        "env FOO=1 rm b",
+        "rm b",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("keeps the path of a command unless asked", () => {
+    // arrange
+    const command = "/bin/rm a";
+    const expectedParse = {
+      ok: true,
+      subcommands: ["/bin/rm a"],
       hasInterpolation: false,
     };
 
