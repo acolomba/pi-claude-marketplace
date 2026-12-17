@@ -249,6 +249,22 @@ describe("compileBashGlob", () => {
     assert.deepStrictEqual(matches, expectedMatches);
   });
 
+  test("judges a rule of many spaced stars against a long command in one pass", () => {
+    // arrange
+    const bashGlob = compileBashGlob(`x${" *".repeat(24)} end`);
+    const words = "a ".repeat(400);
+    const expectedMatches = { withoutEnd: false, withEnd: true };
+
+    // act
+    const matches = {
+      withoutEnd: bashGlob.test(`x ${words}`),
+      withEnd: bashGlob.test(`x ${words}end`),
+    };
+
+    // assert
+    assert.deepStrictEqual(matches, expectedMatches);
+  });
+
   test("returns false when exported token metadata becomes sparse at runtime", () => {
     // arrange
     const bashGlob = compileBashGlob("git");
@@ -771,6 +787,26 @@ describe("compilePathGlob", () => {
 
     // assert
     assert.deepStrictEqual(metadata, expectedMetadata);
+    assert.deepStrictEqual(matches, expectedMatches);
+  });
+
+  test("judges many globstars against a deep path in one pass", () => {
+    // arrange
+    const pathGlob = compilePathGlob(`./${"**/".repeat(12)}z`, {
+      homedir: "/home/reader",
+      cwd: "/workspace/project",
+      projectRoot: "/workspace/root",
+    });
+    const deep = `/workspace/project/${"d/".repeat(300)}`;
+    const expectedMatches = { withoutZ: false, withZ: true };
+
+    // act
+    const matches = {
+      withoutZ: pathGlob.testAbsolute(`${deep}y`),
+      withZ: pathGlob.testAbsolute(`${deep}z`),
+    };
+
+    // assert
     assert.deepStrictEqual(matches, expectedMatches);
   });
 
