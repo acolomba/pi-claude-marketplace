@@ -57,3 +57,30 @@ export function forkLane(fork: ForkFrontmatter, mode: "tui" | "rpc" | "json" | "
 export function skillForkTask(baseDir: string, body: string): string {
   return `Base directory for this skill: ${baseDir}\n\n${body}`;
 }
+
+/** Claude Code's text of a fork that the user stopped. */
+export const FORK_INTERRUPTED = "[Request interrupted by user]";
+
+/** The ends of a fork that a tool result shows: the child's result. */
+export interface ForkToolEnd {
+  readonly kind: "result";
+  readonly status: "completed" | "failed" | "cancelled";
+  readonly text: string;
+}
+
+/**
+ * D-RG6-01: the tool result of a fork that the model started, named by
+ * `claudeName`: Claude Code's foreground text with the child's result, or the
+ * text of a failed or stopped fork as an error.
+ */
+export function forkToolText(
+  claudeName: string,
+  end: ForkToolEnd,
+): { readonly text: string; readonly isError: boolean } {
+  return end.status === "completed"
+    ? {
+        text: `Skill "${claudeName}" completed (forked execution).\n\nResult:\n${end.text}`,
+        isError: false,
+      }
+    : { text: end.text, isError: true };
+}

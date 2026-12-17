@@ -1,8 +1,8 @@
 Feature: Skill fork
 
-  A typed skill whose frontmatter says context fork runs its body in a pi-subagents child, and the
-  child's result reaches the conversation under the typed line. A scripted model stands in for a
-  real one, and a local marketplace for a published one.
+  A skill whose frontmatter says context fork runs its body in a pi-subagents child, when the user
+  types it or the model reads its file, and the child's result reaches the conversation. A scripted
+  model stands in for a real one, and a local marketplace for a published one.
 
   Scenario: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
     Given pi runs with the scripted model and these companions:
@@ -453,3 +453,39 @@ Feature: Skill fork
       | call | role | text                      |
       | 3    | user | /skill:demo-fork\n\nDone. |
       | 3    | user | And then?                 |
+
+  Scenario: The model's read of a skill that forks with background false gets the child's result in place of the file
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool | arguments                                                                              |
+      |                      | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"} |
+      | The notes are short. |      |                                                                                        |
+      | Noted.               |      |                                                                                        |
+    When the user prompts "Summarize the notes for me."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                           |
+      | 1    | user        | Summarize the notes for me.                                                                                                    |
+      | 2    | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nSummarize the notes. |
+      | 3    | user        | Summarize the notes for me.                                                                                                    |
+      | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"}                          |
+      | 3    | tool result | read returned: Skill "demo:fork" completed (forked execution).\n\nResult:\nThe notes are short.                                |

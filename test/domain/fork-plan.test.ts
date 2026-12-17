@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   forkFrontmatterOf,
   forkLane,
+  forkToolText,
   skillForkTask,
 } from "../../extensions/pi-claude-marketplace/domain/fork-plan.ts";
 
@@ -124,3 +125,27 @@ test("FMRUN-04: an empty body leaves the directory line and the blank line", () 
   // assert
   assert.strictEqual(task, "Base directory for this skill: /s/d\n\n");
 });
+
+test("D-RG6-01: a completed fork's tool text is Claude Code's forked execution text with the result", () => {
+  // act
+  const shown = forkToolText("demo:fork", { kind: "result", status: "completed", text: "x" });
+
+  // assert
+  assert.deepStrictEqual(shown, {
+    text: 'Skill "demo:fork" completed (forked execution).\n\nResult:\nx',
+    isError: false,
+  });
+});
+
+for (const { status, text } of [
+  { status: "failed", text: "The child failed." },
+  { status: "cancelled", text: "[Request interrupted by user]" },
+] as const) {
+  test(`D-RG6-01: a ${status} fork's tool text is its end's text as an error`, () => {
+    // act
+    const shown = forkToolText("demo:fork", { kind: "result", status, text });
+
+    // assert
+    assert.deepStrictEqual(shown, { text, isError: true });
+  });
+}

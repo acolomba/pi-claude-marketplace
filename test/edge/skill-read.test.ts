@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
@@ -7,8 +8,17 @@ import { registerSkillReadFill } from "../../extensions/pi-claude-marketplace/ed
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
+import type {
+  ForkEnd,
+  ForkRunner,
+  ForkStart,
+} from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
-import type { SkillReadRequest } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
+import type { PluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
+import type {
+  SkillReadFork,
+  SkillReadRequest,
+} from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -23,6 +33,7 @@ type ToolResultListener = (
 ) => ToolResultEventResult | undefined | Promise<ToolResultEventResult | undefined>;
 type ReadFill = (request: SkillReadRequest) => Promise<string | undefined>;
 type SettingsOf = (request: SkillReadRequest) => Promise<RunSettings | undefined>;
+type ForkOf = (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
 type StartRecord = Pick<RunRecord, "start">;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 
@@ -39,11 +50,23 @@ function idleRecord(): StartRecord {
   return mock<StartRecord>({ exactParams: true, name: "run record" });
 }
 
+/** The forks and the name table of a handler, and the fork a read starts. */
+interface ForkPorts {
+  readonly forks?: ForkRunner;
+  readonly names?: PluginNamesCache;
+  readonly forkOf?: ForkOf;
+}
+
 /** Registers the handler on a strict Pi mock and captures its listener. */
 function register(
   fill: ReadFill,
   record: StartRecord = idleRecord(),
   settingsOf: SettingsOf = () => Promise.resolve(undefined),
+  {
+    forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" }),
+    names = mock<PluginNamesCache>({ exactParams: true, name: "plugin names" }),
+    forkOf = () => Promise.resolve(undefined),
+  }: ForkPorts = {},
 ): {
   pi: ExtensionAPI;
   listener: (event: ToolResultEvent, ctx: ExtensionContext) => unknown;
@@ -55,7 +78,12 @@ function register(
   })
     .thenReturn()
     .times(1);
-  registerSkillReadFill(pi, record, fill, () => "/home/ada", settingsOf);
+  registerSkillReadFill(pi, record, forks, names, {
+    fill,
+    home: () => "/home/ada",
+    settingsOf,
+    forkOf,
+  });
   return {
     pi,
     listener: (event, ctx) => {
@@ -415,3 +443,349 @@ for (const { title, record, settingsOf, model, expectedLog } of [
     verify(ctx);
   });
 }
+
+const READ_FORK: SkillReadFork = {
+  name: "demo-greet",
+  fork: {
+    frontmatter: { agent: undefined, waits: true },
+    task: "Base directory for this skill: /workspace/.pi/skills/demo-greet\n\nGreet .",
+  },
+  settings: HIGH,
+};
+
+/** The fork that `READ_FORK` starts from `ctx` with the stop `stop`. */
+function forkStart(stop: AbortSignal | undefined): ForkStart {
+  return {
+    name: "demo-greet",
+    task: READ_FORK.fork.task,
+    fork: READ_FORK.fork.frontmatter,
+    settings: HIGH,
+    sessionId: "session-1",
+    cwd: "/workspace",
+    projectTrusted: true,
+    mode: "rpc",
+    stop,
+  };
+}
+
+/** A fill context that also gives the fork its mode and its stop, `modeReads` times. */
+function forkContext(
+  stop: AbortSignal | undefined,
+  modeReads = 1,
+  model?: PiModel,
+): ExtensionContext {
+  const ctx = fillContext(model);
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(modeReads);
+  when(() => ctx.signal)
+    .thenReturn(stop)
+    .times(1);
+  return ctx;
+}
+
+/** A name table that knows `demo-greet` as `claudeName`, or as nothing. */
+function namesOf(claudeName: string | undefined): PluginNamesCache {
+  const names = mock<PluginNamesCache>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/workspace", true))
+    .thenResolve({
+      aliases: new Map(),
+      skills: new Map(claudeName === undefined ? [] : [["demo-greet", claudeName]]),
+      commands: new Set(),
+      commandClaudeNames: new Map(),
+    })
+    .times(1);
+  return names;
+}
+
+/** A runner whose one fork of `start` from `ctx` ends with `end`. */
+function forksEnding(start: ForkStart, ctx: ExtensionContext, end: ForkEnd): ForkRunner {
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() =>
+    forks.run(
+      start,
+      It.matches((value) => value === ctx),
+    ),
+  )
+    .thenResolve(end)
+    .times(1);
+  return forks;
+}
+
+for (const { title, end, expectedResult } of [
+  {
+    title: "a completed fork gets Claude Code's forked execution text with the result",
+    end: { kind: "result", status: "completed", text: "Greeted." },
+    expectedResult: {
+      content: [
+        {
+          type: "text",
+          text: 'Skill "demo:greet" completed (forked execution).\n\nResult:\nGreeted.',
+        },
+      ],
+      isError: false,
+    },
+  },
+  {
+    title: "a failed fork gets the fork's error as an error",
+    end: { kind: "result", status: "failed", text: "The child failed." },
+    expectedResult: { content: [{ type: "text", text: "The child failed." }], isError: true },
+  },
+  {
+    title: "a stopped fork gets Claude Code's interruption text as an error",
+    end: { kind: "result", status: "cancelled", text: "[Request interrupted by user]" },
+    expectedResult: {
+      content: [{ type: "text", text: "[Request interrupted by user]" }],
+      isError: true,
+    },
+  },
+  {
+    title: "a fork that the shutdown ends gets Claude Code's interruption text as an error",
+    end: { kind: "shutdown" },
+    expectedResult: {
+      content: [{ type: "text", text: "[Request interrupted by user]" }],
+      isError: true,
+    },
+  },
+] satisfies { title: string; end: ForkEnd; expectedResult: ToolResultEventResult }[]) {
+  test(`D-RG6-01 / D-RG6-04: a read of a skill that forks waits, and ${title} with no fill and no start`, async () => {
+    // arrange
+    const stop = new AbortController().signal;
+    const ctx = forkContext(stop);
+    const forks = forksEnding(forkStart(stop), ctx, end);
+    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+    const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
+    const { pi, listener } = register(fill, idleRecord(), settingsOf, {
+      forks,
+      names: namesOf("demo:greet"),
+      forkOf: () => Promise.resolve(READ_FORK),
+    });
+    armFill(pi);
+
+    // act
+    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+    // assert
+    assert.deepStrictEqual(replaced, expectedResult);
+    verify(forks);
+    verify(fill);
+    verify(settingsOf);
+    verify(ctx);
+  });
+}
+
+test("D-RG6-01: a fork whose skill the name table lacks is named by its generated name", async () => {
+  // arrange
+  const ctx = forkContext(undefined);
+  const forks = forksEnding(forkStart(undefined), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Greeted.",
+  });
+  const { pi, listener } = register(
+    mock<ReadFill>({ exactParams: true, name: "read fill" }),
+    idleRecord(),
+    undefined,
+    { forks, names: namesOf(undefined), forkOf: () => Promise.resolve(READ_FORK) },
+  );
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [
+      {
+        type: "text",
+        text: 'Skill "demo-greet" completed (forked execution).\n\nResult:\nGreeted.',
+      },
+    ],
+    isError: false,
+  });
+});
+
+/** A notice entry with its random invocation id left out. */
+function withoutInvocationId(entry: unknown): unknown {
+  const { origin, ...rest } = entry as { origin: Record<string, unknown> };
+  const { invocationId: _invocationId, ...kept } = origin;
+  return { ...rest, origin: kept };
+}
+
+/** Arms `pi` for the notification run of one notice and expects its diagnostic. */
+function expectInlineNotice(pi: ExtensionAPI): void {
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      It.matches((entry: unknown) =>
+        isDeepStrictEqual(withoutInvocationId(entry), {
+          schemaVersion: 1,
+          kind: "diagnostic",
+          origin: { kind: "command", commandId: "skill" },
+          severity: "warning",
+          needsReload: false,
+          header: "The skill demo:greet ran in this session, not in a child.",
+          lines: ["pi-subagents did not answer."],
+        }),
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+}
+
+for (const { reason, notices } of [
+  { reason: "not-loaded", notices: true },
+  { reason: "pending", notices: false },
+] as const) {
+  test(`D-RG6-05: a read whose fork runs in the session as ${reason} gets the fill and one start${notices ? " with the notice" : ""}`, async () => {
+    // arrange
+    const ctx = forkContext(undefined, notices ? 2 : 1, MODEL);
+    const forks = forksEnding(forkStart(undefined), ctx, { kind: "inline", reason });
+    const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+    when(() => {
+      record.start(HIGH, MODEL);
+    })
+      .thenReturn()
+      .times(1);
+    const { pi, listener } = register(
+      () => Promise.resolve("Greet ."),
+      record,
+      () => Promise.resolve(HIGH),
+      { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
+    );
+    armFill(pi);
+    if (notices) {
+      expectInlineNotice(pi);
+    }
+
+    // act
+    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+    // assert
+    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    verify(record);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+for (const { title, forkOf, forks, expectedLog } of [
+  {
+    title: "a fork read that throws",
+    forkOf: (): Promise<SkillReadFork | undefined> => Promise.reject(new Error("EACCES")),
+    forks: undefined,
+    expectedLog: "[fork] a skill read fork failed: EACCES",
+  },
+  {
+    title: "a fork run that throws",
+    forkOf: (): Promise<SkillReadFork | undefined> => Promise.resolve(READ_FORK),
+    forks: (): ForkRunner => ({
+      run: () => Promise.reject(new Error("bus gone")),
+      endAll: () => undefined,
+    }),
+    expectedLog: "[fork] a skill read fork failed: bus gone",
+  },
+]) {
+  test(`NFR-2: ${title} keeps the read's content with one debug line and starts nothing`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const ctx = forks === undefined ? fillContext() : forkContext(undefined);
+    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+    const { pi, listener } = register(fill, idleRecord(), undefined, {
+      forkOf,
+      ...(forks === undefined ? {} : { forks: forks(), names: namesOf("demo:greet") }),
+    });
+    armFill(pi);
+
+    // act
+    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+    // assert
+    assert.strictEqual(replaced, undefined);
+    assert.deepStrictEqual(diagnostics, [expectedLog]);
+    verify(fill);
+  });
+}
+
+test("FMRUN-04: two reads that fork in one tool batch each get their own child's result", async () => {
+  // arrange
+  const wave = "/workspace/.pi/pi-claude-marketplace/resources/skills/demo-wave/SKILL.md";
+  const waveFork: SkillReadFork = { ...READ_FORK, name: "demo-wave" };
+  const waiting = new Map<string, (end: ForkEnd) => void>();
+  const forks: ForkRunner = {
+    run: (start) =>
+      new Promise((resolve) => {
+        waiting.set(start.name, resolve);
+      }),
+    endAll: () => undefined,
+  };
+  const names = mock<PluginNamesCache>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/workspace", true))
+    .thenResolve({
+      aliases: new Map(),
+      skills: new Map([
+        ["demo-greet", "demo:greet"],
+        ["demo-wave", "demo:wave"],
+      ]),
+      commands: new Set(),
+      commandClaudeNames: new Map(),
+    })
+    .times(2);
+  const { pi, listener } = register(
+    mock<ReadFill>({ exactParams: true, name: "read fill" }),
+    idleRecord(),
+    undefined,
+    {
+      forks,
+      names,
+      forkOf: (request) => Promise.resolve(request.file === wave ? waveFork : READ_FORK),
+    },
+  );
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(2);
+  const greeting = listener(readResult({ path: SKILL }, "Greet."), forkContext(undefined));
+  const waving = listener(readResult({ path: wave }, "Wave."), forkContext(undefined));
+  while (waiting.size < 2) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  // act
+  waiting.get("demo-wave")?.({ kind: "result", status: "completed", text: "Waved." });
+  waiting.get("demo-greet")?.({ kind: "result", status: "completed", text: "Greeted." });
+
+  // assert
+  assert.deepStrictEqual(
+    [await greeting, await waving],
+    [
+      {
+        content: [
+          {
+            type: "text",
+            text: 'Skill "demo:greet" completed (forked execution).\n\nResult:\nGreeted.',
+          },
+        ],
+        isError: false,
+      },
+      {
+        content: [
+          {
+            type: "text",
+            text: 'Skill "demo:wave" completed (forked execution).\n\nResult:\nWaved.',
+          },
+        ],
+        isError: false,
+      },
+    ],
+  );
+});

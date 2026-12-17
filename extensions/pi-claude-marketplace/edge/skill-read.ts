@@ -1,22 +1,43 @@
 import { homedir } from "node:os";
 
+import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
 import {
   fillSkillRead,
   skillReadPath,
+  stagedSkillFork,
   stagedSkillSettings,
 } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
+import { notifyForkInline } from "./fork-output.ts";
+
 import type { RunSettings } from "../domain/run-settings.ts";
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
-import type { SkillReadRequest } from "../orchestrators/skill-invocation.ts";
+import type { PluginNamesCache } from "../orchestrators/skill-alias-state.ts";
+import type { SkillReadFork, SkillReadRequest } from "../orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
+
+/** The reads of a staged skill that the handler makes, and the home directory a `~` path names. */
+export interface SkillReadPorts {
+  readonly fill: (request: SkillReadRequest) => Promise<string | undefined>;
+  readonly home: () => string;
+  readonly settingsOf: (request: SkillReadRequest) => Promise<RunSettings | undefined>;
+  readonly forkOf: (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
+}
+
+const DEFAULT_PORTS: SkillReadPorts = {
+  fill: fillSkillRead,
+  home: homedir,
+  settingsOf: stagedSkillSettings,
+  forkOf: stagedSkillFork,
+};
 
 /** A read tool call's `offset` or `limit`, when it is a number. */
 function numberInput(input: unknown): number | undefined {
@@ -43,13 +64,21 @@ function readText(event: ToolResultEvent): string | undefined {
  * D-RG5-05: the same read starts the skill's run settings in `record`, apart
  * from the fill and whether or not the fill changed the text. A start that
  * fails leaves one debug line (NFR-2).
+ *
+ * D-RG6-01: a whole read of a skill that forks runs the fork through `forks`
+ * and waits for it; the stop of the model's run (`ctx.signal`) stops the wait
+ * (T-06-21). The model gets Claude Code's forked-execution text in place of the
+ * file, and the main session starts none of the skill's settings (D-RG6-04).
+ * A fork that runs in the session instead gets the fill and the start, with
+ * the notice of D-RG6-05 or D-RG6-06. A fork path that throws leaves the
+ * content as it was, with one debug line (NFR-2).
  */
 export function registerSkillReadFill(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "start">,
-  fill: (request: SkillReadRequest) => Promise<string | undefined> = fillSkillRead,
-  home: () => string = homedir,
-  settingsOf: (request: SkillReadRequest) => Promise<RunSettings | undefined> = stagedSkillSettings,
+  forks: ForkRunner,
+  names: PluginNamesCache,
+  { fill, home, settingsOf, forkOf }: SkillReadPorts = DEFAULT_PORTS,
 ): void {
   const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
     try {
@@ -63,14 +92,75 @@ export function registerSkillReadFill(
     }
   };
 
+  // The read fill and the start of the skill's settings.
+  const inlineRead = async (
+    request: SkillReadRequest,
+    ctx: ExtensionContext,
+  ): Promise<ToolResultEventResult | undefined> => {
+    let result: ToolResultEventResult | undefined;
+    try {
+      const replaced = await fill(request);
+      result =
+        replaced === undefined || replaced === request.text
+          ? undefined
+          : { content: [{ type: "text", text: replaced }] };
+    } catch (err) {
+      hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+    }
+
+    await started(request, ctx);
+    return result;
+  };
+
+  const forkedRead = async (
+    request: SkillReadRequest,
+    read: SkillReadFork,
+    ctx: ExtensionContext,
+  ): Promise<ToolResultEventResult | undefined> => {
+    const table = await names.get(request.cwd, request.projectTrusted);
+    const claudeName = table.skills.get(read.name) ?? read.name;
+    const end = await forks.run(
+      {
+        name: read.name,
+        task: read.fork.task,
+        fork: read.fork.frontmatter,
+        settings: read.settings,
+        sessionId: request.sessionId,
+        cwd: request.cwd,
+        projectTrusted: request.projectTrusted,
+        mode: ctx.mode,
+        stop: ctx.signal,
+      },
+      ctx,
+    );
+    if (end.kind === "inline") {
+      const result = await inlineRead(request, ctx);
+      if (end.reason !== "pending") {
+        notifyForkInline(
+          pi,
+          ctx,
+          { kind: "skill", shown: claudeName, commandId: "skill" },
+          end.reason,
+        );
+      }
+
+      return result;
+    }
+
+    const shown =
+      end.kind === "shutdown"
+        ? { text: FORK_INTERRUPTED, isError: true }
+        : forkToolText(claudeName, end);
+    return { content: [{ type: "text", text: shown.text }], isError: shown.isError };
+  };
+
   const handled = async (
     event: ToolResultEvent,
     ctx: ExtensionContext,
     text: string,
     requested: string,
   ): Promise<ToolResultEventResult | undefined> => {
-    let request: SkillReadRequest | undefined;
-    let result: ToolResultEventResult | undefined;
+    let request: SkillReadRequest;
     try {
       request = {
         commands: pi.getCommands(),
@@ -83,20 +173,22 @@ export function registerSkillReadFill(
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
       };
-      const replaced = await fill(request);
-      result =
-        replaced === undefined || replaced === text
-          ? undefined
-          : { content: [{ type: "text", text: replaced }] };
     } catch (err) {
       hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+      return undefined;
     }
 
-    if (request !== undefined) {
-      await started(request, ctx);
+    try {
+      const read = await forkOf(request);
+      if (read !== undefined) {
+        return await forkedRead(request, read, ctx);
+      }
+    } catch (err) {
+      hookDebugLog(`a skill read fork failed: ${errorMessage(err)}`, "fork");
+      return undefined;
     }
 
-    return result;
+    return inlineRead(request, ctx);
   };
 
   pi.on("tool_result", (event, ctx) => {

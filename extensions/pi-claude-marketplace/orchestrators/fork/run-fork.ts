@@ -34,16 +34,18 @@
 // A cancelled fork, one that runs in the session, and one that the shutdown
 // ends run neither.
 //
-// R9 / T-06-02: a wait ends only on pi-subagents' answer or at the session's
-// shutdown, which cancels each open delegation first; the runner sets no time
-// limit of its own.
+// T-06-02 / T-06-21: a wait ends only on pi-subagents' answer, at the session's
+// shutdown, which cancels each open delegation first, or at the start's stop
+// signal, which cancels the delegation and ends the wait at once with Claude
+// Code's interruption text; the runner sets no time limit of its own. A stop
+// before the delegation opens starts nothing.
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
-import { forkLane } from "../../domain/fork-plan.ts";
+import { FORK_INTERRUPTED, forkLane } from "../../domain/fork-plan.ts";
 import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -53,7 +55,7 @@ import { deleteForkLaunch, forkLaunchLoaded, setForkLaunch } from "./fork-launch
 import { resolveForkAgent } from "./plugin-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
-import type { ForkFrontmatter } from "../../domain/fork-plan.ts";
+import type { ForkFrontmatter, ForkToolEnd } from "../../domain/fork-plan.ts";
 import type { RunSettings } from "../../domain/run-settings.ts";
 import type { ExtensionContext, ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
 import type {
@@ -75,16 +77,14 @@ export interface ForkStart {
   readonly cwd: string;
   readonly projectTrusted: boolean;
   readonly mode: ExtensionMode;
+  /** The signal that stops the wait, such as the abort signal of the tool call that started it. */
+  readonly stop?: AbortSignal | undefined;
 }
 
 /** How a fork ended: in the session instead, with the child's result, or at shutdown. */
 export type ForkEnd =
   | { readonly kind: "inline"; readonly reason: "not-loaded" | "child" | "pending" }
-  | {
-      readonly kind: "result";
-      readonly status: "completed" | "failed" | "cancelled";
-      readonly text: string;
-    }
+  | ForkToolEnd
   | { readonly kind: "shutdown" };
 
 type ForkResult = Extract<ForkEnd, { readonly kind: "result" }>;
@@ -146,13 +146,12 @@ const ENTRY_MISSING =
 
 const CHILD_NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
 
-const SHUTDOWN: ForkEnd = { kind: "shutdown" };
+const SHUTDOWN: Extract<ForkEnd, { readonly kind: "shutdown" }> = { kind: "shutdown" };
 
-// Claude Code's texts for a fork whose agent gave no text and for one the
-// user stopped.
+// Claude Code's text for a fork whose agent gave no text.
 const COMMAND_COMPLETED = "Command completed";
 
-const INTERRUPTED = "[Request interrupted by user]";
+const STOPPED: ForkResult = { kind: "result", status: "cancelled", text: FORK_INTERRUPTED };
 
 // pi-subagents fails a child whose last reply holds no text with an error
 // that starts so; Claude Code reads that end as a completed command.
@@ -176,7 +175,7 @@ function forkEndOf(response: DelegationResponse): ForkResult {
   const { status, text } = response;
   const error = response.error ?? "";
   if (status === "cancelled") {
-    return { kind: "result", status: "cancelled", text: INTERRUPTED };
+    return STOPPED;
   }
 
   if (status === "completed" && text.trim() !== "") {
@@ -271,16 +270,47 @@ interface OpenWait {
   readonly controller: AbortController;
 }
 
-function aborted(signal: AbortSignal): Promise<undefined> {
+/** How a wait ended: with pi-subagents' response, at the shutdown, or at the stop. */
+type WaitEnd =
+  | { readonly kind: "response"; readonly response: DelegationResponse }
+  | typeof SHUTDOWN
+  | typeof STOPPED;
+
+function aborted(signal: AbortSignal): Promise<WaitEnd> {
   return new Promise((resolve) => {
     signal.addEventListener(
       "abort",
       () => {
-        resolve(undefined);
+        resolve(SHUTDOWN);
       },
       { once: true },
     );
   });
+}
+
+// The stop end once `stop` aborts; `release` removes its listener. A stop
+// cancels the delegation in its own listener, so the child ends with it.
+function stopped(
+  stop: AbortSignal | undefined,
+  cancel: () => void,
+): { readonly ended: Promise<WaitEnd>; readonly release: () => void } {
+  const released = new AbortController();
+  const ended = new Promise<WaitEnd>((resolve) => {
+    stop?.addEventListener(
+      "abort",
+      () => {
+        cancel();
+        resolve(STOPPED);
+      },
+      { once: true, signal: released.signal },
+    );
+  });
+  return {
+    ended,
+    release: () => {
+      released.abort();
+    },
+  };
 }
 
 // NFR-2: a hook run that fails leaves the fork's end as it is.
@@ -308,20 +338,28 @@ export function createForkRunner(
   const open = new Set<OpenWait>();
   let shutdowns = 0;
 
-  // The response, or undefined when the shutdown ends the wait first. The
-  // wait is open while SubagentStart runs, so a shutdown then cancels it too.
+  // The response, or the end of a shutdown or a stop that comes first. The
+  // wait is open while SubagentStart runs, so a shutdown or a stop then
+  // cancels it too.
   const wait = async (
     delegation: Extract<Delegation, { kind: "answered" }>,
     ctx: ExtensionContext,
     child: ForkChild,
-  ): Promise<DelegationResponse | undefined> => {
+    stop: AbortSignal | undefined,
+  ): Promise<WaitEnd> => {
     const entry: OpenWait = { cancel: delegation.cancel, controller: new AbortController() };
     open.add(entry);
+    const stopEnd = stopped(stop, delegation.cancel);
     try {
       const shutdown = aborted(entry.controller.signal);
+      const response = delegation.response.then((answer): WaitEnd => ({
+        kind: "response",
+        response: answer,
+      }));
       await runHooks("SubagentStart", () => hooks.started(ctx, child));
-      return await Promise.race([delegation.response, shutdown]);
+      return await Promise.race([stopEnd.ended, response, shutdown]);
     } finally {
+      stopEnd.release();
       open.delete(entry);
     }
   };
@@ -351,10 +389,11 @@ export function createForkRunner(
     ctx: ExtensionContext,
     child: ForkChild,
     watch: MarkWatch,
+    stop: AbortSignal | undefined,
   ): Promise<ForkEnd> => {
-    const response = await wait(delegation, ctx, child);
-    if (response === undefined) {
-      return SHUTDOWN;
+    const waitEnd = await wait(delegation, ctx, child, stop);
+    if (waitEnd.kind !== "response") {
+      return waitEnd;
     }
 
     if (!watch.loaded()) {
@@ -362,7 +401,7 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text: CHILD_NOT_LOADED };
     }
 
-    return ended(ctx, child, response);
+    return ended(ctx, child, waitEnd.response);
   };
 
   // Registers the fork's agent, delegates the task, and waits for its end;
@@ -400,7 +439,13 @@ export function createForkRunner(
         watch.onUpdate,
       );
       return delegation.kind === "answered"
-        ? await waited(delegation, ctx, { agentId: requestId, agentType: claudeName }, watch)
+        ? await waited(
+            delegation,
+            ctx,
+            { agentId: requestId, agentType: claudeName },
+            watch,
+            start.stop,
+          )
         : { kind: "inline", reason: "not-loaded" };
     } finally {
       registration.dispose();
@@ -423,10 +468,14 @@ export function createForkRunner(
     const shutdownsAtStart = shutdowns;
     const withEntry = await entryExists();
     const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
-    // T-06-02: a shutdown can come while the entry file or the agent file is
-    // read, before a delegation is open to cancel.
+    // T-06-02: a shutdown or a stop can come while the entry file or the
+    // agent file is read, before a delegation is open to cancel.
     if (shutdowns !== shutdownsAtStart) {
       return SHUTDOWN;
+    }
+
+    if (start.stop?.aborted === true) {
+      return STOPPED;
     }
 
     const rules = launchRules(start, openLimits);

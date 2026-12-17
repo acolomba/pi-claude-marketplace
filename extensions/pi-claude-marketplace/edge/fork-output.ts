@@ -62,12 +62,12 @@ function postForkMessage(
   }
 }
 
-// HTYP-08: the one notice of a fork that ran in the session.
-function notifyForkInline(
+/** HTYP-08: the one notice of a fork that ran in the session. */
+export function notifyForkInline(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   subject: ForkSubject,
-  reason: InlineReason,
+  reason: "not-loaded" | "child",
   createInvocationId: () => string = randomUUID,
 ): void {
   const run = openNotificationRun(pi, {

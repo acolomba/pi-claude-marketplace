@@ -31,6 +31,9 @@
 // D-RG5-05 / FMRUN-01 / FMRUN-02: Pi has no Skill tool, so the model starts a skill by reading its
 // staged `SKILL.md`. `stagedSkillSettings` gives the run settings of that skill for the read
 // result, under the same file and trust rules as the fill.
+//
+// D-RG6-01: a whole read of a skill whose frontmatter forks starts the fork (`stagedSkillFork`),
+// under the same file and trust rules.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -429,31 +432,27 @@ function readStartLine(offset: number | undefined): number {
   return offset !== undefined && offset > 0 ? offset - 1 : 0;
 }
 
+/** A read of a staged skill whose text is still the skill's own, with its body lines filled. */
+interface FilledRead {
+  readonly skill: BridgedSkill;
+  readonly frontmatter: Readonly<Record<string, unknown>>;
+  /** The file's text as the read tool read it. */
+  readonly content: string;
+  /** The returned lines before the body, which stay as they are. */
+  readonly head: readonly string[];
+  /** The returned body lines, filled. */
+  readonly body: string;
+}
+
 /**
- * Amends D-CF1-03: the text the model gets when its read tool returns a
- * staged `SKILL.md`. Each returned line of the skill's body is filled as a
- * typed invocation with no arguments fills it: the `${CLAUDE_*}` values, and
- * `$ARGUMENTS` and named arguments empty. No `!` command runs; its line stays
- * literal. Frontmatter lines stay as they are. Every fill is local to one
- * line and an empty argument appends nothing, so a read that starts at an
- * offset or stops at a limit gets exactly the lines a whole read would.
- *
- * D-CF1-03: the fill runs only while the text is still the skill's own. Pi's
- * read tool is run again on the staged file's current text with the call's
- * offset and limit, and the fill runs only when that returns exactly `text`,
- * continuation notice included. A text that a PostToolUse hook replaced
- * reaches the model as the hook wrote it, as Claude Code sends a
- * hook-replaced Read and never fills text a hook wrote.
- *
- * Returns `undefined`, and the model keeps the text it read, for any other
- * file, a project skill in a project Pi does not trust, a file that cannot be
- * read or parsed, a text that is not what Pi's read tool returns for the
- * file, and a fill past Claude Code's size limit.
+ * The read of `request` with its body lines filled, or `undefined` when the
+ * read fill keeps the text (see `fillSkillRead`). The read fill and a read
+ * that forks share it, so a fork's task holds the body the read fill gives.
  */
-export async function fillSkillRead(
+async function filledRead(
   request: SkillReadRequest,
-  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
-): Promise<string | undefined> {
+  dependencies: SkillInvocationDependencies,
+): Promise<FilledRead | undefined> {
   const skill = trustedReadSkill(request, dependencies.getAgentDir());
   if (skill === undefined) {
     return undefined;
@@ -490,7 +489,13 @@ export async function fillSkillRead(
       argumentNames: parseArgumentNames(parsed.frontmatter.arguments),
       variables: invocationVariables(request, skill, parsed.frontmatter),
     });
-    return [...lines.slice(0, bodyFrom), body].join("\n");
+    return {
+      skill,
+      frontmatter: parsed.frontmatter,
+      content,
+      head: lines.slice(0, bodyFrom),
+      body,
+    };
   } catch (err) {
     hookDebugLog(
       `a skill read fill could not substitute ${skill.location}: ${errorMessage(err)}`,
@@ -498,6 +503,74 @@ export async function fillSkillRead(
     );
     return undefined;
   }
+}
+
+/**
+ * Amends D-CF1-03: the text the model gets when its read tool returns a
+ * staged `SKILL.md`. Each returned line of the skill's body is filled as a
+ * typed invocation with no arguments fills it: the `${CLAUDE_*}` values, and
+ * `$ARGUMENTS` and named arguments empty. No `!` command runs; its line stays
+ * literal. Frontmatter lines stay as they are. Every fill is local to one
+ * line and an empty argument appends nothing, so a read that starts at an
+ * offset or stops at a limit gets exactly the lines a whole read would.
+ *
+ * D-CF1-03: the fill runs only while the text is still the skill's own. Pi's
+ * read tool is run again on the staged file's current text with the call's
+ * offset and limit, and the fill runs only when that returns exactly `text`,
+ * continuation notice included. A text that a PostToolUse hook replaced
+ * reaches the model as the hook wrote it, as Claude Code sends a
+ * hook-replaced Read and never fills text a hook wrote.
+ *
+ * Returns `undefined`, and the model keeps the text it read, for any other
+ * file, a project skill in a project Pi does not trust, a file that cannot be
+ * read or parsed, a text that is not what Pi's read tool returns for the
+ * file, and a fill past Claude Code's size limit.
+ */
+export async function fillSkillRead(
+  request: SkillReadRequest,
+  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+): Promise<string | undefined> {
+  const read = await filledRead(request, dependencies);
+  return read === undefined ? undefined : [...read.head, read.body].join("\n");
+}
+
+/** The fork that a read of a staged skill starts, with the skill's run settings for its child. */
+export interface SkillReadFork {
+  /** The generated name of the skill. */
+  readonly name: string;
+  readonly fork: ForkInvocation;
+  readonly settings: RunSettings | undefined;
+}
+
+/**
+ * D-RG6-01: the fork that the model's read of a staged `SKILL.md` starts,
+ * when the skill's frontmatter forks. Pi has no Skill tool, so a read of the
+ * whole file stands for Claude Code's Skill tool call. A read that starts
+ * past the first line or stops at a limit, or whose text is not the whole
+ * file as Pi's read tool returns it, starts no fork and keeps the read fill.
+ * The child's task is the directory line, a blank line, and the body as the
+ * read fill fills it: arguments empty and no `!` command run (D-CF1-03).
+ * `undefined` for every read that `fillSkillRead` keeps, too.
+ */
+export async function stagedSkillFork(
+  request: SkillReadRequest,
+  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+): Promise<SkillReadFork | undefined> {
+  if ((request.offset ?? 1) > 1 || request.limit !== undefined) {
+    return undefined;
+  }
+
+  const read = await filledRead(request, dependencies);
+  const fork = read === undefined ? undefined : forkFrontmatterOf(read.frontmatter);
+  if (read === undefined || fork === undefined || read.content !== request.text) {
+    return undefined;
+  }
+
+  return {
+    name: read.skill.name,
+    fork: { frontmatter: fork, task: skillForkTask(read.skill.baseDir, read.body.trim()) },
+    settings: runSettingsOf(read.frontmatter),
+  };
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   fillSkillRead,
   invokeBridgedSkill,
   skillReadPath,
+  stagedSkillFork,
   stagedSkillName,
   stagedSkillSettings,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
@@ -1251,6 +1252,136 @@ describe("fillSkillRead", () => {
       // assert
       assert.strictEqual(diagnostics.length, 1);
       assert.match(diagnostics[0] ?? "", expectedLog);
+    });
+  }
+});
+
+/** A staged skill that forks and waits, whose body names variables, arguments, and a command. */
+const FORK_SKILL = skillFile(
+  [
+    "Session ${CLAUDE_SESSION_ID} in ${CLAUDE_SKILL_DIR}.",
+    "Args [$ARGUMENTS].",
+    "Status: !`printf ran`",
+  ].join("\n"),
+  ["context: fork", "background: false", "disallowed-tools: Write"],
+);
+
+const FORK_BODY = [
+  `Session session-1 in ${PROJECT_SKILL_DIR}.`,
+  "Args [].",
+  "Status: !`printf ran`",
+].join("\n");
+
+describe("stagedSkillFork", () => {
+  for (const offset of [undefined, 1]) {
+    test(`D-RG6-01: a whole read at offset ${String(offset)} of a skill that forks starts its fork with the skill's settings`, async () => {
+      // arrange
+      const files = { [PROJECT_SKILL]: FORK_SKILL };
+
+      // act
+      const read = await stagedSkillFork(
+        readRequest({ text: FORK_SKILL, offset }),
+        dependencies(files),
+      );
+
+      // assert
+      assert.deepStrictEqual(read, {
+        name: "demo-greet",
+        fork: {
+          frontmatter: { agent: undefined, waits: true },
+          task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n${FORK_BODY}`,
+        },
+        settings: { effort: undefined, limits: ["Write"] },
+      });
+    });
+  }
+
+  test("D-CF1-03: the fork's task holds the body that the read fill gives, with no command run", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: FORK_SKILL };
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: FORK_SKILL }), dependencies(files));
+    const filled = await fillSkillRead(readRequest({ text: FORK_SKILL }), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(
+      [read?.fork.task, filled],
+      [
+        `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n${FORK_BODY}`,
+        [
+          "---",
+          "name: demo-greet",
+          "description: Greets.",
+          "context: fork",
+          "background: false",
+          "disallowed-tools: Write",
+          "---",
+          "",
+          FORK_BODY,
+        ].join("\n"),
+      ],
+    );
+  });
+
+  for (const { title, overrides, files } of [
+    {
+      title: "a read that starts at line 2",
+      overrides: {
+        text: "name: demo-greet\ndescription: Greets.\ncontext: fork\nbackground: false\ndisallowed-tools: Write\n---\n\nSession ${CLAUDE_SESSION_ID} in ${CLAUDE_SKILL_DIR}.\nArgs [$ARGUMENTS].\nStatus: !`printf ran`",
+        offset: 2,
+      },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a read with a limit that covers the whole file",
+      overrides: { text: FORK_SKILL, limit: 50 },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a read whose text a hook replaced",
+      overrides: { text: "Hook: [$ARGUMENTS]" },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a whole read that Pi's read tool cut at 2000 lines",
+      overrides: {
+        text: [
+          ...FORK_SKILL.split("\n"),
+          ...Array.from({ length: 2000 - FORK_SKILL.split("\n").length }, () => "line"),
+          "",
+          "[Showing lines 1-2000 of 2001. Use offset=2001 to continue.]",
+        ].join("\n"),
+      },
+      files: {
+        [PROJECT_SKILL]: [
+          ...FORK_SKILL.split("\n"),
+          ...Array.from({ length: 2001 - FORK_SKILL.split("\n").length }, () => "line"),
+        ].join("\n"),
+      },
+    },
+    {
+      title: "a skill that does not fork",
+      overrides: { text: VARIABLES_SKILL },
+      files: { [PROJECT_SKILL]: VARIABLES_SKILL },
+    },
+    {
+      title: "a file that is not a SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md`, text: FORK_SKILL },
+      files: {},
+    },
+    {
+      title: "a project skill in a project Pi does not trust",
+      overrides: { projectTrusted: false, text: FORK_SKILL },
+      files: {},
+    },
+  ]) {
+    test(`D-RG6-01: ${title} starts no fork`, async () => {
+      // act
+      const read = await stagedSkillFork(readRequest(overrides), dependencies(files));
+
+      // assert
+      assert.strictEqual(read, undefined);
     });
   }
 });

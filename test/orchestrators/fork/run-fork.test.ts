@@ -499,6 +499,84 @@ test("T-06-02: endAll while the fork's agent resolves ends the fork as a shutdow
   assert.deepStrictEqual(bus.emitted, []);
 });
 
+test("T-06-21: a stop during the wait cancels the delegation and ends at once as interrupted", async () => {
+  // arrange
+  const recording = recordingHooks();
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "started" },
+    { hooks: recording.hooks },
+  );
+  const stop = new AbortController();
+  const running = runner.run({ ...START, stop: stop.signal }, CTX);
+  await delegationOpened();
+
+  // act
+  stop.abort();
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "cancelled",
+    text: "[Request interrupted by user]",
+  });
+  assert.deepStrictEqual(bus.emitted.slice(3), [{ channel: CANCEL, data: IDS }]);
+  assert.deepStrictEqual(
+    [bus.disposals(), bus.listenerCount(RESPONSE), recording.calls.map(({ hook }) => hook)],
+    [1, 0, ["started"]],
+  );
+});
+
+test("T-06-21: a stop while the fork's agent resolves starts nothing and ends as interrupted", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
+  const stop = new AbortController();
+  const running = runner.run({ ...START, stop: stop.signal }, CTX);
+
+  // act
+  stop.abort();
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "cancelled",
+    text: "[Request interrupted by user]",
+  });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("T-06-21: a stop signal that is aborted already starts nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
+
+  // act
+  const end = await runner.run({ ...START, stop: AbortSignal.abort() }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "cancelled",
+    text: "[Request interrupted by user]",
+  });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("T-06-21: a stop after the fork ended sends nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+  const stop = new AbortController();
+  const end = await runner.run({ ...START, stop: stop.signal }, CTX);
+  const sent = bus.emitted.length;
+
+  // act
+  stop.abort();
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.strictEqual(bus.emitted.length, sent);
+});
+
 test("R9: endAll with no open fork sends nothing", () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered" });
@@ -947,6 +1025,39 @@ test("D-RG6-04: two waiting forks of one skill keep their own agent names and la
   );
   bus.respond("5e6f7081-92a3-4b4c-8d5e-6f708192a3b4", DONE);
   assert.deepStrictEqual(await running, { kind: "result", status: "completed", text: "Done." });
+});
+
+test("FMRUN-04: two forks that wait at once each end with their own child's result", async () => {
+  // arrange
+  const second = "5e6f7081-92a3-4b4c-8d5e-6f708192a3b4";
+  const ids = [REQUEST_ID, second];
+  const slot = {};
+  const bus = createSubagentBusFake({ owner: "registered", answer: "started" });
+  childMarks(bus, slot);
+  const runner = createForkRunner(bus, {
+    env: {},
+    createRequestId: () => ids.shift() ?? "",
+    openLimits: () => [],
+    hooks: recordingHooks().hooks,
+    slot,
+    entryExists: () => Promise.resolve(true),
+  });
+  const reading = runner.run(START, CTX);
+  const reviewing = runner.run({ ...START, name: "demo-review" }, CTX);
+  await delegationOpened();
+
+  // act
+  bus.respond(second, { status: "completed", result: { kind: "text", text: "Reviewed." } });
+  bus.respond(REQUEST_ID, { status: "completed", result: { kind: "text", text: "Read." } });
+
+  // assert
+  assert.deepStrictEqual(
+    [await reading, await reviewing],
+    [
+      { kind: "result", status: "completed", text: "Read." },
+      { kind: "result", status: "completed", text: "Reviewed." },
+    ],
+  );
 });
 
 for (const { label, options, settle, end } of [
