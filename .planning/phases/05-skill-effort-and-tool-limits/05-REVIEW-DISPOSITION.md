@@ -95,10 +95,82 @@ findings:
     severity: info
     disposition: fixed
     title: "Comments that the fixes moved or left behind"
+  - id: R3-CR-01
+    severity: critical
+    disposition: fixed
+    title: "The text of a heredoc body, a single-quoted backtick, or an array assignment is read as a command, so every `Bash(...)` `if` hook runs on such a call"
+  - id: R3-CR-02
+    severity: critical
+    disposition: fixed
+    title: "An apostrophe in a comment or a heredoc body hides every later command from the limit and from the hooks"
+  - id: R3-WR-01
+    severity: warning
+    disposition: fixed
+    title: "A command limit uses the hooks' \"run on interpolation\" rule, so `Bash(git push *)` refuses `echo $HOME`, and `Bash(rm a)` refuses `$R a`, which the docs say passes"
+  - id: R3-WR-02
+    severity: warning
+    disposition: fixed
+    title: "A redirection before the command name hides the command"
+  - id: R3-WR-03
+    severity: warning
+    disposition: fixed
+    title: "A backslash-newline before a command name gives the name `\\n`"
+  - id: R3-WR-04
+    severity: warning
+    disposition: fixed
+    title: "`env -`, a short-option cluster of `sudo`, and `function NAME {` hide the command; a unit test pins the `env -` miss"
+  - id: R3-WR-05
+    severity: warning
+    disposition: fixed
+    title: "A variable's value is trusted across subshells and branches, so `R=rm; (R=ls); $R a` passes `Bash(rm *)`"
+  - id: R3-WR-06
+    severity: warning
+    disposition: fixed
+    title: "Each head copies the rest of the command into a new form, so many heads in one piece cost quadratic time and memory, once for each rule and each hook"
+  - id: R3-WR-07
+    severity: warning
+    disposition: fixed
+    title: "On Windows a path rule never matches, and `toolPath` misses the Windows spellings that Pi's tools open, so every path limit fails open there"
+  - id: R3-IN-01
+    severity: info
+    disposition: fixed
+    title: "Each unclosed `$(`, `<(`, or `>(` scans to the end of the command"
+  - id: R3-IN-02
+    severity: info
+    disposition: fixed
+    title: "`command -pv rm` is read as running `rm`"
+  - id: R3-IN-03
+    severity: info
+    disposition: fixed
+    title: "The `if` path arm reads `homedir()` while the judge takes an injected `home`"
+  - id: R3-IN-04
+    severity: info
+    disposition: fixed
+    title: "Two test titles cite D-RG4-01 for the `Workflow` proof"
+  - id: R4-WR-01
+    severity: warning
+    disposition: fixed
+    title: "A variable in a redirection target or an assignment value no longer makes a hook run"
+  - id: R4-WR-02
+    severity: warning
+    disposition: fixed
+    title: "`bash -eo pipefail -c 'rm -rf build'` passes `Bash(rm *)`"
 ---
 
 # Phase 5: Review disposition
 
-The review ran two passes. `R1-` names a finding of the first pass and `R2-` one of the second. All 23 findings are fixed, and `05-REVIEW-FIX.md` holds the commits. Two of them are fixed by a document, as the orchestrator ruled: R1-IN-05 (a read of `SKILL.md` that starts nothing) and R2-WR-01 (a plugin that an earlier release installed needs a reinstall or an update before its `Skill(<name>)` limits work).
+The review ran four passes, and `R1-` to `R4-` name the pass of a finding. All 38 findings are fixed. `05-REVIEW-FIX.md` holds the commits of the first two passes. Two findings are fixed by a document, as the orchestrator ruled: R1-IN-05 (a read of `SKILL.md` that starts nothing) and R2-WR-01 (a plugin that an earlier release installed needs a reinstall or an update before its `Skill(<name>)` limits work).
 
-No third review pass ran. The security audit read the code after the second round of fixes, and checked the list of subagent actions that start no child against the source of pi-subagents 0.89.2.
+The third pass read the changes that the security and test audits led to, and the fourth read the new shell reader.
+
+| Finding | Commit |
+| --- | --- |
+| R3-WR-01 | `1dd0d093` |
+| R3-CR-01, R3-CR-02, R3-WR-02 to R3-WR-06, R3-IN-01, R3-IN-02 | `61c061a9` |
+| R3-WR-07 | `a3b3000d` |
+| R3-IN-03 | `83261f72` |
+| R3-IN-04 | `99ccdb5d` |
+| R4-WR-01 | `5e7b7f84` |
+| R4-WR-02 | `9e4004dc` |
+
+No fifth pass ran. The fixes of the fourth pass follow 114 verdicts of Claude Code 2.1.348, which the unit tests hold, and the orchestrator read the changes.

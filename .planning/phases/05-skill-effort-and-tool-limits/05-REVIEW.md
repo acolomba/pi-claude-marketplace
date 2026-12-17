@@ -2,7 +2,7 @@
 phase: 05-skill-effort-and-tool-limits
 reviewed: 2026-12-17T07:01:00Z
 depth: standard
-iteration: 3
+iteration: 4
 re_reviewed: 2026-12-17T09:38:51Z
 re_review_range: 4ff103d4..bd5c1729
 files_reviewed: 69
@@ -603,3 +603,106 @@ Hook = `if` with the rule. Limit = this extension's tool limit after the change.
 - Variable tracking is all-or-nothing across the call. It ignores subshells, pipelines, and branches, so it can turn an unknown name, which is safe, into a wrong known name, which is not (R3-WR-05).
 - `Workflow(<anything>)` limits the whole tool, and `workflow_control resume` counts as running a workflow. Both are this project's own choices, and both are recorded in `docs/skills-commands-compatibility.md`. They fail closed, which is reasonable. I note them only because Claude Code has no `workflow_control` tool to compare with.
 - Path rules on Windows (R3-WR-07) have never matched, and no test runs the matcher with win32 paths. Since this range, the docs promise the path that Pi's tool opens, with no platform exception.
+
+## Iteration 4: the new shell reader (`b98c8a77..83261f72`)
+
+Reviewed 2026-12-17. Scope: `git diff b98c8a77..HEAD -- extensions features test`, mainly `bridges/hooks/if-field/shell-lexer.ts` and `bash.ts`, with `if-field/{index,glob}.ts`, `tool-input.ts`, and `run-settings/{limit-rules,tool-limits}.ts`.
+
+Method: every command went only through the parser. "Hook" is `parseBashSubcommands(c)` through `bashSubcommandFires`, with `ok: false` counted as a run, as `commandArmFires` does. "Limit" is `commandLimitFires || scriptLimitFires` on a compiled `Bash(<rule>)`. The old reader is `51c7fa04:bash.ts` (`<S>/cmp/old-bash.ts`). Scripts and output are in `<S>/05e/`: `harness.ts`, `cases1.ts` to `cases7.ts` (about 290 commands that coding agents write, none from the committed tables), `corpus.ts` (1,234 real shell scripts from the repository and `/usr`), `perf.ts`, `scale.ts`, `deep.ts`, `deep2.ts`, `win.ts`, `in03.ts`, `closure.ts`, and `f1.ts`. Rules: `rm *`, `git push *`, `npm *`, and `git *`. The unit files `shell-lexer.test.ts` (120 tests) and `bash.test.ts` (86 tests) pass. I ran no `npm run check`, no cucumber, and nothing that writes `coverage/`.
+
+Summary: all 13 R3 points are closed. The limit is strong. 82 of 83 calls that run `rm`, `git push`, or `npm` were refused (the one that passed is `bash -c 'git push'`, as in Claude Code). 0 of 183 harmless calls were refused. The lexer read 1,232 of 1,234 real scripts (the two failures are both copies of `zdiff`), and the cost stays linear. I found two warnings and no critical issue.
+
+### Closure of the R3 findings
+
+| R3 | Status | Where | Run (`closure.ts`) |
+| --- | --- | --- | --- |
+| CR-01 | closed | `shell-lexer.ts` `readHeredocBodies` (a quoted body is skipped, an unquoted one goes through `lexExpansions`), `quotingPart`/`readSingle` (no backquote in single quotes or a heredoc), `wordParen`/`readArray` | heredoc commit message, `<<'EOF'` README, ``'docs: `$EDITOR`'``, ``grep -rn '`$x`' src``: hook `no`, limit `passes`. The two array rows now run the hook, which the second addendum (row 336) records for Claude Code |
+| CR-02 | closed | `listStep` `#` to `skipComment`, heredoc skip | all four rows: hook `RUNS`, limit `REFUSES`. `cat > f <<EOF\nrm -rf x\nEOF`: limit `passes` (the reverse case) |
+| WR-01 | closed | `index.ts` `bashArm`: `limit ? glob.test(subcommand) : bashSubcommandFires(...)` | `echo $HOME`, `ls $(pwd)`, `docker run ... $(pwd)...`, `x=$(mktemp) && rm $x` under `git push *`: limit `passes`. `$R a` under `rm a`: `passes` |
+| WR-02 | closed | lexer `redirect`, then `nextHead` skips a redirect head | `>out rm a`, `<in rm a`, `2>/dev/null rm a`, `2>&1 rm a`: `REFUSES` |
+| WR-03 | closed | lexer `skipBlanks` drops `\`+newline after a blank | `sudo \<NL>  rm -rf build`: `REFUSES`. `timeout 600 \<NL>  npm test`: `REFUSES`. `r\<NL>m a`: `passes`, which matches Claude Code (addendum 2, row 313) |
+| WR-04 | closed | `WRAPPERS` `env` `loneDash`, `clusterLength`, lexer `functionKeyword`; the test now expects `["env - npm a", "npm a"]` (`bash.test.ts:394-420`) | `env - rm a`, `sudo -iu root rm a`, `function f { rm a; }; f`: `REFUSES` |
+| WR-05 | closed, by the probe verdict | `setVariable` (a scoped or changed value is not known), lexer `markScoped` and `endCommand` | `R=rm; (R=ls); $R a` and `R=rm \| true; $R a`: hook `RUNS`, limit `passes`. Claude Code ran both (addendum 2, row 318) |
+| WR-06 | closed | `MAX_HEADS = 64`, `joinCommand` and `restOf` (one join for each command) | 1,000 / 4,000 / 8,000 prefix assignments: 5.8 / 9.2 / 18.4 ms, `too many heads`, refused. 4,000 `env `: 6.7 ms, refused |
+| WR-07 | closed, with a documented gap | `tool-input.ts` `windowsShellPath` and `requestedPath(pathApi)`, `glob.ts` `slashed` and `compilePathGlob(pathApi)` | win32: `~\secret\a.txt`, `/c/...`, `/mnt/c/...`, `/cygdrive/c/...`, `C:/...`, and `file:///C:/...` all give `C:\Users\me\secret\a.txt`, and `Read(~/secret/**)` matches. `c:\Users\...` and `C:\USERS\...` do not match. `skills-commands-compatibility.md` records this ("The letter case of a Windows path still counts") |
+| IN-01 | closed | `lexList("paren")` throws at the end of the text, and `enterSubstitution` throws at depth 8 | 8,000 unclosed `<(`: 0.4 ms. 2,000 unclosed `$(`: 0.1 ms. Both are refused |
+| IN-02 | closed | `clusterLength` stops at a `stops` letter | `command -pv rm`: hook `no`, limit `passes` |
+| IN-03 | closed | `path-tool` predicate `homedir`, `resolveTarget(..., predicate.homedir)`, `createLimitCompiler(inherited, home)` | `in03.ts` with HOME set elsewhere: a rule compiled with `/injected/home` matches `~/s/a`, giving `true` |
+| IN-04 | closed | `start-limits.test.ts:1149`, `:1190` | both titles now cite D-RG5-04 |
+
+### Findings
+
+#### R4-WR-01: A variable in a redirection target or an assignment value no longer makes a hook run
+
+**File:** `shell-lexer.ts` `redirect` (it reads the target with `readWord`, which drops the target's variables, and pushes `variables: []`). Also `bash.ts` `checkVariables` (it skips the words before the first word that is not an assignment, and it skips redirect tokens).
+
+**Input and wrong result** (`f1.ts`; old means `51c7fa04`):
+
+| Command | `if: Bash(git push *)` old → now | `if: Bash(rm *)` old → now |
+| --- | --- | --- |
+| `npm test > "$LOG" 2>&1` | runs → **no** | no → no |
+| `echo ok >> "$GITHUB_OUTPUT"` | runs → **no** | no → no |
+| `grep -q x <<< "$out"` | runs → **no** | no → no |
+| `NODE_ENV=$ENV npm test` | runs → **no** | no → no |
+| `OUT="$TMPDIR/a"; ls` | runs → **no** | no → no |
+| `export OUT="$TMPDIR/a"; ls` | runs → runs | no → **runs** |
+| `echo "$LOG"` | runs → runs | no → runs |
+
+The documented rule (`docs/hooks-compatibility.md:562`) says: "any other variable that is not known, such as `"$x"` ... the hook runs whatever its `if`". The reader applies this rule to arguments, and to declarations such as `export OUT="$TMPDIR/a"`. It does not apply it to `OUT="$TMPDIR/a"`, to `NODE_ENV=$ENV cmd`, or to `> "$LOG"`. So the same value makes every hook run in one form and no hook run in another. Nothing records this exception. No probe row has an unknown variable in a redirection target or in an assignment value (`<S>/05-probe/cases/*/cmds.json` holds only `R=$RMV`, a limit case). These forms are common in agent scripts (`> "$tmp"`, `>> "$GITHUB_OUTPUT"`, `<<< "$json"`, `done < "$f"`). The command that runs is still read, so a hook does not miss a `git push`. What changes is that the hook no longer runs on calls whose values the reader cannot know, which it did before and which the documented rule says it does.
+
+**Smallest fix:** in `redirect`, read the target with `readToken` and push its `variables`. In `checkVariables`, check the variables of every token (the redirect tokens, and the assignment words before the command name), with the same `lone` test. If Claude Code does read these as text, probe one redirection row and one assignment row and record the exception in the hooks table instead. Add unit rows for `npm test > "$LOG"` and `OUT="$x"; ls`.
+
+#### R4-WR-02: `bash -eo pipefail -c 'rm -rf build'` passes `Bash(rm *)`
+
+**File:** `bash.ts` `scriptWord` (unchanged in this range, but it is part of the new reader's `-c` path). It gives `-o` and `+o` their value word only when they stand alone. A cluster that ends in `o`, such as `-eo` or `-euo`, is read as one flag, so `pipefail` ends the option scan and no script is found. `-O extglob` and `-c -- '<script>'` miss in the same way.
+
+**Input and wrong result** (`cases4.ts`, limit `Bash(rm *)`):
+
+| Command | Shell runs | Limit |
+| --- | --- | --- |
+| `bash -euo pipefail -c 'rm -rf build'` | `rm -rf build` | **passes** |
+| `bash -eo pipefail -c 'rm -rf build'` | `rm -rf build` | **passes** |
+| `bash --noprofile --norc -eo pipefail -c 'rm -rf build'` | `rm -rf build` | **passes** |
+| `bash -O extglob -c 'rm -rf build'` | `rm -rf build` | **passes** |
+| `bash -e -o pipefail -c 'rm -rf build'` | `rm -rf build` | refuses |
+| `sh -ec 'rm -rf build'` | `rm -rf build` | refuses |
+
+`docs/skills-commands-compatibility.md:157` says that the rule judges the script of a `-c` call "with its options, such as `bash -lc`". `-eo pipefail` is the GitHub Actions shell form, and models copy it. No probe has a cluster that ends in `o`, so Claude Code's verdict is not known. Under D-RG5-04 the limit must not fail open.
+
+**Smallest fix:** in `scriptWord`, a word that matches `^[-+][A-Za-z]*[oO]$` takes the next word as its value (`at += 2`). When it also holds `c`, the script is the word after that value. After a `-c` cluster, skip a `--` word before the script. Add the first four rows above to `bash.test.ts`.
+
+### Cost on 100 KB inputs, and recursion (task 3)
+
+`perf.ts`, Node 26, one parse of about 100 KB, then three hooks and three limits (each limit lexes twice, once in `commandLimitFires` and once in `scriptLimitFires`):
+
+| Input | Hook parse | Limit parse | 3 hooks | 3 limits |
+| --- | --- | --- | --- | --- |
+| quoted heredoc body | 8 ms | 1 ms | 3 ms | 3 ms |
+| unquoted heredoc with `$x`, `$(pwd)` | 32 ms | 47 ms | 39 ms | 168 ms |
+| `echo a; ` × 12,800 | 127 ms | 90 ms | 194 ms | 314 ms |
+| `$(echo a) ` × 10,000 | 71 ms | 71 ms | 160 ms | 352 ms |
+| 7-deep `$(...)` repeated | 110 ms | 87 ms | 265 ms | 651 ms |
+| 63 prefix assignments + `rm a`, repeated | 36 ms | 23 ms | 79 ms | 123 ms |
+| 100,000 `{ ` groups (128 KB) | 31 ms | 25 ms | 77 ms | 136 ms |
+
+`scale.ts` doubles the size from 50 KB to 400 KB. Every shape grows linearly, at about 1 to 2 ms per KB for each limit rule. Nothing is quadratic. Each rule and each hook still lexes the call again (no result is shared). This is linear, so it is not a finding.
+
+Recursion: only `lexList`, `readDouble`, `readParameter`, `readArithmetic`, `readGroup`, `readArray`, `readConditional`, and `lexExpansions` recurse, and each one goes through `enter` (`MAX_NESTING_DEPTH = 64`). Substitutions are also capped at 8, and `removalScriptForms` at 8. `if`/`{`/`while` nesting uses an array, not recursion. `deep.ts` with `--stack-size=300` gave no overflow: 100,000 `( ` fails at depth 64 and is refused, 100,000 `"${x:-` stops at the depth limit, and 100,000 `{ `, `@(`, and `[[ ( ` all complete with no recursion. The glob matcher is iterative. The worst case I found is an escaped backquote nested 20 deep (about 1 MB), which takes 0.48 s and is then refused.
+
+### Windows path change (task 4)
+
+`win.ts` compared `b98c8a77`'s `toolPath` and `compilePathGlob` with the current ones on POSIX: 33 inputs (`~`, `~/`, `~\x`, `@`, file URLs including a remote host, `/c/...`, `/mnt/c/...`, `C:\x`, Unicode spaces, `a\b`) and 10 rules × 11 paths. There were **0 differences in 143 results**. On POSIX, `windows` is false, `slashed` splits on `/` and so changes nothing, and `fileURLToPath(u, { windows: false })` is the POSIX default. `windowsShellPath` matches Pi 1.9.1's `normalizeWindowsShellPath` line for line.
+
+### Minor and rare forms (not findings)
+
+- `git push\<NL>  origin main` (a backslash-newline with no blank before it) passes `Bash(git push *)`, because the form is `git push\␤ origin main`. This follows the same Claude Code verdict as `r\<NL>m a` (addendum 2, rows 313 and 315).
+- `bash <<'EOF'\nrm -rf build\nEOF`, `sh -s <<EOF`, and `cat <<EOF | sh` pass a `Bash(rm *)` limit, and the old reader ran an `rm` hook on the first one. This follows the recorded rule that a heredoc body is text. It was not probed.
+- `sh -c "echo \\\"; rm a; echo \\\""` passes `Bash(rm *)`: `readWord` turns `\\` into nothing in a `-c` script, but the shell keeps one `\`. This is contrived.
+- `((cd a && make) || true)` and `$((cd a) | wc -l)` are read as arithmetic and throw. This is the only failure in the 1,234-script corpus (`/usr/bin/zdiff` and its `/usr/sbin` copy). The result is a refusal, so it fails closed.
+- `git commit -m "$(cat <<'EOF'\nmsg\nEOF)"`, with `EOF)` on one line, throws. Every `Bash` limit refuses the commit, and every `Bash` hook runs. Fails closed.
+- A CRLF `then\r`, `do\r`, or `fi\r` throws, so the call is refused. The shell cannot run it either. `npm test\r\n` and a CRLF heredoc read correctly.
+- A second heredoc on one line from a different command (`cat <<'A' > a; cat <<'B' > b`) is also read as commands, so its body's apostrophe refuses the call. Claude Code's recorded quirk covers only one command.
+- `coproc { rm a; }` throws, so it is refused. Rare.
+- A `#` in a `for ... in` word list (`for f in a b # c; rm x`) does not start a comment, so `rm x` is judged. Contrived.
+- `$((0xff))` sets `arithmetic-name`, so every hook runs.
+- Style: none of note. The new code has no `!` assertions, no `as` casts, and no empty `catch`.
