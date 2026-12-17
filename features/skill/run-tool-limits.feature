@@ -190,6 +190,42 @@ Feature: Skill run tool limits
       | assistant   | tool call bash {"command":"echo kept"}                                                                                                                                                                                                                      |
       | tool result | bash returned: kept\n                                                                                                                                                                                                                                       |
 
+  Scenario: A command rule refuses only the commands that it matches, whatever expansion a command holds
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the remote.
+      disallowed-tools: Bash(git push *)
+      ---
+
+      Keep the remote as it is.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                             |
+      |       | bash | {"command":"X=kept; echo $X"}         |
+      |       | bash | {"command":"echo $(echo kept)"}       |
+      |       | bash | {"command":"git push origin nowhere"} |
+      | Kept. |      |                                       |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                      |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the remote as it is.\n</skill> |
+      | assistant   | tool call bash {"command":"X=kept; echo $X"}                                                                                                                                                                                                              |
+      | tool result | bash returned: kept\n                                                                                                                                                                                                                                     |
+      | assistant   | tool call bash {"command":"echo $(echo kept)"}                                                                                                                                                                                                            |
+      | tool result | bash returned: kept\n                                                                                                                                                                                                                                     |
+      | assistant   | tool call bash {"command":"git push origin nowhere"}                                                                                                                                                                                                      |
+      | tool result | bash failed: Permission to use Bash with command git push origin nowhere has been denied.                                                                                                                                                                 |
+
   Scenario: A PreToolUse hook that allows a limited command does not pass the limit
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

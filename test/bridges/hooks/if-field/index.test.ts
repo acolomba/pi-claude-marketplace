@@ -700,6 +700,37 @@ for (const { command, hook } of [
   });
 }
 
+for (const { rule, command, limit } of [
+  { rule: "git push *", command: "echo $HOME", limit: false },
+  { rule: "git push *", command: "echo '$HOME'", limit: false },
+  { rule: "git push *", command: "ls $(pwd)", limit: false },
+  { rule: "git push *", command: "docker run --rm -v $(pwd):/w img", limit: false },
+  { rule: "git push *", command: "x=$(mktemp) && cat $x", limit: false },
+  { rule: "git push *", command: "sh -c 'rm a; echo $HOME'", limit: false },
+  { rule: "git push *", command: "git push origin x", limit: true },
+  { rule: "rm a", command: "$R a", limit: false },
+  { rule: "rm a", command: "rm a", limit: true },
+]) {
+  test(`D-RG5-04: the limit Bash(${rule}) judges ${JSON.stringify(command)} (${limit}) by its rule alone, whatever expansion the command holds`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+    const predicate = compileIfPredicate(`Bash(${rule})`, "PreToolUse", compileContext);
+    const event = { toolName: "bash", input: { command } };
+
+    // act
+    const refused =
+      commandLimitFires(predicate, event, extensionContext) || scriptLimitFires(predicate, event);
+
+    // assert
+    assert.strictEqual(refused, limit);
+  });
+}
+
 test("D-RG5-04: a PowerShell limit is judged as its if condition is", () => {
   // arrange
   const compileContext = {

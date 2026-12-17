@@ -493,27 +493,31 @@ function resolveTarget(p: string, ctx: ExtensionContext): string {
 
 /**
  * The Bash command arm of `predicate`. With `limit`, the command is read as
- * a tool limit reads it (`parseBashSubcommands`).
+ * a tool limit reads it (`parseBashSubcommands`), and a form fires only when
+ * the rule matches it: an expansion that makes a hook run does not make a
+ * limit refuse (D-RG5-04).
  */
 function bashArm(
   predicate: Extract<IfPredicate, { readonly kind: "bash" }>,
   limit: boolean,
 ): CommandArm {
+  const glob = predicate.bashGlob;
   return {
     piEvents: predicate.piEvents,
     shell: "Bash",
     parse: (command) => parseBashSubcommands(command, limit),
     fires: (subcommand, hasInterpolation) =>
-      bashSubcommandFires(predicate.bashGlob, subcommand, hasInterpolation),
+      limit ? glob.test(subcommand) : bashSubcommandFires(glob, subcommand, hasInterpolation),
   };
 }
 
 /**
- * D-RG5-04: whether a command limit refuses the call. It judges a `Bash`
- * rule as `ifFires` does, and also by each command's name without its path,
- * because Claude Code 2.1.348 refused `/bin/rm a` under `Bash(rm *)` and
+ * D-RG5-04: whether a command limit refuses the call. It tests a `Bash`
+ * rule on each form of each command, also by the command's name without
+ * its path, because Claude Code refused `/bin/rm a` under `Bash(rm *)` and
  * ran a hook whose `if` is `Bash(rm *)` for no such call. A command whose
- * name cannot be read passes the limit, where it runs the hook.
+ * name cannot be read is judged as written, and text that cannot be read
+ * refuses the call.
  */
 export function commandLimitFires(
   predicate: IfPredicate,
