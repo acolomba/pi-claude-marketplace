@@ -264,3 +264,131 @@ test("both-scope routes retain the real no-scope command contract", () => {
   assert.equal(f.app.messages[0].command, "/claude:plugin apply");
   f.app.dispose();
 });
+
+test("radio clicks select the displayed value, including wrapped scope options", () => {
+  const f = fixture();
+  const clickText = (text) => {
+    const lines = f.text().split("\n");
+    const y = lines.findIndex((line) => line.includes(text));
+    assert.ok(y >= 0, `Missing choice: ${text}`);
+    const x = lines[y].indexOf(text);
+    f.key(`\x1b[<0;${x + 1};${y + 1}M`);
+  };
+  clickText("All");
+  assert.equal(f.app.scopes.Search, "all");
+  clickText("User");
+  assert.equal(f.app.scopes.Search, "user");
+  clickText("Project");
+  assert.equal(f.app.scopes.Search, "project");
+  assert.match(f.text(), /Enter\/Space next choice/);
+  f.app.openOperation("install", f.app.plugins[4]);
+  f.size.columns = 44;
+  f.size.rows = 24;
+  clickText("Project");
+  assert.equal(f.app.target.scope, "project");
+  clickText("User");
+  assert.equal(f.app.target.scope, "user");
+  clickText("User");
+  assert.equal(f.app.target.scope, "user");
+  clickText("Local");
+  assert.equal(f.app.target.local, true);
+  clickText("Base");
+  assert.equal(f.app.target.local, false);
+  f.app.dispose();
+});
+
+test("each list retains its own search without hiding unrelated tabs", () => {
+  const f = fixture();
+  f.key("/");
+  f.key("review");
+  f.key("enter");
+  f.key("right");
+  assert.equal(f.app.query, "");
+  assert.match(f.text(), /formatter/);
+  f.key("/");
+  f.key("formatter");
+  f.key("escape");
+  f.key("right");
+  assert.equal(f.app.query, "");
+  assert.match(f.text(), /community-tools/);
+  f.key("/");
+  f.key("marketplace-30");
+  f.key("enter");
+  f.key("left");
+  assert.equal(f.app.query, "formatter");
+  f.key("left");
+  assert.equal(f.app.query, "review");
+  f.key("right");
+  f.key("right");
+  assert.equal(f.app.query, "marketplace-30");
+  assert.equal(f.app.activeItems.length, 1);
+  f.app.dispose();
+});
+
+test("plugin descriptions precede actions without becoming selectable rows", () => {
+  const f = fixture("mixed", 80, 24);
+  f.key("enter");
+  const screen = f.text();
+  const description = "Review changes with skills and agents.";
+  assert.ok(screen.includes(description));
+  assert.ok(screen.indexOf(description) < screen.indexOf("❯ Install"));
+  assert.equal(f.app.text(f.app.activeItems[0]), "Install");
+  assert.equal(f.app.render().length, 24);
+  f.app.dispose();
+});
+
+test("batch options expose all selected targets even when search hides some", () => {
+  const f = fixture("mixed", 80, 24);
+  for (const item of f.app.activeItems.slice(4)) item.select();
+  f.app.query = "tool-04";
+  f.app.render();
+  f.key("i");
+  assert.match(f.text(), /Install · 27 plugins/);
+  const review = f.app.activeItems.find(
+    (item) => f.app.text(item) === "Review selected plugins (27)",
+  );
+  assert.ok(review);
+  f.app.target.local = true;
+  review.run();
+  f.app.render();
+  assert.equal(f.app.activeItems.length, 27);
+  assert.match(f.text(), /tool-04@marketplace-04/);
+  f.key("end");
+  assert.match(f.text(), /tool-30@marketplace-30/);
+  f.key("escape");
+  assert.equal(f.app.page, "operation");
+  assert.equal(f.app.target.local, true);
+  assert.equal(f.app.detail.subject.length, 27);
+  assert.ok(f.app.activeItems.some((item) => f.app.text(item) === "Install 27 plugins"));
+  f.app.dispose();
+});
+
+test("browsing a marketplace clears unrelated Search filters", () => {
+  const f = fixture();
+  f.app.query = "review";
+  f.app.scopes.Search = "project";
+  f.app.statusFilters.add("installed");
+  f.app.switchTab(2);
+  f.app.go("market", { market: f.app.markets[5] });
+  f.app.render();
+  f.app.activeItems.find((item) => f.app.text(item) === "Browse plugins").run();
+  f.app.render();
+  assert.equal(f.app.query, "");
+  assert.equal(f.app.scopes.Search, "all");
+  assert.equal(f.app.activeItems.length, 1);
+  assert.match(f.text(), /tool-05/);
+  f.app.dispose();
+});
+
+test("clicking a checkbox toggles selection without opening plugin details", () => {
+  const f = fixture();
+  const y = f.app.listTop + 1;
+  f.key(`\x1b[<0;4;${y}M`);
+  assert.equal(f.app.page, "root");
+  assert.equal(f.app.selected.size, 1);
+  f.key(`\x1b[<0;4;${f.app.listTop + 1}M`);
+  assert.equal(f.app.selected.size, 0);
+  f.key(`\x1b[<0;12;${f.app.listTop + 1}M`);
+  assert.equal(f.app.page, "plugin");
+  f.app.dispose();
+});

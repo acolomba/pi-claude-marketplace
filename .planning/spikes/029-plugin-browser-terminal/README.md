@@ -75,9 +75,12 @@ The first run can show trust and dummy-key prompts. These concern only the fixtu
 Stopping the server removes the Claude fixture and preserves session recordings
 in the temporary artifact directory printed at startup.
 
-Computer/Ghostty control is unavailable in this session. The recorded observations
-are from a real Claude PTY rendered in xterm.js. See `DESIGN-REVIEW.md` for evidence
-and the full command coverage audit.
+Computer became available after the app restarted, but it explicitly denied access
+to Ghostty. Follow-up observations use a separate isolated Claude PTY through
+terminal tools. They establish fullscreen scrollbar hover, one-row arrows, thumb
+dragging, and keyboard behavior without accessing Ghostty. See `DESIGN-REVIEW.md`
+for evidence and the command coverage audit, and `ALIGNMENT-REVIEW.md` for the
+fresh independent comparison and follow-up checks.
 
 ## Verification
 
@@ -92,10 +95,11 @@ The browser check uses Playwright's installed Chromium. Set
 
 Verified on 2026-12-16:
 
-- 14 focused checks: adaptive pagination, all 105 messages reachable, row/page
+- 20 focused checks: adaptive pagination, all 105 messages reachable, row/page
   movement, drag bounds, resize focus, 10-second/next-interaction feedback,
   scope/layer independence, pruning default, partial installs, query semantics,
-  scoped installations, actual retry intent, and batch command targets.
+  scoped installations, actual retry intent, batch command targets, exact radio
+  and checkbox clicks, per-tab searches, descriptions, and paginated batch review.
 - Real xterm keyboard and mouse: type/search, detail/install, disable, feedback,
   Page Down, one-row arrow clicks, thumb dragging, 24/32/40-row resizing; no browser errors.
 - Real Pi host: load extension, open custom overlay, type/filter, open details,

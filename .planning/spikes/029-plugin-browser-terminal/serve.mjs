@@ -255,7 +255,8 @@ const server = createServer(async (req, res) => {
           rows: s.term.rows,
           lines: Array.from(
             { length: s.term.rows },
-            (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) || "",
+            (_, i) =>
+              buffer.getLine(buffer.baseY + i)?.translateToString(true, 0, s.term.cols) || "",
           ),
           exited: s.exited,
           diagnostics: s.diagnostics,

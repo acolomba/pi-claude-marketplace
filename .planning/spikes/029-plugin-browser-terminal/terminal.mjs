@@ -55,7 +55,7 @@ const braille = Array.from({ length: 3 }, (_, r) =>
 );
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const currentChoice = (app) =>
-  app.page === "operation" || app.page === "autoapply" || app.page === "add";
+  (app.focus === -1 ? app.activeItems?.[app.cursor] : app.activeControls?.[app.focus])?.choice;
 const icon = (p) =>
   p.installed
     ? p.enabled === false
@@ -88,7 +88,7 @@ export class BrowserPrototype {
     this.cursor = 0;
     this.offset = 0;
     this.focus = -1;
-    this.query = "";
+    this.queries = Object.fromEntries(tabs.map((t) => [t, ""]));
     this.marketQuery = "";
     this.scopes = Object.fromEntries(tabs.map((t) => [t, "all"]));
     this.markets = Array.from({ length: 31 }, (_, i) => ({
@@ -169,6 +169,12 @@ export class BrowserPrototype {
       this.selectedMarkets.clear();
       this.pending = [];
     }
+  }
+  get query() {
+    return this.queries[tabs[this.tab]];
+  }
+  set query(value) {
+    this.queries[tabs[this.tab]] = value;
   }
   invalidate() {}
   log(kind, detail) {
@@ -255,6 +261,17 @@ export class BrowserPrototype {
             (values.findIndex(([v]) => v === object[key]) + direction + values.length) %
               values.length
           ][0];
+      },
+      pick: (column) => {
+        let start = visibleWidth(label) + 2;
+        for (const [value, name] of values) {
+          const length = visibleWidth(`( ) ${name}`);
+          if (column >= start && column < start + length) {
+            object[key] = value;
+            return;
+          }
+          start += length + 2;
+        }
       },
       choice: true,
     };
@@ -554,6 +571,9 @@ export class BrowserPrototype {
         this.action("Browse plugins", () => {
           this.selectedMarkets = new Set([m.name]);
           this.switchTab(0);
+          this.query = "";
+          this.scopes.Search = "all";
+          this.statusFilters.clear();
         }),
         ...[
           "marketplace update",
@@ -653,13 +673,24 @@ export class BrowserPrototype {
         ...(["uninstall", "reset"].includes(op) ? [this.toggle("Keep plugin data", "keep")] : []),
         ...(op === "uninstall" ? [this.toggle("Prune unused dependencies", "prune")] : []),
         ...(op === "prune" ? [this.toggle("Preview only (dry run)", "dry")] : []),
+        ...(Array.isArray(d.subject)
+          ? [
+              this.action(`Review selected plugins (${d.subject.length})`, () =>
+                this.go("targets", d),
+              ),
+            ]
+          : []),
         this.action(
-          `${["uninstall", "reset", "marketplace remove"].includes(op) ? "Confirm " : ""}${this.operationLabel(op)}`,
+          `${["uninstall", "reset", "marketplace remove"].includes(op) ? "Confirm " : ""}${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
           () => this.execute(),
         ),
         this.action("Cancel", () => this.back()),
       ];
     }
+    if (this.page === "targets")
+      return d.subject.map((p) =>
+        this.action(this.pluginId(p), () => this.go("plugin", { plugin: p }), p.description),
+      );
     if (this.page === "add")
       return [
         this.action(
@@ -1005,11 +1036,16 @@ export class BrowserPrototype {
     if (this.page === "operation")
       return (
         this.operationLabel(this.detail.operation) +
-        (this.detail.subject?.name ? ` · ${this.detail.subject.name}` : "")
+        (Array.isArray(this.detail.subject)
+          ? ` · ${this.detail.subject.length} plugin${this.detail.subject.length === 1 ? "" : "s"}`
+          : this.detail.subject?.name
+            ? ` · ${this.detail.subject.name}`
+            : "")
       );
     return (
       {
         filters: "Filters",
+        targets: "Selected plugins",
         plugin: "Plugin details",
         market: "Marketplace details",
         add: "Add marketplace",
@@ -1064,16 +1100,17 @@ export class BrowserPrototype {
     }
     put(tabLine);
     put(muted("─".repeat(width - 1)));
-    put(cyan(this.header()) + (this.editing ? muted(" · Enter done / Escape cancel") : ""));
+    put(cyan(this.header()) + (this.editing ? muted(" · Enter / Escape done") : ""));
     this.activeControls = this.controls();
     for (let i = 0; i < this.activeControls.length; i++) {
       const item = this.activeControls[i];
       put(
         (this.focus === i ? cyan("❯ ") : "  ") +
           (this.focus === i ? inverse(this.text(item)) : this.text(item)),
-        () => {
+        (x) => {
           this.focus = i;
-          item.run();
+          if (item.choice) item.pick(x - 2);
+          else item.run();
           this.cursor = 0;
           this.offset = 0;
         },
@@ -1088,6 +1125,7 @@ export class BrowserPrototype {
         ),
       );
       if (p.partial) put("⊖ LSP unsupported · skills and agents supported");
+      for (const line of wrapTextWithAnsi(p.description || "", width - 1).slice(0, 2)) put(line);
     }
     if (this.page === "market") {
       const m = this.detail.market;
@@ -1142,13 +1180,23 @@ export class BrowserPrototype {
         line =
           (sub === 0 ? (this.focus === -1 && this.cursor === index ? cyan("❯ ") : "  ") : "  ") +
           (sub === 0 && this.focus === -1 && this.cursor === index ? cyan(text) : text);
-        if (sub === 0)
+        const item = this.activeItems[index];
+        if (sub === 0 || (item.choice && text))
           this.hits.push({
             x: 0,
             y: lines.length,
             width: width - 3,
-            run: () => {
-              if (this.cursor === index && this.focus === -1) this.activeItems[index].run();
+            run: (x) => {
+              if (item.choice) {
+                const start = this.text(item).indexOf(text);
+                item.pick(visibleWidth(this.text(item).slice(0, start)) + x - 2);
+                this.cursor = index;
+                this.focus = -1;
+              } else if (item.select && /^\[[x ]\]/.test(this.text(item)) && x >= 2 && x < 5) {
+                item.select();
+                this.cursor = index;
+                this.focus = -1;
+              } else if (this.cursor === index && this.focus === -1) item.run();
               else {
                 this.cursor = index;
                 this.focus = -1;
@@ -1194,10 +1242,10 @@ export class BrowserPrototype {
       put((this.notice.error ? red : cyan)(`${this.notice.error ? "⊘" : "●"} ${this.notice.text}`));
     const help = this.editing
       ? "Type to edit · Backspace delete · Enter done · Esc done"
-      : this.page === "filters"
-        ? "↑ ↓ navigate · Space toggle · / search marketplaces"
-        : currentChoice(this)
-          ? "↑ ↓ navigate · ← → choose · Space toggle · Enter confirm"
+      : currentChoice(this)
+        ? "↑ ↓ navigate · ← → choose · Enter/Space next choice"
+        : this.page === "filters"
+          ? "↑ ↓ navigate · Space toggle · / search marketplaces"
           : this.page === "root" && this.tab === 0
             ? `↑ ↓ navigate · Space select · ${this.selected.size ? "i install " + this.selected.size : "Enter details"} · / search`
             : this.page === "root" && this.tab === 1
@@ -1278,7 +1326,7 @@ export class BrowserPrototype {
       return true;
     }
     const hit = this.hits.find((h) => y === h.y && x >= h.x && x < h.x + h.width);
-    hit?.run();
+    hit?.run(x);
     return true;
   }
   handleMouse(event) {

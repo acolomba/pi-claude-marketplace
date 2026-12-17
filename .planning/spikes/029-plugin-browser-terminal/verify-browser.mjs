@@ -61,6 +61,10 @@ try {
   assert.doesNotMatch(await lines(), /Install completed/);
   await press("ArrowRight");
   await wait("Installed");
+  assert.match(await lines(), /formatter/);
+  await press("/");
+  await page.keyboard.type("review-kit");
+  await press("Enter");
   await press("Space");
   await wait("Disable completed.");
   assert.match(await lines(), /◍ review-kit/);
