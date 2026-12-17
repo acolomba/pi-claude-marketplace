@@ -892,3 +892,105 @@ test("NFR-2: a hook run that rejects with no error is named by its type", async 
   // assert
   assert.deepStrictEqual(logged, ["[fork] fork SubagentStart hooks failed (string)"]);
 });
+
+test("D-RG6-04: two waiting forks of one skill keep their own agent names and launches", async () => {
+  // arrange
+  const slot = {};
+  const bus = createSubagentBusFake({ owner: "registered", answer: "started" });
+  const ids = [REQUEST_ID, "5e6f7081-92a3-4b4c-8d5e-6f708192a3b4"];
+  const runner = createForkRunner(bus, {
+    env: {},
+    createRequestId: () => ids.shift() ?? "",
+    openLimits: () => [],
+    hooks: recordingHooks().hooks,
+    slot,
+  });
+  const second = "general-purpose-fork-5e6f7081";
+  const writing = runner.run({ ...START, settings: { effort: undefined, limits: ["Write"] } }, CTX);
+  const running = runner.run({ ...START, settings: { effort: undefined, limits: ["Bash"] } }, CTX);
+  await delegationOpened();
+  const launches = [readForkLaunch(AGENT, slot), readForkLaunch(second, slot)];
+
+  // act
+  bus.respond(REQUEST_ID, DONE);
+  const firstEnd = await writing;
+
+  // assert
+  assert.deepStrictEqual(launches, [
+    { kind: "launch", launch: { rules: ["Write", "Agent"] } },
+    { kind: "launch", launch: { rules: ["Bash", "Agent"] } },
+  ]);
+  assert.deepStrictEqual(firstEnd, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(
+    [readForkLaunch(AGENT, slot), readForkLaunch(second, slot), bus.disposals()],
+    [{ kind: "missing" }, { kind: "launch", launch: { rules: ["Bash", "Agent"] } }, 1],
+  );
+  bus.respond("5e6f7081-92a3-4b4c-8d5e-6f708192a3b4", DONE);
+  assert.deepStrictEqual(await running, { kind: "result", status: "completed", text: "Done." });
+});
+
+for (const { label, options, settle, end } of [
+  {
+    label: "a completed fork",
+    options: { owner: "registered", answer: "terminal", terminal: DONE },
+    settle: undefined,
+    end: { kind: "result", status: "completed", text: "Done." },
+  },
+  {
+    label: "a failed fork",
+    options: {
+      owner: "registered",
+      answer: "terminal",
+      terminal: { status: "failed", error: "boom" },
+    },
+    settle: undefined,
+    end: { kind: "result", status: "failed", text: "boom" },
+  },
+  {
+    label: "a cancelled fork",
+    options: { owner: "registered", answer: "terminal", terminal: { status: "cancelled" } },
+    settle: undefined,
+    end: { kind: "result", status: "cancelled", text: "[Request interrupted by user]" },
+  },
+  {
+    label: "a fork ended by a shutdown",
+    options: { owner: "registered", answer: "started" },
+    settle: (runner: ReturnType<typeof createForkRunner>) => {
+      runner.endAll();
+    },
+    end: { kind: "shutdown" },
+  },
+  {
+    label: "a fork whose registration is refused",
+    options: { owner: "refused", refusal: "too many agents" },
+    settle: undefined,
+    end: { kind: "result", status: "failed", text: "too many agents" },
+  },
+  {
+    label: "a fork whose start is unanswered",
+    options: { owner: "registered" },
+    settle: undefined,
+    end: { kind: "inline", reason: "not-loaded" },
+  },
+] satisfies {
+  label: string;
+  options: SubagentBusFakeOptions;
+  settle: ((runner: ReturnType<typeof createForkRunner>) => void) | undefined;
+  end: unknown;
+}[]) {
+  test(`D-RG6-04: ${label} leaves no launch`, async () => {
+    // arrange
+    const slot = {};
+    const { runner } = runnerOn(options, { slot });
+    const start = { ...START, settings: { effort: undefined, limits: ["Write"] } };
+
+    // act
+    const running = runner.run(start, CTX);
+    await delegationOpened();
+    settle?.(runner);
+    const ended = await running;
+
+    // assert
+    assert.deepStrictEqual([ended, readForkLaunch(AGENT, slot)], [end, { kind: "missing" }]);
+  });
+}

@@ -255,3 +255,89 @@ test("D-RG6-04: a child whose prompt names no agent refuses every call", async (
   // assert
   assert.deepStrictEqual(refusal, REFUSE_ALL);
 });
+
+for (const { label, event } of [
+  {
+    label: "a malformed agent tag",
+    event: startEvent(`<active_agent name="${AGENT}"/>\nYou run a task.`),
+  },
+  {
+    label: "two sections that name two agents",
+    event: {
+      ...TAGGED,
+      systemPromptOptions: {
+        customPrompt: `<active_agent name="${AGENT}"/>\n\n`,
+        appendSystemPrompt: '<active_agent name="Explore-fork-5e6f7081"/>\n\n',
+      },
+    } as BeforeAgentStartEvent,
+  },
+]) {
+  test(`D-RG6-04: a child whose prompt has ${label} refuses every call`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const slot = {};
+    setForkLaunch(AGENT, { rules: [] }, slot);
+    const { agentStart, toolCall: onToolCall } = loadChild(slot);
+    agentStart(event, CTX);
+
+    // act
+    const refusal = await onToolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(refusal, REFUSE_ALL);
+  });
+}
+
+for (const { label, slot } of [
+  {
+    label: "a slot that holds a plain object",
+    slot: { [Symbol.for("pi-claude-marketplace.fork-launch.v1")]: { [AGENT]: { rules: [] } } },
+  },
+  {
+    label: "a launch whose rules are no list",
+    slot: {
+      [Symbol.for("pi-claude-marketplace.fork-launch.v1")]: new Map([[AGENT, { rules: "Write" }]]),
+    },
+  },
+]) {
+  test(`D-RG6-04: a child that reads ${label} refuses every call`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const { agentStart, toolCall: onToolCall } = loadChild(slot);
+    agentStart(TAGGED, CTX);
+
+    // act
+    const refusal = await onToolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(refusal, REFUSE_ALL);
+  });
+}
+
+test("NFR-2: a judge that throws refuses the call with the main session's text", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: ["mcp__plugin_demo_srv"] }, slot);
+  const registered: string[] = [];
+  const listeners = new Map<string, unknown>();
+  const pi = piWithTools(registered, listeners);
+  when(() => pi.getAllTools())
+    .thenThrow(new TypeError("no tools"))
+    .times(1);
+  forkChild(pi, slot);
+  (listeners.get("before_agent_start") as StartListener)(TAGGED, CTX);
+
+  // act
+  const refusal = await (listeners.get("tool_call") as ToolCallListener)(
+    toolCall("mcp__plugin_demo_srv__pong", {}),
+    CTX,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Permission to use mcp__plugin_demo_srv__pong has been denied.",
+  });
+  verify(pi);
+});
