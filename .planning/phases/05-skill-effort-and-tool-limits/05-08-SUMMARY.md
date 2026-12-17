@@ -150,12 +150,13 @@ None in what the tasks change. Two wording fixes came from the checks:
 
 - markdownlint-cli2 (MD038) refused the code span `` ` *` ``. The three documents and the D-RG5-04 row now say "a trailing space and `*` fall away".
 - The evidence file's pi-subagents citation got its line numbers, `src/runs/background/async-execution.js:542-562`.
+- After the SUMMARY commit, the D-RG5-01 row was corrected in a follow-up commit: FMRUN-03 already states the nested-skill rule, so the row no longer says that it replaces the requirement's text. The `actuals` cover the three task commits.
 
 ## Questionable decisions
 
 1. The SAGAP-01 note leaves out the plan's phrase that the drafted request "would unblock the limits too", because that phrase leans on the old, wrong reason. The note says that a child-only entry of this extension could judge a child's calls, and that Phase 6 looks at such an entry.
 2. The rows D-RG5-01 to D-RG5-07 carry "settled autonomously 2026-12-16", the date of the rulings, as the plan asks. The last-updated line carries 2026-12-17, the date of the write.
-3. D-RG5-01 says that it replaces the "nested skills restore in order" text of FMRUN-03. REQUIREMENTS.md keeps that text, because no task may edit it. A maintainer may want the requirement reworded.
+3. D-RG5-01 notes that FMRUN-03 and the roadmap state the last-effort-wins rule in place of their first text, "nested skills restore in order". The first version of the row said that the row replaces that text, but the phase context had already reworded FMRUN-03. A follow-up commit corrected the row.
 4. The status rows for `effort` and `disallowed-tools` use `⚠`, because each departs from Claude Code in documented ways (the level goes up when no lower level exists, no turn boundary, no hook after a refusal, no limit in an in-process child).
 5. The "Not proven by a scenario" list comes from a read of the unit tests and the feature files. It is a judgment, not a generated list.
 6. The hook page says that Claude Code also runs no hook for a refused MCP tool or a path rule on the model's own input. This rests on probe c6 for MCP tools and research run r1 for path rules.
