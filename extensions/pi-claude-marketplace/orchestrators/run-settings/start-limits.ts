@@ -74,11 +74,15 @@ import type { AgentLimit, PiTools, ToolLimit } from "./limit-rules.ts";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
 
-// The management actions of pi-subagents 0.89.2 that start no child, now or
-// on a schedule. Every other action, an unknown one included, can start one
-// with no `subagent_launch` call: `resume`, `refine`, `append-step`,
-// `project.open`, and the schedule actions that run or plan a run.
-const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
+/**
+ * The management actions of pi-subagents 0.89.2 that start no child, now or
+ * on a schedule. Every other action, an unknown one included, can start one
+ * with no `subagent_launch` call: `resume`, `refine`, `append-step`,
+ * `project.open`, and the schedule actions that run or plan a run. An
+ * integration test compares it with the peer's own list of actions.
+ */
+// fallow-ignore-next-line unused-export -- agentStart below reads it in production, and the peer conformance test compares it with pi-subagents' own list.
+export const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
   "list",
   "get",
   "models",
