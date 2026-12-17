@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-12-17T01:41:52.734Z"
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-12-17T03:04:40.766Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: f8381f480a8ea9bf8ff61f3eb72534f04b0cefe7
+state_head: 2e1b219be7fb1f57db66dcc04a86881abf86945b
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 43
+  completed_plans: 44
   percent: 24
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 3 of 8 complete (05-04 next)
-Status: Executing
-Last activity: 2026-12-16 — Completed 05-03 (skill tool limits)
+Plan: 4 of 8 complete (05-05 next)
+Status: Ready to execute
+Last activity: 2026-12-16 — Completed 05-04 (MCP, proxy, and path tool limits)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -847,6 +847,7 @@ archived milestone artifacts.
 | Phase 05 P01 | 47min | 3 tasks | 32 files |
 | Phase 05 P02 | 39min | 3 tasks | 15 files |
 | Phase 05 P03 | 63min | 3 tasks | 20 files |
+| Phase 05 P04 | 75min | 3 tasks | 12 files |
 
 ## Decisions
 
@@ -1174,6 +1175,10 @@ archived milestone artifacts.
 - [Phase 05]: A limit's tool name is the text before its first parenthesis, so a malformed Bash( limits the whole Bash tool (D-RG5-04)
 - [Phase 05]: A rejected source proof of a subagent tool refuses the call with the limit's own text (D-RG4-01, fail closed)
 - [Phase 05]: Agent(), Agent(*), and an unclosed Agent( limit every agent type, like a bare Agent (D-RG5-04)
+- [Phase 05]: An MCP limit is judged before the PreToolUse hooks, so no hook runs for a refused MCP call, as in Claude Code (FMRUN-02, D-RG5-03)
+- [Phase 05]: A proxy call of pi-mcp-adapter under an MCP limit runs only when it shows another server or another tool; a bare name, a non-string tool or server, and a cut form of a limited tool are refused (D-RG5-03)
+- [Phase 05]: A path rule refuses before the hooks with Claude Code's R6 text, and a hook's rewrite into a limited path gets the two-line rewrite text naming the called tool (D-RG5-03)
+- [Phase 05]: A read of Pi's tools that throws refuses an Agent call under an Agent limit, while the hooks keep their own answer (D-RG4-01)
 
 ### mcp-4 decisions
 
@@ -1589,8 +1594,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T01:41:52.015Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-12-17T03:04:40.022Z
+Stopped at: Completed 05-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
