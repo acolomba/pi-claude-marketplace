@@ -77,6 +77,12 @@ The [fullscreen reference](https://code.claude.com/docs/en/fullscreen.md#use-the
 
 ## Preserve evidence and clean up
 
+For visual alignment, inspect rendered captures of both the reference and the candidate at comparable terminal dimensions. Compare spacing, wrapping, glyph weight, color, borders, scrollbar proportions, and focus indicators. Passing interaction tests does not establish visual similarity. If only the reference's character grid is available, record that limit and leave pixel-level alignment unverified.
+
+A saved ANSI recording can also be rendered in a passive xterm.js page beside the candidate, using the same font, theme, and dimensions. Disable input and leave the page disconnected from any terminal process. Label it as recorded-output comparison, which establishes appearance in that renderer but not the original terminal emulator. Account for different item counts when comparing thumb length.
+
+For a flow review, list each reachable tab, action, option, and return path. Mark each as directly observed, documentation-only, unverified, or inapplicable to Pi. Record the reason for each unverified flow. Do not describe a navigation sample as a review of all flows.
+
 Record the version, renderer, dimensions, fixture, exact inputs, decisive before/after lines, and process exit status. Preserve `/recording` and relevant `/screen` responses before stopping the session. Raw recordings contain ANSI sequences, so save them as JSON rather than pasting terminal escape bytes into Markdown. Clearly label a character-grid capture as terminal evidence. It does not prove font appearance, pixel-level rendering, or operating-system pointer behavior.
 
 Exit the panel with Escape, then send `/exit\r` at the ordinary prompt. Wait for `exited: true` and inspect the exit event in `/recording`. Call `/stop` for each session you created. After all researchers finish, stop the harness with SIGINT or SIGTERM and wait for it to exit. Its shutdown removes the generated Claude fixture after stopping its children and preserves the recordings in the printed artifact directory. Keep only the evidence needed for the research record, then remove temporary helper scripts and remaining study artifacts. Never remove another researcher's active session or a preexisting user plugin.

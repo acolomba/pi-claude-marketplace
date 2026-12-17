@@ -82,6 +82,11 @@ dragging, and keyboard behavior without accessing Ghostty. See `DESIGN-REVIEW.md
 for evidence and the command coverage audit, and `ALIGNMENT-REVIEW.md` for the
 fresh independent comparison and follow-up checks.
 
+`FLOW-COVERAGE.md` expands that review into named local flows and explicit
+unverified branches. `VISUAL-REVIEW.md` records the separate image review and
+the scrollbar glyph, color, and inset corrections. Neither is a production
+readiness verdict.
+
 ## Verification
 
 ```sh
