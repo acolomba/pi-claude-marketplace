@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 5
-current_phase_name: Skill Effort and Tool Limits
+current_phase: 06
+current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 05-08-PLAN.md
-last_updated: "2026-12-17T07:00:45.503Z"
+stopped_at: Phase 05 complete, ready to execute Phase 06
+last_updated: "2026-12-17T17:57:40.821Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 05 planned (8 plans)
-state_head: ec743250e29a6dbfb702d65286b11519a28d2f6b
+last_activity_desc: Phase 05 complete, transitioned to Phase 06
+state_head: 081ecbd507b9166a3e5a65b24cc9a1653032915e
 progress:
   total_phases: 17
-  completed_phases: 4
-  total_plans: 48
+  completed_phases: 5
+  total_plans: 57
   completed_plans: 48
-  percent: 24
+  percent: 29
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-14 after runtime-gaps Phase 1)
+See: `.planning/PROJECT.md` (updated 2026-12-17 after runtime-gaps Phase 5)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 4 — Subagent Hooks
+**Current focus:** Phase 6 — Forked Skills
 
 ## Current Position
 
-Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 8 of 8 complete (phase verification next)
-Status: All plans complete
-Last activity: 2026-12-17 — Completed 05-08 (documents for effort and tool limits)
+Phase: 06 — Forked Skills
+Plan: Not started
+Status: Ready to execute
+Last activity: 2026-12-17 — Phase 05 complete, transitioned to Phase 06
 
-Progress: [██░░░░░░░░] 24%
+Progress: [███░░░░░░░] 29%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1613,7 +1613,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-17T07:00:44.762Z
-Stopped at: Completed 05-08-PLAN.md
+Stopped at: Phase 05 complete, ready to execute Phase 06
 Resume file: None
 
 ### Phase 2 completion-helper notes

@@ -1429,6 +1429,13 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ A skill's or command's `effort` sets the thinking level of its run, and its
+  `disallowed-tools` refuses the named tools, for a typed start and for one by
+  the model: built-in tools, command and path rules, MCP tools under either
+  implementation and through the proxy, `Agent`, `Skill`, and `Workflow`; the
+  limits follow into a background child; every end of the run gives the
+  session its own settings back; and a hook's `if` and a limit read a shell
+  command as Claude Code 2.1.348 does -- runtime-gaps Phase 5 (FMRUN-01..03)
 - ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
   `subagent` tool with Claude Code's field names, and `SubagentStart` and
   `SubagentStop` run once for each child: in a background child with full
@@ -3239,3 +3246,5 @@ _Last updated: 2026-12-16 after D-RG4-01 to D-RG4-05, settled autonomously and p
 _Last updated: 2026-12-16 after runtime-gaps Phase 4 completed. HMAT-01 to HMAT-03 and HEVT-05 to HEVT-07 are verified, and Validated gains the Phase 4 entry._
 
 _Last updated: 2026-12-17 after D-RG5-01 to D-RG5-07, settled autonomously and pending the maintainer's review, recorded how long a skill's `effort` and `disallowed-tools` last, the effort words, the refusal of a limited tool, the names of a limit, the model's start of a skill, the install lines, and the limits of a child. D-RG5-06 amends D-CF1-05._
+
+_Last updated: 2026-12-17 after runtime-gaps Phase 5 completed. FMRUN-01 to FMRUN-03 are verified, and Validated gains the Phase 5 entry._
