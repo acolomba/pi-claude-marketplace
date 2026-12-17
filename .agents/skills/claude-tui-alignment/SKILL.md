@@ -13,7 +13,7 @@ Read repository instructions and the user's current decisions. Use the active pl
 
 If the work is tools-only, keep the skill and generic tools separable from the candidate design. At extraction, start a new branch from a freshly fetched base and transfer an explicit file allowlist. Do not merge the prototype branch or copy its planning artifacts, screenshots, fixtures, or UI implementation.
 
-Read [the review criteria](references/review-criteria.md) before designing. Read [the study procedure](references/study-procedure.md) before running tools. Use [the evidence record](references/evidence-record.md) for the comparison and handoff. These references distinguish project decisions from upstream facts.
+Read [the Pi differences inventory](references/pi-differences.md) and [the review criteria](references/review-criteria.md) before designing. Account explicitly for statuses, partial-install consent, support reasons, runtime companions, scopes/layers, and lifecycle differences in the review. Read [the study procedure](references/study-procedure.md) before running tools. Use [the evidence record](references/evidence-record.md) for the comparison and handoff. These references distinguish project decisions from upstream facts.
 
 ## Observe before designing
 

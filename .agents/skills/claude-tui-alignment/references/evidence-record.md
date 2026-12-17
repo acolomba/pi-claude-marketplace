@@ -28,6 +28,10 @@ Use these statuses: observed, documentation-only, unverified, and inapplicable. 
 
 Cover search Escape and focus, selection versus cursor, details/back, every operation and option, scoped removal, errors/retry, empty/long lists, resize, scrollbar mouse behavior, and reload. Expand the table for the actual command map. A local fixture does not establish remote credentials, downloads, or rate limits.
 
+## Pi differences coverage
+
+Work through [the Pi differences inventory](pi-differences.md) explicitly. For each applicable topic, record the current behavior, decision ID or capability gap, UI route, emitted command, and verified result or untested reason. Include every status, partial consent and hard refusal, per-component support explanations, runtime companions, scopes/layers and removal effects. Give this table to the independent reviewer; a general claim to preserve Pi differences is insufficient.
+
 ## Visual comparison
 
 Keep paired captures at the same rows/columns, theme, font, and renderer when possible. Record whether each capture is a live PTY, a passive recording, or a native terminal image. Compare spacing, one-line descriptions, icon alignment, logo visibility, search glyph/focus, scrollbar, feedback placement, and footer truthfulness. Describe missing native-font or OS-pointer evidence honestly.
