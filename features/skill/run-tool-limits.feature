@@ -501,3 +501,20 @@ Feature: Skill run tool limits
       | 2    | assistant   | tool call read {"path":"notes.txt"}                                                   |
       | 2    | tool result | read failed: The inherited tool limits cannot be read, so every tool call is refused. |
     Then the hooks record no runs
+
+  Scenario: A pi outside pi-subagents ignores the tool limits of the run that started it
+    Given pi runs with the scripted model outside pi-subagents and inherits this tool limits value:
+      """
+      ["Write"]
+      """
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                |
+      |       | write | {"path":"notes.txt","content":"changed"} |
+      | Done. |       |                                          |
+    When the user prompts "write the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                     |
+      | 1    | user        | write the notes                                          |
+      | 2    | user        | write the notes                                          |
+      | 2    | assistant   | tool call write {"path":"notes.txt","content":"changed"} |
+      | 2    | tool result | write returned: Successfully wrote to notes.txt          |

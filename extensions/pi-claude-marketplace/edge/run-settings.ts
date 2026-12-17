@@ -174,5 +174,10 @@ export function registerRunSettings(
     }
   });
 
-  pi.on("tool_call", toolLimitHandler(record, judge, judge.late));
+  pi.on(
+    "tool_call",
+    toolLimitHandler(record, judge, (event, ctx, rules) =>
+      judge.late(event, ctx, rules, record.agentLimitLost()),
+    ),
+  );
 }

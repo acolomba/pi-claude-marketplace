@@ -127,11 +127,14 @@ export interface ToolLimitJudge {
   /**
    * Resolves to the refusal of a call that `rules` limit, judged on the input
    * as the PreToolUse hooks left it, or to `undefined` for a call they leave.
+   * While `agentLimitLost` holds, the rules could not reach a background
+   * child, so every Agent call is refused as under a whole `Agent` rule.
    */
   readonly late: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
     rules: readonly string[],
+    agentLimitLost: boolean,
   ) => Promise<ToolCallEventResult | undefined>;
   /** Whether the load inherited one or more rules, or a value it cannot read. */
   readonly inheritsLimits: () => boolean;
@@ -199,6 +202,10 @@ const PATH_DENIED = "File is in a directory that is denied by your permission se
 
 const INHERITED_UNREADABLE =
   "The inherited tool limits cannot be read, so every tool call is refused.";
+
+// D-RG5-07: the rule that holds an open run's limits when they are too large
+// for the variable, because a background child it starts would get none.
+const WHOLE_AGENT_RULE = "Agent";
 
 const SKILL_TOOL = "Skill";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
@@ -786,8 +793,12 @@ export function createToolLimitJudge(
         mcpRefusal(pi, view, limits, event, noSuchTool)
       );
     },
-    late: async (event, ctx, rules) => {
-      const { limits, inheritedLimits } = compileLimits(rules, inheritedRules, ctx);
+    late: async (event, ctx, rules, agentLimitLost) => {
+      const { limits, inheritedLimits } = compileLimits(
+        agentLimitLost ? [...rules, WHOLE_AGENT_RULE] : rules,
+        inheritedRules,
+        ctx,
+      );
       const judged = [...limits, ...inheritedLimits.filter(hasSpecifier)];
       return (
         wholeToolRefusal(limits, event) ??

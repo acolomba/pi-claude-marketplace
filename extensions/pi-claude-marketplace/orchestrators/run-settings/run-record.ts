@@ -41,7 +41,9 @@
 // D-RG5-07: a main Pi's record puts its limits in the variable that a
 // pi-subagents background child reads at load, and removes it at every close
 // and at every session start. A child's record never touches it, because a
-// runner holds several child sessions in one process.
+// runner holds several child sessions in one process. When the limits are too
+// large for the variable, the record reports it, and the run's Agent calls
+// are refused while it is open, because its limits could not follow.
 
 import { thinkingLevelAtOrBelow } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -79,6 +81,11 @@ export interface RunRecord {
   /** The tool limits of every start of the open record, each once; none while closed. */
   readonly limits: () => readonly string[];
   /**
+   * Whether the open record's limits were too large for the variable, so a
+   * background child it starts would not get them (D-RG5-07).
+   */
+  readonly agentLimitLost: () => boolean;
+  /**
    * Drops the record and every pending start without touching the level,
    * then heals the level that the last run settings entry of `branch` left.
    */
@@ -99,6 +106,8 @@ interface OpenRecord {
   entered: boolean;
   /** The tool limits of every start of the run. */
   readonly limits: Set<string>;
+  /** Whether the last write of the limits to the variable was too large. */
+  agentLimitLost: boolean;
 }
 
 /**
@@ -132,7 +141,13 @@ export function createRunRecord(
   // set one as the level to restore.
   function openRecord(current: ThinkingLevel): OpenRecord {
     if (open === undefined) {
-      open = { restore: current, set: undefined, entered: false, limits: new Set() };
+      open = {
+        restore: current,
+        set: undefined,
+        entered: false,
+        limits: new Set(),
+        agentLimitLost: false,
+      };
     } else if (current !== (open.set ?? open.restore)) {
       open.restore = current;
       open.set = undefined;
@@ -150,7 +165,7 @@ export function createRunRecord(
     }
 
     if (!child && record.limits.size > known) {
-      writeChildLimits(env, [...record.limits]);
+      record.agentLimitLost = writeChildLimits(env, [...record.limits]) === "too-large";
     }
 
     if (settings.effort === undefined) {
@@ -243,6 +258,7 @@ export function createRunRecord(
       }
     },
     limits: () => (open === undefined ? [] : [...open.limits]),
+    agentLimitLost: () => open?.agentLimitLost === true,
     sessionStarted: (branch) => {
       open = undefined;
       pending.length = 0;

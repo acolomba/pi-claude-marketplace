@@ -77,7 +77,7 @@ test("FMRUN-02: refuses a write call under a Write limit with Claude Code's text
   const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED);
 
   // act
-  const refusal = await judge.late(WRITE_CALL, ctx, ["Write"]);
+  const refusal = await judge.late(WRITE_CALL, ctx, ["Write"], false);
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -93,9 +93,12 @@ test("FMRUN-02: passes a read call under a Write limit", async () => {
   const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
   // act
-  const refusal = await judge.late(toolCall("read", { path: "notes.txt" }), quietContext(), [
-    "Write",
-  ]);
+  const refusal = await judge.late(
+    toolCall("read", { path: "notes.txt" }),
+    quietContext(),
+    ["Write"],
+    false,
+  );
 
   // assert
   assert.strictEqual(refusal, undefined);
@@ -115,6 +118,7 @@ for (const { label, rules } of [
       toolCall("bash", { command: "echo hi" }),
       quietContext(),
       rules,
+      false,
     );
 
     // assert
@@ -135,7 +139,7 @@ for (const { rule, toolName, claudeName } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const refusal = await judge.late(toolCall(toolName, { pattern: "x" }), ctx, [rule]);
+    const refusal = await judge.late(toolCall(toolName, { pattern: "x" }), ctx, [rule], false);
 
     // assert
     assert.deepStrictEqual(refusal, {
@@ -152,10 +156,12 @@ test("D-RG5-04: the specifiers of one call are anchored with one read of the ses
   const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
   // act
-  const refusal = await judge.late(toolCall("grep", { pattern: "x" }), ctx, [
-    "Read(notes.txt)",
-    "Grep(TODO)",
-  ]);
+  const refusal = await judge.late(
+    toolCall("grep", { pattern: "x" }),
+    ctx,
+    ["Read(notes.txt)", "Grep(TODO)"],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -266,7 +272,7 @@ for (const { rule, call, refusal } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const judged = await judge.late(call, ctx, [rule]);
+    const judged = await judge.late(call, ctx, [rule], false);
 
     // assert
     assert.deepStrictEqual(judged, refusal);
@@ -280,10 +286,12 @@ test("D-RG5-03: a whole Read limit and a path rule give a rewrite into the path 
   const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
   // act
-  const refusal = await judge.late(toolCall("read", { path: "a.txt" }), ctx, [
-    "Read",
-    "Read(./a.txt)",
-  ]);
+  const refusal = await judge.late(
+    toolCall("read", { path: "a.txt" }),
+    ctx,
+    ["Read", "Read(./a.txt)"],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -330,7 +338,7 @@ for (const { command, refusal } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const answer = await judge.late(toolCall("bash", { command }), ctx, ["Bash(rm *)"]);
+    const answer = await judge.late(toolCall("bash", { command }), ctx, ["Bash(rm *)"], false);
 
     // assert
     assert.deepStrictEqual(answer, refusal);
@@ -347,6 +355,7 @@ test("D-RG5-03: a whole-tool limit and a command rule of one tool give the whole
     toolCall("bash", { command: "rm -f nofile" }),
     projectContext(),
     ["Bash(rm *)", "Bash"],
+    false,
   );
 
   // assert
@@ -365,6 +374,7 @@ test("D-RG5-03: a PowerShell rule refuses the matching command with its own name
     toolCall("powershell", { command: "Remove-Item notes.txt" }),
     projectContext(),
     ["PowerShell(Remove-Item *)"],
+    false,
   );
 
   // assert
@@ -383,7 +393,7 @@ for (const { label, call } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const refusal = await judge.late(call, projectContext(), ["Bash(rm *)"]);
+    const refusal = await judge.late(call, projectContext(), ["Bash(rm *)"], false);
 
     // assert
     assert.strictEqual(refusal, undefined);
@@ -415,7 +425,7 @@ for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
-    const refusal = await judge.late(RUNNER_CALL, quietContext(), [rule]);
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), [rule], false);
 
     // assert
     assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -429,7 +439,12 @@ test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", 
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
-  const refusal = await judge.late(toolCall("subagent_launch", {}), quietContext(), ["Agent"]);
+  const refusal = await judge.late(
+    toolCall("subagent_launch", {}),
+    quietContext(),
+    ["Agent"],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -442,7 +457,7 @@ test("D-RG4-01: an Agent limit passes a subagent tool from another source", asyn
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
-  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"], false);
 
   // assert
   assert.strictEqual(refusal, undefined);
@@ -469,7 +484,7 @@ for (const { label, call, rules } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, { view });
 
     // act
-    const refusal = await judge.late(call, quietContext(), rules);
+    const refusal = await judge.late(call, quietContext(), rules, false);
 
     // assert
     assert.strictEqual(refusal, undefined);
@@ -484,7 +499,12 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
-    const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:reviewer)", rule]);
+    const refusal = await judge.late(
+      RUNNER_CALL,
+      quietContext(),
+      ["Agent(demo:reviewer)", rule],
+      false,
+    );
 
     // assert
     assert.deepStrictEqual(refusal, {
@@ -501,7 +521,12 @@ test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent 
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
-  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:runner)", "Agent"]);
+  const refusal = await judge.late(
+    RUNNER_CALL,
+    quietContext(),
+    ["Agent(demo:runner)", "Agent"],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -527,7 +552,7 @@ for (const { label, rejection, kind } of [
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
-    const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"], false);
 
     // assert
     assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -549,7 +574,7 @@ test("D-RG4-01: a read of Pi's tools that throws refuses an Agent call with one 
   );
 
   // act
-  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"], false);
 
   // assert
   assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -739,7 +764,12 @@ test("FMRUN-02: the late judge refuses an MCP call that the hooks left with the 
   });
 
   // act
-  const refusal = await judge.late(toolCall(ADAPTER_PONG, {}), quietContext(), [ADAPTER_PONG]);
+  const refusal = await judge.late(
+    toolCall(ADAPTER_PONG, {}),
+    quietContext(),
+    [ADAPTER_PONG],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -958,9 +988,12 @@ for (const { label, input, refusal } of [
     });
 
     // act
-    const judged = await judge.late(toolCall("mcp", input), quietContext(), [
-      "mcp__plugin_limitdemo_stub__echo",
-    ]);
+    const judged = await judge.late(
+      toolCall("mcp", input),
+      quietContext(),
+      ["mcp__plugin_limitdemo_stub__echo"],
+      false,
+    );
 
     // assert
     assert.deepStrictEqual(judged, refusal);
@@ -1028,6 +1061,7 @@ for (const rule of ["Skill", "Skill()", "Skill(*)", "Skill(demo:review"]) {
       toolCall("run_plugin_command", { command: "demo:deploy" }),
       quietContext(),
       [rule],
+      false,
     );
 
     // assert
@@ -1042,7 +1076,12 @@ test("FMRUN-02: the limit Skill refuses a read of a staged SKILL.md without read
   const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED);
 
   // act
-  const refusal = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, ["Skill"]);
+  const refusal = await judge.late(
+    toolCall("read", { path: STAGED_REVIEW }),
+    ctx,
+    ["Skill"],
+    false,
+  );
 
   // assert
   assert.deepStrictEqual(refusal, SKILL_DENIED);
@@ -1059,6 +1098,7 @@ test("FMRUN-02: the whole Skill limit refuses before a name limit, with its own 
     toolCall("run_plugin_command", { command: "demo:review" }),
     quietContext(),
     ["Skill(demo:review)", "Skill"],
+    false,
   );
 
   // assert
@@ -1088,9 +1128,12 @@ for (const { rule, command, refusal } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const judged = await judge.late(toolCall("run_plugin_command", { command }), quietContext(), [
-      rule,
-    ]);
+    const judged = await judge.late(
+      toolCall("run_plugin_command", { command }),
+      quietContext(),
+      [rule],
+      false,
+    );
 
     // assert
     assert.deepStrictEqual(judged, refusal);
@@ -1102,9 +1145,12 @@ test("FMRUN-02: a name limit passes a run_plugin_command call whose command is n
   const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
   // act
-  const judged = await judge.late(toolCall("run_plugin_command", { command: 7 }), quietContext(), [
-    "Skill(demo:review)",
-  ]);
+  const judged = await judge.late(
+    toolCall("run_plugin_command", { command: 7 }),
+    quietContext(),
+    ["Skill(demo:review)"],
+    false,
+  );
 
   // assert
   assert.strictEqual(judged, undefined);
@@ -1137,9 +1183,12 @@ for (const { label, requested, home } of [
     const judge = createToolLimitJudge(pi, names, NO_INHERITED, { home: () => home });
 
     // act
-    const refusal = await judge.late(toolCall("read", { path: requested }), ctx, [
-      "Skill(demo:review)",
-    ]);
+    const refusal = await judge.late(
+      toolCall("read", { path: requested }),
+      ctx,
+      ["Skill(demo:review)"],
+      false,
+    );
 
     // assert
     assert.deepStrictEqual(refusal, SKILL_BLOCKED);
@@ -1161,7 +1210,7 @@ for (const { rule, claudeName } of [
     const judge = createToolLimitJudge(pi, names, NO_INHERITED);
 
     // act
-    const judged = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, [rule]);
+    const judged = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, [rule], false);
 
     // assert
     assert.strictEqual(judged, undefined);
@@ -1177,7 +1226,7 @@ test("FMRUN-02: a Skill limit passes a read of one of Pi's own skills", async ()
   const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED);
 
   // act
-  const judged = await judge.late(toolCall("read", { path: own }), ctx, ["Skill"]);
+  const judged = await judge.late(toolCall("read", { path: own }), ctx, ["Skill"], false);
 
   // assert
   assert.strictEqual(judged, undefined);
@@ -1197,6 +1246,7 @@ test("FMRUN-02: a Skill limit passes a read of another file of a staged skill wi
     }),
     ctx,
     ["Skill"],
+    false,
   );
 
   // assert
@@ -1213,7 +1263,7 @@ for (const { label, call } of [
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
 
     // act
-    const judged = await judge.late(call, quietContext(), ["Skill"]);
+    const judged = await judge.late(call, quietContext(), ["Skill"], false);
 
     // assert
     assert.strictEqual(judged, undefined);
@@ -1230,7 +1280,12 @@ test("FMRUN-02: a name table that fails to load under a Skill name limit rejects
 
   // act & assert
   await assert.rejects(
-    judge.late(toolCall("read", { path: STAGED_REVIEW }), readContext(1), ["Skill(demo:review)"]),
+    judge.late(
+      toolCall("read", { path: STAGED_REVIEW }),
+      readContext(1),
+      ["Skill(demo:review)"],
+      false,
+    ),
     RangeError,
   );
 });
@@ -1456,7 +1511,7 @@ test("D-RG5-07: the late judge refuses an inherited Bash(rm *) command with the 
   const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Bash(rm *)"));
 
   // act
-  const refusal = await judge.late(toolCall("bash", { command: "rm -f x" }), ctx, []);
+  const refusal = await judge.late(toolCall("bash", { command: "rm -f x" }), ctx, [], false);
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -1472,7 +1527,7 @@ test("D-RG5-07: the late judge leaves an inherited rule without a specifier to t
   const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Write", "Skill", "Agent"));
 
   // act
-  const refusal = await judge.late(WRITE_CALL, quietContext(), []);
+  const refusal = await judge.late(WRITE_CALL, quietContext(), [], false);
 
   // assert
   assert.strictEqual(refusal, undefined);
@@ -1490,7 +1545,7 @@ test("D-RG5-07: the late judge refuses an inherited Agent(<type>) with the main 
   );
 
   // act
-  const refusal = await judge.late(RUNNER_CALL, quietContext(), []);
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), [], false);
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -1510,6 +1565,7 @@ test("D-RG5-07: the late judge refuses an inherited Skill(<name>) with the main 
     toolCall("run_plugin_command", { command: "demo:deploy" }),
     quietContext(),
     [],
+    false,
   );
 
   // assert
@@ -1527,7 +1583,7 @@ test("D-RG5-07: the late judge refuses a direct call of an inherited MCP tool wi
   );
 
   // act
-  const refusal = await judge.late(toolCall(ADAPTER_PONG, {}), quietContext(), []);
+  const refusal = await judge.late(toolCall(ADAPTER_PONG, {}), quietContext(), [], false);
 
   // assert
   assert.deepStrictEqual(refusal, disabledInChild(ADAPTER_PONG));
@@ -1545,4 +1601,118 @@ test("D-RG5-07: an inherited path rule refuses a read before the hooks with the 
   // assert
   assert.deepStrictEqual(refusal, PATH_DENIED);
   verify(ctx);
+});
+
+const ADAPTER_PING = "mcp__plugin_demo_srv__ping";
+
+test("D-RG5-07: an inherited path rule refuses a hook's rewrite into the path with the two lines of the rewrite text", async () => {
+  // arrange
+  const ctx = projectContext(2);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./a.txt)"));
+
+  // act
+  const refusal = await judge.late(toolCall("read", { path: "a.txt" }), ctx, [], false);
+
+  // assert
+  assert.deepStrictEqual(refusal, rewriteDenied("Read"));
+  verify(ctx);
+});
+
+test(`D-RG5-07: an inherited ${ADAPTER_PING} refuses a direct call before the hooks with the child text`, async () => {
+  // arrange
+  const view = placingView(ADAPTER_PING, adapterTool(ADAPTER_PING));
+  const judge = createToolLimitJudge(
+    listingPi("read", ADAPTER_PING),
+    idleNames(),
+    inheritedRules(ADAPTER_PING),
+    { view },
+  );
+
+  // act
+  const refusal = await judge.early(toolCall(ADAPTER_PING, {}), quietContext(), []);
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild(ADAPTER_PING));
+  verify(view);
+});
+
+test(`D-RG5-07: an inherited ${ADAPTER_PING} refuses a proxy call before the hooks with the child text naming the proxied tool`, async () => {
+  // arrange
+  const view = proxyView(true);
+  const judge = createToolLimitJudge(listingPi("mcp"), idleNames(), inheritedRules(ADAPTER_PING), {
+    view,
+  });
+
+  // act
+  const refusal = await judge.early(toolCall("mcp", { tool: "ping" }), quietContext(), []);
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("ping"));
+  verify(view);
+});
+
+test("D-RG5-07: a child's record limits use the main texts and add to the inherited ones", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Write"));
+  const bash = toolCall("bash", { command: "ls" });
+
+  // act
+  const judged = [
+    await judge.early(WRITE_CALL, quietContext(), ["Bash"]),
+    await judge.early(bash, quietContext(), ["Bash"]),
+    await judge.late(bash, quietContext(), ["Bash"], false),
+  ];
+
+  // assert
+  assert.deepStrictEqual(judged, [
+    disabledInChild("write"),
+    undefined,
+    { block: true, reason: "Permission to use Bash has been denied." },
+  ]);
+});
+
+test("D-RG5-07: while the run's limits are too large for the variable, the late judge refuses an Agent call", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(true));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Write"], true);
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  verify(view);
+});
+
+test("D-RG4-01: while the run's limits are too large for the variable, a subagent tool from another source passes", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(false));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Write"], true);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+test("D-RG5-07: while the run's limits are too large for the variable, a call that starts no child is judged by the rules alone", async () => {
+  // arrange
+  const pi = quietPi();
+  const view = quietView();
+  const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("read", { path: "notes.txt" }),
+    quietContext(),
+    ["Write"],
+    true,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(pi);
+  verify(view);
 });

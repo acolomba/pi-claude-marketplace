@@ -39,11 +39,13 @@ type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
 
 /**
  * A run record that writes each call it gets to `calls`, and runs `fault`
- * after each call when a case passes one. Its limits are `limits`.
+ * after each call when a case passes one. Its limits are `limits`, and
+ * `agentLimitLost` answers whether they were too large for the variable.
  */
 function recordingRecord(
   fault?: () => never,
   limits: readonly string[] = [],
+  agentLimitLost = false,
 ): {
   readonly record: RunRecord;
   readonly calls: string[];
@@ -81,6 +83,7 @@ function recordingRecord(
         called("model selected");
       },
       limits: () => limits,
+      agentLimitLost: () => agentLimitLost,
     },
     calls,
   };
@@ -600,7 +603,7 @@ test("FMRUN-02: a tool call under the record's limits gets the judge's answer", 
   const { record } = recordingRecord(undefined, ["Write", "Bash"]);
   const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  when(() => judge.late(WRITE_CALL, ctx, ["Write", "Bash"]))
+  when(() => judge.late(WRITE_CALL, ctx, ["Write", "Bash"], false))
     .thenResolve(WRITE_REFUSAL)
     .times(1);
   const { toolCall } = register(record, judge);
@@ -619,7 +622,7 @@ test("FMRUN-02: a tool call that the judge leaves is left", async () => {
   const { record } = recordingRecord(undefined, ["Bash"]);
   const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  when(() => judge.late(WRITE_CALL, ctx, ["Bash"]))
+  when(() => judge.late(WRITE_CALL, ctx, ["Bash"], false))
     .thenResolve(undefined)
     .times(1);
   const { toolCall } = register(record, judge);
@@ -643,7 +646,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
       },
     });
     const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
-    when(() => judge.late(WRITE_CALL, ctx, ["Write"]))
+    when(() => judge.late(WRITE_CALL, ctx, ["Write"], false))
       .thenResolve(WRITE_REFUSAL)
       .times(1);
     const { toolCall } = register(record, judge);
@@ -664,7 +667,7 @@ test("NFR-2: a judge that throws refuses the call while a limit is open, with on
   const { record } = recordingRecord(undefined, ["Bash"]);
   const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  when(() => judge.late(WRITE_CALL, ctx, ["Bash"]))
+  when(() => judge.late(WRITE_CALL, ctx, ["Bash"], false))
     .thenReject(new TypeError("no tools"))
     .times(1);
   const { toolCall } = register(record, judge);
@@ -868,4 +871,22 @@ test("D-RG5-07: through the late handler of a child with no open record, an inhe
   });
   verify(tools);
   verify(ctx);
+});
+
+test("D-RG5-07: the late handler passes whether the open record lost its limits to the judge", async () => {
+  // arrange
+  const { record } = recordingRecord(undefined, ["Write"], true);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.late(WRITE_CALL, ctx, ["Write"], true))
+    .thenResolve(undefined)
+    .times(1);
+  const { toolCall } = register(record, judge);
+
+  // act
+  const outcome = await toolCall(WRITE_CALL, ctx);
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  verify(judge);
 });

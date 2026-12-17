@@ -177,6 +177,16 @@ Given(
   },
 );
 
+// D-RG5-07: a Pi that a Bash command of a limited run starts copies the
+// variable too, but carries no background-child marker.
+Given(
+  "pi runs with the scripted model outside pi-subagents and inherits this tool limits value:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, value: string) {
+    await this.usePiWithProfile({ companions: [], runSettingsVariable: value });
+  },
+);
+
 // D-CF1-07: an untrusted profile Pi starts with no entry in Pi's trust store.
 Given(
   "pi runs with the scripted model and these companions in an untrusted project:",

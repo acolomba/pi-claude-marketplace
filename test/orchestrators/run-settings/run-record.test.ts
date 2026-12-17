@@ -938,3 +938,47 @@ describe("the variable of a background child", () => {
     );
   });
 });
+
+describe("agentLimitLost", () => {
+  test("D-RG5-07: a record whose limits fit the variable has lost no limit", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi, { env: {} });
+
+    // act
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // assert
+    assert.strictEqual(record.agentLimitLost(), false);
+  });
+
+  test("D-RG5-07: a record whose limits grew too large for the variable reports the lost limit while it is open", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi, { env: {} });
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+
+    // act
+    record.start({ effort: undefined, limits: ["x".repeat(65_536)] }, undefined);
+    const open = record.agentLimitLost();
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(
+      { open, closed: record.agentLimitLost() },
+      { open: true, closed: false },
+    );
+  });
+
+  test("D-RG5-07: a child's record never reports a lost limit", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi, { env: {}, child: true });
+
+    // act
+    record.start({ effort: undefined, limits: ["x".repeat(65_536)] }, undefined);
+
+    // assert
+    assert.strictEqual(record.agentLimitLost(), false);
+  });
+});
