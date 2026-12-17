@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: plugin-search
-milestone_name: Plugin Search
-current_phase: null
-current_phase_name: null
-status: Awaiting next milestone
-stopped_at: "Milestone plugin-search closed; PR #374 merged"
-last_updated: "2026-12-16T12:00:00.000Z"
-last_activity: 2026-12-16
-last_activity_desc: Milestone plugin-search completed and archived
-state_head: 210f51b3a2ed1e1a6e0df62c8c7a8863555df141
+milestone: scope-isolation
+milestone_name: Scope Isolation
+status: planning
+last_updated: "2026-12-17T14:18:16.642Z"
+last_activity: 2026-12-17
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 35
-  completed_plans: 35
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -31,12 +26,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Milestone plugin-search complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone; PR #374 (`features/plugin-search`) merged to main 2026-12-16 as squash `7d82fec3`
-Last activity: 2026-12-16 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
-
-Progress: [██████████] 100%
+Status: Defining requirements
+Last activity: 2026-12-17 — Milestone scope-isolation started
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3

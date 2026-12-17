@@ -21,6 +21,21 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
+## Current Milestone: scope-isolation -- Scope Isolation
+
+**Goal:** Keep user and project installations independent when two paths
+lead to the same directory. Preserve installed data and the workflow
+engine's discovery rules.
+
+- First, protect shared scope roots, including symlink aliases. A single
+  installation can appear twice and a project uninstall can remove it
+  from the user scope.
+- Then, address the shared workflow directory when Pi starts at home with
+  `PI_CODING_AGENT_DIR` unset. The two installation records and locks
+  remain separate in this case.
+- Discuss how to handle ambiguous ownership and recovery with the operator
+  before changing policy or paths. Keep the TUI prototype out of scope.
+
 ## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`)
 
 **Goal:** Add `/claude:plugin search <term>... [--scope user|project]`, a
@@ -1392,7 +1407,8 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-No milestone is active. The next one starts with `/new-gsd-milestone <name>`.
+Scope Isolation covers identical scope roots first and shared workflow
+directories second. See [REQUIREMENTS.md](REQUIREMENTS.md).
 
 The 42 active plugin-search requirements are validated and archived in
 [milestones/plugin-search-REQUIREMENTS.md](milestones/plugin-search-REQUIREMENTS.md).
@@ -3207,3 +3223,5 @@ _Last updated: 2026-12-15 after D-PS-13 to D-PS-15 recorded the status cache, an
 _Last updated: 2026-12-15 after the code review amended D-PS-14: the root folder of the marketplace, the rule for whole-second times, and the limit after an upgrade._
 
 _Last updated: 2026-12-16 after the plugin-search milestone closed: its section is now a Previous Milestone with a status, Active names no milestone, and Validated gains two entries._
+
+_Last updated: 2026-12-17 when the scope-isolation milestone started._
