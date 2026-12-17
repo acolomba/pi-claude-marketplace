@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-03-PLAN.md
-last_updated: "2026-12-17T21:39:17.503Z"
+stopped_at: Completed 06-04-PLAN.md
+last_updated: "2026-12-17T23:01:09.196Z"
 last_activity: 2026-12-17
-last_activity_desc: Completed 06-03-PLAN.md
-state_head: 0fe362d163a929872676e8fceca50de4b3ec7981
+last_activity_desc: Completed 06-04-PLAN.md
+state_head: cc48bd69f1ed1de735a32eea73ca6f34df5ae40e
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 51
+  completed_plans: 52
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 4 of 9
+Plan: 5 of 9
 Status: Ready to execute
-Last activity: 2026-12-17 — Completed 06-03-PLAN.md
+Last activity: 2026-12-17 — Completed 06-04-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -855,6 +855,7 @@ archived milestone artifacts.
 | Phase 06 P01 | 75min | 2 tasks | 20 files |
 | Phase 06 P02 | 66min | 2 tasks | 20 files |
 | Phase 06 P03 | 49min | 3 tasks | 18 files |
+| Phase 06 P04 | 54min | 2 tasks | 18 files |
 
 ## Decisions
 
@@ -1210,6 +1211,8 @@ archived milestone artifacts.
 - [Phase 06]: 06-03: a fork's launch rules are the skill's limits, then the open run's, each once, then the whole rule Agent when the list is not empty
 - [Phase 06]: 06-03: no Workflow rule is added: a waiting child loads no pi-dynamic-workflows tool, so a Workflow call cannot start a grandchild there
 - [Phase 06]: 06-03: a fork with a rule fails when fork-child.ts is missing or its child left no mark; a fork with no rule runs on with one debug line
+- [Phase 06]: A read forks only when it is whole: no offset past line 1, no limit, and the returned text equals the file (D-RG6-01).
+- [Phase 06]: A stop during a fork's wait wins over a late response; the fork ends as [Request interrupted by user] (T-06-21).
 
 ### mcp-4 decisions
 
@@ -1625,8 +1628,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T21:39:16.265Z
-Stopped at: Completed 06-03-PLAN.md
+Last session: 2026-12-17T23:01:07.971Z
+Stopped at: Completed 06-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
