@@ -142,7 +142,6 @@ When("the user sends the message {string}", async function (this: ScenarioWorld,
   this.recordResults(await sendMessage(this.pi, message), "session");
 });
 
-// HAR-03: the turn keeps every record and log line from the prompt on.
 // D-RG5-02: the session holds no custom entry of `customType`, such as the
 // run settings entry of a start that changed no level. A table cannot state
 // an absence.
@@ -157,6 +156,7 @@ Then(
   },
 );
 
+// HAR-03: the turn keeps every record and log line from the prompt on.
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
   const prompt = expandTokens(text, this.tokens);
   const harness = this.profileHarness();
