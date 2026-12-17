@@ -17,7 +17,6 @@ import {
   failingPi,
   idleNames,
   limitsOf,
-  listingPi,
   namesOf,
   projectContext,
   provingView,
@@ -41,7 +40,7 @@ for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]
     const view = provingView("subagent", Promise.resolve("own"));
 
     // act
-    const refusal = await judgeAgentCall(listingPi(), view, limitsOf([rule]), RUNNER_CALL);
+    const refusal = await judgeAgentCall(quietPi(), view, limitsOf([rule]), RUNNER_CALL);
 
     // assert
     assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -55,7 +54,7 @@ test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", 
 
   // act
   const refusal = await judgeAgentCall(
-    listingPi(),
+    quietPi(),
     view,
     limitsOf(["Agent"]),
     toolCall("subagent_launch", {}),
@@ -71,7 +70,7 @@ test("D-RG5-04: an Agent limit refuses a subagent tool whose source proves nothi
   const view = provingView("subagent", Promise.resolve("unknown"));
 
   // act
-  const refusal = await judgeAgentCall(listingPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
+  const refusal = await judgeAgentCall(quietPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
 
   // assert
   assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -83,7 +82,7 @@ test("D-RG4-01: an Agent limit passes a subagent tool from another source", asyn
   const view = provingView("subagent", Promise.resolve("foreign"));
 
   // act
-  const refusal = await judgeAgentCall(listingPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
+  const refusal = await judgeAgentCall(quietPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
 
   // assert
   assert.strictEqual(refusal, undefined);
@@ -129,7 +128,7 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent(demo:reviewer)", rule]),
       RUNNER_CALL,
@@ -156,7 +155,7 @@ for (const { toolName, agent } of [
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent(demo:runner)"]),
       toolCall(toolName, { agent, task: "Run the tests." }),
@@ -178,7 +177,7 @@ test("D-RG5-03: the limit Agent(demo:review:security) refuses the alias of the a
 
   // act
   const refusal = await judgeAgentCall(
-    listingPi(),
+    quietPi(),
     view,
     limitsOf(["Agent(demo:review:security)"]),
     toolCall("subagent", { agent: "pi-claude-marketplace-demo-review-security", task: "Check." }),
@@ -261,7 +260,7 @@ for (const action of [
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent"]),
       toolCall("subagent", { action, id: "run-1", agent: "worker", message: "Go on." }),
@@ -433,7 +432,7 @@ for (const { label, input } of [
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent"]),
       toolCall("subagent", input),
@@ -452,7 +451,7 @@ for (const action of [null, "", "null"]) {
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent"]),
       toolCall("subagent", { action, agent: "worker", task: "Work." }),
@@ -464,6 +463,26 @@ for (const action of [null, "", "null"]) {
   });
 }
 
+type Exposure = ReturnType<ExtensionAPI["getAllTools"]>[number]["exposure"];
+
+/**
+ * A Pi that lists `subagent` and `subagent_launch` with `exposure` once, and
+ * reads its active tools once when `active` is given.
+ */
+function launchPi(exposure: Exposure, active?: readonly string[]): ExtensionAPI {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  when(() => pi.getAllTools())
+    .thenReturn([toolInfo("subagent"), { ...toolInfo("subagent_launch"), exposure }])
+    .times(1);
+  if (active !== undefined) {
+    when(() => pi.getActiveTools())
+      .thenReturn([...active])
+      .times(1);
+  }
+
+  return pi;
+}
+
 for (const { label, call } of [
   { label: "a tasks run", call: TASKS_CALL },
   { label: "a chain", call: toolCall("subagent", { chain: [{ agent: "demo:reviewer" }] }) },
@@ -472,7 +491,7 @@ for (const { label, call } of [
   test(`D-RG5-04: a whole Agent limit refuses ${label} when Pi has no subagent_launch to ask before each child`, async () => {
     // arrange
     const view = provingView("subagent", Promise.resolve("own"));
-    const pi = listingPiTimes(2, "subagent");
+    const pi = listingPiTimes(1, "subagent");
 
     // act
     const refusal = await judgeAgentCall(pi, view, limitsOf(["Agent"]), call);
@@ -486,7 +505,7 @@ for (const { label, call } of [
   test(`D-RG5-04: a whole Agent limit leaves ${label} to the subagent_launch call before each child`, async () => {
     // arrange
     const view = quietView();
-    const pi = listingPiTimes(1, "subagent", "subagent_launch");
+    const pi = launchPi("deferred");
 
     // act
     const refusal = await judgeAgentCall(pi, view, limitsOf(["Agent"]), call);
@@ -498,13 +517,88 @@ for (const { label, call } of [
   });
 }
 
-test("D-RG5-04: a whole Agent limit refuses a workflow when the read of Pi's tools throws", async () => {
+for (const { label, pi } of [
+  { label: "a codemode tool", pi: () => launchPi("codemode") },
+  { label: "an active direct tool", pi: () => launchPi("direct", ["read", "subagent_launch"]) },
+]) {
+  test(`D-RG5-04: a whole Agent limit leaves a workflow to subagent_launch as ${label}, which the model can call`, async () => {
+    // arrange
+    const view = quietView();
+    const tools = pi();
+
+    // act
+    const refusal = await judgeAgentCall(
+      tools,
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", { workflow: "review" }),
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(tools);
+    verify(view);
+  });
+}
+
+for (const { label, pi } of [
+  { label: "an inactive direct tool", pi: () => launchPi("direct", ["read", "subagent"]) },
+  { label: "a hidden tool", pi: () => launchPi("hidden") },
+  { label: "a model-only tool", pi: () => launchPi("model-only") },
+]) {
+  test(`D-RG5-04: a whole Agent limit refuses a workflow when subagent_launch is ${label}, which the model cannot call`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve("own"));
+    const tools = pi();
+
+    // act
+    const refusal = await judgeAgentCall(
+      tools,
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", { workflow: "review" }),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(tools);
+    verify(view);
+  });
+}
+
+test("D-RG5-04: a whole Agent limit refuses a workflow with one debug line when the read of Pi's tools throws", async (t) => {
   // arrange
-  const view = quietView();
+  const diagnostics = captureDebugLog(t);
+  const view = provingView("subagent", Promise.resolve("own"));
+  const pi = failingPi(new RangeError("tools unreadable"));
+
+  // act
+  const refusal = await judgeAgentCall(
+    pi,
+    view,
+    limitsOf(["Agent"]),
+    toolCall("subagent", { workflow: "review" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  assert.deepStrictEqual(diagnostics, [
+    "[run-settings] listing the tools for subagent_launch failed: RangeError",
+  ]);
+  verify(pi);
+  verify(view);
+});
+
+test("D-RG5-04: a whole Agent limit refuses a workflow when the read of Pi's active tools throws", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve("own"));
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   when(() => pi.getAllTools())
-    .thenThrow(new Error("tools unreadable"))
-    .times(2);
+    .thenReturn([toolInfo("subagent_launch")])
+    .times(1);
+  when(() => pi.getActiveTools())
+    .thenThrow(new Error("no session"))
+    .times(1);
 
   // act
   const refusal = await judgeAgentCall(
@@ -517,6 +611,7 @@ test("D-RG5-04: a whole Agent limit refuses a workflow when the read of Pi's too
   // assert
   assert.deepStrictEqual(refusal, AGENT_REFUSAL);
   verify(pi);
+  verify(view);
 });
 
 for (const { label, call } of [
@@ -536,7 +631,7 @@ for (const { label, call } of [
     const view = provingView("subagent", Promise.resolve("own"));
 
     // act
-    const refusal = await judgeAgentCall(listingPi(), view, limitsOf(["Agent(demo:runner)"]), call);
+    const refusal = await judgeAgentCall(quietPi(), view, limitsOf(["Agent(demo:runner)"]), call);
 
     // assert
     assert.deepStrictEqual(refusal, {
@@ -604,7 +699,7 @@ for (const { label, input } of [
 
     // act
     const refusal = await judgeAgentCall(
-      listingPi(),
+      quietPi(),
       view,
       limitsOf(["Agent(demo:runner)"]),
       toolCall("subagent", input),
@@ -626,7 +721,7 @@ test("D-RG5-04: the limit Agent(reviewer) refuses a refine, which starts pi-suba
 
   // act
   const refusal = await judgeAgentCall(
-    listingPi(),
+    quietPi(),
     view,
     limitsOf(["Agent(reviewer)"]),
     toolCall("subagent", { action: " refine ", agent: "worker" }),
@@ -664,7 +759,7 @@ test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent 
 
   // act
   const refusal = await judgeAgentCall(
-    listingPi(),
+    quietPi(),
     view,
     limitsOf(["Agent(demo:runner)", "Agent"]),
     RUNNER_CALL,
@@ -693,7 +788,7 @@ for (const { label, rejection, kind } of [
     const view = provingView("subagent", rejection());
 
     // act
-    const refusal = await judgeAgentCall(listingPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
+    const refusal = await judgeAgentCall(quietPi(), view, limitsOf(["Agent"]), RUNNER_CALL);
 
     // assert
     assert.deepStrictEqual(refusal, AGENT_REFUSAL);
@@ -702,27 +797,6 @@ for (const { label, rejection, kind } of [
     ]);
   });
 }
-
-test("D-RG4-01: a read of Pi's tools that throws refuses an Agent call with one debug line", async (t) => {
-  // arrange
-  const diagnostics = captureDebugLog(t);
-  const view = quietView();
-
-  // act
-  const refusal = await judgeAgentCall(
-    failingPi(new RangeError("no session")),
-    view,
-    limitsOf(["Agent"]),
-    RUNNER_CALL,
-  );
-
-  // assert
-  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
-  assert.deepStrictEqual(diagnostics, [
-    "[run-settings] source proof of subagent failed: RangeError",
-  ]);
-  verify(view);
-});
 
 const SKILL_DENIED = { block: true, reason: "Permission to use Skill has been denied." };
 

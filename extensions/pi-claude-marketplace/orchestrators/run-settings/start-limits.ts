@@ -1,14 +1,15 @@
 // orchestrators/run-settings/start-limits.ts
 //
-// D-RG4-01 / D-RG4-02: the judge of a run's `Agent` and `Skill` limits, the
+// FMRUN-02 / D-RG5-04: the judge of a run's `Agent` and `Skill` limits, the
 // limits on the calls that start a child or a plugin skill or command.
 //
 // `Agent` and `Task`, bare or with `*`, limit every call of pi-subagents' own
 // tool that starts one child, and `Agent(<type>)` limits the calls for that
 // agent type. pi-subagents starts each child of a workflow, a `tasks` run, or
 // a `chain` through its workflow runner, which calls `subagent_launch` first
-// when Pi has that tool, so that call is judged as one child. A whole limit
-// therefore refuses such a run outright only when Pi lacks the tool. It also
+// when the model can call that tool, so that call is judged as one child. A
+// whole limit therefore refuses such a run outright only when the model
+// cannot call the tool. It also
 // refuses each management action except those that start no child, an
 // unknown action included, so that an action a later pi-subagents adds is
 // refused until it is known. A `steer` passes only when the call turns its
@@ -24,7 +25,7 @@
 // trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
 // type refuses that name too. A tool named `subagent` that another package
-// provides passes. A source that proves nothing, such as a `package.json`
+// provides passes (D-RG4-01). A source that proves nothing, such as a `package.json`
 // that cannot be read, a proof that fails, or a read of Pi's tools that
 // throws, refuses the call, because a limit must not fail open.
 //
@@ -132,6 +133,9 @@ const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
 // resumes it, unless the call sets `steeringRecovery: false`.
 const STEER_ACTION = "steer";
 
+// The exposures of a tool that the model can call while it is not active.
+const CALLABLE_WHEN_INACTIVE: ReadonlySet<string> = new Set(["codemode", "deferred"]);
+
 const REFINE_ACTION = "refine";
 
 const REFINE_AGENT = "reviewer";
@@ -179,7 +183,7 @@ function startsNoChild(action: string, input: Fields): boolean {
 /**
  * How a call can start children, before the source proof: one child that
  * the call names (`child`), the children of a workflow, a `tasks` run, or a
- * `chain`, each of which asks `subagent_launch` when Pi has that tool
+ * `chain`, each of which asks `subagent_launch` when the model can call it
  * (`workflow`), a child that no `subagent_launch` call precedes
  * (`unasked`), or none.
  */
@@ -243,11 +247,18 @@ function failureKind(err: unknown): string {
   return err instanceof Error ? err.name : typeof err;
 }
 
-// Whether Pi has the tool through which pi-subagents asks before each
-// workflow child; a read that throws counts as no, so the limit holds.
+// Whether the model can call the tool through which pi-subagents asks before
+// each workflow child. pi-subagents asks only through a tool that the call
+// can run, which Pi gives as each `codemode` or `deferred` tool and each
+// active `direct` tool. A read that throws counts as no, so the limit holds.
 function asksBeforeWorkflowChildren(pi: PiTools): boolean {
   try {
-    return pi.getAllTools().some((tool) => tool.name === SUBAGENT_LAUNCH_TOOL_NAME);
+    const launch = pi.getAllTools().find((tool) => tool.name === SUBAGENT_LAUNCH_TOOL_NAME);
+    return (
+      launch !== undefined &&
+      (CALLABLE_WHEN_INACTIVE.has(launch.exposure) ||
+        (launch.exposure === "direct" && pi.getActiveTools().includes(SUBAGENT_LAUNCH_TOOL_NAME)))
+    );
   } catch (err) {
     hookDebugLog(
       `listing the tools for subagent_launch failed: ${failureKind(err)}`,
@@ -300,16 +311,12 @@ function agentRefusal(
 /**
  * D-RG4-01 / D-RG5-04: a tool whose source the view proves foreign passes.
  * One it proves pi-subagents' own, or proves nothing about, is refused, and
- * so is one whose proof rejects or whose read of Pi's tools throws, because
- * a limit must not fail open. The hooks read an unproved source as foreign.
+ * so is one whose proof rejects, because a limit must not fail open. The view
+ * proves nothing when its read of Pi's tools throws. The hooks read an
+ * unproved source as foreign.
  */
-export async function mayBeAgentTool(
-  pi: PiTools,
-  view: HookToolView,
-  toolName: string,
-): Promise<boolean> {
+export async function mayBeAgentTool(view: HookToolView, toolName: string): Promise<boolean> {
   try {
-    pi.getAllTools();
     return (await view.agentToolProof(toolName)) !== "foreign";
   } catch (err) {
     hookDebugLog(`source proof of ${toolName} failed: ${failureKind(err)}`, "run-settings");
@@ -334,7 +341,7 @@ export async function judgeAgentCall(
     return undefined;
   }
 
-  return (await mayBeAgentTool(pi, view, event.toolName)) ? refusal : undefined;
+  return (await mayBeAgentTool(view, event.toolName)) ? refusal : undefined;
 }
 
 // The Pi name of the plugin command a `run_plugin_command` call runs, read as

@@ -85,7 +85,7 @@ export type ToolLimit =
   WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit;
 
 /** The reads of Pi's tools and commands that the judges make. */
-export type PiTools = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
+export type PiTools = Pick<ExtensionAPI, "getActiveTools" | "getAllTools" | "getCommands">;
 
 /** The limits of a record's rules and of the rules a background child inherited. */
 export interface CompiledLimits {

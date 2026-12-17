@@ -55,14 +55,13 @@ import {
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type {
-  ExtensionAPI,
   ExtensionContext,
   ToolCallEvent,
   ToolCallEventResult,
 } from "../../platform/pi-api.ts";
 import type { PluginNamesCache } from "../skill-alias-state.ts";
 import type { ChildLimits } from "./child-limits.ts";
-import type { CommandLimit, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
+import type { CommandLimit, PiTools, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
@@ -194,7 +193,7 @@ function rewritePathRefusal(
  * then the command rules, the Agent limits, and the Skill limits.
  */
 export function createToolLimitJudge(
-  pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">,
+  pi: PiTools,
   pluginNames: Pick<PluginNamesCache, "get">,
   inherited: ChildLimits,
   {
@@ -222,7 +221,7 @@ export function createToolLimitJudge(
 
     return whole.some((limit) => limit.kind === "agent") &&
       wholeAgentRefuses(pi, agentStart(event)) &&
-      (await mayBeAgentTool(pi, view, event.toolName))
+      (await mayBeAgentTool(view, event.toolName))
       ? disabledInChild(event.toolName)
       : undefined;
   }
