@@ -2,7 +2,7 @@
 phase: 05-skill-effort-and-tool-limits
 reviewed: 2026-12-17T07:01:00Z
 depth: standard
-iteration: 2
+iteration: 3
 re_reviewed: 2026-12-17T09:38:51Z
 re_review_range: 4ff103d4..bd5c1729
 files_reviewed: 69
@@ -404,3 +404,202 @@ The adapter's case-sensitive lookup means that `Pong` and `po.ng` pass a `pong` 
 _Iteration 2 reviewed: 2026-12-17T09:38:51Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Iteration 3: the changes after the security and test audits (`51c7fa04..4b084dec`)
+
+Reviewed 2026-12-17, adversarial, deep on `bridges/hooks/if-field/{bash,glob,index}.ts`, `bridges/hooks/tool-input.ts`, `orchestrators/run-settings/{start-limits,tool-limits,limit-rules,mcp-limits}.ts`, `bridges/hooks/{mcp-tool-view,agent-tool-source}.ts`, `orchestrators/skill-invocation.ts`, and the new tests and scenarios.
+
+Method: I ran the old parser (`git show 51c7fa04:.../bash.ts`) and the new one side by side on 130 commands (scripts in `<scratch>/cmp/`: `compare.ts`, `more.ts`, `heredoc.ts`, `q.ts`, `q2.ts`), with the rules `Bash(rm *)`, `Bash(git push *)`, `Bash(git *)`, `Bash(npm *)`, `Bash(ls *)`. "Hook" is `parseBashSubcommands(c, false)` through `bashSubcommandFires`, with `!ok` counted as a fire, which is what `commandArmFires` does. "Limit" is the same with `limit = true`, plus `parseShellScripts`. I also ran a cost script (`perf.ts`), a differential fuzz of the old and new glob matchers (`fuzz.ts`), and a win32 simulation of `toolPath` against Pi 1.9.1's `resolvePath` (`win.mjs`). No `npm run check`, no cucumber, and nothing under `coverage/`.
+
+Summary: the glob rewrite is sound. 1.2 million random pattern and text pairs gave the same answer from the old and new matchers, and the cost is linear. The `Workflow` limit and its source proof work as the docs describe. I found no defect there. The shell parser is the weak point. It adds a "name that cannot be read" rule on top of a splitter that does not know heredocs, comments, or which quotes hold data. Since this range, any line of a heredoc body, or any single-quoted backtick, whose first word holds `$` or a backtick makes every hook with a `Bash(...)` `if` run. That covers the usual `git commit -m "$(cat <<'EOF' ...)"` call. Several real command forms still slip past a limit, and the limit also borrows the hooks' "run on interpolation" rule, which refuses harmless calls.
+
+### Critical Issues
+
+#### R3-CR-01: The text of a heredoc body, a single-quoted backtick, or an array assignment is read as a command, so every `Bash(...)` `if` hook runs on such a call
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:684-698` (`readCommandName` throws), applied to the pieces from `splitOnCompoundSeparators` (`:321-358`, which splits heredoc bodies at each newline and arrays at each paren) and `pushRecursed` (`:388-423`, which ignores quotes).
+
+**Input and wrong result** (hook with `if: Bash(rm *)`; the old parser at `51c7fa04` did not run the hook on any of these):
+
+| Command | Old hook | New hook | Reason the new parser gives |
+| --- | --- | --- | --- |
+| ``git commit -m "$(cat <<'EOF'\nfix: rename the helper\n\n`helper` now takes a path.\nEOF\n)"`` | no | **runs** | a command cannot be read |
+| `git commit -m "$(cat <<'EOF'\nfix: price\n\n$5 per seat\nEOF\n)"` | no | **runs** | the same |
+| ``cat > README.md <<'EOF'\n# Title\n\n`npm test` runs the tests.\nEOF`` | no | **runs** | the same |
+| `cat > a.sh <<'EOF'\n#!/bin/sh\n$HOME/bin/tool run\nEOF` | no | **runs** | the same |
+| ``git commit -m 'docs: open it with `$EDITOR`'`` | no | **runs** | the same |
+| ``grep -rn '`$x`' src`` | no | **runs** | the same |
+| `files=($(ls *.txt)); echo ${#files[@]}` | no | **runs** | the same: `(` splits off `$(ls *.txt)` as a command |
+| `args=("$1" "$2"); echo ok` | no | **runs** | the same |
+
+The quoted heredoc (`<<'EOF'`) and the single-quoted text are data, and the shell runs nothing in them. The array is an assignment. Claude Code's parser reads heredoc bodies and quoted strings as data, so its hooks do not run here. I did not probe this; the addendum's "cannot be read" rows are all about a command's name. This extension now runs every `if: Bash(...)` hook on these calls, whatever its pattern. A guard hook such as `if: Bash(rm *)` with exit code 2 then blocks a commit or a file write that has nothing to do with `rm`. The model writes these forms all the time: the heredoc commit message is the default commit form of Claude-style agents.
+
+**Smallest fix:** in `splitOnCompoundSeparators`, after an unquoted `<<` or `<<-` and its delimiter word, skip the body lines up to the line that equals the delimiter, and emit no pieces for them. If the delimiter is quoted, the body has no expansion. If it is unquoted, pass only its `$(...)` and backtick bodies to `pushRecursed`. Make `pushRecursed` skip single-quoted regions (reuse `consumeQuoteChar`, and only look for `$(` and backticks outside single quotes). Do not split at a `(` that directly follows `NAME=` (an array assignment). Add the rows above to the `index.test.ts` table with `hook: false`.
+
+#### R3-CR-02: An apostrophe in a comment or a heredoc body hides every later command from the limit and from the hooks
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:321-358` (`splitOnCompoundSeparators` has no comment or heredoc state, so `'` opens a single-quoted region that runs to the end of the command). The splitter is older than this range. The new limit path (`commandLimitFires`, `index.ts:518`) depends on it, and the module now claims to read commands "as the shell reads it".
+
+**Input and wrong result** (`disallowed-tools: Bash(rm *)` and a hook with `if: Bash(rm *)`):
+
+| Command | Shell runs | Limit | Hook |
+| --- | --- | --- | --- |
+| `# clean up, don't keep build\nrm -rf build` | `rm -rf build` | **passes** | **does not run** |
+| `echo a; # don't\nrm -rf b` | `rm -rf b` | **passes** | **does not run** |
+| `cat <<'EOF' > notes.txt\nRemember: don't rm anything\nEOF\nrm -rf build` | `rm -rf build` | **passes** | **does not run** |
+| `cat <<EOF\nit's\nEOF\nrm a` | `rm a` | **passes** | **does not run** |
+
+The run puts the whole tail into one piece: `["# clean up, don't keep build\nrm -rf build"]`. A model often writes a comment line with an apostrophe before the command, so the limit fails open on ordinary output, against D-RG5-04 ("a limit must not fail open"). The reverse also happens: a heredoc body line that starts with `rm ` makes a limit refuse a harmless `cat > file <<EOF`.
+
+**Smallest fix:** in `splitOnCompoundSeparators`, outside quotes, treat `#` at the start of a word as a comment and skip to the next newline. Skip heredoc bodies as described in R3-CR-01. Add `features/skill/run-tool-limits.feature` rows for a comment with an apostrophe before `rm -f nofile`, so the scenario fails without the fix.
+
+### Warnings
+
+#### R3-WR-01: A command limit uses the hooks' "run on interpolation" rule, so `Bash(git push *)` refuses `echo $HOME`, and `Bash(rm a)` refuses `$R a`, which the docs say passes
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts:498-509` (`bashArm` binds `fires` to `bashSubcommandFires`) and `:518-526` (`commandLimitFires`), which reaches `bash.ts:860-874` (`hasInterpolation && !glob.isCommandNameOnly` gives true for every form).
+
+**Input and wrong result:** with `disallowed-tools: Bash(git push *)`, these calls are refused with `Permission to use Bash with command ... has been denied.`: `echo $HOME`, `echo '$HOME'` (the regex ignores quotes), `ls $(pwd)`, `docker run --rm -v $(pwd):/w img`, `x=$(mktemp) && rm $x`. With `Bash(rm a)`, `$R a` is refused (run: `"$R a" | rm a | limitCmd=true`). `docs/skills-commands-compatibility.md:156` says: "A name that holds any other expansion, such as `$R a` ... cannot be read, and the command passes, as in Claude Code." The `commandLimitFires` comment says the same. The hooks table (`docs/hooks-compatibility.md`) records the "fail-open fire" rule for hooks only. The same rule also reaches `scriptLimitFires`, so `sh -c 'rm a; echo $HOME'` is refused under `Bash(git push *)` with the shell `-c` text.
+
+**Smallest fix:** for a limit, test the glob only: in `bashArm`, when `limit` is true, use `fires: (subcommand) => predicate.bashGlob.test(subcommand)`. Add a unit row for `echo $HOME` under `Bash(git push *)` (limit false).
+
+#### R3-WR-02: A redirection before the command name hides the command
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:714-740` (`commandRest` takes the first word as the name).
+
+**Input and wrong result:** `>out rm a`, `<in rm a`, and `2>/dev/null rm a` all run `rm a`. Both the limit `Bash(rm *)` and the hook `if: Bash(rm *)` miss them, because the forms are `[">out rm a"]` and `["<in rm a"]`. For `2>&1 rm a`, the splitter cuts at the `&` and gives `["2>", "1 rm a"]`. The old parser did the same, so the hook has not regressed. The limit fails open.
+
+**Smallest fix:** in `commandRest`, skip a leading word that matches `^\d*(?:>>?|<<?|<>|>&|&>)` (with its target word when the operator stands alone), then read the next word as the name. In `separatorAt`, do not split an `&` that follows `>` or `<`, or that comes before `>`.
+
+#### R3-WR-03: A backslash-newline before a command name gives the name `\n`
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:467-499` (`wordCharEnd` and `shellWords` keep `\<newline>` as a word) and `:584-587` (`wordStep` reads it as the text `"\n"`).
+
+**Input and wrong result:** `sudo \<NL>  rm -rf build` gives the forms `["sudo \\\n rm -rf build", "\\\n rm -rf build", "\n rm -rf build"]`, so `Bash(rm *)` neither refuses it nor runs its hook. `timeout 600 \<NL>  npm test` misses `Bash(npm *)` in the same way, and `r\<NL>m a` reads as the name `r\nm`. The shell removes a backslash-newline before it reads words, and models write wrapped commands this way often.
+
+**Smallest fix:** in `splitOnCompoundSeparators` and `shellWords`, treat a backslash-newline outside single quotes as a blank (or delete it from the piece before `shellWords` runs). In `wordStep`, read `\` followed by a newline as `""`.
+
+#### R3-WR-04: `env -`, a short-option cluster of `sudo`, and `function NAME {` hide the command; a unit test pins the `env -` miss
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:511-521` (`wrapperWordLength` treats a lone `-` as the command, and a short-option cluster as one option without a value), `:95-105` (no `function` head). Test: `test/bridges/hooks/if-field/bash.test.ts`, "judges the command behind env, sudo, command, and exec, ...", expects `"- npm test"`.
+
+**Input and wrong result** (limit `Bash(rm *)` passes, and the hook does not run):
+
+- `env - rm a`: `env -` empties the environment and runs `rm a`. The forms are `["env - rm a", "- rm a"]`. The test pins `"- npm test"` as the right answer.
+- `sudo -iu root rm a`: the forms are `["sudo -iu root rm a", "root rm a"]`, so `root` is read as the command.
+- `function f { rm a; }; f`: the forms are `["function f { rm a", "}", "f"]`. Claude Code refuses `f() { rm a; }` (addendum), and the `function` keyword is the other way to write it.
+
+**Smallest fix:** treat `-` as an option of `env` (length 1). For a short-option cluster `-xyz`, take the next word when the last letter, written as `-z`, is in `spec.valued`. Add `function` as a head that skips its name word, with `{` read as the next head. Change the pinned expectation to `["env - npm test", "npm test"]`.
+
+#### R3-WR-05: A variable's value is trusted across subshells and branches, so `R=rm; (R=ls); $R a` passes `Bash(rm *)`
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:629-645` (`noteAssignments` writes one map for the whole call) and `:762-771` (the pieces are read in text order, with no subshell depth).
+
+**Input and wrong result:** `R=rm; (R=ls); $R a`: the shell runs `rm a`, because the subshell's `R=ls` does not reach the parent. The parser reads `ls a`, so the limit passes and the hook does not run. `R=rm | true; $R a` goes the other way: the pipeline runs `R=rm` in a subshell, so the shell runs `a`, but the parser reads `rm a`. The addendum covers only `R=rm; $R a` and `R=ls; $R a`. With no tracking at all, `$R` would be unreadable, so the hook would run and the limit would judge `$R a` as written. Tracking turns an "unknown" into a confident wrong value. It takes a deliberate command to hit this, but D-RG5-04 says a limit must not fail open.
+
+**Smallest fix:** forget a variable (delete it from the map) when it is assigned inside a subshell piece or a pipeline, or assigned more than once in the call. A name read through such a variable then stays unreadable.
+
+#### R3-WR-06: Each head copies the rest of the command into a new form, so many heads in one piece cost quadratic time and memory, once for each rule and each hook
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/if-field/bash.ts:747-759` (`commandForms` pushes `words.join(" ")` once per head) and `:714-740` (`commandRest` pushes up to two more joins per head). Each form then runs through `matchCommandGlob` (two passes, `glob.ts:341-355`).
+
+**Measured** (one `parseBashSubcommands(c, true)` plus one `Bash(rm *)` test):
+
+| Command | Size | Time | Form bytes |
+| --- | --- | --- | --- |
+| 1,000 prefix assignments `V0=x V1=x ... rm a` | 6.9 KB | 97 ms | 3.5 MB |
+| 4,000 prefix assignments | 31 KB | 1,047 ms | 64 MB |
+| 8,000 prefix assignments | 63 KB | 3,912 ms | 256 MB |
+| 4,000 × `env ` then `rm a` | 16 KB | 1,995 ms | 32 MB |
+| 8,000 × `! ` then `rm a` | 16 KB | 1,440 ms | 64 MB |
+
+The old parser was linear here. The work is synchronous in Pi's `tool_call` handler. It repeats for each hook entry with a `Bash` `if`, and twice for each command limit (`commandLimitFires`, then `scriptLimitFires`, which parses again through `parseShellScripts`), because no parse result is shared. A model is unlikely to write thousands of heads, but a generated command with a few hundred `NAME=value` words already costs tens of milliseconds for each rule. A 100 KB heredoc stays linear: 71 ms new against 28 ms old.
+
+**Smallest fix:** cap the number of heads that one piece may take (64, for example). Past the cap, throw, so the hook runs and the limit refuses. Or build the forms from one joined string and a list of word offsets, and parse the command once per event in `commandArmFires`'s callers.
+
+#### R3-WR-07: On Windows a path rule never matches, and `toolPath` misses the Windows spellings that Pi's tools open, so every path limit fails open there
+
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/tool-input.ts:23-55` (`requestedPath` and `toolPath`). The glob side is `if-field/glob.ts:479-494`: `stripBase` takes only a `/` after the base, and `tokenize` splits only on `/`.
+
+**Input and wrong result** (win32 simulation, `win.mjs`, home `C:\Users\me`, cwd `C:\work`):
+
+| Path in the call | Pi 1.9.1 opens (`utils/paths.js` `normalizePath`) | `toolPath` gives |
+| --- | --- | --- |
+| `~\secret\a.txt` | `C:\Users\me\secret\a.txt` | `C:\work\~\secret\a.txt` |
+| `/c/Users/me/secret/a.txt` | `C:\Users\me\secret\a.txt` | `C:\c\Users\me\secret\a.txt` |
+| `/mnt/c/Users/me/secret/a.txt` | `C:\Users\me\secret\a.txt` | `C:\mnt\c\Users\me\secret\a.txt` |
+
+Even for `~/secret/a.txt`, which `toolPath` resolves right, `stripBase("C:\Users\me", "C:\Users\me\secret\a.txt")` leaves the tail `\secret\a.txt`. That tail does not start with `/`, so `Read(~/secret/**)` never refuses on Windows. The glob side is older than this range. This range's `toolPath` claims to give "the file that a path names when one of Pi's tools opens it", and the docs (`skills-commands-compatibility.md:158`) say the same with no Windows exception. The `Skill` start through `skillReadPath` misses a `~\...\SKILL.md` read in the same way.
+
+**Smallest fix:** in `requestedPath`, on win32, apply Pi's `normalizeWindowsShellPath` and expand `~\` as Pi does. Better, call `resolveToCwd` through `platform/pi-api.ts` if Pi exports it. In `matchPathGlob`, convert `absPath` and `absoluteBase` to `/` separators (`split(path.sep).join("/")`) before the tail comparison. Add a unit test that runs the matcher through `path.win32`.
+
+### Info
+
+#### R3-IN-01: Each unclosed `$(`, `<(`, or `>(` scans to the end of the command
+
+**File:** `bash.ts:249-257` (`substitutionEnd` calls `readBalancedParens` at every opener, and an unclosed one scans to the end). 8,000 unclosed `<(` (16 KB) took 565 ms, and 2,000 unclosed `$(` took 73 ms new against 34 ms old. The opener scan existed in `pushRecursed` before; the splitter now does it a second time. It is rare in real input. **Fix:** after the first opener that does not close, remember that every later opener with the same quote state cannot close either, and skip the scan.
+
+#### R3-IN-02: `command -pv rm` is read as running `rm`
+
+**File:** `bash.ts:164` (`stops` holds only the exact words `-v` and `-V`). The forms are `["command -pv rm", "rm"]`, so `Bash(rm *)` refuses this harmless lookup and runs its hook. **Fix:** stop when a short-option cluster of `command` holds `v` or `V`.
+
+#### R3-IN-03: The `if` path arm reads `homedir()` while the judge takes an injected `home`
+
+**File:** `if-field/index.ts:490-492`. `createToolLimitJudge` takes `home` for the `Skill` start (`tool-limits.ts:221`), but the path rules of the same judge call `os.homedir()`. In production both read the same value. A test that injects `home` sees the two disagree. **Fix:** pass the home through `ifFires`'s context, or drop the `home` option.
+
+#### R3-IN-04: Two test titles cite D-RG4-01 for the `Workflow` proof
+
+**File:** `test/orchestrators/run-settings/start-limits.test.ts` ("D-RG4-01: a Workflow limit passes a workflow tool from another source", "D-RG4-01: a Workflow limit passes a workflow_control call that resumes a run of another source"). The `Workflow` proof is D-RG5-04; D-RG4-01 is the `subagent` proof. No title cites a phase, plan, or gap number. No new test covers a heredoc, a comment, a redirection before a command, or a backslash-newline, which is why R3-CR-01, R3-CR-02, R3-WR-02, and R3-WR-03 pass the suite.
+
+### Compared commands that differ between the old and the new parser
+
+Hook = `if` with the rule. Limit = this extension's tool limit after the change. "Correct" means that it matches the addendum (Claude Code 2.1.348) or the shell. Commands on which the old and new hook agree are not listed, except the ones that still read wrong (marked "same").
+
+| Command | Rule | Old hook | New hook | New limit | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `(cd src && git push)` | `git push *` | no | runs | refuses | correct (subshell) |
+| `{ git push; }` | `git *` | no | runs | refuses | correct |
+| `nice git push` | `git *` | no | runs | refuses | correct (the old parser took `git` as the niceness) |
+| `nice -n 5 git push` | `git *` | no | runs | refuses | correct |
+| `sudo -u root rm -rf /tmp/x` | `rm *` | no | runs | refuses | correct (addendum) |
+| `sudo -E rm a`, `sudo --user=root rm a` | `rm *` | no | runs | refuses | correct |
+| `env FOO=1 git push`, `env --unset=X rm a` | `git *` / `rm *` | no | runs | refuses | correct |
+| `FOO=1 BAR=2 git push`, `GIT_DIR=x git push`, `a=1 b=2 rm a` | `git *` / `rm *` | no | runs | refuses | correct |
+| `R=rm; $R a` | `rm *` | no | runs | refuses | correct (addendum) |
+| `export R=rm; $R a` | any | no | runs | passes | follows the "cannot be read" rule; `export` not probed |
+| `if true; then R=rm; else R=ls; fi; $R a` | any | no | runs | passes | acceptable (`then R=rm` is not noted, so `$R` is unknown) |
+| `R=rm \| true; $R a` | `rm *` | no | runs | refuses | wrong (the pipeline subshell drops `R`); harmless refusal |
+| `for f in *.log; do rm "$f"; done` | `rm *` | no | runs | refuses | correct |
+| `case $x in a) rm b;; esac` | `rm *` | no | runs | refuses | correct |
+| `f() { rm a; }; f`, `! rm a`, `time { rm a; }` | `rm *` | no | runs | refuses | correct |
+| `until git push; do sleep 1; done` | `git *` | no | runs | refuses | correct |
+| `exec git push`, `stdbuf -oL git push`, `nohup nice -n5 rm a`, `nice --adjustment=5 rm a` | `git *` / `rm *` | no | runs | refuses | correct |
+| `/bin/rm a` | `rm *` | no | no | refuses | correct (addendum) |
+| `\rm a`, `"rm" a`, `'git' push`, `g\it push` | `rm *` / `git *` | no | runs | refuses | correct (addendum) |
+| `eval $CMD`, `bash -c "$X"` | any | no | runs | passes | correct (addendum) |
+| `bash -c 'rm a'`, `sh -c 'ls a; rm b'` | `rm *` | no | no | refuses (script text) | correct (addendum) |
+| `sh -c "ls a; $(rm b)"` | `ls *` | no | runs | passes | correct (the code holds an expansion) |
+| `$GIT push`, `${GIT} push`, `$EDITOR file.txt`, `"$PYTHON" -m pytest`, `$(which python) -m pytest`, `./node_modules/.bin/$TOOL lint`, `for f in *.txt; do "$f"; done` | any | no | runs | passes | correct (addendum: a name that cannot be read) |
+| `cat > f <<EOF\n$(rm a)\nEOF` | `git *` | no | runs | n/a | correct (an unquoted heredoc runs `$(rm a)`) |
+| `command -pv rm` | `rm *` | no | runs | refuses | wrong, harmless (R3-IN-02) |
+| heredoc commit message with a `` `word` `` or `$5` line | any | no | runs | n/a | **wrong (R3-CR-01)** |
+| `cat > README.md <<'EOF' ... `` `npm test` `` ... EOF`, `cat > a.sh <<'EOF' ... $HOME/bin/tool ... EOF`, `cat > notes.md <<'EOF' ... $(not run) ... EOF` | any | no (except `npm *`) | runs | n/a | **wrong (R3-CR-01)** |
+| ``git commit -m 'docs: open it with `$EDITOR`'``, ``echo 'cost: `$5`'``, ``grep -rn '`$x`' src``, ``sed -n '1,5p' f # see `$HOME` `` | any | no | runs | n/a | **wrong (R3-CR-01)** |
+| `files=($(ls *.txt)); ...`, `args=("$1" "$2"); echo ok` | any | no | runs | passes | **wrong (R3-CR-01)** |
+| `echo $HOME`, `echo '$HOME'`, `ls $(pwd)`, `docker run --rm -v $(pwd):/w img` | `git push *` | runs | runs | **refuses** | hook as documented; **limit wrong (R3-WR-01)** |
+| `$R a` | `rm a` | runs | runs | **refuses** | **limit contradicts the docs (R3-WR-01)** |
+| `# clean up, don't keep build\nrm -rf build`, `echo a; # don't\nrm -rf b`, heredoc with `don't` then `rm -rf build` | `rm *` | no | no | passes | same, **wrong (R3-CR-02)** |
+| `>out rm a`, `<in rm a`, `2>/dev/null rm a`, `2>&1 rm a` | `rm *` | no | no | passes | same, **wrong (R3-WR-02)** |
+| `sudo \<NL> rm -rf build`, `timeout 600 \<NL> npm test`, `r\<NL>m a` | `rm *` / `npm *` | no | no | passes | same, **wrong (R3-WR-03)** |
+| `env - rm a`, `sudo -iu root rm a`, `function f { rm a; }; f` | `rm *` | no | no | passes | same, **wrong (R3-WR-04)** |
+| `R=rm; (R=ls); $R a` | `rm *` | no | no | passes | same, **wrong (R3-WR-05)** |
+| `coproc rm a`, `builtin rm a` | `rm *` | no | no | passes | same; rare, not probed |
+| `echo ok # ; rm a` | `rm *` | runs | runs | refuses | same; harmless refusal (the comment is split) |
+
+### Questionable decisions
+
+- The parser reads a name "as the shell reads it" (quotes, backslashes, variables), but the layer under it is still a line splitter that does not know heredocs, comments, or array assignments. The name rule is precise. It sits on pieces that are often not commands at all, so it gives confident wrong answers: hooks run on data (R3-CR-01), and commands after a comment disappear (R3-CR-02). Either teach the splitter heredocs and comments first, or skip the "cannot be read" rule for a piece that does not start a line of real shell code.
+- The limit borrows the hooks' "run on interpolation" rule. That rule exists so a hook runs when the parser is unsure. A limit then refuses any command with a `$`, which the docs say it does not do (R3-WR-01). Nothing in the addendum or D-RG5-04 asks for it.
+- Variable tracking is all-or-nothing across the call. It ignores subshells, pipelines, and branches, so it can turn an unknown name, which is safe, into a wrong known name, which is not (R3-WR-05).
+- `Workflow(<anything>)` limits the whole tool, and `workflow_control resume` counts as running a workflow. Both are this project's own choices, and both are recorded in `docs/skills-commands-compatibility.md`. They fail closed, which is reasonable. I note them only because Claude Code has no `workflow_control` tool to compare with.
+- Path rules on Windows (R3-WR-07) have never matched, and no test runs the matcher with win32 paths. Since this range, the docs promise the path that Pi's tool opens, with no platform exception.
