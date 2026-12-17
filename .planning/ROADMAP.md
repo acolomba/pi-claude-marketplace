@@ -338,7 +338,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. A typed skill or command whose frontmatter sets `effort` runs at that level, and the session's own level is back when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool (FMRUN-01).
   2. While a skill or command with `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends (FMRUN-02).
-  3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, is compacted, or ends in a session switch. When one skill starts another, the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
+  3. The session gets its own settings back when a run finishes, is stopped with Escape, fails, or ends in a session switch. A compaction does not end a run, so the settings stay, as in Claude Code. When one skill starts another, the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash keeps none of a skill's settings (FMRUN-03).
   4. Install no longer warns that `effort` or `disallowed-tools` is dropped, and each behavior has a cucumber scenario that fails without the change.
 **Plans**: 8/8 plans executed
 
