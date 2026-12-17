@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-12-17T19:18:10.607Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-12-17T20:25:48.825Z"
 last_activity: 2026-12-17
-last_activity_desc: Completed 06-01-PLAN.md
-state_head: c78e6f8b70775f179f84f78c3f58cc66fd13f2d5
+last_activity_desc: Completed 06-02-PLAN.md
+state_head: c09c80fcc973a9dc4a85cbd54e434c57f6232a71
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 49
+  completed_plans: 50
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 2 of 9
-Status: Executing Phase 06
-Last activity: 2026-12-17 — Completed 06-01-PLAN.md
+Plan: 3 of 9
+Status: Ready to execute
+Last activity: 2026-12-17 — Completed 06-02-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -853,6 +853,7 @@ archived milestone artifacts.
 | Phase 05 P07 | 22min | 2 tasks | 14 files |
 | Phase 05 P08 | 9min | 3 tasks | 9 files |
 | Phase 06 P01 | 75min | 2 tasks | 20 files |
+| Phase 06 P02 | 66min | 2 tasks | 20 files |
 
 ## Decisions
 
@@ -1200,6 +1201,10 @@ archived milestone artifacts.
 - [Phase 05]: SKEFFCHILD-01 is our own open item: a child does not get a skill's effort, because a child session does not show where its level came from (R11, D-RG5-07)
 - [Phase 06]: A typed fork waits in a pi-subagents child only for the general-purpose agent, the wait lane, and no tool limits; other forks run in the session with their settings until later plans widen the path
 - [Phase 06]: No answer from pi-subagents during the synchronous emit, a malformed registration, or a throwing emit means not loaded: the fork runs in the session with one notice
+- [Phase 06]: 06-02: a plugin agent's fork copy takes the generated file's mcp: tool entries as mcpDirectTools, as pi-subagents reads the same file
+- [Phase 06]: 06-02: a shutdown during a fork's agent resolution ends the fork as a shutdown before anything goes on the bus (T-06-02)
+- [Phase 06]: 06-02: a fork's SubagentStart context cannot reach the started child and writes one debug line, as for a foreground child
+- [Phase 06]: 06-02: a fork's child session file is named only for a run id of one path segment (T-06-11)
 
 ### mcp-4 decisions
 
@@ -1615,8 +1620,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T19:18:09.415Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-12-17T20:25:47.610Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
