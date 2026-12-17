@@ -11,13 +11,33 @@
 // `MAX_RUN_IDS` ids are kept, oldest first out (D-RG4-04). One reader lives
 // for one extension load, as `mcp-status.ts` describes for its tracker.
 // The handler never throws: Pi's bus prints a handler throw to stderr (IL-2).
+//
+// FMRUN-04: the same module is the client of two services pi-subagents offers
+// on the bus. A runtime agent registration answers inside the emit, on the
+// request object itself. A structured delegation answers with `started`, or
+// with a terminal response, inside the handler's synchronous part, which Pi's
+// bus runs during the emit; a request that got neither then was not received.
+// Every answer is checked against its schema and the request's three ids.
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import type { PiEventSource } from "./pi-api.ts";
+import { hookDebugLog } from "../shared/debug-log.ts";
+import { errorMessage } from "../shared/errors.ts";
+
+import type { PiEventBus, PiEventSource } from "./pi-api.ts";
 
 const ASYNC_STARTED_CHANNEL = "subagent:async-started";
+
+const RUNTIME_AGENT_REGISTER_CHANNEL = "pi-subagents:runtime-agent-register:v1";
+
+const DELEGATION_REQUEST_CHANNEL = "prompt-template:subagent:request";
+
+const DELEGATION_STARTED_CHANNEL = "prompt-template:subagent:started";
+
+const DELEGATION_RESPONSE_CHANNEL = "prompt-template:subagent:response";
+
+const DELEGATION_CANCEL_CHANNEL = "prompt-template:subagent:cancel";
 
 const MAX_RUN_IDS = 256;
 
@@ -60,4 +80,207 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
   return {
     isBackgroundRun: (runId) => runIds.includes(runId),
   };
+}
+
+/** The answer to a runtime agent registration. */
+export type RuntimeAgentRegistration =
+  | { readonly kind: "registered"; readonly dispose: () => void }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "no-owner" };
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// One dispose of pi-subagents' registration, however often it is called.
+function onceDispose(dispose: () => void, name: string): () => void {
+  let disposed = false;
+  return () => {
+    if (disposed) {
+      return;
+    }
+
+    disposed = true;
+    try {
+      dispose();
+    } catch (error) {
+      hookDebugLog(`runtime agent ${name} dispose failed: ${errorMessage(error)}`, "fork");
+    }
+  };
+}
+
+// The registration that pi-subagents left on the request, or no owner when
+// it left none or one of another shape.
+function registrationOf(result: unknown, name: string): RuntimeAgentRegistration {
+  if (!isRecord(result)) {
+    return { kind: "no-owner" };
+  }
+
+  const { registration } = result;
+  const dispose = isRecord(registration) ? registration.dispose : undefined;
+  if (result.ok === true && isRecord(registration) && typeof dispose === "function") {
+    const disposeOnce = onceDispose(() => {
+      Reflect.apply(dispose, registration, []);
+    }, name);
+    return { kind: "registered", dispose: disposeOnce };
+  }
+
+  return result.ok === false && result.error instanceof Error
+    ? { kind: "refused", reason: result.error.message }
+    : { kind: "no-owner" };
+}
+
+/**
+ * FMRUN-04: registers `definition` under `name` with the pi-subagents of this
+ * Pi process. Its listener writes the answer on the request during the emit.
+ */
+export function registerRuntimeAgent(
+  events: PiEventBus,
+  name: string,
+  definition: object,
+): RuntimeAgentRegistration {
+  const request: { version: 1; name: string; definition: object; result?: unknown } = {
+    version: 1,
+    name,
+    definition,
+  };
+  events.emit(RUNTIME_AGENT_REGISTER_CHANNEL, request);
+  return registrationOf(request.result, name);
+}
+
+/** One structured delegation of a task to a pi-subagents child. */
+export interface DelegationRequest {
+  readonly requestId: string;
+  readonly ownerRunId: string;
+  readonly nodeId: string;
+  readonly agent: string;
+  readonly task: string;
+  readonly cwd: string;
+  readonly thinking?: string;
+}
+
+const DELEGATION_STATUSES = [
+  "completed",
+  "failed",
+  "timed_out",
+  "cancelled",
+  "interrupted",
+  "tool_budget_exhausted",
+  "structured_output_failed",
+  "acceptance_failed",
+  "invalid_request",
+  "unavailable_context",
+  "duplicate_node",
+] as const;
+
+/** The end of a delegation that pi-subagents reported. */
+export interface DelegationResponse {
+  readonly status: (typeof DELEGATION_STATUSES)[number];
+  /** The child's text result, or `""` when the response holds none. */
+  readonly text: string;
+  readonly error: string | undefined;
+}
+
+/** A delegation pi-subagents did not receive, or one it answered. */
+export type Delegation =
+  | { readonly kind: "unanswered" }
+  | {
+      readonly kind: "answered";
+      readonly response: Promise<DelegationResponse>;
+      readonly cancel: () => void;
+      readonly close: () => void;
+    };
+
+const DELEGATION_IDS = {
+  requestId: Type.String(),
+  ownerRunId: Type.String(),
+  nodeId: Type.String(),
+};
+
+const STARTED_VALIDATOR = Compile(Type.Object(DELEGATION_IDS));
+
+const RESPONSE_VALIDATOR = Compile(
+  Type.Object({
+    ...DELEGATION_IDS,
+    status: Type.Union(DELEGATION_STATUSES.map((status) => Type.Literal(status))),
+    error: Type.Optional(Type.String()),
+    result: Type.Optional(
+      Type.Union([
+        Type.Object({ kind: Type.Literal("text"), text: Type.String() }),
+        Type.Object({ kind: Type.Literal("structured") }),
+      ]),
+    ),
+  }),
+);
+
+type DelegationIds = Pick<DelegationRequest, "requestId" | "ownerRunId" | "nodeId">;
+
+function sameIds(payload: DelegationIds, request: DelegationIds): boolean {
+  return (
+    payload.requestId === request.requestId &&
+    payload.ownerRunId === request.ownerRunId &&
+    payload.nodeId === request.nodeId
+  );
+}
+
+/**
+ * FMRUN-04 / T-06-01: asks pi-subagents to run `request.task` in a fresh
+ * child and wait for its text. Only an answer that passes its schema and
+ * names the request's three ids counts, and the response settles once.
+ */
+export function delegate(events: PiEventBus, request: DelegationRequest): Delegation {
+  const ids: DelegationIds = {
+    requestId: request.requestId,
+    ownerRunId: request.ownerRunId,
+    nodeId: request.nodeId,
+  };
+  const state = { started: false, settled: false };
+  const unsubscribes: (() => void)[] = [];
+  function close(): void {
+    for (const unsubscribe of unsubscribes.splice(0)) {
+      unsubscribe();
+    }
+  }
+
+  const response = new Promise<DelegationResponse>((resolve) => {
+    unsubscribes.push(
+      events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
+        state.started ||= STARTED_VALIDATOR.Check(payload) && sameIds(payload, ids);
+      }),
+      events.on(DELEGATION_RESPONSE_CHANNEL, (payload) => {
+        if (state.settled || !RESPONSE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
+          return;
+        }
+
+        state.settled = true;
+        close();
+        resolve({
+          status: payload.status,
+          text: payload.result?.kind === "text" ? payload.result.text : "",
+          error: payload.error,
+        });
+      }),
+    );
+  });
+  const cancel = (): void => {
+    events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
+  };
+
+  events.emit(DELEGATION_REQUEST_CHANNEL, {
+    ...ids,
+    agent: request.agent,
+    task: request.task,
+    context: "fresh",
+    cwd: request.cwd,
+    ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
+    intercomBridge: { mode: "off" },
+    result: { kind: "text" },
+  });
+  if (!state.started && !state.settled) {
+    cancel();
+    close();
+    return { kind: "unanswered" };
+  }
+
+  return { kind: "answered", response, cancel, close };
 }

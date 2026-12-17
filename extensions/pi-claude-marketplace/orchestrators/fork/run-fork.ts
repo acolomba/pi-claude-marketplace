@@ -1,0 +1,177 @@
+// orchestrators/fork/run-fork.ts
+//
+// FMRUN-04 / D-RG6-01: runs the body of a typed fork in a pi-subagents child
+// and waits for its end. Each fork registers its own runtime agent and
+// disposes it on every end, so no registration outlives its fork.
+//
+// D-RG6-06 / D-MB-12: inside a pi-subagents child, a fork runs in the child's
+// own session and nothing goes on the bus. A fork this path cannot honor yet,
+// one that names an agent, runs in the background lane, or has tool limits,
+// runs in the session with the settings of its frontmatter.
+//
+// R9 / T-06-02: a wait ends only on pi-subagents' answer or at the session's
+// shutdown, which cancels each open delegation first; the runner sets no time
+// limit of its own.
+
+import { randomUUID } from "node:crypto";
+
+import {
+  CLAUDE_GENERAL_PURPOSE,
+  forkAgentName,
+  generalPurposeAgent,
+} from "../../domain/fork-agent.ts";
+import { forkLane } from "../../domain/fork-plan.ts";
+import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
+import { isSubagentChild } from "../../platform/subagent-child.ts";
+
+import type { ForkFrontmatter } from "../../domain/fork-plan.ts";
+import type { RunSettings } from "../../domain/run-settings.ts";
+import type { ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
+import type { Delegation, DelegationResponse } from "../../platform/subagent-bus.ts";
+import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
+
+/** One typed fork, with what its frontmatter and the session give it. */
+export interface ForkStart {
+  /** The generated name of the skill or command. */
+  readonly name: string;
+  readonly task: string;
+  readonly fork: ForkFrontmatter;
+  readonly settings: RunSettings | undefined;
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly mode: ExtensionMode;
+}
+
+/** How a fork ended: in the session instead, with the child's result, or at shutdown. */
+export type ForkEnd =
+  | { readonly kind: "inline"; readonly reason: "not-loaded" | "child" | "pending" }
+  | {
+      readonly kind: "result";
+      readonly status: "completed" | "failed" | "cancelled";
+      readonly text: string;
+    }
+  | { readonly kind: "shutdown" };
+
+/** The forks of one extension load. */
+export interface ForkRunner {
+  readonly run: (start: ForkStart) => Promise<ForkEnd>;
+  /** Cancels each open delegation and ends its wait. */
+  readonly endAll: () => void;
+}
+
+export interface ForkRunnerOptions {
+  readonly env?: SubagentChildEnv;
+  readonly createRequestId?: () => string;
+  /** The tool limits of the session's open run now; none while no run is open. */
+  readonly openLimits: () => readonly string[];
+}
+
+const SHUTDOWN: ForkEnd = { kind: "shutdown" };
+
+// The end that pi-subagents' `response` gives a fork.
+function forkEndOf(response: DelegationResponse): ForkEnd {
+  return response.status === "completed"
+    ? { kind: "result", status: "completed", text: response.text }
+    : { kind: "result", status: "failed", text: response.error ?? response.status };
+}
+
+// The starts that run in a child now: the general-purpose agent, waiting,
+// with no limit of the skill's or of the session's run.
+function runsInChild(start: ForkStart, openLimits: () => readonly string[]): boolean {
+  const agent = start.fork.agent;
+  return (
+    (agent === undefined || agent === CLAUDE_GENERAL_PURPOSE) &&
+    forkLane(start.fork, start.mode) === "wait" &&
+    (start.settings?.limits.length ?? 0) === 0 &&
+    openLimits().length === 0
+  );
+}
+
+interface OpenWait {
+  readonly cancel: () => void;
+  readonly controller: AbortController;
+}
+
+function abortEnd(signal: AbortSignal): Promise<ForkEnd> {
+  return new Promise((resolve) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        resolve(SHUTDOWN);
+      },
+      { once: true },
+    );
+  });
+}
+
+/** FMRUN-04: the runner of one extension load's forks over Pi's event bus. */
+export function createForkRunner(
+  events: PiEventBus,
+  { env = process.env, createRequestId = randomUUID, openLimits }: ForkRunnerOptions,
+): ForkRunner {
+  const open = new Set<OpenWait>();
+
+  const wait = async (delegation: Extract<Delegation, { kind: "answered" }>): Promise<ForkEnd> => {
+    const entry: OpenWait = { cancel: delegation.cancel, controller: new AbortController() };
+    open.add(entry);
+    try {
+      return await Promise.race([
+        delegation.response.then(forkEndOf),
+        abortEnd(entry.controller.signal),
+      ]);
+    } finally {
+      open.delete(entry);
+    }
+  };
+
+  const run = async (start: ForkStart): Promise<ForkEnd> => {
+    if (isSubagentChild(env)) {
+      return { kind: "inline", reason: "child" };
+    }
+
+    if (!runsInChild(start, openLimits)) {
+      return { kind: "inline", reason: "pending" };
+    }
+
+    const requestId = createRequestId();
+    const agent = forkAgentName(CLAUDE_GENERAL_PURPOSE, requestId);
+    const registration = registerRuntimeAgent(events, agent, generalPurposeAgent());
+    if (registration.kind === "no-owner") {
+      return { kind: "inline", reason: "not-loaded" };
+    }
+
+    if (registration.kind === "refused") {
+      return { kind: "result", status: "failed", text: registration.reason };
+    }
+
+    let delegation: Delegation = { kind: "unanswered" };
+    try {
+      delegation = delegate(events, {
+        requestId,
+        ownerRunId: start.sessionId,
+        nodeId: `fork-${requestId}`,
+        agent,
+        task: start.task,
+        cwd: start.cwd,
+      });
+      return delegation.kind === "answered"
+        ? await wait(delegation)
+        : { kind: "inline", reason: "not-loaded" };
+    } finally {
+      registration.dispose();
+      if (delegation.kind === "answered") {
+        delegation.close();
+      }
+    }
+  };
+
+  return {
+    run,
+    endAll: () => {
+      for (const entry of [...open]) {
+        entry.cancel();
+        entry.controller.abort();
+      }
+    },
+  };
+}

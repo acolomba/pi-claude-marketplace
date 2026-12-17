@@ -8,11 +8,13 @@ import {
 } from "./bridges/hooks/index.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
+import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
+import { createForkRunner } from "./orchestrators/fork/run-fork.ts";
 import { createBackgroundGate } from "./orchestrators/marketplace/background-gate.ts";
 import { createBackgroundPass } from "./orchestrators/marketplace/background-pass.ts";
 import { createBackgroundUpdate } from "./orchestrators/marketplace/background-update.ts";
@@ -156,6 +158,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a
   // main Pi's record carries its limits to the background children it starts.
   const runRecord = createRunRecord(pi, { env: process.env, child });
+  // FMRUN-04: one runner of the typed forks per extension load. Creating it
+  // emits nothing and subscribes to nothing. A fork while a run's tool limits
+  // are open runs in the session, with those limits.
+  const forks = createForkRunner(pi.events, { openLimits: runRecord.limits });
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the skill alias handler, and the tool limit judge share, so all
   // see the same table. Creating it calls nothing on Pi.
@@ -442,7 +448,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     },
   );
   registerClaudeMarketplaceTools(pi);
-  registerSkillAliases(pi, runRecord, pluginNames);
+  registerSkillAliases(pi, runRecord, forks, pluginNames);
+  // FMRUN-04 / R9: the renderer of a fork's result, and the end of every
+  // open fork when the session shuts down.
+  registerForkOutput(pi, forks);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   registerCommandInvocation(pi, runRecord);

@@ -8,8 +8,10 @@ import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import { runTypedFork } from "./fork-output.ts";
 import { finishedTransform } from "./input-transform.ts";
 
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   AliasMenuText,
@@ -163,10 +165,13 @@ function commandAliasResult(name: string, token: string, event: InputEvent): Inp
  * alias, from interactive or RPC input, and sends a bridged skill through the
  * invocation; `extension` input passes through unchanged. D-CF2-02: a command
  * alias becomes the command's own name, for the command invocation handler.
+ * FMRUN-04: a skill that forks runs through `forks`, with the inline run as
+ * its fallback.
  */
 export function registerSkillAliases(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
+  forks: ForkRunner,
   names: PluginNamesCache = createPluginNamesCache(pi, loadPluginNames),
   invokeSkill: (
     request: SkillInvocationRequest,
@@ -201,26 +206,57 @@ export function registerSkillAliases(
     event: InputEvent,
     ctx: ExtensionContext,
   ): Promise<InputEventResult> => {
+    const typed = `/${token}`;
+    const { cwd, mode } = ctx;
+    const sessionId = ctx.sessionManager.getSessionId();
     let outcome: SkillInvocationOutcome;
     try {
       outcome = await invokeSkill({
         commands,
         generatedName,
-        typed: `/${token}`,
+        typed,
         args: event.text.slice(token.length + 1).trim(),
-        cwd: ctx.cwd,
+        cwd,
         projectTrusted: ctx.isProjectTrusted(),
-        sessionId: ctx.sessionManager.getSessionId(),
+        sessionId,
         thinkingLevel: pi.getThinkingLevel(),
-        reloadCommand: reloadCommandFor(ctx.mode, ctx),
+        reloadCommand: reloadCommandFor(mode, ctx),
       });
     } catch (error) {
       outcome = { kind: "abort", message: errorMessage(error) };
     }
 
-    return inputResult(outcome, event, record, (message) => {
-      reportAbort(ctx, message);
-    });
+    const inline = (): InputEventResult =>
+      inputResult(outcome, event, record, (message) => {
+        reportAbort(ctx, message);
+      });
+    if (outcome.kind !== "ok" || outcome.fork === undefined) {
+      return inline();
+    }
+
+    const { fork, settings } = outcome;
+    try {
+      return await runTypedFork(
+        pi,
+        ctx,
+        forks,
+        {
+          name: generatedName,
+          task: fork.task,
+          fork: fork.frontmatter,
+          settings,
+          sessionId,
+          cwd,
+          mode,
+        },
+        { kind: "skill", shown: typed, commandId: "skill" },
+        inline,
+        createInvocationId,
+      );
+    } catch (error) {
+      reportAbort(ctx, errorMessage(error));
+      return { action: "handled" };
+    }
   };
 
   pi.on("input", (event, ctx) => {

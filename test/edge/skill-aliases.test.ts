@@ -8,6 +8,11 @@ import { registerSkillAliases } from "../../extensions/pi-claude-marketplace/edg
 import { createPluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type {
+  ForkEnd,
+  ForkRunner,
+  ForkStart,
+} from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   AliasMenuText,
@@ -81,6 +86,11 @@ function noPendingStarts(): PendingStarts {
   return mock<PendingStarts>({ exactParams: true, name: "run record" });
 }
 
+/** A fork runner that fails the case on any fork. */
+function noForks(): ForkRunner {
+  return mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+}
+
 /** Registers the handlers on strict mocks and captures the input listener. */
 function registerWithInvoker(
   invokeSkill: SkillInvoker,
@@ -92,10 +102,12 @@ function registerWithInvoker(
       throw new Error("this input must not load skill aliases");
     },
     record = noPendingStarts(),
+    forks = noForks(),
   }: {
     createInvocationId?: () => string;
     loadAliases?: AliasLoader;
     record?: PendingStarts;
+    forks?: ForkRunner;
   } = {},
 ): { pi: ExtensionAPI; input: ReturnType<typeof It.willCapture<InputListener>> } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
@@ -111,7 +123,14 @@ function registerWithInvoker(
   })
     .thenReturn()
     .times(1);
-  registerSkillAliases(pi, record, aliasCache(pi, loadAliases), invokeSkill, createInvocationId);
+  registerSkillAliases(
+    pi,
+    record,
+    forks,
+    aliasCache(pi, loadAliases),
+    invokeSkill,
+    createInvocationId,
+  );
   return { pi, input };
 }
 
@@ -201,7 +220,7 @@ for (const { mode, reloadCommand } of [
     // arrange
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
     when(() => invokeSkill({ ...greetRequest("Ada"), reloadCommand }))
-      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
+      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined, fork: undefined })
       .times(1);
     const ctx = invocationContext(1, true, mode);
     const { pi, input } = registerWithInvoker(invokeSkill);
@@ -234,7 +253,7 @@ for (const source of ["interactive", "rpc"] as const) {
     // arrange
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
     when(() => invokeSkill(greetRequest("Ada")))
-      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
+      .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined, fork: undefined })
       .times(1);
     const ctx = invocationContext();
     const { pi, input } = registerWithInvoker(invokeSkill);
@@ -266,7 +285,7 @@ test("D-CF2-06: sends no images and empty arguments when the user typed neither"
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill(greetRequest("")))
-    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = registerWithInvoker(invokeSkill);
@@ -294,7 +313,12 @@ test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on th
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill(greetRequest("Ada")))
-    .thenResolve({ kind: "ok", text: "/greet Ada", settings: { effort: "high", limits: [] } })
+    .thenResolve({
+      kind: "ok",
+      text: "/greet Ada",
+      settings: { effort: "high", limits: [] },
+      fork: undefined,
+    })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
@@ -323,6 +347,182 @@ test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on th
   verify(ctx);
   verify(invokeSkill);
   verify(record);
+});
+
+const FORK_TASK = "Base directory for this skill: /workspace/demo-greet\n\nGreet Ada.";
+
+const FORK_OUTCOME: SkillInvocationOutcome = {
+  kind: "ok",
+  text: GREET_BLOCK,
+  settings: { effort: "high", limits: [] },
+  fork: { frontmatter: { agent: undefined, waits: true }, task: FORK_TASK },
+};
+
+const FORK_START: ForkStart = {
+  name: "demo-greet",
+  task: FORK_TASK,
+  fork: { agent: undefined, waits: true },
+  settings: { effort: "high", limits: [] },
+  sessionId: "session-1",
+  cwd: "/workspace",
+  mode: "rpc",
+};
+
+/** An invoker that answers the RPC request for `/skill:demo-greet Ada` with a fork. */
+function forkingInvoker(): SkillInvoker {
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+    .thenResolve(FORK_OUTCOME)
+    .times(1);
+  return invokeSkill;
+}
+
+function forksEnding(end: ForkEnd): ForkRunner {
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() => forks.run(FORK_START))
+    .thenResolve(end)
+    .times(1);
+  return forks;
+}
+
+test("FMRUN-04: a skill that forks posts the child's result, starts no run, and handles the line", async () => {
+  // arrange
+  const invokeSkill = forkingInvoker();
+  const forks = forksEnding({ kind: "result", status: "completed", text: "Hello, Ada." });
+  const ctx = invocationContext(1, true, "rpc");
+  const { pi, input } = registerWithInvoker(invokeSkill, { forks });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  when(() => {
+    pi.sendMessage(
+      {
+        customType: "claude-fork-result",
+        content: "/skill:demo-greet\n\nHello, Ada.",
+        display: true,
+        details: { status: "completed" },
+      },
+      { triggerTurn: false },
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "handled" });
+  verify(pi);
+  verify(ctx);
+  verify(forks);
+});
+
+test("HTYP-08: a fork pi-subagents does not take runs the skill inline with its settings and a notice", async () => {
+  // arrange
+  const invokeSkill = forkingInvoker();
+  const forks = forksEnding({ kind: "inline", reason: "not-loaded" });
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(GREET_BLOCK, { effort: "high", limits: [] });
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const { pi, input } = registerWithInvoker(invokeSkill, {
+    forks,
+    record,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+  when(() => {
+    pi.appendEntry("claude-plugin", {
+      schemaVersion: 1,
+      kind: "diagnostic",
+      origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+      severity: "warning",
+      needsReload: false,
+      header: "The skill /skill:demo-greet ran in this session, not in a child.",
+      lines: ["pi-subagents did not answer."],
+    });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(record);
+});
+
+test("NFR-2: a fork that throws is reported as a usage error and the line is handled", async () => {
+  // arrange
+  const invokeSkill = forkingInvoker();
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() => forks.run(FORK_START))
+    .thenReject(new Error("bus gone"))
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const { pi, input } = registerWithInvoker(invokeSkill, {
+    forks,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+  when(() => {
+    pi.appendEntry("claude-plugin", {
+      schemaVersion: 1,
+      kind: "usage-error",
+      origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+      severity: "error",
+      needsReload: false,
+      message: "bus gone",
+      usage: "",
+    });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "handled" });
+  verify(pi);
+  verify(ctx);
 });
 
 test("D-CF1-03: leaves a skill the invocation does not own to Pi's expansion", async () => {
@@ -366,7 +566,7 @@ for (const source of ["interactive", "rpc"] as const) {
       // arrange
       const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
       when(() => invokeSkill({ ...greetRequest("Ada"), typed: `/${token}` }))
-        .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
+        .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined, fork: undefined })
         .times(1);
       const ctx = invocationContext(2);
       const { pi, input } = registerWithInvoker(invokeSkill, {
@@ -395,7 +595,7 @@ test("T-02-17: passes Pi's project trust to the alias table and the invocation",
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: false }))
-    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined })
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext(2, false);
   const trustSeen: boolean[] = [];
@@ -589,6 +789,7 @@ test("leaves a command collision unchanged", () => {
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => {
       throw new Error("command input must not load skill state");
     }),
@@ -824,6 +1025,7 @@ test("keeps Pi's native suggestions for a bare skill name", async () => {
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => {
       throw new Error("bare completion must not load skill aliases");
     }),
@@ -886,6 +1088,7 @@ test("offers plugin-qualified completion without replacing native commands", asy
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
@@ -962,6 +1165,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
@@ -1027,7 +1231,7 @@ test("leaves ordinary text and explicit skill completion to Pi", async () => {
   } satisfies AutocompleteProvider;
 
   // act
-  registerSkillAliases(pi, noPendingStarts());
+  registerSkillAliases(pi, noPendingStarts(), noForks());
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const plain = await provider?.getSuggestions(["hello"], 0, 5, {
@@ -1094,6 +1298,7 @@ test("keeps native suggestions outside qualified skill names", async () => {
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => {
       throw new Error("unqualified completion must not load skill aliases");
     }),
@@ -1160,6 +1365,7 @@ test("DC-25: offers only plugin-qualified aliases in completion", async () => {
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () =>
       Promise.resolve(
         new Map([
@@ -1235,7 +1441,7 @@ test("keeps Pi's suggestions and logs when the alias table fails, then loads it 
       : Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]));
   };
 
-  registerSkillAliases(pi, noPendingStarts(), aliasCache(pi, loadAliases));
+  registerSkillAliases(pi, noPendingStarts(), noForks(), aliasCache(pi, loadAliases));
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const options = { signal: new AbortController().signal };
@@ -1310,6 +1516,7 @@ async function aliasSuggestions(
   registerSkillAliases(
     pi,
     noPendingStarts(),
+    noForks(),
     aliasCache(pi, () => Promise.resolve(aliases)),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);

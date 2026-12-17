@@ -301,6 +301,14 @@ export interface PiEventSource {
 }
 
 /**
+ * FMRUN-04: the same bus as a channel this extension also emits on, to ask
+ * another extension for a service and read its answer.
+ */
+export interface PiEventBus extends PiEventSource {
+  emit(channel: string, data: unknown): void;
+}
+
+/**
  * RH-3: pi-subagents loaded iff `pi.getAllTools()` contains a tool named
  * "subagent". Probe failures degrade to unloaded.
  */

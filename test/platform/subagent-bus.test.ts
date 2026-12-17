@@ -3,7 +3,14 @@ import test from "node:test";
 
 import { It, mock, verify, when } from "strong-mock";
 
-import { createSubagentBus } from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
+import {
+  createSubagentBus,
+  delegate,
+  registerRuntimeAgent,
+} from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
+
+import { captureDebugLog } from "./debug-log-capture.ts";
+import { createSubagentBusFake } from "./subagent-bus-fake.ts";
 
 import type { PiEventSource } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SubagentBus } from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
@@ -131,4 +138,223 @@ test("D-RG4-04: a run id announced again takes no second place", () => {
     ["run-0", "run-5", "run-255"].map((id) => bus.isBackgroundRun(id)),
     [true, true, true],
   );
+});
+
+const REGISTER = "pi-subagents:runtime-agent-register:v1";
+const REQUEST = "prompt-template:subagent:request";
+const STARTED = "prompt-template:subagent:started";
+const RESPONSE = "prompt-template:subagent:response";
+const CANCEL = "prompt-template:subagent:cancel";
+
+const DEFINITION = { description: "d", systemPrompt: "p" };
+
+const IDS = { requestId: "r-1", ownerRunId: "session-1", nodeId: "fork-r-1" };
+
+const DELEGATION = { ...IDS, agent: "general-purpose-fork-r-1", task: "Do it.", cwd: "/work" };
+
+test("FMRUN-04: a registration that no owner answers is no-owner", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+
+  // act
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "no-owner" });
+  assert.deepStrictEqual(bus.emitted, [
+    { channel: REGISTER, data: { version: 1, name: "agent-1", definition: DEFINITION } },
+  ]);
+});
+
+test("FMRUN-04: a refused registration carries the owner's message", () => {
+  // arrange
+  const bus = createSubagentBusFake({ owner: "refused", refusal: "too many agents" });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "refused", reason: "too many agents" });
+});
+
+for (const { label, result } of [
+  { label: "a result that is not an object", result: "ok" },
+  { label: "an ok result with no registration", result: { ok: true } },
+  { label: "an ok result whose dispose is no function", result: { ok: true, registration: {} } },
+  { label: "a refusal without an error", result: { ok: false, error: "no" } },
+]) {
+  test(`FMRUN-04: ${label} reads as no owner`, () => {
+    // arrange
+    const events = {
+      on: () => () => undefined,
+      emit: (_channel: string, data: unknown) => {
+        (data as Record<string, unknown>).result = result;
+      },
+    };
+
+    // act
+    const registration = registerRuntimeAgent(events, "agent-1", DEFINITION);
+
+    // assert
+    assert.deepStrictEqual(registration, { kind: "no-owner" });
+  });
+}
+
+test("FMRUN-04 / T-06-04: a registration disposes pi-subagents' registration once", () => {
+  // arrange
+  const bus = createSubagentBusFake({ owner: "registered" });
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+  assert.strictEqual(registration.kind, "registered");
+
+  // act
+  registration.dispose();
+  registration.dispose();
+
+  // assert
+  assert.strictEqual(bus.disposals(), 1);
+});
+
+test("NFR-2: a dispose that throws gives one debug line and no throw", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ owner: "registered", disposeThrows: true });
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+  assert.strictEqual(registration.kind, "registered");
+
+  // act
+  registration.dispose();
+  registration.dispose();
+
+  // assert
+  assert.deepStrictEqual(logged, ["[fork] runtime agent agent-1 dispose failed: dispose failed"]);
+});
+
+test("FMRUN-04: a delegation sends a fresh text request and answers with the child's text", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+
+  // act
+  const delegation = delegate(bus, DELEGATION);
+  bus.respond("r-1", { status: "completed", result: { kind: "text", text: "Done." } });
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  assert.deepStrictEqual(await delegation.response, {
+    status: "completed",
+    text: "Done.",
+    error: undefined,
+  });
+  assert.deepStrictEqual(bus.emitted.slice(0, 1), [
+    {
+      channel: REQUEST,
+      data: {
+        ...DELEGATION,
+        context: "fresh",
+        intercomBridge: { mode: "off" },
+        result: { kind: "text" },
+      },
+    },
+  ]);
+});
+
+test("FMRUN-04: a delegation passes the thinking level it is given", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+
+  // act
+  delegate(bus, { ...DELEGATION, thinking: "high" });
+
+  // assert
+  assert.deepStrictEqual(bus.emitted[0], {
+    channel: REQUEST,
+    data: {
+      ...DELEGATION,
+      context: "fresh",
+      thinking: "high",
+      intercomBridge: { mode: "off" },
+      result: { kind: "text" },
+    },
+  });
+});
+
+test("FMRUN-04: a terminal response during the emit answers the delegation", async () => {
+  // arrange
+  const bus = createSubagentBusFake({
+    answer: "terminal",
+    terminal: { status: "failed", error: "boom", result: { kind: "structured", value: 1 } },
+  });
+
+  // act
+  const delegation = delegate(bus, DELEGATION);
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  assert.deepStrictEqual(await delegation.response, {
+    status: "failed",
+    text: "",
+    error: "boom",
+  });
+  assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
+});
+
+test("FMRUN-04: a delegation that gets no answer during the emit is unanswered and cancelled", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+
+  // act
+  const delegation = delegate(bus, DELEGATION);
+
+  // assert
+  assert.deepStrictEqual(delegation, { kind: "unanswered" });
+  assert.deepStrictEqual(bus.emitted.slice(1), [{ channel: CANCEL, data: IDS }]);
+  assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
+});
+
+for (const changed of ["requestId", "ownerRunId", "nodeId"] as const) {
+  test(`T-06-01: a started event with another ${changed} does not answer the delegation`, () => {
+    // arrange
+    const bus = createSubagentBusFake();
+    bus.on(REQUEST, () => {
+      bus.emitRaw(STARTED, { ...IDS, [changed]: "other" });
+    });
+
+    // act
+    const delegation = delegate(bus, DELEGATION);
+
+    // assert
+    assert.deepStrictEqual(delegation, { kind: "unanswered" });
+  });
+
+  test(`T-06-01: a response with another ${changed} leaves the delegation open`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({ answer: "started" });
+    const delegation = delegate(bus, DELEGATION);
+    assert.strictEqual(delegation.kind, "answered");
+
+    // act
+    bus.emitRaw(RESPONSE, { ...IDS, [changed]: "other", status: "completed" });
+    bus.respond("r-1", { status: "cancelled" });
+
+    // assert
+    assert.deepStrictEqual(await delegation.response, {
+      status: "cancelled",
+      text: "",
+      error: undefined,
+    });
+  });
+}
+
+test("FMRUN-04: cancel sends exactly the three ids, and close removes the listeners", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  delegation.cancel();
+  delegation.close();
+
+  // assert
+  assert.deepStrictEqual(bus.emitted.slice(2), [{ channel: CANCEL, data: IDS }]);
+  assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
 });

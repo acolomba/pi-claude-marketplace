@@ -1,0 +1,128 @@
+// edge/fork-output.ts
+//
+// FMRUN-04 / HTYP-08: what a typed fork shows. A child's result goes into the
+// conversation as one message under the typed line, which the model reads at
+// its next call and which starts no turn of its own, as Claude Code's local
+// command output does. A fork that runs in the session instead says why in
+// one diagnostic. The skill and the command handlers share this one branch.
+//
+// IL-2: the message goes through Pi's message path and the notice through the
+// notify chokepoint. NFR-2: nothing here throws past a Pi handler.
+
+import { randomUUID } from "node:crypto";
+
+import { Text } from "@earendil-works/pi-tui";
+
+import { hookDebugLog } from "../shared/debug-log.ts";
+import { errorMessage } from "../shared/errors.ts";
+import { notifyDiagnostic } from "../shared/notification-dispatch.ts";
+import { terminalSafeHookNotice } from "../shared/notification-resolve.ts";
+import { openNotificationRun } from "../shared/notification-run.ts";
+
+import type { ForkRunner, ForkStart } from "../orchestrators/fork/run-fork.ts";
+import type { ExtensionAPI, ExtensionContext, InputEventResult } from "../platform/pi-api.ts";
+
+// The custom type of the message that holds a fork's result.
+const FORK_RESULT_CUSTOM_TYPE = "claude-fork-result";
+
+/** The typed thing a fork belongs to, as the user typed it. */
+export interface ForkSubject {
+  readonly kind: "skill" | "command";
+  /** The typed token, such as `/skill:demo-fork`. */
+  readonly shown: string;
+  /** The command id of the notice's run: `skill`, or the command's name. */
+  readonly commandId: string;
+}
+
+/** Why a fork ran in the session, for the reasons a notice names. */
+type InlineReason = "not-loaded" | "child";
+
+const INLINE_LINES: Readonly<Record<InlineReason, string>> = {
+  "not-loaded": "pi-subagents did not answer.",
+  child: "This session is a pi-subagents child, and a child starts no child of its own.",
+};
+
+// Puts a fork's result into the conversation, under the typed line.
+function postForkMessage(
+  pi: ExtensionAPI,
+  message: { readonly typed: string; readonly text: string; readonly status: string },
+): void {
+  try {
+    pi.sendMessage(
+      {
+        customType: FORK_RESULT_CUSTOM_TYPE,
+        content: `${message.typed}\n\n${message.text}`,
+        display: true,
+        details: { status: message.status },
+      },
+      { triggerTurn: false },
+    );
+  } catch (error) {
+    hookDebugLog(`fork result not posted: ${errorMessage(error)}`, "fork");
+  }
+}
+
+// HTYP-08: the one notice of a fork that ran in the session.
+function notifyForkInline(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  subject: ForkSubject,
+  reason: InlineReason,
+  createInvocationId: () => string = randomUUID,
+): void {
+  const run = openNotificationRun(pi, {
+    kind: "command",
+    commandId: subject.commandId,
+    invocationId: createInvocationId(),
+  });
+  const what = subject.kind === "skill" ? "The skill" : "The command";
+  notifyDiagnostic(ctx, run, `${what} ${subject.shown} ran in this session, not in a child.`, [
+    INLINE_LINES[reason],
+  ]);
+}
+
+/**
+ * FMRUN-04: runs `start` and maps its end onto Pi's input result. A result is
+ * posted and the line handled; a shutdown ends it with nothing posted; an
+ * inline end runs `inline`, with a notice when pi-subagents could not take it.
+ */
+export async function runTypedFork(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  forks: ForkRunner,
+  start: ForkStart,
+  subject: ForkSubject,
+  inline: () => InputEventResult,
+  createInvocationId: () => string = randomUUID,
+): Promise<InputEventResult> {
+  const end = await forks.run(start);
+  switch (end.kind) {
+    case "result":
+      postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });
+      return { action: "handled" };
+    case "shutdown":
+      return { action: "handled" };
+    case "inline": {
+      const result = inline();
+      if (end.reason !== "pending") {
+        notifyForkInline(pi, ctx, subject, end.reason, createInvocationId);
+      }
+
+      return result;
+    }
+  }
+}
+
+/**
+ * Shows a fork's result as the terminal may show it (T-06-05), and ends every
+ * open fork when the session shuts down (R9).
+ */
+export function registerForkOutput(pi: ExtensionAPI, forks: ForkRunner): void {
+  pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, (message) => {
+    const { content } = message;
+    return new Text(typeof content === "string" ? terminalSafeHookNotice(content) : "");
+  });
+  pi.on("session_shutdown", () => {
+    forks.endAll();
+  });
+}

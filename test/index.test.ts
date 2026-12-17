@@ -416,7 +416,8 @@ async function loadExtension(
 
   // ASTAT-01, HEVT-07: the bus mock states the two subscriptions the factory
   // makes, so any other bus call -- a publish included -- fails where it
-  // happens.
+  // happens. FMRUN-04: the fork runner takes the bus and neither subscribes
+  // nor emits until a fork runs.
   const events = mock<ExtensionAPI["events"]>({ exactParams: true, name: "event bus" });
   const statusListener = It.willCapture<(data: unknown) => void>("mcp status listener");
   when(() => events.on("pi-mcp-adapter/status/v1", statusListener))
@@ -432,7 +433,7 @@ async function loadExtension(
     .times(1);
   when(() => pi.events)
     .thenReturn(events)
-    .times(2);
+    .times(3);
   when(() => {
     pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("run settings heal"));
   })
@@ -614,6 +615,19 @@ async function loadExtension(
     .times(1);
   when(() => {
     pi.on("input", It.willCapture<EventListener<InputEvent>>("skill alias input"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.registerMessageRenderer(
+      "claude-fork-result",
+      It.willCapture<Parameters<ExtensionAPI["registerMessageRenderer"]>[1]>("fork result"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("session_shutdown", It.willCapture<EventListener<SessionShutdownEvent>>("fork shutdown"));
   })
     .thenReturn()
     .times(1);

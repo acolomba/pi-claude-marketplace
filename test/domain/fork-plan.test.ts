@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  forkFrontmatterOf,
+  forkLane,
+  skillForkTask,
+} from "../../extensions/pi-claude-marketplace/domain/fork-plan.ts";
+
+for (const { label, frontmatter } of [
+  { label: "no context key", frontmatter: { name: "review" } },
+  { label: "the context inline", frontmatter: { context: "inline" } },
+  { label: "the context Fork", frontmatter: { context: "Fork" } },
+  { label: "the context fork with blanks", frontmatter: { context: " fork " } },
+  { label: "a list context", frontmatter: { context: ["fork"] } },
+  {
+    label: "only an inherited context",
+    frontmatter: Object.create({ context: "fork" }) as Record<string, unknown>,
+  },
+]) {
+  test(`FMRUN-04: a frontmatter with ${label} asks for no fork`, () => {
+    // act
+    const fork = forkFrontmatterOf(frontmatter);
+
+    // assert
+    assert.strictEqual(fork, undefined);
+  });
+}
+
+for (const { label, background, waits } of [
+  { label: "false", background: false, waits: true },
+  { label: "the word false", background: "false", waits: true },
+  { label: "the word no", background: "no", waits: true },
+  { label: "true", background: true, waits: false },
+  { label: "the word False", background: "False", waits: false },
+  { label: "the word off", background: "off", waits: false },
+  { label: "zero", background: 0, waits: false },
+]) {
+  test(`D-RG6-01: a fork whose background is ${label} ${waits ? "waits" : "does not wait"}`, () => {
+    // act
+    const fork = forkFrontmatterOf({ context: "fork", background });
+
+    // assert
+    assert.deepStrictEqual(fork, { agent: undefined, waits });
+  });
+}
+
+test("D-RG6-01: a fork with no background key does not wait", () => {
+  // act
+  const fork = forkFrontmatterOf({ context: "fork" });
+
+  // assert
+  assert.deepStrictEqual(fork, { agent: undefined, waits: false });
+});
+
+test("D-RG6-01: an inherited background key does not make a fork wait", () => {
+  // arrange
+  const frontmatter = Object.create({ background: false }) as Record<string, unknown>;
+  frontmatter.context = "fork";
+
+  // act
+  const fork = forkFrontmatterOf(frontmatter);
+
+  // assert
+  assert.deepStrictEqual(fork, { agent: undefined, waits: false });
+});
+
+for (const { label, agent, kept } of [
+  { label: "a name", agent: "Explore", kept: "Explore" },
+  { label: "a name with blanks, as written", agent: " Plan ", kept: " Plan " },
+  { label: "an empty name", agent: "", kept: undefined },
+  { label: "a number", agent: 7, kept: undefined },
+]) {
+  test(`D-RG6-05: a fork whose agent is ${label} keeps ${String(kept)}`, () => {
+    // act
+    const fork = forkFrontmatterOf({ context: "fork", agent, background: false });
+
+    // assert
+    assert.deepStrictEqual(fork, { agent: kept, waits: true });
+  });
+}
+
+test("D-RG6-05: an inherited agent key names no agent", () => {
+  // arrange
+  const frontmatter = Object.create({ agent: "Explore" }) as Record<string, unknown>;
+  frontmatter.context = "fork";
+
+  // act
+  const fork = forkFrontmatterOf(frontmatter);
+
+  // assert
+  assert.deepStrictEqual(fork, { agent: undefined, waits: false });
+});
+
+for (const { mode, waits, lane } of [
+  { mode: "print", waits: false, lane: "wait" },
+  { mode: "json", waits: false, lane: "wait" },
+  { mode: "tui", waits: true, lane: "wait" },
+  { mode: "rpc", waits: true, lane: "wait" },
+  { mode: "tui", waits: false, lane: "background" },
+  { mode: "rpc", waits: false, lane: "background" },
+] as const) {
+  test(`D-RG6-02: a fork that ${waits ? "waits" : "does not wait"} in ${mode} mode runs in the ${lane} lane`, () => {
+    // act
+    const chosen = forkLane({ agent: undefined, waits }, mode);
+
+    // assert
+    assert.strictEqual(chosen, lane);
+  });
+}
+
+test("FMRUN-04: the task is the skill's directory line, a blank line, and the body", () => {
+  // act
+  const task = skillForkTask("/s/d", "do it");
+
+  // assert
+  assert.strictEqual(task, "Base directory for this skill: /s/d\n\ndo it");
+});
+
+test("FMRUN-04: an empty body leaves the directory line and the blank line", () => {
+  // act
+  const task = skillForkTask("/s/d", "");
+
+  // assert
+  assert.strictEqual(task, "Base directory for this skill: /s/d\n\n");
+});
