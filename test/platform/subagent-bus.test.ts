@@ -358,3 +358,165 @@ test("FMRUN-04: cancel sends exactly the three ids, and close removes the listen
   assert.deepStrictEqual(bus.emitted.slice(2), [{ channel: CANCEL, data: IDS }]);
   assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
 });
+
+test("NFR-2: registerRuntimeAgent when its emit throws disposes the held registration and is no-owner", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ owner: "registered", throwOn: REGISTER });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "no-owner" });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.deepStrictEqual(logged, [
+    `[fork] runtime agent agent-1 not registered: emit on ${REGISTER} failed`,
+  ]);
+});
+
+test("NFR-2: registerRuntimeAgent when its emit throws before an answer is no-owner", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ throwOn: REGISTER });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "agent-1", DEFINITION);
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "no-owner" });
+  assert.deepStrictEqual(logged, [
+    `[fork] runtime agent agent-1 not registered: emit on ${REGISTER} failed`,
+  ]);
+});
+
+test("NFR-2: delegate when its emit throws cancels, removes its listeners, and is unanswered", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ answer: "started", throwOn: REQUEST });
+
+  // act
+  const delegation = delegate(bus, DELEGATION);
+
+  // assert
+  assert.deepStrictEqual(delegation, { kind: "unanswered" });
+  assert.deepStrictEqual(
+    bus.emitted.map(({ channel }) => channel),
+    [REQUEST, STARTED, CANCEL],
+  );
+  assert.deepStrictEqual(bus.emitted[2]?.data, IDS);
+  assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
+  assert.deepStrictEqual(logged, [`[fork] delegation r-1 not sent: emit on ${REQUEST} failed`]);
+});
+
+test("NFR-2: the cancel when its emit throws gives one debug line and no throw", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ answer: "started", throwOn: CANCEL });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  delegation.cancel();
+
+  // assert
+  assert.deepStrictEqual(logged, [`[fork] delegation r-1 cancel failed: emit on ${CANCEL} failed`]);
+});
+
+test("T-06-01: a doubled response leaves the first result", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  bus.respond("r-1", { status: "completed", result: { kind: "text", text: "First." } });
+  bus.respond("r-1", { status: "completed", result: { kind: "text", text: "Second." } });
+
+  // assert
+  assert.deepStrictEqual(await delegation.response, {
+    status: "completed",
+    text: "First.",
+    error: undefined,
+  });
+});
+
+test("T-06-01: a response after close reaches no listener and settles nothing", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+  let settled = false;
+  void delegation.response.then(() => {
+    settled = true;
+  });
+  delegation.close();
+
+  // act
+  bus.respond("r-1", { status: "completed", result: { kind: "text", text: "Late." } });
+  await new Promise(setImmediate);
+
+  // assert
+  assert.deepStrictEqual(
+    [settled, bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)],
+    [false, 0, 0],
+  );
+});
+
+const THROWING_GETTER = Object.defineProperty({ ...IDS }, "status", {
+  enumerable: true,
+  get: () => {
+    throw new Error("hostile getter");
+  },
+});
+
+for (const { label, payload } of [
+  { label: "a missing status", payload: { ...IDS } },
+  { label: "a status of another type", payload: { ...IDS, status: 5 } },
+  { label: "an unknown status", payload: { ...IDS, status: "done" } },
+  {
+    label: "a text result of another type",
+    payload: { ...IDS, status: "completed", result: { kind: "text", text: 1 } },
+  },
+  { label: "a getter that throws", payload: THROWING_GETTER },
+]) {
+  test(`T-06-01: a response with ${label} resolves nothing`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({ answer: "started" });
+    const delegation = delegate(bus, DELEGATION);
+    assert.strictEqual(delegation.kind, "answered");
+
+    // act
+    bus.emitRaw(RESPONSE, payload);
+    bus.respond("r-1", { status: "cancelled" });
+
+    // assert
+    assert.deepStrictEqual(await delegation.response, {
+      status: "cancelled",
+      text: "",
+      error: undefined,
+    });
+  });
+}
+
+test("T-06-01: a started event with a getter that throws does not answer the delegation", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+  bus.on(REQUEST, () => {
+    bus.emitRaw(
+      STARTED,
+      Object.defineProperty({ ...IDS }, "nodeId", {
+        enumerable: true,
+        get: () => {
+          throw new Error("hostile getter");
+        },
+      }),
+    );
+  });
+
+  // act
+  const delegation = delegate(bus, DELEGATION);
+
+  // assert
+  assert.deepStrictEqual(delegation, { kind: "unanswered" });
+});

@@ -424,58 +424,66 @@ test("FMRUN-04: a skill that forks posts the child's result, starts no run, and 
   verify(forks);
 });
 
-test("HTYP-08: a fork pi-subagents does not take runs the skill inline with its settings and a notice", async () => {
-  // arrange
-  const invokeSkill = forkingInvoker();
-  const forks = forksEnding({ kind: "inline", reason: "not-loaded" });
-  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
-  when(() => {
-    record.expect(GREET_BLOCK, { effort: "high", limits: [] });
-  })
-    .thenReturn()
-    .times(1);
-  const ctx = invocationContext(1, true, "rpc");
-  when(() => ctx.mode)
-    .thenReturn("rpc")
-    .times(1);
-  const { pi, input } = registerWithInvoker(invokeSkill, {
-    forks,
-    record,
-    createInvocationId: () => "invocation-1",
-  });
-  when(() => pi.getCommands())
-    .thenReturn([GREET_SKILL])
-    .times(2);
-  when(() => pi.getThinkingLevel())
-    .thenReturn("low")
-    .times(1);
-  expectNotificationRun(pi);
-  when(() => {
-    pi.appendEntry("claude-plugin", {
-      schemaVersion: 1,
-      kind: "diagnostic",
-      origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
-      severity: "warning",
-      needsReload: false,
-      header: "The skill /skill:demo-greet ran in this session, not in a child.",
-      lines: ["pi-subagents did not answer."],
+for (const { reason, line } of [
+  { reason: "not-loaded", line: "pi-subagents did not answer." },
+  {
+    reason: "child",
+    line: "This session is a pi-subagents child, and a child starts no child of its own.",
+  },
+] as const) {
+  test(`HTYP-08: a fork that ends inline as ${reason} runs the skill inline with its settings and a notice`, async () => {
+    // arrange
+    const invokeSkill = forkingInvoker();
+    const forks = forksEnding({ kind: "inline", reason });
+    const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+    when(() => {
+      record.expect(GREET_BLOCK, { effort: "high", limits: [] });
+    })
+      .thenReturn()
+      .times(1);
+    const ctx = invocationContext(1, true, "rpc");
+    when(() => ctx.mode)
+      .thenReturn("rpc")
+      .times(1);
+    const { pi, input } = registerWithInvoker(invokeSkill, {
+      forks,
+      record,
+      createInvocationId: () => "invocation-1",
     });
-  })
-    .thenReturn()
-    .times(1);
+    when(() => pi.getCommands())
+      .thenReturn([GREET_SKILL])
+      .times(2);
+    when(() => pi.getThinkingLevel())
+      .thenReturn("low")
+      .times(1);
+    expectNotificationRun(pi);
+    when(() => {
+      pi.appendEntry("claude-plugin", {
+        schemaVersion: 1,
+        kind: "diagnostic",
+        origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+        severity: "warning",
+        needsReload: false,
+        header: "The skill /skill:demo-greet ran in this session, not in a child.",
+        lines: [line],
+      });
+    })
+      .thenReturn()
+      .times(1);
 
-  // act
-  const sent = await input.value?.(
-    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
-    ctx,
-  );
+    // act
+    const sent = await input.value?.(
+      { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+      ctx,
+    );
 
-  // assert
-  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
-  verify(pi);
-  verify(ctx);
-  verify(record);
-});
+    // assert
+    assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+    verify(pi);
+    verify(ctx);
+    verify(record);
+  });
+}
 
 test("NFR-2: a fork that throws is reported as a usage error and the line is handled", async () => {
   // arrange

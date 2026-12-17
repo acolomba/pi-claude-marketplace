@@ -68,11 +68,42 @@ export interface ForkRunnerOptions {
 
 const SHUTDOWN: ForkEnd = { kind: "shutdown" };
 
+// Claude Code's texts for a fork whose agent gave no text and for one the
+// user stopped.
+const COMMAND_COMPLETED = "Command completed";
+
+const INTERRUPTED = "[Request interrupted by user]";
+
+// pi-subagents fails a child whose last reply holds no text with an error
+// that starts so; Claude Code reads that end as a completed command.
+const NO_OUTPUT_PREFIX = "Subagent produced no output";
+
+const COMPLETED_EMPTY: ForkEnd = { kind: "result", status: "completed", text: COMMAND_COMPLETED };
+
+// pi-subagents adds a paragraph about the run after an error, which Claude
+// Code's text of a failed fork does not have.
+function firstParagraph(text: string): string {
+  const [first = ""] = text.split(/\n[ \t]*\n/u);
+  return first.trim();
+}
+
 // The end that pi-subagents' `response` gives a fork.
 function forkEndOf(response: DelegationResponse): ForkEnd {
-  return response.status === "completed"
-    ? { kind: "result", status: "completed", text: response.text }
-    : { kind: "result", status: "failed", text: response.error ?? response.status };
+  const { status, text } = response;
+  const error = response.error ?? "";
+  if (status === "cancelled") {
+    return { kind: "result", status: "cancelled", text: INTERRUPTED };
+  }
+
+  if (status === "completed" && text.trim() !== "") {
+    return { kind: "result", status: "completed", text };
+  }
+
+  if (status === "completed" || (status === "failed" && error.startsWith(NO_OUTPUT_PREFIX))) {
+    return COMPLETED_EMPTY;
+  }
+
+  return { kind: "result", status: "failed", text: firstParagraph(error) || status };
 }
 
 // The starts that run in a child now: the general-purpose agent, waiting,

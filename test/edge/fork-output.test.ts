@@ -265,6 +265,7 @@ test("T-06-05 / R9: registers the result renderer and ends every fork at shutdow
       customType: "claude-fork-result",
       content: "/skill:demo-fork\n\nDone.",
       display: true,
+      details: { status: "completed" },
       timestamp: 1,
     },
     mock<Parameters<Renderer>[1]>({ exactParams: true, name: "render options" }),
@@ -277,9 +278,9 @@ test("T-06-05 / R9: registers the result renderer and ends every fork at shutdow
   verify(forks);
 });
 
-test("T-06-05: a message whose content is not a string renders no text", () => {
-  // arrange
-  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+/** Registers the fork output on a strict API and returns the renderer it registered. */
+function registeredRenderer(): Renderer | undefined {
+  const pi = strictPi();
   const renderer = It.willCapture<Renderer>("renderer");
   when(() => {
     pi.registerMessageRenderer("claude-fork-result", renderer);
@@ -292,20 +293,77 @@ test("T-06-05: a message whose content is not a string renders no text", () => {
     .thenReturn()
     .times(1);
   registerForkOutput(pi, mock<ForkRunner>({ exactParams: true, name: "fork runner" }));
+  return renderer.value;
+}
 
-  // act
-  const shown = renderer.value?.(
-    {
-      role: "custom",
-      customType: "claude-fork-result",
-      content: [{ type: "text", text: "Done." }],
-      display: true,
-      timestamp: 1,
-    },
+function rendered(message: unknown): readonly string[] | undefined {
+  const renderer = registeredRenderer();
+  // A message of another shape stands for what a corrupt session file may give the renderer.
+  const shown = renderer?.(
+    message as Parameters<Renderer>[0],
     mock<Parameters<Renderer>[1]>({ exactParams: true, name: "render options" }),
     mock<Theme>({ exactParams: true, name: "theme" }),
   );
+  return shown?.render(400);
+}
+
+function forkMessage(content: unknown): Readonly<Record<string, unknown>> {
+  return {
+    role: "custom",
+    customType: "claude-fork-result",
+    content,
+    display: true,
+    details: { status: "completed" },
+    timestamp: 1,
+  };
+}
+
+test("T-06-05: a result with an escape sequence and a NUL renders as plain text", () => {
+  // arrange
+  const message = forkMessage("/skill:demo-fork\n\n\u001b[31mred\u0000end");
+
+  // act
+  const shown = rendered(message);
 
   // assert
-  assert.deepStrictEqual(shown?.render(40), new Text("").render(40));
+  assert.deepStrictEqual(shown, new Text("/skill:demo-fork\n\nred end").render(400));
 });
+
+test("T-06-05: a result longer than 2,000 graphemes is cut with the count of the rest", () => {
+  // arrange
+  const message = forkMessage("é".repeat(2_005));
+
+  // act
+  const shown = rendered(message);
+
+  // assert
+  assert.deepStrictEqual(shown, new Text(`${"é".repeat(2_000)}… (+5 chars)`).render(400));
+});
+
+for (const { label, message } of [
+  {
+    label: "a content that is not a string",
+    message: forkMessage([{ type: "text", text: "Done." }]),
+  },
+  { label: "no details", message: { ...forkMessage("Done."), details: undefined } },
+  { label: "a value that is no message", message: undefined },
+  {
+    label: "a content getter that throws",
+    message: Object.defineProperty(forkMessage("Done."), "content", {
+      get: () => {
+        throw new Error("hostile getter");
+      },
+    }),
+  },
+]) {
+  test(`T-06-07: a message with ${label} renders no text and does not throw`, () => {
+    // arrange
+    const input = message;
+
+    // act
+    const shown = rendered(input);
+
+    // assert
+    assert.deepStrictEqual(shown, new Text("").render(400));
+  });
+}

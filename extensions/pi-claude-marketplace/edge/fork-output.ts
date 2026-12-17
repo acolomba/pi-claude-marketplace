@@ -113,14 +113,31 @@ export async function runTypedFork(
   }
 }
 
+// T-06-05 / T-06-07: the text of a fork result as the terminal may show it,
+// or none for a message of another shape, a throwing getter included.
+function shownResult(message: unknown): string {
+  if (typeof message !== "object" || message === null) {
+    return "";
+  }
+
+  try {
+    const content: unknown = Reflect.get(message, "content");
+    const details: unknown = Reflect.get(message, "details");
+    return typeof content === "string" && typeof details === "object" && details !== null
+      ? terminalSafeHookNotice(content)
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Shows a fork's result as the terminal may show it (T-06-05), and ends every
  * open fork when the session shuts down (R9).
  */
 export function registerForkOutput(pi: ExtensionAPI, forks: ForkRunner): void {
-  pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, (message) => {
-    const { content } = message;
-    return new Text(typeof content === "string" ? terminalSafeHookNotice(content) : "");
+  pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, (message: unknown) => {
+    return new Text(shownResult(message));
   });
   pi.on("session_shutdown", () => {
     forks.endAll();

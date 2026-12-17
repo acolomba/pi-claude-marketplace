@@ -17,7 +17,8 @@
 // request object itself. A structured delegation answers with `started`, or
 // with a terminal response, inside the handler's synchronous part, which Pi's
 // bus runs during the emit; a request that got neither then was not received.
-// Every answer is checked against its schema and the request's three ids.
+// Every answer is checked against its schema and the request's three ids,
+// and an emit that throws ends its call as if nothing had answered (NFR-2).
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -144,7 +145,18 @@ export function registerRuntimeAgent(
     name,
     definition,
   };
-  events.emit(RUNTIME_AGENT_REGISTER_CHANNEL, request);
+  try {
+    events.emit(RUNTIME_AGENT_REGISTER_CHANNEL, request);
+  } catch (error) {
+    const held = registrationOf(request.result, name);
+    if (held.kind === "registered") {
+      held.dispose();
+    }
+
+    hookDebugLog(`runtime agent ${name} not registered: ${errorMessage(error)}`, "fork");
+    return { kind: "no-owner" };
+  }
+
   return registrationOf(request.result, name);
 }
 
@@ -223,6 +235,33 @@ function sameIds(payload: DelegationIds, request: DelegationIds): boolean {
   );
 }
 
+// Whether `payload` is a `started` event of the request; a throwing getter reads as no.
+function isStartedOf(payload: unknown, ids: DelegationIds): boolean {
+  try {
+    return STARTED_VALIDATOR.Check(payload) && sameIds(payload, ids);
+  } catch {
+    return false;
+  }
+}
+
+// The response that `payload` gives the request, or undefined for another
+// request's, a malformed one, or one whose getter throws.
+function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | undefined {
+  try {
+    if (!RESPONSE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
+      return undefined;
+    }
+
+    return {
+      status: payload.status,
+      text: payload.result?.kind === "text" ? payload.result.text : "",
+      error: payload.error,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * FMRUN-04 / T-06-01: asks pi-subagents to run `request.task` in a fresh
  * child and wait for its text. Only an answer that passes its schema and
@@ -245,37 +284,47 @@ export function delegate(events: PiEventBus, request: DelegationRequest): Delega
   const response = new Promise<DelegationResponse>((resolve) => {
     unsubscribes.push(
       events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
-        state.started ||= STARTED_VALIDATOR.Check(payload) && sameIds(payload, ids);
+        state.started ||= isStartedOf(payload, ids);
       }),
       events.on(DELEGATION_RESPONSE_CHANNEL, (payload) => {
-        if (state.settled || !RESPONSE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
+        // The first answer removes this listener, so a later one finds none.
+        const answer = responseOf(payload, ids);
+        if (answer === undefined) {
           return;
         }
 
         state.settled = true;
         close();
-        resolve({
-          status: payload.status,
-          text: payload.result?.kind === "text" ? payload.result.text : "",
-          error: payload.error,
-        });
+        resolve(answer);
       }),
     );
   });
   const cancel = (): void => {
-    events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
+    try {
+      events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
+    } catch (error) {
+      hookDebugLog(`delegation ${ids.requestId} cancel failed: ${errorMessage(error)}`, "fork");
+    }
   };
 
-  events.emit(DELEGATION_REQUEST_CHANNEL, {
-    ...ids,
-    agent: request.agent,
-    task: request.task,
-    context: "fresh",
-    cwd: request.cwd,
-    ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
-    intercomBridge: { mode: "off" },
-    result: { kind: "text" },
-  });
+  try {
+    events.emit(DELEGATION_REQUEST_CHANNEL, {
+      ...ids,
+      agent: request.agent,
+      task: request.task,
+      context: "fresh",
+      cwd: request.cwd,
+      ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
+      intercomBridge: { mode: "off" },
+      result: { kind: "text" },
+    });
+  } catch (error) {
+    hookDebugLog(`delegation ${ids.requestId} not sent: ${errorMessage(error)}`, "fork");
+    cancel();
+    close();
+    return { kind: "unanswered" };
+  }
+
   if (!state.started && !state.settled) {
     cancel();
     close();
