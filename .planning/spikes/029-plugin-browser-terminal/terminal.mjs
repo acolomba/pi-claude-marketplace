@@ -1368,7 +1368,7 @@ export class BrowserPrototype {
       lines.push("  " + truncateToWidth(text, width - 3));
     };
     const spacious = height >= 24;
-    put(muted("─".repeat(width - 5)));
+    put(muted("─".repeat(width - 13)));
     let tabLine = "\x1b[1mPlugins\x1b[22m  ";
     for (let i = 0; i < tabs.length; i++) {
       const n =
@@ -1389,6 +1389,7 @@ export class BrowserPrototype {
       tabLine += i === this.tab ? inverse(text) : text;
     }
     put(tabLine);
+    while (lines.length < 3) put("");
     const searchEditing = ["query", "marketQuery"].includes(this.editing);
     const escapeAction = searchEditing
       ? this[this.editing]
@@ -1657,9 +1658,9 @@ export class BrowserPrototype {
               : `Tab controls · PgUp/PgDn page · Esc ${escapeAction} · ? help`,
       ),
     );
-    // Composite the bitmap behind controls; occupied text cells always win.
+    // Keep the logo in the header. A narrow tab menu may cover it; body content cannot.
     for (let row = 0; row < 3; row++) {
-      const index = 3 + row,
+      const index = row,
         line = lines[index] || "",
         used = visibleWidth(line),
         start = width - 9;

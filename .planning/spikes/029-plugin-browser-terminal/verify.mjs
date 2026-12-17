@@ -726,7 +726,8 @@ test("root views use tabs as headings and keep feedback above navigation", () =>
       const lines = f.text().split("\n");
       assert.equal(lines.length, rows);
       assert.ok(lines.every((line) => visibleWidth(line) <= columns));
-      assert.equal(lines.filter((line) => line.trim() === name).length, 0);
+      const menuEnd = Math.max(...a.hits.slice(0, 6).map((hit) => hit.y)) + 1;
+      assert.equal(lines.slice(menuEnd).filter((line) => line.trim() === name).length, 0);
       const feedback = lines.findIndex((line) => line.includes("Layout feedback"));
       const navigation = lines.findIndex((line) => /\d+–\d+ of \d+|0 items/.test(line));
       assert.ok(feedback >= 0 && feedback < navigation);
@@ -851,4 +852,38 @@ test("source actions use only the selected marketplace and scope", () => {
   assert.equal(a.plugins[2].remote, false);
   assert.equal(a.messages[0].text, "Fetch sources completed.");
   a.dispose();
+});
+
+test("logo stays in the header across tabs and body content", () => {
+  for (const [columns, rows] of [
+    [44, 16],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", columns, rows),
+      a = f.app;
+    const check = (expected) => {
+      const lines = f.text().split("\n");
+      const header = lines.slice(0, 3).map((line, row) => line.includes(a.logo[row]));
+      assert.equal(header[0], true);
+      assert.ok(lines.slice(3).every((line) => a.logo.every((row) => !line.includes(row))));
+      if (expected) assert.deepEqual(header, expected);
+      assert.ok(a.listTop >= 3);
+      return header;
+    };
+    for (let tab = 0; tab < 6; tab++) {
+      a.switchTab(tab);
+      const header = check();
+      if (columns >= 100) assert.deepEqual(header, [true, true, true]);
+      a.go("plugin", { plugin: a.plugins[0] });
+      check(header);
+      a.items()
+        .find((item) => a.text(item) === "Read full details")
+        .run();
+      check(header);
+      a.openOperation("uninstall", a.plugins[0]);
+      check(header);
+    }
+    a.dispose();
+  }
 });
