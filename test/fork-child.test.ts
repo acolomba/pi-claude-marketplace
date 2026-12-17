@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import forkChild from "../extensions/pi-claude-marketplace/fork-child.ts";
-import { setForkLaunch } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import {
+  forkLaunchLoaded,
+  setForkLaunch,
+} from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 
 import { toolInfo } from "./platform/pi-inventory-seed.ts";
 
@@ -340,4 +343,81 @@ test("NFR-2: a judge that throws refuses the call with the main session's text",
     reason: "Permission to use mcp__plugin_demo_srv__pong has been denied.",
   });
   verify(pi);
+});
+
+test("D-RG6-04: a child that read its launch marks it", (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: ["Write"] }, slot);
+  const { agentStart } = loadChild(slot);
+
+  // act
+  agentStart(TAGGED, CTX);
+
+  // assert
+  assert.strictEqual(forkLaunchLoaded(AGENT, slot), true);
+});
+
+for (const { label, slot, event } of [
+  { label: "no launch", slot: {}, event: TAGGED },
+  {
+    label: "an unreadable launch",
+    slot: {
+      [Symbol.for("pi-claude-marketplace.fork-launch.v1")]: new Map([[AGENT, { rules: 1 }]]),
+    },
+    event: TAGGED,
+  },
+  {
+    label: "an unreadable name",
+    slot: undefined,
+    event: startEvent(`<active_agent name='${AGENT}'/>\n\nYou run a task.`),
+  },
+]) {
+  test(`D-RG6-04: a child with ${label} leaves no mark`, (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const holder: object = slot ?? {};
+    if (slot === undefined) {
+      setForkLaunch(AGENT, { rules: ["Write"] }, holder);
+    }
+
+    const { agentStart } = loadChild(holder);
+
+    // act
+    agentStart(event, CTX);
+
+    // assert
+    assert.strictEqual(forkLaunchLoaded(AGENT, holder), false);
+  });
+}
+
+test("D-RG6-04: a factory that throws while it registers leaves no mark", (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: ["Write"] }, slot);
+  const registered: string[] = [];
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- strong-mock records the order of the registrations through the method reference
+  when(() => pi.on)
+    .thenReturn(((event: string, _listener: unknown) => {
+      registered.push(event);
+      if (event === "before_agent_start") {
+        throw new Error("registration failed");
+      }
+    }) as ExtensionAPI["on"])
+    .times(2);
+
+  // act
+  const load = (): void => {
+    forkChild(pi, slot);
+  };
+
+  // assert
+  assert.throws(load, /registration failed/u);
+  assert.deepStrictEqual(
+    [registered, forkLaunchLoaded(AGENT, slot)],
+    [["tool_call", "before_agent_start"], false],
+  );
 });

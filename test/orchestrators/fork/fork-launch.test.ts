@@ -3,11 +3,15 @@ import { describe, test } from "node:test";
 
 import {
   deleteForkLaunch,
+  forkLaunchLoaded,
+  markForkLaunchLoaded,
   readForkLaunch,
   setForkLaunch,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 
 const LAUNCHES = Symbol.for("pi-claude-marketplace.fork-launch.v1");
+
+const MARKS = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 
 const AGENT = "general-purpose-fork-1a2b3c4d";
 
@@ -135,4 +139,76 @@ describe("readForkLaunch", () => {
       assert.deepStrictEqual(launch, { kind: "unreadable" });
     });
   }
+});
+
+describe("markForkLaunchLoaded", () => {
+  test("D-RG6-04: marks the name in a slot of its own", () => {
+    // arrange
+    const slot = {};
+
+    // act
+    markForkLaunchLoaded(AGENT, slot);
+
+    // assert
+    assert.deepStrictEqual(
+      [forkLaunchLoaded(AGENT, slot), forkLaunchLoaded("Explore-fork-5e6f7081", slot)],
+      [true, false],
+    );
+    assert.ok(Reflect.get(slot, MARKS) instanceof Set);
+  });
+
+  test("D-RG6-04: a slot of another shape keeps what it holds and holds no mark", () => {
+    // arrange
+    const held = [AGENT];
+    const slot = { [MARKS]: held };
+
+    // act
+    markForkLaunchLoaded(AGENT, slot);
+
+    // assert
+    assert.deepStrictEqual([slot[MARKS], forkLaunchLoaded(AGENT, slot)], [held, false]);
+  });
+});
+
+describe("forkLaunchLoaded", () => {
+  for (const { label, slot } of [
+    { label: "a slot with no marks", slot: {} },
+    { label: "a slot that holds a plain object", slot: { [MARKS]: { [AGENT]: true } } },
+    {
+      label: "a slot whose marks cannot be read",
+      slot: Object.defineProperty({}, MARKS, {
+        get: () => {
+          throw new Error("unreadable marks");
+        },
+      }),
+    },
+  ]) {
+    test(`D-RG6-04: reads ${label} as no mark`, () => {
+      // arrange
+      const holder: object = slot;
+
+      // act
+      const loaded = forkLaunchLoaded(AGENT, holder);
+
+      // assert
+      assert.strictEqual(loaded, false);
+    });
+  }
+
+  test("D-RG6-04: deleteForkLaunch removes the mark with the launch", () => {
+    // arrange
+    const slot = {};
+    setForkLaunch(AGENT, { rules: ["Write"] }, slot);
+    markForkLaunchLoaded(AGENT, slot);
+    markForkLaunchLoaded("Explore-fork-5e6f7081", slot);
+
+    // act
+    deleteForkLaunch(AGENT, slot);
+
+    // assert
+    assert.deepStrictEqual(
+      [forkLaunchLoaded(AGENT, slot), forkLaunchLoaded("Explore-fork-5e6f7081", slot)],
+      [false, true],
+    );
+  });
 });

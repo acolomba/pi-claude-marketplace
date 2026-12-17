@@ -566,3 +566,170 @@ test("T-06-01: a started event with a getter that throws does not answer the del
   // assert
   assert.deepStrictEqual(delegation, { kind: "unanswered" });
 });
+
+const UPDATE = "prompt-template:subagent:update";
+
+// An update listener that records each update and the cancel it was given.
+function recordingUpdates(): {
+  readonly updates: unknown[];
+  readonly cancels: (() => void)[];
+  readonly onUpdate: (update: unknown, cancel: () => void) => void;
+} {
+  const updates: unknown[] = [];
+  const cancels: (() => void)[] = [];
+  return {
+    updates,
+    cancels,
+    onUpdate: (update, cancel) => {
+      updates.push(update);
+      cancels.push(cancel);
+    },
+  };
+}
+
+test("D-RG6-04: an update of the delegation reaches the listener inside its emit", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const { updates, onUpdate } = recordingUpdates();
+  delegate(bus, DELEGATION, onUpdate);
+
+  // act
+  bus.emitRaw(UPDATE, {
+    ...IDS,
+    toolCount: 2,
+    currentTool: "read",
+    recentOutput: "Reading.",
+    tokens: 40,
+    model: "demo",
+  });
+
+  // assert
+  assert.deepStrictEqual(updates, [
+    { toolCount: 2, currentTool: "read", recentOutput: "Reading.", tokens: 40 },
+  ]);
+});
+
+test("D-RG6-04: an update that leaves the progress out reads each field as undefined", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const { updates, onUpdate } = recordingUpdates();
+  delegate(bus, DELEGATION, onUpdate);
+
+  // act
+  bus.emitRaw(UPDATE, IDS);
+
+  // assert
+  assert.deepStrictEqual(updates, [
+    { toolCount: undefined, currentTool: undefined, recentOutput: undefined, tokens: undefined },
+  ]);
+});
+
+test("D-RG6-04: the cancel an update gives sends the cancel marker before it returns", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  delegate(bus, DELEGATION, (_update, cancel) => {
+    cancel();
+  });
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+
+  // assert
+  assert.deepStrictEqual(bus.emitted.at(-1), { channel: CANCEL, data: IDS });
+});
+
+for (const { label, payload } of [
+  { label: "another requestId", payload: { ...IDS, requestId: "other" } },
+  { label: "another ownerRunId", payload: { ...IDS, ownerRunId: "other" } },
+  { label: "another nodeId", payload: { ...IDS, nodeId: "other" } },
+  { label: "a toolCount of another type", payload: { ...IDS, toolCount: "1" } },
+  { label: "a currentTool of another type", payload: { ...IDS, currentTool: 1 } },
+  { label: "a recentOutput of another type", payload: { ...IDS, recentOutput: [] } },
+  { label: "tokens of another type", payload: { ...IDS, tokens: "40" } },
+  {
+    label: "a getter that throws",
+    payload: Object.defineProperty({ ...IDS }, "toolCount", {
+      enumerable: true,
+      get: () => {
+        throw new Error("hostile getter");
+      },
+    }),
+  },
+]) {
+  test(`T-06-01: an update with ${label} reaches no listener`, () => {
+    // arrange
+    const bus = createSubagentBusFake({ answer: "started" });
+    const { updates, onUpdate } = recordingUpdates();
+    delegate(bus, DELEGATION, onUpdate);
+
+    // act
+    bus.emitRaw(UPDATE, payload);
+
+    // assert
+    assert.deepStrictEqual(updates, []);
+  });
+}
+
+test("D-RG6-04: an update after the response settles reaches no listener", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const { updates, onUpdate } = recordingUpdates();
+  const delegation = delegate(bus, DELEGATION, onUpdate);
+  bus.respond("r-1", { status: "completed" });
+  assert.strictEqual(delegation.kind, "answered");
+  await delegation.response;
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+
+  // assert
+  assert.deepStrictEqual([updates, bus.listenerCount(UPDATE)], [[], 0]);
+});
+
+test("D-RG6-04: close and an unanswered delegation remove the update listener", () => {
+  // arrange
+  const answered = createSubagentBusFake({ answer: "started" });
+  const unanswered = createSubagentBusFake();
+  const delegation = delegate(answered, DELEGATION, () => undefined);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  delegation.close();
+  delegate(unanswered, DELEGATION, () => undefined);
+
+  // assert
+  assert.deepStrictEqual(
+    [answered.listenerCount(UPDATE), unanswered.listenerCount(UPDATE)],
+    [0, 0],
+  );
+});
+
+test("D-RG6-04: an update with no listener given changes nothing", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  delegate(bus, DELEGATION);
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+
+  // assert
+  assert.deepStrictEqual(
+    bus.emitted.map(({ channel }) => channel),
+    [REQUEST, STARTED, UPDATE],
+  );
+});
+
+test("NFR-2: an update listener that throws gives one debug line", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ answer: "started" });
+  delegate(bus, DELEGATION, () => {
+    throw new Error("listener failed");
+  });
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+
+  // assert
+  assert.deepStrictEqual(logged, ["[fork] delegation r-1 update failed: listener failed"]);
+});

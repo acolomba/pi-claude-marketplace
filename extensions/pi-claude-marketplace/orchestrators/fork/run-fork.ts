@@ -16,6 +16,15 @@
 // rule ends with the whole rule `Agent`: no child of the child loads the
 // entry, so the child may start none.
 //
+// D-RG6-04: pi-subagents skips a `subagentOnlyExtensions` file that does not
+// load, with no error, so the runner checks the mark that only a loaded entry
+// leaves. It reads it at the first update that shows the child's work, which
+// pi-subagents sends before the child runs its first tool, and cancels a
+// child with a rule and no mark inside that update; it reads it again at the
+// end. A fork with a rule whose entry file is missing or left no mark fails,
+// and its child's answer is shown nowhere. A fork with no rule runs on with
+// one debug line.
+//
 // D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
 // the skill's effort wins over that agent's own thinking level.
 //
@@ -38,15 +47,21 @@ import { forkLane } from "../../domain/fork-plan.ts";
 import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { pathExists } from "../../shared/fs-utils.ts";
 
-import { deleteForkLaunch, setForkLaunch } from "./fork-launch.ts";
+import { deleteForkLaunch, forkLaunchLoaded, setForkLaunch } from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
 import type { ForkFrontmatter } from "../../domain/fork-plan.ts";
 import type { RunSettings } from "../../domain/run-settings.ts";
 import type { ExtensionContext, ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
-import type { Delegation, DelegationResponse } from "../../platform/subagent-bus.ts";
+import type {
+  Delegation,
+  DelegationResponse,
+  DelegationUpdate,
+  DelegationUpdateListener,
+} from "../../platform/subagent-bus.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 
 /** One typed fork, with what its frontmatter and the session give it. */
@@ -108,6 +123,8 @@ export interface ForkRunnerOptions {
   readonly hooks: ForkHooks;
   /** The holder of the launches that the children read; `globalThis` in production. */
   readonly slot?: object;
+  /** Whether the child entry's file is there; production checks the file. */
+  readonly entryExists?: () => Promise<boolean>;
 }
 
 // D-RG6-04: the absolute path of the entry that a waiting fork's child
@@ -123,6 +140,11 @@ const LAUNCH_TAKEN =
   "The tool limits of this fork cannot be passed to its child, so the fork failed.";
 
 const WHOLE_AGENT_RULE = "Agent";
+
+const ENTRY_MISSING =
+  "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
+
+const CHILD_NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
 
 const SHUTDOWN: ForkEnd = { kind: "shutdown" };
 
@@ -179,15 +201,68 @@ function launchRules(start: ForkStart, openLimits: () => readonly string[]): rea
 }
 
 // D-RG6-04: the skill's effort replaces the agent's own thinking level, and
-// the child loads the entry that judges its tool calls.
+// the child loads the entry that judges its tool calls when its file is there.
 function childDefinition(
   definition: ForkAgentDefinition,
   thinking: string | undefined,
+  withEntry: boolean,
 ): ForkAgentDefinition {
   return {
     ...definition,
     ...(thinking === undefined ? {} : { thinking }),
-    subagentOnlyExtensions: [FORK_CHILD_ENTRY],
+    ...(withEntry ? { subagentOnlyExtensions: [FORK_CHILD_ENTRY] } : {}),
+  };
+}
+
+// Whether an update shows the child at work: pi-subagents sends its first
+// update before the child's session exists, with none of these set.
+function showsWork(update: DelegationUpdate): boolean {
+  return (
+    (update.toolCount ?? 0) > 0 ||
+    (update.currentTool ?? "") !== "" ||
+    (update.recentOutput ?? "") !== "" ||
+    (update.tokens ?? 0) > 0
+  );
+}
+
+/** How a fork checks its child's mark: it needs one, it notes a missing one, or it has no entry. */
+type MarkCheck = "required" | "noted" | "none";
+
+interface MarkWatch {
+  readonly onUpdate: DelegationUpdateListener;
+  /** Whether the fork may keep its child's answer. */
+  readonly loaded: () => boolean;
+}
+
+// D-RG6-04: the reads of the mark of `agent`. The read at the first update
+// that shows work cancels a child that needs a mark and has none in the same
+// call, so pi-subagents aborts the child's run before its first tool runs.
+function markWatch(agent: string, slot: object, check: MarkCheck): MarkWatch {
+  let read = false;
+  let lost = false;
+  return {
+    onUpdate: (update, cancel) => {
+      if (check !== "required" || read || !showsWork(update)) {
+        return;
+      }
+
+      read = true;
+      if (!forkLaunchLoaded(agent, slot)) {
+        lost = true;
+        cancel();
+      }
+    },
+    loaded: () => {
+      if (check === "none" || (!lost && forkLaunchLoaded(agent, slot))) {
+        return true;
+      }
+
+      if (check === "noted") {
+        hookDebugLog("fork child entry left no mark", "fork");
+      }
+
+      return check === "noted";
+    },
   };
 }
 
@@ -227,6 +302,7 @@ export function createForkRunner(
     openLimits,
     hooks,
     slot = globalThis,
+    entryExists = () => pathExists(FORK_CHILD_ENTRY),
   }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
@@ -274,9 +350,19 @@ export function createForkRunner(
     delegation: Extract<Delegation, { kind: "answered" }>,
     ctx: ExtensionContext,
     child: ForkChild,
+    watch: MarkWatch,
   ): Promise<ForkEnd> => {
     const response = await wait(delegation, ctx, child);
-    return response === undefined ? SHUTDOWN : ended(ctx, child, response);
+    if (response === undefined) {
+      return SHUTDOWN;
+    }
+
+    if (!watch.loaded()) {
+      await runHooks("StopFailure", () => hooks.failed(ctx, { ...child, error: CHILD_NOT_LOADED }));
+      return { kind: "result", status: "failed", text: CHILD_NOT_LOADED };
+    }
+
+    return ended(ctx, child, response);
   };
 
   // Registers the fork's agent, delegates the task, and waits for its end;
@@ -288,6 +374,7 @@ export function createForkRunner(
     agent: string,
     claudeName: string,
     definition: ForkAgentDefinition,
+    watch: MarkWatch,
   ): Promise<ForkEnd> => {
     const registration = registerRuntimeAgent(events, agent, definition);
     if (registration.kind === "no-owner") {
@@ -300,16 +387,20 @@ export function createForkRunner(
 
     let delegation: Delegation = { kind: "unanswered" };
     try {
-      delegation = delegate(events, {
-        requestId,
-        ownerRunId: start.sessionId,
-        nodeId: `fork-${requestId}`,
-        agent,
-        task: start.task,
-        cwd: start.cwd,
-      });
+      delegation = delegate(
+        events,
+        {
+          requestId,
+          ownerRunId: start.sessionId,
+          nodeId: `fork-${requestId}`,
+          agent,
+          task: start.task,
+          cwd: start.cwd,
+        },
+        watch.onUpdate,
+      );
       return delegation.kind === "answered"
-        ? await waited(delegation, ctx, { agentId: requestId, agentType: claudeName })
+        ? await waited(delegation, ctx, { agentId: requestId, agentType: claudeName }, watch)
         : { kind: "inline", reason: "not-loaded" };
     } finally {
       registration.dispose();
@@ -330,19 +421,30 @@ export function createForkRunner(
 
     const requestId = createRequestId();
     const shutdownsAtStart = shutdowns;
+    const withEntry = await entryExists();
     const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
-    // T-06-02: a shutdown can come while the agent file is read, before a
-    // delegation is open to cancel.
+    // T-06-02: a shutdown can come while the entry file or the agent file is
+    // read, before a delegation is open to cancel.
     if (shutdowns !== shutdownsAtStart) {
       return SHUTDOWN;
     }
 
+    const rules = launchRules(start, openLimits);
+    if (!withEntry && rules.length > 0) {
+      return { kind: "result", status: "failed", text: ENTRY_MISSING };
+    }
+
+    if (!withEntry) {
+      hookDebugLog("fork child entry missing", "fork");
+    }
+
     const agent = forkAgentName(claudeName, requestId);
     // T-06-16: two forks never share a launch.
-    if (setForkLaunch(agent, { rules: launchRules(start, openLimits) }, slot) === "taken") {
+    if (setForkLaunch(agent, { rules }, slot) === "taken") {
       return { kind: "result", status: "failed", text: LAUNCH_TAKEN };
     }
 
+    const check: MarkCheck = rules.length > 0 ? "required" : "noted";
     try {
       const thinking = forkThinking(start.settings?.effort);
       return await delegated(
@@ -351,7 +453,8 @@ export function createForkRunner(
         requestId,
         agent,
         claudeName,
-        childDefinition(definition, thinking),
+        childDefinition(definition, thinking, withEntry),
+        markWatch(agent, slot, withEntry ? check : "none"),
       );
     } finally {
       deleteForkLaunch(agent, slot);

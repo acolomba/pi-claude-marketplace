@@ -9,6 +9,7 @@ import {
   generalPurposeAgent,
 } from "../../../extensions/pi-claude-marketplace/domain/fork-agent.ts";
 import {
+  markForkLaunchLoaded,
   readForkLaunch,
   setForkLaunch,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
@@ -106,6 +107,14 @@ function delegatedAgent(bus: SubagentBusFake): unknown {
   return (requests[0]?.data as Record<string, unknown>).agent;
 }
 
+// A child that loads the entry: it marks its launch when pi-subagents gets
+// the delegation request, before the child runs.
+function childMarks(bus: SubagentBusFake, slot: object): void {
+  bus.on(REQUEST, (data) => {
+    markForkLaunchLoaded((data as { agent: string }).agent, slot);
+  });
+}
+
 function runnerOn(
   options: SubagentBusFakeOptions,
   {
@@ -113,20 +122,29 @@ function runnerOn(
     openLimits = [],
     hooks = recordingHooks().hooks,
     slot = {},
+    entryExists = () => Promise.resolve(true),
+    marks = true,
   }: {
     env?: NodeJS.ProcessEnv;
     openLimits?: readonly string[];
     hooks?: ForkHooks;
     slot?: object;
+    entryExists?: () => Promise<boolean>;
+    marks?: boolean;
   } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
+  if (marks) {
+    childMarks(bus, slot);
+  }
+
   const runner = createForkRunner(bus, {
     env,
     createRequestId: () => REQUEST_ID,
     openLimits: () => openLimits,
     hooks,
     slot,
+    entryExists,
   });
   return { bus, runner };
 }
@@ -904,7 +922,9 @@ test("D-RG6-04: two waiting forks of one skill keep their own agent names and la
     openLimits: () => [],
     hooks: recordingHooks().hooks,
     slot,
+    entryExists: () => Promise.resolve(true),
   });
+  childMarks(bus, slot);
   const second = "general-purpose-fork-5e6f7081";
   const writing = runner.run({ ...START, settings: { effort: undefined, limits: ["Write"] } }, CTX);
   const running = runner.run({ ...START, settings: { effort: undefined, limits: ["Bash"] } }, CTX);
@@ -994,3 +1014,180 @@ for (const { label, options, settle, end } of [
     assert.deepStrictEqual([ended, readForkLaunch(AGENT, slot)], [end, { kind: "missing" }]);
   });
 }
+
+const UPDATE = "prompt-template:subagent:update";
+
+const ENTRY_MISSING =
+  "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
+
+const NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
+
+const LIMITED: ForkStart = { ...START, settings: { effort: undefined, limits: ["Write"] } };
+
+test("D-RG6-04: a waiting fork checks the child entry file that ships with the extension", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ owner: "registered", answer: "terminal", terminal: DONE });
+  const slot = {};
+  childMarks(bus, slot);
+  const runner = createForkRunner(bus, {
+    env: {},
+    createRequestId: () => REQUEST_ID,
+    openLimits: () => [],
+    hooks: recordingHooks().hooks,
+    slot,
+  });
+
+  // act
+  const end = await runner.run(LIMITED, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(registeredAgent(bus).definition, {
+    ...generalPurposeAgent(),
+    ...CHILD_ENTRY,
+  });
+});
+
+test("D-RG6-04: a fork with tool limits fails before it registers anything when the child entry file is missing", async () => {
+  // arrange
+  const slot = {};
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { slot, entryExists: () => Promise.resolve(false) },
+  );
+
+  // act
+  const end = await runner.run(LIMITED, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: ENTRY_MISSING });
+  assert.deepStrictEqual([bus.emitted, Reflect.ownKeys(slot)], [[], []]);
+});
+
+test("D-RG6-04: a fork with no rule runs without the child entry when the file is missing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { entryExists: () => Promise.resolve(false), marks: false },
+  );
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(registeredAgent(bus).definition, generalPurposeAgent());
+  assert.deepStrictEqual(logged, ["[fork] fork child entry missing"]);
+});
+
+test("D-RG6-04: a fork with tool limits is cancelled at the first update of its child's work when the child entry left no mark", async () => {
+  // arrange
+  const { hooks, calls } = recordingHooks();
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "started" },
+    { hooks, marks: false },
+  );
+  const running = runner.run(LIMITED, CTX);
+  await delegationOpened();
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 0 });
+  const cancelledBeforeWork = bus.emitted.some(({ channel }) => channel === CANCEL);
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+  const lastAfterWork = bus.emitted.at(-1);
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 2 });
+  bus.respond(REQUEST_ID, { status: "cancelled" });
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(
+    [cancelledBeforeWork, lastAfterWork],
+    [false, { channel: CANCEL, data: IDS }],
+  );
+  assert.strictEqual(bus.emitted.filter(({ channel }) => channel === CANCEL).length, 1);
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: NOT_LOADED });
+  assert.deepStrictEqual(
+    calls.map(({ hook, child }) => [hook, child]),
+    [
+      ["started", { agentId: REQUEST_ID, agentType: "general-purpose" }],
+      ["failed", { agentId: REQUEST_ID, agentType: "general-purpose", error: NOT_LOADED }],
+    ],
+  );
+});
+
+for (const update of [
+  { currentTool: "write" },
+  { recentOutput: "Writing the notes." },
+  { tokens: 12 },
+]) {
+  test(`D-RG6-04: an update with ${JSON.stringify(update)} shows the child's work`, async () => {
+    // arrange
+    const { bus, runner } = runnerOn({ owner: "registered", answer: "started" }, { marks: false });
+    const running = runner.run(LIMITED, CTX);
+    await delegationOpened();
+
+    // act
+    bus.emitRaw(UPDATE, { ...IDS, currentTool: "", recentOutput: "", tokens: 0, ...update });
+    const last = bus.emitted.at(-1);
+    bus.respond(REQUEST_ID, { status: "cancelled" });
+
+    // assert
+    assert.deepStrictEqual(last, { channel: CANCEL, data: IDS });
+    assert.deepStrictEqual(await running, { kind: "result", status: "failed", text: NOT_LOADED });
+  });
+}
+
+test("D-RG6-04: a fork with tool limits fails at its end when the child entry left no mark", async () => {
+  // arrange
+  const recorded = recordingHooks();
+  const { runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { hooks: recorded.hooks, marks: false },
+  );
+
+  // act
+  const end = await runner.run(LIMITED, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: NOT_LOADED });
+  assert.deepStrictEqual(
+    recorded.calls.map(({ hook }) => hook),
+    ["started", "failed"],
+  );
+  assert.ok(!JSON.stringify([end, recorded.calls]).includes("Done."));
+});
+
+test("D-RG6-04: a fork whose child entry marked its launch ends with its child's answer", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
+  const running = runner.run(LIMITED, CTX);
+  await delegationOpened();
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+  bus.respond(REQUEST_ID, DONE);
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.ok(!bus.emitted.some(({ channel }) => channel === CANCEL));
+});
+
+test("D-RG6-04: a fork with no rule keeps its child's answer when the child entry left no mark", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" }, { marks: false });
+  const running = runner.run(START, CTX);
+  await delegationOpened();
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 1 });
+  bus.respond(REQUEST_ID, DONE);
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.ok(!bus.emitted.some(({ channel }) => channel === CANCEL));
+  assert.deepStrictEqual(logged, ["[fork] fork child entry left no mark"]);
+});

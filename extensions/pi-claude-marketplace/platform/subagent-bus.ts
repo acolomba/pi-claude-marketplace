@@ -19,6 +19,9 @@
 // bus runs during the emit; a request that got neither then was not received.
 // Every answer is checked against its schema and the request's three ids,
 // and an emit that throws ends its call as if nothing had answered (NFR-2).
+// pi-subagents reports the child's progress as updates of the delegation,
+// also inside its own emit, so a caller can cancel the child before its next
+// step (D-RG6-04).
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -39,6 +42,8 @@ const DELEGATION_STARTED_CHANNEL = "prompt-template:subagent:started";
 const DELEGATION_RESPONSE_CHANNEL = "prompt-template:subagent:response";
 
 const DELEGATION_CANCEL_CHANNEL = "prompt-template:subagent:cancel";
+
+const DELEGATION_UPDATE_CHANNEL = "prompt-template:subagent:update";
 
 const MAX_RUN_IDS = 256;
 
@@ -227,6 +232,27 @@ const RESPONSE_VALIDATOR = Compile(
   }),
 );
 
+const UPDATE_VALIDATOR = Compile(
+  Type.Object({
+    ...DELEGATION_IDS,
+    toolCount: Type.Optional(Type.Number()),
+    currentTool: Type.Optional(Type.String()),
+    recentOutput: Type.Optional(Type.String()),
+    tokens: Type.Optional(Type.Number()),
+  }),
+);
+
+/** The progress of a delegated child that pi-subagents reported. */
+export interface DelegationUpdate {
+  readonly toolCount: number | undefined;
+  readonly currentTool: string | undefined;
+  readonly recentOutput: string | undefined;
+  readonly tokens: number | undefined;
+}
+
+/** Called inside pi-subagents' emit of each update; `cancel` cancels the child. */
+export type DelegationUpdateListener = (update: DelegationUpdate, cancel: () => void) => void;
+
 type DelegationIds = Pick<DelegationRequest, "requestId" | "ownerRunId" | "nodeId">;
 
 function sameIds(payload: DelegationIds, request: DelegationIds): boolean {
@@ -272,12 +298,32 @@ function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | 
   }
 }
 
+// The update that `payload` gives the request, or undefined for another
+// request's, a malformed one, or one whose getter throws.
+function updateOf(payload: unknown, ids: DelegationIds): DelegationUpdate | undefined {
+  try {
+    if (!UPDATE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
+      return undefined;
+    }
+
+    const { toolCount, currentTool, recentOutput, tokens } = payload;
+    return { toolCount, currentTool, recentOutput, tokens };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * FMRUN-04 / T-06-01: asks pi-subagents to run `request.task` in a fresh
  * child and wait for its text. Only an answer that passes its schema and
  * names the request's three ids counts, and the response settles once.
+ * `onUpdate` gets each update of the request until the response settles.
  */
-export function delegate(events: PiEventBus, request: DelegationRequest): Delegation {
+export function delegate(
+  events: PiEventBus,
+  request: DelegationRequest,
+  onUpdate?: DelegationUpdateListener,
+): Delegation {
   const ids: DelegationIds = {
     requestId: request.requestId,
     ownerRunId: request.ownerRunId,
@@ -291,8 +337,28 @@ export function delegate(events: PiEventBus, request: DelegationRequest): Delega
     }
   }
 
+  const cancel = (): void => {
+    try {
+      events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
+    } catch (error) {
+      hookDebugLog(`delegation ${ids.requestId} cancel failed: ${errorMessage(error)}`, "fork");
+    }
+  };
+
   const response = new Promise<DelegationResponse>((resolve) => {
     unsubscribes.push(
+      events.on(DELEGATION_UPDATE_CHANNEL, (payload) => {
+        const update = updateOf(payload, ids);
+        if (update === undefined) {
+          return;
+        }
+
+        try {
+          onUpdate?.(update, cancel);
+        } catch (error) {
+          hookDebugLog(`delegation ${ids.requestId} update failed: ${errorMessage(error)}`, "fork");
+        }
+      }),
       events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
         state.started ||= isStartedOf(payload, ids);
       }),
@@ -309,14 +375,6 @@ export function delegate(events: PiEventBus, request: DelegationRequest): Delega
       }),
     );
   });
-  const cancel = (): void => {
-    try {
-      events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
-    } catch (error) {
-      hookDebugLog(`delegation ${ids.requestId} cancel failed: ${errorMessage(error)}`, "fork");
-    }
-  };
-
   try {
     events.emit(DELEGATION_REQUEST_CHANNEL, {
       ...ids,

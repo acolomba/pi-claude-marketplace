@@ -11,7 +11,8 @@
 // T-06-12: a limit must not fail open. The entry refuses every call
 // until its `before_agent_start` handler has read a launch, and for good when
 // the agent name or the launch cannot be read. A judge that throws refuses
-// the call (NFR-2).
+// the call (NFR-2). Once it has read a launch, it marks it, so the main
+// session knows that the child judges its calls (D-RG6-04).
 //
 // D-MB-12: a pi-subagents background child loads the whole extension, which
 // judges there, so this entry does nothing under `PI_SUBAGENT_CHILD=1`.
@@ -20,7 +21,7 @@
 // plugin hook.
 
 import { judgedToolCall } from "./edge/run-settings.ts";
-import { readForkLaunch } from "./orchestrators/fork/fork-launch.ts";
+import { markForkLaunchLoaded, readForkLaunch } from "./orchestrators/fork/fork-launch.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { activeAgentName, isSubagentChild } from "./platform/subagent-child.ts";
@@ -66,8 +67,12 @@ export default function forkChild(pi: ExtensionAPI, slot: object = globalThis): 
       : judgedToolCall(() => current.rules, judge, decide)(event, ctx);
   });
   pi.on("before_agent_start", (event) => {
+    launch = undefined;
     const name = activeAgentName(event.systemPromptOptions);
     const read = typeof name === "string" ? readForkLaunch(name, slot) : undefined;
-    launch = read?.kind === "launch" ? read.launch : undefined;
+    if (typeof name === "string" && read?.kind === "launch") {
+      launch = read.launch;
+      markForkLaunchLoaded(name, slot);
+    }
   });
 }

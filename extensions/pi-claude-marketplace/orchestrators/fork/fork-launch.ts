@@ -12,6 +12,11 @@
 // read, and deleted when its fork ends, and a slot or an entry of another
 // shape reads as unreadable, so the child refuses every tool call.
 //
+// The child's entry marks the launch it read in a second slot, a `Set` of
+// agent names, since an entry is frozen. Only a loaded entry can leave the
+// mark, so the main session reads it to learn that the child judges its
+// tool calls (D-RG6-04).
+//
 // Each function takes the slot as a defaulted last parameter, so a test
 // passes an object of its own. Production passes nothing.
 
@@ -19,6 +24,8 @@ import Type from "typebox";
 import { Compile } from "typebox/compile";
 
 const FORK_LAUNCH_KEY = Symbol.for("pi-claude-marketplace.fork-launch.v1");
+
+const FORK_LAUNCH_LOADED_KEY = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 
 /** What a waiting fork's child needs: the tool limits that it judges as its own. */
 export interface ForkLaunch {
@@ -56,9 +63,34 @@ export function setForkLaunch(
   return "set";
 }
 
-/** Removes the launch of `name`, and nothing else. */
+// The marks in `slot`, or undefined when it holds no `Set`.
+function marksIn(slot: object): Set<unknown> | undefined {
+  const marks: unknown = Reflect.get(slot, FORK_LAUNCH_LOADED_KEY);
+  return marks instanceof Set ? marks : undefined;
+}
+
+/** Removes the launch of `name` and its mark, and nothing else. */
 export function deleteForkLaunch(name: string, slot: object = globalThis): void {
   launchesIn(slot)?.delete(name);
+  marksIn(slot)?.delete(name);
+}
+
+/** Marks that the child of `name` read its launch; a slot of another shape keeps what it holds. */
+export function markForkLaunchLoaded(name: string, slot: object = globalThis): void {
+  if (Reflect.get(slot, FORK_LAUNCH_LOADED_KEY) === undefined) {
+    Reflect.set(slot, FORK_LAUNCH_LOADED_KEY, new Set<unknown>());
+  }
+
+  marksIn(slot)?.add(name);
+}
+
+/** Whether the child of `name` marked its launch; a slot that cannot be read holds no mark. */
+export function forkLaunchLoaded(name: string, slot: object = globalThis): boolean {
+  try {
+    return marksIn(slot)?.has(name) === true;
+  } catch {
+    return false;
+  }
 }
 
 /** What a child reads under its name: its launch, none, or a value it cannot read. */
