@@ -5,8 +5,10 @@ import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type { ToolLimitJudge } from "../orchestrators/run-settings/tool-limits.ts";
 import type {
   ExtensionAPI,
+  ExtensionContext,
   InputEventResult,
   MessageStartEvent,
+  ToolCallEvent,
   ToolCallEventResult,
 } from "../platform/pi-api.ts";
 
@@ -36,6 +38,42 @@ function logJudgeFailure(toolName: string, err: unknown): void {
   hookDebugLog(`tool_call of ${toolName} failed: ${kind}`, "run-settings");
 }
 
+type ToolCallHandler = (
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+) => Promise<ToolCallEventResult | undefined>;
+
+/**
+ * FMRUN-02 / D-RG5-03: a `tool_call` handler that `judge` decides while the
+ * open record has limits. With no limit it returns at once and reads nothing.
+ * A judge that throws refuses the call while a limit is open (NFR-2).
+ */
+function toolLimitHandler(
+  record: RunRecord,
+  judge: (
+    event: ToolCallEvent,
+    ctx: ExtensionContext,
+    rules: readonly string[],
+  ) => ToolCallEventResult | undefined | Promise<ToolCallEventResult | undefined>,
+): ToolCallHandler {
+  return async (event, ctx) => {
+    const rules = record.limits();
+    if (rules.length === 0) {
+      return undefined;
+    }
+
+    try {
+      return await judge(event, ctx, rules);
+    } catch (err) {
+      logJudgeFailure(event.toolName, err);
+      return {
+        block: true,
+        reason: `Permission to use ${mapPiToClaudeToolName(event.toolName)} has been denied.`,
+      };
+    }
+  };
+}
+
 /**
  * D-RG5-02 / FMRUN-03: a session that starts heals the level that a run of a
  * killed Pi left, before any other handler of the start reads it, and an idle
@@ -43,8 +81,16 @@ function logJudgeFailure(toolName: string, err: unknown): void {
  * command handlers keep this prompt's start. Register this before the hooks
  * bridge, so its SessionStart hooks read the healed level. Registering reads
  * nothing from Pi, and no throw leaves a handler (NFR-2).
+ *
+ * FMRUN-02 / D-RG5-03: a call that an MCP limit of the open record names is
+ * refused before the hooks bridge's PreToolUse handler, so no PreToolUse hook
+ * runs for it, as in Claude Code.
  */
-export function registerRunSettingsEarly(pi: ExtensionAPI, record: RunRecord): void {
+export function registerRunSettingsEarly(
+  pi: ExtensionAPI,
+  record: RunRecord,
+  judge: ToolLimitJudge,
+): void {
   pi.on("session_start", (_event, ctx) => {
     try {
       record.sessionStarted(ctx.sessionManager.getBranch());
@@ -62,6 +108,8 @@ export function registerRunSettingsEarly(pi: ExtensionAPI, record: RunRecord): v
 
     return CONTINUE;
   });
+
+  pi.on("tool_call", toolLimitHandler(record, judge.early));
 }
 
 /**
@@ -121,20 +169,5 @@ export function registerRunSettings(
     }
   });
 
-  pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
-    const rules = record.limits();
-    if (rules.length === 0) {
-      return undefined;
-    }
-
-    try {
-      return await judge.late(event, ctx, rules);
-    } catch (err) {
-      logJudgeFailure(event.toolName, err);
-      return {
-        block: true,
-        reason: `Permission to use ${mapPiToClaudeToolName(event.toolName)} has been denied.`,
-      };
-    }
-  });
+  pi.on("tool_call", toolLimitHandler(record, judge.late));
 }

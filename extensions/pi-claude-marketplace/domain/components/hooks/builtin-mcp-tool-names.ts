@@ -56,12 +56,55 @@ export interface McpToolIdentity {
 }
 
 /** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */
+// fallow-ignore-next-line unused-export -- isMcpProxyCall and recoverAdapterToolName below use it in production, and its own test reads it.
 export function looksLikeCutAdapterToolName(name: string): boolean {
   return (
     name.length === PI_NAME_LIMIT &&
     name.startsWith(MCP_TOOL_PREFIX) &&
     ADAPTER_HASH_SUFFIX.test(name)
   );
+}
+
+// pi-mcp-adapter's proxy (D-CF5-12)
+const MCP_PROXY_TOOL = "mcp";
+
+/**
+ * D-CF5-12: the shape of a call pi-mcp-adapter's proxy makes in call mode:
+ * the tool is `mcp` or a namespace proxy `mcp__<server>` (a name with no
+ * further `__<tool>` part), the input names a `tool` as a string, and it sets
+ * no `action`. The adapter runs the real tool as a nested Pi call, which fires
+ * the hooks under the real name, so the outer call fires none. A search,
+ * describe, or status call still fires hooks as the proxy tool.
+ *
+ * MHK-02, D-P5-06: the shape counts only while the adapter is the active MCP
+ * implementation (`HookToolView.proxyRuleApplies`). Pi's built-in MCP has no
+ * proxy, and a tool name it cut inside the namespace has the same shape.
+ * D-PG1-08: an adapter cut is a direct tool even when its input names a `tool`;
+ * the adapter's proxy is `mcp`, and this extension registers direct tools.
+ * Namespace proxies serve proxy-only servers; a long namespace has `_mcpns_`
+ * and a 16-digit hash, so it cannot have the cut shape. A third-party proxy
+ * namespace could coincide with a 64-character cut shape by chance; its outer
+ * call would then run hooks alongside its nested call.
+ */
+export function isMcpProxyCall(event: {
+  readonly toolName: string;
+  readonly input: object;
+}): boolean {
+  const { toolName } = event;
+  if (looksLikeCutAdapterToolName(toolName)) {
+    return false;
+  }
+
+  const proxy =
+    toolName === MCP_PROXY_TOOL ||
+    (toolName.startsWith(MCP_TOOL_PREFIX) &&
+      !toolName.slice(MCP_TOOL_PREFIX.length).includes("__"));
+  if (!proxy) {
+    return false;
+  }
+
+  const { tool, action } = event.input as { readonly tool?: unknown; readonly action?: unknown };
+  return typeof tool === "string" && action === undefined;
 }
 
 /**

@@ -441,6 +441,11 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("tool_call", It.willCapture<ToolCallListener>("run settings early tool limits"));
+  })
+    .thenReturn()
+    .times(1);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {

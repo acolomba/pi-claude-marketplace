@@ -7,6 +7,7 @@ import {
   registerRunSettings,
   registerRunSettingsEarly,
 } from "../../extensions/pi-claude-marketplace/edge/run-settings.ts";
+import { createToolLimitJudge } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { piModel } from "../platform/pi-model-seed.ts";
 
@@ -155,14 +156,19 @@ function register(
 }
 
 /** Registers the early handlers on a strict Pi mock and captures their listeners. */
-function registerEarly(record: RunRecord): {
+function registerEarly(
+  record: RunRecord,
+  judge: ToolLimitJudge = quietJudge(),
+): {
   readonly pi: ExtensionAPI;
   readonly sessionStart: Listener<SessionStartEvent>;
   readonly input: Listener<InputEvent, InputEventResult>;
+  readonly toolCall: ToolCallListener;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const sessionStart = It.willCapture<Listener<SessionStartEvent>>("session start");
   const input = It.willCapture<Listener<InputEvent, InputEventResult>>("input");
+  const toolCall = It.willCapture<ToolCallListener>("early tool call");
   when(() => {
     pi.on("session_start", sessionStart);
   })
@@ -173,11 +179,17 @@ function registerEarly(record: RunRecord): {
   })
     .thenReturn()
     .times(1);
-  registerRunSettingsEarly(pi, record);
+  when(() => {
+    pi.on("tool_call", toolCall);
+  })
+    .thenReturn()
+    .times(1);
+  registerRunSettingsEarly(pi, record, judge);
   return {
     pi,
     sessionStart: capturedListener(sessionStart, "session start"),
     input: capturedListener(input, "input"),
+    toolCall: capturedListener(toolCall, "early tool call"),
   };
 }
 
@@ -660,6 +672,7 @@ test("NFR-2: a judge that throws a value that is no Error refuses the call by th
     input: { agent: "runner", task: "go" },
   };
   const judge: ToolLimitJudge = {
+    early: () => undefined,
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejected value that is no Error
     late: () => Promise.reject("lost"),
   };
@@ -675,4 +688,94 @@ test("NFR-2: a judge that throws a value that is no Error refuses the call by th
     reason: "Permission to use subagent has been denied.",
   });
   assert.deepStrictEqual(diagnostics, ["[run-settings] tool_call of subagent failed: string"]);
+});
+
+const MCP_CALL: ToolCallEvent = {
+  type: "tool_call",
+  toolCallId: "call-3",
+  toolName: "mcp__plugin_demo_srv__pong",
+  input: {},
+};
+
+const MCP_REFUSAL: ToolCallEventResult = {
+  block: true,
+  reason: "Error: No such tool available: mcp__plugin_demo_srv__pong",
+};
+
+test("FMRUN-02: an early tool call while the record holds no limit reads nothing and is left", async () => {
+  // arrange
+  const { record } = recordingRecord();
+  const judge = quietJudge();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const { pi, toolCall } = registerEarly(record, judge);
+
+  // act
+  const outcome = await toolCall(MCP_CALL, ctx);
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  verify(pi);
+  verify(judge);
+  verify(ctx);
+});
+
+test("D-RG5-03: an early tool call under the record's limits gets the early judge's answer", async () => {
+  // arrange
+  const { record } = recordingRecord(undefined, ["mcp__plugin_demo_srv__pong"]);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.early(MCP_CALL, ctx, ["mcp__plugin_demo_srv__pong"]))
+    .thenReturn(MCP_REFUSAL)
+    .times(1);
+  const { toolCall } = registerEarly(record, judge);
+
+  // act
+  const outcome = await toolCall(MCP_CALL, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, MCP_REFUSAL);
+  verify(judge);
+  verify(ctx);
+});
+
+test("NFR-2: an early judge that throws refuses the call while a limit is open, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record } = recordingRecord(undefined, ["mcp__plugin_demo_srv__pong"]);
+  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => judge.early(MCP_CALL, ctx, ["mcp__plugin_demo_srv__pong"]))
+    .thenThrow(new RangeError("no session"))
+    .times(1);
+  const { toolCall } = registerEarly(record, judge);
+
+  // act
+  const outcome = await toolCall(MCP_CALL, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    block: true,
+    reason: "Permission to use mcp__plugin_demo_srv__pong has been denied.",
+  });
+  assert.deepStrictEqual(diagnostics, [
+    "[run-settings] tool_call of mcp__plugin_demo_srv__pong failed: RangeError",
+  ]);
+});
+
+test("FMRUN-02: a write call under only an MCP limit reads no tool list in either handler", async () => {
+  // arrange
+  const { record } = recordingRecord(undefined, ["mcp__plugin_demo_srv__pong"]);
+  const tools = mock<ExtensionAPI>({ exactParams: true, name: "Pi tools" });
+  const judge = createToolLimitJudge(tools);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const early = registerEarly(record, judge);
+  const late = register(record, judge);
+
+  // act
+  const outcomes = [await early.toolCall(WRITE_CALL, ctx), await late.toolCall(WRITE_CALL, ctx)];
+
+  // assert
+  assert.deepStrictEqual(outcomes, [undefined, undefined]);
+  verify(tools);
+  verify(ctx);
 });

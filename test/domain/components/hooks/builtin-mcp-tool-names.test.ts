@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   claudeFormToolName,
+  isMcpProxyCall,
   looksLikeCutAdapterToolName,
   recoverAdapterToolName,
   serverPrefixNames,
@@ -57,6 +58,70 @@ describe("looksLikeCutAdapterToolName", () => {
 
       // assert
       assert.strictEqual(looksCut, cut);
+    });
+  }
+});
+
+describe("isMcpProxyCall", () => {
+  for (const { title, toolName, input, proxy } of [
+    {
+      title: "a call of the mcp proxy that names a tool",
+      toolName: "mcp",
+      input: { tool: "echo" },
+      proxy: true,
+    },
+    {
+      title: "a call of a namespace proxy that names a tool",
+      toolName: "mcp__stub",
+      input: { tool: "echo", args: {} },
+      proxy: true,
+    },
+    {
+      title: "a search through the mcp proxy",
+      toolName: "mcp",
+      input: { search: "echo" },
+      proxy: false,
+    },
+    {
+      title: "a call of the mcp proxy with an action",
+      toolName: "mcp",
+      input: { tool: "echo", action: "describe" },
+      proxy: false,
+    },
+    {
+      title: "a call of the mcp proxy whose tool is no string",
+      toolName: "mcp",
+      input: { tool: 7 },
+      proxy: false,
+    },
+    {
+      title: "a direct tool whose input names a tool",
+      toolName: "mcp__stub__echo",
+      input: { tool: "echo" },
+      proxy: false,
+    },
+    {
+      title: "an adapter cut whose input names a tool",
+      toolName: "mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plug_aa6b8bc3",
+      input: { tool: "echo" },
+      proxy: false,
+    },
+    {
+      title: "another tool whose input names a tool",
+      toolName: "read",
+      input: { tool: "echo" },
+      proxy: false,
+    },
+  ]) {
+    test(`reads ${title} as a proxy call: ${proxy} (D-CF5-12)`, () => {
+      // arrange
+      const event = { toolName, input };
+
+      // act
+      const shaped = isMcpProxyCall(event);
+
+      // assert
+      assert.strictEqual(shaped, proxy);
     });
   }
 });

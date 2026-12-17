@@ -198,3 +198,38 @@ Feature: Skill run tool limits
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Agent     | {tool use 1} | {"prompt":"Run the tests.","subagent_type":"demo:runner","run_in_background":false} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  @mcp
+  Scenario: A skill that limits an MCP tool has the call refused before its PreToolUse hooks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__plugin_limitdemo_stub__echo
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher                          |
+      | before | PreToolUse         | mcp__plugin_limitdemo_stub__echo |
+      | after  | PostToolUse        | mcp__plugin_limitdemo_stub__echo |
+      | failed | PostToolUseFailure | mcp__plugin_limitdemo_stub__echo |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the stub mcp server "stub" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user", which did not fail
+    Given a stand-in registers the stub mcp server "stub" of the plugin "limitdemo" with pi's built-in mcp
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "limitdemo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub" of the plugin "limitdemo" through the mcp implementation with '{"text": "ping"}', then replies "Done."
+    When the user prompts "/skill:limitdemo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      Error: No such tool available: mcp__plugin_limitdemo_stub__echo
+      """
+    Then the hooks record no runs

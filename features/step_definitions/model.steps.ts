@@ -557,6 +557,25 @@ Then(
   },
 );
 
+// D-RG5-03: the failed tool result that ends the last call of the last turn,
+// without the name of the called tool. The builtin profile adds a
+// `tool_search` call, and pi-mcp-adapter's proxy is called `mcp`, so the
+// number of that call and the tool's name differ by profile. The text is a
+// doc string, so a refusal of two lines is stated as it is.
+Then(
+  "the last model call receives this failed tool result:",
+  function (this: ScenarioWorld, text: string) {
+    const [, role = "", shown = ""] =
+      callMessageRows(modelCallsOf(this.requireTurn().logs).slice(-1)).at(-1) ?? [];
+    const result = shown.slice(shown.indexOf(" ") + 1);
+    assert.deepStrictEqual(
+      [role, projectCallText(result, this.tokens)],
+      ["tool result", `failed: ${text}`],
+    );
+    this.markTurnCompared();
+  },
+);
+
 // FMRUN-01: one row per call of the last turn, numbered as the calls step
 // numbers them, with the thinking level Pi sent the model for that call.
 Then(

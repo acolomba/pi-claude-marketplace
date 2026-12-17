@@ -19,8 +19,19 @@
 // D-RG4-01 / D-RG4-02: `Agent` and `Task`, bare or with `*`, limit every call
 // of pi-subagents' own tool that starts one child, and `Agent(<type>)` limits
 // the calls for that agent type. A tool named `subagent` from another source
-// passes. A source proof that fails refuses the call, because a limit must not
-// fail open.
+// passes. A source proof that fails, or a read of Pi's tools that throws,
+// refuses the call, because a limit must not fail open.
+//
+// FMRUN-02 / D-RG5-03: an MCP limit, `mcp__<server>__<tool>` for one tool or
+// `mcp__<server>` and `mcp__<server>__*` for a whole server, is judged by the
+// early judge, which runs before the hooks bridge, so no PreToolUse hook runs
+// for a refused MCP call, as in Claude Code. The late judge judges it again on
+// the input that the hooks left. The text names the tool as the model called
+// it. The judge reads Pi's tool list itself before it judges an MCP-shaped
+// call, because the hooks' view answers a failed read as a tool Pi does not
+// list: a read that throws rejects, so the handler refuses the call, while a
+// direct call whose name Pi does not list passes, because Pi refuses it
+// itself.
 
 import { homedir } from "node:os";
 
@@ -34,12 +45,20 @@ import {
   isAgentSubagentCall,
   SUBAGENT_TOOL_NAME,
 } from "../../domain/components/hooks/agent-call.ts";
+import {
+  isMcpProxyCall,
+  MCP_TOOL_PREFIX,
+  recoverAdapterToolName,
+  serverPrefixNames,
+  toolLiteralNames,
+} from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { CompileIfPredicateContext, IfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type { PiToolName } from "../../domain/components/hook-tool-names.ts";
+import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -49,6 +68,16 @@ import type {
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
+  /**
+   * The refusal of a call that `rules` limit, judged on the model's own
+   * input before the PreToolUse hooks run, or `undefined` for a call they
+   * leave. Throws when the read of Pi's tools throws.
+   */
+  readonly early: (
+    event: ToolCallEvent,
+    ctx: ExtensionContext,
+    rules: readonly string[],
+  ) => ToolCallEventResult | undefined;
   /**
    * Resolves to the refusal of a call that `rules` limit, judged on the input
    * as the PreToolUse hooks left it, or to `undefined` for a call they leave.
@@ -82,7 +111,23 @@ interface AgentLimit {
   readonly agentType: string | undefined;
 }
 
-type ToolLimit = WholeToolLimit | CommandLimit | AgentLimit;
+/**
+ * An MCP limit in Claude Code's form: one tool when `tool` is set, else every
+ * tool of the server.
+ */
+interface McpLimit {
+  readonly kind: "mcp";
+  readonly rule: string;
+  readonly server: string;
+  readonly tool: string | undefined;
+}
+
+type ToolLimit = WholeToolLimit | CommandLimit | AgentLimit | McpLimit;
+
+type PiTools = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
+
+const SEGMENT_SEPARATOR = "__";
+const WHOLE_SERVER_SUFFIX = "__*";
 
 const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
   Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
@@ -99,8 +144,30 @@ function agentLimit(rule: string, open: number): AgentLimit {
   return { kind: "agent", rule, agentType: inner === "" || inner === "*" ? undefined : inner };
 }
 
+// `mcp__<server>__<tool>` limits one tool; `mcp__<server>` and
+// `mcp__<server>__*` limit the whole server.
+function mcpLimit(rule: string): McpLimit {
+  const rest = rule.slice(MCP_TOOL_PREFIX.length);
+  const named = rest.endsWith(WHOLE_SERVER_SUFFIX)
+    ? rest.slice(0, -WHOLE_SERVER_SUFFIX.length)
+    : rest;
+  const split = named.indexOf(SEGMENT_SEPARATOR);
+  return split < 0
+    ? { kind: "mcp", rule, server: named, tool: undefined }
+    : {
+        kind: "mcp",
+        rule,
+        server: named.slice(0, split),
+        tool: named.slice(split + SEGMENT_SEPARATOR.length),
+      };
+}
+
 // One rule as a limit, or `undefined` for a rule that limits nothing here.
 function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolLimit | undefined {
+  if (rule.startsWith(MCP_TOOL_PREFIX)) {
+    return mcpLimit(rule);
+  }
+
   const open = rule.indexOf("(");
   const claudeName = open > 0 ? rule.slice(0, open) : rule;
   if (AGENT_MATCHER_NAMES.includes(claudeName)) {
@@ -146,21 +213,31 @@ function commandOf(event: ToolCallEvent): unknown {
   return (event.input as { readonly command?: unknown }).command;
 }
 
-function judgeToolCall(
+// The limits of the built-in tool that `event` calls.
+function builtinLimits(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+): (WholeToolLimit | CommandLimit)[] {
+  return limits.filter(
+    (limit): limit is WholeToolLimit | CommandLimit =>
+      (limit.kind === "tool" || limit.kind === "command") && limit.piName === event.toolName,
+  );
+}
+
+function wholeToolRefusal(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+): ToolCallEventResult | undefined {
+  const whole = builtinLimits(limits, event).find((limit) => limit.kind === "tool");
+  return whole === undefined ? undefined : denied(whole.claudeName);
+}
+
+function commandRefusal(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
   ctx: ExtensionContext,
 ): ToolCallEventResult | undefined {
-  const toolLimits = limits.filter(
-    (limit): limit is WholeToolLimit | CommandLimit =>
-      limit.kind !== "agent" && limit.piName === event.toolName,
-  );
-  const whole = toolLimits.find((limit) => limit.kind === "tool");
-  if (whole !== undefined) {
-    return denied(whole.claudeName);
-  }
-
-  const command = toolLimits.find(
+  const command = builtinLimits(limits, event).find(
     (limit) => limit.kind === "command" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
   );
   return command === undefined
@@ -169,6 +246,62 @@ function judgeToolCall(
         block: true,
         reason: `Permission to use ${command.claudeName} with command ${String(commandOf(event))} has been denied.`,
       };
+}
+
+function noSuchTool(name: string): ToolCallEventResult {
+  return { block: true, reason: `Error: No such tool available: ${name}` };
+}
+
+// Whether `limit` names `tool`, as a hook matcher's literal or server prefix
+// names it (D-P5-04, D-PG1-08).
+function mcpLimitNames(limit: McpLimit, tool: McpToolIdentity): boolean {
+  return limit.tool === undefined
+    ? serverPrefixNames(`${MCP_TOOL_PREFIX}${limit.server}${SEGMENT_SEPARATOR}`, tool)
+    : toolLiteralNames(limit.rule, tool);
+}
+
+// The tool a call through pi-mcp-adapter's proxy names in `input.tool`.
+function proxyRefusal(limits: readonly McpLimit[], input: object): ToolCallEventResult | undefined {
+  const { tool } = input as { readonly tool: string };
+  const named: McpToolIdentity = { piName: tool, builtinServer: undefined };
+  return limits.some((limit) => mcpLimitNames(limit, named)) ? noSuchTool(tool) : undefined;
+}
+
+// A direct MCP call, placed by the hooks' view. A name that Pi does not list
+// passes, because Pi refuses that call itself.
+function directMcpRefusal(
+  view: HookToolView,
+  limits: readonly McpLimit[],
+  listed: readonly { readonly name: string }[],
+  toolName: string,
+): ToolCallEventResult | undefined {
+  if (!toolName.startsWith(MCP_TOOL_PREFIX) || !listed.some((tool) => tool.name === toolName)) {
+    return undefined;
+  }
+
+  const literals = limits.flatMap((limit) => (limit.tool === undefined ? [] : [limit.rule]));
+  const tool = recoverAdapterToolName(view.identify(toolName), () => literals);
+  return limits.some((limit) => mcpLimitNames(limit, tool)) ? noSuchTool(toolName) : undefined;
+}
+
+// FMRUN-02: the MCP limits of a call. Pi's tool list is read only for an
+// MCP-shaped call while an MCP limit is open, and a read that throws rejects.
+function mcpRefusal(
+  pi: PiTools,
+  view: HookToolView,
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+): ToolCallEventResult | undefined {
+  const mcpLimits = limits.filter((limit) => limit.kind === "mcp");
+  const proxy = isMcpProxyCall(event);
+  if (mcpLimits.length === 0 || (!proxy && !event.toolName.startsWith(MCP_TOOL_PREFIX))) {
+    return undefined;
+  }
+
+  const listed = pi.getAllTools();
+  return proxy && view.proxyRuleApplies()
+    ? proxyRefusal(mcpLimits, event.input)
+    : directMcpRefusal(view, mcpLimits, listed, event.toolName);
 }
 
 // A call of a tool named `subagent` that starts one child, or of
@@ -198,8 +331,16 @@ function agentRefusal(
       };
 }
 
-async function isProvenAgentTool(view: HookToolView, toolName: string): Promise<boolean> {
+// D-RG4-01: the hooks' view answers a read of Pi's tools that throws as a
+// tool of another source, which the hooks rely on, so the judge reads the
+// list first and refuses when that read throws.
+async function isProvenAgentTool(
+  pi: PiTools,
+  view: HookToolView,
+  toolName: string,
+): Promise<boolean> {
   try {
+    pi.getAllTools();
     return await view.agentTool(toolName);
   } catch (err) {
     const kind = err instanceof Error ? err.name : typeof err;
@@ -209,6 +350,7 @@ async function isProvenAgentTool(view: HookToolView, toolName: string): Promise<
 }
 
 async function judgeAgentCall(
+  pi: PiTools,
   view: HookToolView,
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
@@ -220,21 +362,33 @@ async function judgeAgentCall(
     return undefined;
   }
 
-  return (await isProvenAgentTool(view, event.toolName)) ? refusal : undefined;
+  return (await isProvenAgentTool(pi, view, event.toolName)) ? refusal : undefined;
 }
 
 /**
  * Creates the judge of one extension load. Creating it reads nothing from
- * `pi`; `view` proves a `subagent` tool's source at the call.
+ * `pi`; `view` places an MCP tool and proves a `subagent` tool's source at
+ * the call.
+ *
+ * The late judge refuses in this order, so a call that more than one rule
+ * refuses gets the text of the first: whole built-in tools, the second pass
+ * over the MCP limits on the input that the hooks left, then the command
+ * rules and the Agent limits.
  */
 export function createToolLimitJudge(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands">,
   view: HookToolView = createHookToolView(pi),
 ): ToolLimitJudge {
   return {
+    early: (event, ctx, rules) => mcpRefusal(pi, view, compileLimits(rules, ctx), event),
     late: async (event, ctx, rules) => {
       const limits = compileLimits(rules, ctx);
-      return judgeToolCall(limits, event, ctx) ?? (await judgeAgentCall(view, limits, event));
+      return (
+        wholeToolRefusal(limits, event) ??
+        mcpRefusal(pi, view, limits, event) ??
+        commandRefusal(limits, event, ctx) ??
+        (await judgeAgentCall(pi, view, limits, event))
+      );
     },
   };
 }
