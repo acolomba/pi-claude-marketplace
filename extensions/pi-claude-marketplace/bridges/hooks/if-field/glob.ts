@@ -196,6 +196,31 @@ function tokenize(pattern: string): GlobToken[] {
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
+ * A path-mode `*` from the reachable positions in `from`, the first at
+ * `first`: every later position up to and including the next `/`.
+ */
+function stepSegmentStar(
+  text: string,
+  from: Uint8Array,
+  first: number,
+  next: Uint8Array,
+): Uint8Array {
+  let open = 0;
+  for (let xi = first; xi <= text.length; xi++) {
+    if (from[xi] === 1) {
+      open = 1;
+    }
+
+    next[xi] = open;
+    if (text[xi] === "/") {
+      open = 0;
+    }
+  }
+
+  return next;
+}
+
+/**
  * The text positions that one token can reach from the positions in
  * `from`. `literal` consumes its text verbatim; `slash` consumes exactly
  * `/`; `globstar` consumes any run of characters; `star` does the same in
@@ -205,28 +230,27 @@ function tokenize(pattern: string): GlobToken[] {
 function stepToken(
   tok: GlobToken,
   text: string,
-  from: readonly boolean[],
+  from: Uint8Array,
   crossSegment: boolean,
-): boolean[] {
-  const next = Array.from({ length: text.length + 1 }, () => false);
-  if (tok.kind === "star" || tok.kind === "globstar") {
-    const stopsAtSlash = tok.kind === "star" && !crossSegment;
-    let open = false;
-    for (let xi = 0; xi <= text.length; xi++) {
-      open ||= from[xi] === true;
-      next[xi] = open;
-      if (stopsAtSlash && text[xi] === "/") {
-        open = false;
-      }
-    }
-
+): Uint8Array {
+  const next = new Uint8Array(text.length + 1);
+  const first = from.indexOf(1);
+  if (first < 0) {
     return next;
   }
 
+  if (tok.kind === "globstar" || (tok.kind === "star" && crossSegment)) {
+    return next.fill(1, first);
+  }
+
+  if (tok.kind === "star") {
+    return stepSegmentStar(text, from, first, next);
+  }
+
   const fixed = tok.kind === "slash" ? "/" : tok.text;
-  for (let xi = 0; xi + fixed.length <= text.length; xi++) {
-    if (from[xi] === true && text.startsWith(fixed, xi)) {
-      next[xi + fixed.length] = true;
+  for (let at = text.indexOf(fixed, first); at >= 0; at = text.indexOf(fixed, at + 1)) {
+    if (from[at] === 1) {
+      next[at + fixed.length] = 1;
     }
   }
 
@@ -251,9 +275,9 @@ function matchTokens(
   starts: readonly number[],
   crossSegment: boolean,
 ): boolean {
-  let reach = Array.from({ length: text.length + 1 }, () => false);
+  let reach: Uint8Array = new Uint8Array(text.length + 1);
   for (const start of starts) {
-    reach[start] = true;
+    reach[start] = 1;
   }
 
   for (let ti = 0; ti < tokens.length; ti++) {
@@ -265,7 +289,7 @@ function matchTokens(
     reach = stepToken(tok, text, reach, crossSegment);
   }
 
-  return reach[text.length] === true;
+  return reach[text.length] === 1;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
