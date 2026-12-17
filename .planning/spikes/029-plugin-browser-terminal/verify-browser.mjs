@@ -54,6 +54,7 @@ try {
   await press("Space");
   await press("ArrowDown");
   await press("ArrowDown");
+  await press("ArrowDown");
   await press("Enter");
   await wait("Install completed.");
   assert.match(await lines(), /partially installed/);

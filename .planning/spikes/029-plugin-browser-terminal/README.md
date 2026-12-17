@@ -27,10 +27,10 @@ and resize protocol. xterm.js 6.0.0 is already installed. Its `onData`, `write`
 and `resize` APIs provide a live viewer without an added dependency.
 Reference: https://xtermjs.org/docs/api/terminal/classes/terminal/ (2026-12-16).
 
-| Approach | Result |
-| --- | --- |
-| Port more HTML controls | Does not validate terminal input, cell layout or mouse reporting. |
-| Pi terminal component in a real PTY | Selected; usable directly in a terminal and through xterm.js. |
+| Approach                            | Result                                                            |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| Port more HTML controls             | Does not validate terminal input, cell layout or mouse reporting. |
+| Pi terminal component in a real PTY | Selected; usable directly in a terminal and through xterm.js.     |
 
 ## How to run
 
@@ -90,7 +90,7 @@ readiness verdict.
 ## Verification
 
 ```sh
-node --test .planning/spikes/029-plugin-browser-terminal/verify.mjs
+node --test .planning/spikes/029-plugin-browser-terminal/verify.mjs .planning/spikes/029-plugin-browser-terminal/alignment-verify.mjs .planning/spikes/029-plugin-browser-terminal/support-verify.mjs
 node .planning/spikes/029-plugin-browser-terminal/verify-pi.mjs
 node .planning/spikes/029-plugin-browser-terminal/verify-browser.mjs <viewer-url>
 ```
@@ -119,9 +119,10 @@ prototype; they are not the production `npm run check` gate.
 
 The terminal mechanics and host integration are verified. The verdict remains
 PARTIAL because operation effects are simulated. Full progress/cancellation,
-partial bulk failure, duplicate marketplace scope identities, inheritance,
-import choices, prune dependency effects and reset reconstruction need production
-behavioral scenarios and further fixtures. The separate options screen is the
+partial bulk failure, duplicate marketplace scope identities and import outcomes
+still need further fixtures. Inheritance, orphan pruning, required dependency
+retention and reset reconstruction now have representative fixture checks. All
+production effects still need integration and behavioral scenarios. The separate options screen is the
 current choice. The untracked scratchpad records uncertain decisions.
 
 The original status glyphs are retained. The logo uses the exact 16×12 bitmap in
@@ -144,7 +145,7 @@ The command reference still documents both explicit command forms.
 The first tab is Browse, matching the browser command. Tabs identify root views;
 there is no repeated root heading. Search fields use `⌕` and a plain placeholder,
 with the shortcut shown once in help. Plugin summaries occupy one line beneath
-the name; full descriptions remain available through Read full details.
+the name; full descriptions and concrete support reasons remain available through Info.
 
 Headers, controls, content, feedback, navigation, and help share a two-column
 left margin. Forms pack wrapped rows individually. Compact terminals omit optional
@@ -153,5 +154,58 @@ above pagination. Marketplace and plugin rows retain Pi's glyphs and `[project]`
 or `[user]` notation; separate scope records remain separate rows.
 
 Source actions follow available work: local and cached pinned sources have no
-Fetch action; missing sources offer Fetch and inspect; cached unpinned Git sources
-can offer Refresh source. Scope changes recalculate eligibility and wording.
+Fetch action. Missing and cached unpinned Git sources offer Fetch. Scope changes
+recalculate eligibility. Fetch inspects the fixture before installation can pass
+its support gate.
+
+## Alignment review on 2026-12-17
+
+The current pass uses `.agents/skills/claude-tui-alignment/SKILL.md` and its Pi
+differences inventory. Two separate reviewers inspect the current prototype:
+
+- [Claude comparison](ALIGNMENT-REVIEW-2026-12-17.md) records actual Claude 2.1.348
+  sessions, rendered comparisons, navigation and the changed-path recheck.
+- [Pi differences review](PI-DIFFERENCES-REVIEW-2026-12-17.md) traces command routes
+  and flags to current handlers, then reproduces and rechecks fixture defects.
+
+Use the maintained study tool for new comparisons:
+
+```sh
+node scripts/tui-study/cli.mjs --port 0 --candidate "$PWD/.planning/spikes/029-plugin-browser-terminal/terminal.mjs"
+```
+
+The updated fixture covers all nine status categories. Info explains unsupported
+components, malformed content, unset options and runtime requirements separately.
+A cold source resolves to clean, partial or unavailable metadata before Install
+can proceed. Missing runtime companions alone do not block installation.
+
+Manual Update follows its own consent rule. It requires Partial for a partial
+candidate, except for the command's recorded-disabled-partial case. Reinstall
+and dependency-cascade rules differ. The dependency MCP no-new-loss path is not
+simulated here. A clean installation with a degrading update remains visibly
+clean until the user accepts that update.
+
+Scope and configuration choices affect the represented state. All browsing folds
+matching installation records with User precedence. Named marketplace Autoupdate
+writes the selected declaring layer. Bulk Autoupdate can target both scopes and
+either all declaring configurations or Local only. Autoapply shows unset values,
+the effective value and its source. An untrusted project's values do not win.
+
+Pending opens a concrete plan. Apply reconciles the selected scope. Reset opens a
+Cancel-first preview and rebuilds retained declarations. Prune reports actual
+fixture orphan candidates and honors Dry run. Marketplace removal retains
+dependencies needed by surviving roots. These are in-memory examples, not proof
+of filesystem transactions or runtime activation.
+
+The current suite contains 66 checks: 40 navigation/layout regressions, 18 review
+regressions and 8 support-fixture checks. A real Pi session loads the component,
+searches and opens details. Browser and reviewer evidence covers the visible
+layout, keyboard and mouse behavior. The compact Help view now exposes all text
+through paging. Detail actions have a blank row above them at standard heights,
+and compact list summaries leave a cell before the scrollbar.
+
+Import outcomes, network refresh, generated model/artifact changes and switching
+the active MCP implementation remain production integration work. The fixture
+provides routes and emits the corresponding commands, but does not claim to
+perform those external operations. The separate tooling PR contains none of this
+prototype or its evidence.

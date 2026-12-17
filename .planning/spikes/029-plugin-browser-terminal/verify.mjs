@@ -195,6 +195,7 @@ test("typed search uses real command terms, quoted phrases, and ranking", () => 
 test("installations in two scopes remain independent; wrong-scope uninstall fails cleanly", () => {
   const f = fixture(),
     p = f.app.plugins[0];
+  const initialCount = f.app.installations.size;
   f.app.openOperation("install", p);
   f.app.target.partial = true;
   f.app.execute();
@@ -202,7 +203,7 @@ test("installations in two scopes remain independent; wrong-scope uninstall fail
   f.app.target.scope = "project";
   f.app.target.partial = true;
   f.app.execute();
-  assert.equal(f.app.installations.size, 3);
+  assert.equal(f.app.installations.size, initialCount + 2);
   f.app.openOperation("uninstall", f.app.pluginView(p, "user"));
   f.app.execute();
   assert.ok(f.app.installations.has("review-kit@community-tools:project"));
@@ -233,11 +234,12 @@ test("retry repeats the failed intent and preserves its target options", () => {
 });
 test("batch installs emit one valid command per plugin; marketplace bulk targets use @", () => {
   const f = fixture();
-  f.app.openOperation("install", [f.app.plugins[4], f.app.plugins[5]]);
+  f.app.openOperation("install", [f.app.plugins[20], f.app.plugins[21]]);
   f.app.execute();
+  assert.equal(f.app.messages[0].error, false);
   assert.deepEqual(f.app.messages[0].command.split("\n"), [
-    "/claude:plugin install tool-04@marketplace-04 --scope user",
-    "/claude:plugin install tool-05@marketplace-05 --scope user",
+    "/claude:plugin install tool-20@marketplace-20 --scope user",
+    "/claude:plugin install tool-21@marketplace-21 --scope user",
   ]);
   f.app.openOperation("fetch", f.app.markets[4]);
   f.app.execute();
@@ -246,10 +248,13 @@ test("batch installs emit one valid command per plugin; marketplace bulk targets
 });
 test("installed and unavailable entries cannot be selected for batch install", () => {
   const f = fixture();
-  f.app.activeItems[1].select();
-  f.app.activeItems[3].select();
+  for (const cursor of [1, 3]) {
+    f.app.cursor = cursor;
+    f.app.render();
+    f.key(" ");
+  }
   assert.equal(f.app.selected.size, 0);
-  f.app.activeItems[4].select();
+  f.app.activeItems[6].select();
   f.key("i");
   assert.equal(f.app.page, "operation");
   assert.equal(f.app.detail.subject.length, 1);
@@ -343,25 +348,25 @@ test("plugin descriptions precede actions without becoming selectable rows", () 
 
 test("batch options expose all selected targets even when search hides some", () => {
   const f = fixture("mixed", 80, 24);
-  for (const item of f.app.activeItems.slice(4)) item.select();
-  f.app.query = "tool-04";
+  for (const item of f.app.activeItems.slice(20)) item.select();
+  f.app.query = "tool-20";
   f.app.render();
   f.key("i");
-  assert.match(f.text(), /Install · 27 plugins/);
-  const review = f.app.activeItems.find((item) => f.app.text(item) === "Selected plugins (27)");
+  assert.match(f.text(), /Install · 11 plugins/);
+  const review = f.app.activeItems.find((item) => f.app.text(item) === "Selected plugins (11)");
   assert.ok(review);
   f.app.target.local = true;
   review.run();
   f.app.render();
-  assert.equal(f.app.activeItems.length, 27);
-  assert.match(f.text(), /tool-04@marketplace-04/);
+  assert.equal(f.app.activeItems.length, 11);
+  assert.match(f.text(), /tool-20@marketplace-20/);
   f.key("end");
   assert.match(f.text(), /tool-30@marketplace-30/);
   f.key("escape");
   assert.equal(f.app.page, "operation");
   assert.equal(f.app.target.local, true);
-  assert.equal(f.app.detail.subject.length, 27);
-  assert.ok(f.app.activeItems.some((item) => f.app.text(item) === "Install 27 plugins"));
+  assert.equal(f.app.detail.subject.length, 11);
+  assert.ok(f.app.activeItems.some((item) => f.app.text(item) === "Install 11 plugins"));
   f.app.dispose();
 });
 
@@ -471,6 +476,7 @@ test("uninstall review names scope and data effects and requires confirmation", 
   const f = fixture("mixed", 80, 24),
     a = f.app,
     p = a.plugins[1];
+  const initialCount = a.installations.size;
   a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
   a.openOperation("uninstall", p);
   a.items()
@@ -481,11 +487,11 @@ test("uninstall review names scope and data effects and requires confirmation", 
   assert.match(f.text(), /Delete saved plugin data/);
   assert.match(f.text(), /Prune unused dependency/);
   assert.match(f.text(), /formatter@marketplace-01/);
-  assert.equal(a.installations.size, 2);
+  assert.equal(a.installations.size, initialCount + 1);
   assert.equal(a.confirmRemoval, false);
   f.key("enter");
   assert.equal(a.page, "operation");
-  assert.equal(a.installations.size, 2);
+  assert.equal(a.installations.size, initialCount + 1);
   a.target.keep = true;
   a.target.prune = false;
   a.items()
@@ -505,18 +511,19 @@ test("uninstall review names scope and data effects and requires confirmation", 
 test("uninstall retains a declaration in the other configuration", () => {
   const f = fixture(),
     a = f.app,
-    p = a.installations.values().next().value;
+    p = a.installations.get("formatter@marketplace-01:user");
+  const initialCount = a.installations.size;
   p.layers = ["base", "local"];
   a.openOperation("uninstall", p);
   assert.match(a.removalPlan().lines.join("\n"), /installation and saved data remain/);
   a.execute();
-  assert.equal(a.installations.size, 1);
+  assert.equal(a.installations.size, initialCount);
   assert.deepEqual(p.layers, ["local"]);
   a.openOperation("uninstall", p);
   assert.match(a.removalPlan().error, /declared in Local/);
   a.target.local = true;
   a.execute();
-  assert.equal(a.installations.size, 0);
+  assert.equal(a.installations.size, initialCount - 1);
   a.dispose();
 });
 
@@ -546,7 +553,8 @@ test("marketplace layer removal retains shared installations and rejects wrong c
   const f = fixture(),
     a = f.app,
     m = a.markets[1],
-    p = a.installations.values().next().value;
+    p = a.installations.get("formatter@marketplace-01:user");
+  const initialCount = a.installations.size;
   m.layers = ["base", "local"];
   p.layers = ["base", "local"];
   const onlyBase = { ...p, name: "base-only", layers: ["base"] };
@@ -558,7 +566,7 @@ test("marketplace layer removal retains shared installations and rejects wrong c
   a.execute();
   assert.deepEqual(m.layers, ["local"]);
   assert.deepEqual(p.layers, ["local"]);
-  assert.equal(a.installations.size, 1);
+  assert.equal(a.installations.size, initialCount);
   a.openOperation("marketplace remove", m);
   assert.match(a.removalPlan().error, /declared in Local/);
   a.execute();
@@ -572,6 +580,7 @@ test("removing the final marketplace declaration returns to its list without sta
     a = f.app,
     m = a.markets[1],
     p = a.plugins[1];
+  const initialCount = a.installations.size;
   a.markets.push({ ...m, scope: "project" });
   a.installations.set(`${a.pluginId(p)}:project`, { ...p, scope: "project" });
   a.switchTab(2);
@@ -589,7 +598,7 @@ test("removing the final marketplace declaration returns to its list without sta
   f.key("marketplace-01");
   f.key("enter");
   assert.match(f.text(), /marketplace-01.*project/);
-  assert.equal(a.installations.size, 1);
+  assert.equal(a.installations.size, initialCount);
   a.dispose();
 });
 
@@ -648,8 +657,9 @@ test("bulk automatic update actions reflect all-off, mixed, all-on, and empty sc
     a = f.app;
   a.go("market-bulk");
   const menu = a.items().filter((item) => /[Aa]utoupdate/.test(a.text(item)));
-  assert.equal(menu.length, 1);
-  menu[0].run();
+  assert.equal(menu.length, 2);
+  assert.ok(menu.some((item) => a.text(item).includes("both scopes")));
+  menu.find((item) => a.text(item) === "Autoupdate · all marketplaces").run();
   const labels = () =>
     a
       .items()
@@ -695,7 +705,12 @@ test("selection actions omit no-ops and Autoapply remains one scope-aware toggle
   toggle().run();
   assert.equal(a.text(toggle()), "[x] Autoapply");
   a.target.local = true;
+  assert.equal(a.text(toggle()), "[x] Autoapply");
+  assert.match(toggle().description, /Not set here.*Effective: on/);
+  toggle().run();
   assert.equal(a.text(toggle()), "[ ] Autoapply");
+  assert.equal(a.autoapply["user:true"], false);
+  assert.equal(a.autoapply["user:false"], true);
   a.target.local = false;
   toggle().run();
   assert.equal(a.text(toggle()), "[ ] Autoapply");
@@ -816,7 +831,10 @@ test("source actions omit local and cached pinned sources but retain meaningful 
   assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   a.go("market", { market: a.markets[0] });
   assert.ok(!labels().some((label) => /^Fetch/.test(label)));
-  a.plugins[2].pinned = true;
+  for (const plugin of a.plugins.filter((p) => p.sourceType === "git")) {
+    plugin.remote = false;
+    plugin.pinned = true;
+  }
   a.go("bulk");
   assert.ok(!labels().some((label) => /^Fetch/.test(label)));
   a.dispose();
@@ -896,7 +914,8 @@ test("Info combines full metadata and components without a second reader or impl
     assert.equal(a.header(), "Info");
     assert.ok(a.detail.paragraphs.includes(plugin.description));
     assert.ok(a.detail.paragraphs.some((line) => line.includes(a.pluginId(plugin))));
-    if (remote) assert.ok(a.detail.paragraphs.includes("Fetch to inspect components."));
+    if (remote)
+      assert.ok(a.detail.paragraphs.includes("Compatibility unknown until the source is fetched."));
     else assert.ok(a.detail.paragraphs.includes("Skills · supported"));
     assert.equal(plugin.remote, remote);
     assert.equal(a.messages.length, 0);
