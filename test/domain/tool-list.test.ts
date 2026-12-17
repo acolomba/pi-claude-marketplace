@@ -32,6 +32,11 @@ describe("splitToolList", () => {
       entries: ["Read)", "Write"],
     },
     { label: "a parenthesis left open", value: "Bash(rm, Write", entries: ["Bash(rm, Write"] },
+    {
+      label: "a bracketed item whose open parenthesis keeps a trailing space",
+      value: "[Bash(a ]",
+      entries: ["Bash(a"],
+    },
   ]) {
     test(`D-CF4-08: splits ${label}`, () => {
       // act

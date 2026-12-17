@@ -232,13 +232,18 @@ function userRunStart(prompt: string): BeforeAgentStartEvent {
   } as BeforeAgentStartEvent;
 }
 
-const CUSTOM_RUN_START = {
+const CUSTOM_START_FIELDS = {
   type: "before_agent_start",
   messageType: "custom",
   message: { role: "custom", customType: "note", content: "go", display: false, timestamp: 1 },
   systemPrompt: "",
   systemPromptOptions: {},
 } as BeforeAgentStartEvent;
+
+// The custom start also holds a prompt, so a handler that reads `prompt`
+// whatever the message type passes it on.
+const customStartWithPrompt = { ...CUSTOM_START_FIELDS, prompt: "<skill>review</skill>" };
+const CUSTOM_RUN_START: BeforeAgentStartEvent = customStartWithPrompt;
 
 function input(streamingBehavior?: "steer" | "followUp"): InputEvent {
   return streamingBehavior === undefined
