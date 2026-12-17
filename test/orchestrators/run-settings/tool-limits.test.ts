@@ -1521,13 +1521,126 @@ test("D-RG5-07: the late judge refuses an inherited Bash(rm *) command with the 
   verify(ctx);
 });
 
-test("D-RG5-07: the late judge leaves an inherited rule without a specifier to the early judge", async () => {
+test("D-RG5-07: the late judge leaves an inherited whole built-in tool to the early judge", async () => {
   // arrange
   const pi = quietPi();
   const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Write", "Skill", "Agent"));
 
   // act
   const refusal = await judge.late(WRITE_CALL, quietContext(), [], false);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(pi);
+});
+
+for (const rule of ["Agent", "Task"]) {
+  test(`D-RG5-07: the late judge refuses a hook's rewrite into a child start under an inherited ${rule} with the child text`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules(rule), { view });
+
+    // act
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), [], false);
+
+    // assert
+    assert.deepStrictEqual(refusal, disabledInChild("subagent"));
+    verify(view);
+  });
+}
+
+test("D-RG4-01: the late judge passes a hook's rewrite into a subagent tool from another source under an inherited Agent", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(false));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), [], false);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+test("D-RG5-07: the late judge passes a subagent call that starts no child under an inherited Agent and proves no source", async () => {
+  // arrange
+  const pi = quietPi();
+  const view = quietView();
+  const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Agent"), { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("subagent", { action: "list" }),
+    quietContext(),
+    [],
+    false,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(pi);
+  verify(view);
+});
+
+test("D-RG5-07: the late judge refuses a hook's rewrite into a read of a staged SKILL.md under an inherited Skill with the child text", async () => {
+  // arrange
+  const pi = commandsPi(REVIEW_COMMAND);
+  const ctx = projectContext();
+  const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Skill"));
+
+  // act
+  const refusal = await judge.late(toolCall("read", { path: STAGED_REVIEW }), ctx, [], false);
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("read"));
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG5-07: the late judge refuses a run_plugin_command call under an inherited Skill with the child text", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Skill"));
+
+  // act
+  const refusal = await judge.late(
+    toolCall("run_plugin_command", { command: "demo:deploy" }),
+    quietContext(),
+    [],
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("run_plugin_command"));
+});
+
+test("D-RG5-07: an inherited whole Skill refuses before the record's Skill(<name>) in the late judge", async () => {
+  // arrange
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Skill"));
+
+  // act
+  const refusal = await judge.late(
+    toolCall("run_plugin_command", { command: "demo:deploy" }),
+    quietContext(),
+    ["Skill(deploy)"],
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("run_plugin_command"));
+});
+
+test("D-RG5-07: the late judge passes a read of another file under an inherited Skill", async () => {
+  // arrange
+  const pi = quietPi();
+  const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Skill"));
+
+  // act
+  const refusal = await judge.late(
+    toolCall("read", { path: "notes.txt" }),
+    projectContext(),
+    [],
+    false,
+  );
 
   // assert
   assert.strictEqual(refusal, undefined);

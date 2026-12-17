@@ -64,9 +64,11 @@
 // before any PreToolUse hook, with Claude Code's text for a tool that a child
 // lacks, and judges inherited path and MCP rules as it judges the record's.
 // The late judge judges the inherited rules with a specifier with the main
-// session's texts, and the inherited MCP rules again with the child text, on
-// the input that the hooks left. A child whose inherited value cannot be read
-// refuses every call, because a limit must not fail open (D-RG5-04).
+// session's texts, and the inherited MCP rules and whole `Skill` and `Agent`
+// rules again with the child text, on the input that the hooks left. A hook
+// cannot change a tool's name, so an inherited whole built-in tool needs no
+// second look. A child whose inherited value cannot be read refuses every
+// call, because a limit must not fail open (D-RG5-04).
 
 import { homedir } from "node:os";
 import path from "node:path";
@@ -741,7 +743,8 @@ function hasSpecifier(limit: ToolLimit): boolean {
  * inherited rules without a specifier, the path limits, and the MCP limits of
  * the record. The late judge refuses in this order, so a call that more than
  * one rule refuses gets the text of the first: whole built-in tools, the
- * second pass over the path and MCP limits on the input that the hooks left,
+ * inherited whole Skill and Agent rules, the second pass over the path and
+ * MCP limits on the input that the hooks left,
  * then the command rules, the Agent limits, and the Skill limits.
  */
 export function createToolLimitJudge(
@@ -755,29 +758,38 @@ export function createToolLimitJudge(
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
 
-  // D-RG5-07: the inherited rules without a specifier, with the child text.
-  async function inheritedWholeRefusal(
-    limits: readonly ToolLimit[],
+  // D-RG5-07: an inherited whole `Skill` or `Agent` rule, with the child
+  // text. A PreToolUse hook can rewrite a call that starts nothing into one
+  // that starts a skill or a child, so both judges ask this.
+  async function inheritedStartRefusal(
+    whole: readonly ToolLimit[],
     event: ToolCallEvent,
     ctx: ExtensionContext,
   ): Promise<ToolCallEventResult | undefined> {
-    const whole = limits.filter((limit) => !hasSpecifier(limit));
-    const named =
-      builtinLimits(whole, event).length > 0 ||
-      (whole.some((limit) => limit.kind === "skill") &&
-        skillStart(pi, pluginNames, home, event, ctx) !== undefined);
-    if (named) {
+    if (
+      whole.some((limit) => limit.kind === "skill") &&
+      skillStart(pi, pluginNames, home, event, ctx) !== undefined
+    ) {
       return disabledInChild(event.toolName);
     }
 
-    const refusal = mcpRefusal(pi, view, whole, event, disabledInChild);
-    if (refusal !== undefined || !whole.some((limit) => limit.kind === "agent")) {
-      return refusal;
-    }
-
-    return startsAgent(event) && (await isProvenAgentTool(pi, view, event.toolName))
+    return whole.some((limit) => limit.kind === "agent") &&
+      startsAgent(event) &&
+      (await isProvenAgentTool(pi, view, event.toolName))
       ? disabledInChild(event.toolName)
       : undefined;
+  }
+
+  // D-RG5-07: the inherited rules without a specifier, with the child text.
+  async function inheritedWholeRefusal(
+    whole: readonly ToolLimit[],
+    event: ToolCallEvent,
+    ctx: ExtensionContext,
+  ): Promise<ToolCallEventResult | undefined> {
+    return builtinLimits(whole, event).length > 0
+      ? disabledInChild(event.toolName)
+      : (mcpRefusal(pi, view, whole, event, disabledInChild) ??
+          (await inheritedStartRefusal(whole, event, ctx)));
   }
 
   return {
@@ -788,7 +800,11 @@ export function createToolLimitJudge(
 
       const { limits, inheritedLimits } = compileLimits(rules, inheritedRules, ctx);
       return (
-        (await inheritedWholeRefusal(inheritedLimits, event, ctx)) ??
+        (await inheritedWholeRefusal(
+          inheritedLimits.filter((limit) => !hasSpecifier(limit)),
+          event,
+          ctx,
+        )) ??
         pathRefusal([...limits, ...inheritedLimits], event, ctx) ??
         mcpRefusal(pi, view, limits, event, noSuchTool)
       );
@@ -802,6 +818,11 @@ export function createToolLimitJudge(
       const judged = [...limits, ...inheritedLimits.filter(hasSpecifier)];
       return (
         wholeToolRefusal(limits, event) ??
+        (await inheritedStartRefusal(
+          inheritedLimits.filter((limit) => !hasSpecifier(limit)),
+          event,
+          ctx,
+        )) ??
         rewritePathRefusal(judged, event, ctx) ??
         mcpRefusal(pi, view, inheritedLimits, event, disabledInChild) ??
         mcpRefusal(pi, view, limits, event, noSuchTool) ??
