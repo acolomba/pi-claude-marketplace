@@ -32,7 +32,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
-import { reloadSession, sendMessage, startSession } from "../lib/pi-commands.ts";
+import { readCustomEntries, reloadSession, sendMessage, startSession } from "../lib/pi-commands.ts";
 import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
 import { resultsTable } from "../lib/result-rows.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
@@ -143,6 +143,20 @@ When("the user sends the message {string}", async function (this: ScenarioWorld,
 });
 
 // HAR-03: the turn keeps every record and log line from the prompt on.
+// D-RG5-02: the session holds no custom entry of `customType`, such as the
+// run settings entry of a start that changed no level. A table cannot state
+// an absence.
+Then(
+  "the session holds no entry of the type {string}",
+  async function (this: ScenarioWorld, customType: string) {
+    const entries = await readCustomEntries(this.pi);
+    assert.deepStrictEqual(
+      entries.filter((entry) => entry.customType === customType),
+      [],
+    );
+  },
+);
+
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
   const prompt = expandTokens(text, this.tokens);
   const harness = this.profileHarness();

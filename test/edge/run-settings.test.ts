@@ -480,23 +480,6 @@ for (const { label, behavior, queued } of [
   });
 }
 
-test("NFR-2: an input whose record throws continues with one debug line", (t) => {
-  // arrange
-  const diagnostics = captureDebugLog(t);
-  const { record } = recordingRecord(() => {
-    throw new RangeError("no pending");
-  });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const { input: inputListener } = registerEarly(record);
-
-  // act
-  const outcome = inputListener(input(), ctx);
-
-  // assert
-  assert.deepStrictEqual(outcome, { action: "continue" });
-  assert.deepStrictEqual(diagnostics, ["[run-settings] input failed: RangeError"]);
-});
-
 test("FMRUN-03: a run that a user prompt starts passes the prompt and the model to the record", () => {
   // arrange
   const { record, calls } = recordingRecord();

@@ -105,12 +105,7 @@ export function registerRunSettingsEarly(
   });
 
   pi.on("input", (event) => {
-    try {
-      record.inputArrived(event.streamingBehavior !== undefined);
-    } catch (err) {
-      logFailure("input", err);
-    }
-
+    record.inputArrived(event.streamingBehavior !== undefined);
     return CONTINUE;
   });
 

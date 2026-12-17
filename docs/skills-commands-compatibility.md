@@ -107,6 +107,7 @@ The effort words are `low`, `medium`, `high`, `xhigh`, and `max`, trimmed and in
 
 - The level applies from the next model call to the end of the run.
 - If the model lacks the level, the bridge uses the nearest lower level that the model supports, but never `off`. If no such level is left, Pi chooses the level itself, and Pi goes up. Claude Code goes down to the highest level that the model supports (D-RG5-02).
+- A model that cannot think stays at `off`, so the effort changes nothing and the session holds no run settings entry for it (D-RG5-02).
 - The session gets its own level back on every way that a run ends: the run finishes, you stop it with Escape, it fails, or you switch the session. If Pi crashed during the run, the session gets its level back when it starts again (FMRUN-03). A retry, a compaction, a `Stop` hook's block, and a message that you send during the run continue the run, so the skill's level stays, as in Claude Code.
 - Nested skills: when a skill starts another skill or command in the same run, the last effort wins. Nothing gives the earlier level back before the run ends (D-RG5-01).
 - A value that is not an effort word keeps the session's level: another word, `off`, `minimal`, or a number. Install names such a value with `[<source>] unknown effort value <value> -- the session's thinking level applies` (D-RG5-02, D-RG5-06). The line shows a control or format character of the value, or a line or paragraph separator, by its code point, such as `\u{202E}`. Claude Code writes only a debug line for it.

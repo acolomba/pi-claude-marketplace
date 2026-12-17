@@ -45,7 +45,7 @@
 // large for the variable, the record reports it, and the run's Agent calls
 // are refused while it is open, because its limits could not follow.
 
-import { thinkingLevelAtOrBelow } from "../../platform/pi-api.ts";
+import { supportedThinkingLevels, thinkingLevelAtOrBelow } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { clearChildLimits, writeChildLimits } from "./child-limits.ts";
@@ -110,6 +110,12 @@ interface OpenRecord {
   agentLimitLost: boolean;
 }
 
+// D-RG5-02: Pi holds a model that cannot think at `off` whatever level it is
+// set to, so a start for it changes no level and appends no entry.
+function cannotThink(model: PiModel | undefined): boolean {
+  return model !== undefined && supportedThinkingLevels(model).every((level) => level === "off");
+}
+
 /**
  * Creates an empty record. Creating it calls nothing on `pi` and reads
  * nothing of `env`, the environment whose variable carries the limits to a
@@ -168,7 +174,7 @@ export function createRunRecord(
       record.agentLimitLost = writeChildLimits(env, [...record.limits]) === "too-large";
     }
 
-    if (settings.effort === undefined) {
+    if (settings.effort === undefined || cannotThink(model)) {
       return;
     }
 

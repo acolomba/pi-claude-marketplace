@@ -34,6 +34,35 @@ Feature: Skill run effort
       | 1    | high           |
       | 2    | high           |
 
+  Scenario: A typed skill with an effort leaves the level of a model that cannot think alone
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | off            |
+    Then pi's thinking level is "off"
+    Then the session holds no entry of the type "claude-run-settings"
+
   Scenario: The prompt after a skill with an effort runs at the session thinking level
     Given pi runs with a scripted model that reasons
     Given the marketplace "fixtures" is published as a dir source

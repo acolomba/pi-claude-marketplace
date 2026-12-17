@@ -442,6 +442,19 @@ describe("start for a model", () => {
     assert.strictEqual(level.pi.getThinkingLevel(), "high");
   });
 
+  test("D-RG5-02: leaves the level alone and appends no entry for a model that cannot think", () => {
+    // arrange
+    const level = sessionLevel("off", () => "off");
+    const record = createRunRecord(level.pi, { env: {} });
+
+    // act
+    record.start({ effort: "high", limits: [] }, piModel(false));
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.calls, []);
+  });
+
   test("D-RG5-02: a pending start runs for the model of its user message", () => {
     // arrange
     const level = sessionLevel("medium");

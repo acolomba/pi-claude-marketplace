@@ -115,7 +115,6 @@ const THINKING_LEVELS: readonly ThinkingLevel[] = [
  * that does not reason supports `off` only, a `null` map entry drops its
  * level, and `xhigh` and `max` need a map entry.
  */
-// fallow-ignore-next-line unused-export -- the pi-ai conformance test compares this copy with pi-ai's own function
 export function supportedThinkingLevels(
   model: Pick<PiModel, "reasoning" | "thinkingLevelMap">,
 ): readonly ThinkingLevel[] {
