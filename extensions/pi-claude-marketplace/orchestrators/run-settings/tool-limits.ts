@@ -28,9 +28,10 @@
 // any step, a `parallel` group included. The agent is read as pi-subagents resolves
 // it, trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
-// type refuses that name too. A tool named `subagent` from another source
-// passes. A source proof that fails, or a read of Pi's tools that throws,
-// refuses the call, because a limit must not fail open.
+// type refuses that name too. A tool named `subagent` that another package
+// provides passes. A source that proves nothing, such as a `package.json`
+// that cannot be read, a proof that fails, or a read of Pi's tools that
+// throws, refuses the call, because a limit must not fail open.
 //
 // FMRUN-02 / D-RG5-03: an MCP limit, `mcp__<server>__<tool>` for one tool or
 // `mcp__<server>` and `mcp__<server>__*` for a whole server, is judged by the
@@ -818,17 +819,14 @@ function agentRefusal(
       };
 }
 
-// D-RG4-01: the hooks' view answers a read of Pi's tools that throws as a
-// tool of another source, which the hooks rely on, so the judge reads the
-// list first and refuses when that read throws.
-async function isProvenAgentTool(
-  pi: PiTools,
-  view: HookToolView,
-  toolName: string,
-): Promise<boolean> {
+// D-RG4-01 / D-RG5-04: a tool whose source the view proves foreign passes.
+// One it proves pi-subagents' own, or proves nothing about, is refused, and
+// so is one whose proof rejects or whose read of Pi's tools throws, because
+// a limit must not fail open. The hooks read an unproved source as foreign.
+async function mayBeAgentTool(pi: PiTools, view: HookToolView, toolName: string): Promise<boolean> {
   try {
     pi.getAllTools();
-    return await view.agentTool(toolName);
+    return (await view.agentToolProof(toolName)) !== "foreign";
   } catch (err) {
     hookDebugLog(`source proof of ${toolName} failed: ${failureKind(err)}`, "run-settings");
     return true;
@@ -848,7 +846,7 @@ async function judgeAgentCall(
     return undefined;
   }
 
-  return (await isProvenAgentTool(pi, view, event.toolName)) ? refusal : undefined;
+  return (await mayBeAgentTool(pi, view, event.toolName)) ? refusal : undefined;
 }
 
 // The Pi name of the plugin command a `run_plugin_command` call runs, read as
@@ -993,7 +991,7 @@ export function createToolLimitJudge(
 
     return whole.some((limit) => limit.kind === "agent") &&
       wholeAgentRefuses(pi, agentStart(event)) &&
-      (await isProvenAgentTool(pi, view, event.toolName))
+      (await mayBeAgentTool(pi, view, event.toolName))
       ? disabledInChild(event.toolName)
       : undefined;
   }

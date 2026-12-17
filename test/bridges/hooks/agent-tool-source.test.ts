@@ -286,7 +286,7 @@ test("D-RG4-01: two asks of one path at once share one failed read", async (t) =
   assert.deepStrictEqual(files, [path.join(path.dirname(source), "package.json")]);
 });
 
-test("D-RG4-01: keeps the answer for a path, so a second ask reads nothing and writes no second debug line", async (t) => {
+test("D-RG5-04: keeps no answer for a path whose source proves nothing, so a second ask reads again and writes no second debug line", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
   const files: string[] = [];
@@ -304,11 +304,57 @@ test("D-RG4-01: keeps the answer for a path, so a second ask reads nothing and w
   assert.deepStrictEqual(files, [
     path.join(path.dirname(source), "package.json"),
     path.join(path.dirname(path.dirname(source)), "package.json"),
+    path.join(path.dirname(source), "package.json"),
+    path.join(path.dirname(path.dirname(source)), "package.json"),
   ]);
   assert.deepStrictEqual(logged, [
     "[hooks] agent-tool-source: the tool source index.js is foreign: unreadable package.json",
   ]);
 });
+
+test("D-RG4-01: keeps the answer for a path another package provides, so a second ask reads nothing", async (t) => {
+  // arrange
+  const files: string[] = [];
+  const source = await packageSource(t, '{"name":"other"}');
+  const agentToolSource = createAgentToolSource(recordingReader(files));
+
+  // act
+  const answers = [
+    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.isPiSubagents(source),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [false, false]);
+  assert.deepStrictEqual(files, [
+    path.join(path.dirname(source), "package.json"),
+    path.join(path.dirname(path.dirname(source)), "package.json"),
+  ]);
+});
+
+for (const { label, packageJson, proof } of [
+  { label: "names pi-subagents", packageJson: '{"name":"pi-subagents"}', proof: "own" },
+  { label: "names another package", packageJson: '{"name":"other"}', proof: "foreign" },
+  { label: "does not parse", packageJson: "{", proof: "unknown" },
+  { label: "is missing", packageJson: undefined, proof: "unknown" },
+]) {
+  test(`D-RG5-04: a source whose package.json ${label} proves ${proof}`, async (t) => {
+    // arrange
+    captureDebugLog(t);
+    const source = await packageSource(t, packageJson);
+    const agentToolSource = createAgentToolSource((file, maxBytes) =>
+      file.startsWith(path.dirname(path.dirname(source)))
+        ? readFileHead(file, maxBytes)
+        : Promise.resolve({ kind: "absent" }),
+    );
+
+    // act
+    const answer = await agentToolSource.proofOf(source);
+
+    // assert
+    assert.strictEqual(answer, proof);
+  });
+}
 
 test("D-RG4-01: two asks of one path at once share one read", async (t) => {
   // arrange

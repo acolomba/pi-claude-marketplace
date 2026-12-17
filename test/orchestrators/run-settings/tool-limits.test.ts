@@ -7,6 +7,7 @@ import { createToolLimitJudge } from "../../../extensions/pi-claude-marketplace/
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { toolInfo } from "../../platform/pi-inventory-seed.ts";
 
+import type { AgentToolProof } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ChildLimits } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/child-limits.ts";
@@ -401,9 +402,9 @@ for (const { label, call } of [
 }
 
 /** A tool view that answers the source proof of `toolName` once with `proof`. */
-function provingView(toolName: string, proof: Promise<boolean>): HookToolView {
+function provingView(toolName: string, proof: Promise<AgentToolProof>): HookToolView {
   const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
-  when(() => view.agentTool(toolName))
+  when(() => view.agentToolProof(toolName))
     .thenReturn(proof)
     .times(1);
   return view;
@@ -421,7 +422,7 @@ const AGENT_REFUSAL = { block: true, reason: "Permission to use Agent has been d
 for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]) {
   test(`D-RG4-02: the limit ${rule} refuses a call of pi-subagents' subagent that starts one child`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
@@ -435,7 +436,7 @@ for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]
 
 test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", async () => {
   // arrange
-  const view = provingView("subagent_launch", Promise.resolve(true));
+  const view = provingView("subagent_launch", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -451,9 +452,22 @@ test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", 
   verify(view);
 });
 
+test("D-RG5-04: an Agent limit refuses a subagent tool whose source proves nothing", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve("unknown"));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"], false);
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  verify(view);
+});
+
 test("D-RG4-01: an Agent limit passes a subagent tool from another source", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(false));
+  const view = provingView("subagent", Promise.resolve("foreign"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -495,7 +509,7 @@ for (const { label, call, rules } of [
 for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
   test(`D-RG5-03: the limit ${rule} refuses that agent type with its rule`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
@@ -523,7 +537,7 @@ for (const { toolName, agent } of [
 ]) {
   test(`D-RG5-03: the limit Agent(demo:runner) refuses a ${toolName} call for ${JSON.stringify(agent)}, which pi-subagents starts as that agent`, async () => {
     // arrange
-    const view = provingView(toolName, Promise.resolve(true));
+    const view = provingView(toolName, Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
@@ -546,7 +560,7 @@ for (const { toolName, agent } of [
 
 test("D-RG5-03: the limit Agent(demo:review:security) refuses the alias of the agent in the plugin's review folder", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -618,7 +632,7 @@ for (const action of [
 ]) {
   test(`D-RG5-04: a whole Agent limit refuses the subagent action ${JSON.stringify(action)}, which starts a child with no subagent_launch call`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
@@ -642,7 +656,7 @@ for (const { label, call } of [
 ]) {
   test(`D-RG5-04: a whole Agent limit refuses ${label} when Pi has no subagent_launch to ask before each child`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const pi = listingPiTimes(2, "subagent");
     const judge = createToolLimitJudge(pi, idleNames(), NO_INHERITED, { view });
 
@@ -707,7 +721,7 @@ for (const { label, call } of [
 ]) {
   test(`D-RG5-04: the limit Agent(demo:runner) refuses ${label}`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
     // act
@@ -752,7 +766,7 @@ for (const { label, input } of [
 
 test("D-RG5-04: the run whose limits could not reach a child refuses a resume of a child", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -770,7 +784,7 @@ test("D-RG5-04: the run whose limits could not reach a child refuses a resume of
 
 test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -1881,7 +1895,7 @@ test("D-RG5-07: an inherited Skill passes a read of another file before the hook
 for (const rule of ["Agent", "Task"]) {
   test(`D-RG5-07: an inherited ${rule} refuses a call of pi-subagents' subagent before the hooks with the child text`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules(rule), { view });
 
     // act
@@ -1895,7 +1909,7 @@ for (const rule of ["Agent", "Task"]) {
 
 test("D-RG5-07: an inherited Agent refuses a resume of a child before the hooks with the child text", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
 
   // act
@@ -1910,9 +1924,22 @@ test("D-RG5-07: an inherited Agent refuses a resume of a child before the hooks 
   verify(view);
 });
 
+test("D-RG5-04: an inherited Agent refuses a subagent tool whose source proves nothing", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve("unknown"));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
+
+  // act
+  const refusal = await judge.early(RUNNER_CALL, quietContext(), []);
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("subagent"));
+  verify(view);
+});
+
 test("D-RG4-01: an inherited Agent passes a subagent tool from another source", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(false));
+  const view = provingView("subagent", Promise.resolve("foreign"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
 
   // act
@@ -2008,7 +2035,7 @@ test("D-RG5-07: the late judge leaves an inherited whole built-in tool to the ea
 for (const rule of ["Agent", "Task"]) {
   test(`D-RG5-07: the late judge refuses a hook's rewrite into a child start under an inherited ${rule} with the child text`, async () => {
     // arrange
-    const view = provingView("subagent", Promise.resolve(true));
+    const view = provingView("subagent", Promise.resolve("own"));
     const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules(rule), { view });
 
     // act
@@ -2022,7 +2049,7 @@ for (const rule of ["Agent", "Task"]) {
 
 test("D-RG4-01: the late judge passes a hook's rewrite into a subagent tool from another source under an inherited Agent", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(false));
+  const view = provingView("subagent", Promise.resolve("foreign"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), inheritedRules("Agent"), { view });
 
   // act
@@ -2120,7 +2147,7 @@ test("D-RG5-07: the late judge passes a read of another file under an inherited 
 
 test("D-RG5-07: the late judge refuses an inherited Agent(<type>) with the main text", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(
     listingPi(),
     idleNames(),
@@ -2259,7 +2286,7 @@ test("D-RG5-07: a child's record limits use the main texts and add to the inheri
 
 test("D-RG5-07: while the run's limits are too large for the variable, the late judge refuses an Agent call", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(true));
+  const view = provingView("subagent", Promise.resolve("own"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act
@@ -2272,7 +2299,7 @@ test("D-RG5-07: while the run's limits are too large for the variable, the late 
 
 test("D-RG4-01: while the run's limits are too large for the variable, a subagent tool from another source passes", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve(false));
+  const view = provingView("subagent", Promise.resolve("foreign"));
   const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
 
   // act

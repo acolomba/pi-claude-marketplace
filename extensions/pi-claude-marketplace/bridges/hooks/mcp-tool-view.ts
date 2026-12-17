@@ -31,7 +31,7 @@ import { createAgentToolSource } from "./agent-tool-source.ts";
 
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionAPI, PiInventory } from "../../platform/pi-api.ts";
-import type { AgentToolSource } from "./agent-tool-source.ts";
+import type { AgentToolProof, AgentToolSource } from "./agent-tool-source.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
@@ -62,6 +62,12 @@ export interface HookToolView {
    * its name alone.
    */
   agentTool(piName: string): Promise<boolean>;
+  /**
+   * D-RG5-04: what the source of the tool the event names `piName` proves. A
+   * name other than `subagent` and `subagent_launch`, and a tool Pi does not
+   * list, are foreign; a read of Pi's tools that throws proves nothing.
+   */
+  agentToolProof(piName: string): Promise<AgentToolProof>;
 }
 
 function asPiNames(piName: string): McpToolIdentity {
@@ -130,10 +136,12 @@ function createReadFailureReporter(): (error: unknown) => void {
  * next call probes again. At `tool_call` time the session is bound, so these
  * reads are not expected to throw.
  *
- * D-RG4-01: `agentTool` reads nothing for a name other than `subagent` and
- * `subagent_launch`, or when there is no Pi API. Otherwise it reads the tool
- * list once and asks `agentSource` about the tool's source path. A tool Pi does not list, and a
- * read that throws, answer false, so the tool keeps its name.
+ * D-RG4-01: `agentTool` and `agentToolProof` read nothing for a name other
+ * than `subagent` and `subagent_launch`, or when there is no Pi API.
+ * Otherwise they read the tool list once and ask `agentSource` about the
+ * tool's source path. A tool Pi does not list is foreign, and a read that
+ * throws proves nothing (D-RG5-04); `agentTool` answers false for both, so
+ * the tool keeps its name.
  *
  * OBS-01: the first failed read of a generation, in `identify`, in
  * `agentTool`, or in a probe, writes one `mcp` debug line. Nothing reaches the
@@ -145,6 +153,22 @@ export function createHookToolView(
 ): HookToolView {
   const reportReadFailure = createReadFailureReporter();
   let proxyRule: boolean | undefined;
+  const agentToolProof = async (piName: string): Promise<AgentToolProof> => {
+    if (pi === undefined || !AGENT_TOOL_NAMES.has(piName)) {
+      return "foreign";
+    }
+
+    let tool: PiTool | undefined;
+    try {
+      tool = pi.getAllTools().find((listed) => listed.name === piName);
+    } catch (error: unknown) {
+      reportReadFailure(error);
+      return "unknown";
+    }
+
+    return tool === undefined ? "foreign" : agentSource.proofOf(tool.sourceInfo.path);
+  };
+
   return {
     proxyRuleApplies() {
       if (proxyRule !== undefined) {
@@ -183,24 +207,7 @@ export function createHookToolView(
         return asPiNames(piName);
       }
     },
-    async agentTool(piName) {
-      if (pi === undefined || !AGENT_TOOL_NAMES.has(piName)) {
-        return false;
-      }
-
-      let tool: PiTool | undefined;
-      try {
-        tool = pi.getAllTools().find((listed) => listed.name === piName);
-      } catch (error: unknown) {
-        reportReadFailure(error);
-        return false;
-      }
-
-      if (tool === undefined) {
-        return false;
-      }
-
-      return agentSource.isPiSubagents(tool.sourceInfo.path);
-    },
+    agentTool: async (piName) => (await agentToolProof(piName)) === "own",
+    agentToolProof,
   };
 }

@@ -8,11 +8,13 @@
 //
 // A source path is pi-subagents' own when the nearest `package.json` above it
 // has the name `pi-subagents`, or when it is the path Pi gives the subagent
-// tool of a pi-subagents fan-out child. A source with no readable answer is
-// foreign, with one debug line for each path and view, so its tool keeps its
-// name. Each path is read once for one view, which lives for one bridge load,
-// except after a read that failed: that answer serves only the asks that
-// shared the read, and the next ask reads again.
+// tool of a pi-subagents fan-out child. It is another package's when that
+// `package.json` has another name. Any other source proves nothing: the
+// hooks read it as foreign, with one debug line for each path and view, so
+// its tool keeps its name, and the run's tool limits refuse its calls while
+// an `Agent` limit is open (D-RG5-04). A path with an answer is read once for
+// one view, which lives for one bridge load. An answer that proves nothing
+// serves only the asks that shared its read, and the next ask reads again.
 
 import path from "node:path";
 
@@ -22,10 +24,15 @@ import { readFileHead } from "./bounded-read.ts";
 
 import type { FileHead } from "./bounded-read.ts";
 
+/** What a tool source proves: pi-subagents' own, another package's, or nothing. */
+export type AgentToolProof = "own" | "foreign" | "unknown";
+
 /** Answers whether a tool source belongs to pi-subagents (D-RG4-01). */
 export interface AgentToolSource {
   /** Whether `sourcePath`, a tool's `sourceInfo.path`, is pi-subagents' own. */
   isPiSubagents(sourcePath: string): Promise<boolean>;
+  /** What `sourcePath`, a tool's `sourceInfo.path`, proves (D-RG5-04). */
+  proofOf(sourcePath: string): Promise<AgentToolProof>;
 }
 
 type ReadHead = (file: string, maxBytes: number) => Promise<FileHead>;
@@ -92,48 +99,61 @@ async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Ve
   return nearestPackageVerdict(path.dirname(sourcePath), readHead);
 }
 
-function answerOf(sourcePath: string, verdict: Verdict, logged: Set<string>): boolean {
-  if (verdict !== "own" && verdict !== "other package" && !logged.has(sourcePath)) {
+function proofOf(verdict: Verdict): AgentToolProof {
+  if (verdict === "own") {
+    return "own";
+  }
+
+  return verdict === "other package" ? "foreign" : "unknown";
+}
+
+function answerOf(sourcePath: string, verdict: Verdict, logged: Set<string>): AgentToolProof {
+  const proof = proofOf(verdict);
+  if (proof === "unknown" && !logged.has(sourcePath)) {
     logged.add(sourcePath);
     hookDebugLog(`agent-tool-source: the tool source ${sourcePath} is foreign: ${verdict}`);
   }
 
-  return verdict === "own";
+  return proof;
 }
 
 /**
- * D-RG4-01: a source proof that keeps one answer for each path it is asked
- * about. Creating it reads nothing. A relative path, a path with no
- * `package.json` above it, and a `package.json` that cannot be read, does not
- * parse, or holds more than 65,536 bytes answer false with one debug line. A
- * nearest `package.json` with another name answers false with none. Asks of
- * one path at the same time share one read. After a read that failed, such
- * as a `package.json` that is not a regular file or an open that fails, the
- * path keeps no answer, so a failure during a reinstall does not turn the
- * `Agent` guards off until the next load. Each later ask reads again, and
- * writes no second debug line for the path (OBS-01).
+ * D-RG4-01: a source proof that keeps the answer for each path it proves own
+ * or foreign. Creating it reads nothing. A nearest `package.json` with another
+ * name proves the tool foreign. A relative path, a path with no `package.json`
+ * above it, and a `package.json` that cannot be read, does not parse, or
+ * holds more than 65,536 bytes prove nothing, with one debug line, and
+ * `isPiSubagents` answers false for them. Asks of one path at the same time
+ * share one read. A path whose answer proves nothing keeps no answer, so a
+ * failure during a reinstall does not change the `Agent` guards or limits
+ * until the next load (D-RG5-04). Each later ask reads again, and writes no
+ * second debug line for the path (OBS-01).
  */
 export function createAgentToolSource(
   readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
 ): AgentToolSource {
-  const answers = new Map<string, Promise<boolean>>();
+  const answers = new Map<string, Promise<AgentToolProof>>();
   const logged = new Set<string>();
-  return {
-    isPiSubagents(sourcePath) {
-      const known = answers.get(sourcePath);
-      if (known !== undefined) {
-        return known;
+  const proof = (sourcePath: string): Promise<AgentToolProof> => {
+    const known = answers.get(sourcePath);
+    if (known !== undefined) {
+      return known;
+    }
+
+    const answer = sourceVerdict(sourcePath, readHead).then((verdict) => {
+      const proved = answerOf(sourcePath, verdict, logged);
+      if (proved === "unknown") {
+        answers.delete(sourcePath);
       }
 
-      const answer = sourceVerdict(sourcePath, readHead).then((verdict) => {
-        if (verdict === "package.json read failed") {
-          answers.delete(sourcePath);
-        }
+      return proved;
+    });
+    answers.set(sourcePath, answer);
+    return answer;
+  };
 
-        return answerOf(sourcePath, verdict, logged);
-      });
-      answers.set(sourcePath, answer);
-      return answer;
-    },
+  return {
+    isPiSubagents: async (sourcePath) => (await proof(sourcePath)) === "own",
+    proofOf: proof,
   };
 }
