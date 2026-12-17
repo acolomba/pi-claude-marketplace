@@ -443,7 +443,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // first, so PostToolUse hooks see the file as read.
   registerSkillReadFill(pi);
   // D-CF3-01: the model runs a plugin command through a tool.
-  registerCommandTool(pi);
+  registerCommandTool(pi, runRecord);
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.

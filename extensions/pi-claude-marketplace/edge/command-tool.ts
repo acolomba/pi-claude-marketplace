@@ -18,6 +18,10 @@
 // with its `!` commands literal (`expandStagedCommand`). A refusal is the
 // tool's error result. The tool notifies nothing (IL-2): the model reads the
 // result, and Pi shows the call and its result to the user itself.
+//
+// FMRUN-01 / D-RG5-01: a call that returns a command's body starts the
+// command's run settings before the tool returns, so the next model call of
+// the run uses them.
 
 import Type from "typebox";
 
@@ -26,13 +30,20 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import type { RunSettings } from "../domain/run-settings.ts";
 import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
   ModelCommand,
   ModelCommandListRequest,
 } from "../orchestrators/command-invocation.ts";
-import type { ExtensionAPI, ExtensionContext, PiTextContentBlock } from "../platform/pi-api.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  PiModel,
+  PiTextContentBlock,
+} from "../platform/pi-api.ts";
 
 /** The tool's name, close to Claude Code's Skill tool for commands. */
 const RUN_PLUGIN_COMMAND_TOOL = "run_plugin_command";
@@ -96,12 +107,28 @@ function callResult(command: string, outcome: CommandInvocationOutcome): Command
   }
 }
 
+/** Starts `settings` in `record`; a start that throws leaves one debug line (NFR-2). */
+function startRunSettings(
+  record: Pick<RunRecord, "start">,
+  settings: RunSettings,
+  model: PiModel | undefined,
+): void {
+  try {
+    record.start(settings, model);
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : typeof error;
+    hookDebugLog(`${RUN_PLUGIN_COMMAND_TOOL} start failed: ${kind}`, "run-settings");
+  }
+}
+
 /**
- * Registers the model's command tool (see the module header). `ports`
- * lists and expands the staged commands.
+ * Registers the model's command tool (see the module header). `record`
+ * starts the run settings of a command a call returns, and `ports` lists and
+ * expands the staged commands.
  */
 export function registerCommandTool(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "start">,
   ports: CommandToolPorts = DEFAULT_PORTS,
 ): void {
   const run = async (
@@ -120,11 +147,18 @@ export function registerCommandTool(
       thinkingLevel: pi.getThinkingLevel(),
       reloadCommand: reloadCommandFor(ctx.mode, ctx),
     };
+    let outcome: CommandInvocationOutcome;
     try {
-      return callResult(command, await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL));
+      outcome = await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL);
     } catch (error) {
-      return callResult(command, { kind: "refuse", message: errorMessage(error) });
+      outcome = { kind: "refuse", message: errorMessage(error) };
     }
+
+    if (outcome.kind === "send" && outcome.settings !== undefined) {
+      startRunSettings(record, outcome.settings, ctx.model);
+    }
+
+    return callResult(command, outcome);
   };
 
   let listed: Promise<void> | undefined;

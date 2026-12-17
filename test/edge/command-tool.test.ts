@@ -6,6 +6,7 @@ import { It, mock, verify, when } from "strong-mock";
 import { registerCommandTool } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type { CommandToolPorts } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
 import type {
   CommandInvocationOutcome,
@@ -13,10 +14,12 @@ import type {
   ModelCommand,
   ModelCommandListRequest,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   BeforeAgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
+  PiModel,
   SessionStartEvent,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -24,6 +27,7 @@ type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 type ToolDefinition = Parameters<ExtensionAPI["registerTool"]>[0];
 type StartListener = (event: BeforeAgentStartEvent, ctx: ExtensionContext) => Promise<void>;
 type SessionListener = (event: SessionStartEvent, ctx: ExtensionContext) => void;
+type StartRecord = Pick<RunRecord, "start">;
 
 const DEPLOY: PiCommand = {
   name: "demo:deploy",
@@ -65,8 +69,13 @@ interface Registration {
   readonly newSession: () => void;
 }
 
+/** A record that no call may start. */
+function idleRecord(): StartRecord {
+  return mock<StartRecord>({ exactParams: true, name: "run record" });
+}
+
 /** Registers the tool on a strict Pi mock and captures its two listeners. */
-function register(ports: CommandToolPorts): Registration {
+function register(ports: CommandToolPorts, record: StartRecord = idleRecord()): Registration {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const session = It.willCapture<SessionListener>("session");
   const start = It.willCapture<StartListener>("before agent start");
@@ -80,7 +89,7 @@ function register(ports: CommandToolPorts): Registration {
   })
     .thenReturn()
     .times(1);
-  registerCommandTool(pi, ports);
+  registerCommandTool(pi, record, ports);
   return {
     pi,
     start: (ctx) => {
@@ -112,7 +121,7 @@ function listContext(times: number): ExtensionContext {
 }
 
 /** A context a call reads its directory, trust, session id, and mode from once. */
-function callContext(mode: "tui" | "rpc" | "json" = "tui"): ExtensionContext {
+function callContext(mode: "tui" | "rpc" | "json" = "tui", model?: PiModel): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "call context" });
   const sessionManager = mock<ExtensionContext["sessionManager"]>({
     exactParams: true,
@@ -141,6 +150,12 @@ function callContext(mode: "tui" | "rpc" | "json" = "tui"): ExtensionContext {
       .times(1);
   }
 
+  if (model !== undefined) {
+    when(() => ctx.model)
+      .thenReturn(model)
+      .times(1);
+  }
+
   return ctx;
 }
 
@@ -153,9 +168,10 @@ const LIST_REQUEST: ModelCommandListRequest = {
 /** Registers, lists `listed` at the first start, and captures the registered tool. */
 async function registeredTool(
   expand: CommandToolPorts["expand"],
+  record?: StartRecord,
 ): Promise<{ pi: ExtensionAPI; tool: ToolDefinition }> {
   const definition = It.willCapture<ToolDefinition>("tool");
-  const { pi, start } = register({ list: () => Promise.resolve(LISTED), expand });
+  const { pi, start } = register({ list: () => Promise.resolve(LISTED), expand }, record);
   when(() => pi.getCommands())
     .thenReturn([DEPLOY])
     .times(1);
@@ -430,3 +446,102 @@ for (const { title, expand, text } of [
     verify(ctx);
   });
 }
+
+const HIGH: RunSettings = { effort: "high", limits: [] };
+
+const MODEL = { id: "model-1" } as PiModel;
+
+test("FMRUN-01: a call that returns a command with settings starts them for the context's model", async () => {
+  // arrange
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(HIGH, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, tool } = await registeredTool(
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    record,
+  );
+  armCall(pi);
+  const ctx = callContext("tui", MODEL);
+
+  // act
+  const outcome = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    content: [{ type: "text", text: "Deploy now." }],
+    details: { command: "demo:deploy" },
+  });
+  verify(record);
+  verify(ctx);
+});
+
+test("NFR-2: a start that throws leaves the result as it was, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const record: StartRecord = {
+    start: () => {
+      throw new RangeError("no level");
+    },
+  };
+  const { pi, tool } = await registeredTool(
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    record,
+  );
+  armCall(pi);
+  const ctx = callContext("tui", MODEL);
+
+  // act
+  const outcome = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    content: [{ type: "text", text: "Deploy now." }],
+    details: { command: "demo:deploy" },
+  });
+  assert.deepStrictEqual(diagnostics, [
+    "[run-settings] run_plugin_command start failed: RangeError",
+  ]);
+});
+
+test("NFR-2: a start that throws a non-error names its type in the debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const record: StartRecord = {
+    start: () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the case throws a non-error on purpose
+      throw "no level";
+    },
+  };
+  const { pi, tool } = await registeredTool(
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    record,
+  );
+  armCall(pi);
+
+  // act
+  await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    callContext("tui", MODEL) as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(diagnostics, ["[run-settings] run_plugin_command start failed: string"]);
+});
