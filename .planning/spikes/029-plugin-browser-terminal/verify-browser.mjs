@@ -81,7 +81,7 @@ try {
   assert.ok(beforeRange);
   // Scrollbar down arrow is at the last list row, immediately above range.
   const screenLines = before.split("\n");
-  const arrowRow = screenLines.findIndex((l) => l.trimEnd().endsWith("▼"));
+  const arrowRow = screenLines.findIndex((l) => l.trimEnd().endsWith("↓"));
   assert.ok(arrowRow > 0);
   await page.mouse.click(geometry.x + 98.5 * cellWidth, geometry.y + (arrowRow + 0.5) * cellHeight);
   await page.waitForTimeout(160);
@@ -89,7 +89,7 @@ try {
   assert.equal(Number(afterRange[1]), Number(beforeRange[1]) + 1);
   // Drag the actual terminal scrollbar thumb to the bottom.
   const current = (await lines()).split("\n");
-  const thumbRow = current.findIndex((l) => l.trimEnd().endsWith("█"));
+  const thumbRow = current.findIndex((l) => l.trimEnd().endsWith("┃"));
   await page.mouse.move(geometry.x + 98.5 * cellWidth, geometry.y + (thumbRow + 0.5) * cellHeight);
   await page.mouse.down();
   await page.mouse.move(geometry.x + 98.5 * cellWidth, geometry.y + (arrowRow - 0.5) * cellHeight, {

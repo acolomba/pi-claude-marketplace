@@ -1206,15 +1206,14 @@ export class BrowserPrototype {
       } else if (!this.activeItems.length && row === 0) line = muted("  No matching items.");
       line += " ".repeat(Math.max(0, width - 2 - visibleWidth(line)));
       if (this.activeItems.length > this.capacity)
-        line += cyan(
+        line +=
           row === 0
-            ? "▲"
+            ? muted("↑")
             : row === this.listHeight - 1
-              ? "▼"
+              ? muted("↓")
               : row >= this.thumbStart && row < this.thumbStart + thumbSize
-                ? "█"
-                : "│",
-        );
+                ? "┃"
+                : muted("│");
       put(line);
     }
     const total = this.activeItems.length;
