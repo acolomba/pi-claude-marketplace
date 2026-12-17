@@ -20,10 +20,15 @@
  * only in the terminal, and the stand-in log lines of that turn become the last
  * model turn the same way. A profile Pi also lists the slash commands it offers
  * through its registry probe, and the listing stays on the world for the step
- * that compares it (HAR-04).
+ * that compares it (HAR-04). A profile Pi can also die while the tool of a
+ * prompt runs, and start again on the session it left (FMRUN-03): the dying
+ * step waits for a marker file that the running tool creates, kills Pi, and
+ * removes the marker, which ends the tool's wait loop.
  */
 
 import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
@@ -31,9 +36,12 @@ import { reloadSession, sendMessage, startSession } from "../lib/pi-commands.ts"
 import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
 import { resultsTable } from "../lib/result-rows.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
+import { promptUntilToolMarker } from "../lib/running-tool-marker.ts";
+import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
 import { readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import { lastScriptReply, sendTerminalTurn } from "../lib/scripted-model/terminal-turn.ts";
 import { readLogLengths } from "../lib/turn-records.ts";
+import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
 import type { NotificationPayload, SessionReport } from "../lib/pi-commands.ts";
 import type { ScenarioWorld } from "../support/world.ts";
@@ -45,6 +53,11 @@ const TERMINAL_TURN_TIMEOUT_MS = 30_000;
 // The reload step starts a terminal Pi (its readiness wait is a minute),
 // reloads it (up to 20 seconds), and waits for the turn.
 const TERMINAL_RELOAD_STEP_TIMEOUT_MS = 120_000;
+
+// The part of Pi's RPC state that names the file of the current session.
+interface SessionState {
+  readonly sessionFile?: string;
+}
 
 // A session's payloads become the last results, as a command's do.
 function keepSession(world: ScenarioWorld, report: SessionReport): void {
@@ -74,6 +87,20 @@ Given("the user has reloaded pi", async function (this: ScenarioWorld) {
   assertAllInfo((await reloadSession(this.pi)).payloads);
 });
 
+// FMRUN-03: Pi dies as a killed process does, with no end of the run. The
+// marker's removal is registered before the prompt, so it ends the tool's
+// wait loop whatever fails.
+Given(
+  "pi's process has died during the run of the prompt {string}, once its tool created {string}",
+  async function (this: ScenarioWorld, text: string, marker: string) {
+    const markerFile = path.join(this.tokens.projectDir, marker);
+    this.onRelease(() => rm(markerFile, { force: true }));
+    await promptUntilToolMarker(this.pi, expandTokens(text, this.tokens), markerFile);
+    await this.crashPi();
+    await rm(markerFile, { force: true });
+  },
+);
+
 // A new session is not a reload. It runs the SessionEnd hooks and then the
 // SessionStart hooks with the source `clear`, empties the conversation, and
 // gets a new session id. It creates a session runtime, for which Pi decides
@@ -90,6 +117,24 @@ When("the user reloads pi", async function (this: ScenarioWorld) {
 When("the user starts a new pi session in another project", async function (this: ScenarioWorld) {
   keepSession(this, await this.startSessionInAnotherProject());
 });
+
+// `--continue` opens the newest file of the sessions folder, so the step
+// reads that file before the restart and checks that Pi is in it after. The
+// restart's report holds the payloads of the dead Pi's session too, so the
+// step keeps none of them.
+When(
+  "the user starts pi again after the crash and continues the last session",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const continued = await latestSessionFile(sessionsFolder(this.tokens));
+    await this.restartPi("continue-after-crash");
+    const { response } = await this.pi.request({ type: "get_state" });
+    assert.deepStrictEqual(
+      { success: response.success, sessionFile: (response.data as SessionState).sessionFile },
+      { success: true, sessionFile: continued },
+    );
+  },
+);
 
 // D-PL8-02 / D-PL8-10: the results that follow a plain message are session
 // results, so the world fails a scenario whose fields or rows go uncompared.

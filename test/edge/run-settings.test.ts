@@ -3,10 +3,14 @@ import { test } from "node:test";
 
 import { It, mock, verify, when } from "strong-mock";
 
-import { registerRunSettings } from "../../extensions/pi-claude-marketplace/edge/run-settings.ts";
+import {
+  registerRunSettings,
+  registerRunSettingsEarly,
+} from "../../extensions/pi-claude-marketplace/edge/run-settings.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { piModel } from "../platform/pi-model-seed.ts";
 
+import type { SessionBranch } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   AgentSettledEvent,
@@ -14,6 +18,7 @@ import type {
   ExtensionContext,
   MessageStartEvent,
   PiModel,
+  SessionStartEvent,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type Listener<E> = (event: E, ctx: ExtensionContext) => void;
@@ -45,6 +50,9 @@ function recordingRecord(fault?: () => never): {
       },
       settle: () => {
         called("settle");
+      },
+      sessionStarted: (branch) => {
+        called(`session started with ${String(branch.length)} entries`);
       },
     },
     calls,
@@ -91,6 +99,49 @@ function register(record: RunRecord): {
     settled: capturedListener(settled, "agent settled"),
   };
 }
+
+/** Registers the early handler on a strict Pi mock and captures its listener. */
+function registerEarly(record: RunRecord): {
+  readonly pi: ExtensionAPI;
+  readonly sessionStart: Listener<SessionStartEvent>;
+} {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  const sessionStart = It.willCapture<Listener<SessionStartEvent>>("session start");
+  when(() => {
+    pi.on("session_start", sessionStart);
+  })
+    .thenReturn()
+    .times(1);
+  registerRunSettingsEarly(pi, record);
+  return { pi, sessionStart: capturedListener(sessionStart, "session start") };
+}
+
+/** A context whose session branch a session start reads once. */
+function branchContext(branch: SessionBranch): ExtensionContext {
+  const sessionManager = mock<ExtensionContext["sessionManager"]>({
+    exactParams: true,
+    name: "session manager",
+  });
+  when(() => sessionManager.getBranch())
+    .thenReturn(branch)
+    .times(1);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.sessionManager)
+    .thenReturn(sessionManager)
+    .times(1);
+  return ctx;
+}
+
+const STARTED: SessionStartEvent = { type: "session_start", reason: "startup" };
+
+const OPEN_ENTRY: SessionBranch[number] = {
+  type: "custom",
+  id: "e1",
+  parentId: null,
+  timestamp: "2026-12-16T00:00:00Z",
+  customType: "claude-run-settings",
+  data: { state: "open", restore: "medium", set: "high" },
+};
 
 /** A context that a user message start reads its model from once. */
 function modelContext(model: PiModel | undefined): ExtensionContext {
@@ -238,4 +289,36 @@ test("NFR-2: an end of the run whose record throws a value that is no Error retu
   // assert
   assert.deepStrictEqual(calls, ["settle"]);
   assert.deepStrictEqual(diagnostics, ["[run-settings] agent_settled failed: string"]);
+});
+
+test("FMRUN-03: a session start passes the session branch to the record", () => {
+  // arrange
+  const { record, calls } = recordingRecord();
+  const ctx = branchContext([OPEN_ENTRY]);
+  const { pi, sessionStart } = registerEarly(record);
+
+  // act
+  sessionStart(STARTED, ctx);
+
+  // assert
+  assert.deepStrictEqual(calls, ["session started with 1 entries"]);
+  verify(pi);
+  verify(ctx);
+});
+
+test("NFR-2: a session start whose record throws returns with one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const { record, calls } = recordingRecord(() => {
+    throw new TypeError("no branch");
+  });
+  const ctx = branchContext([]);
+  const { sessionStart } = registerEarly(record);
+
+  // act
+  sessionStart(STARTED, ctx);
+
+  // assert
+  assert.deepStrictEqual(calls, ["session started with 0 entries"]);
+  assert.deepStrictEqual(diagnostics, ["[run-settings] session_start failed: TypeError"]);
 });

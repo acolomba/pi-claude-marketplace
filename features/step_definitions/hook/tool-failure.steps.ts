@@ -18,30 +18,21 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { Given, When } from "@cucumber/cucumber";
 
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { DIALOG_METHODS } from "../../lib/pi-process.ts";
-import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
+import { promptUntilToolMarker } from "../../lib/running-tool-marker.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
 import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
-
-// The scripted tool call starts well within a second; the margin covers a
-// loaded CI runner and leaves the settle wait room below the 30-second step
-// timeout, so a tool that never runs fails here.
-const MARKER_DEADLINE_MS = 10_000;
-
-const MARKER_POLL_MS = 50;
 
 // The plugin file that declares its MCP servers, and the failing wrapper.
 const MCP_FILE = ".mcp.json";
@@ -88,18 +79,6 @@ child.on("exit", (code) => process.exit(code ?? 0));
 // normally there already; the bound fails a Pi that never settles while
 // keeping the step below its 30-second timeout.
 const ABORTED_SETTLE_TIMEOUT_MS = 15_000;
-
-// Polls until `file` exists, and fails once the deadline passes.
-async function awaitMarker(file: string): Promise<void> {
-  const deadline = Date.now() + MARKER_DEADLINE_MS;
-  while (!existsSync(file)) {
-    if (Date.now() > deadline) {
-      assert.fail(`the running tool did not create ${file} within ${MARKER_DEADLINE_MS} ms`);
-    }
-
-    await delay(MARKER_POLL_MS);
-  }
-}
 
 // The records of the run that no turn may print: an extension error, or a
 // dialog Pi opened.
@@ -150,13 +129,7 @@ When(
     const lengths = await readLogLengths(harness);
     const from = this.pi.recordCount();
 
-    const started = await this.pi.request({ type: "prompt", message: prompt });
-    assert.strictEqual(
-      promptDisposition(started.response),
-      "started",
-      JSON.stringify(started.response),
-    );
-    await awaitMarker(markerFile);
+    await promptUntilToolMarker(this.pi, prompt, markerFile);
     const abort = await this.pi.request({ type: "abort" });
     assert.strictEqual(abort.response.success, true, JSON.stringify(abort.response));
     const settled = await this.pi.waitForRecord(

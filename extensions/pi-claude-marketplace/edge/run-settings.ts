@@ -22,6 +22,23 @@ function logFailure(event: string, err: unknown): void {
 }
 
 /**
+ * D-RG5-02 / FMRUN-03: a session that starts heals the level that a run of a
+ * killed Pi left, before any other handler of the start reads it. Register
+ * this before the hooks bridge, so its SessionStart hooks read the healed
+ * level. Registering reads nothing from Pi, and no throw leaves a handler
+ * (NFR-2).
+ */
+export function registerRunSettingsEarly(pi: ExtensionAPI, record: RunRecord): void {
+  pi.on("session_start", (_event, ctx) => {
+    try {
+      record.sessionStarted(ctx.sessionManager.getBranch());
+    } catch (err) {
+      logFailure("session_start", err);
+    }
+  });
+}
+
+/**
  * FMRUN-01 / FMRUN-03: a user message that a typed skill or command became
  * opens the run record, before Pi's first model call of the run reads the
  * level, and the end of the run closes it (D-RG5-01). Register this after the

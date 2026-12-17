@@ -431,6 +431,11 @@ async function loadExtension(
   when(() => pi.events)
     .thenReturn(events)
     .times(2);
+  when(() => {
+    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("run settings heal"));
+  })
+    .thenReturn()
+    .times(1);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {

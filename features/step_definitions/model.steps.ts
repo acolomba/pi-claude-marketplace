@@ -22,7 +22,8 @@
  * (D-RG3-04). A scenario that continues a saved session keeps the model Pi
  * restored for it, and names the default model in the user's settings before
  * Pi starts, so that a resumed session's PostModelSwitch run has a fresh
- * model to switch from (D-RG3-04).
+ * model to switch from (D-RG3-04). A scenario reads the thinking level Pi
+ * holds over RPC, as the user sees it in Pi's footer (FMRUN-03).
  */
 
 import assert from "node:assert/strict";
@@ -132,6 +133,16 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld) {
     await this.usePiWithProfile({ companions: [], reasoningModel: true });
+  },
+);
+
+// FMRUN-03: the reasoning model's Pi saves its session, so a restart can
+// continue it.
+Given(
+  "pi runs with a scripted model that reasons and saves its session",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], reasoningModel: true, session: "saved" });
   },
 );
 
@@ -503,3 +514,14 @@ Then(
     this.markTurnCompared();
   },
 );
+
+Then("pi's thinking level is {string}", async function (this: ScenarioWorld, level: string) {
+  const { response } = await this.pi.request({ type: "get_state" });
+  assert.deepStrictEqual(
+    {
+      success: response.success,
+      thinkingLevel: (response.data as { readonly thinkingLevel?: string }).thinkingLevel,
+    },
+    { success: true, thinkingLevel: level },
+  );
+});

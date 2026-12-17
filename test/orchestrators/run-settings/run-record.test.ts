@@ -1,51 +1,80 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { RUN_SETTINGS_ENTRY_TYPE } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import { createRunRecord } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
+import type { SessionBranch } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-entry.ts";
 import type {
   ExtensionAPI,
   ThinkingLevel,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-type LevelPort = Pick<ExtensionAPI, "getThinkingLevel" | "setThinkingLevel">;
+type RecordPort = Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel">;
 
 /**
  * A session level that the record reads and sets, with every level it set in
- * `set` and the count of its reads in `reads()`. `keep` stands for Pi's clamp:
- * the level Pi keeps for a level it is set to. `choose` stands for the user
+ * `set`, every entry it appended in `entries`, both in call order in `calls`,
+ * and the count of its reads in `reads()`. `keep` stands for Pi's clamp: the
+ * level Pi keeps for a level it is set to. `choose` stands for the user
  * picking a level.
  */
 function sessionLevel(
   level: ThinkingLevel,
   keep: (next: ThinkingLevel) => ThinkingLevel = (next) => next,
 ): {
-  readonly pi: LevelPort;
+  readonly pi: RecordPort;
   readonly set: ThinkingLevel[];
+  readonly entries: unknown[];
+  readonly calls: string[];
   readonly reads: () => number;
   readonly choose: (chosen: ThinkingLevel) => void;
 } {
   let current = level;
   let reads = 0;
   const set: ThinkingLevel[] = [];
+  const entries: unknown[] = [];
+  const calls: string[] = [];
   return {
     pi: {
+      appendEntry: (customType, data) => {
+        entries.push({ customType, data });
+        calls.push(`entry ${JSON.stringify(data)}`);
+      },
       getThinkingLevel: () => {
         reads += 1;
         return current;
       },
       setThinkingLevel: (next) => {
         set.push(next);
+        calls.push(`set ${next}`);
         current = keep(next);
       },
     },
     set,
+    entries,
+    calls,
     reads: () => reads,
     choose: (chosen) => {
       current = chosen;
     },
   };
+}
+
+function runEntry(data: unknown): { readonly customType: string; readonly data: unknown } {
+  return { customType: "claude-run-settings", data };
+}
+
+function branchOf(...data: unknown[]): SessionBranch {
+  return data.map((entryData, index) => ({
+    type: "custom",
+    id: `e${String(index)}`,
+    parentId: null,
+    timestamp: "2026-12-16T00:00:00Z",
+    customType: RUN_SETTINGS_ENTRY_TYPE,
+    data: entryData,
+  }));
 }
 
 test("FMRUN-01: creating the record calls nothing on pi", () => {
@@ -56,7 +85,10 @@ test("FMRUN-01: creating the record calls nothing on pi", () => {
   createRunRecord(level.pi);
 
   // assert
-  assert.deepStrictEqual({ reads: level.reads(), set: level.set }, { reads: 0, set: [] });
+  assert.deepStrictEqual(
+    { reads: level.reads(), set: level.set, entries: level.entries },
+    { reads: 0, set: [], entries: [] },
+  );
 });
 
 describe("messageStarted", () => {
@@ -160,6 +192,91 @@ describe("start", () => {
     assert.strictEqual(during, "low");
     assert.deepStrictEqual(level.set, ["high", "low", "medium"]);
   });
+  test("D-RG5-02: appends an open entry with the level to restore and the level it sets before it sets the level", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "high" }, undefined);
+
+    // assert
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "medium", set: "high" }),
+    ]);
+    assert.deepStrictEqual(level.calls, [
+      'entry {"state":"open","restore":"medium","set":"high"}',
+      "set high",
+    ]);
+  });
+
+  test("D-RG5-02: appends one more open entry with the level Pi kept when Pi keeps another one", () => {
+    // arrange
+    const level = sessionLevel("low", (next) => (next === "high" ? "medium" : next));
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "high" }, undefined);
+
+    // assert
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "low", set: "high" }),
+      runEntry({ state: "open", restore: "low", set: "medium" }),
+    ]);
+  });
+
+  test("D-RG5-02: a start that sets no level appends no entry", () => {
+    // arrange
+    const level = sessionLevel("high");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.start({ effort: "high" }, undefined);
+    record.start({ effort: undefined }, undefined);
+
+    // assert
+    assert.deepStrictEqual(level.entries, []);
+  });
+
+  test("D-RG5-02: a later start keeps the level the user chose since the record set one, as the level to restore", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+    level.choose("low");
+
+    // act
+    record.start({ effort: "max" }, undefined);
+    const during = level.pi.getThinkingLevel();
+    record.settle();
+
+    // assert
+    assert.strictEqual(during, "max");
+    assert.deepStrictEqual(level.set, ["high", "max", "low"]);
+    assert.strictEqual(level.pi.getThinkingLevel(), "low");
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "medium", set: "high" }),
+      runEntry({ state: "open", restore: "low", set: "max" }),
+      runEntry({ state: "closed" }),
+    ]);
+  });
+
+  test("D-RG5-02: a later start with no effort keeps the level the user chose since the record set one", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+    level.choose("low");
+
+    // act
+    record.start({ effort: undefined }, undefined);
+    level.choose("high");
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high"]);
+    assert.strictEqual(level.pi.getThinkingLevel(), "high");
+  });
 });
 
 describe("settle", () => {
@@ -206,6 +323,37 @@ describe("settle", () => {
     // assert
     assert.deepStrictEqual(level.set, ["high", "medium"]);
     assert.strictEqual(level.pi.getThinkingLevel(), "xhigh");
+  });
+
+  test("FMRUN-03: appends a closed entry after it gives the level back", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+
+    // act
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.calls, [
+      'entry {"state":"open","restore":"medium","set":"high"}',
+      "set high",
+      "set medium",
+      'entry {"state":"closed"}',
+    ]);
+  });
+
+  test("FMRUN-03: a run that appended no entry appends none at its end", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: undefined }, undefined);
+
+    // act
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.entries, []);
   });
 
   test("FMRUN-03: drops every pending start", () => {
@@ -287,4 +435,87 @@ describe("start for a model", () => {
     // assert
     assert.deepStrictEqual(level.set, []);
   });
+});
+
+describe("sessionStarted", () => {
+  test("FMRUN-03: drops the open record without touching the level", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.start({ effort: "high" }, undefined);
+
+    // act
+    record.sessionStarted(branchOf());
+    record.settle();
+
+    // assert
+    assert.deepStrictEqual(level.set, ["high"]);
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "medium", set: "high" }),
+    ]);
+  });
+
+  test("FMRUN-03: drops every pending start", () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi);
+    record.expect("<skill>review</skill>", { effort: "high" });
+
+    // act
+    record.sessionStarted(branchOf());
+    record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(level.set, []);
+  });
+
+  test("D-RG5-02: restores the level of an open last entry while the level it set is current, then closes it", () => {
+    // arrange
+    const level = sessionLevel("high");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
+
+    // assert
+    assert.deepStrictEqual(level.calls, ["set medium", 'entry {"state":"closed"}']);
+    assert.deepStrictEqual(level.entries, [runEntry({ state: "closed" })]);
+  });
+
+  test("D-RG5-02: keeps a level other than the one an open last entry set, and closes the entry", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi);
+
+    // act
+    record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
+
+    // assert
+    assert.deepStrictEqual(level.calls, ['entry {"state":"closed"}']);
+    assert.strictEqual(level.pi.getThinkingLevel(), "low");
+  });
+
+  for (const { label, branch } of [
+    { label: "a branch with no run settings entry", branch: branchOf() },
+    {
+      label: "a closed last entry",
+      branch: branchOf({ state: "open", restore: "medium", set: "high" }, { state: "closed" }),
+    },
+    {
+      label: "a last entry that does not parse",
+      branch: branchOf({ state: "open", restore: "medium", set: "high" }, { state: "open" }),
+    },
+  ]) {
+    test(`D-RG5-02: ${label} heals nothing`, () => {
+      // arrange
+      const level = sessionLevel("high");
+      const record = createRunRecord(level.pi);
+
+      // act
+      record.sessionStarted(branch);
+
+      // assert
+      assert.deepStrictEqual({ reads: level.reads(), calls: level.calls }, { reads: 0, calls: [] });
+    });
+  }
 });

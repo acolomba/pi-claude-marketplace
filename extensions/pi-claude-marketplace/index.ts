@@ -9,7 +9,7 @@ import {
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
-import { registerRunSettings } from "./edge/run-settings.ts";
+import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
@@ -144,8 +144,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
   // FMRUN-01: one run record per extension load. Creating it reads nothing
-  // from Pi.
+  // from Pi. FMRUN-03: its session start heal registers before the hooks
+  // bridge, so the SessionStart hooks read the healed level.
   const runRecord = createRunRecord(pi);
+  registerRunSettingsEarly(pi, runRecord);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
   // the one reader of its stored servers.

@@ -279,7 +279,8 @@ export interface PiProfile {
  * `with-adapter` adds it; `builtin-on` removes `-builtin:mcp` from the user's
  * Pi settings and keeps the companions; `no-mcp` removes pi-mcp-adapter and
  * starts Pi with `--no-mcp`; `after-crash` starts the same launch again after
- * `crashPi()` killed the profile Pi (ASYNC-04); `new-session` starts it again
+ * `crashPi()` killed the profile Pi (ASYNC-04), and `continue-after-crash`
+ * starts it with `--continue` after that kill (FMRUN-03); `new-session` starts it again
  * in a new saved session, `continue-session` with `--continue`, and
  * `open-session` and `fork-session` with `--session` and `--fork` on the
  * newest session file of the sandbox's sessions folder (D-PG6-16);
@@ -293,6 +294,7 @@ export type PiRestart =
   | "builtin-on"
   | "no-mcp"
   | "after-crash"
+  | "continue-after-crash"
   | "new-session"
   | "continue-session"
   | "continue-session-keeping-model"
@@ -1202,13 +1204,15 @@ export class ScenarioWorld extends World {
    * between the two Pis, as a user does (P1-DC-08). Returns what the new Pi's
    * first session offers and reports. Fails when no profile Pi started, or
    * when the new Pi does not run the MCP implementation its launch implies
-   * (DUAL-02). An `after-crash` restart fails unless `crashPi()` ran, and it
-   * skips the onboarding wait and the stand-in check: the dead Pi's hook
-   * processes may outlive it until the new Pi's load stops them, and the
-   * first profile Pi's release still checks its stand-ins when the scenario
-   * ends (ASYNC-04). A session that a restart continues, opens, or forks
-   * still holds the payloads of the stopped Pi's session, so the report
-   * keeps only the payloads that follow them (D-PG6-16).
+   * (DUAL-02). An `after-crash` or `continue-after-crash` restart fails
+   * unless `crashPi()` ran, and it skips the onboarding wait and the stand-in
+   * check: the dead Pi's hook processes may outlive it until the new Pi's
+   * load stops them, and the first profile Pi's release still checks its
+   * stand-ins when the scenario ends (ASYNC-04). A session that a restart
+   * continues, opens, or forks still holds the payloads of the stopped Pi's
+   * session, so the report keeps only the payloads that follow them
+   * (D-PG6-16). The dead Pi of a `continue-after-crash` restart cannot name
+   * its payloads, so that report keeps them all.
    */
   async restartPi(restart: PiRestart): Promise<SessionReport> {
     const launch = this.profileLaunch;
@@ -1219,7 +1223,7 @@ export class ScenarioWorld extends World {
     // The session file is read before the stop, while it is the newest.
     const restarted = await restartedLaunch(launch, restart, sessionsFolder(this.tokens));
     const earlier = SESSION_KEEPING_RESTARTS.has(restart) ? await savedPayloads(this.pi) : [];
-    if (restart === "after-crash") {
+    if (restart === "after-crash" || restart === "continue-after-crash") {
       assert.strictEqual(this.profilePiCrashed, true, "no step crashed the profile Pi");
       this.profilePiCrashed = false;
     } else {
@@ -1747,6 +1751,7 @@ async function restartedLaunch(
     case "new-session":
       return { ...launch, session: { kind: "saved" } };
     case "continue-session":
+    case "continue-after-crash":
       return { ...launch, session: { kind: "continue" } };
     case "continue-session-keeping-model":
       return { ...launch, session: { kind: "continue" }, keepSessionModel: true };
