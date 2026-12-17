@@ -592,7 +592,7 @@ export class BrowserPrototype {
             ]
           : []),
         ...(!p.remote
-          ? [this.action("Components and support", () => this.go("components", { plugin: p }))]
+          ? [this.action("Info", () => this.go("components", { plugin: p }))]
           : []),
         this.action("Read full details", () =>
           this.go("document", {
@@ -1342,7 +1342,7 @@ export class BrowserPrototype {
         "market-auto": "Automatic updates · all marketplaces",
         autoapply: "Autoapply",
         message: "Message",
-        components: "Components and support",
+        components: "Info",
         "clear-messages": "Clear messages",
         "command-help": "Command help",
         help: "Help",
