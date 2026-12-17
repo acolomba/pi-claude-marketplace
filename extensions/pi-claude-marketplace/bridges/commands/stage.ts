@@ -129,9 +129,9 @@ function dropWorkflowNamedCommands(
  * dir is deferred to `commitPreparedCommands`.
  *
  * The result's warnings are the discover warnings, then one discovery warning
- * per command a workflow's name displaced, then one per command whose source
- * frontmatter sets fields Pi cannot honor, in command order (D-CF3-09); the
- * install renders each as a declared-component note.
+ * per command a workflow's name displaced, then the install lines of each
+ * command's source frontmatter fields, in command order (D-CF3-09, D-RG5-06);
+ * the install renders each line as a declared-component note.
  *
  * Returns a `kind: "noop"` short-circuit when `discovered.length === 0 &&
  * previousCommandNames.length === 0`: nothing to stage AND nothing to
@@ -156,7 +156,6 @@ export async function prepareStageCommands(
   // Materialization gate (symmetry with skills bridge). D-07: surface
   // discoverWarnings even on noop so duplicate-generated-name skips
   // remain observable.
-  // fallow-ignore-next-line code-duplication -- reviewed: the commands and skills bridges keep the same shape on purpose, and the fallow boundary zones forbid one bridge from importing the other
   if (discovered.length === 0 && previousNames.length === 0) {
     return {
       kind: "noop",
@@ -197,7 +196,7 @@ export async function prepareStageCommands(
   const renamePairs: { from: string; to: string }[] = [];
   const stagedNames: string[] = [];
   const degraded: CommandDegradeRecord[] = [];
-  const droppedFields: string[] = [];
+  const fieldWarnings: string[] = [];
 
   try {
     for (const command of discovered) {
@@ -220,9 +219,7 @@ export async function prepareStageCommands(
           degraded.push({ generatedName: command.generatedName, parseError: staged.parseError });
         }
 
-        if (staged.droppedFields !== undefined) {
-          droppedFields.push(staged.droppedFields);
-        }
+        fieldWarnings.push(...staged.fieldWarnings);
 
         // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
         await writeFile(stagedFile, staged.text, "utf8");
@@ -253,7 +250,7 @@ export async function prepareStageCommands(
     result: {
       stagedNames: Object.freeze(stagedNames),
       recorded: Object.freeze(recorded),
-      warnings: Object.freeze([...discoverWarnings, ...droppedFields].map(discoveryWarning)),
+      warnings: Object.freeze([...discoverWarnings, ...fieldWarnings].map(discoveryWarning)),
       // CMD-01: one record per command whose SOURCE frontmatter was unparseable
       // and neutralized (D-86-07). The install orchestrator maps these to the
       // `{malformed command}` reason token + per-component detail.

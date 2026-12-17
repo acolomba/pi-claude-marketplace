@@ -90,7 +90,7 @@ Three upstream facts on this page were read in the Claude Code binary or documen
 Pi reads only `name`, `description`, `argument-hint`, and `disable-model-invocation`. The bridge handles the other fields of a skill or a command this way:
 
 - `model`, `agent`, `context`, `background`, `hooks`, and `paths` are dropped. Install shows one warning, `[<source>] dropped fields: ...`, with the fields in frontmatter order (D-CF1-05). Each field asks for something that Pi does not do for one skill or command, such as another model or a subagent.
-- `effort` and `disallowed-tools` apply while the skill or command runs (D-RG5-01 to D-RG5-07). Install does not name them as dropped (D-RG5-06).
+- `effort` and `disallowed-tools` apply while the skill or command runs (D-RG5-01 to D-RG5-07). Install does not name them as dropped. When `effort` holds a value that is not an effort word, install shows `[<source>] unknown effort value <value> -- the session's thinking level applies` after the dropped-fields line, and the session keeps its thinking level (D-RG5-06).
 - `allowed-tools` is ignored with no warning. In Claude Code it only grants tools, and Pi runs every tool without asking.
 - `arguments` and `shell` work, as described above (D-CF1-01, D-CF1-02).
 - `argument-hint` on a command shows in Pi's own row of the command. A manifest `argumentHint` wins over the hint in the file. On a skill, the hint shows on the alias rows only (D-PG11-09).

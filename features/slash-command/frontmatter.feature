@@ -28,6 +28,30 @@ Feature: Slash command frontmatter
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: Installing a command whose effort pi does not know reports the value
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      effort: turbo
+      ---
+
+      Deploy the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                         |
+      | cascade    | info     | true         |                                                                     |                                                                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [deploy] unknown effort value "turbo" -- the session's thinking level applies |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: A command that sets every field pi cannot honor reports them in its frontmatter order
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

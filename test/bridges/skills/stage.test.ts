@@ -1466,6 +1466,22 @@ describe("prepareStageSkills", () => {
     ]);
   });
 
+  test("D-RG5-06: reports each install line of a skill as one warning, the effort line after the dropped fields", async (t) => {
+    // act
+    const { warnings } = await stagedSkillWarnings(t, {
+      review: "---\nname: review\ndescription: Reviews\neffort: turbo\nmodel: opus\n---\n",
+    });
+
+    // assert
+    assert.deepStrictEqual(warnings, [
+      { kind: "discovery", message: "[review] dropped fields: model" },
+      {
+        kind: "discovery",
+        message: `[review] unknown effort value "turbo" -- the session's thinking level applies`,
+      },
+    ]);
+  });
+
   test("D-CF2-08: reports the dropped fields of a skill whose frontmatter was repaired", async (t) => {
     // act
     const { warnings } = await stagedSkillWarnings(t, {

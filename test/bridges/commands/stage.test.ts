@@ -833,7 +833,7 @@ test("returns a no-op with the warning when a workflow names the only command", 
   assert.strictEqual(stagingExists, false);
 });
 
-test("D-CF3-09 returns the discover warnings, then each dropped-fields line in command order", async (t) => {
+test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install line in command order", async (t) => {
   // arrange
   const locations = await createProjectLocations(t, "commands-stage-dropped-");
   const pluginRoot = await createPluginRoot(t, "commands-source-dropped-");
@@ -847,7 +847,7 @@ test("D-CF3-09 returns the discover warnings, then each dropped-fields line in c
   await writeFile(path.join(commandsRoot, "tools", "lint.md"), "second prompt\n");
   await writeFile(
     path.join(commandsRoot, "deploy.md"),
-    "---\ndescription: Deploys.\nargument-hint: <env>\n---\nDeploy.\n",
+    "---\ndescription: Deploys.\nargument-hint: <env>\neffort: turbo\nagent: helper\n---\nDeploy.\n",
   );
 
   // act
@@ -873,6 +873,11 @@ test("D-CF3-09 returns the discover warnings, then each dropped-fields line in c
           message: `command source "tools/lint" in "${commandsRoot}" elides to generated name "acme:tools:lint", already produced by command source "acme-tools/lint"; ignoring duplicate.`,
         },
         { kind: "discovery", message: "[acme-tools/lint] dropped fields: model" },
+        { kind: "discovery", message: "[deploy] dropped fields: agent" },
+        {
+          kind: "discovery",
+          message: `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,
+        },
       ],
     },
   );

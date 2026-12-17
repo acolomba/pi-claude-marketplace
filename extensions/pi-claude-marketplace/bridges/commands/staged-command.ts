@@ -29,15 +29,17 @@
 // result is not the frontmatter it meant or the body Pi read from the source,
 // so a staged file Pi would read differently never reaches the target dir.
 //
-// Beside the text, the writer returns the one D-CF3-09 line that names the
-// source frontmatter fields Pi cannot honor (D-CF1-05). A command whose
-// frontmatter does not parse gets none: its CMD-01 warning already names the
-// parse failure, and the neutralized source has no frontmatter left to read.
+// Beside the text, the writer returns the install lines of the source
+// frontmatter: the D-CF3-09 line that names the fields Pi cannot honor
+// (D-CF1-05), then the line for an effort value that does not apply
+// (D-RG5-06). A command whose frontmatter does not parse gets none: its CMD-01
+// warning already names the parse failure, and the neutralized source has no
+// frontmatter left to read.
 
 import { readFile } from "node:fs/promises";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
-import { droppedInvocationFieldsWarning } from "../../domain/invocation-frontmatter.ts";
+import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { claudeCommandName } from "../../domain/name.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
@@ -70,11 +72,11 @@ export interface StagedCommandText {
   /** The parse error when the source frontmatter did not parse and was neutralized (CMD-01). */
   readonly parseError?: string;
   /**
-   * D-CF3-09: `[<source name>] dropped fields: <fields>`, naming in frontmatter
-   * order each field Pi cannot honor; absent when there is none or when the
-   * source frontmatter did not parse.
+   * D-CF3-09 / D-RG5-06: the install lines of the source's frontmatter fields,
+   * in order; empty when there is none or when the source frontmatter did not
+   * parse.
    */
-  readonly droppedFields?: string;
+  readonly fieldWarnings: readonly string[];
 }
 
 type Frontmatter = Readonly<Record<string, unknown>>;
@@ -200,7 +202,7 @@ function stagedFrontmatter(
 }
 
 /**
- * D-CF3-09: the frontmatter the dropped-fields line reads. A map entry's
+ * D-CF3-09: the frontmatter the install lines read. A map entry's
  * `model` counts as a set `model` field, as Claude Code merges it
  * into the command's frontmatter.
  */
@@ -263,9 +265,9 @@ function assertReadsBack(
  * Builds the staged text of `command`: the PARSE-01 gate, CM-3 substitution,
  * the reference rewrite, then the rebuilt frontmatter with the D-CF3-08
  * description and the D-CF3-06 record, checked by a read-back, plus the
- * D-CF3-09 dropped-fields line of the source frontmatter. A parse failure of
- * the substituted text propagates: substitution produced bytes Pi rejects, the
- * writer's own defect.
+ * install lines of the source frontmatter (D-CF3-09, D-RG5-06). A parse
+ * failure of the substituted text propagates: substitution produced bytes Pi
+ * rejects, the writer's own defect.
  */
 export async function buildStagedCommand(
   command: DiscoveredCommand,
@@ -300,12 +302,14 @@ export async function buildStagedCommand(
   const text = rebuildCommandText(substituted, frontmatter);
   assertReadsBack(command.generatedName, text, frontmatter, body);
   if ("parseError" in source) {
-    return { text, parseError: source.parseError };
+    return { text, parseError: source.parseError, fieldWarnings: [] };
   }
 
-  const droppedFields = droppedInvocationFieldsWarning(
-    command.sourceName,
-    frontmatterWithManifestModel(source.frontmatter, command.overrides),
-  );
-  return droppedFields === undefined ? { text } : { text, droppedFields };
+  return {
+    text,
+    fieldWarnings: invocationFieldWarnings(
+      command.sourceName,
+      frontmatterWithManifestModel(source.frontmatter, command.overrides),
+    ),
+  };
 }

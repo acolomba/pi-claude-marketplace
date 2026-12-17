@@ -20,7 +20,7 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from
 import path from "node:path";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
-import { droppedInvocationFieldsWarning } from "../../domain/invocation-frontmatter.ts";
+import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { assertSafeName } from "../../domain/name.ts";
 import { rewriteSiblingSkillPaths } from "../../domain/skill-sibling-paths.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
@@ -256,8 +256,8 @@ interface StagedSkill {
   readonly stagedDir: string;
   readonly targetDir: string;
   readonly degraded: SkillDegradeRecord | undefined;
-  /** D-CF2-08: the dropped-fields line, `undefined` when there is none. */
-  readonly droppedFields: string | undefined;
+  /** D-CF2-08 / D-RG5-06: the install lines of its frontmatter fields, in order. */
+  readonly fieldWarnings: readonly string[];
 }
 
 /**
@@ -323,13 +323,13 @@ async function stageSkill(
   // `description`, so it skips both. SK-4 substitution runs on both arms.
   // D-CF2-02: the synthesized arm keeps no frontmatter `name`, so it claims
   // its identity alone.
-  // D-CF2-08 / D-CF1-05: the fields Pi cannot honor are read from the
+  // D-CF2-08 / D-RG5-06: the install lines of the fields are read from the
   // source frontmatter. A degraded skill reports none, because its SKILL-01
   // record already names the parse failure.
   let frontmatterAliases: readonly string[] = [];
-  let droppedFields: string | undefined;
+  let fieldWarnings: readonly string[] = [];
   if (parsed !== undefined) {
-    droppedFields = droppedInvocationFieldsWarning(skill.sourceName, parsed.frontmatter);
+    fieldWarnings = invocationFieldWarnings(skill.sourceName, parsed.frontmatter);
     content = rewriteFrontmatterName(content, skill.generatedName);
     content = augmentSkillDescription(
       content,
@@ -372,7 +372,7 @@ async function stageSkill(
   // it rides the caller's cleanup catch; never mask it as author degradation.
   parseFrontmatter(content);
 
-  return { stagedDir, targetDir, degraded: source.degraded, droppedFields };
+  return { stagedDir, targetDir, degraded: source.degraded, fieldWarnings };
 }
 
 /**
@@ -457,7 +457,7 @@ export async function prepareStageSkills(
   const stagedNames: string[] = [];
   const recorded: StagedSkillRecord[] = [];
   const degraded: SkillDegradeRecord[] = [];
-  const droppedFieldLines: string[] = [];
+  const fieldWarningLines: string[] = [];
   const context: SkillStagingContext = {
     pluginName,
     pluginRoot,
@@ -487,10 +487,7 @@ export async function prepareStageSkills(
         degraded.push(staged.degraded);
       }
 
-      if (staged.droppedFields !== undefined) {
-        droppedFieldLines.push(staged.droppedFields);
-      }
-
+      fieldWarningLines.push(...staged.fieldWarnings);
       renamePairs.push({ from: staged.stagedDir, to: staged.targetDir });
       stagedNames.push(skill.generatedName);
       recorded.push({
@@ -506,7 +503,6 @@ export async function prepareStageSkills(
     );
   }
 
-  // fallow-ignore-next-line code-duplication -- reviewed: the commands and skills bridges keep the same shape on purpose, and the fallow boundary zones forbid one bridge from importing the other
   return {
     kind: "staged",
     locations,
@@ -515,7 +511,7 @@ export async function prepareStageSkills(
       stagedNames: Object.freeze(stagedNames),
       recorded: Object.freeze(recorded),
       // D-CF2-08: a discovery warning, so a standalone install shows it.
-      warnings: Object.freeze([...discoverWarnings, ...droppedFieldLines].map(discoveryWarning)),
+      warnings: Object.freeze([...discoverWarnings, ...fieldWarningLines].map(discoveryWarning)),
       degraded: Object.freeze(degraded),
     },
     _previousNames: Object.freeze(previousNames),

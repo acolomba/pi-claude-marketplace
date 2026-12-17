@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { droppedInvocationFieldsWarning } from "../../extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts";
+import { invocationFieldWarnings } from "../../extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts";
 
 interface WarningRow {
   readonly behavior: string;
   readonly frontmatter: Readonly<Record<string, unknown>>;
-  readonly warning: string | undefined;
+  readonly warnings: readonly string[];
 }
 
-const ROWS: readonly WarningRow[] = [
+const DROPPED_ROWS: readonly WarningRow[] = [
   {
     behavior: "lists the unhonored fields and leaves allowed-tools out",
     frontmatter: {
@@ -19,7 +19,7 @@ const ROWS: readonly WarningRow[] = [
       "allowed-tools": "Bash",
       hooks: {},
     },
-    warning: "[greet] dropped fields: model, hooks",
+    warnings: ["[greet] dropped fields: model, hooks"],
   },
   {
     behavior:
@@ -34,17 +34,17 @@ const ROWS: readonly WarningRow[] = [
       agent: "a",
       effort: "high",
     },
-    warning: "[greet] dropped fields: paths, background, hooks, context, model, agent",
+    warnings: ["[greet] dropped fields: paths, background, hooks, context, model, agent"],
   },
   {
     behavior: "lists model alone beside effort and disallowed-tools",
     frontmatter: { model: "opus", effort: "high", "disallowed-tools": "Bash" },
-    warning: "[greet] dropped fields: model",
+    warnings: ["[greet] dropped fields: model"],
   },
   {
     behavior: "gives no warning for effort and disallowed-tools, which apply during the run",
     frontmatter: { effort: "high", "disallowed-tools": "Bash" },
-    warning: undefined,
+    warnings: [],
   },
   {
     behavior: "gives no warning for fields Pi reads or the bridge honors",
@@ -55,25 +55,25 @@ const ROWS: readonly WarningRow[] = [
       "argument-hint": "x",
       "disable-model-invocation": true,
     },
-    warning: undefined,
+    warnings: [],
   },
   {
     behavior: "gives no warning for empty frontmatter",
     frontmatter: {},
-    warning: undefined,
+    warnings: [],
   },
 ];
 
-for (const { behavior, frontmatter, warning } of ROWS) {
+for (const { behavior, frontmatter, warnings } of DROPPED_ROWS) {
   test(`D-CF1-05: ${behavior}`, () => {
     // arrange
-    const expectedWarning = warning;
+    const expectedWarnings = warnings;
 
     // act
-    const droppedWarning = droppedInvocationFieldsWarning("greet", frontmatter);
+    const fieldWarnings = invocationFieldWarnings("greet", frontmatter);
 
     // assert
-    assert.strictEqual(droppedWarning, expectedWarning);
+    assert.deepStrictEqual(fieldWarnings, expectedWarnings);
   });
 }
 
@@ -83,8 +83,105 @@ test("D-CF1-05: ignores an unhonored field that only the prototype carries", () 
   Object.setPrototypeOf(frontmatter, { model: "x" });
 
   // act
-  const droppedWarning = droppedInvocationFieldsWarning("greet", frontmatter);
+  const fieldWarnings = invocationFieldWarnings("greet", frontmatter);
 
   // assert
-  assert.strictEqual(droppedWarning, undefined);
+  assert.deepStrictEqual(fieldWarnings, []);
+});
+
+const LONG_EFFORT = "abcdefghij".repeat(7);
+
+for (const { label, effort, shown } of [
+  { label: "a word", effort: "turbo", shown: '"turbo"' },
+  { label: "off", effort: "off", shown: '"off"' },
+  { label: "a number", effort: 42, shown: "42" },
+  { label: "a boolean", effort: true, shown: "true" },
+  { label: "a list", effort: ["high"], shown: "a list" },
+  { label: "a mapping", effort: { level: "high" }, shown: "a mapping" },
+  {
+    label: "a string longer than 64 characters",
+    effort: LONG_EFFORT,
+    shown: '"abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd..."',
+  },
+  {
+    label: "a string of exactly 64 characters",
+    effort: "x".repeat(64),
+    shown: `"${"x".repeat(64)}"`,
+  },
+  {
+    label: "a string that holds an escape sequence",
+    effort: "\u001b[31mred\n",
+    shown: '"\\u001b[31mred\\n"',
+  },
+]) {
+  test(`D-RG5-06: names an effort value that is ${label} as ${shown}`, () => {
+    // arrange
+    const frontmatter = { name: "review", effort };
+
+    // act
+    const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, [
+      `[review] unknown effort value ${shown} -- the session's thinking level applies`,
+    ]);
+  });
+}
+
+for (const { label, frontmatter } of [
+  { label: "no effort", frontmatter: { name: "review" } },
+  { label: "an effort with no value", frontmatter: { effort: null } },
+  { label: "an empty effort", frontmatter: { effort: "" } },
+  { label: "a blank effort", frontmatter: { effort: "   " } },
+  { label: "the effort High", frontmatter: { effort: "High" } },
+  { label: "the effort ' med '", frontmatter: { effort: " med " } },
+  { label: "the effort XHIGH", frontmatter: { effort: "XHIGH" } },
+]) {
+  test(`D-RG5-06: gives no warning for ${label}`, () => {
+    // act
+    const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, []);
+  });
+}
+
+test("D-RG5-06: gives the dropped-fields line first and the effort line second", () => {
+  // act
+  const fieldWarnings = invocationFieldWarnings("review", { effort: "turbo", model: "opus" });
+
+  // assert
+  assert.deepStrictEqual(fieldWarnings, [
+    "[review] dropped fields: model",
+    `[review] unknown effort value "turbo" -- the session's thinking level applies`,
+  ]);
+});
+
+test("D-RG5-06: ignores an effort value that only the prototype carries", () => {
+  // arrange
+  const frontmatter: Record<string, unknown> = {};
+  Object.setPrototypeOf(frontmatter, { effort: "turbo" });
+
+  // act
+  const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+
+  // assert
+  assert.deepStrictEqual(fieldWarnings, []);
+});
+
+test("D-RG5-06: gives the same lines on every call and leaves the frontmatter as it was", () => {
+  // arrange
+  const frontmatter = { model: "opus", effort: ["high"] };
+
+  // act
+  const first = invocationFieldWarnings("review", frontmatter);
+  const second = invocationFieldWarnings("review", frontmatter);
+
+  // assert
+  assert.deepStrictEqual(first, [
+    "[review] dropped fields: model",
+    "[review] unknown effort value a list -- the session's thinking level applies",
+  ]);
+  assert.deepStrictEqual(second, first);
+  assert.deepStrictEqual(frontmatter, { model: "opus", effort: ["high"] });
 });

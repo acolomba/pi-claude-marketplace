@@ -1,3 +1,5 @@
+import { parseSkillEffort } from "./run-settings.ts";
+
 /**
  * D-CF1-05: frontmatter fields that have no effect on a bridged skill or
  * command. Pi reads only `name`, `description`, `argument-hint`, and
@@ -20,19 +22,68 @@ const UNHONORED_FIELDS: readonly string[] = Object.freeze([
   "paths",
 ]);
 
+// The longest part of an effort string that an install line shows.
+const SHOWN_EFFORT_CHARS = 64;
+
+// An effort value as an install line shows it: a string JSON-quoted, so a
+// control character or an escape sequence shows escaped, and cut to
+// `SHOWN_EFFORT_CHARS` characters with `...` inside the quotes; a list or a
+// mapping by its kind only.
+function shownEffort(value: unknown): string {
+  if (typeof value === "string") {
+    const chars = Array.from(value);
+    return JSON.stringify(
+      chars.length > SHOWN_EFFORT_CHARS
+        ? `${chars.slice(0, SHOWN_EFFORT_CHARS).join("")}...`
+        : value,
+    );
+  }
+
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
+  return Array.isArray(value) ? "a list" : "a mapping";
+}
+
+// D-RG5-02: a value that is set and is not an effort word keeps the
+// session's level. An empty value or a blank string sets nothing.
+function isIgnoredEffort(value: unknown): boolean {
+  return (
+    value !== undefined &&
+    value !== null &&
+    !(typeof value === "string" && value.trim() === "") &&
+    parseSkillEffort(value) === undefined
+  );
+}
+
 /**
- * D-CF1-05: the one install warning for a skill or command whose frontmatter
- * sets unhonored fields, in the agents bridge's line format. It lists them in
- * frontmatter key order and returns `undefined` when there are none.
+ * The install lines of a skill or command, in the agents bridge's line
+ * format: the D-CF1-05 line that names the unhonored fields that the
+ * frontmatter sets, in frontmatter key order, then the D-RG5-06 line for an
+ * own `effort` value that does not apply. The list is empty when there is
+ * neither.
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
  * and Pi runs every tool without asking. D-CF1-01 and D-CF1-02 honor
  * `arguments` and `shell`. `user-invocable` is its own divergence, D-CF1-09.
  */
-export function droppedInvocationFieldsWarning(
+export function invocationFieldWarnings(
   sourceName: string,
   frontmatter: Readonly<Record<string, unknown>>,
-): string | undefined {
+): readonly string[] {
+  const warnings: string[] = [];
   const dropped = Object.keys(frontmatter).filter((field) => UNHONORED_FIELDS.includes(field));
-  return dropped.length === 0 ? undefined : `[${sourceName}] dropped fields: ${dropped.join(", ")}`;
+  if (dropped.length > 0) {
+    warnings.push(`[${sourceName}] dropped fields: ${dropped.join(", ")}`);
+  }
+
+  const effort = Object.hasOwn(frontmatter, "effort") ? frontmatter.effort : undefined;
+  if (isIgnoredEffort(effort)) {
+    warnings.push(
+      `[${sourceName}] unknown effort value ${shownEffort(effort)} -- the session's thinking level applies`,
+    );
+  }
+
+  return warnings;
 }

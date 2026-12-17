@@ -68,6 +68,7 @@ test("D-CF3-08 describes a command with no frontmatter by its first body line", 
       RECORD_LINE +
       "---\n" +
       "Deploy the current branch to the staging environment and report the result.\n\nSecond paragraph.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -84,6 +85,7 @@ test("D-CF3-08 describes a command by the first non-blank line after leading bla
       '---\n"description": "Run after two blank lines."\n' +
       RECORD_LINE +
       "---\n\n\nRun after two blank lines.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -97,6 +99,7 @@ test("D-CF3-08 describes a command whose body has no non-blank line as Plugin co
   // assert
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "Plugin command"\n' + RECORD_LINE + "---\n\n  \n",
+    fieldWarnings: [],
   });
 });
 
@@ -110,6 +113,7 @@ test("D-CF3-08 keeps a non-empty declared description", async (t) => {
   // assert
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "Deploys."\n' + RECORD_LINE + "---\nShip it.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -143,7 +147,7 @@ for (const { declared, frontmatter, text } of [
     const staged = await buildStagedCommand(command, context);
 
     // assert
-    assert.deepStrictEqual(staged, { text, droppedFields: "[deploy] dropped fields: model" });
+    assert.deepStrictEqual(staged, { text, fieldWarnings: ["[deploy] dropped fields: model"] });
   });
 }
 
@@ -186,6 +190,7 @@ test("rebuilds every value as one JSON line that Pi reads back unchanged, in sou
       '"description": "Values."\n' +
       RECORD_LINE +
       "---\nBody.\n",
+    fieldWarnings: [],
   });
   assert.deepStrictEqual(parseFrontmatter(staged.text), {
     frontmatter: expectedFrontmatter,
@@ -213,7 +218,7 @@ for (const { shape, source, text } of [
     const staged = await buildStagedCommand(command, context);
 
     // assert
-    assert.deepStrictEqual(staged, { text });
+    assert.deepStrictEqual(staged, { text, fieldWarnings: [] });
   });
 }
 
@@ -227,6 +232,7 @@ test("keeps the whole text as the body of a source whose opening fence never clo
   // assert
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "---"\n' + RECORD_LINE + "---\n---\nNo closing fence here.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -243,6 +249,7 @@ test("reads a source behind two byte-order marks the way Pi does", async (t) => 
   // assert
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "Twice marked."\n' + RECORD_LINE + "---\nBody.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -273,6 +280,7 @@ test("substitutes the plugin variables and rewrites references before the rebuil
       RECORD_LINE +
       "---\n" +
       "Use /skill:acme-helper with /data/acme in /work/project.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -303,6 +311,7 @@ test("D-PG10-09 writes an option's default, the sensitive-option text, and an un
       RECORD_LINE +
       "---\n" +
       "Token [sensitive option 'token' not available in skill content], note ${user_config.note}.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -319,6 +328,7 @@ test("D-PG10-21 keeps every option reference of a plugin that declares no option
       '---\n"description": "Mode ${user_config.mode}."\n' +
       RECORD_LINE +
       "---\nMode ${user_config.mode}.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -348,6 +358,7 @@ test("T-03-02 adds the record after the substitution and the reference rewrite",
       '---\n"description": "Chains."\n' +
       '"pi-claude-marketplace": {"pluginRoot":"/plugins/${CLAUDE_PLUGIN_DATA}","pluginData":"/data/x acme:other","claudeName":"acme:deploy"}\n' +
       "---\nRun /acme:other from /plugins/${CLAUDE_PLUGIN_DATA}.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -364,6 +375,7 @@ test("D-CF3-06 / D-PG11-01 replaces an author's record key, a planted Claude Cod
   // assert
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "Planted."\n' + RECORD_LINE + "---\nBody.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -383,7 +395,30 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
       '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n"agent": "helper"\n' +
       RECORD_LINE +
       "---\nDeploy the branch.\n",
-    droppedFields: "[deploy] dropped fields: model, agent",
+    fieldWarnings: ["[deploy] dropped fields: model, agent"],
+  });
+});
+
+test("D-RG5-06 names an effort value that does not apply after the dropped fields", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Deploys the branch.\neffort: turbo\nmodel: opus\n---\nDeploy the branch.\n",
+  );
+
+  // act
+  const staged = await buildStagedCommand(command, context);
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text:
+      '---\n"description": "Deploys the branch."\n"effort": "turbo"\n"model": "opus"\n' +
+      RECORD_LINE +
+      "---\nDeploy the branch.\n",
+    fieldWarnings: [
+      "[deploy] dropped fields: model",
+      `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,
+    ],
   });
 });
 
@@ -407,7 +442,7 @@ test("D-CF3-09 names a nested command by its source name", async (t) => {
       '---\n"description": "Builds the web app."\n"agent": "builder"\n' +
       '"pi-claude-marketplace": {"pluginRoot":"/plugins/acme","pluginData":"/data/acme","claudeName":"acme:build:web"}\n' +
       "---\nBuild.\n",
-    droppedFields: "[build/web] dropped fields: agent",
+    fieldWarnings: ["[build/web] dropped fields: agent"],
   });
 });
 
@@ -439,7 +474,7 @@ for (const { sets, source, text } of [
     const staged = await buildStagedCommand(command, context);
 
     // assert
-    assert.deepStrictEqual(staged, { text });
+    assert.deepStrictEqual(staged, { text, fieldWarnings: [] });
   });
 }
 
@@ -460,6 +495,7 @@ test("D-CF3-09 reports no dropped field for a source whose frontmatter does not 
     parseError:
       "Nested mappings are not allowed in compact mappings at line 2, column 8:\n\n" +
       "title: Deploy: the whole thing\n       ^\n",
+    fieldWarnings: [],
   });
 });
 
@@ -480,6 +516,7 @@ test("CMD-01 neutralizes a malformed frontmatter and describes the remaining bod
     parseError:
       "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
       "title: Deploy: the whole thing\n       ^\n",
+    fieldWarnings: [],
   });
 });
 
@@ -514,6 +551,7 @@ for (const { source, text } of [
       parseError:
         "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
         "alpha: one: two\n       ^\n",
+      fieldWarnings: [],
     });
   });
 }
@@ -616,12 +654,14 @@ test("D-CF3-03 stages an inline command's content as the same text as a file hol
           '---\n"description": "FM in content"\n"argument-hint": "<c>"\n' +
           INLINE_RECORD_LINE +
           "---\nFM body $ARGUMENTS",
+        fieldWarnings: [],
       },
       stagedInline: {
         text:
           '---\n"description": "FM in content"\n"argument-hint": "<c>"\n' +
           INLINE_RECORD_LINE +
           "---\nFM body $ARGUMENTS",
+        fieldWarnings: [],
       },
     },
   );
@@ -642,6 +682,7 @@ test("D-CF3-03 describes inline content without frontmatter by the manifest desc
       '---\n"description": "Beta from the manifest."\n' +
       INLINE_RECORD_LINE +
       "---\nBeta inline body $ARGUMENTS",
+    fieldWarnings: [],
   });
 });
 
@@ -664,6 +705,7 @@ test("D-CF3-03 writes the manifest description and argument hint over the comman
       '---\n"argument-hint": "<target>"\n"description": "From the manifest."\n"shell": "bash"\n' +
       RECORD_LINE +
       "---\nBody.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -683,6 +725,7 @@ test("D-CF3-10 adds a manifest argument hint the command does not set after its 
       '---\n"description": "From the file."\n"argument-hint": "<target>"\n' +
       RECORD_LINE +
       "---\nBody.\n",
+    fieldWarnings: [],
   });
 });
 
@@ -703,7 +746,7 @@ test("D-CF3-09 counts a manifest model as a set model field without staging it",
   assert.deepStrictEqual(staged, {
     text:
       '---\n"description": "From the file."\n"agent": "helper"\n' + RECORD_LINE + "---\nBody.\n",
-    droppedFields: "[deploy] dropped fields: agent, model",
+    fieldWarnings: ["[deploy] dropped fields: agent, model"],
   });
 });
 
@@ -723,7 +766,7 @@ test("D-CF3-09 names a model the command and the manifest both set once, in its 
       '---\n"model": "sonnet"\n"agent": "helper"\n"description": "Body."\n' +
       RECORD_LINE +
       "---\nBody.\n",
-    droppedFields: "[deploy] dropped fields: model, agent",
+    fieldWarnings: ["[deploy] dropped fields: model, agent"],
   });
 });
 
@@ -739,6 +782,7 @@ test("D-CF3-09 reports no dropped field for malformed inline content with a mani
     text: '---\n"description": "Body."\n' + INLINE_RECORD_LINE + "---\nBody.",
     parseError:
       "Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 15:\n\nkey: [unclosed\n              ^\n",
+    fieldWarnings: [],
   });
 });
 
