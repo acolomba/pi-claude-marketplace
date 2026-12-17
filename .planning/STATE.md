@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Phase 05 complete, ready to execute Phase 06
-last_updated: "2026-12-17T17:57:40.821Z"
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-12-17T19:18:10.607Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 05 complete, transitioned to Phase 06
-state_head: 081ecbd507b9166a3e5a65b24cc9a1653032915e
+last_activity_desc: Completed 06-01-PLAN.md
+state_head: c78e6f8b70775f179f84f78c3f58cc66fd13f2d5
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 48
+  completed_plans: 49
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-17 — Phase 05 complete, transitioned to Phase 06
+Plan: 2 of 9
+Status: Executing Phase 06
+Last activity: 2026-12-17 — Completed 06-01-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -852,6 +852,7 @@ archived milestone artifacts.
 | Phase 05 P06 | 77min | 3 tasks | 20 files |
 | Phase 05 P07 | 22min | 2 tasks | 14 files |
 | Phase 05 P08 | 9min | 3 tasks | 9 files |
+| Phase 06 P01 | 75min | 2 tasks | 20 files |
 
 ## Decisions
 
@@ -1197,6 +1198,8 @@ archived milestone artifacts.
 - [Phase 05]: The documents describe the code as built and the summaries of 05-01 to 05-07; where a plan differs from a summary, the summary wins
 - [Phase 05]: SAGAP-01 gets a dated note that a child in pi's own process loads none of this extension's code, so a skill's limits do not reach it (D-RG5-07)
 - [Phase 05]: SKEFFCHILD-01 is our own open item: a child does not get a skill's effort, because a child session does not show where its level came from (R11, D-RG5-07)
+- [Phase 06]: A typed fork waits in a pi-subagents child only for the general-purpose agent, the wait lane, and no tool limits; other forks run in the session with their settings until later plans widen the path
+- [Phase 06]: No answer from pi-subagents during the synchronous emit, a malformed registration, or a throwing emit means not loaded: the fork runs in the session with one notice
 
 ### mcp-4 decisions
 
@@ -1612,8 +1615,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T07:00:44.762Z
-Stopped at: Phase 05 complete, ready to execute Phase 06
+Last session: 2026-12-17T19:18:09.415Z
+Stopped at: Completed 06-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

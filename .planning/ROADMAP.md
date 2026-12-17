@@ -367,11 +367,11 @@ Plans:
   2. A fork that names `Explore`, `Plan`, or `general-purpose` uses the recorded mapping. Without pi-subagents, the skill body runs in the main session, and a notice says so (FMRUN-04).
   3. A child that a skill starts carries a marker, and a chain of children stops at the recorded depth limit with a notice (HTYP-08).
   4. Install no longer warns that a field this phase honors is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 9 plans (0/9 complete)
+**Plans**: 1/9 plans executed (0/9 complete)
 
 Plans:
 
-- [ ] 06-01-PLAN.md — A typed skill with `context: fork` and `background: false` runs in a child, and every end of the wait is handled (wave 1)
+- [x] 06-01-PLAN.md — A typed skill with `context: fork` and `background: false` runs in a child, and every end of the wait is handled (wave 1)
 - [ ] 06-02-PLAN.md — The fork runs the agent and the effort that it names, and the subagent hooks run in the main session (wave 2)
 - [ ] 06-03-PLAN.md — The skill's tool limits hold in a waiting child, and a fork whose limits did not load fails (wave 3)
 - [ ] 06-04-PLAN.md — The model can start a fork, and a typed command can fork (wave 4)
@@ -672,7 +672,7 @@ Plans:
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
 | 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
-| 6. Forked Skills | 0/9 | Not started | - |
+| 6. Forked Skills | 1/9 | In Progress | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |
 | 8. Typed Command Refusal | 0/0 | Not started | - |
 | 9. Idle Notification Hook | 0/0 | Not started | - |
