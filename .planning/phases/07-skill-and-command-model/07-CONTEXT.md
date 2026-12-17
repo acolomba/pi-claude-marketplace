@@ -64,6 +64,19 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The harness: two scripted models under two providers, one with no key, and how a scenario reads the model of each call.
 - Whether `model_select` reaches the hooks bridge inside `await pi.setModel` at every point that switches.
 
+### Rulings after the research (R1 to R8)
+
+`07-RESEARCH.md` answers the questions above. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R1, the order of the rule** in D-RG7-02: only models with a key count. Then the session's provider, the exact id that the value gives, a plain id over a batch or fast id, the id prefix of the session's model (it keeps a Bedrock region), and Pi's own order. When only models without a key match, the warning says that the key is missing.
+- **R2, the module** is `domain/claude-model.ts`, for the agents bridge and for Phases 6, 7, 12, and 13.
+- **R3, a switch to the current model** is left out, because Pi resets the level for it.
+- **R4, the level after the run.** The record reads the model and the level before it changes one of them. When the user changed only the level during the run, the session's model comes back and the user's level stays. When the user picked another model, neither changes.
+- **R5, the mark** of our own switch holds the target model and not a yes or no, so that a switch by the user at the same moment still runs its hooks.
+- **R6, `default`** as a value names no model and gets the warning.
+- **R7, a typed start only.** The paths that the model starts (plan 05-05) ignore `model`, and a test pins that.
+- **R8, costs to document:** each switch starts with a cold prompt cache, and a model with a smaller context window can compact a long session. Phase 6 is built before this phase, so the fork's plan needs no gate.
+
 </decisions>
 
 <canonical_refs>

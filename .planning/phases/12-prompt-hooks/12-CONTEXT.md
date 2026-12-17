@@ -55,6 +55,20 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - Whether `before_provider_request` hooks of other extensions fire for the call.
 - The harness: a second scripted model for the hook's call.
 
+### Rulings after the research (R1 to R9)
+
+`12-RESEARCH.md` answers the questions above. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R1, the call** is `streamSimple(...).result()` of the same registry and not `complete()`, because only it runs a virtual model. It sets a limit for the output, because the default is the model's greatest output.
+- **R2, retries** replace "the call does not retry" in D-RG12-01: Claude Code tries again inside the hook's timeout. The call uses the retry option that Pi's call has, and the timeout bounds it. The planner checks which providers honor the option.
+- **R3, no verdict is shown.** Claude Code warns the user, so a notice like the one of a failed command hook joins the debug line of D-RG12-04. The text names the hook and the kind of failure, and never the answer of the model.
+- **R4, `PreToolUse` with `ok: false`** blocks the call and ends the turn, as in Claude Code.
+- **R5, `PostToolUse` with `ok: false`** and without `continueOnBlock` gives the model the reason, and the turn goes on: a named Pi limit, the same one that a command hook's `continue: false` has. The extension does not abort the turn to imitate it.
+- **R6, a child that the main session only observes** (the `SubagentStop` observer lane, D-RG4-04) gets no model call, because its answer could not act.
+- **R7, a session model that cannot run** gives no verdict, with the notice of R3.
+- **R8, Escape** does not reach a hook on `UserPromptSubmit`, `UserPromptExpansion`, or `Stop`, because Pi gives no signal there. The timeout is the bound: a named Pi limit.
+- **R9, thinking** is off where the provider lets a caller turn it off. An OpenAI reasoning model keeps its server's default: a named difference.
+
 </decisions>
 
 <canonical_refs>
