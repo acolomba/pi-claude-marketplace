@@ -12,9 +12,10 @@
 // `package.json` has another name. Any other source proves nothing: the
 // hooks read it as foreign, with one debug line for each path and view, so
 // its tool keeps its name, and the run's tool limits refuse its calls while
-// an `Agent` limit is open (D-RG5-04). A path with an answer is read once for
-// one view, which lives for one bridge load. An answer that proves nothing
-// serves only the asks that shared its read, and the next ask reads again.
+// an `Agent` limit is open (D-RG5-04). A path is read once for one view,
+// which lives for one bridge load. Only a `package.json` read that fails
+// keeps no answer: it serves the asks that shared the read, and the next ask
+// reads again.
 
 import path from "node:path";
 
@@ -111,23 +112,23 @@ function answerOf(sourcePath: string, verdict: Verdict, logged: Set<string>): Ag
   const proof = proofOf(verdict);
   if (proof === "unknown" && !logged.has(sourcePath)) {
     logged.add(sourcePath);
-    hookDebugLog(`agent-tool-source: the tool source ${sourcePath} is foreign: ${verdict}`);
+    hookDebugLog(`agent-tool-source: the tool source ${sourcePath} proves nothing: ${verdict}`);
   }
 
   return proof;
 }
 
 /**
- * D-RG4-01: a source proof that keeps the answer for each path it proves own
- * or foreign. Creating it reads nothing. A nearest `package.json` with another
- * name proves the tool foreign. A relative path, a path with no `package.json`
- * above it, and a `package.json` that cannot be read, does not parse, or
- * holds more than 65,536 bytes prove nothing, with one debug line, and
- * `isPiSubagents` answers false for them. Asks of one path at the same time
- * share one read. A path whose answer proves nothing keeps no answer, so a
- * failure during a reinstall does not change the `Agent` guards or limits
- * until the next load (D-RG5-04). Each later ask reads again, and writes no
- * second debug line for the path (OBS-01).
+ * D-RG4-01: a source proof that keeps the answer for each path. Creating it
+ * reads nothing. A nearest `package.json` with another name proves the tool
+ * foreign. A relative path, a path with no `package.json` above it, and a
+ * `package.json` that cannot be read, does not parse, or holds more than
+ * 65,536 bytes prove nothing, with one debug line, and `isPiSubagents`
+ * answers false for them. Asks of one path at the same time share one read.
+ * A `package.json` read that fails keeps no answer, so a failure during a
+ * reinstall does not change the `Agent` guards or limits until the next load
+ * (D-RG5-04). Each later ask reads again, and writes no second debug line for
+ * the path (OBS-01).
  */
 export function createAgentToolSource(
   readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
@@ -141,12 +142,11 @@ export function createAgentToolSource(
     }
 
     const answer = sourceVerdict(sourcePath, readHead).then((verdict) => {
-      const proved = answerOf(sourcePath, verdict, logged);
-      if (proved === "unknown") {
+      if (verdict === "package.json read failed") {
         answers.delete(sourcePath);
       }
 
-      return proved;
+      return answerOf(sourcePath, verdict, logged);
     });
     answers.set(sourcePath, answer);
     return answer;

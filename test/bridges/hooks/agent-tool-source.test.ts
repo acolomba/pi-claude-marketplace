@@ -70,7 +70,7 @@ test("D-RG4-01: compares the fan-out child path exactly", async (t) => {
   // assert
   assert.strictEqual(own, false);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source <inline:pi-subagents:Fanout-child> is foreign: relative path",
+    "[hooks] agent-tool-source: the tool source <inline:pi-subagents:Fanout-child> proves nothing: relative path",
   ]);
 });
 
@@ -128,7 +128,7 @@ test("D-RG4-01: a relative source path makes the tool foreign, with one debug li
   assert.strictEqual(own, false);
   assert.deepStrictEqual(files, []);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source bundle/index.js is foreign: relative path",
+    "[hooks] agent-tool-source: the tool source bundle/index.js proves nothing: relative path",
   ]);
 });
 
@@ -152,7 +152,7 @@ test("D-RG4-01: a source with no package.json up to the root makes the tool fore
     "/package.json",
   ]);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source index.js is foreign: no package.json",
+    "[hooks] agent-tool-source: the tool source index.js proves nothing: no package.json",
   ]);
 });
 
@@ -195,7 +195,7 @@ for (const { label, place, verdict } of [
     // assert
     assert.strictEqual(own, false);
     assert.deepStrictEqual(logged, [
-      `[hooks] agent-tool-source: the tool source index.js is foreign: ${verdict}`,
+      `[hooks] agent-tool-source: the tool source index.js proves nothing: ${verdict}`,
     ]);
   });
 }
@@ -233,7 +233,7 @@ test("D-RG4-01: a failed read answers foreign for that ask only, and the next as
     packageFile,
   ]);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source index.js is foreign: package.json read failed",
+    "[hooks] agent-tool-source: the tool source index.js proves nothing: package.json read failed",
   ]);
 });
 
@@ -262,7 +262,7 @@ test("OBS-01: a read that fails at each ask reads again each time and writes one
     path.join(path.dirname(source), "package.json"),
   ]);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source index.js is foreign: package.json read failed",
+    "[hooks] agent-tool-source: the tool source index.js proves nothing: package.json read failed",
   ]);
 });
 
@@ -286,29 +286,56 @@ test("D-RG4-01: two asks of one path at once share one failed read", async (t) =
   assert.deepStrictEqual(files, [path.join(path.dirname(source), "package.json")]);
 });
 
-test("D-RG5-04: keeps no answer for a path whose source proves nothing, so a second ask reads again and writes no second debug line", async (t) => {
+for (const { label, packageJson, verdict } of [
+  { label: "does not parse", packageJson: "{", verdict: "unreadable package.json" },
+  {
+    label: "holds more than 65,536 bytes",
+    packageJson: `{"name":"pi-subagents","pad":"${"x".repeat(65_536)}"}`,
+    verdict: "unreadable package.json",
+  },
+]) {
+  test(`D-RG5-04: keeps the answer for a path whose package.json ${label}, so a second ask reads nothing and writes no second debug line`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const files: string[] = [];
+    const source = await packageSource(t, packageJson);
+    const agentToolSource = createAgentToolSource(recordingReader(files));
+
+    // act
+    const answers = [await agentToolSource.proofOf(source), await agentToolSource.proofOf(source)];
+
+    // assert
+    assert.deepStrictEqual(answers, ["unknown", "unknown"]);
+    assert.deepStrictEqual(files, [
+      path.join(path.dirname(source), "package.json"),
+      path.join(path.dirname(path.dirname(source)), "package.json"),
+    ]);
+    assert.deepStrictEqual(logged, [
+      `[hooks] agent-tool-source: the tool source index.js proves nothing: ${verdict}`,
+    ]);
+  });
+}
+
+test("D-RG5-04: keeps the answer for a source with no package.json up to the root, so a second ask reads nothing", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
   const files: string[] = [];
-  const source = await packageSource(t, "{");
-  const agentToolSource = createAgentToolSource(recordingReader(files));
+  const agentToolSource = createAgentToolSource((file) => {
+    files.push(file);
+    return Promise.resolve({ kind: "absent" });
+  });
 
   // act
   const answers = [
-    await agentToolSource.isPiSubagents(source),
-    await agentToolSource.isPiSubagents(source),
+    await agentToolSource.proofOf("/tools/index.js"),
+    await agentToolSource.proofOf("/tools/index.js"),
   ];
 
   // assert
-  assert.deepStrictEqual(answers, [false, false]);
-  assert.deepStrictEqual(files, [
-    path.join(path.dirname(source), "package.json"),
-    path.join(path.dirname(path.dirname(source)), "package.json"),
-    path.join(path.dirname(source), "package.json"),
-    path.join(path.dirname(path.dirname(source)), "package.json"),
-  ]);
+  assert.deepStrictEqual(answers, ["unknown", "unknown"]);
+  assert.deepStrictEqual(files, ["/tools/package.json", "/package.json"]);
   assert.deepStrictEqual(logged, [
-    "[hooks] agent-tool-source: the tool source index.js is foreign: unreadable package.json",
+    "[hooks] agent-tool-source: the tool source index.js proves nothing: no package.json",
   ]);
 });
 
