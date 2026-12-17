@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Terminal study</title
+  ><link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+  <style>
+    body {
+      background: #16181c;
+      color: #ddd;
+      font: 14px system-ui;
+      margin: 16px;
+    }
+    button,
+    input {
+      font: inherit;
+      margin: 4px;
+      padding: 5px;
+    }
+    #terminal {
+      margin-top: 16px;
+    }
+    #status {
+      padding: 12px;
+    }
+    input[type="number"] {
+      width: 65px;
+    }
+  </style>
+  <h1>Terminal study</h1>
+  <button data-kind="pi">Pi fixture</button
+  ><button data-kind="claude">Claude fixture</button
+  ><button data-kind="candidate">Candidate</button
+  ><button id="stop">Stop</button>
+  <label>Columns <input id="columns" type="number" value="100" /></label
+  ><label>Rows <input id="rows" type="number" value="32" /></label
+  ><button id="resize">Resize</button
+  ><button id="export">Export recording</button>
+  <label>Replay recording <input id="replay" type="file" accept="application/json" /></label>
+  <div id="status">Choose a fixture, or load a recording for passive replay.</div>
+  <div id="terminal"></div>
+  <p>
+    Separate tabs use the same font and theme for comparison. Replay never forwards input. Candidate
+    code is trusted local code, not sandboxed. Stop your sessions when finished.
+  </p>
+  <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script>
+    const term = new Terminal({
+      cols: 100,
+      rows: 32,
+      fontFamily: "Menlo, monospace",
+      fontSize: 14,
+      theme: { background: "#16181c" },
+    });
+    term.open(document.querySelector("#terminal"));
+    fetch("/capabilities")
+      .then((r) => r.json())
+      .then((c) => {
+        for (const b of document.querySelectorAll("[data-kind]"))
+          b.disabled = !c.kinds.includes(b.dataset.kind);
+      });
+    let id = null,
+      events = null,
+      chain = Promise.resolve();
+    const status = document.querySelector("#status");
+    async function post(route, data = {}) {
+      const r = await fetch(route, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!r.ok) throw Error(await r.text());
+      return r.json();
+    }
+    function show(event) {
+      if (event.kind === "output") term.write(event.text);
+      if (event.kind === "resize") {
+        term.resize(event.columns, event.rows);
+        document.querySelector("#columns").value = event.columns;
+        document.querySelector("#rows").value = event.rows;
+      }
+    }
+    async function stop() {
+      events?.close();
+      events = null;
+      if (id) {
+        const previous = id;
+        id = null;
+        await chain;
+        await post("/stop?id=" + previous);
+      }
+      status.textContent = "Stopped";
+    }
+    let lifecycle = Promise.resolve();
+    function guard(fn) {
+      return () => {
+        lifecycle = lifecycle.then(fn).catch((e) => {
+          status.textContent = e.message;
+        });
+        return lifecycle;
+      };
+    }
+    term.onData((text) => {
+      if (id) {
+        const target = id;
+        chain = chain
+          .then(() => post("/input?id=" + target, { text }))
+          .catch((e) => {
+            status.textContent = e.message;
+          });
+      }
+    });
+    for (const button of document.querySelectorAll("[data-kind]"))
+      button.onclick = guard(async () => {
+        await stop();
+        term.reset();
+        term.options.disableStdin = false;
+        status.textContent = "Starting…";
+        const result = await post("/start", { kind: button.dataset.kind });
+        id = result.id;
+        events = new EventSource("/events?id=" + id);
+        events.onmessage = (e) => show(JSON.parse(e.data));
+        status.textContent = result.version;
+        term.focus();
+      });
+    document.querySelector("#stop").onclick = guard(stop);
+    document.querySelector("#resize").onclick = guard(async () => {
+      if (!id) return;
+      await post("/resize?id=" + id, {
+        columns: Number(document.querySelector("#columns").value),
+        rows: Number(document.querySelector("#rows").value),
+      });
+    });
+    document.querySelector("#export").onclick = guard(async () => {
+      if (!id) return;
+      const r = await fetch("/recording?id=" + id);
+      const blob = await r.blob(),
+        url = URL.createObjectURL(blob),
+        a = document.createElement("a");
+      a.href = url;
+      a.download = "terminal-recording.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    document.querySelector("#replay").onchange = guard(async () => {
+      await stop();
+      const file = document.querySelector("#replay").files[0];
+      if (!file) return;
+      if (file.size > 20 * 1024 * 1024) throw Error("Recording exceeds 20 MB");
+      const recording = JSON.parse(await file.text());
+      term.reset();
+      term.options.disableStdin = true;
+      for (const event of recording.events ?? recording) {
+        if (event.kind === "output")
+          await new Promise((resolve) => term.write(event.text, resolve));
+        else show(event);
+      }
+      status.textContent = "Passive recording · no terminal process connected";
+    });
+  </script>
+</html>
