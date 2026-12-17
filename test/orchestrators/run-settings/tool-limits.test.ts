@@ -515,6 +515,84 @@ for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
   });
 }
 
+for (const { toolName, agent } of [
+  { toolName: "subagent", agent: " demo:runner " },
+  { toolName: "subagent", agent: "pi-claude-marketplace-demo-runner" },
+  { toolName: "subagent_launch", agent: "demo:runner\n" },
+  { toolName: "subagent_launch", agent: "pi-claude-marketplace-demo-runner" },
+]) {
+  test(`D-RG5-03: the limit Agent(demo:runner) refuses a ${toolName} call for ${JSON.stringify(agent)}, which pi-subagents starts as that agent`, async () => {
+    // arrange
+    const view = provingView(toolName, Promise.resolve(true));
+    const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(
+      toolCall(toolName, { agent, task: "Run the tests." }),
+      quietContext(),
+      ["Agent(demo:runner)"],
+      false,
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason:
+        "Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.",
+    });
+    verify(view);
+  });
+}
+
+test("D-RG5-03: the limit Agent(demo:review:security) refuses the alias of the agent in the plugin's review folder", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(true));
+  const judge = createToolLimitJudge(listingPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("subagent", { agent: "pi-claude-marketplace-demo-review-security", task: "Check." }),
+    quietContext(),
+    ["Agent(demo:review:security)"],
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason:
+      "Agent type 'demo:review:security' has been denied by permission rule 'Agent(demo:review:security)' from command.",
+  });
+  verify(view);
+});
+
+for (const { rule, agent } of [
+  { rule: "Agent(demo:runner)", agent: "Demo:Runner" },
+  { rule: "Agent(demo:runner)", agent: "pi-claude-marketplace-demo-other" },
+  { rule: "Agent(demo:runner)", agent: 7 },
+  { rule: "Agent(runner)", agent: "pi-claude-marketplace-runner" },
+  { rule: "Agent(demo:../x)", agent: "pi-claude-marketplace-demo-../x" },
+  { rule: "Agent(:runner)", agent: "pi-claude-marketplace--runner" },
+]) {
+  test(`D-RG5-03: the limit ${rule} passes a subagent call for ${JSON.stringify(agent)}, which pi-subagents does not start as that agent`, async () => {
+    // arrange
+    const view = quietView();
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, { view });
+
+    // act
+    const refusal = await judge.late(
+      toolCall("subagent", { agent, task: "Run the tests." }),
+      quietContext(),
+      [rule],
+      false,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
 test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
   // arrange
   const view = provingView("subagent", Promise.resolve(true));

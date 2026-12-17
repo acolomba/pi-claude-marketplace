@@ -151,6 +151,7 @@ More rules:
 - The limits of nested skills add up, and all of them end with the run (D-RG5-01).
 - A limit wins over `allowed-tools`, as in Claude Code.
 - Claude Code wraps most refusal texts in a `<tool_use_error>` tag. The bridge sends the texts without the tag, because Pi marks a refused call as an error itself.
+- `Agent(<type>)` reads the agent of a call as pi-subagents does, with spaces at its ends removed. A plugin agent also answers to the name of its file, `pi-claude-marketplace-<plugin>-<agent>`, so the rule refuses that name too. pi-subagents also starts one of your own agents by the `aliases` in its frontmatter, and by the name before the `.` when it sets `package`. The rule does not know those names, so it does not refuse them. Reason: Pi gap, because Pi does not show pi-subagents' list of agents to the extension.
 - Claude Code runs `PostToolUseFailure` after an `Agent(<type>)` refusal. Pi gives no result event for a refused call, so no hook runs after any refusal here. Reason: Pi gap. See [Hook compatibility](hooks-compatibility.md#current-tool-contract) for the hooks that run before a refusal.
 
 ### When the model starts a skill or command

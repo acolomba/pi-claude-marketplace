@@ -18,7 +18,10 @@
 //
 // D-RG4-01 / D-RG4-02: `Agent` and `Task`, bare or with `*`, limit every call
 // of pi-subagents' own tool that starts one child, and `Agent(<type>)` limits
-// the calls for that agent type. A tool named `subagent` from another source
+// the calls for that agent type. The agent is read as pi-subagents resolves
+// it, trimmed, and a plugin agent also answers to the alias install gives its
+// file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
+// type refuses that name too. A tool named `subagent` from another source
 // passes. A source proof that fails, or a read of Pi's tools that throws,
 // refuses the call, because a limit must not fail open.
 //
@@ -104,6 +107,7 @@ import {
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
+import { generatedAgentName } from "../../domain/name.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
 import { skillReadPath, stagedSkillName } from "../skill-invocation.ts";
@@ -174,11 +178,15 @@ interface PathLimit {
   readonly predicate: IfPredicate;
 }
 
-/** An `Agent` or `Task` limit: every agent type, or the one it names. */
+/**
+ * An `Agent` or `Task` limit: every agent type, or the one it names, with the
+ * names that pi-subagents starts that agent under.
+ */
 interface AgentLimit {
   readonly kind: "agent";
   readonly rule: string;
   readonly agentType: string | undefined;
+  readonly names: readonly string[];
 }
 
 /**
@@ -257,9 +265,31 @@ function ifContext(ctx: ExtensionContext): CompileIfPredicateContext {
 }
 
 // A specifier that is empty, `*`, or not closed limits every agent type.
+// AG-1a: the alias of the file of the plugin agent of type `<plugin>:<agent>`,
+// with its folders between the two, or none for a type no install generates.
+function pluginAgentAlias(agentType: string): readonly string[] {
+  const [plugin = "", ...rest] = agentType.split(":");
+  const source = rest.pop();
+  if (source === undefined) {
+    return [];
+  }
+
+  try {
+    return [generatedAgentName(plugin, source, rest)];
+  } catch {
+    return [];
+  }
+}
+
 function agentLimit(rule: string, open: number): AgentLimit {
   const inner = open > 0 && rule.endsWith(")") ? rule.slice(open + 1, -1) : "";
-  return { kind: "agent", rule, agentType: inner === "" || inner === "*" ? undefined : inner };
+  const agentType = inner === "" || inner === "*" ? undefined : inner;
+  return {
+    kind: "agent",
+    rule,
+    agentType,
+    names: agentType === undefined ? [] : [agentType, ...pluginAgentAlias(agentType)],
+  };
 }
 
 // The Claude-form names that the specifier of `Skill(<name>)` accepts.
@@ -678,8 +708,12 @@ function agentRefusal(
     return denied("Agent");
   }
 
+  // pi-subagents trims the name and cannot start a child for one that is not
+  // a string.
   const { agent } = event.input as { readonly agent?: unknown };
-  const typed = limits.find((limit) => limit.agentType === agent);
+  const requested = typeof agent === "string" ? agent.trim() : undefined;
+  const typed =
+    requested === undefined ? undefined : limits.find((limit) => limit.names.includes(requested));
   return typed === undefined
     ? undefined
     : {
