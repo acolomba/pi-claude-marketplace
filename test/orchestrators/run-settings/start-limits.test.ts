@@ -96,6 +96,11 @@ for (const { label, call, rules } of [
     call: toolCall("subagent", { action: "list" }),
     rules: ["Agent"],
   },
+  {
+    label: "a subagent call that names no agent",
+    call: toolCall("subagent", { task: "Work." }),
+    rules: ["Agent"],
+  },
   { label: "a call of another tool", call: toolCall("read", { path: "a.md" }), rules: ["Agent"] },
   { label: "a subagent call under no Agent limit", call: RUNNER_CALL, rules: ["Write"] },
   {
@@ -230,14 +235,27 @@ const TASKS_CALL = toolCall("subagent", {
   ],
 });
 
+// Each action of pi-subagents 0.89.2 that can start a child, with spellings
+// that pi-subagents reads as one of them, an action of a later version, and
+// values that name no known action.
 for (const action of [
   "resume",
-  " schedule.run ",
-  "schedule.run-due",
+  "refine",
+  " refine ",
+  "steer",
+  "append-step",
+  "project.open",
   "schedule.create",
   "schedule.resume",
+  "schedule.run",
+  " schedule.run ",
+  "schedule.run-due",
+  "future.action",
+  "List",
+  "   ",
+  7,
 ]) {
-  test(`D-RG5-04: a whole Agent limit refuses the subagent action ${JSON.stringify(action)}, which starts a child with no subagent_launch call`, async () => {
+  test(`D-RG5-04: a whole Agent limit refuses the subagent action ${JSON.stringify(action)}, which can start a child with no subagent_launch call`, async () => {
     // arrange
     const view = provingView("subagent", Promise.resolve("own"));
 
@@ -246,7 +264,198 @@ for (const action of [
       listingPi(),
       view,
       limitsOf(["Agent"]),
-      toolCall("subagent", { action, id: "run-1" }),
+      toolCall("subagent", { action, id: "run-1", agent: "worker", message: "Go on." }),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(view);
+  });
+}
+
+// Each other action of pi-subagents 0.89.2: none starts a child.
+for (const action of [
+  "list",
+  "get",
+  "models",
+  "children.list",
+  "guide",
+  "validate",
+  "create",
+  "update",
+  "delete",
+  "eject",
+  "disable",
+  "enable",
+  "reset",
+  "mission.create",
+  "mission.list",
+  "mission.show",
+  "mission.update",
+  "mission.resolve-decision",
+  "mission.attach-run",
+  "mission.close",
+  "worktree.discard",
+  "worktree.cleanup",
+  "lane.status",
+  "lane.recordMerge",
+  "lane.recordSupersession",
+  "refine.show",
+  "refine.rollback",
+  "inspector.open",
+  "inspector.command",
+  "inspector.status",
+  "inspector.close",
+  "project.status",
+  "project.close",
+  "status",
+  "debug.run",
+  "grant-spawn-budget",
+  "interrupt",
+  "stop",
+  " stop ",
+  "command.status",
+  "command.yield",
+  "command.cancel",
+  "dismiss",
+  "doctor",
+  "watchdog.status",
+  "watchdog.check",
+  "watchdog.configure",
+  "watchdog.recommend-model",
+  "schedule.list",
+  "schedule.show",
+  "schedule.history",
+  "schedule.pause",
+  "schedule.delete",
+]) {
+  test(`D-RG5-04: a whole Agent limit passes the subagent action ${JSON.stringify(action)}, which starts no child, and proves no source`, async () => {
+    // arrange
+    const view = quietView();
+
+    // act
+    const refusal = await judgeAgentCall(
+      quietPi(),
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", { action, id: "run-1", agent: "worker" }),
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+for (const { label, input } of [
+  {
+    label: "a steer that turns its recovery off",
+    input: { action: "steer", id: "run-1", message: "m", steeringRecovery: false },
+  },
+  {
+    label: "a steer that turns its recovery off in its options",
+    input: { action: "steer", id: "run-1", message: "m", options: { steeringRecovery: false } },
+  },
+  {
+    label: "a steer that turns its recovery off at the top and in its options",
+    input: {
+      action: "steer",
+      id: "run-1",
+      message: "m",
+      steeringRecovery: false,
+      options: { steeringRecovery: false },
+    },
+  },
+  {
+    label: "a steer that turns its recovery off beside a null text",
+    input: {
+      action: "steer",
+      id: "run-1",
+      message: "m",
+      steeringRecovery: "null",
+      options: { steeringRecovery: false },
+    },
+  },
+]) {
+  test(`D-RG5-04: a whole Agent limit passes ${label}, which resumes no run, and proves no source`, async () => {
+    // arrange
+    const view = quietView();
+
+    // act
+    const refusal = await judgeAgentCall(
+      quietPi(),
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", input),
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+for (const { label, input } of [
+  {
+    label: "a steer whose recovery stays on",
+    input: { action: "steer", id: "run-1", message: "m", steeringRecovery: true },
+  },
+  {
+    label: "a steer that turns its recovery off at the top only, while its options turn it on",
+    input: {
+      action: "steer",
+      id: "run-1",
+      message: "m",
+      steeringRecovery: false,
+      options: { steeringRecovery: true },
+    },
+  },
+  {
+    label: "a steer whose recovery is the text false",
+    input: { action: "steer", id: "run-1", message: "m", steeringRecovery: "false" },
+  },
+  {
+    label: "a steer whose options are the text null",
+    input: { action: "steer", id: "run-1", message: "m", options: "null" },
+  },
+  {
+    label: "a steer whose options are null",
+    input: { action: "steer", id: "run-1", message: "m", options: null },
+  },
+  {
+    label: "a steer whose options are a list",
+    input: { action: "steer", id: "run-1", message: "m", options: [{ steeringRecovery: false }] },
+  },
+]) {
+  test(`D-RG5-04: a whole Agent limit refuses ${label}, which can resume the run`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve("own"));
+
+    // act
+    const refusal = await judgeAgentCall(
+      listingPi(),
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", input),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(view);
+  });
+}
+
+for (const action of [null, "", "null"]) {
+  test(`D-RG5-04: a whole Agent limit reads the action ${JSON.stringify(action)} as none and refuses the child the call starts`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve("own"));
+
+    // act
+    const refusal = await judgeAgentCall(
+      listingPi(),
+      view,
+      limitsOf(["Agent"]),
+      toolCall("subagent", { action, agent: "worker", task: "Work." }),
     );
 
     // assert

@@ -8,14 +8,16 @@
 // agent type. pi-subagents starts each child of a workflow, a `tasks` run, or
 // a `chain` through its workflow runner, which calls `subagent_launch` first
 // when Pi has that tool, so that call is judged as one child. A whole limit
-// therefore refuses such a run outright only when Pi lacks the tool, and
-// refuses the actions that start a child with no such call: `resume` and the
-// schedule actions that run or plan a run. `Agent(<type>)` refuses a `tasks`
-// run or a `chain` that names the type in any step, a `parallel` group
-// included. The agent is read as pi-subagents resolves it, trimmed, and a
-// plugin agent also answers to the alias install gives its file,
-// `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its type
-// refuses that name too. A tool named `subagent` that another package
+// therefore refuses such a run outright only when Pi lacks the tool. It also
+// refuses each management action except those that start no child, an
+// unknown action included, so that an action a later pi-subagents adds is
+// refused until it is known. A `steer` passes only when the call turns its
+// recovery off, because the recovery resumes the run. `Agent(<type>)`
+// refuses a `tasks` run or a `chain` that names the type in any step, a
+// `parallel` group included. The agent is read as pi-subagents resolves it,
+// trimmed, and a plugin agent also answers to the alias install gives its
+// file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
+// type refuses that name too. A tool named `subagent` that another package
 // provides passes. A source that proves nothing, such as a `package.json`
 // that cannot be read, a proof that fails, or a read of Pi's tools that
 // throws, refuses the call, because a limit must not fail open.
@@ -61,15 +63,103 @@ import type { AgentLimit, PiTools, ToolLimit } from "./limit-rules.ts";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
 
-// pi-subagents' management actions that start a child, now or on a
-// schedule, with no `subagent_launch` call.
-const CHILD_STARTING_ACTIONS: ReadonlySet<string> = new Set([
-  "resume",
-  "schedule.create",
-  "schedule.resume",
-  "schedule.run",
-  "schedule.run-due",
+// The management actions of pi-subagents 0.89.2 that start no child, now or
+// on a schedule. Every other action, an unknown one included, can start one
+// with no `subagent_launch` call: `resume`, `refine`, `append-step`,
+// `project.open`, and the schedule actions that run or plan a run.
+const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
+  "list",
+  "get",
+  "models",
+  "children.list",
+  "guide",
+  "validate",
+  "create",
+  "update",
+  "delete",
+  "eject",
+  "disable",
+  "enable",
+  "reset",
+  "mission.create",
+  "mission.list",
+  "mission.show",
+  "mission.update",
+  "mission.resolve-decision",
+  "mission.attach-run",
+  "mission.close",
+  "worktree.discard",
+  "worktree.cleanup",
+  "lane.status",
+  "lane.recordMerge",
+  "lane.recordSupersession",
+  "refine.show",
+  "refine.rollback",
+  "inspector.open",
+  "inspector.command",
+  "inspector.status",
+  "inspector.close",
+  "project.status",
+  "project.close",
+  "status",
+  "debug.run",
+  "grant-spawn-budget",
+  "interrupt",
+  "stop",
+  "command.status",
+  "command.yield",
+  "command.cancel",
+  "dismiss",
+  "doctor",
+  "watchdog.status",
+  "watchdog.check",
+  "watchdog.configure",
+  "watchdog.recommend-model",
+  "schedule.list",
+  "schedule.show",
+  "schedule.history",
+  "schedule.pause",
+  "schedule.delete",
 ]);
+
+// A `steer` that the run does not answer pauses a single background run and
+// resumes it, unless the call sets `steeringRecovery: false`.
+const STEER_ACTION = "steer";
+
+type Fields = Readonly<Record<string, unknown>>;
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// pi-subagents drops a field whose value is the text "null".
+function given(value: unknown): boolean {
+  return value !== undefined && value !== "null";
+}
+
+// The management action of a `subagent` call as pi-subagents reads it,
+// trimmed, or `undefined` for none. A value that is not text names no action
+// that the judge knows, so it reads as `""`.
+function managementAction(input: Fields): string | undefined {
+  const { action } = input;
+  if (!given(action) || action === null || action === "") {
+    return undefined;
+  }
+
+  return typeof action === "string" ? action.trim() : "";
+}
+
+// Whether the call turns off the recovery of a steer: `steeringRecovery` is
+// `false` wherever the call gives it, at the top or in `options`.
+function steersWithoutRecovery(input: Fields): boolean {
+  const options = isFields(input.options) ? input.options : {};
+  const values = [input.steeringRecovery, options.steeringRecovery].filter(given);
+  return values.length > 0 && values.every((value) => value === false);
+}
+
+function startsNoChild(action: string, input: Fields): boolean {
+  return NO_CHILD_ACTIONS.has(action) || (action === STEER_ACTION && steersWithoutRecovery(input));
+}
 
 /**
  * How a call can start children, before the source proof: one child that
@@ -90,19 +180,18 @@ export function agentStart(event: ToolCallEvent): AgentStart {
     return "none";
   }
 
-  const { action } = event.input as { readonly action?: unknown };
-  if (typeof action === "string" && CHILD_STARTING_ACTIONS.has(action.trim())) {
-    return "unasked";
+  const input = event.input as Fields;
+  const action = managementAction(input);
+  if (action !== undefined) {
+    return startsNoChild(action, input) ? "none" : "unasked";
   }
 
-  if (startsWorkflowChildren(event.input)) {
+  if (startsWorkflowChildren(input)) {
     return "workflow";
   }
 
-  return isAgentSubagentCall(event.input) ? "child" : "none";
+  return isAgentSubagentCall(input) ? "child" : "none";
 }
-
-type Fields = Readonly<Record<string, unknown>>;
 
 // The objects of `list`, or none when it is not a list.
 function fieldsIn(list: unknown): readonly Fields[] {
