@@ -119,7 +119,7 @@ const ROWS: ReadonlyArray<{
       ]),
       command([word("cat"), redirect("<<'EOF'")], true),
     ],
-    features: ["command-substitution"],
+    features: [],
   },
   {
     text: "cat <<'EOF' > notes\ndon't rm\nEOF\nrm -rf build",
@@ -168,7 +168,19 @@ const ROWS: ReadonlyArray<{
       command([word("echo"), word("$(cat <<'EOF'\nhello\nEOF\n)")]),
       command([word("cat"), redirect("<<'EOF'")], true),
     ],
-    features: ["command-substitution", "heredoc-in-split-substitution"],
+    features: ["command-substitution", "heredoc-in-substitution"],
+  },
+  {
+    text: "git commit -m \"$(cat <<'EOF'\nfix: a\nEOF)\" && echo \"$(cat <<'B'\nb\nB\n) $(date)\" `pwd`",
+    commands: [
+      command([word("git"), word("commit"), word("-m"), word("\"$(cat <<'EOF'\nfix: a\nEOF)\"")]),
+      command([word("cat"), redirect("<<'EOF'")], true),
+      command([word("echo"), word("\"$(cat <<'B'\nb\nB\n) $(date)\""), word("`pwd`")], true),
+      command([word("cat"), redirect("<<'B'")], true),
+      command(words("date"), true),
+      command(words("pwd"), true),
+    ],
+    features: ["command-substitution", "heredoc-in-substitution", "substitution-beside-heredoc"],
   },
   {
     text: "x=$(cat <<'EOF'\nhello\nEOF\n)",

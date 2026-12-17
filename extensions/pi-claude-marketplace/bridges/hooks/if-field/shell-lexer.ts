@@ -27,13 +27,14 @@ export type ShellFeature =
   | "expanding-heredoc"
   | "extended-glob"
   | "function-definition"
-  | "heredoc-in-split-substitution"
+  | "heredoc-in-substitution"
   | "line-continuation"
   | "multiple-heredocs"
   | "parameter-expansion"
   | "process-substitution"
   | "quoted-dollar"
   | "redirect-substitution"
+  | "substitution-beside-heredoc"
   | "substitution-in-arithmetic";
 
 /** A `$name`, `$1`, or `$?` of a word, and whether double quotes hold it. */
@@ -124,8 +125,9 @@ interface Shared {
   readonly drafts: Draft[];
   readonly features: Set<ShellFeature>;
   substitutions: number;
-  splitSubstitutions: number;
   substitutionCount: number;
+  heredocSubstitutions: number;
+  otherSubstitutions: number;
   nesting: number;
 }
 
@@ -159,6 +161,7 @@ const REDIRECT_OPERATORS = [
 ];
 
 const ASSIGNMENT_HEAD = /[A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=/y;
+const HEREDOC_SUBSTITUTION_HEAD = /\$\(cat[ \t]*<<[ \t]*(?:'(\w+)'|"(\w+)"|\\(\w+))\n/y;
 const VARIABLE_NAME = /[A-Za-z_]\w*|[\d?$#@*!-]/y;
 const DIGITS = /^\d+$/;
 
@@ -173,6 +176,14 @@ class ShellLexer {
   private pending: PendingHeredoc[] = [];
   private uses: VariableUse[] = [];
   private assignmentValue = false;
+  // Whether the innermost `(` list is a substitution's, and whether it may be
+  // one that only prints a quoted heredoc.
+  private inSubstitution = false;
+  private heredocCandidate = false;
+  // Whether a double-quoted string is open, and whether a substitution that
+  // only prints a quoted heredoc made the rest of it text.
+  private inDouble = false;
+  private swallowed = false;
 
   constructor(src: string, shared: Shared) {
     this.src = src;
@@ -330,7 +341,10 @@ class ShellLexer {
         this.shared.features.add("arithmetic-command");
       } else {
         this.i++;
+        const outer = this.inSubstitution;
+        this.inSubstitution = false;
         this.lexList("paren", true);
+        this.inSubstitution = outer;
         this.i++;
       }
 
@@ -713,8 +727,8 @@ class ShellLexer {
       features.add("multiple-heredocs");
     }
 
-    if (this.shared.splitSubstitutions > 0) {
-      features.add("heredoc-in-split-substitution");
+    if (this.shared.substitutions > 0 && !this.heredocCandidate) {
+      features.add("heredoc-in-substitution");
     }
   }
 
@@ -742,7 +756,15 @@ class ShellLexer {
       const line = this.src.slice(this.i, lineEnd);
       const end = this.i;
       this.i = newline < 0 ? this.src.length : newline + 1;
-      if ((heredoc.strip ? line.replace(/^\t+/, "") : line) === heredoc.delimiter) {
+      const text = heredoc.strip ? line.replace(/^\t+/, "") : line;
+      if (text === heredoc.delimiter) {
+        return end;
+      }
+
+      // In a substitution, bash ends the body at the delimiter before its `)`.
+      const rest = text.slice(heredoc.delimiter.length);
+      if (this.inSubstitution && text.startsWith(heredoc.delimiter) && /^[ \t]*\)/.test(rest)) {
+        this.i = end + line.length - rest.length;
         return end;
       }
 
@@ -804,7 +826,7 @@ class ShellLexer {
     if (c === "$") {
       this.readDollar("word", word.assignmentEnd < 0);
     } else if (c === "`") {
-      this.readBacktick("word", word.assignmentEnd < 0);
+      this.readBacktick("word");
     } else if (!this.quotingPart("word")) {
       this.braceStep(c, word);
     }
@@ -876,7 +898,7 @@ class ShellLexer {
 
     // Claude Code reads no backquoted command in a heredoc's body.
     if (c === "`" && mode !== "heredoc") {
-      this.readBacktick(mode, false);
+      this.readBacktick(mode);
       return true;
     }
 
@@ -894,6 +916,9 @@ class ShellLexer {
 
   private readDouble(): void {
     this.enter();
+    const { inDouble, swallowed } = this;
+    this.inDouble = true;
+    this.swallowed = false;
     this.i++;
     for (;;) {
       const c = this.src[this.i];
@@ -911,6 +936,8 @@ class ShellLexer {
       }
     }
 
+    this.inDouble = inDouble;
+    this.swallowed = swallowed;
     this.leave();
   }
 
@@ -1136,24 +1163,62 @@ class ShellLexer {
   // ── Substitutions ─────────────────────────────────────────────────────
 
   private readCommandSubstitution(split: boolean): void {
-    this.i += 2;
-    this.enterSubstitution(split);
-    this.lexList("paren", true);
-    this.i++;
-    this.leaveSubstitution(split);
+    const start = this.i;
+    HEREDOC_SUBSTITUTION_HEAD.lastIndex = start;
+    const head = split ? null : HEREDOC_SUBSTITUTION_HEAD.exec(this.src);
+    // One of the three groups holds the delimiter.
+    const delimiter = head?.slice(1).join("");
+    this.lexSubstitution(delimiter !== undefined);
+    // Claude Code reads `"$(cat <<'EOF' ... EOF\n)"` as text: a quoted
+    // heredoc that `cat` prints, in a string or an assignment's value.
+    if (delimiter !== undefined && this.src.slice(start, this.i).endsWith(`\n${delimiter}\n)`)) {
+      this.shared.heredocSubstitutions++;
+      this.swallowed = this.inDouble;
+      return;
+    }
+
+    if (delimiter !== undefined) {
+      this.shared.features.add("heredoc-in-substitution");
+    }
+
+    this.noteSubstitution();
   }
 
   private readProcessSubstitution(): void {
-    this.i += 2;
-    this.enterSubstitution(false);
-    this.lexList("paren", true);
-    this.i++;
-    this.leaveSubstitution(false);
+    this.lexSubstitution(false);
+    this.noteSubstitution();
     this.shared.features.add("process-substitution");
   }
 
+  private lexSubstitution(heredocCandidate: boolean): void {
+    const { inSubstitution, heredocCandidate: outer } = this;
+    this.inSubstitution = true;
+    this.heredocCandidate = heredocCandidate;
+    this.i += 2;
+    this.enterSubstitution();
+    this.lexList("paren", true);
+    this.i++;
+    this.shared.substitutions--;
+    this.inSubstitution = inSubstitution;
+    this.heredocCandidate = outer;
+  }
+
+  // A substitution after one that only prints a heredoc, in the same string,
+  // is text to Claude Code; any other one is an expansion.
+  private noteSubstitution(): void {
+    if (this.swallowed) {
+      return;
+    }
+
+    this.shared.otherSubstitutions++;
+    // Claude Code reads a substitution in an assignment's value as no expansion.
+    if (!this.assignmentValue) {
+      this.shared.features.add("command-substitution");
+    }
+  }
+
   // A backquoted command ends at the first backquote that no backslash escapes.
-  private readBacktick(mode: Mode, split: boolean): void {
+  private readBacktick(mode: Mode): void {
     let end = this.i + 1;
     for (;;) {
       const c = this.src[end];
@@ -1171,12 +1236,13 @@ class ShellLexer {
     const escapes = mode === "quoted" ? /\\([\\`$"])/g : /\\([\\`$])/g;
     const body = this.src.slice(this.i + 1, end).replaceAll(escapes, "$1");
     this.i = end + 1;
-    this.enterSubstitution(split);
+    this.enterSubstitution();
     new ShellLexer(body, this.shared).lexList("end", true);
-    this.leaveSubstitution(split);
+    this.shared.substitutions--;
+    this.noteSubstitution();
   }
 
-  private enterSubstitution(split: boolean): void {
+  private enterSubstitution(): void {
     const { shared } = this;
     shared.substitutions++;
     if (shared.substitutions >= MAX_SUBSTITUTION_DEPTH) {
@@ -1184,21 +1250,6 @@ class ShellLexer {
     }
 
     shared.substitutionCount++;
-    // Claude Code reads a substitution in an assignment's value as no expansion.
-    if (!this.assignmentValue) {
-      shared.features.add("command-substitution");
-    }
-
-    if (split) {
-      shared.splitSubstitutions++;
-    }
-  }
-
-  private leaveSubstitution(split: boolean): void {
-    this.shared.substitutions--;
-    if (split) {
-      this.shared.splitSubstitutions--;
-    }
   }
 
   // ── Layout ────────────────────────────────────────────────────────────
@@ -1266,11 +1317,16 @@ export function lexShell(text: string): ShellText {
     drafts: [],
     features: new Set(),
     substitutions: 0,
-    splitSubstitutions: 0,
     substitutionCount: 0,
+    heredocSubstitutions: 0,
+    otherSubstitutions: 0,
     nesting: 0,
   };
   new ShellLexer(text, shared).lexList("end", false);
+  if (shared.heredocSubstitutions > 0 && shared.otherSubstitutions > 0) {
+    shared.features.add("substitution-beside-heredoc");
+  }
+
   const commands = shared.drafts
     .filter((draft) => draft.kept && (draft.tokens.length > 0 || draft.assigns.length > 0))
     .map(({ tokens, scoped, assigns }) => ({ tokens, scoped, assigns }));

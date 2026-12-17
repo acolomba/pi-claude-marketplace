@@ -196,6 +196,66 @@ describe("parseBashSubcommands", () => {
     });
   }
 
+  for (const command of [
+    "git commit -m \"$(cat <<'EOF'\nfix: a\n\nbody $HOME\nEOF\n)\"",
+    'echo "$(cat <<"EOF"\nx\nEOF\n)$(cat<<\\EOF\ny\nEOF\n) $(date)"',
+    "x=$(cat <<'EOF'\nx\nEOF\n); echo ok",
+  ]) {
+    test(`reads ${JSON.stringify(command)}, whose substitution only prints a quoted heredoc, as text for a hook`, () => {
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(
+        parsedCommand.ok ? parsedCommand.hasInterpolation : parsedCommand,
+        false,
+      );
+    });
+  }
+
+  for (const command of [
+    "echo $(cat <<'EOF'\nx\nEOF\n)",
+    "echo \"$(cat <<-'EOF'\n\tx\n\tEOF\n)\"",
+    "echo \"$(cat <<'EOF' | tr a b\nx\nEOF\n)\"",
+    "echo \"$(cat <<'EOF'\nx\nEOF\necho y\n)\"",
+    "echo \"$(cat <<'EOF'\nx\nEOF\n)\" && echo `date`",
+    "git commit -m \"$(cat <<'EOF'\nfix: a\nEOF)\"",
+  ]) {
+    test(`runs a hook whatever its if condition on ${JSON.stringify(command)}, whose heredoc a substitution holds`, () => {
+      // arrange
+      const expectedParse = { ok: false, reason: "a command cannot be read" };
+
+      // act
+      const parsedCommand = parseBashSubcommands(command);
+
+      // assert
+      assert.deepStrictEqual(parsedCommand, expectedParse);
+    });
+  }
+
+  test("reads a heredoc whose delimiter a substitution's ) follows on one line, as bash does, for a limit", () => {
+    // arrange
+    const command =
+      "git commit -m \"$(cat <<'EOF'\nfix: a\nEOF)\" && x=$(cat <<EOF\nrm a\nEOF ) && rm b";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "git commit -m \"$(cat <<'EOF'\nfix: a\nEOF)\"",
+        "cat <<'EOF'",
+        "x=$(cat <<EOF\nrm a\nEOF )",
+        "cat <<EOF",
+        "rm b",
+      ],
+      hasInterpolation: true,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
   test("reads $HOME, a variable that the call sets, and a test of them for a hook", () => {
     // arrange
     const command = '[[ $HOME == a ]] && echo "$HOME/x"; x=1; echo "$x"';
