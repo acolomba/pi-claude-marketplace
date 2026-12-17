@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-07-PLAN.md
-last_updated: "2026-12-17T06:29:39.852Z"
+stopped_at: Completed 05-08-PLAN.md
+last_updated: "2026-12-17T07:00:45.503Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 4a4234a637ae6bffbd2adc4d3ba13d26e2d3fffe
+state_head: ec743250e29a6dbfb702d65286b11519a28d2f6b
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 47
+  completed_plans: 48
   percent: 24
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 7 of 8 complete (05-08 next)
-Status: Ready to execute
-Last activity: 2026-12-17 — Completed 05-07 (install lines for effort and tool limits)
+Plan: 8 of 8 complete (phase verification next)
+Status: All plans complete
+Last activity: 2026-12-17 — Completed 05-08 (documents for effort and tool limits)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -851,6 +851,7 @@ archived milestone artifacts.
 | Phase 05 P05 | 45min | 3 tasks | 15 files |
 | Phase 05 P06 | 77min | 3 tasks | 20 files |
 | Phase 05 P07 | 22min | 2 tasks | 14 files |
+| Phase 05 P08 | 9min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -1193,6 +1194,9 @@ archived milestone artifacts.
 - [Phase 05]: Install no longer names effort or disallowed-tools as dropped fields; the six other fields keep the one dropped-fields line (D-RG5-06, amends D-CF1-05)
 - [Phase 05]: Install names an effort value that is not an effort word with [<source>] unknown effort value <value> -- the session's thinking level applies, after the dropped-fields line; a string is cut to 64 characters, then JSON-quoted, and a list or a mapping shows only its kind (D-RG5-06)
 - [Phase 05]: In a pi-subagents child, the late judge also refuses a hook's rewrite into a skill start or a child start under an inherited whole Skill or Agent rule, with the child text; an inherited whole built-in tool stays with the early judge (D-RG5-07)
+- [Phase 05]: The documents describe the code as built and the summaries of 05-01 to 05-07; where a plan differs from a summary, the summary wins
+- [Phase 05]: SAGAP-01 gets a dated note that a child in pi's own process loads none of this extension's code, so a skill's limits do not reach it (D-RG5-07)
+- [Phase 05]: SKEFFCHILD-01 is our own open item: a child does not get a skill's effort, because a child session does not show where its level came from (R11, D-RG5-07)
 
 ### mcp-4 decisions
 
@@ -1608,8 +1612,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T06:29:24.355Z
-Stopped at: Completed 05-07-PLAN.md
+Last session: 2026-12-17T07:00:44.762Z
+Stopped at: Completed 05-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

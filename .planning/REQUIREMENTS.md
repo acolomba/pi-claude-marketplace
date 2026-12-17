@@ -72,9 +72,9 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Skill and command frontmatter at run time (FMRUN)
 
-- [ ] **FMRUN-01**: A typed skill or command whose frontmatter sets `effort` runs at that effort level, and the session returns to its own level when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool.
-- [ ] **FMRUN-02**: While a skill or command whose frontmatter sets `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends.
-- [ ] **FMRUN-03**: A per-run setting is restored on every way a run can end (done, aborted, failed, compacted, or a session switch). Nested skills follow Claude Code: the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash does not keep a skill's setting.
+- [x] **FMRUN-01**: A typed skill or command whose frontmatter sets `effort` runs at that effort level, and the session returns to its own level when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool.
+- [x] **FMRUN-02**: While a skill or command whose frontmatter sets `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends.
+- [x] **FMRUN-03**: A per-run setting is restored on every way a run can end (done, aborted, failed, compacted, or a session switch). Nested skills follow Claude Code: the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash does not keep a skill's setting.
 - [ ] **FMRUN-04**: With pi-subagents loaded, a skill with `context: fork` runs its body as the task of a child of the type that `agent` names. The child runs in the background by default, and `background: false` waits for its result in the same run. The built-in type names (`Explore`, `Plan`, `general-purpose`) follow a recorded mapping, per discuss. Without pi-subagents, the body runs in the main session and a notice says so.
 - [ ] **FMRUN-05**: A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model, as in Claude Code. Whether the extension's own switch fires `PostModelSwitch` is per discuss. **[decision]**
 - [ ] **FMRUN-06**: The `hooks` of a skill's frontmatter become active when the skill is invoked on a path the extension owns (typed, and the `run_plugin_command` tool) and stay active until the session ends or is replaced. `once: true` removes a hook after its first successful run. Claude Code's limits apply. **[decision]**
@@ -153,9 +153,9 @@ Filled by the roadmap.
 | HTYP-06 | Phase 13 | Pending |
 | HTYP-07 | Phase 14 | Pending |
 | HTYP-08 | Phase 6 | Pending |
-| FMRUN-01 | Phase 5 | Pending |
-| FMRUN-02 | Phase 5 | Pending |
-| FMRUN-03 | Phase 5 | Pending |
+| FMRUN-01 | Phase 5 | Complete |
+| FMRUN-02 | Phase 5 | Complete |
+| FMRUN-03 | Phase 5 | Complete |
 | FMRUN-04 | Phase 6 | Pending |
 | FMRUN-05 | Phase 7 | Pending |
 | FMRUN-06 | Phase 10 | Pending |
