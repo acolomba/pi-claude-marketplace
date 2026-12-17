@@ -73,6 +73,8 @@ The docs: "Tools whose calls Claude Code denies while this skill is active ... A
 | `mcp__probesrv__*`, `mcp__probesrv`, `mcp__probesrv__ping` | `mcp__probesrv__ping` | no such tool | `[probe]` c6 |
 | `mcp__probesrv__ping` | `mcp__probesrv__pong` | ran (`pong ok`) | `[probe]` c6 |
 | `Bash` with `allowed-tools: Bash` in the same skill | `Bash` | refused | `[probe]` c19 |
+| `"Bash(git push, Write"`, a string whose parenthesis is not closed | `Write` / `echo hi` / `git push` | ran / ran / ran: the value is one entry that limits nothing | `[probe]` c21 (2.1.348, 2026-12-17) |
+| YAML list `Bash(git push`, `Write` | `Write` / `echo hi` / `git push` | refused / ran / ran: each item is its own entry, and the unclosed one limits nothing | `[probe]` c21 (2.1.348, 2026-12-17) |
 
 The binary's text for a skill's `allowed-tools` says "`--disallowedTools`, skill `disallowed-tools`, and other deny and ask rules from the command line or the current session still apply." `[binary-read]`.
 

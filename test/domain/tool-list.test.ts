@@ -74,6 +74,16 @@ describe("toolListEntries", () => {
       value: ["Read", 42, "Write"],
       entries: ["Read", "Write"],
     },
+    {
+      label: "a list with an item whose parenthesis is not closed",
+      value: ["Bash(git push", "Write"],
+      entries: ["Bash(git push", "Write"],
+    },
+    {
+      label: "a string whose parenthesis is not closed",
+      value: "Bash(git push, Write",
+      entries: ["Bash(git push, Write"],
+    },
     { label: "an empty list", value: [], entries: [] },
     { label: "an empty string", value: "", entries: [] },
     { label: "a number", value: 42, entries: [] },

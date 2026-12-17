@@ -77,9 +77,10 @@ function withoutMatchingQuotes(value: string): string {
 
 /**
  * D-RG5-04: the entries of a skill's or command's `disallowed-tools` value.
- * Pi's frontmatter reader gives a YAML list as an array, so the strings of a
- * list are joined with commas and split as a string is. Any other value, and
- * an item of a list that is no string, lists none.
+ * Pi's frontmatter reader gives a YAML list as an array, and each string of
+ * the list is split as a string is, so an item whose parenthesis is not
+ * closed does not take in the next item, as in Claude Code. Any other value,
+ * and an item of a list that is no string, lists none.
  */
 export function toolListEntries(value: unknown): readonly string[] {
   if (typeof value === "string") {
@@ -87,9 +88,9 @@ export function toolListEntries(value: unknown): readonly string[] {
   }
 
   if (Array.isArray(value)) {
-    return splitToolList(
-      value.filter((entry): entry is string => typeof entry === "string").join(","),
-    );
+    return value
+      .filter((entry): entry is string => typeof entry === "string")
+      .flatMap((entry) => splitToolList(entry));
   }
 
   return [];

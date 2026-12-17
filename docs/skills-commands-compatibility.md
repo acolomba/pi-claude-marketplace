@@ -148,6 +148,7 @@ An MCP rule or a proxy call that a rewrite breaks gets the text of the MCP rule.
 More rules:
 
 - A rule that the bridge cannot read limits its whole tool, because a limit must not fail open (D-RG5-04). For example, `Glob(*.md)` limits the whole `find` tool, and an unclosed `Bash(` limits the whole `bash` tool.
+- A parenthesis that is not closed takes in the rest of a string value, as in Claude Code, so `Bash(git push, Write` is one rule, which limits the whole `bash` tool and not `Write`. Claude Code reads such a rule as one that limits nothing. In a YAML list, each item is a rule of its own, so the next item still applies.
 - A limited tool stays in the model's tool list. Claude Code also keeps a limited built-in tool in the list (D-RG5-03).
 - The limits of nested skills add up, and all of them end with the run (D-RG5-01).
 - A limit wins over `allowed-tools`, as in Claude Code.
