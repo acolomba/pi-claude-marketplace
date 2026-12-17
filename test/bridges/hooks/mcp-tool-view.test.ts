@@ -383,9 +383,9 @@ function subagentTool(name = "subagent"): ToolInfo {
 
 const WORKFLOW_SOURCE = "/peers/pi-dynamic-workflows/extensions/workflow.ts";
 
-function workflowTool(): ToolInfo {
+function workflowTool(name = "workflow"): ToolInfo {
   return {
-    ...toolInfo("workflow"),
+    ...toolInfo(name),
     sourceInfo: {
       origin: "top-level",
       path: WORKFLOW_SOURCE,
@@ -495,11 +495,13 @@ for (const { label, piName, tools } of [
   });
 }
 
-for (const proof of ["own", "foreign", "unknown"] as const) {
-  test(`D-RG5-04: gives the proof ${proof} of the workflow tool's source, after one tool read`, async () => {
+for (const { name, proof } of ["workflow", "workflow_control"].flatMap((name) =>
+  (["own", "foreign", "unknown"] as const).map((proof) => ({ name, proof })),
+)) {
+  test(`D-RG5-04: gives the proof ${proof} of the ${name} tool's source, after one tool read`, async () => {
     // arrange
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
-    when(() => pi.getAllTools()).thenReturn([workflowTool()]);
+    when(() => pi.getAllTools()).thenReturn([workflowTool(name)]);
     const asked: string[] = [];
     const hookToolView = createHookToolView(pi, agentToolSource(true, []), (sourcePath) => {
       asked.push(sourcePath);
@@ -507,7 +509,7 @@ for (const proof of ["own", "foreign", "unknown"] as const) {
     });
 
     // act
-    const answer = await hookToolView.workflowToolProof("workflow");
+    const answer = await hookToolView.workflowToolProof(name);
 
     // assert
     assert.strictEqual(answer, proof);

@@ -1162,16 +1162,67 @@ test("D-RG4-01: a Workflow limit passes a workflow tool from another source", as
   verify(view);
 });
 
-for (const { label, rules, toolName } of [
-  { label: "a workflow_control call", rules: ["Workflow"], toolName: "workflow_control" },
-  { label: "a workflow call under an Agent limit", rules: ["Agent", "Task"], toolName: "workflow" },
+for (const { label, input } of [
+  { label: "resumes a run", input: { action: "resume", runId: "run-1" } },
+  { label: "names an action that it does not have", input: { action: "start" } },
+  { label: "names no action", input: {} },
+]) {
+  test(`D-RG5-04: a Workflow limit refuses a workflow_control call that ${label}`, async () => {
+    // arrange
+    const view = workflowView("workflow_control", Promise.resolve("own"));
+
+    // act
+    const refusal = await judgeWorkflowCall(
+      view,
+      limitsOf(["Workflow"]),
+      toolCall("workflow_control", input),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: "Permission to use Workflow has been denied.",
+    });
+    verify(view);
+  });
+}
+
+test("D-RG4-01: a Workflow limit passes a workflow_control call that resumes a run of another source", async () => {
+  // arrange
+  const view = workflowView("workflow_control", Promise.resolve("foreign"));
+
+  // act
+  const refusal = await judgeWorkflowCall(
+    view,
+    limitsOf(["Workflow"]),
+    toolCall("workflow_control", { action: "resume", runId: "run-1" }),
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+for (const { label, rules, toolName, input } of [
+  ...["list", "status", "pause", "stop"].map((action) => ({
+    label: `a workflow_control ${action} call`,
+    rules: ["Workflow"],
+    toolName: "workflow_control",
+    input: { action, runId: "run-1" },
+  })),
+  {
+    label: "a workflow call under an Agent limit",
+    rules: ["Agent", "Task"],
+    toolName: "workflow",
+    input: {},
+  },
 ]) {
   test(`D-RG5-04: ${label} passes the Workflow judge and proves no source`, async () => {
     // arrange
     const view = quietView();
 
     // act
-    const refusal = await judgeWorkflowCall(view, limitsOf(rules), toolCall(toolName, {}));
+    const refusal = await judgeWorkflowCall(view, limitsOf(rules), toolCall(toolName, input));
 
     // assert
     assert.strictEqual(refusal, undefined);

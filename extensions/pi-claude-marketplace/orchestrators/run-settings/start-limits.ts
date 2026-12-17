@@ -48,6 +48,7 @@ import path from "node:path";
 
 import {
   SUBAGENT_LAUNCH_TOOL_NAME,
+  WORKFLOW_CONTROL_TOOL_NAME,
   WORKFLOW_TOOL_NAME,
 } from "../../bridges/hooks/mcp-tool-view.ts";
 import {
@@ -316,13 +317,32 @@ function agentRefusal(
       };
 }
 
+// The actions of pi-dynamic-workflows' `workflow_control` tool that run no
+// workflow. Its `resume` action runs a paused run again.
+const WORKFLOW_CONTROL_READS: ReadonlySet<string> = new Set(["list", "status", "pause", "stop"]);
+
+// Whether `event` runs a workflow if its tool is pi-dynamic-workflows' own: a
+// `workflow` call, or a `workflow_control` call with any other action.
+function runsWorkflow(event: ToolCallEvent): boolean {
+  if (event.toolName !== WORKFLOW_CONTROL_TOOL_NAME) {
+    return event.toolName === WORKFLOW_TOOL_NAME;
+  }
+
+  const { action } = event.input as Fields;
+  return typeof action !== "string" || !WORKFLOW_CONTROL_READS.has(action);
+}
+
 /**
- * D-RG5-04: whether a call is one of pi-dynamic-workflows' `workflow` tool,
- * whose source the view does not prove foreign. One whose source proves
+ * D-RG5-04: whether a call runs a workflow of pi-dynamic-workflows: one of
+ * its `workflow` tool, or one of its `workflow_control` tool that resumes a
+ * run, whose source the view does not prove foreign. One whose source proves
  * nothing counts, because a limit must not fail open.
  */
-export async function mayBeWorkflowTool(view: HookToolView, toolName: string): Promise<boolean> {
-  return toolName === WORKFLOW_TOOL_NAME && (await view.workflowToolProof(toolName)) !== "foreign";
+export async function mayBeWorkflowTool(
+  view: HookToolView,
+  event: ToolCallEvent,
+): Promise<boolean> {
+  return runsWorkflow(event) && (await view.workflowToolProof(event.toolName)) !== "foreign";
 }
 
 /**
@@ -336,8 +356,7 @@ export async function judgeWorkflowCall(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
 ): Promise<ToolCallEventResult | undefined> {
-  return limits.some((limit) => limit.kind === "workflow") &&
-    (await mayBeWorkflowTool(view, event.toolName))
+  return limits.some((limit) => limit.kind === "workflow") && (await mayBeWorkflowTool(view, event))
     ? denied(WORKFLOW_TOOL)
     : undefined;
 }

@@ -241,7 +241,7 @@ export function createToolLimitJudge(
 
     if (
       whole.some((limit) => limit.kind === "workflow") &&
-      (await mayBeWorkflowTool(view, event.toolName))
+      (await mayBeWorkflowTool(view, event))
     ) {
       return disabledInChild(event.toolName);
     }

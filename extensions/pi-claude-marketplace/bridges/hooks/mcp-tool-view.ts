@@ -49,7 +49,16 @@ const AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
 /** The tool of pi-dynamic-workflows that runs a workflow script (D-RG5-04). */
 export const WORKFLOW_TOOL_NAME = "workflow";
 
-const WORKFLOW_TOOL_NAMES: ReadonlySet<string> = new Set([WORKFLOW_TOOL_NAME]);
+/**
+ * The tool of pi-dynamic-workflows that lists, pauses, stops, and resumes
+ * its runs (D-RG5-04).
+ */
+export const WORKFLOW_CONTROL_TOOL_NAME = "workflow_control";
+
+const WORKFLOW_TOOL_NAMES: ReadonlySet<string> = new Set([
+  WORKFLOW_TOOL_NAME,
+  WORKFLOW_CONTROL_TOOL_NAME,
+]);
 
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
@@ -76,7 +85,8 @@ export interface HookToolView {
   /**
    * D-RG5-04: what the source of the tool the event names `piName` proves
    * about pi-dynamic-workflows, read as `agentToolProof` reads it. A name
-   * other than `workflow`, and a tool Pi does not list, are foreign.
+   * other than `workflow` and `workflow_control`, and a tool Pi does not
+   * list, are foreign.
    */
   workflowToolProof(piName: string): Promise<AgentToolProof>;
 }
@@ -154,8 +164,9 @@ function createReadFailureReporter(): (error: unknown) => void {
  * throws proves nothing (D-RG5-04); `agentTool` answers false for both, so
  * the tool keeps its name.
  *
- * D-RG5-04: `workflowToolProof` does the same for the name `workflow`,
- * asking `workflowSource` whether the tool is pi-dynamic-workflows' own.
+ * D-RG5-04: `workflowToolProof` does the same for the names `workflow` and
+ * `workflow_control`, asking `workflowSource` whether the tool is
+ * pi-dynamic-workflows' own.
  *
  * OBS-01: the first failed read of a generation, in `identify`, in
  * `agentTool`, or in a probe, writes one `mcp` debug line. Nothing reaches the
