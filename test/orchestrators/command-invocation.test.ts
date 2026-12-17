@@ -133,6 +133,28 @@ function request(overrides: Partial<CommandInvocationRequest> = {}): CommandInvo
 }
 
 describe("invokeStagedCommand", () => {
+  test("D-RG6-01: a command that forks carries its fork, whose task is the filled text with no base-directory line", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("Review $ARGUMENTS in ${CLAUDE_PROJECT_DIR}.", [
+        "context: fork",
+        "background: false",
+        "agent: Explore",
+      ]),
+    };
+
+    // act
+    const outcome = await invokeStagedCommand(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Review Ada in /work.",
+      settings: undefined,
+      fork: { frontmatter: { agent: "Explore", waits: true }, task: "Review Ada in /work." },
+    });
+  });
+
   test("D-CF1-01: sends a project command's body with the typed arguments appended", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("Greet the person named in the arguments.") };
@@ -143,6 +165,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: "Greet the person named in the arguments.\n\nARGUMENTS: Ada",
     });
@@ -162,6 +185,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: "Session session-1, effort medium, project /work.",
     });
@@ -181,7 +205,12 @@ describe("invokeStagedCommand", () => {
       const outcome = await invokeStagedCommand(request({ args: "" }), dependencies(files));
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "send", settings, text: `Effort ${filled}.` });
+      assert.deepStrictEqual(outcome, {
+        kind: "send",
+        settings,
+        text: `Effort ${filled}.`,
+        fork: undefined,
+      });
     });
   }
 
@@ -223,7 +252,12 @@ describe("invokeStagedCommand", () => {
       );
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText, settings: undefined });
+      assert.deepStrictEqual(outcome, {
+        kind: "send",
+        text: expectedText,
+        settings: undefined,
+        fork: undefined,
+      });
     });
   }
 
@@ -235,7 +269,12 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request({ args: "" }), dependencies(files));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Deploy  now", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Deploy  now",
+      settings: undefined,
+      fork: undefined,
+    });
   });
 
   test("D-CF1-01: fills the names the frontmatter declares", async () => {
@@ -253,6 +292,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       text: "Hello Ada from New York.",
       settings: undefined,
     });
@@ -300,7 +340,12 @@ describe("invokeStagedCommand", () => {
       const outcome = await invokeStagedCommand(request({ args: typed }), dependencies(files));
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "send", text: expectedText, settings: undefined });
+      assert.deepStrictEqual(outcome, {
+        kind: "send",
+        text: expectedText,
+        settings: undefined,
+        fork: undefined,
+      });
     });
   }
 
@@ -318,6 +363,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       text: "Open /work/notes",
       settings: undefined,
     });
@@ -331,7 +377,12 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request(), dependencies(files));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "/demo:other Ada", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "/demo:other Ada",
+      settings: undefined,
+      fork: undefined,
+    });
   });
 
   for (const { title, commands } of [
@@ -387,7 +438,12 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Greet Ada.",
+      settings: undefined,
+      fork: undefined,
+    });
   });
 
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
@@ -408,7 +464,12 @@ describe("invokeStagedCommand", () => {
     });
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Status: ok", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Status: ok",
+      settings: undefined,
+      fork: undefined,
+    });
     assert.deepStrictEqual(shell.requests, [
       { command: "printf ok", shell: "bash", cwd: CWD, env: { PATH: "/usr/bin" } },
     ]);
@@ -427,6 +488,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       text: "Echo: \\! `printf pwned`",
       settings: undefined,
     });
@@ -527,7 +589,12 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Greet Ada.",
+      settings: undefined,
+      fork: undefined,
+    });
   });
 
   test("D-CF3-06: refuses a staged command whose file cannot be read", async () => {
@@ -658,7 +725,12 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Greet Ada.",
+      settings: undefined,
+      fork: undefined,
+    });
     assert.deepStrictEqual(reads, [USER_COMMAND]);
   });
 
@@ -682,7 +754,12 @@ describe("invokeStagedCommand", () => {
     const outcome = await invokeStagedCommand(request(), recordingReads(changing, reads));
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Greet Ada.",
+      settings: undefined,
+      fork: undefined,
+    });
     assert.deepStrictEqual(reads, [PROJECT_COMMAND]);
   });
 
@@ -700,7 +777,12 @@ describe("invokeStagedCommand", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada.", settings: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Greet Ada.",
+      settings: undefined,
+      fork: undefined,
+    });
   });
   test("PG-SKILL-01: appends the file a body mentions after the rendered body", async () => {
     // arrange
@@ -713,6 +795,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: 'Review @/work/x.md for Ada.\n\n<file name="/work/x.md">\nCheck.\n</file>',
     });
@@ -732,6 +815,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       text: "@/work/secret.md",
       settings: undefined,
     });
@@ -752,6 +836,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: 'See @/work/notes.md\n\n<file name="/work/notes.md">\nNotes.\n</file>',
     });
@@ -781,6 +866,7 @@ describe("invokeStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: 'Status: ok @/work/x.md\n\n<file name="/work/x.md">\nCheck.\n</file>',
     });
@@ -845,6 +931,30 @@ describe("invokeStagedCommand", () => {
 });
 
 describe("expandStagedCommand", () => {
+  test("D-RG6-01: a command that forks carries its fork, whose task is the filled text with no base-directory line", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("Review $ARGUMENTS. Status: !`printf ran`", [
+        "context: fork",
+        "effort: low",
+      ]),
+    };
+
+    // act
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "Review Ada. Status: !`printf ran`",
+      settings: { effort: "low", limits: [] },
+      fork: {
+        frontmatter: { agent: undefined, waits: false },
+        task: "Review Ada. Status: !`printf ran`",
+      },
+    });
+  });
+
   test("D-PG11-07: asks the mention reader for nothing for a body that mentions a file", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("Review @/work/x.md") };
@@ -860,6 +970,7 @@ describe("expandStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       text: "Review @/work/x.md",
       settings: undefined,
     });
@@ -882,6 +993,7 @@ describe("expandStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: { effort: "max", limits: [] },
       text: "Effort max.",
     });
@@ -902,6 +1014,7 @@ describe("expandStagedCommand", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
+      fork: undefined,
       settings: undefined,
       text: "Greet Ada in /work at medium. Status: !`printf ran`",
     });

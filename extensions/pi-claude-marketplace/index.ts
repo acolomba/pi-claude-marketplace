@@ -460,15 +460,17 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   registerForkOutput(pi, forks);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
-  registerCommandInvocation(pi, runRecord);
+  // FMRUN-04: a typed command that forks runs through the same runner.
+  registerCommandInvocation(pi, runRecord, forks);
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
   // first, so PostToolUse hooks see the file as read. D-RG5-05: the read
   // starts the skill's run settings. D-RG6-01: a whole read of a skill that
   // forks waits for its child, and PostToolUse hooks still see the file.
   registerSkillReadFill(pi, runRecord, forks, pluginNames);
-  // D-CF3-01: the model runs a plugin command through a tool.
-  registerCommandTool(pi, runRecord);
+  // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
+  // call for a command that forks waits for its child.
+  registerCommandTool(pi, runRecord, forks);
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.

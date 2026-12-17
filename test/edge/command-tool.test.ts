@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
 import { registerCommandTool } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
+import { createForkRunner } from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { createSubagentBusFake } from "../platform/subagent-bus-fake.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type { CommandToolPorts } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
@@ -14,6 +17,11 @@ import type {
   ModelCommand,
   ModelCommandListRequest,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type {
+  ForkEnd,
+  ForkRunner,
+  ForkStart,
+} from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   BeforeAgentStartEvent,
@@ -75,7 +83,11 @@ function idleRecord(): StartRecord {
 }
 
 /** Registers the tool on a strict Pi mock and captures its two listeners. */
-function register(ports: CommandToolPorts, record: StartRecord = idleRecord()): Registration {
+function register(
+  ports: CommandToolPorts,
+  record: StartRecord = idleRecord(),
+  forks: ForkRunner = mock<ForkRunner>({ exactParams: true, name: "fork runner" }),
+): Registration {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const session = It.willCapture<SessionListener>("session");
   const start = It.willCapture<StartListener>("before agent start");
@@ -89,7 +101,7 @@ function register(ports: CommandToolPorts, record: StartRecord = idleRecord()): 
   })
     .thenReturn()
     .times(1);
-  registerCommandTool(pi, record, ports);
+  registerCommandTool(pi, record, forks, ports);
   return {
     pi,
     start: (ctx) => {
@@ -169,9 +181,10 @@ const LIST_REQUEST: ModelCommandListRequest = {
 async function registeredTool(
   expand: CommandToolPorts["expand"],
   record?: StartRecord,
+  forks?: ForkRunner,
 ): Promise<{ pi: ExtensionAPI; tool: ToolDefinition }> {
   const definition = It.willCapture<ToolDefinition>("tool");
-  const { pi, start } = register({ list: () => Promise.resolve(LISTED), expand }, record);
+  const { pi, start } = register({ list: () => Promise.resolve(LISTED), expand }, record, forks);
   when(() => pi.getCommands())
     .thenReturn([DEPLOY])
     .times(1);
@@ -343,7 +356,7 @@ for (const { params, name, expandedArgs } of [
     when(() =>
       expand(callRequest({ name, typed: `/${name}`, args: expandedArgs }), "run_plugin_command"),
     )
-      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined })
+      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);
     armCall(pi);
@@ -377,7 +390,7 @@ for (const { mode, reloadCommand } of [
     // arrange
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
     when(() => expand(callRequest({ reloadCommand }), "run_plugin_command"))
-      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined })
+      .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);
     armCall(pi);
@@ -460,7 +473,7 @@ test("FMRUN-01: a call that returns a command with settings starts them for the 
     .thenReturn()
     .times(1);
   const { pi, tool } = await registeredTool(
-    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH, fork: undefined }),
     record,
   );
   armCall(pi);
@@ -493,7 +506,7 @@ test("NFR-2: a start that throws leaves the result as it was, with one debug lin
     },
   };
   const { pi, tool } = await registeredTool(
-    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH, fork: undefined }),
     record,
   );
   armCall(pi);
@@ -528,7 +541,7 @@ test("NFR-2: a start that throws a non-error names its type in the debug line", 
     },
   };
   const { pi, tool } = await registeredTool(
-    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH }),
+    () => Promise.resolve({ kind: "send", text: "Deploy now.", settings: HIGH, fork: undefined }),
     record,
   );
   armCall(pi);
@@ -545,3 +558,231 @@ test("NFR-2: a start that throws a non-error names its type in the debug line", 
   // assert
   assert.deepStrictEqual(diagnostics, ["[run-settings] run_plugin_command start failed: string"]);
 });
+
+const DEPLOY_FORK = { frontmatter: { agent: undefined, waits: true }, task: "Deploy now." };
+
+const FORKING: CommandInvocationOutcome = {
+  kind: "send",
+  text: "Deploy now.",
+  settings: HIGH,
+  fork: DEPLOY_FORK,
+};
+
+/** The fork that a call for `demo:deploy` starts with the stop `stop`. */
+function deployStart(stop: AbortSignal | undefined, mode: ForkStart["mode"] = "tui"): ForkStart {
+  return {
+    name: "demo:deploy",
+    task: "Deploy now.",
+    fork: DEPLOY_FORK.frontmatter,
+    settings: HIGH,
+    sessionId: "session-1",
+    cwd: "/workspace",
+    projectTrusted: false,
+    mode,
+    stop,
+  };
+}
+
+/** A runner whose one fork of `start` from `ctx` ends with `end`. */
+function forksEnding(start: ForkStart, ctx: ExtensionContext, end: ForkEnd): ForkRunner {
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() =>
+    forks.run(
+      start,
+      It.matches((value) => value === ctx),
+    ),
+  )
+    .thenResolve(end)
+    .times(1);
+  return forks;
+}
+
+/** A call context that also gives the fork its mode, and the notice its mode when `notices`. */
+function forkCallContext(mode: "tui" | "rpc", notices: boolean, model?: PiModel): ExtensionContext {
+  const ctx = callContext(mode, model);
+  when(() => ctx.mode)
+    .thenReturn(mode)
+    .times(notices ? 2 : 1);
+  return ctx;
+}
+
+for (const { title, end, expectedResult } of [
+  {
+    title: "a completed fork returns Claude Code's forked execution text with the result",
+    end: { kind: "result", status: "completed", text: "Deployed." },
+    expectedResult: {
+      content: [
+        {
+          type: "text",
+          text: 'Skill "demo:deploy" completed (forked execution).\n\nResult:\nDeployed.',
+        },
+      ],
+      details: { command: "demo:deploy" },
+      isError: false,
+    },
+  },
+  {
+    title: "a failed fork returns the fork's error as an error",
+    end: { kind: "result", status: "failed", text: "The child failed." },
+    expectedResult: {
+      content: [{ type: "text", text: "The child failed." }],
+      details: { command: "demo:deploy" },
+      isError: true,
+    },
+  },
+  {
+    title: "a fork that the shutdown ends returns Claude Code's interruption text as an error",
+    end: { kind: "shutdown" },
+    expectedResult: {
+      content: [{ type: "text", text: "[Request interrupted by user]" }],
+      details: { command: "demo:deploy" },
+      isError: true,
+    },
+  },
+] satisfies { title: string; end: ForkEnd; expectedResult: unknown }[]) {
+  test(`D-RG6-01 / D-RG6-04: a call for a command that forks waits with the call's signal, and ${title} with no start`, async () => {
+    // arrange
+    const signal = new AbortController().signal;
+    const ctx = forkCallContext("tui", false);
+    const forks = forksEnding(deployStart(signal), ctx, end);
+    const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), idleRecord(), forks);
+    armCall(pi);
+
+    // act
+    const outcome = await tool.execute(
+      "call-1",
+      { command: "demo:deploy" },
+      signal,
+      undefined,
+      ctx as Parameters<ToolDefinition["execute"]>[4],
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, expectedResult);
+    verify(forks);
+    verify(ctx);
+  });
+}
+
+test("T-06-21: an aborted call signal ends the fork's wait with Claude Code's interruption text", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ owner: "registered", answer: "started" });
+  const forks = createForkRunner(bus, {
+    env: {},
+    createRequestId: () => "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809",
+    openLimits: () => [],
+    hooks: {
+      started: () => Promise.resolve(),
+      stopped: () => Promise.resolve(),
+      failed: () => Promise.resolve(),
+    },
+    slot: {},
+    entryExists: () => Promise.resolve(true),
+  });
+  const ctx = forkCallContext("tui", false);
+  const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), idleRecord(), forks);
+  armCall(pi);
+  const stop = new AbortController();
+  const running = tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    stop.signal,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+  while (bus.listenerCount("prompt-template:subagent:response") === 0) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  // act
+  stop.abort();
+  const outcome = await running;
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    content: [{ type: "text", text: "[Request interrupted by user]" }],
+    details: { command: "demo:deploy" },
+    isError: true,
+  });
+  assert.deepStrictEqual(bus.emitted.at(-1)?.channel, "prompt-template:subagent:cancel");
+});
+
+/** A notice entry with its random invocation id left out. */
+function withoutInvocationId(entry: unknown): unknown {
+  const { origin, ...rest } = entry as { origin: Record<string, unknown> };
+  const { invocationId: _invocationId, ...kept } = origin;
+  return { ...rest, origin: kept };
+}
+
+/** Arms `pi` for the notification run of one notice and expects its diagnostic. */
+function expectInlineNotice(pi: ExtensionAPI): void {
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      It.matches((entry: unknown) =>
+        isDeepStrictEqual(withoutInvocationId(entry), {
+          schemaVersion: 1,
+          kind: "diagnostic",
+          origin: { kind: "command", commandId: "demo:deploy" },
+          severity: "warning",
+          needsReload: false,
+          header: "The command /demo:deploy ran in this session, not in a child.",
+          lines: ["pi-subagents did not answer."],
+        }),
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+}
+
+for (const { reason, notices } of [
+  { reason: "not-loaded", notices: true },
+  { reason: "pending", notices: false },
+] as const) {
+  test(`D-RG6-05: a call whose fork runs in the session as ${reason} returns the body and starts its settings${notices ? " with the notice" : ""}`, async () => {
+    // arrange
+    const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+    when(() => {
+      record.start(HIGH, MODEL);
+    })
+      .thenReturn()
+      .times(1);
+    const ctx = forkCallContext("rpc", notices, MODEL);
+    const forks = forksEnding(deployStart(undefined, "rpc"), ctx, { kind: "inline", reason });
+    const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), record, forks);
+    when(() => pi.getCommands())
+      .thenReturn([DEPLOY])
+      .times(1);
+    when(() => pi.getThinkingLevel())
+      .thenReturn("low")
+      .times(1);
+    if (notices) {
+      expectInlineNotice(pi);
+    }
+
+    // act
+    const outcome = await tool.execute(
+      "call-1",
+      { command: "demo:deploy" },
+      undefined,
+      undefined,
+      ctx as Parameters<ToolDefinition["execute"]>[4],
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      content: [{ type: "text", text: "Deploy now." }],
+      details: { command: "demo:deploy" },
+    });
+    verify(record);
+    verify(pi);
+    verify(ctx);
+  });
+}

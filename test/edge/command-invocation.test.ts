@@ -9,6 +9,11 @@ import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type {
+  ForkEnd,
+  ForkRunner,
+  ForkStart,
+} from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
@@ -46,6 +51,7 @@ function register(
     throw new Error("an invocation that is not refused must not open a notification run");
   },
   record: PendingStarts = mock<PendingStarts>({ exactParams: true, name: "run record" }),
+  forks: ForkRunner = mock<ForkRunner>({ exactParams: true, name: "fork runner" }),
 ): { pi: ExtensionAPI; input: (event: InputEvent, ctx: ExtensionContext) => unknown } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const input = It.willCapture<InputListener>("input");
@@ -54,7 +60,7 @@ function register(
   })
     .thenReturn()
     .times(1);
-  registerCommandInvocation(pi, record, invoke, createInvocationId);
+  registerCommandInvocation(pi, record, forks, invoke, createInvocationId);
   return {
     pi,
     input: (event, ctx) => {
@@ -244,7 +250,7 @@ for (const source of ["interactive", "rpc"] as const) {
     // arrange
     const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
     when(() => invoke(greetRequest("Ada  'New York'")))
-      .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined })
+      .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
       .times(1);
     const ctx = invocationContext();
     const { pi, input } = register(invoke);
@@ -268,7 +274,7 @@ test("D-CF3-06: sends an empty argument string when nothing follows the command"
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("")))
-    .thenResolve({ kind: "send", text: "Greet someone.", settings: undefined })
+    .thenResolve({ kind: "send", text: "Greet someone.", settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -289,7 +295,7 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
   const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined })
+    .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -312,7 +318,7 @@ test("prefixes a sent body that starts with another command with a zero-width sp
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "/demo:other Ada", settings: undefined })
+    .thenResolve({ kind: "send", text: "/demo:other Ada", settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -339,6 +345,7 @@ test("FMRUN-01: keeps the run settings of a command as a pending start keyed on 
       kind: "send",
       text: "/demo:other Ada",
       settings: { effort: "high", limits: [] },
+      fork: undefined,
     })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -501,3 +508,162 @@ for (const { title, arrange, message } of [
     verify(invoke);
   });
 }
+
+const REVIEW_FORK = { frontmatter: { agent: undefined, waits: true }, task: "Greet Ada." };
+
+const REVIEW_START: ForkStart = {
+  name: "demo:greet",
+  task: "Greet Ada.",
+  fork: { agent: undefined, waits: true },
+  settings: { effort: "high", limits: [] },
+  sessionId: "session-1",
+  cwd: "/workspace",
+  projectTrusted: true,
+  mode: "tui",
+};
+
+/** An invocation whose command forks, and a context that also gives the fork its mode. */
+function forkingInvocation(): { invoke: CommandInvoker; ctx: ExtensionContext } {
+  const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+  when(() => invoke(greetRequest("Ada")))
+    .thenResolve({
+      kind: "send",
+      text: "Greet Ada.",
+      settings: { effort: "high", limits: [] },
+      fork: REVIEW_FORK,
+    })
+    .times(1);
+  const ctx = invocationContext();
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .times(1);
+  return { invoke, ctx };
+}
+
+/** A runner whose one fork of `REVIEW_START` from `ctx` ends with `end`. */
+function forksEnding(ctx: ExtensionContext, end: ForkEnd): ForkRunner {
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() =>
+    forks.run(
+      REVIEW_START,
+      It.matches((value) => value === ctx),
+    ),
+  )
+    .thenResolve(end)
+    .times(1);
+  return forks;
+}
+
+test("D-RG6-01 / D-RG6-04: a command that forks posts the child's result under the typed line and leaves no pending start", async () => {
+  // arrange
+  const { invoke, ctx } = forkingInvocation();
+  const forks = forksEnding(ctx, { kind: "result", status: "completed", text: "Greeted." });
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  const { pi, input } = register(
+    invoke,
+    () => {
+      throw new Error("a fork with a result must not open a notification run");
+    },
+    record,
+    forks,
+  );
+  expectInvocationReads(pi);
+  when(() => {
+    pi.sendMessage(
+      {
+        customType: "claude-fork-result",
+        content: "/demo:greet\n\nGreeted.",
+        display: true,
+        details: { status: "completed" },
+      },
+      { triggerTurn: false },
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "handled" });
+  verify(pi);
+  verify(record);
+  verify(forks);
+  verify(ctx);
+});
+
+test("FMRUN-04: a command whose fork runs in the background lane sends its filled body with its pending start", async () => {
+  // arrange
+  const { invoke, ctx } = forkingInvocation();
+  const forks = forksEnding(ctx, { kind: "inline", reason: "pending" });
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect("Greet Ada.", { effort: "high", limits: [] });
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, input } = register(
+    invoke,
+    () => {
+      throw new Error("a fork that runs in the background lane must not open a notification run");
+    },
+    record,
+    forks,
+  );
+  expectInvocationReads(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  verify(record);
+  verify(forks);
+});
+
+test("NFR-2: a fork that fails unexpectedly is reported as a usage error and handles the prompt", async () => {
+  // arrange
+  const { invoke, ctx } = forkingInvocation();
+  const forks: ForkRunner = {
+    run: () => Promise.reject(new Error("bus gone")),
+    endAll: () => undefined,
+  };
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(1);
+  when(() => {
+    ui.notify("bus gone", "error");
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, input } = register(
+    invoke,
+    () => "invocation-1",
+    mock<PendingStarts>({ exactParams: true, name: "run record" }),
+    forks,
+  );
+  expectInvocationReads(pi, 2);
+  expectNotificationRun(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "handled" });
+  verify(ui);
+  verify(ctx);
+});

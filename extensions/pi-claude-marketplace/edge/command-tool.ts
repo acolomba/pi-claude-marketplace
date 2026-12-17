@@ -22,9 +22,17 @@
 // FMRUN-01 / D-RG5-01: a call that returns a command's body starts the
 // command's run settings before the tool returns, so the next model call of
 // the run uses them.
+//
+// FMRUN-04 / D-RG6-01: a call for a command whose frontmatter forks runs the
+// fork and waits for its child; the call's abort signal stops the wait
+// (T-06-21). It returns Claude Code's forked-execution text with the child's
+// result and starts none of the command's settings (D-RG6-04). A fork that
+// runs in the session instead returns the filled body as before, with the
+// notice of D-RG6-05 or D-RG6-06.
 
 import Type from "typebox";
 
+import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
 import {
   expandStagedCommand,
   listModelCommands,
@@ -34,6 +42,9 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import { notifyForkInline } from "./fork-output.ts";
+
+import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
 import type {
   CommandInvocationOutcome,
@@ -41,6 +52,7 @@ import type {
   ModelCommand,
   ModelCommandListRequest,
 } from "../orchestrators/command-invocation.ts";
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
@@ -62,7 +74,7 @@ const PARAMETERS = Type.Object({
 interface CommandToolResult {
   content: PiTextContentBlock[];
   details: { command: string };
-  isError?: true;
+  isError?: boolean;
 }
 
 /** The ports the tool reads its list and its expansions through. */
@@ -124,17 +136,68 @@ function startRunSettings(
 
 /**
  * Registers the model's command tool (see the module header). `record`
- * starts the run settings of a command a call returns, and `ports` lists and
- * expands the staged commands.
+ * starts the run settings of a command a call returns, `forks` runs the
+ * command that forks, and `ports` lists and expands the staged commands.
  */
 export function registerCommandTool(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "start">,
+  forks: ForkRunner,
   ports: CommandToolPorts = DEFAULT_PORTS,
 ): void {
+  // The result of a call whose command forks; an inline end runs `inline`.
+  const forked = async (
+    request: CommandInvocationRequest,
+    fork: ForkInvocation,
+    settings: RunSettings | undefined,
+    ctx: ExtensionContext,
+    signal: AbortSignal | undefined,
+    inline: () => CommandToolResult,
+  ): Promise<CommandToolResult> => {
+    const command = request.name;
+    const end = await forks.run(
+      {
+        name: command,
+        task: fork.task,
+        fork: fork.frontmatter,
+        settings,
+        sessionId: request.sessionId,
+        cwd: request.cwd,
+        projectTrusted: request.projectTrusted,
+        mode: ctx.mode,
+        stop: signal,
+      },
+      ctx,
+    );
+    if (end.kind === "inline") {
+      const result = inline();
+      if (end.reason !== "pending") {
+        notifyForkInline(
+          pi,
+          ctx,
+          { kind: "command", shown: request.typed, commandId: command },
+          end.reason,
+        );
+      }
+
+      return result;
+    }
+
+    const shown =
+      end.kind === "shutdown"
+        ? { text: FORK_INTERRUPTED, isError: true }
+        : forkToolText(command, end);
+    return {
+      content: [{ type: "text", text: shown.text }],
+      details: { command },
+      isError: shown.isError,
+    };
+  };
+
   const run = async (
     params: { command: string; args?: string },
     ctx: ExtensionContext,
+    signal: AbortSignal | undefined,
   ): Promise<CommandToolResult> => {
     const command = params.command.trim().replace(/^\//, "");
     const request: CommandInvocationRequest = {
@@ -155,11 +218,17 @@ export function registerCommandTool(
       outcome = { kind: "refuse", message: errorMessage(error) };
     }
 
-    if (outcome.kind === "send" && outcome.settings !== undefined) {
-      startRunSettings(record, outcome.settings, ctx.model);
-    }
+    const inline = (): CommandToolResult => {
+      if (outcome.kind === "send" && outcome.settings !== undefined) {
+        startRunSettings(record, outcome.settings, ctx.model);
+      }
 
-    return callResult(command, outcome);
+      return callResult(command, outcome);
+    };
+
+    return outcome.kind === "send" && outcome.fork !== undefined
+      ? forked(request, outcome.fork, outcome.settings, ctx, signal, inline)
+      : inline();
   };
 
   let listed: Promise<void> | undefined;
@@ -178,7 +247,7 @@ export function registerCommandTool(
       label: "Run Plugin Command",
       description: toolDescription(commands),
       parameters: PARAMETERS,
-      execute: async (_id, params, _signal, _onUpdate, toolCtx) => run(params, toolCtx),
+      execute: async (_id, params, signal, _onUpdate, toolCtx) => run(params, toolCtx, signal),
     });
   };
 

@@ -6,12 +6,14 @@ import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import { runTypedFork } from "./fork-output.ts";
 import { finishedTransform } from "./input-transform.ts";
 
 import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
 } from "../orchestrators/command-invocation.ts";
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   ExtensionAPI,
@@ -79,10 +81,15 @@ function commandRequest(
  * handler sees the text that Pi will expand. FMRUN-01: a command whose
  * frontmatter sets run settings leaves a pending start in `record`, keyed on
  * the text it sends.
+ *
+ * FMRUN-04 / D-RG6-01: a command whose frontmatter forks runs through
+ * `forks`, with its filled body as the child's task, and leaves no pending
+ * start (D-RG6-04); the inline run is its fallback.
  */
 export function registerCommandInvocation(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
+  forks: ForkRunner,
   invoke: (
     request: CommandInvocationRequest,
   ) => Promise<CommandInvocationOutcome> = invokeStagedCommand,
@@ -121,12 +128,42 @@ export function registerCommandInvocation(
       return PASS_THROUGH;
     }
 
-    const result = finishedTransform(outcome.text, event);
-    if (outcome.settings !== undefined) {
-      record.expect(result.text, outcome.settings);
+    const { text, settings, fork } = outcome;
+    const inline = (): InputEventResult => {
+      const result = finishedTransform(text, event);
+      if (settings !== undefined) {
+        record.expect(result.text, settings);
+      }
+
+      return result;
+    };
+
+    if (fork === undefined) {
+      return inline();
     }
 
-    return result;
+    try {
+      return await runTypedFork(
+        pi,
+        ctx,
+        forks,
+        {
+          name: request.name,
+          task: fork.task,
+          fork: fork.frontmatter,
+          settings,
+          sessionId: request.sessionId,
+          cwd: request.cwd,
+          projectTrusted: request.projectTrusted,
+          mode: ctx.mode,
+        },
+        { kind: "command", shown: request.typed, commandId: request.name },
+        inline,
+        createInvocationId,
+      );
+    } catch (error) {
+      return refuse(ctx, request.name, errorMessage(error));
+    }
   };
 
   pi.on("input", (event, ctx) => {
