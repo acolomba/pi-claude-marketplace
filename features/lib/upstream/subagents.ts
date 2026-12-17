@@ -271,11 +271,16 @@ function projectRun(text: string): string | undefined {
   return [...before.slice(start), ...lines.slice(mission + 1)].join("\n").trim();
 }
 
-// The reason this extension gives a tool call that a PreToolUse hook blocked.
-const HOOK_BLOCK_PATTERN = /^PreToolUse:\S+ hook error: /u;
+// The reasons this extension gives a tool call that it refuses: a
+// PreToolUse hook's block, and a tool limit of the run (D-RG5-03).
+const OWN_REFUSAL_PATTERNS: readonly RegExp[] = [
+  /^PreToolUse:\S+ hook error: /u,
+  /^Permission to use Agent has been denied\.$/u,
+  /^Agent type '[^']+' has been denied by permission rule '[^']+' from command\.$/u,
+];
 
 function projectError(text: string): string {
-  if (HOOK_BLOCK_PATTERN.test(text)) {
+  if (OWN_REFUSAL_PATTERNS.some((pattern) => pattern.test(text))) {
     return text;
   }
 

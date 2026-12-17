@@ -154,3 +154,47 @@ Feature: Skill run tool limits
       | PreToolUse  | first   | Bash      | {tool use 1} |                | {"command":"echo rewrite-me"} |                                                                               | {project dir} |                 | rewrite-remove | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse  | first   | Bash      | {tool use 2} |                | {"command":"rm -f nofile2"}   |                                                                               | {project dir} |                 | rewrite-echo   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | Bash      | {tool use 2} | {milliseconds} | {"command":"echo safe2"}      | {"interrupted":false,"structuredContent":[{"type":"text","text":"safe2\\n"}]} | {project dir} |                 | after          | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An Agent type limit refuses a subagent call for that agent after its PreToolUse hooks
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the runner.
+      disallowed-tools: Agent(demo:runner)
+      ---
+
+      Keep the runner idle.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher |
+      | before | PreToolUse  | Agent   |
+      | after  | PostToolUse | Agent   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                                  |
+      |       | subagent | {"agent":"demo:runner","task":"Run the tests.","async":false} |
+      | Idle. |          |                                                            |
+    When the user prompts "/skill:demo-guard"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                  |
+      | 1    | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the runner idle.\n</skill> |
+      | 2    | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the runner idle.\n</skill> |
+      | 2    | assistant   | tool call subagent {"agent":"demo:runner","task":"Run the tests.","async":false}                                                                                                                                                                      |
+      | 2    | tool result | subagent failed: Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.                                                                                                                                       |
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Agent     | {tool use 1} | {"prompt":"Run the tests.","subagent_type":"demo:runner","run_in_background":false} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

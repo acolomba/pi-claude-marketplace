@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import { createToolLimitJudge } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
+import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -238,5 +240,152 @@ for (const { label, call } of [
 
     // assert
     assert.strictEqual(refusal, undefined);
+  });
+}
+
+/** A tool view that answers the source proof of `toolName` once with `proof`. */
+function provingView(toolName: string, proof: Promise<boolean>): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.agentTool(toolName))
+    .thenReturn(proof)
+    .times(1);
+  return view;
+}
+
+/** A tool view that the judge may not call. */
+function quietView(): HookToolView {
+  return mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+}
+
+const RUNNER_CALL = toolCall("subagent", { agent: "demo:runner", task: "Run the tests." });
+
+const AGENT_REFUSAL = { block: true, reason: "Permission to use Agent has been denied." };
+
+for (const rule of ["Agent", "Task", "Agent(*)", "Task(*)", "Agent()", "Agent("]) {
+  test(`D-RG4-02: the limit ${rule} refuses a call of pi-subagents' subagent that starts one child`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const judge = createToolLimitJudge(quietPi(), view);
+
+    // act
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), [rule]);
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    verify(view);
+  });
+}
+
+test("D-RG4-02: an Agent limit refuses a subagent_launch call of pi-subagents", async () => {
+  // arrange
+  const view = provingView("subagent_launch", Promise.resolve(true));
+  const judge = createToolLimitJudge(quietPi(), view);
+
+  // act
+  const refusal = await judge.late(toolCall("subagent_launch", {}), quietContext(), ["Agent"]);
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+  verify(view);
+});
+
+test("D-RG4-01: an Agent limit passes a subagent tool from another source", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(false));
+  const judge = createToolLimitJudge(quietPi(), view);
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+for (const { label, call, rules } of [
+  {
+    label: "a subagent call that starts no single child",
+    call: toolCall("subagent", { action: "list" }),
+    rules: ["Agent"],
+  },
+  { label: "a call of another tool", call: toolCall("read", { path: "a.md" }), rules: ["Agent"] },
+  { label: "a subagent call under no Agent limit", call: RUNNER_CALL, rules: ["Write"] },
+  {
+    label: "a subagent call for another agent type",
+    call: toolCall("subagent", { agent: "demo:reviewer", task: "Review." }),
+    rules: ["Agent(demo:runner)"],
+  },
+]) {
+  test(`D-RG4-02: an Agent limit passes ${label} and proves no source`, async () => {
+    // arrange
+    const view = quietView();
+    const judge = createToolLimitJudge(quietPi(), view);
+
+    // act
+    const refusal = await judge.late(call, quietContext(), rules);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+for (const rule of ["Agent(demo:runner)", "Task(demo:runner)"]) {
+  test(`D-RG5-03: the limit ${rule} refuses that agent type with its rule`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve(true));
+    const judge = createToolLimitJudge(quietPi(), view);
+
+    // act
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:reviewer)", rule]);
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Agent type 'demo:runner' has been denied by permission rule '${rule}' from command.`,
+    });
+    verify(view);
+  });
+}
+
+test("D-RG5-03: a whole Agent limit and an agent type rule give the whole-Agent text", async () => {
+  // arrange
+  const view = provingView("subagent", Promise.resolve(true));
+  const judge = createToolLimitJudge(quietPi(), view);
+
+  // act
+  const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent(demo:runner)", "Agent"]);
+
+  // assert
+  assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+});
+
+for (const { label, rejection, kind } of [
+  {
+    label: "an Error",
+    rejection: () => Promise.reject(new RangeError("no tools")),
+    kind: "RangeError",
+  },
+  {
+    label: "a value that is no Error",
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case is a proof that rejects with a value that is no Error
+    rejection: () => Promise.reject("no tools"),
+    kind: "string",
+  },
+]) {
+  test(`D-RG4-01: a source proof that rejects with ${label} refuses the call with one debug line`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const view = provingView("subagent", rejection());
+    const judge = createToolLimitJudge(quietPi(), view);
+
+    // act
+    const refusal = await judge.late(RUNNER_CALL, quietContext(), ["Agent"]);
+
+    // assert
+    assert.deepStrictEqual(refusal, AGENT_REFUSAL);
+    assert.deepStrictEqual(diagnostics, [
+      `[run-settings] source proof of subagent failed: ${kind}`,
+    ]);
   });
 }
