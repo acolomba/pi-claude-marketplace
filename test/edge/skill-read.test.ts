@@ -676,43 +676,59 @@ for (const { reason, notices } of [
   });
 }
 
-for (const { title, forkOf, forks, expectedLog } of [
-  {
-    title: "a fork read that throws",
-    forkOf: (): Promise<SkillReadFork | undefined> => Promise.reject(new Error("EACCES")),
-    forks: undefined,
-    expectedLog: "[fork] a skill read fork failed: EACCES",
-  },
-  {
-    title: "a fork run that throws",
-    forkOf: (): Promise<SkillReadFork | undefined> => Promise.resolve(READ_FORK),
-    forks: (): ForkRunner => ({
-      run: () => Promise.reject(new Error("bus gone")),
-      endAll: () => undefined,
-    }),
-    expectedLog: "[fork] a skill read fork failed: bus gone",
-  },
-]) {
-  test(`NFR-2: ${title} keeps the read's content with one debug line and starts nothing`, async (t) => {
-    // arrange
-    const diagnostics = captureDebugLog(t);
-    const ctx = forks === undefined ? fillContext() : forkContext(undefined);
-    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
-    const { pi, listener } = register(fill, idleRecord(), undefined, {
-      forkOf,
-      ...(forks === undefined ? {} : { forks: forks(), names: namesOf("demo:greet") }),
-    });
-    armFill(pi);
+test("NFR-2 / D-RG5-05: a read whose fork check throws gets the fill and one start with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const ctx = fillContext(MODEL);
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(HIGH, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, listener } = register(
+    () => Promise.resolve("Greet ."),
+    record,
+    () => Promise.resolve(HIGH),
+    { forkOf: () => Promise.reject(new Error("EACCES")) },
+  );
+  armFill(pi);
 
-    // act
-    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
 
-    // assert
-    assert.strictEqual(replaced, undefined);
-    assert.deepStrictEqual(diagnostics, [expectedLog]);
-    verify(fill);
+  // assert
+  assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+  assert.deepStrictEqual(diagnostics, ["[fork] a skill read fork check failed: EACCES"]);
+  verify(record);
+  verify(ctx);
+});
+
+test("D-RG6-04: a read whose fork run throws gets the error as a failed result with no fill and no start", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const ctx = forkContext(undefined);
+  const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+  const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
+  const { pi, listener } = register(fill, idleRecord(), settingsOf, {
+    forkOf: () => Promise.resolve(READ_FORK),
+    forks: { run: () => Promise.reject(new Error("bus gone")), endAll: () => undefined },
+    names: namesOf("demo:greet"),
   });
-}
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "bus gone" }],
+    isError: true,
+  });
+  assert.deepStrictEqual(diagnostics, ["[fork] a skill read fork failed: bus gone"]);
+  verify(fill);
+  verify(settingsOf);
+});
 
 test("FMRUN-04: two reads that fork in one tool batch each get their own child's result", async () => {
   // arrange

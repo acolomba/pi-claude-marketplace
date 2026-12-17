@@ -70,8 +70,11 @@ function readText(event: ToolResultEvent): string | undefined {
  * (T-06-21). The model gets Claude Code's forked-execution text in place of the
  * file, and the main session starts none of the skill's settings (D-RG6-04).
  * A fork that runs in the session instead gets the fill and the start, with
- * the notice of D-RG6-05 or D-RG6-06. A fork path that throws leaves the
- * content as it was, with one debug line (NFR-2).
+ * the notice of D-RG6-05 or D-RG6-06. A check of whether the read forks that
+ * throws leaves one debug line, and the read gets the fill and the start. A
+ * fork that throws once it is known gives the model the error as a failed
+ * result, with no skill body and one debug line, so the body never reaches
+ * the model without its `disallowed-tools` (NFR-2, D-RG6-04).
  */
 export function registerSkillReadFill(
   pi: ExtensionAPI,
@@ -178,17 +181,28 @@ export function registerSkillReadFill(
       return undefined;
     }
 
+    let read: SkillReadFork | undefined;
     try {
-      const read = await forkOf(request);
-      if (read !== undefined) {
-        return await forkedRead(request, read, ctx);
-      }
+      read = await forkOf(request);
     } catch (err) {
-      hookDebugLog(`a skill read fork failed: ${errorMessage(err)}`, "fork");
-      return undefined;
+      hookDebugLog(`a skill read fork check failed: ${errorMessage(err)}`, "fork");
     }
 
-    return inlineRead(request, ctx);
+    if (read === undefined) {
+      return inlineRead(request, ctx);
+    }
+
+    try {
+      return await forkedRead(request, read, ctx);
+    } catch (err) {
+      hookDebugLog(`a skill read fork failed: ${errorMessage(err)}`, "fork");
+      const shown = forkToolText(read.name, {
+        kind: "result",
+        status: "failed",
+        text: errorMessage(err),
+      });
+      return { content: [{ type: "text", text: shown.text }], isError: shown.isError };
+    }
   };
 
   pi.on("tool_result", (event, ctx) => {
