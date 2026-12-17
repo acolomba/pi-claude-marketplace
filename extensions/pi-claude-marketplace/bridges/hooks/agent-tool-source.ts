@@ -1,7 +1,9 @@
 // bridges/hooks/agent-tool-source.ts
 //
 // D-RG4-01: whether a tool comes from pi-subagents itself, proved by where Pi
-// says the tool came from and not by its name. Another extension can register
+// says the tool came from and not by its name. The same proof tells the
+// `workflow` tool of pi-dynamic-workflows from another package's, for a
+// `Workflow` tool limit (D-RG5-04). Another extension can register
 // a tool named `subagent`; such a tool keeps its own name in the hooks. The
 // proof reads only the tool's own package, so it holds when a tool allowlist
 // leaves pi-subagents' other tools out of Pi's tool list.
@@ -36,13 +38,31 @@ export interface AgentToolSource {
   proofOf(sourcePath: string): Promise<AgentToolProof>;
 }
 
+/** What a tool's `sourceInfo.path` proves about the package it asks for. */
+export type ToolSourceProof = (sourcePath: string) => Promise<AgentToolProof>;
+
 type ReadHead = (file: string, maxBytes: number) => Promise<FileHead>;
 
-// The path Pi gives a tool that pi-subagents' named inline factory registers
-// in a fan-out child.
-const FANOUT_CHILD_SOURCE = "<inline:pi-subagents:fanout-child>";
+/**
+ * The package a proof asks for: its npm name, and the inline source path
+ * that Pi gives a tool it registers without a file, if it has one.
+ */
+interface SourcePackage {
+  readonly name: string;
+  readonly inlineSource: string | undefined;
+}
 
-const PACKAGE_NAME = "pi-subagents";
+const PI_SUBAGENTS: SourcePackage = {
+  name: "pi-subagents",
+  // The path Pi gives a tool that pi-subagents' named inline factory
+  // registers in a fan-out child.
+  inlineSource: "<inline:pi-subagents:fanout-child>",
+};
+
+const WORKFLOW_ENGINE: SourcePackage = {
+  name: "@quintinshaw/pi-dynamic-workflows",
+  inlineSource: undefined,
+};
 
 const PACKAGE_READ_BYTES = 65_536;
 
@@ -54,7 +74,7 @@ type Verdict =
   | "unreadable package.json"
   | "package.json read failed";
 
-function packageVerdict(text: string): Verdict {
+function packageVerdict(text: string, packageName: string): Verdict {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -65,16 +85,22 @@ function packageVerdict(text: string): Verdict {
   return typeof parsed === "object" &&
     parsed !== null &&
     "name" in parsed &&
-    parsed.name === PACKAGE_NAME
+    parsed.name === packageName
     ? "own"
     : "other package";
 }
 
-async function nearestPackageVerdict(directory: string, readHead: ReadHead): Promise<Verdict> {
+async function nearestPackageVerdict(
+  directory: string,
+  packageName: string,
+  readHead: ReadHead,
+): Promise<Verdict> {
   const head = await readHead(path.join(directory, "package.json"), PACKAGE_READ_BYTES);
   if (head.kind === "absent") {
     const parent = path.dirname(directory);
-    return parent === directory ? "no package.json" : nearestPackageVerdict(parent, readHead);
+    return parent === directory
+      ? "no package.json"
+      : nearestPackageVerdict(parent, packageName, readHead);
   }
 
   if (head.kind === "refused") {
@@ -85,11 +111,15 @@ async function nearestPackageVerdict(directory: string, readHead: ReadHead): Pro
     return "unreadable package.json";
   }
 
-  return packageVerdict(head.text);
+  return packageVerdict(head.text, packageName);
 }
 
-async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Verdict> {
-  if (sourcePath === FANOUT_CHILD_SOURCE) {
+async function sourceVerdict(
+  sourcePath: string,
+  owner: SourcePackage,
+  readHead: ReadHead,
+): Promise<Verdict> {
+  if (sourcePath === owner.inlineSource) {
     return "own";
   }
 
@@ -97,7 +127,7 @@ async function sourceVerdict(sourcePath: string, readHead: ReadHead): Promise<Ve
     return "relative path";
   }
 
-  return nearestPackageVerdict(path.dirname(sourcePath), readHead);
+  return nearestPackageVerdict(path.dirname(sourcePath), owner.name, readHead);
 }
 
 function proofOf(verdict: Verdict): AgentToolProof {
@@ -133,15 +163,34 @@ function answerOf(sourcePath: string, verdict: Verdict, logged: Set<string>): Ag
 export function createAgentToolSource(
   readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
 ): AgentToolSource {
+  const proof = createSourceProof(PI_SUBAGENTS, readHead);
+  return {
+    isPiSubagents: async (sourcePath) => (await proof(sourcePath)) === "own",
+    proofOf: proof,
+  };
+}
+
+/**
+ * D-RG5-04: the proof that a `workflow` tool is pi-dynamic-workflows' own,
+ * by the nearest `package.json` above its source, with the answers, reads,
+ * and debug lines of `createAgentToolSource`.
+ */
+export function createWorkflowToolSource(
+  readHead: (file: string, maxBytes: number) => Promise<FileHead> = readFileHead,
+): ToolSourceProof {
+  return createSourceProof(WORKFLOW_ENGINE, readHead);
+}
+
+function createSourceProof(owner: SourcePackage, readHead: ReadHead): ToolSourceProof {
   const answers = new Map<string, Promise<AgentToolProof>>();
   const logged = new Set<string>();
-  const proof = (sourcePath: string): Promise<AgentToolProof> => {
+  return (sourcePath) => {
     const known = answers.get(sourcePath);
     if (known !== undefined) {
       return known;
     }
 
-    const answer = sourceVerdict(sourcePath, readHead).then((verdict) => {
+    const answer = sourceVerdict(sourcePath, owner, readHead).then((verdict) => {
       if (verdict === "package.json read failed") {
         answers.delete(sourcePath);
       }
@@ -150,10 +199,5 @@ export function createAgentToolSource(
     });
     answers.set(sourcePath, answer);
     return answer;
-  };
-
-  return {
-    isPiSubagents: async (sourcePath) => (await proof(sourcePath)) === "own",
-    proofOf: proof,
   };
 }

@@ -381,6 +381,20 @@ function subagentTool(name = "subagent"): ToolInfo {
   } satisfies ToolInfo;
 }
 
+const WORKFLOW_SOURCE = "/peers/pi-dynamic-workflows/extensions/workflow.ts";
+
+function workflowTool(): ToolInfo {
+  return {
+    ...toolInfo("workflow"),
+    sourceInfo: {
+      origin: "top-level",
+      path: WORKFLOW_SOURCE,
+      scope: "temporary",
+      source: "cli",
+    },
+  } satisfies ToolInfo;
+}
+
 for (const own of [true, false]) {
   test(`answers ${own} for the subagent tool from the source proof of its path, after one tool read (D-RG4-01)`, async () => {
     // arrange
@@ -480,6 +494,45 @@ for (const { label, piName, tools } of [
     verify(pi);
   });
 }
+
+for (const proof of ["own", "foreign", "unknown"] as const) {
+  test(`D-RG5-04: gives the proof ${proof} of the workflow tool's source, after one tool read`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([workflowTool()]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(true, []), (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve(proof);
+    });
+
+    // act
+    const answer = await hookToolView.workflowToolProof("workflow");
+
+    // assert
+    assert.strictEqual(answer, proof);
+    assert.deepStrictEqual(asked, [WORKFLOW_SOURCE]);
+    verify(pi);
+  });
+}
+
+test("D-RG5-04: proves a tool of another name foreign as a workflow tool, with no read", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked), (sourcePath) => {
+    asked.push(sourcePath);
+    return Promise.resolve("own");
+  });
+
+  // act
+  const answer = await hookToolView.workflowToolProof("subagent");
+
+  // assert
+  assert.strictEqual(answer, "foreign");
+  assert.deepStrictEqual(asked, []);
+  verify(pi);
+});
 
 test("reads the package of a source path once for the subagent and subagent_launch tools (D-RG4-01, D-RG4-02)", async () => {
   // arrange

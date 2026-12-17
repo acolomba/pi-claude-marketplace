@@ -28,6 +28,7 @@ import {
   SKILL_BLOCKED,
   STAGED_REVIEW,
   toolCall,
+  workflowView,
 } from "./tool-call-doubles.ts";
 
 import type { ChildLimits } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/child-limits.ts";
@@ -738,6 +739,53 @@ for (const rule of ["Agent", "Task"]) {
     verify(view);
   });
 }
+
+test("D-RG5-04: a Workflow limit refuses a workflow call after the hooks", async () => {
+  // arrange
+  const view = workflowView("workflow", Promise.resolve("own"));
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, { view });
+
+  // act
+  const refusal = await judge.late(
+    toolCall("workflow", { script: "await agent('Run the tests.');" }),
+    quietContext(),
+    ["Workflow"],
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Permission to use Workflow has been denied.",
+  });
+  verify(view);
+});
+
+test("D-RG5-07: an inherited Workflow refuses a workflow call before the hooks with the child text", async () => {
+  // arrange
+  const view = workflowView("workflow", Promise.resolve("own"));
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Workflow"), { view });
+
+  // act
+  const refusal = await judge.early(toolCall("workflow", {}), quietContext(), []);
+
+  // assert
+  assert.deepStrictEqual(refusal, disabledInChild("workflow"));
+  verify(view);
+});
+
+test("D-RG4-01: an inherited Workflow passes a workflow tool from another source", async () => {
+  // arrange
+  const view = workflowView("workflow", Promise.resolve("foreign"));
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Workflow"), { view });
+
+  // act
+  const refusal = await judge.early(toolCall("workflow", {}), quietContext(), []);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
 
 test("D-RG5-07: an inherited Agent refuses a resume of a child before the hooks with the child text", async () => {
   // arrange

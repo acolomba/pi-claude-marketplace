@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { createAgentToolSource } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
+import {
+  createAgentToolSource,
+  createWorkflowToolSource,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import { readFileHead } from "../../../extensions/pi-claude-marketplace/bridges/hooks/bounded-read.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
@@ -401,4 +404,39 @@ test("D-RG4-01: two asks of one path at once share one read", async (t) => {
     path.join(path.dirname(source), "package.json"),
     path.join(path.dirname(path.dirname(source)), "package.json"),
   ]);
+});
+
+for (const { label, packageJson, proof } of [
+  {
+    label: "names pi-dynamic-workflows",
+    packageJson: '{"name":"@quintinshaw/pi-dynamic-workflows","version":"3.15.0"}',
+    proof: "own",
+  },
+  { label: "names pi-subagents", packageJson: '{"name":"pi-subagents"}', proof: "foreign" },
+]) {
+  test(`D-RG5-04: a workflow tool whose nearest package.json ${label} proves ${proof}`, async (t) => {
+    // arrange
+    const source = await packageSource(t, packageJson);
+    const workflowToolSource = createWorkflowToolSource();
+
+    // act
+    const answer = await workflowToolSource(source);
+
+    // assert
+    assert.strictEqual(answer, proof);
+  });
+}
+
+test("D-RG5-04: the fan-out child path of pi-subagents proves nothing about a workflow tool", async (t) => {
+  // arrange
+  captureDebugLog(t);
+  const files: string[] = [];
+  const workflowToolSource = createWorkflowToolSource(recordingReader(files));
+
+  // act
+  const answer = await workflowToolSource(FANOUT_CHILD_SOURCE);
+
+  // assert
+  assert.strictEqual(answer, "unknown");
+  assert.deepStrictEqual(files, []);
 });

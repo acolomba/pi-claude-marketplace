@@ -137,6 +137,15 @@ The forms of a shell command, from runs c22, c23, c30, and c31. Run c22 and c30 
 
 In run c32, hooks whose `if` names the form as written also ran: `Bash(sudo *)` for `sudo rm a`, `Bash(env *)` for `env rm a`, `Bash(timeout *)` for `timeout 5 rm a`, `Bash(nohup *)` for `nohup rm a`, `Bash(command *)` for `command rm a`, `Bash(/bin/rm *)` for `/bin/rm a`, and `Bash(FOO=1 *)` for `FOO=1 rm a` `[probe c32]`. So Claude Code judges a command as written and again behind each assignment and wrapper. A tool limit also judges a command by its name without its path. A hook's `if` does not.
 
+The `Workflow` tool, from runs c26 to c29. Each run typed a skill, and the model then called `Workflow` with a script that starts one agent `[probe c26, c27, c28, c29]`.
+
+| `disallowed-tools` | Result                                                                                                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none (c28)         | the workflow ran its agent                                                                                                                                                                                                                                          |
+| `Workflow` (c27)   | refused with `Permission to use Workflow has been denied.`                                                                                                                                                                                                          |
+| `Agent Task` (c26) | the workflow ran, and its agent ran `Bash`                                                                                                                                                                                                                          |
+| `Bash` (c29)       | the workflow ran. Its agent's request had no `Bash` tool, and a `Bash` call got `<tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>`. So a workflow's agents inherit the limits |
+
 ### What the model reads
 
 | Refused call                                   | Text of the tool result                                                                                                                  | Hooks                                                       | Evidence         |

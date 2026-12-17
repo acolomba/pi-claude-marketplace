@@ -28,6 +28,7 @@ function shapeOf(limit: ToolLimit): Record<string, unknown> {
     case "tool":
     case "agent":
     case "mcp":
+    case "workflow":
       return { ...limit };
   }
 }
@@ -83,6 +84,9 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     "Skill(*)",
     "Skill(demo:review",
     "Skill(demo:review)",
+    "Workflow",
+    "Workflow(review)",
+    "workflow",
     "WebFetch",
     "(Write)",
     "bash",
@@ -122,6 +126,8 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     { kind: "skill", whole: true },
     { kind: "skill", whole: true },
     { kind: "skill", whole: false },
+    { kind: "workflow" },
+    { kind: "workflow" },
     { kind: "tool", claudeName: "Write", piName: "write" },
     { kind: "command", claudeName: "Bash", piName: "bash" },
     { kind: "path" },
@@ -248,6 +254,7 @@ for (const { rule, ctx, specifier } of [
   { rule: "Agent", ctx: quietContext, specifier: false },
   { rule: "Skill(demo:review)", ctx: quietContext, specifier: true },
   { rule: "Skill", ctx: quietContext, specifier: false },
+  { rule: "Workflow(review)", ctx: quietContext, specifier: false },
   { rule: "Write", ctx: quietContext, specifier: false },
   { rule: "mcp__plugin_demo_srv", ctx: quietContext, specifier: false },
 ]) {

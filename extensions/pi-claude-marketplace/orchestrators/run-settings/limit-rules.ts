@@ -10,8 +10,9 @@
 // limit every agent type; `Agent(<type>)` limits that type, and a plugin
 // agent's type also names the alias install gives its file (AG-1a). `Skill`
 // with no name limits the whole tool, and `Skill(<name>)` the plugin skills
-// and commands that `<name>` names. `mcp__<server>__<tool>` limits one tool,
-// and `mcp__<server>` and `mcp__<server>__*` a whole server.
+// and commands that `<name>` names. `Workflow`, with or without a specifier,
+// limits pi-dynamic-workflows' `workflow` tool. `mcp__<server>__<tool>`
+// limits one tool, and `mcp__<server>` and `mcp__<server>__*` a whole server.
 
 import { homedir } from "node:os";
 
@@ -84,8 +85,13 @@ export interface SkillLimit {
   readonly names: ((claudeName: string) => boolean) | undefined;
 }
 
+/** A `Workflow` rule: every call of pi-dynamic-workflows' `workflow` tool. */
+export interface WorkflowLimit {
+  readonly kind: "workflow";
+}
+
 export type ToolLimit =
-  WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit;
+  WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit | WorkflowLimit;
 
 /** The reads of Pi's tools and commands that the judges make. */
 export type PiTools = Pick<ExtensionAPI, "getActiveTools" | "getAllTools" | "getCommands">;
@@ -99,6 +105,8 @@ export interface CompiledLimits {
 const WHOLE_SERVER_SUFFIX = "__*";
 
 export const SKILL_TOOL = "Skill";
+
+export const WORKFLOW_TOOL = "Workflow";
 
 const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
   Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
@@ -203,6 +211,12 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
     return skillLimit(rule, open);
   }
 
+  // A specifier that Claude Code might read for `Workflow` is not known
+  // here, so the rule limits the whole tool: a limit must not fail open.
+  if (claudeName === WORKFLOW_TOOL) {
+    return { kind: "workflow" };
+  }
+
   const piName = PI_TOOL_NAMES.get(claudeName);
   if (piName === undefined) {
     return undefined;
@@ -297,6 +311,7 @@ export function hasSpecifier(limit: ToolLimit): boolean {
       return limit.names !== undefined;
     case "tool":
     case "mcp":
+    case "workflow":
       return false;
   }
 }

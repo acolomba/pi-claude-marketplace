@@ -791,6 +791,39 @@ Feature: Skill run tool limits
       | assistant   | tool call run_plugin_command {"command":"demo:ship"}                                                                                                                                                                                                       |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                                                                                                                                                                     |
 
+  Scenario: A Workflow limit refuses a call of pi-dynamic-workflows' workflow tool
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-dynamic-workflows |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "scan" described as "Scans the project." that returns "Scan done."
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the project.
+      disallowed-tools: Workflow
+      ---
+
+      Keep the project as it is.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments            |
+      |       | workflow | {"name":"demo:scan"} |
+      | Kept. |          |                      |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                           |
+      | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the project as it is.\n</skill> |
+      | assistant   | tool call workflow {"name":"demo:scan"}                                                                                                                                                                                                        |
+      | tool result | workflow failed: Permission to use Workflow has been denied.                                                                                                                                                                                   |
+
   Scenario: A background child refuses a tool that the run which started it limits
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

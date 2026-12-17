@@ -49,7 +49,9 @@ import {
   agentStart,
   judgeAgentCall,
   judgeSkillCall,
+  judgeWorkflowCall,
   mayBeAgentTool,
+  mayBeWorkflowTool,
   skillStart,
   wholeAgentRefuses,
 } from "./start-limits.ts";
@@ -207,8 +209,8 @@ export function createToolLimitJudge(
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
   const compileLimits = createLimitCompiler(inheritedRules);
 
-  // D-RG5-07: an inherited whole `Skill` or `Agent` rule, with the child
-  // text. A PreToolUse hook can rewrite a call that starts nothing into one
+  // D-RG5-07: an inherited whole `Skill`, `Workflow`, or `Agent` rule, with
+  // the child text. A PreToolUse hook can rewrite a call that starts nothing into one
   // that starts a skill or a child, so both judges ask this.
   async function inheritedStartRefusal(
     whole: readonly ToolLimit[],
@@ -218,6 +220,13 @@ export function createToolLimitJudge(
     if (
       whole.some((limit) => limit.kind === "skill") &&
       skillStart(pi, pluginNames, home, event, ctx) !== undefined
+    ) {
+      return disabledInChild(event.toolName);
+    }
+
+    if (
+      whole.some((limit) => limit.kind === "workflow") &&
+      (await mayBeWorkflowTool(view, event.toolName))
     ) {
       return disabledInChild(event.toolName);
     }
@@ -275,6 +284,7 @@ export function createToolLimitJudge(
         mcpRefusal(pi, view, limits, event, noSuchTool) ??
         commandRefusal(judged, event, ctx) ??
         (await judgeAgentCall(pi, view, judged, event)) ??
+        (await judgeWorkflowCall(view, judged, event)) ??
         (await judgeSkillCall(pi, pluginNames, home, judged, event, ctx))
       );
     },

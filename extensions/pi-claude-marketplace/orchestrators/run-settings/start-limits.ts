@@ -46,7 +46,10 @@
 
 import path from "node:path";
 
-import { SUBAGENT_LAUNCH_TOOL_NAME } from "../../bridges/hooks/mcp-tool-view.ts";
+import {
+  SUBAGENT_LAUNCH_TOOL_NAME,
+  WORKFLOW_TOOL_NAME,
+} from "../../bridges/hooks/mcp-tool-view.ts";
 import {
   isAgentSubagentCall,
   startsWorkflowChildren,
@@ -57,7 +60,7 @@ import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
 import { skillReadPath, stagedSkillName } from "../skill-invocation.ts";
 
-import { denied, SKILL_TOOL } from "./limit-rules.ts";
+import { denied, SKILL_TOOL, WORKFLOW_TOOL } from "./limit-rules.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type {
@@ -307,6 +310,32 @@ function agentRefusal(
         block: true,
         reason: `Agent type '${showHiddenCharacters(String(typed.agentType))}' has been denied by permission rule '${showHiddenCharacters(typed.rule)}' from command.`,
       };
+}
+
+/**
+ * D-RG5-04: whether a call is one of pi-dynamic-workflows' `workflow` tool,
+ * whose source the view does not prove foreign. One whose source proves
+ * nothing counts, because a limit must not fail open.
+ */
+export async function mayBeWorkflowTool(view: HookToolView, toolName: string): Promise<boolean> {
+  return toolName === WORKFLOW_TOOL_NAME && (await view.workflowToolProof(toolName)) !== "foreign";
+}
+
+/**
+ * D-RG5-04: Claude Code's text for a call of pi-dynamic-workflows' `workflow`
+ * tool under a `Workflow` limit. Claude Code 2.1.348 refused its own
+ * `Workflow` tool with it. An `Agent` limit does not refuse the call, as in
+ * Claude Code.
+ */
+export async function judgeWorkflowCall(
+  view: HookToolView,
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+): Promise<ToolCallEventResult | undefined> {
+  return limits.some((limit) => limit.kind === "workflow") &&
+    (await mayBeWorkflowTool(view, event.toolName))
+    ? denied(WORKFLOW_TOOL)
+    : undefined;
 }
 
 /**

@@ -3911,6 +3911,10 @@ function createProxyRuleView(applies: boolean, log: string[]): HookToolView {
       log.push(`agentToolProof ${piName}`);
       return Promise.resolve("foreign");
     },
+    workflowToolProof: (piName) => {
+      log.push(`workflowToolProof ${piName}`);
+      return Promise.resolve("foreign");
+    },
   };
 }
 
@@ -6056,6 +6060,7 @@ function createBuiltinToolView(identified: string[]): HookToolView {
     proxyRuleApplies: () => false,
     agentTool: () => Promise.resolve(false),
     agentToolProof: () => Promise.resolve("foreign"),
+    workflowToolProof: () => Promise.resolve("foreign"),
   };
 }
 
@@ -8293,6 +8298,10 @@ function createAgentToolView(own: boolean, asked: string[]): HookToolView {
       return Promise.resolve(
         own && (piName === "subagent" || piName === "subagent_launch") ? "own" : "foreign",
       );
+    },
+    workflowToolProof: (piName) => {
+      asked.push(piName);
+      return Promise.resolve("foreign");
     },
   };
 }

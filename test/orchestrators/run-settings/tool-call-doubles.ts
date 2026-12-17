@@ -77,6 +77,15 @@ export function provingView(toolName: string, proof: Promise<AgentToolProof>): H
   return view;
 }
 
+/** A tool view that answers once what the source of the workflow tool `toolName` proves. */
+export function workflowView(toolName: string, proof: Promise<AgentToolProof>): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.workflowToolProof(toolName))
+    .thenReturn(proof)
+    .times(1);
+  return view;
+}
+
 /** A tool view that the judge may not call. */
 export function quietView(): HookToolView {
   return mock<HookToolView>({ exactParams: true, name: "hook tool view" });

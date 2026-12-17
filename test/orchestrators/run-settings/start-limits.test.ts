@@ -7,6 +7,7 @@ import { mock, verify, when } from "strong-mock";
 import {
   judgeAgentCall,
   judgeSkillCall,
+  judgeWorkflowCall,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/start-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { toolInfo } from "../../platform/pi-inventory-seed.ts";
@@ -30,6 +31,7 @@ import {
   skillCommand,
   STAGED_REVIEW,
   toolCall,
+  workflowView,
 } from "./tool-call-doubles.ts";
 
 import type { ExtensionAPI } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -1119,3 +1121,60 @@ test("FMRUN-02: a run_plugin_command call under no Skill limit passes without re
   verify(names);
   verify(ctx);
 });
+
+for (const { label, proof } of [
+  { label: "proves pi-dynamic-workflows' own", proof: "own" as const },
+  { label: "proves nothing", proof: "unknown" as const },
+]) {
+  test(`D-RG5-04: a Workflow limit refuses a workflow call whose source ${label}`, async () => {
+    // arrange
+    const view = workflowView("workflow", Promise.resolve(proof));
+
+    // act
+    const refusal = await judgeWorkflowCall(
+      view,
+      limitsOf(["Workflow"]),
+      toolCall("workflow", { script: "await agent('Run the tests.');" }),
+    );
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: "Permission to use Workflow has been denied.",
+    });
+    verify(view);
+  });
+}
+
+test("D-RG4-01: a Workflow limit passes a workflow tool from another source", async () => {
+  // arrange
+  const view = workflowView("workflow", Promise.resolve("foreign"));
+
+  // act
+  const refusal = await judgeWorkflowCall(
+    view,
+    limitsOf(["Workflow"]),
+    toolCall("workflow", { script: "await agent('Run the tests.');" }),
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+for (const { label, rules, toolName } of [
+  { label: "a workflow_control call", rules: ["Workflow"], toolName: "workflow_control" },
+  { label: "a workflow call under an Agent limit", rules: ["Agent", "Task"], toolName: "workflow" },
+]) {
+  test(`D-RG5-04: ${label} passes the Workflow judge and proves no source`, async () => {
+    // arrange
+    const view = quietView();
+
+    // act
+    const refusal = await judgeWorkflowCall(view, limitsOf(rules), toolCall(toolName, {}));
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}

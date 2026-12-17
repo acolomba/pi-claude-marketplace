@@ -27,11 +27,11 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { openNotificationSnapshot } from "../../shared/notification-run.ts";
 
-import { createAgentToolSource } from "./agent-tool-source.ts";
+import { createAgentToolSource, createWorkflowToolSource } from "./agent-tool-source.ts";
 
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionAPI, PiInventory } from "../../platform/pi-api.ts";
-import type { AgentToolProof, AgentToolSource } from "./agent-tool-source.ts";
+import type { AgentToolProof, AgentToolSource, ToolSourceProof } from "./agent-tool-source.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
@@ -45,6 +45,11 @@ const AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   SUBAGENT_TOOL_NAME,
   SUBAGENT_LAUNCH_TOOL_NAME,
 ]);
+
+/** The tool of pi-dynamic-workflows that runs a workflow script (D-RG5-04). */
+export const WORKFLOW_TOOL_NAME = "workflow";
+
+const WORKFLOW_TOOL_NAMES: ReadonlySet<string> = new Set([WORKFLOW_TOOL_NAME]);
 
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
@@ -68,6 +73,12 @@ export interface HookToolView {
    * list, are foreign; a read of Pi's tools that throws proves nothing.
    */
   agentToolProof(piName: string): Promise<AgentToolProof>;
+  /**
+   * D-RG5-04: what the source of the tool the event names `piName` proves
+   * about pi-dynamic-workflows, read as `agentToolProof` reads it. A name
+   * other than `workflow`, and a tool Pi does not list, are foreign.
+   */
+  workflowToolProof(piName: string): Promise<AgentToolProof>;
 }
 
 function asPiNames(piName: string): McpToolIdentity {
@@ -143,6 +154,9 @@ function createReadFailureReporter(): (error: unknown) => void {
  * throws proves nothing (D-RG5-04); `agentTool` answers false for both, so
  * the tool keeps its name.
  *
+ * D-RG5-04: `workflowToolProof` does the same for the name `workflow`,
+ * asking `workflowSource` whether the tool is pi-dynamic-workflows' own.
+ *
  * OBS-01: the first failed read of a generation, in `identify`, in
  * `agentTool`, or in a probe, writes one `mcp` debug line. Nothing reaches the
  * user.
@@ -150,24 +164,31 @@ function createReadFailureReporter(): (error: unknown) => void {
 export function createHookToolView(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands"> | undefined,
   agentSource: AgentToolSource = createAgentToolSource(),
+  workflowSource: ToolSourceProof = createWorkflowToolSource(),
 ): HookToolView {
   const reportReadFailure = createReadFailureReporter();
   let proxyRule: boolean | undefined;
-  const agentToolProof = async (piName: string): Promise<AgentToolProof> => {
-    if (pi === undefined || !AGENT_TOOL_NAMES.has(piName)) {
-      return "foreign";
-    }
+  const sourceProof =
+    (names: ReadonlySet<string>, proofOf: ToolSourceProof) =>
+    async (piName: string): Promise<AgentToolProof> => {
+      if (pi === undefined || !names.has(piName)) {
+        return "foreign";
+      }
 
-    let tool: PiTool | undefined;
-    try {
-      tool = pi.getAllTools().find((listed) => listed.name === piName);
-    } catch (error: unknown) {
-      reportReadFailure(error);
-      return "unknown";
-    }
+      let tool: PiTool | undefined;
+      try {
+        tool = pi.getAllTools().find((listed) => listed.name === piName);
+      } catch (error: unknown) {
+        reportReadFailure(error);
+        return "unknown";
+      }
 
-    return tool === undefined ? "foreign" : agentSource.proofOf(tool.sourceInfo.path);
-  };
+      return tool === undefined ? "foreign" : proofOf(tool.sourceInfo.path);
+    };
+
+  const agentToolProof = sourceProof(AGENT_TOOL_NAMES, (sourcePath) =>
+    agentSource.proofOf(sourcePath),
+  );
 
   return {
     proxyRuleApplies() {
@@ -209,5 +230,6 @@ export function createHookToolView(
     },
     agentTool: async (piName) => (await agentToolProof(piName)) === "own",
     agentToolProof,
+    workflowToolProof: sourceProof(WORKFLOW_TOOL_NAMES, workflowSource),
   };
 }
