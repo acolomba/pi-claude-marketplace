@@ -12,7 +12,11 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 
-import type { ForkStart } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
+import type {
+  ForkHooks,
+  ForkStart,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
+import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SubagentBusFake, SubagentBusFakeOptions } from "../../platform/subagent-bus-fake.ts";
 import type { TestContext } from "node:test";
 
@@ -25,6 +29,35 @@ const REQUEST = "prompt-template:subagent:request";
 const STARTED = "prompt-template:subagent:started";
 const RESPONSE = "prompt-template:subagent:response";
 const CANCEL = "prompt-template:subagent:cancel";
+
+const CTX = { mode: "rpc" } as unknown as ExtensionContext;
+
+/** One call of a fork's hooks, as the runner made it. */
+interface HookCall {
+  readonly hook: keyof ForkHooks;
+  readonly ctx: ExtensionContext;
+  readonly child: unknown;
+}
+
+// Hooks that record each call; `rejects` names the hooks that reject after
+// they record it.
+function recordingHooks(rejects: readonly (keyof ForkHooks)[] = []): {
+  readonly hooks: ForkHooks;
+  readonly calls: HookCall[];
+} {
+  const calls: HookCall[] = [];
+  const hookOf =
+    (hook: keyof ForkHooks) =>
+    (ctx: ExtensionContext, child: unknown): Promise<void> => {
+      calls.push({ hook, ctx, child });
+      return rejects.includes(hook) ? Promise.reject(new RangeError("hook")) : Promise.resolve();
+    };
+
+  return {
+    calls,
+    hooks: { started: hookOf("started"), stopped: hookOf("stopped"), failed: hookOf("failed") },
+  };
+}
 
 const DONE = { status: "completed", result: { kind: "text", text: "Done." } };
 
@@ -61,13 +94,18 @@ function delegatedAgent(bus: SubagentBusFake): unknown {
 
 function runnerOn(
   options: SubagentBusFakeOptions,
-  { env = {}, openLimits = false }: { env?: NodeJS.ProcessEnv; openLimits?: boolean } = {},
+  {
+    env = {},
+    openLimits = false,
+    hooks = recordingHooks().hooks,
+  }: { env?: NodeJS.ProcessEnv; openLimits?: boolean; hooks?: ForkHooks } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
   const runner = createForkRunner(bus, {
     env,
     createRequestId: () => REQUEST_ID,
     openLimits: () => (openLimits ? ["Bash"] : []),
+    hooks,
   });
   return { bus, runner };
 }
@@ -77,7 +115,7 @@ test("D-RG6-06: a fork inside a pi-subagents child runs inline and emits nothing
   const { bus, runner } = runnerOn({ owner: "registered" }, { env: { PI_SUBAGENT_CHILD: "1" } });
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "child" });
@@ -102,7 +140,7 @@ for (const { label, start, openLimits } of [
     const { bus, runner } = runnerOn({ owner: "registered" }, { openLimits });
 
     // act
-    const end = await runner.run(start);
+    const end = await runner.run(start, CTX);
 
     // assert
     assert.deepStrictEqual(end, { kind: "inline", reason: "pending" });
@@ -119,11 +157,14 @@ test("D-RG6-04: a general-purpose fork with an effort registers the agent at tha
   });
 
   // act
-  const end = await runner.run({
-    ...START,
-    fork: { agent: "general-purpose", waits: true },
-    settings: { effort: "high", limits: [] },
-  });
+  const end = await runner.run(
+    {
+      ...START,
+      fork: { agent: "general-purpose", waits: true },
+      settings: { effort: "high", limits: [] },
+    },
+    CTX,
+  );
 
   // assert
   assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
@@ -139,7 +180,7 @@ test("D-RG6-03: a fork that names Explore registers the Explore agent under a fo
   const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
 
   // act
-  await runner.run({ ...START, fork: { agent: "Explore", waits: true } });
+  await runner.run({ ...START, fork: { agent: "Explore", waits: true } }, CTX);
 
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
@@ -155,7 +196,7 @@ test("D-RG6-03: a fork that names an unknown agent registers the general-purpose
   const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
 
   // act
-  await runner.run({ ...START, fork: { agent: "nosuch", waits: true } });
+  await runner.run({ ...START, fork: { agent: "nosuch", waits: true } }, CTX);
 
   // assert
   assert.deepStrictEqual(registeredAgent(bus), { name: AGENT, definition: generalPurposeAgent() });
@@ -212,12 +253,15 @@ test("D-RG6-04: the skill's effort replaces the thinking level of the plugin age
   const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
 
   // act
-  await runner.run({
-    ...START,
-    cwd,
-    fork: { agent: "demo:reviewer", waits: true },
-    settings: { effort: "xhigh", limits: [] },
-  });
+  await runner.run(
+    {
+      ...START,
+      cwd,
+      fork: { agent: "demo:reviewer", waits: true },
+      settings: { effort: "xhigh", limits: [] },
+    },
+    CTX,
+  );
 
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
@@ -232,7 +276,7 @@ test("D-RG6-04: a skill with no effort keeps the plugin agent's own thinking lev
   const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
 
   // act
-  await runner.run({ ...START, cwd, fork: { agent: "demo:reviewer", waits: true } });
+  await runner.run({ ...START, cwd, fork: { agent: "demo:reviewer", waits: true } }, CTX);
 
   // assert
   assert.deepStrictEqual(registeredAgent(bus), {
@@ -246,7 +290,7 @@ test("FMRUN-04: a fork with no registration owner runs inline as not loaded", as
   const { bus, runner } = runnerOn({});
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
@@ -261,7 +305,7 @@ test("R11: a refused registration fails the fork with the reason and delegates n
   const { bus, runner } = runnerOn({ owner: "refused", refusal: "too many agents" });
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "result", status: "failed", text: "too many agents" });
@@ -276,7 +320,7 @@ test("FMRUN-04: an unanswered delegation runs inline as not loaded and disposes 
   const { bus, runner } = runnerOn({ owner: "registered" });
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
@@ -292,7 +336,7 @@ test("FMRUN-04 / T-06-04: a fork registers, delegates, waits, and disposes in th
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
 
   // act
-  const running = runner.run(START);
+  const running = runner.run(START, CTX);
   await delegationOpened();
   const disposedWhileRunning = bus.disposals();
   bus.respond(REQUEST_ID, { status: "completed", result: { kind: "text", text: "Done." } });
@@ -327,7 +371,7 @@ test("FMRUN-04 / T-06-04: a fork registers, delegates, waits, and disposes in th
 test("R9: endAll cancels an open delegation and ends its wait as a shutdown", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
-  const running = runner.run(START);
+  const running = runner.run(START, CTX);
   await delegationOpened();
 
   // act
@@ -343,7 +387,7 @@ test("R9: endAll cancels an open delegation and ends its wait as a shutdown", as
 test("T-06-02: endAll while the fork's agent resolves ends the fork as a shutdown and sends nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
-  const running = runner.run(START);
+  const running = runner.run(START, CTX);
 
   // act
   runner.endAll();
@@ -372,7 +416,7 @@ for (const value of ["0", "", "true", undefined]) {
     const { bus, runner } = runnerOn({}, { env });
 
     // act
-    const end = await runner.run(START);
+    const end = await runner.run(START, CTX);
 
     // assert
     assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
@@ -389,7 +433,7 @@ test("NFR-2: a registration whose emit throws runs inline as not loaded and disp
   const { bus, runner } = runnerOn({ owner: "registered", throwOn: REGISTER });
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
@@ -405,7 +449,7 @@ test("NFR-2: a delegation whose emit throws runs inline as not loaded and holds 
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started", throwOn: REQUEST });
 
   // act
-  const end = await runner.run(START);
+  const end = await runner.run(START, CTX);
 
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
@@ -423,7 +467,7 @@ test("NFR-2: a delegation whose emit throws runs inline as not loaded and holds 
 test("R9: a response after endAll changes nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
-  const running = runner.run(START);
+  const running = runner.run(START, CTX);
   await delegationOpened();
   runner.endAll();
   const end = await running;
@@ -440,7 +484,7 @@ test("NFR-2: endAll whose cancel emit throws gives one debug line and still ends
   // arrange
   const logged = captureDebugLog(t);
   const { runner } = runnerOn({ owner: "registered", answer: "started", throwOn: CANCEL });
-  const running = runner.run(START);
+  const running = runner.run(START, CTX);
   await delegationOpened();
 
   // act
@@ -514,9 +558,254 @@ for (const { label, terminal, end } of [
     const { runner } = runnerOn({ owner: "registered", answer: "terminal", terminal });
 
     // act
-    const ended = await runner.run(START);
+    const ended = await runner.run(START, CTX);
 
     // assert
     assert.deepStrictEqual(ended, end);
   });
 }
+
+const CHILD = { agentId: REQUEST_ID, agentType: "general-purpose" };
+
+test("D-RG6-03: a fork runs its start hooks once delegated, waits for them, then runs its stop hooks with the run id", async () => {
+  // arrange
+  const recording = recordingHooks();
+  let releaseStart = (): void => undefined;
+  const startHeld = new Promise<void>((resolve) => {
+    releaseStart = resolve;
+  });
+  let sentSoFar = (): string[] => [];
+  const sentAtStart: string[] = [];
+  const hooks: ForkHooks = {
+    ...recording.hooks,
+    started: async (ctx, child) => {
+      sentAtStart.push(...sentSoFar());
+      await recording.hooks.started(ctx, child);
+      await startHeld;
+    },
+  };
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" }, { hooks });
+  sentSoFar = () => bus.emitted.map(({ channel }) => channel);
+
+  // act
+  const running = runner.run(START, CTX);
+  await delegationOpened();
+  bus.respond(REQUEST_ID, { status: "completed", runId: "run-7", result: DONE.result });
+  await delegationOpened();
+  const callsWhileStartHeld = recording.calls.map(({ hook }) => hook);
+  releaseStart();
+  const end = await running;
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(sentAtStart, [REGISTER, REQUEST, STARTED]);
+  assert.deepStrictEqual(callsWhileStartHeld, ["started"]);
+  assert.deepStrictEqual(recording.calls, [
+    { hook: "started", ctx: CTX, child: CHILD },
+    {
+      hook: "stopped",
+      ctx: CTX,
+      child: { ...CHILD, finalOutput: "Done.", runId: "run-7" },
+    },
+  ]);
+});
+
+test("D-RG6-03: the hooks of a fork name its agent as Claude Code does", async () => {
+  // arrange
+  const recording = recordingHooks();
+  const { runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { hooks: recording.hooks },
+  );
+
+  // act
+  await runner.run({ ...START, fork: { agent: "Explore", waits: true } }, CTX);
+
+  // assert
+  assert.deepStrictEqual(
+    recording.calls.map(({ child }) => child),
+    [
+      { agentId: REQUEST_ID, agentType: "Explore" },
+      { agentId: REQUEST_ID, agentType: "Explore", finalOutput: "Done.", runId: undefined },
+    ],
+  );
+});
+
+for (const { label, terminal } of [
+  { label: "a completed child with no text", terminal: { status: "completed" } },
+  {
+    label: "a completed child whose text is blank",
+    terminal: { status: "completed", result: { kind: "text", text: "  \n" } },
+  },
+  {
+    label: "a child that pi-subagents fails for giving no text",
+    terminal: { status: "failed", error: NO_OUTPUT },
+  },
+]) {
+  test(`D-RG6-03: ${label} runs the stop hooks with an empty last message`, async () => {
+    // arrange
+    const recording = recordingHooks();
+    const { runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal },
+      { hooks: recording.hooks },
+    );
+
+    // act
+    await runner.run(START, CTX);
+
+    // assert
+    assert.deepStrictEqual(recording.calls.at(-1), {
+      hook: "stopped",
+      ctx: CTX,
+      child: { ...CHILD, finalOutput: "", runId: undefined },
+    });
+  });
+}
+
+for (const { label, error, shown } of [
+  {
+    label: "the first paragraph of its error",
+    error: "The provider refused the request.\n\nRun run-7 failed.",
+    shown: "The provider refused the request.",
+  },
+  { label: "an empty error when it has none", error: undefined, shown: "" },
+]) {
+  test(`D-RG6-03: a failed fork runs the stop failure hooks with ${label}`, async () => {
+    // arrange
+    const recording = recordingHooks();
+    const { runner } = runnerOn(
+      {
+        owner: "registered",
+        answer: "terminal",
+        terminal: error === undefined ? { status: "failed" } : { status: "failed", error },
+      },
+      { hooks: recording.hooks },
+    );
+
+    // act
+    await runner.run(START, CTX);
+
+    // assert
+    assert.deepStrictEqual(
+      recording.calls.map(({ hook, child }) => ({ hook, child })),
+      [
+        { hook: "started", child: CHILD },
+        { hook: "failed", child: { ...CHILD, error: shown } },
+      ],
+    );
+  });
+}
+
+test("D-RG6-03: a cancelled fork runs no stop hooks", async () => {
+  // arrange
+  const recording = recordingHooks();
+  const { runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: { status: "cancelled" } },
+    { hooks: recording.hooks },
+  );
+
+  // act
+  await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(
+    recording.calls.map(({ hook }) => hook),
+    ["started"],
+  );
+});
+
+test("D-RG6-03: a fork that runs in the session runs no hooks", async () => {
+  // arrange
+  const recording = recordingHooks();
+  const { runner } = runnerOn({ owner: "none" }, { hooks: recording.hooks });
+
+  // act
+  await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(recording.calls, []);
+});
+
+test("T-06-02: endAll while the start hooks run cancels the delegation and runs no stop hooks", async () => {
+  // arrange
+  const recording = recordingHooks();
+  let endAll = (): void => undefined;
+  const hooks: ForkHooks = {
+    ...recording.hooks,
+    started: async (ctx, child) => {
+      await recording.hooks.started(ctx, child);
+      endAll();
+    },
+  };
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" }, { hooks });
+  endAll = runner.endAll;
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "shutdown" });
+  assert.deepStrictEqual(bus.emitted.slice(3), [{ channel: CANCEL, data: IDS }]);
+  assert.deepStrictEqual(
+    recording.calls.map(({ hook }) => hook),
+    ["started"],
+  );
+});
+
+for (const { hook, terminal, end } of [
+  {
+    hook: "started",
+    terminal: DONE,
+    end: { kind: "result", status: "completed", text: "Done." },
+  },
+  {
+    hook: "stopped",
+    terminal: DONE,
+    end: { kind: "result", status: "completed", text: "Done." },
+  },
+  {
+    hook: "failed",
+    terminal: { status: "failed", error: "boom" },
+    end: { kind: "result", status: "failed", text: "boom" },
+  },
+] as const) {
+  test(`NFR-2: a ${hook} hook run that rejects gives one debug line and keeps the fork's end`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const recording = recordingHooks([hook]);
+    const { runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal },
+      { hooks: recording.hooks },
+    );
+    const event = { started: "SubagentStart", stopped: "SubagentStop", failed: "StopFailure" }[
+      hook
+    ];
+
+    // act
+    const ended = await runner.run(START, CTX);
+
+    // assert
+    assert.deepStrictEqual(ended, end);
+    assert.deepStrictEqual(logged, [`[fork] fork ${event} hooks failed (RangeError)`]);
+  });
+}
+
+test("NFR-2: a hook run that rejects with no error is named by its type", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const hooks: ForkHooks = {
+    ...recordingHooks().hooks,
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the case proves how a non-error rejection is named
+    started: () => Promise.reject("no"),
+  };
+  const { runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    { hooks },
+  );
+
+  // act
+  await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(logged, ["[fork] fork SubagentStart hooks failed (string)"]);
+});

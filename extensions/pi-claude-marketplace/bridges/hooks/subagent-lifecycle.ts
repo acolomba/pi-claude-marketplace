@@ -72,14 +72,13 @@ import {
   isAgentSubagentCall,
 } from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { openNotificationRun } from "../../shared/notification-run.ts";
 
 import { readChildLastMessage } from "./child-last-message.ts";
 import { readSessionHeaderId } from "./child-root-session.ts";
-import { collectBucketOutcomes } from "./dispatch.ts";
 import { SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
+import { runObservedSubagentStop } from "./observed-subagent.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
-import { laneFires, runStopFailureEvent, showStopNotices } from "./settle.ts";
+import { runStopFailureEvent } from "./settle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 import { WORKFLOW_STATUS_READER } from "./workflow-status.ts";
 
@@ -91,10 +90,8 @@ import type {
   ToolResultEvent,
 } from "../../platform/pi-api.ts";
 import type { HookExecutor } from "./dispatch.ts";
-import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { HooksRuntime } from "./runtime.ts";
-import type { StopLane } from "./settle.ts";
 import type { WorkflowStatus, WorkflowStatusReader } from "./workflow-status.ts";
 
 /** The proof that a tool is pi-subagents' own `subagent` tool (D-RG4-01). */
@@ -453,59 +450,21 @@ export function createSubagentLifecycle(
     return agentId;
   }
 
-  // Runs the SubagentStop hooks of a child that has ended. Its notices show
-  // as in a background child, and an answer that would continue the child
-  // writes one debug line, since the child has already ended.
-  async function stop(
+  const stop = (
     child: { readonly agentId: string; readonly agentType: string; readonly sessionFile: string },
     finalOutput: string | undefined,
     toolCallId: string,
     ctx: ExtensionContext,
-  ): Promise<void> {
-    const bucket = runtime.getRoutingBucket("SubagentStop");
-    if (bucket.length === 0) {
-      return;
-    }
-
-    const lane: StopLane = {
-      event: "SubagentStop",
-      agentId: child.agentId,
-      agentType: child.agentType,
-      agentTranscriptPath: child.sessionFile,
-    };
-    const event: SubagentStopEvent = {
-      agent_id: child.agentId,
-      agent_type: child.agentType,
-      stop_hook_active: false,
-      agent_transcript_path: child.sessionFile,
-      ...(finalOutput === undefined ? {} : { last_assistant_message: finalOutput }),
-    };
-    const outcomes = await collectBucketOutcomes(
+  ): Promise<void> =>
+    runObservedSubagentStop(
       runtime,
-      bucket,
-      event,
-      ctx,
       pi,
-      laneFires(lane),
+      ctx,
       executor,
+      { ...child, transcriptPath: child.sessionFile, finalOutput },
+      current,
+      `tool call ${toolCallId}`,
     );
-    if (!current()) {
-      return;
-    }
-
-    showStopNotices(runtime, ctx, openNotificationRun(pi, { kind: "hook" }), lane, outcomes);
-    const unreached = outcomes.filter(
-      ({ result }) =>
-        result.kind === "block" ||
-        result.kind === "stop" ||
-        (result.additionalContext !== undefined && result.additionalContext !== ""),
-    ).length;
-    if (unreached > 0) {
-      hookDebugLog(
-        `SubagentStop: ${unreached} block, stop, or context answer(s) cannot reach the foreground child of tool call ${toolCallId}`,
-      );
-    }
-  }
 
   async function onSingleUpdate(
     event: ToolExecutionUpdateEvent,

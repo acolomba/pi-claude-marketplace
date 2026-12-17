@@ -76,9 +76,14 @@ function expectDiagnostic(pi: ExtensionAPI, commandId: string, header: string, l
     .times(1);
 }
 
-function runnerEnding(end: ForkEnd): ForkRunner {
+function runnerEnding(end: ForkEnd, ctx: ExtensionContext): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
-  when(() => forks.run(START))
+  when(() =>
+    forks.run(
+      START,
+      It.matches((value) => value === ctx),
+    ),
+  )
     .thenResolve(end)
     .times(1);
   return forks;
@@ -104,7 +109,7 @@ test("FMRUN-04: a completed end posts the result under the typed line in a messa
   // arrange
   const pi = strictPi();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." });
+  const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx);
   expectPost(pi, "/skill:demo-fork\n\nDone.", "completed");
 
   // act
@@ -121,7 +126,7 @@ test("NFR-2: a post that throws gives one debug line and still handles the line"
   const logged = captureDebugLog(t);
   const pi = strictPi();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." });
+  const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx);
   when(() => {
     pi.sendMessage(
       {
@@ -163,7 +168,7 @@ for (const { subject, reason, header, line } of [
     // arrange
     const pi = strictPi();
     const ctx = rpcNotice(pi);
-    const forks = runnerEnding({ kind: "inline", reason });
+    const forks = runnerEnding({ kind: "inline", reason }, ctx);
     expectDiagnostic(pi, subject.commandId, header, line);
 
     // act
@@ -188,7 +193,7 @@ test("FMRUN-04: a result end posts the message and handles the line without the 
   // arrange
   const pi = strictPi();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "result", status: "failed", text: "boom" });
+  const forks = runnerEnding({ kind: "result", status: "failed", text: "boom" }, ctx);
   expectPost(pi, "/skill:demo-fork\n\nboom", "failed");
 
   // act
@@ -206,7 +211,7 @@ test("R9: a shutdown end handles the line and posts nothing", async () => {
   // arrange
   const pi = strictPi();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "shutdown" });
+  const forks = runnerEnding({ kind: "shutdown" }, ctx);
 
   // act
   const result = await runTypedFork(pi, ctx, forks, START, SKILL, () => {
@@ -223,7 +228,7 @@ test("FMRUN-04: a pending end runs the skill inline with no notice", async () =>
   // arrange
   const pi = strictPi();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "inline", reason: "pending" });
+  const forks = runnerEnding({ kind: "inline", reason: "pending" }, ctx);
 
   // act
   const result = await runTypedFork(pi, ctx, forks, START, SKILL, () => INLINE);

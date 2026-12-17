@@ -12,6 +12,12 @@
 // D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
 // the skill's effort wins over that agent's own thinking level.
 //
+// D-RG6-03 / HEVT-06: the main session runs SubagentStart once pi-subagents
+// answers the delegation, then SubagentStop for a completed fork or
+// StopFailure for a failed one, with Claude Code's name of the fork's agent.
+// A cancelled fork, one that runs in the session, and one that the shutdown
+// ends run neither.
+//
 // R9 / T-06-02: a wait ends only on pi-subagents' answer or at the session's
 // shutdown, which cancels each open delegation first; the runner sets no time
 // limit of its own.
@@ -22,13 +28,14 @@ import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
 import { forkLane } from "../../domain/fork-plan.ts";
 import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { resolveForkAgent } from "./plugin-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
 import type { ForkFrontmatter } from "../../domain/fork-plan.ts";
 import type { RunSettings } from "../../domain/run-settings.ts";
-import type { ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
+import type { ExtensionContext, ExtensionMode, PiEventBus } from "../../platform/pi-api.ts";
 import type { Delegation, DelegationResponse } from "../../platform/subagent-bus.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 
@@ -55,9 +62,30 @@ export type ForkEnd =
     }
   | { readonly kind: "shutdown" };
 
+type ForkResult = Extract<ForkEnd, { readonly kind: "result" }>;
+
+/** A fork's child as its subagent events name it: the request id and Claude Code's agent name. */
+export interface ForkChild {
+  readonly agentId: string;
+  readonly agentType: string;
+}
+
+/** The subagent events of a waiting fork, which the main session runs. */
+export interface ForkHooks {
+  readonly started: (ctx: ExtensionContext, child: ForkChild) => Promise<void>;
+  readonly stopped: (
+    ctx: ExtensionContext,
+    child: ForkChild & { readonly finalOutput: string; readonly runId: string | undefined },
+  ) => Promise<void>;
+  readonly failed: (
+    ctx: ExtensionContext,
+    child: ForkChild & { readonly error: string },
+  ) => Promise<void>;
+}
+
 /** The forks of one extension load. */
 export interface ForkRunner {
-  readonly run: (start: ForkStart) => Promise<ForkEnd>;
+  readonly run: (start: ForkStart, ctx: ExtensionContext) => Promise<ForkEnd>;
   /** Cancels each open delegation and ends its wait. */
   readonly endAll: () => void;
 }
@@ -67,6 +95,7 @@ export interface ForkRunnerOptions {
   readonly createRequestId?: () => string;
   /** The tool limits of the session's open run now; none while no run is open. */
   readonly openLimits: () => readonly string[];
+  readonly hooks: ForkHooks;
 }
 
 const SHUTDOWN: ForkEnd = { kind: "shutdown" };
@@ -81,7 +110,11 @@ const INTERRUPTED = "[Request interrupted by user]";
 // that starts so; Claude Code reads that end as a completed command.
 const NO_OUTPUT_PREFIX = "Subagent produced no output";
 
-const COMPLETED_EMPTY: ForkEnd = { kind: "result", status: "completed", text: COMMAND_COMPLETED };
+const COMPLETED_EMPTY: ForkResult = {
+  kind: "result",
+  status: "completed",
+  text: COMMAND_COMPLETED,
+};
 
 // pi-subagents adds a paragraph about the run after an error, which Claude
 // Code's text of a failed fork does not have.
@@ -91,7 +124,7 @@ function firstParagraph(text: string): string {
 }
 
 // The end that pi-subagents' `response` gives a fork.
-function forkEndOf(response: DelegationResponse): ForkEnd {
+function forkEndOf(response: DelegationResponse): ForkResult {
   const { status, text } = response;
   const error = response.error ?? "";
   if (status === "cancelled") {
@@ -132,40 +165,84 @@ interface OpenWait {
   readonly controller: AbortController;
 }
 
-function abortEnd(signal: AbortSignal): Promise<ForkEnd> {
+function aborted(signal: AbortSignal): Promise<undefined> {
   return new Promise((resolve) => {
     signal.addEventListener(
       "abort",
       () => {
-        resolve(SHUTDOWN);
+        resolve(undefined);
       },
       { once: true },
     );
   });
 }
 
+// NFR-2: a hook run that fails leaves the fork's end as it is.
+async function runHooks(event: string, hooks: () => Promise<void>): Promise<void> {
+  try {
+    await hooks();
+  } catch (error: unknown) {
+    const failure = error instanceof Error ? error.name : typeof error;
+    hookDebugLog(`fork ${event} hooks failed (${failure})`, "fork");
+  }
+}
+
 /** FMRUN-04: the runner of one extension load's forks over Pi's event bus. */
 export function createForkRunner(
   events: PiEventBus,
-  { env = process.env, createRequestId = randomUUID, openLimits }: ForkRunnerOptions,
+  { env = process.env, createRequestId = randomUUID, openLimits, hooks }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
   let shutdowns = 0;
 
-  const wait = async (delegation: Extract<Delegation, { kind: "answered" }>): Promise<ForkEnd> => {
+  // The response, or undefined when the shutdown ends the wait first. The
+  // wait is open while SubagentStart runs, so a shutdown then cancels it too.
+  const wait = async (
+    delegation: Extract<Delegation, { kind: "answered" }>,
+    ctx: ExtensionContext,
+    child: ForkChild,
+  ): Promise<DelegationResponse | undefined> => {
     const entry: OpenWait = { cancel: delegation.cancel, controller: new AbortController() };
     open.add(entry);
     try {
-      return await Promise.race([
-        delegation.response.then(forkEndOf),
-        abortEnd(entry.controller.signal),
-      ]);
+      const shutdown = aborted(entry.controller.signal);
+      await runHooks("SubagentStart", () => hooks.started(ctx, child));
+      return await Promise.race([delegation.response, shutdown]);
     } finally {
       open.delete(entry);
     }
   };
 
-  const run = async (start: ForkStart): Promise<ForkEnd> => {
+  const ended = async (
+    ctx: ExtensionContext,
+    child: ForkChild,
+    response: DelegationResponse,
+  ): Promise<ForkEnd> => {
+    const end = forkEndOf(response);
+    if (end.status === "completed") {
+      const text = response.status === "completed" ? response.text : "";
+      const finalOutput = text.trim() === "" ? "" : text;
+      await runHooks("SubagentStop", () =>
+        hooks.stopped(ctx, { ...child, finalOutput, runId: response.runId }),
+      );
+    } else if (end.status === "failed") {
+      const error = firstParagraph(response.error ?? "");
+      await runHooks("StopFailure", () => hooks.failed(ctx, { ...child, error }));
+    }
+
+    return end;
+  };
+
+  const waited = async (
+    delegation: Extract<Delegation, { kind: "answered" }>,
+    ctx: ExtensionContext,
+    child: ForkChild,
+  ): Promise<ForkEnd> => {
+    const response = await wait(delegation, ctx, child);
+    return response === undefined ? SHUTDOWN : ended(ctx, child, response);
+  };
+
+  const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
     if (isSubagentChild(env)) {
       return { kind: "inline", reason: "child" };
     }
@@ -205,7 +282,7 @@ export function createForkRunner(
         cwd: start.cwd,
       });
       return delegation.kind === "answered"
-        ? await wait(delegation)
+        ? await waited(delegation, ctx, { agentId: requestId, agentType: claudeName })
         : { kind: "inline", reason: "not-loaded" };
     } finally {
       registration.dispose();

@@ -95,7 +95,7 @@ export async function runTypedFork(
   inline: () => InputEventResult,
   createInvocationId: () => string = randomUUID,
 ): Promise<InputEventResult> {
-  const end = await forks.run(start);
+  const end = await forks.run(start, ctx);
   switch (end.kind) {
     case "result":
       postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });

@@ -378,9 +378,14 @@ function forkingInvoker(): SkillInvoker {
   return invokeSkill;
 }
 
-function forksEnding(end: ForkEnd): ForkRunner {
+function forksEnding(end: ForkEnd, ctx: ExtensionContext): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
-  when(() => forks.run(FORK_START))
+  when(() =>
+    forks.run(
+      FORK_START,
+      It.matches((value) => value === ctx),
+    ),
+  )
     .thenResolve(end)
     .times(1);
   return forks;
@@ -389,8 +394,8 @@ function forksEnding(end: ForkEnd): ForkRunner {
 test("FMRUN-04: a skill that forks posts the child's result, starts no run, and handles the line", async () => {
   // arrange
   const invokeSkill = forkingInvoker();
-  const forks = forksEnding({ kind: "result", status: "completed", text: "Hello, Ada." });
   const ctx = invocationContext(1, true, "rpc");
+  const forks = forksEnding({ kind: "result", status: "completed", text: "Hello, Ada." }, ctx);
   const { pi, input } = registerWithInvoker(invokeSkill, { forks });
   when(() => pi.getCommands())
     .thenReturn([GREET_SKILL])
@@ -435,7 +440,6 @@ for (const { reason, line } of [
   test(`HTYP-08: a fork that ends inline as ${reason} runs the skill inline with its settings and a notice`, async () => {
     // arrange
     const invokeSkill = forkingInvoker();
-    const forks = forksEnding({ kind: "inline", reason });
     const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
     when(() => {
       record.expect(GREET_BLOCK, { effort: "high", limits: [] });
@@ -443,6 +447,7 @@ for (const { reason, line } of [
       .thenReturn()
       .times(1);
     const ctx = invocationContext(1, true, "rpc");
+    const forks = forksEnding({ kind: "inline", reason }, ctx);
     when(() => ctx.mode)
       .thenReturn("rpc")
       .times(1);
@@ -489,11 +494,16 @@ for (const { reason, line } of [
 test("NFR-2: a fork that throws is reported as a usage error and the line is handled", async () => {
   // arrange
   const invokeSkill = forkingInvoker();
+  const ctx = invocationContext(1, true, "rpc");
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
-  when(() => forks.run(FORK_START))
+  when(() =>
+    forks.run(
+      FORK_START,
+      It.matches((value) => value === ctx),
+    ),
+  )
     .thenReject(new Error("bus gone"))
     .times(1);
-  const ctx = invocationContext(1, true, "rpc");
   when(() => ctx.mode)
     .thenReturn("rpc")
     .times(1);

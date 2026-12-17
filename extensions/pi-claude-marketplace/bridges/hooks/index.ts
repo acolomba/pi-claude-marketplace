@@ -21,6 +21,7 @@ import type { Dirent, Stats } from "node:fs";
 export { createHooksHydration, createHooksRouting } from "./event-router.ts";
 
 export type { HooksRouting, TypedExpansion, TypedExpansionResolver } from "./event-router.ts";
+export { createForkHookObserver } from "./observed-subagent.ts";
 export { createHooksRuntime } from "./runtime.ts";
 
 // LIFE-03 / D-63-02: hooks bridge read/write/remove primitives. Private

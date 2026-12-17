@@ -191,6 +191,8 @@ export interface DelegationResponse {
   /** The child's text result, or `""` when the response holds none. */
   readonly text: string;
   readonly error: string | undefined;
+  /** The run that pi-subagents gave the child, when the response names one. */
+  readonly runId: string | undefined;
 }
 
 /** A delegation pi-subagents did not receive, or one it answered. */
@@ -244,6 +246,13 @@ function isStartedOf(payload: unknown, ids: DelegationIds): boolean {
   }
 }
 
+// The response's `runId`, which the schema leaves out, so a value of another
+// type leaves the response as it is.
+function runIdField(payload: object): string | undefined {
+  const { runId } = payload as { readonly runId?: unknown };
+  return typeof runId === "string" ? runId : undefined;
+}
+
 // The response that `payload` gives the request, or undefined for another
 // request's, a malformed one, or one whose getter throws.
 function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | undefined {
@@ -256,6 +265,7 @@ function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | 
       status: payload.status,
       text: payload.result?.kind === "text" ? payload.result.text : "",
       error: payload.error,
+      runId: runIdField(payload),
     };
   } catch {
     return undefined;

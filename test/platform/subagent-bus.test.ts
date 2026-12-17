@@ -243,6 +243,7 @@ test("FMRUN-04: a delegation sends a fresh text request and answers with the chi
     status: "completed",
     text: "Done.",
     error: undefined,
+    runId: undefined,
   });
   assert.deepStrictEqual(bus.emitted.slice(0, 1), [
     {
@@ -293,6 +294,7 @@ test("FMRUN-04: a terminal response during the emit answers the delegation", asy
     status: "failed",
     text: "",
     error: "boom",
+    runId: undefined,
   });
   assert.deepStrictEqual([bus.listenerCount(STARTED), bus.listenerCount(RESPONSE)], [0, 0]);
 });
@@ -340,6 +342,7 @@ for (const changed of ["requestId", "ownerRunId", "nodeId"] as const) {
       status: "cancelled",
       text: "",
       error: undefined,
+      runId: undefined,
     });
   });
 }
@@ -438,6 +441,48 @@ test("T-06-01: a doubled response leaves the first result", async () => {
     status: "completed",
     text: "First.",
     error: undefined,
+    runId: undefined,
+  });
+});
+
+test("D-RG6-03: a response carries the run id that pi-subagents gave the child", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  bus.emitRaw(RESPONSE, {
+    ...IDS,
+    status: "completed",
+    runId: "run-7",
+    result: { kind: "text", text: "Done." },
+  });
+
+  // assert
+  assert.deepStrictEqual(await delegation.response, {
+    status: "completed",
+    text: "Done.",
+    error: undefined,
+    runId: "run-7",
+  });
+});
+
+test("D-RG6-03: a response whose run id is of another type keeps its end and has no run id", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  bus.emitRaw(RESPONSE, { ...IDS, status: "failed", error: "boom", runId: 7 });
+
+  // assert
+  assert.deepStrictEqual(await delegation.response, {
+    status: "failed",
+    text: "",
+    error: "boom",
+    runId: undefined,
   });
 });
 
@@ -495,6 +540,7 @@ for (const { label, payload } of [
       status: "cancelled",
       text: "",
       error: undefined,
+      runId: undefined,
     });
   });
 }

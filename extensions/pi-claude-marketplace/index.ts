@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 
 import {
   createHooksHydration,
+  createForkHookObserver,
   createHooksRouting,
   createHooksRuntime,
   readHooksJson,
@@ -160,8 +161,12 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   const runRecord = createRunRecord(pi, { env: process.env, child });
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A fork while a run's tool limits
-  // are open runs in the session, with those limits.
-  const forks = createForkRunner(pi.events, { openLimits: runRecord.limits });
+  // are open runs in the session, with those limits. The main session runs
+  // the subagent events of a waiting fork (D-RG6-03).
+  const forks = createForkRunner(pi.events, {
+    openLimits: runRecord.limits,
+    hooks: createForkHookObserver(hooksRuntime, pi),
+  });
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the skill alias handler, and the tool limit judge share, so all
   // see the same table. Creating it calls nothing on Pi.
