@@ -167,6 +167,12 @@ Pi has no Skill tool, so the model starts a plugin skill or command in one of tw
 
 The next model call is the first one that uses the settings. If the model reads a `SKILL.md` and calls a limited tool in the same message, that call is not limited, because Pi judges both calls before the read returns.
 
+The bridge knows a read by the path of the staged file, as the read gives it. Three reads give the model the skill's text and start nothing, so the skill's settings do not apply, and a `Skill` or `Skill(<name>)` limit does not refuse the read:
+
+- a read through a symbolic link to the staged file;
+- a read of the file by a name in another letter case, such as `skill.md`, on a file system that ignores the case;
+- in a project that is not trusted, a read of a project skill under a `Skill(<name>)` limit, because the bridge does not know the names of the project's skills there. A `Skill` limit on the whole tool still refuses it.
+
 ### Children
 
 - A pi-subagents background child gets the tool limits of the run that started it, for the whole life of the child. While a run has limits, the main Pi puts them in the variable `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and the child reads it when it loads (see [Environment variables](env-vars.md)). In the child, a limit on a whole tool gives Claude Code's child text, `Error: No such tool available: <tool>. <tool> is disabled for this session, in subagents as well as here.`, before any hook runs. A rule with a pattern, such as `Bash(rm *)`, gives the texts of the main session (D-RG5-07).
