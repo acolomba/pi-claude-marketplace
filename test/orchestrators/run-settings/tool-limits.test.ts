@@ -1176,14 +1176,21 @@ function commandsPi(...commands: PiCommand[]): ExtensionAPI {
   return pi;
 }
 
-/** A plugin name table that the judge reads once for the trusted project, mapping `skills`. */
-function namesOf(skills: Record<string, string>): Pick<PluginNamesCache, "get"> {
+/**
+ * A plugin name table that the judge reads once for the trusted project,
+ * mapping `skills`, and the Pi names of commands to their Claude-form names.
+ */
+function namesOf(
+  skills: Record<string, string>,
+  commands: Record<string, string> = {},
+): Pick<PluginNamesCache, "get"> {
   const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
   when(() => names.get("/project", true))
     .thenResolve({
       aliases: new Map(),
       skills: new Map(Object.entries(skills)),
-      commands: new Set(),
+      commands: new Set(Object.keys(commands)),
+      commandClaudeNames: new Map(Object.entries(commands)),
     })
     .times(1);
   return names;
@@ -1258,7 +1265,7 @@ test("FMRUN-02: the whole Skill limit refuses before a name limit, with its own 
   assert.deepStrictEqual(refusal, SKILL_DENIED);
 });
 
-for (const { rule, command, refusal } of [
+for (const { rule, command, refusal, claudeName } of [
   { rule: "Skill(demo:review)", command: "demo:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(demo:review)", command: "/demo:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(demo:review)", command: "demo:other", refusal: undefined },
@@ -1275,21 +1282,62 @@ for (const { rule, command, refusal } of [
   { rule: "Skill(review)", command: "demo:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(review)", command: "other:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(review)", command: "demo:revert", refusal: undefined },
+  {
+    rule: "Skill(demo:demo-lint)",
+    command: "demo:lint",
+    claudeName: "demo:demo-lint",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    rule: "Skill(demo:lint)",
+    command: "demo:lint",
+    claudeName: "demo:demo-lint",
+    refusal: undefined,
+  },
+  {
+    rule: "Skill(demo:deploy)",
+    command: "demo.deploy",
+    claudeName: "demo:deploy",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    rule: "Skill(demo:fancy)",
+    command: "demo:ship",
+    claudeName: "demo:fancy",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    rule: "Skill(demo:ship)",
+    command: "demo:ship",
+    claudeName: "demo:fancy",
+    refusal: undefined,
+  },
+  {
+    rule: "Skill(fancy)",
+    command: "/demo:ship",
+    claudeName: "demo:fancy",
+    refusal: SKILL_BLOCKED,
+  },
 ]) {
-  test(`FMRUN-02: the limit ${rule} answers a run_plugin_command call of ${command}`, async () => {
+  test(`FMRUN-02: the limit ${rule} answers a run_plugin_command call of ${command}, whose Claude-form name is ${claudeName ?? "its Pi name"}`, async () => {
     // arrange
-    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+    const names = namesOf(
+      {},
+      claudeName === undefined ? {} : { [command.replace(/^\//, "")]: claudeName },
+    );
+    const judge = createToolLimitJudge(quietPi(), names, NO_INHERITED);
 
     // act
     const judged = await judge.late(
       toolCall("run_plugin_command", { command }),
-      quietContext(),
+      readContext(1),
       [rule],
       false,
     );
 
     // assert
     assert.deepStrictEqual(judged, refusal);
+    verify(names);
   });
 }
 
@@ -1824,18 +1872,20 @@ test("D-RG5-07: the late judge refuses an inherited Agent(<type>) with the main 
 
 test("D-RG5-07: the late judge refuses an inherited Skill(<name>) with the main text", async () => {
   // arrange
-  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Skill(deploy)"));
+  const names = namesOf({});
+  const judge = createToolLimitJudge(quietPi(), names, inheritedRules("Skill(deploy)"));
 
   // act
   const refusal = await judge.late(
     toolCall("run_plugin_command", { command: "demo:deploy" }),
-    quietContext(),
+    readContext(1),
     [],
     false,
   );
 
   // assert
   assert.deepStrictEqual(refusal, SKILL_BLOCKED);
+  verify(names);
 });
 
 test("D-RG5-07: the late judge refuses a direct call of an inherited MCP tool with the child text", async () => {

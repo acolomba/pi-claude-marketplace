@@ -60,8 +60,10 @@
 // Claude Code's other text: a trailing ` *` is dropped, a trailing `:*`
 // matches each Claude-form name that starts with the text before it, a name
 // with no plugin matches that skill or command of every plugin, and any other
-// `*` matches nothing. A skill's Claude-form name comes from the plugin name
-// table (D-PG6-19); a skill with no entry there meets only the whole limit.
+// `*` matches nothing. The Claude-form name of a skill or command comes from
+// the plugin name table (D-PG6-19), so a command whose Pi name the D-141-01
+// elision or the Windows separator changed meets its Claude Code name; an
+// entry with no name there meets only the whole limit.
 // Pi's own skills and typed starts never reach these calls.
 //
 // D-RG5-07: a pi-subagents background child judges the rules it inherited
@@ -720,9 +722,8 @@ async function judgeAgentCall(
   return (await isProvenAgentTool(pi, view, event.toolName)) ? refusal : undefined;
 }
 
-// The Claude-form name of the plugin command a `run_plugin_command` call
-// runs, read as the tool reads it, or `undefined` for a command that is not
-// a string.
+// The Pi name of the plugin command a `run_plugin_command` call runs, read as
+// the tool reads it, or `undefined` for a command that is not a string.
 function commandCallName(event: ToolCallEvent): string | undefined {
   const { command } = event.input as { readonly command?: unknown };
   return typeof command === "string" ? command.trim().replace(/^\//, "") : undefined;
@@ -744,8 +745,17 @@ function skillStart(
   ctx: ExtensionContext,
 ): SkillStart | undefined {
   if (event.toolName === RUN_PLUGIN_COMMAND_TOOL) {
-    const claudeName = commandCallName(event);
-    return { claudeName: () => Promise.resolve(claudeName) };
+    // A command staged with no stored name and no frontmatter `name` is
+    // judged by its Pi name, as Pi lists it.
+    const piName = commandCallName(event);
+    return {
+      claudeName: async () =>
+        piName === undefined
+          ? undefined
+          : ((await pluginNames.get(ctx.cwd, ctx.isProjectTrusted())).commandClaudeNames.get(
+              piName,
+            ) ?? piName),
+    };
   }
 
   const { path: requested } = event.input as { readonly path?: unknown };

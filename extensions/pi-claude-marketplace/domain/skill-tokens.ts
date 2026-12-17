@@ -103,7 +103,41 @@ function resolveWorkflowReference(
   return workflows.has(generated) ? generated : undefined;
 }
 
-/** Rewrites known references to the invocation Pi actually loads. */
+const FRONTMATTER_FENCE = "---";
+const LIMIT_KEY = /^disallowed-tools\s*:/;
+const CONTINUED_VALUE = /^[\s-]/;
+
+/**
+ * D-RG5-04: the indexes of the lines that hold the `disallowed-tools` value of
+ * a leading frontmatter: the key line and the indented or `-` lines after it.
+ * The tool limit judge compares those names with the Claude Code name of each
+ * skill and command, so they keep the spelling the plugin wrote.
+ */
+function limitLines(lines: readonly string[]): ReadonlySet<number> {
+  const kept = new Set<number>();
+  if (lines[0]?.trimEnd() !== FRONTMATTER_FENCE) {
+    return kept;
+  }
+
+  let inLimit = false;
+  for (const [index, line] of lines.entries()) {
+    if (index > 0 && line.trimEnd() === FRONTMATTER_FENCE) {
+      break;
+    }
+
+    inLimit = LIMIT_KEY.test(line) || (inLimit && CONTINUED_VALUE.test(line));
+    if (inLimit) {
+      kept.add(index);
+    }
+  }
+
+  return kept;
+}
+
+/**
+ * Rewrites known references to the invocation Pi actually loads, except in
+ * the `disallowed-tools` value of a leading frontmatter (D-RG5-04).
+ */
 export function rewriteMarkdownReferences(
   content: string,
   pluginName: string,
@@ -149,5 +183,7 @@ export function rewriteMarkdownReferences(
       return token.startsWith("/") ? `/${workflowName}` : workflowName;
     });
 
-  return content.split("\n").map(rewriteLine).join("\n");
+  const lines = content.split("\n");
+  const kept = limitLines(lines);
+  return lines.map((line, index) => (kept.has(index) ? line : rewriteLine(line))).join("\n");
 }

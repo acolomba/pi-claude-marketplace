@@ -328,21 +328,24 @@ function claimedAliases(
 }
 
 /**
- * D-PG6-19: the Claude-form name of each loaded bridged skill, by its generated
- * name: the first name it claims under its plugin's prefix, which is the stored
- * identity `<plugin>:<directory>`. A skill staged with no record has none. It
- * is the skill's own name even when another claimant took it as an alias.
+ * D-PG6-19: the Claude-form name of each loaded bridged skill or command, by
+ * its generated or Pi name: the first name it claims under its plugin's
+ * prefix. For a skill it is the stored identity `<plugin>:<directory>`, and
+ * for a command the stored Claude Code name, or `<plugin>:<name>` when its
+ * frontmatter sets a `name` (D-PG11-01). An entry staged with no record has
+ * none. It is the entry's own name even when another claimant took it as an
+ * alias.
  */
-function skillClaudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
-  const skills = new Map<string, string>();
-  for (const { entry, names } of claims) {
-    const own = names.find((name) => name.startsWith(`${entry.pluginName}:`));
+function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { entry, names: claimed } of claims) {
+    const own = claimed.find((name) => name.startsWith(`${entry.pluginName}:`));
     if (own !== undefined) {
-      skills.set(entry.name, own);
+      names.set(entry.name, own);
     }
   }
 
-  return skills;
+  return names;
 }
 
 /** The names a user can type for the bridged skills and commands Pi has loaded. */
@@ -360,6 +363,12 @@ export interface PluginNames {
   readonly skills: ReadonlyMap<string, string>;
   /** D-PG6-19: the Pi names of the loaded bridged commands. */
   readonly commands: ReadonlySet<string>;
+  /**
+   * D-RG5-04: the Claude-form name of each loaded bridged command, by its Pi
+   * name, which can differ by the D-141-01 elision, by the Windows separator,
+   * and by a frontmatter `name`.
+   */
+  readonly commandClaudeNames: ReadonlyMap<string, string>;
 }
 
 /** D-CF2-02 / D-PG6-18: the plugin name table of a directory and trust state, in one read pass. */
@@ -392,8 +401,9 @@ export async function loadPluginNames(
 
   return {
     aliases,
-    skills: skillClaudeNames(skillClaims),
+    skills: claudeNames(skillClaims),
     commands: new Set(commandClaims.map(({ entry }) => entry.name)),
+    commandClaudeNames: claudeNames(commandClaims),
   };
 }
 

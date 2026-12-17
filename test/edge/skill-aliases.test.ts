@@ -62,6 +62,7 @@ function aliasCache(pi: ExtensionAPI, loadAliases: AliasLoader): PluginNamesCach
       aliases,
       skills: new Map(),
       commands: new Set(),
+      commandClaudeNames: new Map(),
     })),
   );
 }

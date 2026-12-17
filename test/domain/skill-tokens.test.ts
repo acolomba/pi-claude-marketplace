@@ -454,6 +454,92 @@ describe("rewriteMarkdownReferences", () => {
     assert.strictEqual(rewritten, content);
   });
 
+  test("D-RG5-04: keeps the Claude Code names of a frontmatter disallowed-tools value and rewrites the rest", () => {
+    // arrange
+    const content = [
+      "---",
+      "description: Runs before acme:acme-lint.",
+      "disallowed-tools: Skill(acme:acme-lint), Skill(acme:acme-foo)",
+      "---",
+      "",
+      "disallowed-tools: acme:acme-lint",
+      "",
+    ].join("\n");
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "description: Runs before /acme:lint.",
+        "disallowed-tools: Skill(acme:acme-lint), Skill(acme:acme-foo)",
+        "---",
+        "",
+        "disallowed-tools: /acme:lint",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("D-RG5-04: keeps each item of a frontmatter disallowed-tools list, up to the next key", () => {
+    // arrange
+    const content = [
+      "---",
+      "disallowed-tools:",
+      "  - Skill(acme:acme-lint)",
+      "- Skill(acme:acme-foo)",
+      "description: Runs before acme:acme-lint.",
+      "---",
+      "",
+    ].join("\r\n");
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "disallowed-tools:",
+        "  - Skill(acme:acme-lint)",
+        "- Skill(acme:acme-foo)",
+        "description: Runs before /acme:lint.",
+        "---",
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+  test("D-RG5-04: rewrites a disallowed-tools line outside a leading frontmatter", () => {
+    // arrange
+    const content = "Intro.\n---\ndisallowed-tools: acme:acme-lint\n---\n";
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: [],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(rewritten, "Intro.\n---\ndisallowed-tools: /acme:lint\n---\n");
+  });
+
   test("returns empty content unchanged", () => {
     // arrange
     const content = "";

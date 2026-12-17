@@ -473,6 +473,56 @@ Feature: Skill run tool limits
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                   |
       | tool result | read failed: Permission to use Skill has been denied.                                                                                                                                                                                                      |
 
+  Scenario: A Skill name limit refuses a plugin command the model runs by its Claude Code name, which its Pi name shortens or its frontmatter name replaces
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the plugin.
+      disallowed-tools: Skill(demo:demo-lint), Skill(demo:fancy)
+      ---
+
+      Run nothing of the plugin.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "demo-lint" with this command file:
+      """
+      ---
+      description: Lints the branch.
+      ---
+
+      Lint the branch.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "ship" with this command file:
+      """
+      ---
+      name: fancy
+      description: Ships the branch.
+      ---
+
+      Ship the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool               | arguments               |
+      |          | run_plugin_command | {"command":"demo:lint"} |
+      |          | run_plugin_command | {"command":"demo:ship"} |
+      | Stopped. |                    |                         |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                       |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
+      | assistant   | tool call run_plugin_command {"command":"demo:lint"}                                                                                                                                                                                                       |
+      | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                                                                                                                                                                     |
+      | assistant   | tool call run_plugin_command {"command":"demo:ship"}                                                                                                                                                                                                       |
+      | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                                                                                                                                                                     |
+
   Scenario: A background child refuses a tool that the run which started it limits
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

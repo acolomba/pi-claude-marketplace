@@ -1014,12 +1014,54 @@ test("D-PG6-19: lists each loaded bridged command, with or without a frontmatter
   verify(pi);
 });
 
+test("D-RG5-04: gives each loaded command its Claude Code name: the stored name, the frontmatter name, or none", async () => {
+  // arrange
+  const lint = stagedCommandPath(AGENT_DIR, "demo:lint");
+  const ship = stagedCommandPath(AGENT_DIR, "demo:ship");
+  const old = stagedCommandPath(AGENT_DIR, "demo:old");
+  const pi = piWith([
+    stagedPromptCommand("demo:lint", lint),
+    stagedPromptCommand("demo:ship", ship),
+    stagedPromptCommand("demo:old", old),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { prompts: ["demo:lint", "demo:ship", "demo:old"] },
+        }),
+      },
+      {
+        [lint]: recordedCommand("demo:demo-lint"),
+        [ship]: recordedCommand("demo:ship", "fancy"),
+        [old]: recordedCommand(undefined),
+      },
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [...names.commandClaudeNames],
+    [
+      ["demo:lint", "demo:demo-lint"],
+      ["demo:ship", "demo:fancy"],
+    ],
+  );
+  verify(pi);
+});
+
 /** A plugin name table that holds the one alias `alias`. */
 function namesWith(alias: string): PluginNames {
   return {
     aliases: new Map([[alias, skill("demo-review")]]),
     skills: new Map(),
     commands: new Set(),
+    commandClaudeNames: new Map(),
   };
 }
 
