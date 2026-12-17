@@ -71,9 +71,15 @@ const MCP_PROXY_TOOL = "mcp";
  * D-CF5-12: the shape of a call pi-mcp-adapter's proxy makes in call mode:
  * the tool is `mcp` or a namespace proxy `mcp__<server>` (a name with no
  * further `__<tool>` part), the input names a `tool` as a string, and it sets
- * no `action`. The adapter runs the real tool as a nested Pi call, which fires
- * the hooks under the real name, so the outer call fires none. A search,
- * describe, or status call still fires hooks as the proxy tool.
+ * no `action`. The outer call fires no hooks. pi-mcp-adapter 7.0.1 hands the
+ * call to Pi as a nested call of the real tool, which fires the hooks under
+ * the real name, only when its deferred tool registry is live, the direct
+ * tool is registered (or can be, because the tool surface is not frozen) and
+ * active, and the adapter can check the arguments against the tool's schema
+ * itself. Otherwise the adapter runs the tool inside the proxy, and the outer
+ * call is the only call that Pi sees, so a tool limit judges the outer call
+ * (D-RG5-03). A search, describe, or status call still fires hooks as the
+ * proxy tool.
  *
  * MHK-02, D-P5-06: the shape counts only while the adapter is the active MCP
  * implementation (`HookToolView.proxyRuleApplies`). Pi's built-in MCP has no
