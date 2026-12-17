@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 5
 current_phase_name: Skill Effort and Tool Limits
 status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-12-17T04:08:35.628Z"
-last_activity: 2026-12-16
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-12-17T05:46:28.421Z"
+last_activity: 2026-12-17
 last_activity_desc: Phase 05 planned (8 plans)
-state_head: 6008b876bb5bd443594312f3502634b220224cc2
+state_head: 8e06087ce8eec2e74ab858945890082a71328093
 progress:
   total_phases: 17
   completed_phases: 4
   total_plans: 48
-  completed_plans: 45
+  completed_plans: 46
   percent: 24
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 (Skill Effort and Tool Limits) — EXECUTING
-Plan: 5 of 8 complete (05-06 next)
+Plan: 6 of 8 complete (05-07 next)
 Status: Ready to execute
-Last activity: 2026-12-16 — Completed 05-05 (model starts of skills and commands, Skill limits)
+Last activity: 2026-12-17 — Completed 05-06 (tool limits of background children)
 
 Progress: [██░░░░░░░░] 24%
 
@@ -849,6 +849,7 @@ archived milestone artifacts.
 | Phase 05 P03 | 63min | 3 tasks | 20 files |
 | Phase 05 P04 | 75min | 3 tasks | 12 files |
 | Phase 05 P05 | 45min | 3 tasks | 15 files |
+| Phase 05 P06 | 77min | 3 tasks | 20 files |
 
 ## Decisions
 
@@ -1184,6 +1185,10 @@ archived milestone artifacts.
 - [Phase 05]: A successful read of a staged SKILL.md starts the skill's effort and limits at the read result, whether or not the fill changed the text (D-RG5-05)
 - [Phase 05]: Skill, Skill(), and Skill(*) refuse run_plugin_command and a staged SKILL.md read after the PreToolUse hooks; Skill(<name>) refuses the names it matches by the forms of probe run r3 (FMRUN-02, D-RG5-04)
 - [Phase 05]: A Skill name limit reads the Claude-form name from the factory's one plugin name table, and a table that fails to load refuses the call (D-PG6-19, D-RG5-04)
+- [Phase 05]: While a main Pi's run has tool limits, PI_CLAUDE_MARKETPLACE_RUN_SETTINGS holds their JSON list and is removed at every close and session start; a child's record never touches it (D-RG5-07)
+- [Phase 05]: Only a Pi with PI_SUBAGENT_CHILD=1 reads the variable, once in the factory; an inherited rule without a specifier is refused before the PreToolUse hooks with Claude Code's child text, and a rule with a specifier uses the main texts (D-RG5-07)
+- [Phase 05]: A value over 65,536 bytes, not JSON, or not a list of strings is unreadable, and the child refuses every tool call; an empty list is no limit (D-RG5-04)
+- [Phase 05]: When the run's rules are too large for the variable, the main Pi removes it and refuses every Agent call that starts a child while the record is open (D-RG5-07)
 
 ### mcp-4 decisions
 
@@ -1599,8 +1604,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T04:08:18.085Z
-Stopped at: Completed 05-05-PLAN.md
+Last session: 2026-12-17T05:46:27.658Z
+Stopped at: Completed 05-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
