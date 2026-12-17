@@ -57,8 +57,6 @@
 // so this fallback preserves byte-for-byte upstream truth-table
 // fidelity until a richer Pi context surfaces.
 
-import { homedir } from "node:os";
-
 import { TOOL_EVENTS, type BucketAEvent } from "../../../domain/components/hook-events.ts";
 import { IF_PREFIX_TARGETS } from "../../../domain/components/hook-if-targets.ts";
 import {
@@ -149,6 +147,7 @@ export type IfPredicate =
       readonly kind: "path-tool";
       readonly piEvents: ReadonlySet<PiToolName>;
       readonly pathGlob: CompiledPathGlob;
+      readonly homedir: string;
     }
   | { readonly kind: "mcp-literal"; readonly toolName: string }
   | { readonly kind: "mcp-server-prefix"; readonly serverPrefix: string };
@@ -379,7 +378,7 @@ function compileIfPrefixForm(
     const target = IF_PREFIX_TARGETS[prefix];
     try {
       const pathGlob = compilePathGlob(inner, ctx);
-      return { kind: "path-tool", piEvents: target.piEvents, pathGlob };
+      return { kind: "path-tool", piEvents: target.piEvents, pathGlob, homedir: ctx.homedir };
     } catch (err) {
       log(
         `compileIfPredicate: ${prefix} path glob compile failed for "${raw}": ${errorMessage(err)}; falling open`,
@@ -482,13 +481,14 @@ function commandArmFires(arm: CommandArm, event: unknown): boolean {
 /**
  * D-61-03 substitute-cwd helper: the file that the runtime path names when
  * Pi's tool opens it (`toolPath`: a leading `@`, `~`, a file URL, and
- * Unicode spaces), with a relative path read against `ctx.cwd`. No
+ * Unicode spaces), with a relative path read against `ctx.cwd` and `~`
+ * read as the home folder that the rule was compiled with. No
  * `fs.realpath` -- pure string comparison only (T-61-05:
  * symlink resolution at dispatch time would add I/O cost and surface
  * race conditions).
  */
-function resolveTarget(p: string, ctx: ExtensionContext): string {
-  return toolPath(p, ctx.cwd, homedir());
+function resolveTarget(p: string, ctx: ExtensionContext, home: string): string {
+  return toolPath(p, ctx.cwd, home);
 }
 
 /**
@@ -630,7 +630,7 @@ export function ifFires(
       }
 
       const rawPath = extractPath(event) ?? ctx.cwd;
-      return predicate.pathGlob.testAbsolute(resolveTarget(rawPath, ctx));
+      return predicate.pathGlob.testAbsolute(resolveTarget(rawPath, ctx, predicate.homedir));
     }
 
     case "mcp-literal":

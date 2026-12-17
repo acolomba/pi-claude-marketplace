@@ -50,6 +50,7 @@ type ExpectedIfPredicate =
       readonly kind: "path-tool";
       readonly piEvents: ReadonlySet<PiToolName>;
       readonly pathGlob: CompiledPathGlob;
+      readonly homedir: string;
     }
   | { readonly kind: "mcp-literal"; readonly toolName: string }
   | { readonly kind: "mcp-server-prefix"; readonly serverPrefix: string };
@@ -96,6 +97,7 @@ void ({
   kind: "path-tool",
   piEvents: new Set<PiToolName>(["read"]),
   pathGlob: typeEvidencePathGlob,
+  homedir: "/home/user",
 } satisfies IfPredicate);
 void ({ kind: "mcp-literal", toolName: "mcp__files__read" } satisfies IfPredicate);
 void ({ kind: "mcp-server-prefix", serverPrefix: "mcp__files__" } satisfies IfPredicate);
@@ -111,6 +113,7 @@ void ({
   // @ts-expect-error path-tool predicates reject names outside Pi's tool vocabulary
   piEvents: new Set(["delete"]),
   pathGlob: typeEvidencePathGlob,
+  homedir: "/home/user",
 } satisfies IfPredicate);
 // @ts-expect-error MCP literal predicates require toolName rather than serverPrefix
 void ({ kind: "mcp-literal", serverPrefix: "mcp__files__" } satisfies IfPredicate);
@@ -155,6 +158,7 @@ test("compiles and evaluates a Read path declaration", () => {
         absoluteBase: "/workspace/plugin",
         tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "globstar" }],
       },
+      homedir: compileContext.homedir,
     },
     fires: true,
   };
@@ -179,12 +183,49 @@ test("compiles and evaluates a Read path declaration", () => {
           absoluteBase: predicate.pathGlob.absoluteBase,
           tokens: predicate.pathGlob.tokens,
         },
+        homedir: predicate.homedir,
       },
       fires,
     },
     expectedOutcome,
   );
 });
+
+for (const { requested, fires } of [
+  { requested: "~/secret/a.txt", fires: true },
+  { requested: "/home/plugin-user/secret/a.txt", fires: true },
+  { requested: "~/open/a.txt", fires: false },
+]) {
+  test(`D-61-03: Read(~/secret/**) reads ~ in ${requested} as the home folder that it was compiled with (${fires})`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = {
+      cwd: compileContext.cwd,
+      mode: "print",
+    } satisfies Pick<ExtensionContext, "cwd" | "mode">;
+    const predicate = compileIfPredicate("Read(~/secret/**)", "PreToolUse", compileContext);
+
+    // act
+    const matched = ifFires(
+      predicate,
+      {
+        type: "tool_call",
+        toolCallId: "call-read-home",
+        toolName: "read",
+        input: { path: requested },
+      } satisfies ToolCallEvent,
+      extensionContext as ExtensionContext,
+      "PreToolUse",
+    );
+
+    // assert
+    assert.strictEqual(matched, fires);
+  });
+}
 
 test("compiles known command and path-tool prefixes in stable row order", () => {
   // arrange

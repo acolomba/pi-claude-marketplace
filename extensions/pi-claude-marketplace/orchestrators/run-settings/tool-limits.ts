@@ -222,7 +222,7 @@ export function createToolLimitJudge(
   }: { readonly view?: HookToolView; readonly home?: () => string } = {},
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
-  const compileLimits = createLimitCompiler(inheritedRules);
+  const compileLimits = createLimitCompiler(inheritedRules, home);
 
   // D-RG5-07: an inherited whole `Skill`, `Workflow`, or `Agent` rule, with
   // the child text. A PreToolUse hook can rewrite a call that starts nothing into one

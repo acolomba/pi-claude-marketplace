@@ -267,6 +267,27 @@ for (const { rule, call, reads, refusal } of [
   });
 }
 
+for (const { call, reads, refusal } of [
+  { call: toolCall("read", { path: "~/secret/a.txt" }), reads: 2, refusal: PATH_DENIED },
+  { call: toolCall("read", { path: "/home/ada/secret/a.txt" }), reads: 1, refusal: PATH_DENIED },
+  { call: toolCall("read", { path: "~/open/a.txt" }), reads: 2, refusal: undefined },
+]) {
+  test(`D-RG5-03: the rule Read(~/secret/**) reads ~ in ${JSON.stringify(call.input)} as the judge's home folder`, async () => {
+    // arrange
+    const ctx = projectContext(reads);
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, {
+      home: () => "/home/ada",
+    });
+
+    // act
+    const judged = await judge.early(call, ctx, ["Read(~/secret/**)"]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
+  });
+}
+
 for (const { rule, call, refusal } of [
   {
     rule: "Read(./a.txt)",

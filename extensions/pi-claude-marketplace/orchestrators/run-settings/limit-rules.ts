@@ -118,9 +118,9 @@ export function denied(claudeName: string): ToolCallEventResult {
 }
 
 /** The anchors of a specifier, from the session's directory, as the hooks read an `if`. */
-function ifContext(ctx: ExtensionContext): CompileIfPredicateContext {
+function ifContext(ctx: ExtensionContext, home: string): CompileIfPredicateContext {
   const { cwd } = ctx;
-  return { homedir: homedir(), cwd, projectRoot: cwd };
+  return { homedir: home, cwd, projectRoot: cwd };
 }
 
 // A specifier that is empty, `*`, or not closed limits every agent type.
@@ -264,19 +264,20 @@ function sameAnchors(left: CompileIfPredicateContext, right: CompileIfPredicateC
 
 /**
  * The limits of a record's rules and of the inherited ones, anchored with one
- * read of the session's directory. The compiler keeps the last rules it
- * compiled, so a record's rules compile again only when they change or a
- * specifier's anchors move.
+ * read of the session's directory and of `home`. The compiler keeps the last
+ * rules it compiled, so a record's rules compile again only when they change
+ * or a specifier's anchors move.
  */
 export function createLimitCompiler(
   inherited: readonly string[],
+  home: () => string = homedir,
 ): (rules: readonly string[], ctx: ExtensionContext) => CompiledLimits {
   let last: CompiledRules | undefined;
   return (rules, ctx) => {
     const key = JSON.stringify(rules);
     let anchors: CompileIfPredicateContext | undefined;
     const anchorsOf = (): CompileIfPredicateContext => {
-      anchors ??= ifContext(ctx);
+      anchors ??= ifContext(ctx, home());
       return anchors;
     };
 
