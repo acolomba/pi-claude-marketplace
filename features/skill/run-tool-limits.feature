@@ -279,6 +279,37 @@ Feature: Skill run tool limits
       | assistant   | tool call mcp {"tool":"echo","server":"plugin_limitdemo_spare_","args":{"text":"ping"}}                                                                                                                                                                  |
       | tool result | mcp returned: spare:echo:ping                                                                                                                                                                                                                            |
 
+  @adapter-only
+  Scenario: A proxy call that names a limited MCP tool whose own name holds two underscores is refused (D-RG5-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__plugin_limitdemo_stub__files__read
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the stub mcp server "stub" for its hooks with tool "files__read"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "limitdemo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                     |
+      |       | mcp  | {"tool":"files__read","args":{"text":"ping"}} |
+      | Done. |      |                                               |
+    When the user prompts "/skill:limitdemo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      Error: No such tool available: files__read
+      """
+
   Scenario: A path rule refuses a read of its file before the PreToolUse hooks while another file reads
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

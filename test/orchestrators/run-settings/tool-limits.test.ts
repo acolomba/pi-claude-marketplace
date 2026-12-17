@@ -899,7 +899,75 @@ for (const { rule, toolName, input, refusal } of [
     rule: ADAPTER_PONG,
     toolName: "mcp",
     input: { tool: "plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: plugin_demo_other__pong" },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_5f_demo_5f_srv_5f__pong" },
+    refusal: {
+      block: true,
+      reason: "Error: No such tool available: mcp__plugin_5f_demo_5f_srv_5f__pong",
+    },
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong", server: "plugin_demo_srv_" },
     refusal: undefined,
+  },
+  {
+    rule: "mcp__plugin_demo_srv__files__read",
+    toolName: "mcp",
+    input: { tool: "files__read" },
+    refusal: { block: true, reason: "Error: No such tool available: files__read" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv__mcp__plugin_demo_other__pong",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_other__pong" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv__do_it",
+    toolName: "mcp",
+    input: { tool: "do it" },
+    refusal: { block: true, reason: "Error: No such tool available: do it" },
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}__pong`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_eaf3d36a` },
+    refusal: {
+      block: true,
+      reason: `Error: No such tool available: mcp__plugin_demo_${"s".repeat(38)}_eaf3d36a`,
+    },
+  },
+  {
+    rule: `mcp__plugin_demo_${"s".repeat(60)}__pong`,
+    toolName: "mcp",
+    input: { tool: `mcp__plugin_demo_${"s".repeat(38)}_0123abcd` },
+    refusal: undefined,
+  },
+  {
+    rule: `mcp__plugin_demo-x_srv__${"long-tool-name-".repeat(5)}`,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo-x_srv__long_tool_name_long_tool_name_l_b780a5ca" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo-x_srv__long_tool_name_long_tool_name_l_b780a5ca",
+    },
+  },
+  {
+    rule: `mcp__plugin_demo-x_srv__${"long-tool-name-".repeat(5)}`,
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_x_srv__long_tool_name_long_tool_name_l_0a8f1429" },
+    refusal: {
+      block: true,
+      reason:
+        "Error: No such tool available: mcp__plugin_demo_x_srv__long_tool_name_long_tool_name_l_0a8f1429",
+    },
   },
   {
     rule: ADAPTER_PONG,
@@ -938,7 +1006,19 @@ for (const { rule, toolName, input, refusal } of [
     rule: "mcp__plugin_demo_srv",
     toolName: "mcp",
     input: { tool: "mcp__plugin_demo_srv2__ping" },
-    refusal: undefined,
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_srv2__ping" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "files__read" },
+    refusal: { block: true, reason: "Error: No such tool available: files__read" },
+  },
+  {
+    rule: "mcp__plugin_demo_srv",
+    toolName: "mcp",
+    input: { tool: "mcp__plugin_demo_other__pong" },
+    refusal: { block: true, reason: "Error: No such tool available: mcp__plugin_demo_other__pong" },
   },
 ]) {
   test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, async () => {

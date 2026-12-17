@@ -34,9 +34,15 @@
 // itself.
 //
 // D-RG5-03: pi-mcp-adapter's proxy accepts many spellings of one tool, so a
-// call through it is refused unless it is shown not to be a limited tool: its
-// server is another one, its tool carries another server's prefix, or, for a
-// limit on one tool, no spelling of its tool ends in that tool's name.
+// call through it is refused unless the adapter's lookup cannot read it as a
+// limited tool. A call whose `server`, or whose namespace proxy, is another
+// server passes. With no server, the adapter first takes the tool's exact
+// name, then a tool's own name, on any server, so a call that shows no server
+// can reach every tool of a limited server, and a limit on a whole server
+// refuses it. Under a limit on one tool, such a call passes when no spelling of
+// it names that tool: an `mcp__` spelling with another server's prefix names
+// only a tool with that own name, and every other spelling names the tool when
+// it ends in the tool's name or is the adapter's cut form of it.
 //
 // D-RG5-03: a `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit is
 // read as the hooks' `if` reads that rule, path anchors included. The early
@@ -220,8 +226,13 @@ const ENCODED_NAMESPACE_MARKER = "_mcpns_";
 // pi-mcp-adapter keeps the first 55 characters of a tool name it cuts.
 const KEPT_CUT_NAME_LENGTH = 55;
 
-// The characters pi-mcp-adapter's spellings of one name treat as one.
-const FOLDED_NAME_CHARACTERS = /[-.]/g;
+// The characters that Claude Code turns into `_` in an MCP name. pi-mcp-adapter
+// reads `-` and `.` as `_`, and a tool's own name may hold any of the others.
+// Without the `u` flag, `\W` is exactly `[^A-Za-z0-9_]`.
+const CANONICAL_NAME_CHARACTERS = /\W/g;
+
+// The characters that pi-mcp-adapter's legacy prefix of a server keeps.
+const LEGACY_KEY_CHARACTERS = /[^A-Za-z0-9]/g;
 
 /**
  * The server a proxy call reaches: an adapter server key that `input.server`
@@ -445,8 +456,17 @@ function mcpLimitNames(limit: McpLimit, tool: McpToolIdentity): boolean {
     : toolLiteralNames(limit.rule, tool);
 }
 
-function folded(name: string): string {
-  return name.replaceAll(FOLDED_NAME_CHARACTERS, "_");
+function canonical(name: string): string {
+  return name.replaceAll(CANONICAL_NAME_CHARACTERS, "_");
+}
+
+// pi-mcp-adapter's legacy spelling of a server key: each character other than
+// a letter or a digit as `_<hex>_`.
+function legacyKey(key: string): string {
+  return key.replaceAll(
+    LEGACY_KEY_CHARACTERS,
+    (character) => `_${character.charCodeAt(0).toString(16)}_`,
+  );
 }
 
 // A namespace proxy reaches its own server and ignores `input.server`.
@@ -468,53 +488,66 @@ function scopeIsServer(scope: ProxyScope, key: string): boolean | undefined {
     case "key":
       return scope.key === key;
     case "namespace":
-      return scope.namespace === folded(key);
+      return scope.namespace === canonical(key);
     case "unknown":
       return undefined;
   }
 }
 
-// Whether `tool` starts with the prefix of a server other than `key`:
-// `mcp__<other key>_`, or `<other key>_` before a `_<tool>`. A cut name whose
-// kept part could still be the start of `key`'s prefix shows nothing.
-function carriesOtherPrefix(tool: string, key: string): boolean {
-  const name = folded(tool);
-  const ownKey = folded(key);
-  if (name.startsWith(MCP_TOOL_PREFIX)) {
-    const own =
-      name.startsWith(`${MCP_TOOL_PREFIX}${ownKey}`) ||
-      (looksLikeCutAdapterToolName(tool) &&
-        `${MCP_TOOL_PREFIX}${ownKey}`.startsWith(name.slice(0, KEPT_CUT_NAME_LENGTH)));
-    return !own;
-  }
-
-  const split = name.indexOf(SEGMENT_SEPARATOR);
-  return split > 0 && name.slice(0, split + 1) !== ownKey;
-}
-
-// Whether a spelling of `tool` ends in the limited tool: as written, with `-`,
-// `.`, and `_` read as one, or as the adapter's fitted form of the limited
-// tool's full name.
-function endsInLimitedTool(tool: string, key: string, limited: string): boolean {
-  if (folded(tool).endsWith(folded(limited))) {
-    return true;
-  }
-
-  const full = [joinedAdapterToolName(key, limited), `${key}_${limited}`];
-  return [...full, ...full.map((name) => name.replaceAll("-", "_"))].some(
-    (name) => fittedAdapterToolName(name) === tool,
+// Whether `tool` is an `mcp__` spelling that pi-mcp-adapter cannot read as a
+// prefixed name of `key`'s server: it starts with neither the server's prefix
+// nor its legacy prefix, and it is not a cut name whose kept part could start
+// one of them.
+function namesOtherServer(tool: string, key: string): boolean {
+  const name = canonical(tool);
+  const kept = name.slice(0, KEPT_CUT_NAME_LENGTH);
+  return (
+    name.startsWith(MCP_TOOL_PREFIX) &&
+    [canonical(key), legacyKey(key)].every((ownKey) => {
+      const own = `${MCP_TOOL_PREFIX}${ownKey}`;
+      return !name.startsWith(own) && !(looksLikeCutAdapterToolName(tool) && own.startsWith(kept));
+    })
   );
 }
 
-// Whether a proxy call of `tool` in `scope` is shown not to reach `limit`.
+// The adapter's cut forms of the limited tool's full names: each full name
+// with the tool's `-` kept or read as `_`, and each cut with its `-` read as
+// `_` after the cut.
+function limitedToolCutNames(key: string, limited: string): string[] {
+  const dashless = limited.replaceAll("-", "_");
+  const full = [joinedAdapterToolName(key, limited), `${key}_${limited}`];
+  const legacy = [joinedAdapterToolName(key, dashless), `${key}_${dashless}`];
+  return [
+    ...[...full, ...legacy].map(fittedAdapterToolName),
+    ...full.map((name) => fittedAdapterToolName(name).replaceAll("-", "_")),
+  ];
+}
+
+// Whether a spelling of `tool` names the limited tool: it ends in the tool's
+// name, with every character outside letters, digits, and `_` read as `_`,
+// or it is the adapter's cut form of the tool's full name.
+function endsInLimitedTool(tool: string, key: string, limited: string): boolean {
+  return (
+    canonical(tool).endsWith(canonical(limited)) || limitedToolCutNames(key, limited).includes(tool)
+  );
+}
+
+// Whether a proxy call of `tool` in `scope` cannot reach `limit`. With no
+// server, the adapter reads a tool's own name before any prefix, so only a
+// limit on one tool can let such a call pass.
 function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
   const key = `${limit.server}_`;
-  const inScope = scopeIsServer(scope, key);
-  if (inScope === false || (inScope === undefined && carriesOtherPrefix(tool, key))) {
+  if (scopeIsServer(scope, key) === false) {
     return true;
   }
 
-  return limit.tool !== undefined && !endsInLimitedTool(tool, key, limit.tool);
+  if (limit.tool === undefined) {
+    return false;
+  }
+
+  return namesOtherServer(tool, key)
+    ? canonical(tool) !== canonical(limit.tool)
+    : !endsInLimitedTool(tool, key, limit.tool);
 }
 
 // A call through pi-mcp-adapter's proxy, named by its `input.tool`. An input
