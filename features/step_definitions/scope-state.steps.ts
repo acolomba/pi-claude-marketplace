@@ -5,7 +5,8 @@
  * command leaves as they were, and a cache folder that is a symbolic link to
  * another folder, whose files every command leaves alone (SCACHE-06), and a
  * Pi whose agent folder is this project's `.pi` folder, so both scopes have
- * one root (D-SI-01), whether or not it trusts the project, and its restart
+ * one root (D-SI-01), whether or not it trusts the project, or whose agent
+ * folder reaches that folder through a symbolic link (ISO-02), and its restart
  * with its own agent folder (ISO-05).
  */
 
@@ -104,6 +105,15 @@ Given(
   async function (this: ScenarioWorld) {
     await this.usePiWithAgentDirectory("this project's .pi folder", { trust: "trusted" });
     assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  },
+);
+
+// ISO-02: one store under two spellings; Pi gets the link unresolved.
+Given(
+  "pi runs with its agent folder at a symbolic link to this project's .pi folder",
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirectory("a symbolic link to this project's .pi folder");
+    assert.strictEqual((await lstat(this.scopeRoot("user"))).isSymbolicLink(), true);
   },
 );
 

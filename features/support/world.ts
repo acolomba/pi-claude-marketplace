@@ -332,13 +332,45 @@ export type ProfilePiVariables = Pick<
 /**
  * Where `usePiWithAgentDirectory()` puts the agent folder of the scenario's
  * Pi: this project's `.pi` folder, so both scope roots are one folder
- * (D-SI-01), or the run's own agent folder, so they are two again.
+ * (D-SI-01), a symbolic link in the sandbox home to that folder, so they are
+ * one folder under two spellings (ISO-02), or the run's own agent folder, so
+ * they are two again.
  */
-export type AgentFolderSpelling = "this project's .pi folder" | "its own agent folder";
+export type AgentFolderSpelling =
+  | "this project's .pi folder"
+  | "a symbolic link to this project's .pi folder"
+  | "its own agent folder";
 
-const AGENT_FOLDERS: Readonly<Record<AgentFolderSpelling, (sandbox: RpcSandbox) => string>> = {
-  "this project's .pi folder": (sandbox) => path.join(sandbox.cwd, ".pi"),
-  "its own agent folder": (sandbox) => sandbox.agentDir,
+// The agent folder a spelling gives Pi, and whether Pi gets it as spelled
+// instead of resolved.
+interface SpelledAgentFolder {
+  readonly agentDir: string;
+  readonly keepSpelling: boolean;
+}
+
+// Makes the folders and links of a spelling and returns its agent folder.
+// Each link lies in the sandbox home, which the next scenario's reset empties
+// (HAR-05).
+const AGENT_FOLDERS: Readonly<
+  Record<AgentFolderSpelling, (sandbox: RpcSandbox) => Promise<SpelledAgentFolder>>
+> = {
+  "this project's .pi folder": async (sandbox) => {
+    const agentDir = path.join(sandbox.cwd, ".pi");
+    await mkdir(agentDir, { recursive: true });
+    return { agentDir, keepSpelling: false };
+  },
+  "a symbolic link to this project's .pi folder": async (sandbox) => {
+    const target = path.join(sandbox.cwd, ".pi");
+    const agentDir = path.join(sandbox.home, "agent-link");
+    await mkdir(target, { recursive: true });
+    await symlink(target, agentDir);
+    assert.strictEqual(await realpath(agentDir), await realpath(target));
+    return { agentDir, keepSpelling: true };
+  },
+  "its own agent folder": async (sandbox) => {
+    await mkdir(sandbox.agentDir, { recursive: true });
+    return { agentDir: sandbox.agentDir, keepSpelling: false };
+  },
 };
 
 // What a profile Pi starts with: its profile, whether it starts with
@@ -950,7 +982,9 @@ export class ScenarioWorld extends World {
    * scenario starts later; the terminal environment an earlier step set stays
    * as it was. With `this project's .pi folder`, both scopes have one root
    * (D-SI-01), and Pi itself keeps its files in this project's `.pi` folder,
-   * which the method makes when it is missing. With `its own agent folder`,
+   * which the method makes when it is missing. With `a symbolic link to this
+   * project's .pi folder`, Pi gets the link as its agent folder, unresolved
+   * (ISO-02). With `its own agent folder`,
    * the Pi replaces the scenario's Pi, and the scopes have two roots again.
    * Pi writes its own files while it starts, so the method reads the new
    * session, which it returns, and a step that remembers the scope's files
@@ -962,13 +996,16 @@ export class ScenarioWorld extends World {
     options: { readonly trust?: "trusted" } = {},
   ): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
-    const agentDir = AGENT_FOLDERS[spelling](sandbox);
-    await mkdir(agentDir, { recursive: true });
+    const { agentDir, keepSpelling } = await AGENT_FOLDERS[spelling](sandbox);
     if (options.trust === "trusted") {
       await this.saveTrust(agentDir, true);
     }
 
-    await this.usePiWith(piEnvironment, { ...sandbox, agentDir });
+    await this.usePiWith(piEnvironment, {
+      ...sandbox,
+      agentDir,
+      ...(keepSpelling ? { keepAgentDirSpelling: true } : {}),
+    });
     this.piAgentDirectory = agentDir;
     return readSession(this.pi);
   }
