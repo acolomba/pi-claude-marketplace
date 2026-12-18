@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 06
-current_phase_name: Forked Skills
+current_phase: 07
+current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Phase 6 executed; its human verification is deferred (06-UAT.md); Phase 7 is next
-last_updated: "2026-12-18T18:29:50.453Z"
+stopped_at: Phase 7 planned (7 plans); Phase 6 human verification is deferred (06-UAT.md)
+last_updated: "2026-12-18T23:26:45.254Z"
 last_activity: 2026-12-18
-last_activity_desc: Phase 6 executed, reviewed, and audited; human verification deferred
-state_head: af99ec104d1812683ff9ab45bd0febf949de765b
+last_activity_desc: Phase 7 planned in 7 plans; Phase 6 human verification deferred
+state_head: 990a920a90836144479cb975b1fb8f3d514ebe39
 progress:
   total_phases: 17
   completed_phases: 5
-  total_plans: 58
+  total_plans: 65
   completed_plans: 58
   percent: 29
 ---
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-17 after runtime-gaps Phase 5)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Forked Skills
+**Current focus:** Phase 7 — Skill and Command Model
 
 ## Current Position
 
-Phase: 06 — Forked Skills
-Plan: 10 of 10
-Status: Executed — human verification deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-18 — Phase 6 executed, reviewed, and audited; its two human checks wait in `06-UAT.md`
+Phase: 07 (Skill and Command Model) — READY TO EXECUTE
+Plan: 0 of 7
+Status: Planned — ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-18 — Phase 7 planned in 7 plans; the two human checks of Phase 6 wait in `06-UAT.md`
 
 Progress: [███░░░░░░░] 29%
 

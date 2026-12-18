@@ -396,7 +396,17 @@ Plans:
   2. If accepted: a typed skill or command with `model` runs on the Pi model that the recorded rule gives, and the session's own model is back when the run ends, on every way the run can end.
   3. If accepted: a skill that the model starts keeps the session model, and the extension's own switch fires `PostModelSwitch` only as the decision says.
   4. If accepted: install no longer warns that `model` is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: TBD
+**Plans**: 7 plans
+
+Plans:
+
+- [ ] 07-01-PLAN.md — A typed skill with `model` runs on that model, and the session gets its model and level back (wave 1)
+- [ ] 07-02-PLAN.md — A second typed start, the user's own pick, a crash, a failed run, and a typed command (wave 2)
+- [ ] 07-03-PLAN.md — The extension's own switches run no `PostModelSwitch` hook (wave 3)
+- [ ] 07-04-PLAN.md — A model that cannot run keeps the session's model and gives one warning (wave 4)
+- [ ] 07-05-PLAN.md — A fork runs on the skill's model at every start point (wave 5)
+- [ ] 07-06-PLAN.md — A real background child runs on the fork's model, or the proof is recorded as a manual check (wave 6)
+- [ ] 07-07-PLAN.md — Install stops naming `model` as dropped and stages a command map's model; docs, decision rows D-RG7-01 to D-RG7-07, and the codebase maps (wave 7)
 
 #### Phase 8: Typed Command Refusal
 
