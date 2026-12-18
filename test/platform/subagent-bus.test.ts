@@ -154,6 +154,22 @@ const IDS = { requestId: "r-1", ownerRunId: "session-1", nodeId: "fork-r-1" };
 
 const DELEGATION = { ...IDS, agent: "general-purpose-fork-r-1", task: "Do it.", cwd: "/work" };
 
+// `base` with a `key` whose getter throws.
+function throwingField(base: object, key: string): object {
+  return Object.defineProperty({ ...base }, key, {
+    enumerable: true,
+    get() {
+      throw new Error("hostile result");
+    },
+  });
+}
+
+function revokedProxy(): object {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  return proxy;
+}
+
 test("FMRUN-04: a registration that no owner answers is no-owner", () => {
   // arrange
   const bus = createSubagentBusFake();
@@ -184,6 +200,9 @@ for (const { label, result } of [
   { label: "an ok result with no registration", result: { ok: true } },
   { label: "an ok result whose dispose is no function", result: { ok: true, registration: {} } },
   { label: "a refusal without an error", result: { ok: false, error: "no" } },
+  { label: "a result whose registration getter throws", result: throwingField({}, "registration") },
+  { label: "a refusal whose error getter throws", result: throwingField({ ok: false }, "error") },
+  { label: "a revoked proxy", result: revokedProxy() },
 ]) {
   test(`FMRUN-04: ${label} reads as no owner`, () => {
     // arrange

@@ -131,24 +131,28 @@ function onceDispose(dispose: () => void, name: string): () => void {
 }
 
 // The registration that pi-subagents left on the request, or no owner when
-// it left none or one of another shape.
+// it left none or one of another shape; a throwing getter reads as none.
 function registrationOf(result: unknown, name: string): RuntimeAgentRegistration {
-  if (!isRecord(result)) {
+  try {
+    if (!isRecord(result)) {
+      return { kind: "no-owner" };
+    }
+
+    const { registration } = result;
+    const dispose = isRecord(registration) ? registration.dispose : undefined;
+    if (result.ok === true && isRecord(registration) && typeof dispose === "function") {
+      const disposeOnce = onceDispose(() => {
+        Reflect.apply(dispose, registration, []);
+      }, name);
+      return { kind: "registered", dispose: disposeOnce };
+    }
+
+    return result.ok === false && result.error instanceof Error
+      ? { kind: "refused", reason: result.error.message }
+      : { kind: "no-owner" };
+  } catch {
     return { kind: "no-owner" };
   }
-
-  const { registration } = result;
-  const dispose = isRecord(registration) ? registration.dispose : undefined;
-  if (result.ok === true && isRecord(registration) && typeof dispose === "function") {
-    const disposeOnce = onceDispose(() => {
-      Reflect.apply(dispose, registration, []);
-    }, name);
-    return { kind: "registered", dispose: disposeOnce };
-  }
-
-  return result.ok === false && result.error instanceof Error
-    ? { kind: "refused", reason: result.error.message }
-    : { kind: "no-owner" };
 }
 
 /**
