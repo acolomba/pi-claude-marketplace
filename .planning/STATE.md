@@ -4,17 +4,17 @@ milestone: scope-isolation
 milestone_name: Scope Isolation
 current_phase: 1
 current_phase_name: Identical Scope Roots
-status: planning
-stopped_at: Ready for $gsd-discuss-phase 1
-last_updated: "2026-12-18T15:17:15.364Z"
-last_activity: 2026-12-17
-last_activity_desc: Scope Isolation roadmap ready for discussion
-state_head: 2f9a238f863b2c7a4a6e0584d44689feb755f7dc
+status: executing
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-18T16:13:58.322Z"
+last_activity: 2026-12-18
+last_activity_desc: Phase 1 execution started
+state_head: 3697f9151d1f42abf5898d5847c20b136f778373
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 8
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -27,14 +27,14 @@ See: .planning/PROJECT.md (updated 2026-12-17 for Scope Isolation)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Scope Isolation, Phase 1 — Identical Scope Roots
+**Current focus:** Phase 1 — Identical Scope Roots
 
 ## Current Position
 
-Phase: 1 (Identical Scope Roots) — READY TO EXECUTE
-Plan: None yet
-Status: Ready for discussion
-Last activity: 2026-12-17 — Mapped 12 requirements to two phases
+Phase: 1 (Identical Scope Roots) — EXECUTING
+Plan: 2 of 8
+Status: Ready to execute
+Last activity: 2026-12-18 — Phase 1 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -675,10 +675,13 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
+| Phase 01 P01 | 34 min | 2 tasks | 24 files |
 
 ## Decisions
 
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
+- [Phase 01]: formatRawSurface routes both scope-roots kinds through one relation guard before its switch, to stay within fallow's cyclomatic limit of 20 while ESLint keeps the switch exhaustive
+- [Phase 01]: The scope-roots wire members share one SCOPE_ROOTS_RELATION union and are appended after state-generation-refused, so earlier anyOf indexes stay put
 
 ## Earlier Verification Checkpoint
 
@@ -941,9 +944,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-17T14:26:46.616Z
-Stopped at: Scope Isolation roadmap ready. Continue with `$gsd-discuss-phase 1` before changing policy or paths.
-Resume file: [Scope Isolation research](research/SUMMARY.md)
+Last session: 2026-12-18T16:13:58.174Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
 
 ### Phase 2 completion-helper notes
 
