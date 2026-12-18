@@ -5793,13 +5793,17 @@ Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` c
 
 ## SAGAP-01: a foreground child of pi-subagents takes no start context and no block
 
-Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. So the main session runs its `SubagentStart` and `SubagentStop` hooks as an observer: start context does not reach the child, a `SubagentStop` block cannot keep it running, and the child's own tool calls run no plugin hook. `registerRequiredChildExtensions` could load this extension into the child, but the child then gets no signal of its own and would run as a main session.
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. So the main session runs its `SubagentStart` and `SubagentStop` hooks as an observer: start context does not reach the child, a `SubagentStop` block cannot keep it running, and the child's own tool calls run no plugin hook. A file that pi-subagents loads only in a child, such as an agent's `subagentOnlyExtensions` entry, needs no child marker, because pi-subagents loads it only there. So the missing part is not a gap of pi-subagents: `registerRequiredChildExtensions` is reached only by an import of pi-subagents, which this project does not do, and the lane for plugin agents, a child-only entry that the generated agent file names in `subagentOnlyExtensions`, is not built.
+
+Corrected 2026-12-17 (runtime-gaps, Phase 6, R6).
 
 Drafted request to pi-subagents:
 
 > A foreground child loads no ambient extension, so a parent extension cannot add context to the child's first request or keep the child running at its end. Could required child extensions of a foreground child get a stable child marker and the agent name, or could pi-subagents offer a per-child start hook (returning context) and a before-settle hook (returning continue) to the parent?
 
 It would unblock start context and a `SubagentStop` block for a foreground child, and plugin tool hooks for its tool calls, as Claude Code runs them.
+
+The request is kept, but a child-only entry, not a marker, is the lane for plugin agents: the fork's `fork-child.ts` shows that it loads in the child and judges its calls (D-RG6-04).
 
 Drafted only; nothing sent (D-RG-02). GAPS-02 files it under `.planning/upstream/`.
 
@@ -5894,3 +5898,35 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose 
 ## SKEFFCHILD-01: a child started during a skill's run does not get the skill's effort
 
 Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. So the extension cannot tell when to apply the skill's effort. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, and let the child apply it only when pi-subagents shows that the agent sets no thinking level.
+
+## FGCHILDHOOK-01: a waiting fork's child runs no plugin hook and has no plugin MCP tool
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03, D-RG6-04). This is our own open item, not a request to pi-subagents. A waiting fork's child runs in Pi's process and loads only `fork-child.ts` of this extension, which judges its tool limits. So these do not happen in the child, where Claude Code runs them: `PreToolUse` and `PostToolUse` of the child's tool calls with the child's identity, `SubagentStart` context, a `SubagentStop` block, and the plugin's MCP tools. The main session runs the fork's `SubagentStart` and `SubagentStop` as an observer. Candidate direction: the child entry takes the hooks lane. Its `tool_call` and `tool_result` handlers could dispatch the plugin's tool hooks, its `before_agent_start` could add `SubagentStart` context, and its `agent_before_settle` with `continue: true` could run a `SubagentStop` block. A probe showed that the last of these makes the child run once more (research run bind). Plugin MCP tools have no proved lane: pi-mcp-adapter loads in no foreground child, and whether the entry can register Pi's built-in MCP servers there is not known.
+
+## SAGAP-08: an RPC spawn always wakes the model at its end
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-02). A background child that RPC `spawn` starts loads the whole extension, so its plugin hooks and plugin MCP tools work. But its end always sends pi-subagents' completion notice, which starts a model turn. No `spawn` option turns that off (research run full, pi-subagents 0.89.2 `src/runs/background/notify.js:792`). So a waiting fork cannot run in such a child, and it runs in a delegation child instead, which loads only the child entry (FGCHILDHOOK-01).
+
+Drafted request to pi-subagents:
+
+> An RPC `spawn` always ends with a completion notice that starts a turn of the parent's model. Could `spawn` take an option that delivers no notice, so that the caller waits for `subagent:async-complete` itself? An extension could then wait for a child that loads the ambient extensions.
+
+It would unblock a waiting fork in a runner child, with every plugin hook and plugin MCP tool, as Claude Code runs it.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-09: one runtime agent whose name collides with an agent file stops every launch
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03). A runtime agent named like one of the user's agent files, such as `Explore`, made every later launch fail, a launch of `delegate` too: `Runtime agent 'Explore' collides with configured agent 'Explore' on name or alias 'Explore'.` The registration still answered `ok: true` (research run collide, answer R-Q6). So this extension gives each fork's agent a name of its own, Claude Code's name followed by `-fork-<id>` (the T-06-09 mitigation), and a user's override of the original agent does not apply to a fork.
+
+Drafted request to pi-subagents:
+
+> When a runtime agent's name or alias collides with a configured agent, every later launch fails, also a launch of another agent. Could a collision fail only the launches of that name, or could the registration refuse the agent with a reason?
+
+It would unblock the registration of `Explore` and `Plan` under their own names, so a child's prompt shows Claude Code's agent name.
+
+Drafted only; nothing sent (D-RG-02).
+
+## FORKPLACEHOLDER-01: a background fork could send a placeholder task that only this extension fills in
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-04). This is our own open item, not a request to pi-subagents. Today a background fork sends the skill's body as the child's task. When the whole extension does not load in the child, the child entry `fork-child.ts` refuses every tool call of a limited fork until the extension marks that it judges the child. Two cases still let a limited fork run with no limits: a capability ceiling of pi-subagents with `denyExtensions: true`, which removes every extension from the child, the entry included (T-06-42), and an entry file that fails to load, which pi-subagents skips with no error. Candidate direction: the fork sends a placeholder task, and only this extension in the child swaps in the skill's body. A child without the extension then never gets the body, so both cases close by construction. It was not built in this phase, and no lane for the swap was probed.

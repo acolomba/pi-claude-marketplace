@@ -199,6 +199,7 @@ The bridge knows a read by the path of the staged file. It reads the call's path
   - a child that pi-subagents runs in pi's own process: a foreground child, or an in-process child of a workflow, a `tasks` run, or a `chain` (SAGAP-01);
   - a background child whose agent has an `extensions` list, an empty one too, because pi-subagents then loads only the listed extensions in the child. The child gets the limits only when the list names this extension;
   - a child that runs on another machine, or behind a launcher that does not pass the environment on, because the limits reach the child in an environment variable;
+  - a background child that the model starts with pi-subagents' own `subagent` tool, when Pi loads this extension only through its `--extension` flag. The child loads only the extensions of Pi's settings, so it does not load this extension. Install the extension through Pi's settings, for example with `pi install`, so that a background child loads it;
   - the agents of a pi-dynamic-workflows workflow. Claude Code gives the agents of its own `Workflow` tool the run's limits. A `Workflow` limit still refuses the workflow call.
 - An `Agent` or `Task` limit still refuses the call that starts any of these children.
 - No child gets the skill's effort. Claude Code gives a child the skill's effort when the agent sets none of its own. This is an open item of this project, `SKEFFCHILD-01` (D-RG5-07).
@@ -221,9 +222,9 @@ The child gets the body with its arguments and variables filled, as a typed star
 
 In Pi's terminal and in RPC mode, a fork runs in the background by default, as in Claude Code's terminal. `background: false`, `"false"`, and `no` make it wait. In print mode and in JSON mode, a fork always waits, as Claude Code's print mode does. A second start of a skill or command whose background fork still runs waits, as in Claude Code (D-RG6-02).
 
-A waiting fork that you typed starts no model turn. Its result goes into the conversation under the typed line, and the next model call reads it. In the terminal, the footer shows `<name> runs in a child. Press Escape to stop it.`, and one Escape stops the fork. In RPC mode, nothing stops a waiting typed fork. In print mode, the result goes into the session, and Pi's print mode does not show it (D-RG6-02).
+A waiting fork that you typed starts no model turn. Its result goes into the conversation under the typed line, and the next model call reads it. In the terminal, the footer status `claude-fork` shows `<name> runs in a child. Press Escape to stop it.`, and one Escape stops the fork. Pi's own Escape handling does not run during that wait. In RPC mode, nothing stops a waiting typed fork. In print mode, the result goes into the session, and Pi's print mode does not show it (D-RG6-02).
 
-A fork in the background posts `Running in the background as <async id>` under the typed line. The id is the one that pi-subagents' own commands take. When the child ends, pi-subagents' completion notice wakes the model, in pi-subagents' words. Claude Code sends its own `<task-notification>` text there (SAGAP-08).
+A fork in the background posts `Running in the background as <async id>` under the typed line. The id is pi-subagents' async id, with no `@`, the one that pi-subagents' own commands take. Claude Code names an agent id with `@` there. The extension waits for pi-subagents' launch reply with no time limit. If you stop the start while it waits, and pi-subagents has already launched the run, the run goes on with its limits, and its result arrives later with no launch line. When the child ends, pi-subagents' completion notice wakes the model, in pi-subagents' words. Claude Code sends its own `<task-notification>` text there (SAGAP-08).
 
 The model's start gets Claude Code's text as the tool result. A read of a skill gets it in place of the file:
 
@@ -240,7 +241,7 @@ The extension keeps its list of open background forks in memory, so after `/relo
 
 ### The agent
 
-Each fork runs on an agent that the extension registers with pi-subagents for that fork alone and removes when the fork ends. Its name is Claude Code's name of the agent, then `-fork-` and an id (D-RG6-03):
+Each fork runs on an agent that the extension registers with pi-subagents for that fork alone and removes when the fork ends. Its name is Claude Code's name of the agent, then `-fork-` and an id, so the child's prompt shows that name. A pi-subagents override that you set for the original agent name does not apply to a fork (D-RG6-03, SAGAP-09):
 
 - With no `agent`, or `agent: general-purpose`, the child gets the fields of pi-subagents' `delegate` agent and this extension's prompt.
 - `agent: Explore` and `agent: Plan` get the tools `read`, `grep`, `find`, `ls`, and `bash`, and a prompt that tells the child to change no file.
@@ -251,7 +252,7 @@ The skill's `effort` sets the child's thinking level. `model` stays dropped (D-C
 
 ### Tool limits in a fork
 
-The child judges its tool calls against the skill's `disallowed-tools`, then the limits of the run that started the fork. When that list is not empty, it also ends with the whole rules `Agent` and `Workflow`. No child of the child and no workflow agent loads this extension's judge, so the child starts neither (D-RG6-04). A refusal has the main session's text.
+The child judges its tool calls against the skill's `disallowed-tools`, then the limits of the run that started the fork. When that list is not empty, it also ends with the whole rules `Agent` and `Workflow`, also when the skill limits only another tool. No child of the child and no workflow agent loads this extension's judge, so the limits would not reach them, and the child starts neither (D-RG6-04). In Claude Code, a limit on another tool does not refuse the `Workflow` tool, and whether Claude Code gives a fork's limits to the agents of its workflows was not checked. A fork with no limit can start children and workflows. A refusal has the main session's text, which does not give this reason.
 
 - A waiting fork's child runs in Pi's process. Its agent names the file `fork-child.ts` of this extension, which pi-subagents loads only in that child. The file judges each call against the launch that the main session left for the child's agent name.
 - If the child has not loaded the file at the first update of its work, or at its end, the fork fails with `The child of this fork did not load its tool limits, so the fork failed.` When the file is missing, a fork with limits fails at once with `The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.`
@@ -272,7 +273,7 @@ Code that runs in Pi's own process can read and change what the main session lea
 - A background fork's child runs its own `SubagentStart` and `SubagentStop`, with Claude Code's agent name.
 - The main `Stop` hook does not run after a waiting typed fork, because no model turn runs. Claude Code runs it there.
 - A waiting fork's child runs no plugin hook and offers no plugin MCP tool, because the whole extension does not load in it (FGCHILDHOOK-01).
-- A fork starts no fork. In a session that is a pi-subagents child, a skill that forks runs in that session, with a notice (D-RG6-06). Claude Code has no such limit. Inside a background fork's child, the model's start of the fork's own skill gets Claude Code's text: `Skill <name> is already executing in this forked context -- you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.` Claude Code writes an em dash (U+2014) where this text shows `--`.
+- A fork starts no fork. In a session that is a pi-subagents child, a skill that forks runs in that session, with a notice (D-RG6-06). Claude Code has no such limit. Inside a background fork's child, a typed start of the fork's own skill runs in that session with the child notice. The model's start of the fork's own skill gets Claude Code's text: `Skill <name> is already executing in this forked context -- you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.` Claude Code writes an em dash (U+2014) where this text shows `--`.
 
 ### Without pi-subagents
 
