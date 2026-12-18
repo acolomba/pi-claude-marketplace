@@ -444,6 +444,14 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
 injected collaborator honoring a prose-only contract that nothing type-enforces.**
 `IN-01` and `IN-04` are also open by choice but carry no comparable risk.
 
+## Deferred Verification
+
+| Phase | State | Resume |
+|-------|-------|--------|
+| 1 | verification_deferred_human | /gsd-verify-work 1 |
+
+Phase 1 (scope-isolation) is `human_needed`: macOS/Windows case folding of the identity check, Pi started with a dangling agent folder, and the reset race between two sweeps. The autonomous run continued to phase 2 without stopping.
+
 ## Deferred Items
 
 Items acknowledged and deferred at milestone close, most recent first.
