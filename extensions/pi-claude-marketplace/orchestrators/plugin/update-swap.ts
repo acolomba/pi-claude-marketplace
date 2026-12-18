@@ -843,6 +843,11 @@ async function markUpdateInProgress(
 /** The persisted per-plugin install record the finalize window mutates. */
 type PluginStateRecord = PluginPreflight["record"];
 
+/** D-RG6-07: how many staged skills and commands of the new staging fork. */
+function stagedForkCount(handles: Pick<PrepHandles, "skills" | "commands">): number {
+  return (handles.skills.result.forkCount ?? 0) + (handles.commands.result.forkCount ?? 0);
+}
+
 /**
  * SC#2 per-bridge orthogonality: each successful bridge writes its new
  * generated names INDEPENDENTLY of every other bridge's outcome, so one
@@ -889,6 +894,18 @@ function applyPerBridgeResources(
 
   if (!failedPhases.has("commands")) {
     sRecord.resources.prompts = handles.commands.result.recorded.map((r) => r.generatedName);
+  }
+
+  // D-RG6-07: the fork count follows the new staging once both of its bridges
+  // committed, and goes when nothing staged forks (GEN-01). A failed slot
+  // keeps the count it had, as it keeps its names.
+  if (!failedPhases.has("skills") && !failedPhases.has("commands")) {
+    const forkCount = stagedForkCount(handles);
+    if (forkCount > 0) {
+      sRecord.forkCount = forkCount;
+    } else {
+      delete sRecord.forkCount;
+    }
   }
 
   if (!failedPhases.has("agents")) {
@@ -1711,7 +1728,11 @@ export async function swapPluginUpdate(
     ...preflightMove(preflight),
     stagedAgentNames,
     stagedMcpServerNames,
-    declaresAgents: needsPiSubagents(stagedAgentNames.length, hookEntries),
+    declaresAgents: needsPiSubagents(
+      stagedAgentNames.length,
+      hookEntries,
+      stagedForkCount(handles),
+    ),
     declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers)),
     // D-10-17a: forwarded from the preflight by a plain assignment, never a
     // conditional spread -- the member is required, so its ABSENCE is

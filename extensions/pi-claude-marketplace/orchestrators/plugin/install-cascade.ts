@@ -1266,7 +1266,11 @@ function recordMaterializedMember(
       unsupported: [...summary.resolved.unsupported],
     }),
     ...ledgerDegradationSignals(summary),
-    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+    ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,

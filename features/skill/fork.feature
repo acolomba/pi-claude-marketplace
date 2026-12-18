@@ -799,3 +799,51 @@ Feature: Skill fork
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a plugin whose skill forks without pi-subagents names the missing companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |
+
+  Scenario: The list row of a plugin whose skill forks names the missing companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    When the user runs "/claude:plugin list --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |

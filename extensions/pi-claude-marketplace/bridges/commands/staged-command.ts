@@ -34,11 +34,13 @@
 // (D-CF1-05), then the line for an effort value that does not apply
 // (D-RG5-06). A command whose frontmatter does not parse gets none: its CMD-01
 // warning already names the parse failure, and the neutralized source has no
-// frontmatter left to read.
+// frontmatter left to read. It also says whether the staged frontmatter forks
+// (D-RG6-07), so the install counts what a start reads.
 
 import { readFile } from "node:fs/promises";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { claudeCommandName } from "../../domain/name.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
@@ -77,6 +79,11 @@ export interface StagedCommandText {
    * parse.
    */
   readonly fieldWarnings: readonly string[];
+  /**
+   * D-RG6-07: present when the staged frontmatter forks; absent otherwise,
+   * which a neutralized source always is.
+   */
+  readonly forks?: true;
 }
 
 type Frontmatter = Readonly<Record<string, unknown>>;
@@ -311,5 +318,6 @@ export async function buildStagedCommand(
       command.sourceName,
       frontmatterWithManifestModel(source.frontmatter, command.overrides),
     ),
+    ...(forkFrontmatterOf(frontmatter) !== undefined && { forks: true }),
   };
 }

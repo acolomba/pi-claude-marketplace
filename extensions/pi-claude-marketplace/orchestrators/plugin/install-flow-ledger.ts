@@ -459,6 +459,7 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
   const declaresAgents = needsPiSubagents(
     installCtx.stagedAgentNames.length,
     installCtx.hookEntries,
+    installCtx.forkCount,
   );
   const declaresMcp = mcpDependencyOf(Object.values(installCtx.resolved.declaredMcpServers));
   const declaresWorkflows = installCtx.stagedWorkflowNames.length > 0;

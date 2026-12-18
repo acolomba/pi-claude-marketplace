@@ -33,6 +33,7 @@ function loadComposeInstalledListRow(): Promise<ComposeInstalledListRow> {
 interface PluginRecordOverrides {
   readonly compatibility?: PluginInstallRecord["compatibility"];
   readonly enabled?: boolean;
+  readonly forkCount?: number;
   readonly hookEntries?: PluginInstallRecord["hookEntries"];
   readonly resources?: PluginInstallRecord["resources"];
   readonly resolvedSha?: string;
@@ -181,6 +182,39 @@ for (const { label, hookEntries, dependencies } of [
     const composeInstalledListRow = await loadComposeInstalledListRow();
     const environment = await installedEnvironment(testContext);
     const record = pluginRecord({ hookEntries });
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry: manifestEntry() },
+    });
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies,
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+  });
+}
+
+for (const { label, overrides, dependencies } of [
+  { label: "a fork count of 1 needs", overrides: { forkCount: 1 }, dependencies: ["agents"] },
+  { label: "no fork count, as an old record has, needs no", overrides: {}, dependencies: [] },
+]) {
+  test(`D-RG6-07: a record with no agent and no hook whose ${label} companion`, async (testContext) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(testContext);
+    const record = pluginRecord(overrides);
 
     // act
     const row = await composeInstalledListRow({

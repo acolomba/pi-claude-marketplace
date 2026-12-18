@@ -104,6 +104,11 @@ export interface StageSkillsCommitResult {
    * per-component parse-error detail line. Empty on the all-valid path (NREG-01).
    */
   readonly degraded: readonly SkillDegradeRecord[];
+  /**
+   * D-RG6-07: how many staged skills fork, read from their staged frontmatter;
+   * absent when none does, so a result with no fork keeps its shape.
+   */
+  readonly forkCount?: number;
 }
 
 /** `prepareStageSkills` returns a discriminated union; orchestrators MUST narrow on `kind`. */

@@ -408,6 +408,11 @@ export interface InstallLedgerSummary {
    * stages no hooks, so a row can tell whether a hook needs pi-subagents.
    */
   readonly hookEntries: readonly HookSummaryEntry[];
+  /**
+   * D-RG6-07: how many staged skills and commands fork, so a row can tell
+   * that the plugin needs pi-subagents.
+   */
+  readonly forkCount: number;
   readonly bridgeWarnings: readonly HygieneWarning[];
   readonly discoveryWarnings: readonly DiscoveryWarning[];
   readonly agentForeignFailures: readonly AgentForeignFailureRow[];
@@ -472,6 +477,9 @@ interface InstallLedgerContext {
   // materialized, carried to the state phase for the record's `hookEntries`.
   // Stays empty when the resolver advertises no hooks config (GEN-05).
   hookEntries: readonly HookSummaryEntry[];
+  // D-RG6-07: the fork counts of the skills and commands phases, summed,
+  // carried to the state phase for the record's `forkCount`.
+  forkCount: number;
   // Names captured for PluginInstallRecord.resources and reload-hint composition.
   stagedSkillNames: readonly string[];
   // D-CF4-04: the skills phase's rows, which the agents phase reads preloads from.
@@ -1113,6 +1121,7 @@ function toInstallLedgerSummary(
     stagedMcpServerNames: context.stagedMcpServerNames,
     stagedWorkflowNames: context.stagedWorkflowNames,
     hookEntries: context.hookEntries,
+    forkCount: context.forkCount,
     bridgeWarnings: context.bridgeWarnings,
     discoveryWarnings: context.discoveryWarnings,
     agentForeignFailures: context.agentForeignFailures,
@@ -1255,6 +1264,7 @@ async function runInstallLedgerBody(
     pluginDataDir,
     hooksFileWritten: false,
     hookEntries: [],
+    forkCount: 0,
     stagedSkillNames: [],
     stagedSkillRecords: [],
     stagedCommandNames: [],
@@ -1306,6 +1316,7 @@ async function runInstallLedgerBody(
       // commit fails mid-loop (partial rename success leaves K orphans).
       installCtx.stagedSkillNames = prep.result.recorded.map((r) => r.generatedName);
       installCtx.stagedSkillRecords = prep.result.recorded;
+      installCtx.forkCount += prep.result.forkCount ?? 0;
       // SKILL-01 / WARN-01: collect per-skill frontmatter degrade records.
       for (const d of prep.result.degraded) {
         installCtx.frontmatterDegradations.push({ kind: "skill", ...d });
@@ -1356,6 +1367,7 @@ async function runInstallLedgerBody(
       installCtx.commandsPrep = prep;
       // Set before commit for the same reason as stagedSkillNames above.
       installCtx.stagedCommandNames = prep.result.recorded.map((r) => r.generatedName);
+      installCtx.forkCount += prep.result.forkCount ?? 0;
       // CMD-01 / WARN-01: collect per-command frontmatter degrade records.
       for (const d of prep.result.degraded) {
         installCtx.frontmatterDegradations.push({ kind: "command", ...d });
@@ -1674,6 +1686,8 @@ async function runInstallLedgerBody(
         // a later `info` need not read the config back off disk. Empty when
         // the plugin declares no hooks config (GEN-05).
         hookEntries: [...installCtx.hookEntries],
+        // D-RG6-07: absent when no staged skill or command forks (GEN-01).
+        ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its
         // Claude form, read from the resolver and never from the mcp phase's
         // substituted entries. Each config is a deep copy, so no later
@@ -1822,7 +1836,11 @@ export function installedPluginOutcome(
     status: "installed",
     version: summary.version,
     resourcesChanged: !landedDisabled && stagedAny,
-    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+    ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     ...(landedDisabled && { landedDisabled: true as const }),

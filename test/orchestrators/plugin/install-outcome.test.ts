@@ -320,6 +320,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
       bridgeWarnings: [],
       cwd: environment.cwd,
       discoveryWarnings: [],
+      forkCount: 0,
       frontmatterDegradations: [],
       hookEntries: [],
       locations,
@@ -1032,6 +1033,58 @@ function skillsLedgerOptions(cwd: string): InstallLedgerOptions {
     env: {},
   };
 }
+
+test("D-RG6-07: an install sums the fork counts of its skills and commands into the summary and the record", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-fork-count-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["plain"] } });
+  await mkdir(path.join(seeded.pluginRoot, "skills", "scan"), { recursive: true });
+  await writeFile(
+    path.join(seeded.pluginRoot, "skills", "scan", "SKILL.md"),
+    "---\nname: scan\ncontext: fork\n---\nScan.\n",
+  );
+  await mkdir(path.join(seeded.pluginRoot, "commands"), { recursive: true });
+  await writeFile(
+    path.join(seeded.pluginRoot, "commands", "plan.md"),
+    "---\ndescription: Plans.\ncontext: fork\n---\nPlan.\n",
+  );
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(
+    seeded.state,
+    locations,
+    skillsLedgerOptions(environment.cwd),
+  );
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(ledgerOutcome.summary.forkCount, 2);
+  assert.strictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.forkCount, 2);
+});
+
+test("GEN-01: an install whose skills and commands fork nothing writes no fork count", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-no-fork-count-");
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { skills: ["plain"], commands: ["tidy"] },
+  });
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(
+    seeded.state,
+    locations,
+    skillsLedgerOptions(environment.cwd),
+  );
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(ledgerOutcome.summary.forkCount, 0);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(record !== undefined);
+  assert.strictEqual(Object.hasOwn(record, "forkCount"), false);
+});
 
 test("D-PL6-20: a skills undo that cannot remove a skill names its directory as the leak", async (t) => {
   // arrange
@@ -4688,6 +4741,7 @@ function summaryDeclaring(
     bridgeWarnings: [],
     cwd,
     discoveryWarnings: [],
+    forkCount: 0,
     frontmatterDegradations: [],
     hookEntries: [],
     locations,

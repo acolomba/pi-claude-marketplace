@@ -132,6 +132,12 @@ export interface StageCommandsCommitResult {
    * the per-component detail line. Empty on the all-valid path (NREG-01).
    */
   readonly degraded: readonly CommandDegradeRecord[];
+  /**
+   * D-RG6-07: how many staged commands fork, read from their staged
+   * frontmatter; absent when none does, so a result with no fork keeps its
+   * shape.
+   */
+  readonly forkCount?: number;
 }
 
 /** Discriminated union -- `kind: "noop" | "staged"`. */

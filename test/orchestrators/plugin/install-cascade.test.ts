@@ -255,6 +255,7 @@ function unmaterializedSummary(
 ): InstallLedgerSummary {
   return {
     stagedWorkflowNames: [],
+    forkCount: 0,
     locations,
     cwd,
     marketplace: member.marketplace,
@@ -511,51 +512,70 @@ test("a materialized member's outcome carries what its own ledger summary report
   );
 });
 
-test("HMAT-01: a member whose staged hook guards only the Agent tool needs pi-subagents", async (t) => {
-  // arrange
-  const environment = await createHermeticEnvironment(t, "install-cascade-hook-need-");
-  const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
-  const locations = locationsFor("project", environment.cwd);
-  const barSummary: InstallLedgerSummary = {
-    ...unmaterializedSummary(locations, environment.cwd, closureMember("bar")),
-    hookEntries: [{ event: "PreToolUse", matcher: "Agent" }],
-  };
-  const fooSummary: InstallLedgerSummary = {
-    ...unmaterializedSummary(locations, environment.cwd, closureMember("foo")),
-    hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
-  };
-  const seam: InstallCascadeLedgerSeam = {
-    runInstallLedger: (_state, _locations, options) =>
-      Promise.resolve({
-        kind: "installed",
-        summary: options.plugin === "bar" ? barSummary : fooSummary,
-      }),
-    cascadeUnstagePlugin,
-  };
+const MEMBER_NEED_CASES: readonly {
+  readonly label: string;
+  readonly needs: Partial<InstallLedgerSummary>;
+  readonly needsNot: Partial<InstallLedgerSummary>;
+}[] = [
+  {
+    label: "HMAT-01: a member whose staged hook guards only the Agent tool needs pi-subagents",
+    needs: { hookEntries: [{ event: "PreToolUse", matcher: "Agent" }] },
+    needsNot: { hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }] },
+  },
+  {
+    label: "D-RG6-07: a member whose staged skill or command forks needs pi-subagents",
+    needs: { forkCount: 1 },
+    needsNot: { forkCount: 0 },
+  },
+];
 
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
-    ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
-    seam,
+for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
+  test(label, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-cascade-hook-need-");
+    const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
+    const locations = locationsFor("project", environment.cwd);
+    const barSummary: InstallLedgerSummary = {
+      ...unmaterializedSummary(locations, environment.cwd, closureMember("bar")),
+      ...needs,
+    };
+    const fooSummary: InstallLedgerSummary = {
+      ...unmaterializedSummary(locations, environment.cwd, closureMember("foo")),
+      ...needsNot,
+    };
+    const seam: InstallCascadeLedgerSeam = {
+      runInstallLedger: (_state, _locations, options) =>
+        Promise.resolve({
+          kind: "installed",
+          summary: options.plugin === "bar" ? barSummary : fooSummary,
+        }),
+      cascadeUnstagePlugin,
+    };
+
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
+      ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+      seam,
+    });
+
+    // assert
+    assert.ok(cascade.kind === "installed");
+    assert.deepStrictEqual(
+      cascade.members.map(({ key, declaresAgents }) => ({ key, declaresAgents })),
+      [
+        { key: `bar@${MARKETPLACE}`, declaresAgents: true },
+        { key: `foo@${MARKETPLACE}`, declaresAgents: false },
+      ],
+    );
   });
-
-  // assert
-  assert.ok(cascade.kind === "installed");
-  assert.deepStrictEqual(
-    cascade.members.map(({ key, declaresAgents }) => ({ key, declaresAgents })),
-    [
-      { key: `bar@${MARKETPLACE}`, declaresAgents: true },
-      { key: `foo@${MARKETPLACE}`, declaresAgents: false },
-    ],
-  );
-});
+}
 
 test("D-PG10-10 each materialized member carries the options of its own resolution", async (t) => {
   // arrange

@@ -383,7 +383,11 @@ export async function promoteDependencyRecord(
     await declarePromotedPlugin(args, {});
     return {
       version: record.version,
-      declaresAgents: needsPiSubagents(record.resources.agents.length, record.hookEntries),
+      declaresAgents: needsPiSubagents(
+        record.resources.agents.length,
+        record.hookEntries,
+        record.forkCount ?? 0,
+      ),
       declaresMcp: await readRecordMcpDependency(
         recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
       ),
@@ -398,7 +402,11 @@ export async function promoteDependencyRecord(
   await declarePromotedPlugin(args, { enabled: true });
   return {
     version: summary.version,
-    declaresAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+    ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     materialized: [
@@ -1078,7 +1086,11 @@ export function declaredRowOutcome(args: {
     status: "installed",
     version: record.version,
     resourcesChanged: false,
-    declaresAgents: needsPiSubagents(record.resources.agents.length, record.hookEntries),
+    declaresAgents: needsPiSubagents(
+      record.resources.agents.length,
+      record.hookEntries,
+      record.forkCount ?? 0,
+    ),
     declaresMcp: args.mcpDependency,
     declaresWorkflows: record.resources.workflows.length > 0,
   };

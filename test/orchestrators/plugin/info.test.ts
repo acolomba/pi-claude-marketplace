@@ -446,6 +446,8 @@ interface SeedPathMarketplaceOpts {
       mcpServerConfigs?: NonNullable<SeededRecordInput["mcpServerConfigs"]>;
       /** D-PG10-25: the stored `userConfig`, as a hand edit may leave it. */
       userConfig?: unknown;
+      /** D-RG6-07: the stored fork count; defaults to none, as an old record has. */
+      forkCount?: number;
     }
   >;
   readonly autoupdate?: boolean;
@@ -490,6 +492,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
         workflows: [...(override?.workflows ?? [])],
       }),
       ...(info.userConfig !== undefined && { userConfig: info.userConfig }),
+      ...(info.forkCount !== undefined && { forkCount: info.forkCount }),
     };
   }
 
@@ -4897,6 +4900,108 @@ for (const { label, hooks, lines } of [
       assert.deepStrictEqual(notifications, [
         {
           message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, files, lines } of [
+  {
+    label: "a skill that forks names",
+    files: { "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\n---\nScan.\n" },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a command that forks names",
+    files: { "commands/plan.md": "---\ndescription: Plans.\ncontext: fork\n---\nPlan.\n" },
+    lines: ["    commands: plan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label:
+      "a skill with another context, a skill that does not parse, and one with no file name no",
+    files: {
+      "skills/tidy/SKILL.md": "---\nname: tidy\ncontext: inline\n---\nTidy.\n",
+      "skills/odd/SKILL.md": "---\ncontext: fork\nkey: [x\n---\nOdd.\n",
+      "skills/empty/notes.md": "Notes.\n",
+    },
+    lines: ["    skills: empty, odd, tidy"],
+  },
+]) {
+  test(`D-RG6-07: info on a plugin with no agent and no hook whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      for (const [file, text] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(mpRoot, "watch", file)), { recursive: true });
+        await writeFile(path.join(mpRoot, "watch", file), text, "utf8");
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, forkCount, lines } of [
+  {
+    label: "a fork count names",
+    forkCount: 1,
+    lines: ["    skills: watch-scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "no fork count, as an old record has, names no",
+    forkCount: undefined,
+    lines: ["    skills: watch-scan"],
+  },
+]) {
+  test(`D-RG6-07: info on an installed record with no agent and no hook whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"] },
+            ...(forkCount !== undefined && { forkCount }),
+          },
+        },
+        installablePluginDirs: ["watch"],
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ● watch v1.0.0 (installed)", ...lines].join(
             "\n",
           ),
         },

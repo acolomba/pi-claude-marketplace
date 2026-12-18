@@ -107,6 +107,12 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
+  // fork, so a row names pi-subagents when it is missing. OPTIONAL and
+  // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).
+  // Absent when none forks. A record written before it has none and shows no
+  // fork marker until a reinstall or an update writes it.
+  forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
   // declares no supported hook, and a record without it fails validation

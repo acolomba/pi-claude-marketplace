@@ -1466,6 +1466,29 @@ describe("prepareStageSkills", () => {
     ]);
   });
 
+  test("D-RG6-07: counts the staged skills whose frontmatter forks", async (t) => {
+    // act
+    const { prepared } = await stageSkillFiles(t, {
+      "scan/SKILL.md": "---\nname: scan\ndescription: Scans\ncontext: fork\n---\nScan.\n",
+      "plan/SKILL.md": "---\nname: plan\ndescription: Plans\ncontext: fork\nagent: Plan\n---\n",
+      "tidy/SKILL.md": "---\nname: tidy\ndescription: Tidies\ncontext: inline\n---\n",
+      "broken/SKILL.md": "---\ncontext: fork\nkey: [unclosed\n---\nBody.\n",
+    });
+
+    // assert
+    assert.strictEqual(prepared.result.forkCount, 2);
+  });
+
+  test("D-RG6-07: leaves the fork count out when no staged skill forks", async (t) => {
+    // act
+    const { prepared } = await stageSkillFiles(t, {
+      "tidy/SKILL.md": "---\nname: tidy\ndescription: Tidies\n---\n",
+    });
+
+    // assert
+    assert.strictEqual(Object.hasOwn(prepared.result, "forkCount"), false);
+  });
+
   test("D-RG5-06: reports each install line of a skill as one warning, the effort line after the dropped fields", async (t) => {
     // act
     const { warnings } = await stagedSkillWarnings(t, {

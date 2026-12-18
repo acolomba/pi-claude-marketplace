@@ -20,6 +20,7 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from
 import path from "node:path";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { assertSafeName } from "../../domain/name.ts";
 import { rewriteSiblingSkillPaths } from "../../domain/skill-sibling-paths.ts";
@@ -258,6 +259,8 @@ interface StagedSkill {
   readonly degraded: SkillDegradeRecord | undefined;
   /** D-CF2-08 / D-RG5-06: the install lines of its frontmatter fields, in order. */
   readonly fieldWarnings: readonly string[];
+  /** D-RG6-07: whether the staged frontmatter forks, as a start reads it. */
+  readonly forks: boolean;
 }
 
 /**
@@ -370,9 +373,10 @@ async function stageSkill(
   // backstop. A THROW here means our OWN rewrite/substitution produced
   // bytes Pi would reject -- our defect, not the author's. Throw loudly so
   // it rides the caller's cleanup catch; never mask it as author degradation.
-  parseFrontmatter(content);
+  // D-RG6-07: the same parse tells whether the staged skill forks.
+  const forks = forkFrontmatterOf(parseFrontmatter(content).frontmatter) !== undefined;
 
-  return { stagedDir, targetDir, degraded: source.degraded, fieldWarnings };
+  return { stagedDir, targetDir, degraded: source.degraded, fieldWarnings, forks };
 }
 
 /**
@@ -458,6 +462,7 @@ export async function prepareStageSkills(
   const recorded: StagedSkillRecord[] = [];
   const degraded: SkillDegradeRecord[] = [];
   const fieldWarningLines: string[] = [];
+  let forkCount = 0;
   const context: SkillStagingContext = {
     pluginName,
     pluginRoot,
@@ -488,6 +493,7 @@ export async function prepareStageSkills(
       }
 
       fieldWarningLines.push(...staged.fieldWarnings);
+      forkCount += Number(staged.forks);
       renamePairs.push({ from: staged.stagedDir, to: staged.targetDir });
       stagedNames.push(skill.generatedName);
       recorded.push({
@@ -513,6 +519,7 @@ export async function prepareStageSkills(
       // D-CF2-08: a discovery warning, so a standalone install shows it.
       warnings: Object.freeze([...discoverWarnings, ...fieldWarningLines].map(discoveryWarning)),
       degraded: Object.freeze(degraded),
+      ...(forkCount > 0 && { forkCount }),
     },
     _previousNames: Object.freeze(previousNames),
     _renamePairs: Object.freeze(renamePairs),

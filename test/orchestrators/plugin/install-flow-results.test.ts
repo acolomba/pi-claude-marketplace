@@ -181,6 +181,7 @@ function installSummary(args: {
   readonly frontmatterDegradations?: InstallLedgerSummary["frontmatterDegradations"];
   readonly agentForeignFailures?: InstallLedgerSummary["agentForeignFailures"];
   readonly hookEntries?: InstallLedgerSummary["hookEntries"];
+  readonly forkCount?: number;
 }): InstallLedgerSummary {
   const pluginRoot = path.join(args.cwd, "market", "plugins", "app");
   return {
@@ -210,6 +211,7 @@ function installSummary(args: {
     stagedMcpServerNames: [],
     stagedWorkflowNames: [],
     hookEntries: args.hookEntries ?? [],
+    forkCount: args.forkCount ?? 0,
     bridgeWarnings: args.bridgeWarnings ?? [],
     discoveryWarnings: args.discoveryWarnings ?? [],
     agentForeignFailures: args.agentForeignFailures ?? [],
@@ -487,6 +489,33 @@ describe("row outcomes", () => {
       );
     });
   }
+
+  test("D-RG6-07: a declaration-only install whose record counts a fork needs pi-subagents", () => {
+    // arrange
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ forkCount: 1 });
+
+    // act
+    const outcome = declaredRowOutcome({
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      record,
+      mcpDependency: false,
+      reason: "already installed in base layer",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        status: outcome.status,
+        declaresAgents: outcome.status === "installed" ? outcome.declaresAgents : undefined,
+      },
+      { status: "installed", declaresAgents: true },
+    );
+  });
 });
 
 describe("promotion", () => {
@@ -633,6 +662,37 @@ describe("promotion", () => {
       );
     });
   }
+
+  test("D-RG6-07: an enabled dependency promoted without materializing whose record counts a fork needs pi-subagents", async (t) => {
+    // arrange
+    const { cwd, locations } = await tempLocations(t, "install-results-promotion-forks-");
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ provenance: "dependency", forkCount: 2 });
+
+    // act
+    const promotion = await promoteDependencyRecord({
+      opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+      state: stateWith(record),
+      locations,
+      orchestrated: true,
+      config: {
+        current: { schemaVersion: 1 },
+        other: { schemaVersion: 1 },
+        targetIsLocal: false,
+      },
+      capture: { rollbackPartials: [], version: undefined },
+      transaction: { runPhases, withLockedStateTransaction },
+      sink: { mcpConfigNotices: [] },
+      env: {},
+      removalOps: REMOVAL_OPS,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { declaresAgents: promotion?.declaresAgents, materialized: promotion?.materialized },
+      { declaresAgents: true, materialized: [] },
+    );
+  });
 
   test("D-P3-10 / D-MB-07: promotes a recorded stdio server as a dependency both implementations run", async (t) => {
     // arrange

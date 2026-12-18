@@ -669,13 +669,15 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // with a truthful default (the enabled / ENBL-02 and provenance / D-04-03
 // precedent). Removing one is a migration. MREC-01 adds the optional
 // `mcpServerConfigs`, `mcpBundle`, and `compatibilityBasis` the first way, and
-// D-PG10-23 adds the optional `userConfig` the same way.
+// D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
+// optional `forkCount`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "compatibility"
   | "compatibilityBasis"
   | "dependencyDisabled"
   | "enabled"
+  | "forkCount"
   | "hookEntries"
   | "installedAt"
   | "mcpBundle"

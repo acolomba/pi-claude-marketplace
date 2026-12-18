@@ -883,6 +883,53 @@ test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install lin
   assert.strictEqual(abortLeak, undefined);
 });
 
+for (const { label, sources, forkCount } of [
+  {
+    label: "counts the staged commands whose frontmatter forks",
+    sources: {
+      "scan.md": "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n",
+      "plan.md": "---\ndescription: Plans.\ncontext: fork\nbackground: false\n---\nPlan.\n",
+      "tidy.md": "---\ndescription: Tidies.\ncontext: inline\n---\nTidy.\n",
+    },
+    forkCount: 2,
+  },
+  {
+    label: "leaves the fork count out when no staged command forks",
+    sources: { "tidy.md": "---\ndescription: Tidies.\n---\nTidy.\n" },
+    forkCount: undefined,
+  },
+]) {
+  test(`D-RG6-07 ${label}`, async (t) => {
+    // arrange
+    const locations = await createProjectLocations(t, "commands-stage-forks-");
+    const pluginRoot = await createPluginRoot(t, "commands-source-forks-");
+    const commandsRoot = path.join(pluginRoot, "commands");
+    await mkdir(commandsRoot, { recursive: true });
+    await Promise.all(
+      Object.entries(sources).map(([file, text]) => writeFile(path.join(commandsRoot, file), text)),
+    );
+
+    // act
+    const prepared = await prepareStageCommands(createRemovalOps(), {
+      locations,
+      cwd: locations.scopeRoot,
+      options: undefined,
+      pluginName: PLUGIN_NAME,
+      pluginRoot,
+      pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
+      resolved: resolvedFor(pluginRoot),
+    });
+    const abortLeak = await abortPreparedCommands(createRemovalOps(), prepared);
+
+    // assert
+    assert.deepStrictEqual(
+      { has: Object.hasOwn(prepared.result, "forkCount"), forkCount: prepared.result.forkCount },
+      { has: forkCount !== undefined, forkCount },
+    );
+    assert.strictEqual(abortLeak, undefined);
+  });
+}
+
 test("rolls back a partial command commit and removes the staging tree", async (t) => {
   // arrange
   const locations = await createProjectLocations(t, "commands-commit-rollback-");

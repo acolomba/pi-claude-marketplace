@@ -533,7 +533,11 @@ async function materializeEnableRoot(
     // declaration verdict, nothing more. HMAT-01: a staged hook that runs only
     // with pi-subagents declares the agents dependency too. D-P3-10: the MCP
     // signal is the dependency of the declared servers.
-    ...(needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries) && {
+    ...(needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+    ) && {
       stagedAgents: true,
     }),
     ...stagedMcpSignal(resolved),
@@ -1121,7 +1125,11 @@ function buildEnableCascadeMemberPhase(
         name: member.key,
         version: summary.version,
         dependencies: enableRowDependencies({
-          stagedAgents: needsPiSubagents(summary.stagedAgentNames.length, summary.hookEntries),
+          stagedAgents: needsPiSubagents(
+            summary.stagedAgentNames.length,
+            summary.hookEntries,
+            summary.forkCount,
+          ),
           ...stagedMcpSignal(summary.resolved),
         }),
         reasons: ["dependency enabled"],

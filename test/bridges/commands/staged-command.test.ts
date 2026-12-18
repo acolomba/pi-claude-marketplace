@@ -782,6 +782,46 @@ test("D-CF3-09 reports no dropped field for malformed inline content with a mani
   });
 });
 
+test("D-RG6-07 says that a command whose staged frontmatter forks forks", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Scans.\ncontext: fork\nagent: Explore\n---\nScan.\n",
+  );
+
+  // act
+  const staged = await buildStagedCommand(command, context);
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text:
+      '---\n"description": "Scans."\n"context": "fork"\n"agent": "Explore"\n' +
+      RECORD_LINE +
+      "---\nScan.\n",
+    fieldWarnings: [],
+    forks: true,
+  });
+});
+
+for (const { label, source } of [
+  { label: "a context other than fork", source: "---\ncontext: Fork\n---\nScan.\n" },
+  {
+    label: "a fork whose frontmatter does not parse",
+    source: "---\ncontext: fork\nkey: [x\n---\nScan.\n",
+  },
+]) {
+  test(`D-RG6-07 says nothing of a fork for ${label}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(t, source);
+
+    // act
+    const staged = await buildStagedCommand(command, context);
+
+    // assert
+    assert.strictEqual(Object.hasOwn(staged, "forks"), false);
+  });
+}
+
 test("T-03-01 refuses a rebuilt frontmatter that Pi cannot read back", async (t) => {
   // arrange
   const command = await commandWithSource(t, `---\n? ${"k".repeat(1100)}\n: 1\n---\nBody.\n`);

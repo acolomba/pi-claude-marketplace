@@ -3288,6 +3288,48 @@ for (const { label, matcher, severity, lines } of AGENT_GUARD_CASES) {
   });
 }
 
+test("D-RG6-07: a re-enable whose skill forks renders {requires pi-subagents} at warning severity when pi-subagents is unloaded", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "acme-plugins",
+      pluginName: "foo-plugin",
+      version: "1.2.3",
+    });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo-plugin", "skills", "s1", "SKILL.md"),
+      "---\nname: s1\ncontext: fork\n---\n\nBody.\n",
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "acme-plugins",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0]!.severity, "warning");
+    assert.equal(
+      notifications[0]!.message,
+      [
+        "A plugin operation needs attention.",
+        "",
+        "● acme-plugins [user]",
+        "  ● foo-plugin v1.2.3 (installed) {requires pi-subagents}",
+        "",
+        "/reload to pick up changes",
+      ].join("\n"),
+    );
+  });
+});
+
 test("DLS-01 / ATTR-08: enable on a delisted root whose installed copy declares a missing dependency refuses as not found", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange

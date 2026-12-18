@@ -783,6 +783,82 @@ test("D-PG10-15: a swap to a version that declares no options records null optio
   );
 });
 
+/**
+ * D-RG6-07: swaps `hello` to 2.0.0, whose skill `tool` and command `scan` hold
+ * the given texts, over a 1.0.0 record that holds the `previous` fields, and
+ * returns the fork count it records and the outcome's agents dependency.
+ */
+async function swapForkUpdate(
+  cwd: string,
+  previous: Partial<PluginInstallRecord>,
+  sources: { readonly skill: string; readonly command: string },
+): Promise<{
+  readonly hasForkCount: boolean;
+  readonly forkCount: number | undefined;
+  readonly declaresAgents: boolean | undefined;
+}> {
+  const args = await seedOptionsUpdate(cwd, {}, undefined);
+  const state = await loadState(args.locations.extensionRoot);
+  const stored = state.marketplaces.mp?.plugins.hello;
+  assert.ok(stored !== undefined);
+  Object.assign(stored, previous);
+  await saveState(args.locations.extensionRoot, state);
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), sources.skill);
+  await mkdir(path.join(pluginRoot, "commands"), { recursive: true });
+  await writeFile(path.join(pluginRoot, "commands", "scan.md"), sources.command);
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+  assert.ok(!("partition" in preflight));
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  return {
+    hasForkCount: Object.hasOwn(record, "forkCount"),
+    forkCount: record.forkCount,
+    declaresAgents: "declaresAgents" in outcome ? outcome.declaresAgents : undefined,
+  };
+}
+
+test("D-RG6-07: a swap records the fork count of the new skills and commands and declares agents", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-count-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    {},
+    {
+      skill: "---\nname: tool\ncontext: fork\n---\nScan.\n",
+      command: "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n",
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, { hasForkCount: true, forkCount: 2, declaresAgents: true });
+});
+
+test("D-RG6-07 / GEN-01: a swap whose new staging forks nothing removes the record's fork count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-count-drop-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    {
+      skill: "---\nname: tool\ncontext: inline\n---\nScan.\n",
+      command: "---\ndescription: Scans.\n---\nScan.\n",
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    hasForkCount: false,
+    forkCount: undefined,
+    declaresAgents: false,
+  });
+});
+
 test("GEN-05: an all-success swap to a version that declares nothing saves a record that loads back complete", async (t) => {
   // arrange
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-02T00:00:00.000Z") });

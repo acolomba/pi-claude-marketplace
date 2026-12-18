@@ -50,6 +50,7 @@ import {
   parseDeclaredDependencies,
   type DeclaredDependency,
 } from "../../domain/dependencies.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
@@ -81,6 +82,8 @@ import {
   type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
 import { mcpStatusLookup } from "../../platform/mcp-status.ts";
+import { parseFrontmatter } from "../../platform/pi-api.ts";
+import { stripBom } from "../../shared/bom.ts";
 import { companionRequirements, type McpDependency } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -367,22 +370,34 @@ function nameFromEntry(
   return entry.isFile() && entry.name.endsWith(".md") ? entry.name.slice(0, -3) : undefined;
 }
 
+/** A listed component's name and the file its frontmatter is read from. */
+type ComponentFile = readonly [name: string, file: string];
+
+/** D-RG6-07: the file that holds a listed component's frontmatter. */
+function componentFile(abs: string, name: string, kind: NamedComponentKind): string {
+  return kind === "skills" ? path.join(abs, name, "SKILL.md") : path.join(abs, `${name}.md`);
+}
+
 /**
- * D-PG4-01: the names one declared directory contributes. A skills directory
+ * D-PG4-01: the names one declared directory contributes, each with the file
+ * that holds its frontmatter (D-RG6-07). A skills directory
  * whose entries hold a regular file `SKILL.md` is itself one skill, named by
  * its folder, as the skills bridge's `isSelfSkillDir` reads it; a `SKILL.md`
  * directory or link does not count.
  */
-function componentNamesFromEntries(
+function componentFilesFromEntries(
   abs: string,
   entries: readonly { name: string; isDirectory(): boolean; isFile(): boolean }[],
   kind: NamedComponentKind,
-): readonly string[] {
+): readonly ComponentFile[] {
   if (kind === "skills" && entries.some((entry) => entry.name === "SKILL.md" && entry.isFile())) {
-    return [path.basename(abs)];
+    return [[path.basename(abs), path.join(abs, "SKILL.md")]];
   }
 
-  return entries.flatMap((entry) => nameFromEntry(entry, kind) ?? []);
+  return entries.flatMap((entry) => {
+    const name = nameFromEntry(entry, kind);
+    return name === undefined ? [] : [[name, componentFile(abs, name, kind)] as const];
+  });
 }
 
 /**
@@ -422,7 +437,8 @@ async function readEntriesOrMissing(
 
 /**
  * Walk one or more component-kind DIRECTORIES (relative to the plugin
- * root) and accumulate the per-kind component NAMES.
+ * root) and accumulate the per-kind component NAMES, each with the file that
+ * holds its frontmatter (D-RG6-07).
  *
  * For each declared directory:
  *   - skills:   a directory that holds a regular `SKILL.md` is one skill
@@ -438,26 +454,54 @@ async function readEntriesOrMissing(
  * failure propagates so the row builder can classify via
  * `narrowProbeError` and surface a `{permission denied}` / `{unreadable}`
  * reason rather than silently rendering as "no components". The
- * renderer requires PRE-SORTED arrays; this helper sorts before
- * returning.
+ * renderer requires PRE-SORTED arrays; `componentNames` sorts them.
  */
-async function discoverComponentNames(
+async function discoverComponentFiles(
   reader: PluginInfoReader,
   pluginRoot: string,
   componentDirs: readonly string[],
   kind: NamedComponentKind,
-): Promise<readonly string[]> {
-  const names = new Set<string>();
+): Promise<ReadonlyMap<string, string>> {
+  const found: ComponentFile[] = [];
   for (const rel of componentDirs) {
     const abs = path.isAbsolute(rel) ? rel : path.join(pluginRoot, rel);
     // eslint-disable-next-line no-await-in-loop -- bounded by the declared component dirs, one readdir each
     const entries = await readEntriesOrEmpty(reader, abs);
-    for (const name of componentNamesFromEntries(abs, entries, kind)) {
-      names.add(name);
-    }
+    found.push(...componentFilesFromEntries(abs, entries, kind));
   }
 
-  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  // The first directory that lists a name keeps it: the map is built in
+  // reverse, so an earlier entry overwrites a later one.
+  found.reverse();
+  return new Map(found);
+}
+
+/** The sorted names of `files`, as `discoverComponentFiles` found them. */
+function componentNames(files: ReadonlyMap<string, string>): readonly string[] {
+  return sortComponentNames([...files.keys()]);
+}
+
+/**
+ * D-RG6-07: whether a listed skill or command file's frontmatter forks. A
+ * file that does not read or does not parse forks nothing, as the bridges
+ * stage such a file with no fork.
+ */
+async function fileForks(reader: PluginInfoReader, file: string): Promise<boolean> {
+  try {
+    const { frontmatter } = parseFrontmatter(stripBom(await reader.readTextFile(file)));
+    return forkFrontmatterOf(frontmatter) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** D-RG6-07: how many of the listed skill and command files fork. */
+async function forkingFileCount(
+  reader: PluginInfoReader,
+  files: readonly string[],
+): Promise<number> {
+  const forks = await Promise.all(files.map((file) => fileForks(reader, file)));
+  return forks.filter(Boolean).length;
 }
 
 /** D-01-30: a resolved sha renders short-formed to its first seven characters. */
@@ -1000,25 +1044,26 @@ async function composeResolvedComponents(
   readonly notes: readonly string[];
   /** D-P3-08: the MCP dependency of the declared servers, for the `requires:` line. */
   readonly mcpDependency: McpDependency | false;
+  /** D-RG6-07: how many listed skills and commands fork, for the `requires:` line. */
+  readonly forkCount: number;
 }> {
-  const agents = await discoverComponentNames(
-    reader,
-    pluginRoot,
-    resolved.componentPaths.agents,
-    "agents",
+  const agents = componentNames(
+    await discoverComponentFiles(reader, pluginRoot, resolved.componentPaths.agents, "agents"),
   );
-  const commands = await discoverComponentNames(
+  const commandFiles = await discoverComponentFiles(
     reader,
     pluginRoot,
     resolved.componentPaths.commands,
     "commands",
   );
-  const skills = await discoverComponentNames(
+  const skillFiles = await discoverComponentFiles(
     reader,
     pluginRoot,
     resolved.componentPaths.skills,
     "skills",
   );
+  const commands = componentNames(commandFiles);
+  const skills = componentNames(skillFiles);
   const written = writtenMcpServers(resolved.declaredMcpServers, resolved.droppedMcpServers);
   const scans = new Map(
     written.map(([server, config]) => [server, scanClaudeServerVariables(config, env)]),
@@ -1052,6 +1097,7 @@ async function composeResolvedComponents(
       ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
     ],
     mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
+    forkCount: await forkingFileCount(reader, [...skillFiles.values(), ...commandFiles.values()]),
   };
 }
 
@@ -1313,13 +1359,8 @@ async function previewWorkflowAgentNotes(
  * was otherwise fetchable), whereas the inventory row answers what constrains
  * the user next and keeps `not in manifest` per `D-100-07`.
  */
-interface InfoBlock {
+interface InfoBlock extends CompanionNeeds {
   readonly block: PluginInfoMessage;
-  /**
-   * D-P3-08: the MCP dependency of the servers the row's builder composed,
-   * which the `requires:` line names; `false` for an arm that composed none.
-   */
-  readonly mcpDependency: McpDependency | false;
   /**
    * Why a `--fetch` fetched nothing for this block. ABSENT means the block is
    * fetchable and the flag was honored.
@@ -1333,14 +1374,31 @@ interface InfoBlock {
  * the same servers the row lists; an arm that composes no MCP component
  * carries `false`.
  */
-interface ComposedRow {
+interface ComposedRow extends CompanionNeeds {
   readonly row: PluginInfoRow;
-  readonly mcpDependency: McpDependency | false;
 }
+
+/**
+ * What a row's components need beside its own lines, which the `requires:`
+ * line names. It rides beside the row and never in its `components`, so the
+ * wire row keeps its shape.
+ */
+interface CompanionNeeds {
+  /**
+   * D-P3-08: the MCP dependency of the servers the row's builder composed;
+   * `false` for an arm that composed none.
+   */
+  readonly mcpDependency: McpDependency | false;
+  /** D-RG6-07: how many of the row's skills and commands fork. */
+  readonly forkCount: number;
+}
+
+/** A row that composed no component: it needs no companion. */
+const NO_COMPANION_NEEDS: CompanionNeeds = { mcpDependency: false, forkCount: 0 };
 
 /** D-P3-08: a row whose builder composed no MCP component. */
 function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
-  return { row, mcpDependency: false };
+  return { row, ...NO_COMPANION_NEEDS };
 }
 
 /**
@@ -1425,7 +1483,7 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1458,7 +1516,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
-        stateOnly.mcpDependency,
+        stateOnly,
         skipReasonFor(installed.record, true),
       );
     }
@@ -1474,7 +1532,7 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1561,7 +1619,7 @@ async function buildBlock(args: {
       scope,
       marketplaceDetails,
       applyRecordRowShape(composed.row, installed.record),
-      composed.mcpDependency,
+      composed,
       skipReasonFor(installed.record, false),
     );
   }
@@ -1587,7 +1645,7 @@ async function buildBlock(args: {
     scope,
     marketplaceDetails,
     applyInstallDisabledRowShape(composed.row, entry, declaredEnabled),
-    composed.mcpDependency,
+    composed,
   );
 }
 
@@ -1666,7 +1724,7 @@ function invalidManifestBlock(args: {
         reasons: [args.reason],
         componentsResolved: false,
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1685,7 +1743,7 @@ function invalidManifestBlock(args: {
     scope,
     marketplaceDetails,
     applyRecordRowShape(composed.row, installed.record),
-    composed.mcpDependency,
+    composed,
     skipReasonFor(installed.record, false),
   );
 }
@@ -1693,15 +1751,15 @@ function invalidManifestBlock(args: {
 /**
  * D-96-04: the single `InfoBlock` constructor. `skipReason` defaults to absent
  * so only the arms that CANNOT fetch have to say so, and a new arm cannot
- * acquire a skip note by accident. D-P3-08: `mcpDependency` is required, so
- * every arm answers for the MCP entry of its `requires:` line.
+ * acquire a skip note by accident. D-P3-08 / D-RG6-07: `needs` is required, so
+ * every arm answers for the MCP and fork entries of its `requires:` line.
  */
 function wrapBlock(
   marketplace: string,
   scope: Scope,
   marketplaceDetails: { readonly autoupdate: boolean },
   plugin: PluginInfoRow,
-  mcpDependency: McpDependency | false,
+  needs: CompanionNeeds,
   skipReason?: ContentReason,
 ): InfoBlock {
   return {
@@ -1712,7 +1770,8 @@ function wrapBlock(
       marketplaceDetails,
       plugin,
     },
-    mcpDependency,
+    mcpDependency: needs.mcpDependency,
+    forkCount: needs.forkCount,
     ...(skipReason !== undefined && { skipReason }),
   };
 }
@@ -2005,6 +2064,7 @@ function recordInstalledRow(
       ...(facts.dependencies !== undefined && { dependencies: facts.dependencies }),
     },
     mcpDependency: inventory.mcpDependency,
+    forkCount: inventory.forkCount,
   };
 }
 
@@ -2029,6 +2089,11 @@ interface RecordInventory {
    * adapter alone over the staged servers when they cannot be read.
    */
   readonly mcpDependency: McpDependency | false;
+  /**
+   * D-RG6-07: the record's fork count; a record written before it has none
+   * (GEN-01).
+   */
+  readonly forkCount: number;
   /** D-PG10-06: the line that names the record's unset required options. */
   readonly notes: readonly string[];
 }
@@ -2051,7 +2116,7 @@ interface RecordInventory {
  * would attribute foreign names to this plugin. No discovery runs here: it
  * reads no plugin source and opens no script.
  *
- * Sorting reuses `discoverComponentNames`' comparator so the two surfaces
+ * Sorting reuses `componentNames`' comparator so the two surfaces
  * order identically. Entries are copied, never de-duplicated: `resources.*` is
  * the record of what was materialized, and hiding a duplicate would hide a
  * real state defect.
@@ -2085,6 +2150,7 @@ function composeRecordComponents(
       ...(workflows.length > 0 && { workflows }),
     },
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
+    forkCount: record.forkCount ?? 0,
     notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
   };
 }
@@ -2126,7 +2192,7 @@ function recordMcpEntries(
   );
 }
 
-/** The `discoverComponentNames` ordering, applied to a persisted name list. */
+/** The `componentNames` ordering, applied to a persisted name list. */
 function sortComponentNames(names: readonly string[]): readonly string[] {
   return [...names].sort(compareComponentNames);
 }
@@ -2241,10 +2307,7 @@ async function buildNotInstallablePathRowFields(
   resolverReasons: readonly ContentReason[],
   source: PathSourceInMarketplace,
   mcpImplementation: ActiveMcpImplementation,
-): Promise<{
-  readonly fields: NotInstallableRowFields;
-  readonly mcpDependency: McpDependency | false;
-}> {
+): Promise<CompanionNeeds & { readonly fields: NotInstallableRowFields }> {
   const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
   // NFR-7 / INFO-05: only `resolveComponents` and `composeResolvedComponents`
   // failures (component-dir EACCES, hooks-file EACCES/EIO, malformed JSON the
@@ -2270,11 +2333,12 @@ async function buildNotInstallablePathRowFields(
         components: resolvedComponents.components,
       },
       mcpDependency: resolvedComponents.mcpDependency,
+      forkCount: resolvedComponents.forkCount,
     };
   } catch (err) {
     return {
       fields: { reasons: [...resolverReasons, narrowProbeError(err)], componentsResolved: false },
-      mcpDependency: false,
+      ...NO_COMPANION_NEEDS,
     };
   }
 }
@@ -2979,7 +3043,7 @@ async function buildNotInstalledPathRow(
   const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
   const { mcpImplementation } = opts;
   try {
-    const { fields, mcpDependency } = await buildNonInstallableRowFields(
+    const { fields, mcpDependency, forkCount } = await buildNonInstallableRowFields(
       reader,
       env,
       pluginName,
@@ -2997,6 +3061,7 @@ async function buildNotInstalledPathRow(
         ...fields,
       },
       mcpDependency,
+      forkCount,
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
@@ -3237,6 +3302,7 @@ async function buildWarmGitNonInstallableRow(
         components: composed.components,
       },
       mcpDependency: composed.mcpDependency,
+      forkCount: composed.forkCount,
     };
   } catch (err) {
     return withoutMcpDependency({
@@ -3478,6 +3544,7 @@ async function buildAvailableRow(opts: {
         ...(dependencies !== undefined && { dependencies }),
       },
       mcpDependency: composed.mcpDependency,
+      forkCount: composed.forkCount,
     };
   } catch (err) {
     const reasons: readonly ContentReason[] = [narrowProbeError(err)];
@@ -3629,7 +3696,8 @@ function emitFetchSkip(
 /**
  * ADET-01: stamps the companions that the plugin's components need onto the
  * block's plugin row, each tagged missing per the command run's one
- * soft-dependency snapshot (D-05). D-P3-08: the MCP entry comes from the
+ * soft-dependency snapshot (D-05). D-RG6-07: the pi-subagents entry also
+ * counts the block's `forkCount`, which rides beside the row. D-P3-08: the MCP entry comes from the
  * block's `mcpDependency`, the servers its row builder composed, and names
  * the implementation that runs every server, tagged missing exactly when the
  * row's D-MB-07 marker would show; a plugin whose every server both
@@ -3645,7 +3713,11 @@ function withCompanionRequirements(built: InfoBlock, softDeps: SoftDepStatus): I
   }
 
   const requires = companionRequirements(
-    needsPiSubagents(plugin.components.agents?.length ?? 0, plugin.components.hooks ?? []),
+    needsPiSubagents(
+      plugin.components.agents?.length ?? 0,
+      plugin.components.hooks ?? [],
+      built.forkCount,
+    ),
     built.mcpDependency,
     (plugin.components.workflows?.length ?? 0) > 0,
     softDeps,

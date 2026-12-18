@@ -197,6 +197,7 @@ export async function prepareStageCommands(
   const stagedNames: string[] = [];
   const degraded: CommandDegradeRecord[] = [];
   const fieldWarnings: string[] = [];
+  let forkCount = 0;
 
   try {
     for (const command of discovered) {
@@ -220,6 +221,7 @@ export async function prepareStageCommands(
         }
 
         fieldWarnings.push(...staged.fieldWarnings);
+        forkCount += Number(staged.forks === true);
 
         // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
         await writeFile(stagedFile, staged.text, "utf8");
@@ -255,6 +257,7 @@ export async function prepareStageCommands(
       // and neutralized (D-86-07). The install orchestrator maps these to the
       // `{malformed command}` reason token + per-component detail.
       degraded: Object.freeze(degraded),
+      ...(forkCount > 0 && { forkCount }),
     },
     _previousNames: Object.freeze([...previousNames]),
     _renamePairs: Object.freeze(renamePairs),
