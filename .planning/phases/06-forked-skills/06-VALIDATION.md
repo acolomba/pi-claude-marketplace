@@ -99,7 +99,11 @@ No task installs a framework. The files below do not exist yet, and each lands w
 
 ## Manual-Only Verifications
 
-All phase behaviors have automated verification. The behaviors in "Behaviors with no scenario" have unit tests, and none needs a manual step.
+Every behavior of the phase has an automated test. One of them has no test against a real terminal, so the verification of the phase asks for one manual check (`06-UAT.md`, test 1).
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| A lone Escape stops a waiting typed fork in the terminal | FMRUN-04 | Unit tests drive a fake terminal input (`test/edge/fork-wait-ui.test.ts`); no scenario can send a key over RPC | In a real Pi terminal with pi-subagents, type a skill with `context: fork` and `background: false`, and press Escape once while it waits. The wait ends, the conversation holds `[Request interrupted by user]`, and the footer status goes away. |
 
 ---
 

@@ -4,11 +4,11 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
-status: verifying
-stopped_at: Completed 06-09-PLAN.md
+status: executing
+stopped_at: Phase 6 executed; its human verification is deferred (06-UAT.md); Phase 7 is next
 last_updated: "2026-12-18T18:29:50.453Z"
 last_activity: 2026-12-18
-last_activity_desc: Completed 06-09-PLAN.md
+last_activity_desc: Phase 6 executed, reviewed, and audited; human verification deferred
 state_head: af99ec104d1812683ff9ab45bd0febf949de765b
 progress:
   total_phases: 17
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 06 — Forked Skills
 Plan: 10 of 10
-Status: Phase complete — ready for verification
-Last activity: 2026-12-18 — Completed 06-09-PLAN.md
+Status: Executed — human verification deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-18 — Phase 6 executed, reviewed, and audited; its two human checks wait in `06-UAT.md`
 
 Progress: [███░░░░░░░] 29%
 
@@ -437,6 +437,21 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
   39/39 plans are workflows-replay's, not root scope's, but 0 routes worse:
   `smart-entry` tests `total_phases <= 0` first and recommends
   `/gsd-discuss-phase` for a phase that does not exist. Measured both ways.
+
+## Deferred Verification
+
+| Phase | State | Resume |
+|-------|-------|--------|
+| 6 | verification_deferred_human | /gsd-verify-work 6 |
+
+Phase 6 (Forked Skills) is executed and is not marked complete. Its
+verification reads `human_needed`, with no gap: a real-terminal check of Escape
+on a waiting typed fork, and the maintainer's decision on success criterion 3
+for a waiting fork's child (no marker, no notice; D-RG6-06). Both are in
+`.planning/phases/06-forked-skills/06-UAT.md`. The autonomous run went on to
+Phase 7 and did not set the report to `passed`. `npm run check` passed at
+`8574fe9c` (2,810 adapter and 256 builtin scenarios, 445 direct coverage
+records); only planning Markdown changed after it.
 
 ## Known Risk Worth Revisiting
 
@@ -1649,7 +1664,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-18T18:29:49.196Z
-Stopped at: Completed 06-09-PLAN.md
+Stopped at: Phase 6 executed; its human verification is deferred (06-UAT.md); Phase 7 is next
 Resume file: None
 
 ### Phase 2 completion-helper notes
