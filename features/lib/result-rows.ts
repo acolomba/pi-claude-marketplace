@@ -157,8 +157,8 @@ export function marketplaceRowRecords(
  * Returns the plugin row records of every result, in order. An MCP config
  * notice has no rows: its notices are envelope fields. A result with no row
  * array at all, such as an `internal-error` after a cascade, has no row to
- * miss either. Any other result without marketplace blocks fails, so no row
- * goes unseen.
+ * miss either. A search's rows are its matches. Any other result without
+ * marketplace blocks fails, so no row goes unseen.
  */
 export function resultsRowRecords(
   results: readonly NotificationPayload[],
@@ -167,6 +167,12 @@ export function resultsRowRecords(
   return results.flatMap((result) => {
     if (result.kind === "mcp-config-notices") {
       return [];
+    }
+
+    // A search's plugins are its matches. A search that could not read a
+    // catalog has a marketplace row too, which fails below, so none goes unseen.
+    if (result.kind === "plugin-search" && result.marketplaces.length === 0) {
+      return pluginRowRecords(result, tokens);
     }
 
     if (!hasMarketplaceBlocks(result) && !Object.keys(result).some((key) => ROW_FIELDS.has(key))) {

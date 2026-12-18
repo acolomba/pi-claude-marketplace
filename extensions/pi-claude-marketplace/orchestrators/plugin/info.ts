@@ -198,6 +198,12 @@ export interface GetPluginInfoOptions {
   readonly plugin: string;
   /** When omitted, fan-out across BOTH scopes (project-first per INFO-03). */
   readonly scope?: Scope;
+  /**
+   * ISO-01: `false` while the scope roots are shared or uncertain. The project
+   * scope is then the user scope's own store, so a user row reads no project
+   * record and no server reads overridden by it.
+   */
+  readonly readsProjectScope?: false;
   /** Project-scope cwd (ignored for user scope). */
   readonly cwd: string;
   /**
@@ -3661,7 +3667,7 @@ async function readProjectInstallRecord(
     return ownValue(project.record.plugins, opts.plugin);
   }
 
-  if (opts.scope !== "user") {
+  if (opts.scope !== "user" || opts.readsProjectScope === false) {
     return undefined;
   }
 

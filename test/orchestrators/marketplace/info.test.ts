@@ -613,6 +613,81 @@ test("INFO-01: an explicit project path source renders its minimal block", async
   });
 });
 
+test("ISO-01: a record shows the scope it was read from, not the scope it stores", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("user", cwd);
+    const manifestPath = path.join(locations.extensionRoot, "shared.json");
+    await writeMarketplaceJson(manifestPath, "shared");
+    await saveMarketplace(
+      locations,
+      marketplaceRecord({
+        addedFromCwd: cwd,
+        manifestPath,
+        marketplaceRoot: "/home/user/marketplaces/shared",
+        name: "shared",
+        scope: "project",
+        source: pathSource("/home/user/marketplaces/shared"),
+      }),
+    );
+    const boundary = notificationBoundary({
+      message: "● shared [user] <no autoupdate>\npath: /home/user/marketplaces/shared",
+    });
+
+    // act
+    await getMarketplaceInfo({
+      ctx: boundary.ctx,
+      run: boundary.run,
+      name: "shared",
+      scope: "user",
+      cwd,
+    });
+
+    // assert
+    boundary.verifyAll();
+  });
+});
+
+test("ISO-01: a failed record shows the scope it was read from, not the scope it stores", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("user", cwd);
+    await saveMarketplace(
+      locations,
+      marketplaceRecord({
+        addedFromCwd: cwd,
+        manifestPath: path.join(locations.extensionRoot, "missing-mp.json"),
+        marketplaceRoot: "/home/user/marketplaces/missing-mp",
+        name: "missing-mp",
+        scope: "project",
+        source: pathSource("/home/user/marketplaces/missing-mp"),
+      }),
+    );
+    const boundary = notificationBoundary({
+      message: [
+        "A plugin operation has failed.",
+        "",
+        "● missing-mp [user] <no autoupdate>",
+        "  ⊘ missing-mp (failed) {source missing}",
+        "    components: not resolved",
+      ].join("\n"),
+      severity: "error",
+    });
+
+    // act
+    await getMarketplaceInfo({
+      ctx: boundary.ctx,
+      run: boundary.run,
+      name: "missing-mp",
+      scope: "user",
+      cwd,
+    });
+
+    // assert
+    boundary.verifyAll();
+  });
+});
+
 for (const { title, source, marketplaceRoot, manifestPath, expectedPath } of [
   {
     title: "directory source",

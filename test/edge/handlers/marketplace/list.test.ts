@@ -184,6 +184,28 @@ for (const { row, scope } of [
   });
 }
 
+for (const args of ["", "--scope project"]) {
+  test(`lists the user scope alone under the read view for ${JSON.stringify(args)} (ISO-01)`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "scope-view");
+    await seedBothScopes(cwd);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: cwd,
+      reads: 1,
+    });
+    const marketplaceListHandler = makeMarketplaceListHandler();
+
+    // act
+    await marketplaceListHandler(args, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `${USER_ROW}\n\nMarketplace list: 1 success` },
+    ]);
+    verifyBoundary();
+  });
+}
+
 for (const args of ["--local", "--local --scope project", "--scope project --local"]) {
   test(`list ${args} rejects the local flag as unknown`, async (t) => {
     // arrange

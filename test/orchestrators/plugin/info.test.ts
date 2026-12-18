@@ -8374,6 +8374,42 @@ test("ASTAT-01: under --scope user the user row reads overridden by project scop
   });
 });
 
+test("ISO-01: under --scope user with the project scope unread, the user row keeps the snapshot's state", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAlphaRecord("project", path.join(cwd, ".pi"), cwd, { mcpServers: ["srv"] });
+    await seedAlphaRecord("user", path.join(home, ".pi", "agent"), cwd, { mcpServers: ["srv"] });
+    const mcpStatus = statusReaders({
+      adapter: statusSnapshot([{ name: "plugin_alpha_srv_", status: "connected" }]),
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      mcpStatus,
+      marketplace: "mp",
+      plugin: "alpha",
+      scope: "user",
+      readsProjectScope: false,
+      cwd,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● alpha v1.0.0 (installed) {not in manifest}",
+          "    mcp: plugin:alpha:srv (connected)",
+          "    requires: pi-mcp-adapter (missing)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("ASTAT-01: under --scope user an unparseable project state.json leaves the user row with the snapshot's state and is not rewritten", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

@@ -26,10 +26,12 @@ const USAGE = "Usage: /claude:plugin pending [--scope user|project]";
 /**
  * Factory: returns the async handler, which renders from the notification run
  * the router hands it. The orchestrator is read-only -- no `gitOps` /
- * `pluginsToInstall` deps need threading.
+ * `pluginsToInstall` deps need threading. Under the router's read view,
+ * pending reads the user scope only (ISO-01).
  */
 export function makePendingHandler(): SubcommandHandler {
-  return withScopeOnlyArgs(USAGE, async (scope, ctx, run): Promise<void> => {
+  return withScopeOnlyArgs(USAGE, async (typed, ctx, run, view): Promise<void> => {
+    const scope = view?.scope ?? typed;
     await pendingReconcile({
       ctx,
       run,

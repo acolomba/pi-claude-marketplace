@@ -127,6 +127,89 @@ Feature: Plugin shared scope roots
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
     Then the files of the project scope are unchanged
 
+  Scenario: Plugin info shows a shared store's plugin once, under the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin info demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | marketplace name | marketplace scope | marketplace details autoupdate | plugin id     | plugin name | plugin status | plugin reasons | plugin scope | plugin version | plugin components resolved | plugin components skills |
+      | scope-roots-shared | warning  | false        | shared   |                  |                   |                                |               |             |               |                |              |                |                            |                          |
+      | plugin-info        | info     | false        |          | fixtures         | user              | false                          | demo@fixtures | demo        | installed     |                | user         | 1.0.0          | true                       | demo-skill               |
+    Then the files of the project scope are unchanged
+
+  Scenario: Search finds a shared store's plugin once, under the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin search demo"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | tally label   | tally failures | tally warnings | tally success count | tally success verb |
+      | scope-roots-shared | warning  | false        | shared   |               |                |                |                     |                    |
+      | plugin-search      | info     | false        |          | Plugin search | 0              | 0              | 1                   | matched            |
+    Then the results list these marketplaces and plugins:
+      | id            | name | status    | reasons | scope | version | marketplace |
+      | demo@fixtures | demo | installed |         | user  | 1.0.0   | fixtures    |
+    Then the files of the project scope are unchanged
+
+  Scenario: Pending reads a shared store once, as the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin pending"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | scope-roots-shared | warning  | false        | shared   |             |                   |                |                |                     |
+      | cascade            | info     | false        |          | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status       | reasons | scope |
+      | fixtures         | user              | demo@fixtures | demo | will install |         | user  |
+    Then the files of the project scope are unchanged
+
+  Scenario: Autoapply shows only the user scope's config files of a shared store, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin autoapply"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | enabled | files                                                                                   |
+      | scope-roots-shared | warning  | false        | shared   |         |                                                                                         |
+      | autoapply-status   | info     | false        |          | false   | [{"scope":"user","file":"claude-plugins.json"},{"scope":"user","file":"claude-plugins.local.json"}] |
+    Then the files of the project scope are unchanged
+
+  Scenario: Marketplace list shows a shared store's marketplace once, under the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin marketplace list"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | tally label      | tally failures | tally warnings | tally success count |
+      | scope-roots-shared | warning  | false        | shared   |                  |                |                |                     |
+      | cascade            | info     | false        |          | Marketplace list | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace details autoupdate | marketplace details last updated at |
+      | fixtures         | user              | false                          | {scenario time}                     |
+    Then the files of the project scope are unchanged
+
+  Scenario: Marketplace info shows a shared store's marketplace once, under the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin marketplace info fixtures --scope project"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | name     | scope | details autoupdate | details last updated at | source kind | source abs path              |
+      | scope-roots-shared | warning  | false        | shared   |          |       |                    |                         |             |                              |
+      | marketplace-info   | info     | false        |          | fixtures | user  | false              | {scenario time}         | path        | {home}/marketplaces/fixtures |
+    Then the files of the project scope are unchanged
+
   Scenario: A refused uninstall runs once pi restarts with its own agent folder (ISO-05, D-SI-01)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
