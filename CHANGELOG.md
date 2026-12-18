@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Internal: added a repeatable Claude/Pi TUI review skill and isolated terminal study tools. (#379)
+- Internal: added a Claude/Pi TUI review skill that studies both interfaces in sandboxed tmux sessions, and `scripts/init/init.sh` now installs the tui-design skill. (#379)
 
 - The new Pi Claude Marketplace logo in the README adapts to light and dark themes on GitHub and npm. (#378)
 

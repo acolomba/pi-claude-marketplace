@@ -1,48 +1,77 @@
 ---
 name: claude-tui-alignment
-description: Compare and refine the Pi plugin TUI against the real Claude Code plugin interface, using isolated terminal studies, visual evidence, command mapping, and an independent review. Use for recurring TUI design or alignment work, not ordinary noninteractive command compatibility research.
+description: Compare the Pi plugin browser (`/claude:plugin browse` and its views) with Claude Code's real `/plugin` interface, and refine ours to match where Pi's own behavior allows. Drives both programs in disposable tmux sessions, reads their screens, takes pictures, maps every command to a UI route, and has the result reviewed. Use it when the user asks to align, compare, review, redesign, or polish the plugin TUI, asks how Claude Code's `/plugin` screen looks or behaves, or wants the TUI rechecked after a Claude Code release, even when they only say "the browser" or "the picker". For a question about a non-interactive `claude plugin` command, use claude-code-compat-research.
 ---
 
 # Align the plugin TUI with Claude Code
 
-Make the Pi plugin browser familiar to a Claude Code user while preserving Pi's command semantics, scope model, supported components, and iconography. Produce working changes and evidence, not just a list of gaps. This skill does not grant permission to use real accounts, change the user's plugins, publish, or merge.
+The goal is a Pi plugin browser that a Claude Code user finds familiar, and that still keeps Pi's commands, scope model, supported components, and status glyphs. The work ends with changes and the evidence for them. A list of gaps is not a result.
 
-## Establish the work
+This skill covers what is specific to this project: how to observe both programs, which Pi behavior must survive, and what the project has already decided. For general terminal interface judgment, such as layout, density, key bindings, and the 80 by 24 floor, use the `tui-design` skill when it is installed.
 
-Read repository instructions and the user's current decisions. Use the active planning workflow when required. Check the branch, worktree, and uncommitted files before editing. Work in an isolated worktree; never switch a shared checkout out from under another session. Reuse a correctly isolated branch when the user asks. Record its path and base SHA and use explicit working directories.
+## Start a study
 
-If the work is tools-only, keep the skill and generic tools separable from the candidate design. At extraction, start a new branch from a freshly fetched base and transfer an explicit file allowlist. Do not merge the prototype branch or copy its planning artifacts, screenshots, fixtures, or UI implementation.
+`scripts/study.sh` starts each program in a disposable home, in a session of a private tmux server. You then drive and read the session with tmux's own commands, so there is no API to learn.
 
-Read [the Pi differences inventory](references/pi-differences.md) and [the review criteria](references/review-criteria.md) before designing. Account explicitly for statuses, partial-install consent, support reasons, runtime companions, scopes/layers, and lifecycle differences in the review. Read [the study procedure](references/study-procedure.md) before running tools. Use [the evidence record](references/evidence-record.md) for the comparison and handoff. These references distinguish project decisions from upstream facts.
+```sh
+study=.agents/skills/claude-tui-alignment/scripts/study.sh
+$study start claude                           # Claude Code, sandboxed, session `claude`
+$study start pi                               # this checkout's Pi, session `pi`
+tmux -L tui-study send-keys -t claude -l '/plugin'
+tmux -L tui-study send-keys -t claude Enter
+tmux -L tui-study capture-pane -p -t claude   # the screen as text
+$study shot claude tmp/tui-study/claude-discover-100x32.png
+$study stop                                   # ends the sessions, removes the files
+```
+
+Read [the study procedure](references/study-procedure.md) before the first session. It has the keys, the mouse sequences, how to wait, how to resize, and what each kind of capture does and does not prove.
+
+`start claude` runs the installed Claude Code inside Anthropic's sandbox-runtime, with no network, no view of your home directory, and a dummy API key. It starts nothing when the sandbox does not hold, and it has no unsandboxed mode. So a study never touches a real account or the user's plugins. Keep it that way: stop at a real sign-in or an unrelated permission request, and say what could not be observed.
+
+The tooling works with whichever Claude Code is installed and assumes nothing about a version. What a version showed goes in [the observation log](references/upstream-observations.md), under that version.
 
 ## Observe before designing
 
-Use the sibling [Claude compatibility research skill](../claude-code-compat-research/SKILL.md) for the upstream contract. Record the installed Claude version, renderer, date, fixture, terminal dimensions, and exact inputs. A documentation page or screenshot cannot establish keyboard navigation, focus, mouse dragging, or return paths. Operate a real isolated Claude PTY and read the resulting screen after each state-changing action. Test the renderer's hover state before declaring a scrollbar absent. Consult current official documentation for the same features.
+Documentation and old screenshots cannot tell you how focus moves, what Escape does, or what the mouse reveals. Operate the real program and read the screen after each action that changes state.
 
-Use `scripts/tui-study/cli.mjs` for new studies. Keep the existing `scripts/tui-harness.mjs` and `scripts/tui-verify.mjs` for production Pi journeys. Run `--help` on the study server and use its printed URL and artifacts directory. If isolation or a required tool is unavailable, state the precise gap and continue independent work. Do not silently substitute a static mockup for real interaction.
+1. Start `claude`. Record the version that `start` prints, the renderer that `/tui` reports, the date, the terminal size, and the fixture.
+2. Compare the version with the newest entry of the observation log. For another version, observe again and add a section. For the same version, add what its section lacks. An old entry is evidence for its own version only.
+3. Walk each root view, detail view, form, confirmation, message, and help page that the change touches. Test the mouse as well as the keys: a scrollbar can stay hidden until the pointer is over the list.
+4. For the upstream contract behind a screen, such as what a command writes or which scopes exist, use the sibling [compatibility research skill](../claude-code-compat-research/SKILL.md), and read the current official documentation.
 
-If Computer cannot access an application, respect that restriction. Do not route Computer through a browser terminal to reach it. An independently permitted CLI probe remains separate from the blocked app and its state. Computer can inspect our permitted candidate UI or a passive recording with no live input connection.
+When a tool or a part of the isolation is missing, say exactly which, and continue with the work that does not need it. A static mockup is not a substitute for an interaction that you could not run.
+
+Some tasks only ask what Claude Code or Pi does. Then this section is the whole job: observe, update the observation log, and report with the study identity, the claims with their evidence, the pictures, and what stays unverified. When you may not change files, put the log entry in the report.
+
+## Know what must stay different
+
+Read these before you propose navigation or controls:
+
+- [The Pi differences inventory](references/pi-differences.md): statuses and glyphs, partial-install consent, the causes of partial support, runtime companions, scopes and layers, and lifecycle behavior. A Claude-like layout must not erase them.
+- [The review criteria](references/review-criteria.md): what the project has already decided about names, focus, layout, pagination, and messages.
+
+Both files separate project decisions from facts about Claude Code. New evidence updates the observation log. It does not undo an approved Pi difference.
+
+The review criteria describe the browser that the project is working toward. The checkout in front of you can be at an earlier stage, with fewer views, so record what the running program shows, and treat a criterion that it does not meet yet as work to do.
 
 ## Map and refine the whole interface
 
-Inventory every current Pi command and option from the router, flag catalog, handlers, and help. Map each to an easy-to-find UI route and its emitted command, scope, configuration layer, and return path. Preserve intentional exceptions such as pagination replacing a result limit. Help text alone is not a UI implementation.
+Take every current command and option from the router, the flag catalog, the handlers, and the help. Map each to a UI route that is easy to find, with the command it emits, its scope, its configuration layer, and the way back. A command that only the help text mentions has no UI route yet. Keep intentional exceptions, such as pagination in place of a result limit.
 
-Compare every root view, detail, form, confirmation, message, and help page. Use the same dimensions and renderer for visual comparisons. Look at actual rendered images as well as character grids. Check the whole screen after shared layout changes; do not fix only the tab named in a complaint.
+Compare whole screens at the same size, in pictures and in text. A character grid hides color, weight, and glyph alignment, and a picture hides behavior, so use both. After a change to shared layout, check every root view, and not only the tab that the complaint named.
 
-Keep a label's provenance: existing Pi command, observed Claude label, accepted project choice, or ordinary navigation. Prefer the established command name over a new synonym. Do not add an intermediate screen solely to rename or reread the same information. Explain Pi-specific options in content rather than inventing new operation names. Remove controls that do nothing in the current state.
+Keep the origin of each label: an existing Pi command, a label observed in Claude Code, an accepted project choice, or ordinary navigation. Prefer the established command name to a new synonym. Explain a Pi-specific option in the content of the screen, and do not invent a new operation name for it. Remove a control that does nothing in the current state. Do not add a screen whose only purpose is to rename or repeat what the last one showed.
 
-Start with an interactive mockup when the navigation is unsettled. A terminal-style HTML sketch can compare early alternatives, but it does not validate terminal layout or input. Move to the real PTY before claiming those interactions work. Keep fixtures visibly identified as fixtures outside the depicted product UI. Do not present simulated install or dependency effects as production verification.
+When the navigation is not settled, an HTML sketch is a quick way to compare alternatives. It proves nothing about terminal layout or input, so move to the real terminal before you claim that an interaction works. Label fixture data as fixture data outside the depicted product, and never present a simulated install as a verified one.
 
-Make routine decisions within the user's authorized direction. Keep uncertain choices in an untracked scratchpad for later discussion. Record approved behavioral decisions in the project's decision record, not just in chat. Ask only when a missing decision blocks work or creates an unapproved upstream divergence.
+Make routine choices inside the direction the user gave. Ask only when a missing decision blocks the work or would add a divergence from Claude Code that nobody approved. Record an approved behavior decision in the project's decision record, because the next study starts from the files and not from this conversation.
 
 ## Review, fix, and verify
 
-Use a separate reviewer for a substantive alignment pass. Give them the candidate, upstream evidence, Pi constraints, and the flow inventory. Ask them to exercise flows independently and inspect rendered captures. Require explicit findings about spacing, glyphs, scrollbar, logo, focus, terminology, and incomplete routes. A general design approval is not evidence that each of those passed.
+Give a separate reviewer the candidate, the raw upstream evidence, the Pi differences, and the command map, without your conclusion. Ask them to run the flows themselves and to look at pictures. Ask for a finding on each of spacing, glyphs, scrollbar, logo, focus, terminology, and incomplete routes, because a general approval says nothing about any one of them.
 
-Fix actionable findings and have the reviewer recheck the changed paths. Do not stop after recording gaps. Keep unverified upstream cases and intentional Pi differences distinct from defects. Do not claim every Claude flow was reviewed when only a local-fixture subset was exercised.
+Fix what they find, and have them check the changed paths again. Keep three things apart in the record: defects, intentional Pi differences, and upstream cases that nobody verified. A study on a local fixture says nothing about remote sources, sign-in, or rate limits, so do not report every flow as reviewed.
 
-Run checks under the repository's local-verification policy. Add behavioral scenarios when production command behavior changes; prototype tests are not a substitute. Use meaningful assertions for navigation, scope/data effects, complete information, notices, paging, resize and mouse geometry. Unit tests alone do not establish visual quality; screenshots alone do not establish behavior.
+Run the checks that the repository's local-verification skill selects. A change to production command behavior needs a behavioral scenario. `npm run test:tui` replays the production browser journey in both themes. Tests do not establish that a screen looks right, and pictures do not establish that it behaves right.
 
-Stop every session created for the study, inspect exits, preserve the selected evidence, and remove owned temporary state. Leave the user's configuration and other researchers' sessions alone. Keep a requested live candidate preview open.
-
-Before handoff, verify the final branch diff and report what changed, the evidence, remaining limits, and any approved divergences. For a PR, follow the repository's version offer, changelog, commit, and verification rules. Open or publish it only when authorized; never infer permission to merge from a request to create a PR.
+Then stop the study with `study.sh stop`, unless the user asked for a session to stay open. Use [the evidence record](references/evidence-record.md) for the comparison and the handoff: what changed, the evidence, what stays unverified, and the approved divergences.
