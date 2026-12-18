@@ -332,12 +332,13 @@ export type ProfilePiVariables = Pick<
 /**
  * Where `usePiWithAgentDirectory()` puts the agent folder of the scenario's
  * Pi: this project's `.pi` folder, so both scope roots are one folder
- * (D-SI-01).
+ * (D-SI-01), or the run's own agent folder, so they are two again.
  */
-export type AgentFolderSpelling = "this project's .pi folder";
+export type AgentFolderSpelling = "this project's .pi folder" | "its own agent folder";
 
 const AGENT_FOLDERS: Readonly<Record<AgentFolderSpelling, (sandbox: RpcSandbox) => string>> = {
   "this project's .pi folder": (sandbox) => path.join(sandbox.cwd, ".pi"),
+  "its own agent folder": (sandbox) => sandbox.agentDir,
 };
 
 // What a profile Pi starts with: its profile, whether it starts with
@@ -949,15 +950,17 @@ export class ScenarioWorld extends World {
    * scenario starts later; the terminal environment an earlier step set stays
    * as it was. With `this project's .pi folder`, both scopes have one root
    * (D-SI-01), and Pi itself keeps its files in this project's `.pi` folder,
-   * which the method makes when it is missing. Pi writes those files while
-   * it starts, so the method waits for Pi to answer a first request, and a
-   * step that remembers the scope's files sees them. With `trust: "trusted"`,
-   * the agent folder records that the user trusts the project, in Pi's format.
+   * which the method makes when it is missing. With `its own agent folder`,
+   * the Pi replaces the scenario's Pi, and the scopes have two roots again.
+   * Pi writes its own files while it starts, so the method reads the new
+   * session, which it returns, and a step that remembers the scope's files
+   * sees them. With `trust: "trusted"`, the agent folder records that the
+   * user trusts the project, in Pi's format.
    */
   async usePiWithAgentDirectory(
     spelling: AgentFolderSpelling,
     options: { readonly trust?: "trusted" } = {},
-  ): Promise<void> {
+  ): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
     const agentDir = AGENT_FOLDERS[spelling](sandbox);
     await mkdir(agentDir, { recursive: true });
@@ -967,7 +970,7 @@ export class ScenarioWorld extends World {
 
     await this.usePiWith(piEnvironment, { ...sandbox, agentDir });
     this.piAgentDirectory = agentDir;
-    await readSession(this.pi);
+    return readSession(this.pi);
   }
 
   /**

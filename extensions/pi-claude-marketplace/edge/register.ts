@@ -90,7 +90,7 @@ import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
-import { runThroughScopeRootsGate } from "./scope-roots-gate.ts";
+import { generationProbeFor, runThroughScopeRootsGate } from "./scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
@@ -139,9 +139,10 @@ async function reloadWhenRequested(
 }
 
 /**
- * ISO-03, GEN-03: runs `route` through the scope-roots gate, then the state
- * generation gate, so a shared store of another generation reports the
- * overlap first.
+ * ISO-01, ISO-03, GEN-03: runs `route` through the scope-roots gate, then the
+ * state generation gate, so a shared store of another generation reports the
+ * overlap first. The view the first gate gives a read-only command reaches
+ * the generation probe and the handler.
  */
 function routeThroughGates(
   route: SelectedCommandRoute,
@@ -149,9 +150,13 @@ function routeThroughGates(
   ctx: ExtensionCommandContext,
   run: NotificationRun,
 ): Promise<void> {
-  return runThroughScopeRootsGate(route, ctx, run, () =>
-    runThroughStateGenerationGate(route, ctx, run, () =>
-      routeClaudePlugin(route, handlers, ctx, run),
+  return runThroughScopeRootsGate(route, ctx, run, (view) =>
+    runThroughStateGenerationGate(
+      route,
+      ctx,
+      run,
+      () => routeClaudePlugin(route, handlers, ctx, run, view),
+      generationProbeFor(view),
     ),
   );
 }

@@ -2,8 +2,11 @@ Feature: Plugin shared scope roots
 
   When this project's .pi folder is also the Pi agent folder, the user scope and the project scope
   share one store, so a command that changes one scope changes the other. Every such command refuses,
-  names the way out, and changes nothing (ISO-03, D-SI-01). A Pi started with its agent folder at
-  this project's .pi folder stands in for a user who set PI_CODING_AGENT_DIR that way.
+  names the way out, and changes nothing (ISO-03, D-SI-01). Reset refuses too, with or without a
+  scope (ISO-05). A command that only reads warns and reads the user scope only (ISO-01). Once Pi
+  runs with its own agent folder again, a refused command runs (ISO-05). A Pi started with its
+  agent folder at this project's .pi folder stands in for a user who set PI_CODING_AGENT_DIR that
+  way.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -22,3 +25,118 @@ Feature: Plugin shared scope roots
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
     Then the command result contains no absolute sandbox path
+
+  Scenario Outline: The command "<command>" refuses while this project's .pi folder is the Pi agent folder and changes nothing (ISO-03)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the refusal." to its data directory in the project scope
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin <command>"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+    Then the command result contains no absolute sandbox path
+
+    Examples:
+      | command                                   |
+      | install demo@fixtures --scope user        |
+      | install demo@fixtures --scope project     |
+      | uninstall demo@fixtures --scope user      |
+      | update                                    |
+      | fetch demo@fixtures                       |
+      | reinstall demo@fixtures                   |
+      | enable demo@fixtures                      |
+      | disable demo@fixtures                     |
+      | prune                                     |
+      | apply                                     |
+      | autoapply on                              |
+      | import                                    |
+      | browse                                    |
+      | bootstrap                                 |
+      | info demo@fixtures --fetch                |
+      | marketplace add {home}/marketplaces/tools |
+      | marketplace remove fixtures               |
+      | marketplace update fixtures               |
+      | marketplace autoupdate fixtures           |
+      | marketplace noautoupdate fixtures         |
+      | reset                                     |
+      | reset --scope user                        |
+      | reset --scope project                     |
+
+  Scenario: Installing refuses the same way when pi trusts the project (ISO-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given pi runs with its agent folder at this project's .pi folder, trusting the project
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+
+  Scenario: Reset refuses a shared store whose records are of another generation, with the scope-roots refusal (ISO-05, GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+
+  Scenario: Listing a shared store whose records are of another generation warns first, then refuses for the user scope only (ISO-01, GEN-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the command reports these results:
+      | kind                     | severity | needs reload | relation | scope | found                  |
+      | scope-roots-shared       | warning  | false        | shared   |       |                        |
+      | state-generation-refused | error    | false        |          | user  | {newer schema version} |
+    Then the files of the project scope are unchanged
+
+  Scenario: A refused uninstall runs once pi restarts with its own agent folder (ISO-05, D-SI-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope project", which failed
+    When the user restarts pi with its own agent folder
+    Then the session reports no results
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the project scope has no installed plugins
+
+  Scenario: A refused reset runs once pi restarts with its own agent folder, and moves no record between scopes (ISO-05, D-SI-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the user has run "/claude:plugin reset --scope project", which failed
+    When the user restarts pi with its own agent folder
+    Then the session reports no results
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the user scope holds no marketplace record

@@ -5,7 +5,8 @@
  * command leaves as they were, and a cache folder that is a symbolic link to
  * another folder, whose files every command leaves alone (SCACHE-06), and a
  * Pi whose agent folder is this project's `.pi` folder, so both scopes have
- * one root (D-SI-01).
+ * one root (D-SI-01), whether or not it trusts the project, and its restart
+ * with its own agent folder (ISO-05).
  */
 
 import assert from "node:assert/strict";
@@ -21,7 +22,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { holdStateLock, isStateLockHeld, leaveStaleStateLock } from "../lib/state-lock-holder.ts";
 
@@ -96,6 +97,24 @@ Given(
     assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
   },
 );
+
+// ISO-03: Pi's trust decision changes nothing about the refusal.
+Given(
+  "pi runs with its agent folder at this project's .pi folder, trusting the project",
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirectory("this project's .pi folder", { trust: "trusted" });
+    assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  },
+);
+
+// ISO-05: the way out the refusal names. The restarted Pi's first session is
+// kept as a new session's is.
+When("the user restarts pi with its own agent folder", async function (this: ScenarioWorld) {
+  const report = await this.usePiWithAgentDirectory("its own agent folder");
+  assert.notStrictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  this.recordResults(report.payloads, "session");
+  this.skills = report.skills;
+});
 
 Given(
   "the files of the {word} scope are remembered",
