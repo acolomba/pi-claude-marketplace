@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
@@ -522,8 +523,15 @@ const REVIEW_START: ForkStart = {
   mode: "tui",
 };
 
-/** An invocation whose command forks, and a context that also gives the fork its mode. */
-function forkingInvocation(): { invoke: CommandInvoker; ctx: ExtensionContext } {
+/**
+ * An invocation whose command forks, a context that also gives the fork its
+ * mode, and the terminal UI that shows the fork's wait.
+ */
+function forkingInvocation(): {
+  invoke: CommandInvoker;
+  ctx: ExtensionContext;
+  waitUi: ExtensionContext["ui"];
+} {
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
     .thenResolve({
@@ -537,7 +545,37 @@ function forkingInvocation(): { invoke: CommandInvoker; ctx: ExtensionContext } 
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(1);
-  return { invoke, ctx };
+  return { invoke, ctx, waitUi: expectWaitUi(ctx) };
+}
+
+/** The terminal wait UI of the typed fork `/demo:greet`, opened and closed once. */
+function expectWaitUi(ctx: ExtensionContext): ExtensionContext["ui"] {
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "wait UI" });
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .times(1);
+  when(() => ctx.hasUI)
+    .thenReturn(true)
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(1);
+  when(() =>
+    ui.onTerminalInput(It.willCapture<Parameters<typeof ui.onTerminalInput>[0]>("handler")),
+  )
+    .thenReturn(() => undefined)
+    .times(1);
+  when(() => {
+    ui.setStatus("claude-fork", "/demo:greet runs in a child. Press Escape to stop it.");
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    ui.setStatus("claude-fork", undefined);
+  })
+    .thenReturn()
+    .times(1);
+  return ui;
 }
 
 /** A runner whose one fork of `REVIEW_START` from `ctx` ends with `end`. */
@@ -545,7 +583,8 @@ function forksEnding(ctx: ExtensionContext, end: ForkEnd): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
-      REVIEW_START,
+      // The typed wait adds its own stop signal to the start.
+      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, REVIEW_START)),
       It.matches((value) => value === ctx),
     ),
   )
@@ -556,7 +595,7 @@ function forksEnding(ctx: ExtensionContext, end: ForkEnd): ForkRunner {
 
 test("D-RG6-01 / D-RG6-04: a command that forks posts the child's result under the typed line and leaves no pending start", async () => {
   // arrange
-  const { invoke, ctx } = forkingInvocation();
+  const { invoke, ctx, waitUi } = forkingInvocation();
   const forks = forksEnding(ctx, { kind: "result", status: "completed", text: "Greeted." });
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   const { pi, input } = register(
@@ -594,11 +633,12 @@ test("D-RG6-01 / D-RG6-04: a command that forks posts the child's result under t
   verify(record);
   verify(forks);
   verify(ctx);
+  verify(waitUi);
 });
 
 test("D-RG6-05: a command whose fork pi-subagents does not take sends its filled body with its pending start and the notice", async () => {
   // arrange
-  const { invoke, ctx } = forkingInvocation();
+  const { invoke, ctx, waitUi } = forkingInvocation();
   const forks = forksEnding(ctx, { kind: "inline", reason: "not-loaded" });
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
@@ -640,11 +680,12 @@ test("D-RG6-05: a command whose fork pi-subagents does not take sends its filled
   verify(record);
   verify(forks);
   verify(ui);
+  verify(waitUi);
 });
 
 test("NFR-2: a fork that fails unexpectedly is reported as a usage error and handles the prompt", async () => {
   // arrange
-  const { invoke, ctx } = forkingInvocation();
+  const { invoke, ctx, waitUi } = forkingInvocation();
   const forks: ForkRunner = {
     run: () => Promise.reject(new Error("bus gone")),
     endAll: () => undefined,
@@ -680,4 +721,5 @@ test("NFR-2: a fork that fails unexpectedly is reported as a usage error and han
   assert.deepStrictEqual(outcome, { action: "handled" });
   verify(ui);
   verify(ctx);
+  verify(waitUi);
 });

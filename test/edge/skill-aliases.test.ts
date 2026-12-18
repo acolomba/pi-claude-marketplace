@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
@@ -382,7 +383,8 @@ function forksEnding(end: ForkEnd, ctx: ExtensionContext): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
-      FORK_START,
+      // The typed wait adds its own stop signal to the start.
+      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, FORK_START)),
       It.matches((value) => value === ctx),
     ),
   )
@@ -396,6 +398,10 @@ test("FMRUN-04: a skill that forks posts the child's result, starts no run, and 
   const invokeSkill = forkingInvoker();
   const ctx = invocationContext(1, true, "rpc");
   const forks = forksEnding({ kind: "result", status: "completed", text: "Hello, Ada." }, ctx);
+  // The wait UI reads the mode once and shows nothing outside the terminal.
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
   const { pi, input } = registerWithInvoker(invokeSkill, { forks });
   when(() => pi.getCommands())
     .thenReturn([GREET_SKILL])
@@ -450,7 +456,7 @@ for (const { reason, line } of [
     const forks = forksEnding({ kind: "inline", reason }, ctx);
     when(() => ctx.mode)
       .thenReturn("rpc")
-      .times(1);
+      .times(2);
     const { pi, input } = registerWithInvoker(invokeSkill, {
       forks,
       record,
@@ -498,7 +504,8 @@ test("NFR-2: a fork that throws is reported as a usage error and the line is han
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
-      FORK_START,
+      // The typed wait adds its own stop signal to the start.
+      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, FORK_START)),
       It.matches((value) => value === ctx),
     ),
   )
@@ -506,7 +513,7 @@ test("NFR-2: a fork that throws is reported as a usage error and the line is han
     .times(1);
   when(() => ctx.mode)
     .thenReturn("rpc")
-    .times(1);
+    .times(2);
   const { pi, input } = registerWithInvoker(invokeSkill, {
     forks,
     createInvocationId: () => "invocation-1",

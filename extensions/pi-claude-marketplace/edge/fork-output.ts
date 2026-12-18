@@ -24,7 +24,9 @@ import { notifyDiagnostic, notifyForkResult } from "../shared/notification-dispa
 import { terminalSafeHookNotice } from "../shared/notification-resolve.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
 
-import type { ForkRunner, ForkStart } from "../orchestrators/fork/run-fork.ts";
+import { openForkWaitUi } from "./fork-wait-ui.ts";
+
+import type { ForkEnd, ForkRunner, ForkStart } from "../orchestrators/fork/run-fork.ts";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "../platform/pi-api.ts";
 import type { NotificationRun } from "../shared/notification-run.ts";
 
@@ -121,6 +123,8 @@ function notifyPrintResult(
  * a background launch is posted and the line handled; a shutdown ends it with
  * nothing posted; an inline end runs `inline` with a notice of its reason. In
  * print mode, where a fork always waits, a result is also shown as a notice.
+ * In the terminal the wait UI is open until the fork ends or throws, and its
+ * Escape stops the fork, whose cancelled result is posted as every result is.
  * HTYP-08: a refused end runs `inline` with the child's notice, because a
  * typed line has no tool call to fail, and Claude Code's refusal asks for the
  * body to run directly.
@@ -134,7 +138,15 @@ export async function runTypedFork(
   inline: () => InputEventResult,
   createInvocationId: () => string = randomUUID,
 ): Promise<InputEventResult> {
-  const end = await forks.run(start, ctx);
+  const stop = new AbortController();
+  const waitUi = openForkWaitUi(ctx, subject.shown, stop);
+  let end: ForkEnd;
+  try {
+    end = await forks.run({ ...start, stop: stop.signal }, ctx);
+  } finally {
+    waitUi.close();
+  }
+
   switch (end.kind) {
     case "result":
       postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });

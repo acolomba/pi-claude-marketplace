@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { Text } from "@earendil-works/pi-tui";
 import { It, mock, verify, when } from "strong-mock";
@@ -45,12 +46,18 @@ function strictPi(): ExtensionAPI {
   return mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
 }
 
-/** An RPC context and the inventory reads of one notification run. */
-function rpcNotice(pi: ExtensionAPI): ExtensionContext {
+/** A context in `mode` whose mode is read `reads` times, once by the wait UI. */
+function contextIn(mode: ExtensionContext["mode"], reads = 1): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   when(() => ctx.mode)
-    .thenReturn("rpc")
-    .times(1);
+    .thenReturn(mode)
+    .times(reads);
+  return ctx;
+}
+
+/** An RPC context and the inventory reads of one notification run. */
+function rpcNotice(pi: ExtensionAPI): ExtensionContext {
+  const ctx = contextIn("rpc", 2);
   when(() => pi.getAllTools())
     .thenReturn([])
     .times(3);
@@ -76,11 +83,19 @@ function expectDiagnostic(pi: ExtensionAPI, commandId: string, header: string, l
     .times(1);
 }
 
+/** Matches `start` given with the open stop signal that the typed wait owns. */
+function withStop(start: ForkStart): ForkStart {
+  return It.matches((value: ForkStart) => {
+    const { stop, ...rest } = value;
+    return stop instanceof AbortSignal && !stop.aborted && isDeepStrictEqual(rest, start);
+  });
+}
+
 function runnerEnding(end: ForkEnd, ctx: ExtensionContext, start = START): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
-      start,
+      withStop(start),
       It.matches((value) => value === ctx),
     ),
   )
@@ -108,7 +123,7 @@ function expectPost(pi: ExtensionAPI, content: string, status: string): void {
 test("FMRUN-04: a completed end posts the result under the typed line in a message that starts no turn", async () => {
   // arrange
   const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = contextIn("rpc");
   const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx);
   expectPost(pi, "/skill:demo-fork\n\nDone.", "completed");
 
@@ -124,7 +139,7 @@ test("FMRUN-04: a completed end posts the result under the typed line in a messa
 test("D-RG6-02: a launched end posts the run's line under the typed line and runs nothing inline", async () => {
   // arrange
   const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = contextIn("rpc");
   const forks = runnerEnding({ kind: "launched", asyncId: "run-1" }, ctx);
   expectPost(pi, "/skill:demo-fork\n\nRunning in the background as run-1", "launched");
 
@@ -144,7 +159,7 @@ test("NFR-2: a post that throws gives one debug line and still handles the line"
   // arrange
   const logged = captureDebugLog(t);
   const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = contextIn("rpc");
   const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx);
   when(() => {
     pi.sendMessage(
@@ -244,7 +259,7 @@ test("HTYP-08: a refused end runs the skill inline once and reports the child's 
 test("FMRUN-04: a result end posts the message and handles the line without the inline run", async () => {
   // arrange
   const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = contextIn("rpc");
   const forks = runnerEnding({ kind: "result", status: "failed", text: "boom" }, ctx);
   expectPost(pi, "/skill:demo-fork\n\nboom", "failed");
 
@@ -263,10 +278,7 @@ const PRINT_START: ForkStart = { ...START, mode: "print" };
 
 /** A print-mode context over `ui`, with the inventory reads of one notification run. */
 function printContext(pi: ExtensionAPI, ui: ExtensionContext["ui"]): ExtensionContext {
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  when(() => ctx.mode)
-    .thenReturn("print")
-    .times(1);
+  const ctx = contextIn("print", 2);
   when(() => ctx.hasUI)
     .thenReturn(false)
     .times(1);
@@ -283,7 +295,7 @@ function printContext(pi: ExtensionAPI, ui: ExtensionContext["ui"]): ExtensionCo
 }
 
 for (const status of ["completed", "failed", "cancelled"] as const) {
-  test(`R7 / IL-2: in print mode a ${status} result is posted, then shown once on the notify path`, async () => {
+  test(`FMRUN-04 / IL-2: in print mode a ${status} result is posted, then shown once on the notify path`, async () => {
     // arrange
     const pi = strictPi();
     const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
@@ -325,11 +337,11 @@ for (const status of ["completed", "failed", "cancelled"] as const) {
   });
 }
 
-for (const mode of ["tui", "rpc", "json"] as const) {
-  test(`R7: in ${mode} mode a result is posted and shown on no notify path`, async () => {
+for (const mode of ["rpc", "json"] as const) {
+  test(`FMRUN-04: in ${mode} mode a result is posted and shown on no notify path`, async () => {
     // arrange
     const pi = strictPi();
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const ctx = contextIn(mode);
     const start: ForkStart = { ...START, mode };
     const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx, start);
     expectPost(pi, "/skill:demo-fork\n\nDone.", "completed");
@@ -374,10 +386,224 @@ test("NFR-2: a print-mode notice that throws gives one debug line and still hand
   verify(ui);
 });
 
+const TUI_START: ForkStart = { ...START, mode: "tui" };
+
+const WAIT_STATUS = "/skill:demo-fork runs in a child. Press Escape to stop it.";
+
+/**
+ * A terminal context whose wait UI records into `log`, read `modeReads` and
+ * `uiReads` times, and the terminal input handler that the wait UI subscribed.
+ */
+function terminalContext(
+  log: unknown[],
+  reads: { readonly mode: number; readonly ui: number } = { mode: 1, ui: 1 },
+): {
+  readonly ctx: ExtensionContext;
+  readonly ui: ExtensionContext["ui"];
+  readonly input: (data: string) => unknown;
+} {
+  const ctx = contextIn("tui", reads.mode);
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  let handler: ((data: string) => unknown) | undefined;
+  when(() => ctx.hasUI)
+    .thenReturn(true)
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(reads.ui);
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the order of the wait UI's calls and the posts can be compared
+  when(() => ui.onTerminalInput)
+    .thenReturn((listener) => {
+      handler = listener;
+      log.push(["listen"]);
+      return () => {
+        log.push(["unlisten"]);
+      };
+    })
+    .times(1);
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the order of the wait UI's calls and the posts can be compared
+  when(() => ui.setStatus)
+    .thenReturn((key, text) => {
+      log.push(["status", key, text]);
+    })
+    .times(2);
+  return { ctx, ui, input: (data) => handler?.(data) };
+}
+
+/** A runner whose one fork records into `log` and then ends with `end`. */
+function recordingRunner(log: unknown[], end: () => Promise<ForkEnd>): ForkRunner {
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() => forks.run)
+    .thenReturn(() => {
+      log.push(["run"]);
+      return end();
+    })
+    .times(1);
+  return forks;
+}
+
+function recordPosts(pi: ExtensionAPI, log: unknown[]): void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the order of the wait UI's calls and the post can be compared
+  when(() => pi.sendMessage)
+    .thenReturn((message) => {
+      log.push(["post", message.content, message.details]);
+    })
+    .times(1);
+}
+
+const WAIT_OPENED = [["listen"], ["status", "claude-fork", WAIT_STATUS], ["run"]];
+
+const WAIT_CLOSED = [["unlisten"], ["status", "claude-fork", undefined]];
+
+for (const { label, end, posted } of [
+  {
+    label: "a result",
+    end: { kind: "result", status: "completed", text: "Done." },
+    posted: [["post", "/skill:demo-fork\n\nDone.", { status: "completed" }]],
+  },
+  {
+    label: "a launch",
+    end: { kind: "launched", asyncId: "run-1" },
+    posted: [
+      ["post", "/skill:demo-fork\n\nRunning in the background as run-1", { status: "launched" }],
+    ],
+  },
+  { label: "a shutdown", end: { kind: "shutdown" }, posted: [] },
+] satisfies { label: string; end: ForkEnd; posted: unknown[] }[]) {
+  test(`FMRUN-04: in the terminal the wait UI is shown during the fork and closed before ${label} is posted`, async () => {
+    // arrange
+    const pi = strictPi();
+    const log: unknown[] = [];
+    const { ctx, ui } = terminalContext(log);
+    if (posted.length > 0) {
+      recordPosts(pi, log);
+    }
+
+    const forks = recordingRunner(log, () => Promise.resolve(end));
+
+    // act
+    const result = await runTypedFork(pi, ctx, forks, TUI_START, SKILL, () => INLINE);
+
+    // assert
+    assert.deepStrictEqual(
+      { result, log },
+      { result: { action: "handled" }, log: [...WAIT_OPENED, ...WAIT_CLOSED, ...posted] },
+    );
+    verify(pi);
+    verify(ctx);
+    verify(ui);
+  });
+}
+
+test("HTYP-08: in the terminal the wait UI closes before an inline end runs the skill and shows its notice", async () => {
+  // arrange
+  const pi = strictPi();
+  const log: unknown[] = [];
+  const { ctx, ui } = terminalContext(log, { mode: 2, ui: 2 });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the notice can be placed after the wait UI's calls
+  when(() => ui.notify)
+    .thenReturn((message, severity) => {
+      log.push(["notify", severity, message]);
+    })
+    .times(1);
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  const forks = recordingRunner(log, () =>
+    Promise.resolve({ kind: "inline", reason: "not-loaded" }),
+  );
+
+  // act
+  const result = await runTypedFork(pi, ctx, forks, TUI_START, SKILL, () => {
+    log.push(["inline"]);
+    return INLINE;
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    { result, log },
+    {
+      result: INLINE,
+      log: [
+        ...WAIT_OPENED,
+        ...WAIT_CLOSED,
+        ["inline"],
+        [
+          "notify",
+          "warning",
+          "The skill /skill:demo-fork ran in this session, not in a child.\n\npi-subagents did not answer.",
+        ],
+      ],
+    },
+  );
+  verify(pi);
+  verify(ctx);
+  verify(ui);
+});
+
+test("NFR-2: in the terminal the wait UI closes when the fork throws", async () => {
+  // arrange
+  const pi = strictPi();
+  const log: unknown[] = [];
+  const { ctx, ui } = terminalContext(log);
+  const forks = recordingRunner(log, () => Promise.reject(new Error("runner broke")));
+
+  // act
+  const run = runTypedFork(pi, ctx, forks, TUI_START, SKILL, () => INLINE);
+
+  // assert
+  await assert.rejects(run, new Error("runner broke"));
+  assert.deepStrictEqual(log, [...WAIT_OPENED, ...WAIT_CLOSED]);
+  verify(pi);
+  verify(ui);
+});
+
+test("FMRUN-04: an Escape during the wait stops the fork, which posts Claude Code's interruption as cancelled", async () => {
+  // arrange
+  const pi = strictPi();
+  const log: unknown[] = [];
+  const { ctx, ui, input } = terminalContext(log);
+  recordPosts(pi, log);
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  when(() => forks.run)
+    .thenReturn((start) => {
+      log.push(["escape", input("\u001b")]);
+      return Promise.resolve(
+        start.stop?.aborted === true
+          ? { kind: "result", status: "cancelled", text: "[Request interrupted by user]" }
+          : { kind: "result", status: "completed", text: "Done." },
+      );
+    })
+    .times(1);
+
+  // act
+  const result = await runTypedFork(pi, ctx, forks, TUI_START, SKILL, () => INLINE);
+
+  // assert
+  assert.deepStrictEqual(
+    { result, log },
+    {
+      result: { action: "handled" },
+      log: [
+        ["listen"],
+        ["status", "claude-fork", WAIT_STATUS],
+        ["escape", { consume: true }],
+        ...WAIT_CLOSED,
+        ["post", "/skill:demo-fork\n\n[Request interrupted by user]", { status: "cancelled" }],
+      ],
+    },
+  );
+  verify(pi);
+  verify(ui);
+});
+
 test("R9: a shutdown end handles the line and posts nothing", async () => {
   // arrange
   const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = contextIn("rpc");
   const forks = runnerEnding({ kind: "shutdown" }, ctx);
 
   // act
