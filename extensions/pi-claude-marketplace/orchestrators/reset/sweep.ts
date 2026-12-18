@@ -98,7 +98,7 @@ export async function sweepScope(
     // before anything follows it.
     await assertPathInside(sweepBoundary(locations), locations.extensionRoot, SWEEP_LABEL);
     if (!(await pathExists(locations.extensionRoot))) {
-      return await sweepWithoutRoot(locations, options);
+      return await sweepWithoutRoot(locations, options, relate);
     }
 
     return await withExistingScopeLock(locations, (assertLockHeld) =>
@@ -128,7 +128,11 @@ function sweepBoundary(locations: ScopedLocations): string {
 async function sweepWithoutRoot(
   locations: ScopedLocations,
   options: SweepOptions,
+  relate: RelateScopeRoots,
 ): Promise<SweepResult | undefined> {
+  // ISO-05: with no lock to take, the roots are checked again here, before
+  // the config read and the first marker-checked removal.
+  await recheckScopeRoots(options.cwd, relate);
   if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
     return UNTOUCHED;
   }

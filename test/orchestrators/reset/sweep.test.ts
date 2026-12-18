@@ -1104,3 +1104,54 @@ test("ISO-05: a locked sweep whose scope roots are two folders sweeps as before"
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
   assert.deepStrictEqual(options.outcomes, []);
 });
+
+/** A scope with no extension root that holds a marked agent file and marked `mcp-adapter.json` and `mcp.json` entries. */
+async function seedRootlessMarkedScope(t: TestContext, label: string): Promise<ScopedLocations> {
+  const locations = await createScope(t, label);
+  await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": OWNED_AGENT });
+  await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
+  await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
+  return locations;
+}
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "dangling link" },
+] as const satisfies readonly ScopeRootsRelation[]) {
+  test(`ISO-05 / RST-02: a scope with no extension root whose scope roots are ${relation.kind} refuses with one row and keeps its marked entries and agent files`, async (t) => {
+    // arrange
+    const locations = await seedRootlessMarkedScope(t, `roots-${relation.kind}-rootless`);
+    const before = await treeOf(locations.scopeRoot);
+    const options = sweepOptions(locations);
+
+    // act
+    const sweptState = await sweepScope(locations, options, relationFor(options.cwd, relation));
+
+    // assert
+    assert.strictEqual(sweptState, undefined);
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+    assert.deepStrictEqual(options.outcomes, [ROOTS_CHANGED_ROW]);
+  });
+}
+
+test("ISO-05: a sweep the recheck refused, retried once the scope roots are two folders, sweeps", async (t) => {
+  // arrange
+  const locations = await seedRootlessMarkedScope(t, "roots-retry");
+  const refusedOptions = sweepOptions(locations);
+  const refusedState = await sweepScope(
+    locations,
+    refusedOptions,
+    relationFor(refusedOptions.cwd, { kind: "shared" }),
+  );
+  const options = sweepOptions(locations);
+
+  // act
+  const sweptState = await sweepScope(locations, options, relationFor(options.cwd, DISTINCT));
+
+  // assert
+  assert.strictEqual(refusedState, undefined);
+  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(await treeOf(locations.agentsDir), {});
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.deepStrictEqual(options.outcomes, []);
+});
