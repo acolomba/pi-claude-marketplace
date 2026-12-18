@@ -1753,6 +1753,18 @@ export interface ScopeRootsRefusedSurface {
 }
 
 /**
+ * ISO-01: the project scope is read as the user scope (`shared`), or skipped
+ * (`uncertain`), because this project's `.pi` folder is, or may be, the Pi
+ * agent folder. The kind belongs to no fixed-origin group (D-14), because a
+ * read-only command and the load both send it, and it is never a command's
+ * outcome.
+ */
+export interface ScopeRootsSharedSurface {
+  readonly kind: "scope-roots-shared";
+  readonly relation: ScopeRootsOverlap;
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1765,6 +1777,7 @@ export type RawSurface =
   | StateGenerationRefusedSurface
   | ScopeRootsRefusedSurface
   | DiagnosticSurface
+  | ScopeRootsSharedSurface
   | McpConfigNoticesSurface
   | HookSurface
   | LoadSurface;

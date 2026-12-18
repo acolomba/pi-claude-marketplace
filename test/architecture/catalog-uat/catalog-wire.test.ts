@@ -42,6 +42,7 @@ import {
   notifyReconcileAborted,
   notifyReloadStarted,
   notifyScopeRootsRefused,
+  notifyScopeRootsShared,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
@@ -137,6 +138,8 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin apply", "plugin apply"],
   ["/claude:plugin reset", "plugin reset"],
   ["state-generation-refused", "plugin install"],
+  ["scope-roots-shared", "plugin list"],
+  ["scope-roots-refused", "plugin install"],
   ["/claude:plugin marketplace remove <name>", "marketplace remove"],
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
@@ -173,6 +176,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     invocationId: "raw-autoapply-status",
   },
   diagnostic: { kind: "command", commandId: "plugin import", invocationId: "raw-diagnostic" },
+  "scope-roots-shared": {
+    kind: "command",
+    commandId: "plugin list",
+    invocationId: "raw-scope-roots-shared",
+  },
   "async-rewake-summary": { kind: "hook" },
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
@@ -272,6 +280,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
   "scope-roots-refused": { kind: "scope-roots-refused", relation: "shared" },
+  "scope-roots-shared": { kind: "scope-roots-shared", relation: "uncertain" },
 };
 
 /** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
@@ -366,6 +375,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "scope-roots-refused":
       notifyScopeRootsRefused(ctx, run, surface.relation);
+      return;
+    case "scope-roots-shared":
+      notifyScopeRootsShared(ctx, run, surface.relation);
       return;
   }
 }
@@ -547,13 +559,14 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "reconcile-pending-empty",
     "reload-started",
     "scope-roots-refused",
+    "scope-roots-shared",
     "state-generation-refused",
     "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 377);
+  assert.strictEqual(PRESENTED.length, 382);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -767,7 +780,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 362);
+    assert.strictEqual(new Set(emittedKeys).size, 366);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

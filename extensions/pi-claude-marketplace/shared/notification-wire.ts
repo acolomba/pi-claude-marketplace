@@ -892,6 +892,24 @@ const STATE_GENERATION_REFUSED_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
+// ISO-01 / ISO-03: the closed relation of the scope-roots kinds, their only field.
+const SCOPE_ROOTS_RELATION = Type.Union([Type.Literal("shared"), Type.Literal("uncertain")]);
+
+/**
+ * ISO-01: the project scope is read as the user scope (`shared`), or skipped
+ * (`uncertain`), because this project's `.pi` folder is, or may be, the Pi
+ * agent folder. A read-only command or the load sends it; it is never a
+ * command's outcome, and it carries no path.
+ */
+const SCOPE_ROOTS_SHARED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("scope-roots-shared"),
+    relation: SCOPE_ROOTS_RELATION,
+  },
+  { additionalProperties: false },
+);
+
 /**
  * ISO-03 / D-SI-01: a command refused, and changed nothing, because this
  * project's `.pi` folder is the Pi agent folder (`shared`) or may be
@@ -901,7 +919,7 @@ const SCOPE_ROOTS_REFUSED_PAYLOAD = Type.Object(
   {
     ...RAW_ENVELOPE_FIELDS,
     kind: Type.Literal("scope-roots-refused"),
-    relation: Type.Union([Type.Literal("shared"), Type.Literal("uncertain")]),
+    relation: SCOPE_ROOTS_RELATION,
   },
   { additionalProperties: false },
 );
@@ -937,6 +955,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   STATE_GENERATION_SKIPPED_PAYLOAD,
   STATE_GENERATION_REFUSED_PAYLOAD,
   SCOPE_ROOTS_REFUSED_PAYLOAD,
+  SCOPE_ROOTS_SHARED_PAYLOAD,
   Type.Object(
     {
       schemaVersion: Type.Literal(1),

@@ -812,6 +812,43 @@ test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a pat
   assert.strictEqual(valid, false);
 });
 
+const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
+
+function scopeRootsSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "scope-roots-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "uncertain",
+  };
+}
+
+test("ISO-01: accepts a load-origin scope-roots-shared payload", () => {
+  // arrange
+  const payload = scopeRootsSharedPayload();
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
+  // arrange
+  const { relation: _relation, ...payload } = scopeRootsSharedPayload();
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,

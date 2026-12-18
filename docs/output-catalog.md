@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the two scope-roots sections are byte-equal to what `notifyScopeRootsShared` and `notifyScopeRootsRefused` emit, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -4943,6 +4943,58 @@ project scope refused: this release does not read its state.json (schema version
 
 ______________________________________________________________________
 
+## scope-roots-shared
+
+ISO-01: a read-only command (`list`, `info`, `search`, `pending`, `marketplace list`, `marketplace info`, and `autoapply` with no value) and the load send this warning once when this project's `.pi` folder is the Pi agent folder, or may be. A shared store is read once, under the user scope, so its plugins never show twice. When the extension cannot tell whether the two folders are one, it reads only the user scope. A command sends the warning before its own outcome, and the warning never counts as that outcome. The warning is a raw surface, not a `NotificationMessage`; `notifyScopeRootsShared` sends it with severity `warning`, and it carries no reload hint and no summary line. The LLM tools give the same words through `scopeRootsSharedText`. The text names this project's `.pi` folder and `PI_CODING_AGENT_DIR`, never an absolute path or the value of the variable.
+
+### Shared store
+
+This project's `.pi` folder is the Pi agent folder, so the project scope is read as the user scope. Severity `warning`; no reload hint (ISO-01).
+
+<!-- catalog-state: shared -->
+
+```text
+project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.
+```
+
+### Uncertain store
+
+The extension could not tell whether this project's `.pi` folder is the Pi agent folder, for example because a link on the way is dangling, so it skips the project scope. Severity `warning`; no reload hint (ISO-01).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.
+```
+
+______________________________________________________________________
+
+## scope-roots-refused
+
+ISO-03 / D-SI-01: every command that can write either scope refuses while this project's `.pi` folder is the Pi agent folder, or may be. One refusal covers both scopes, and the command changes nothing. The way out is to point `PI_CODING_AGENT_DIR` at a folder outside this project's `.pi` folder, or to start Pi from another folder, and then retry. The refusal is a raw surface, not a `NotificationMessage`; `notifyScopeRootsRefused` sends it with severity `error`, and it carries no reload hint and no summary line. It is the command's outcome. The text names no absolute path.
+
+### Shared store
+
+This project's `.pi` folder is the Pi agent folder, so both scopes share one store. Severity `error`; no reload hint (ISO-03).
+
+<!-- catalog-state: shared -->
+
+```text
+project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.
+```
+
+### Uncertain store
+
+The extension could not tell whether this project's `.pi` folder is the Pi agent folder, so it refuses as if they were one. Severity `error`; no reload hint (ISO-03).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project and user scopes refused: it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.
+```
+
+______________________________________________________________________
+
 ## `/claude:plugin marketplace remove <name>`
 
 Single-marketplace command that cascades plugin unstaging.
@@ -5814,7 +5866,7 @@ ______________________________________________________________________
 
 Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, run, NotificationMessage)` entrypoint. These bypass the renderer's severity, reload-hint, and soft-dependency pipeline. Only surfaces that pre-date the `NotificationMessage` payload contract use them.
 
-The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation warning and refusal are raw surfaces too, but they have their own sections above (`state-generation-skipped` and `state-generation-refused`), and the catalog-uat contract checks those sections.
+The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation and scope-roots warnings and refusals are raw surfaces too, but they have their own sections above (`state-generation-skipped`, `state-generation-refused`, `scope-roots-shared`, and `scope-roots-refused`), and the catalog-uat contract checks those sections.
 
 ### Autoapply status (AAP-04 / AAP-D2)
 
@@ -6058,5 +6110,5 @@ ______________________________________________________________________
 - [`extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts`](../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts) -- notification diagnostic path redaction.
 - [`extensions/pi-claude-marketplace/shared/compare-name-scope.ts`](../extensions/pi-claude-marketplace/shared/compare-name-scope.ts) -- stable name-first, project-before-user ordering.
 - [`extensions/pi-claude-marketplace/shared/notify-reasons.ts`](../extensions/pi-claude-marketplace/shared/notify-reasons.ts) -- compile-time closed-set membership proof: the `UncoveredReason` / `ExtraReason` reason-coverage check, plus the per-command `satisfies CommandContext` checks in the `*.messaging.ts` modules.
-- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`.
+- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`, and the two scope-roots sections through `notifyScopeRootsShared` and `notifyScopeRootsRefused`.
 - [`docs/prd/pi-claude-marketplace-prd.md`](prd/pi-claude-marketplace-prd.md) §6.12 ES-5 -- the origin of the stable user-contract strings. No renderer arm emits an ES-5 marker, and no test bans the marker strings. A reintroduction is caught only where `test/architecture/catalog-uat/catalog-contract.test.ts` records the row byte-for-byte.

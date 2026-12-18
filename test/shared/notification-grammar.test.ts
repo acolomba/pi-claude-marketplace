@@ -16,6 +16,7 @@ import {
   renderPruneCommittedWarning,
   renderPruneEmpty,
   renderReconcilePendingEmpty,
+  scopeRootsSharedText,
   stateGenerationRefusalText,
 } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { shouldEmitReloadHint } from "../../extensions/pi-claude-marketplace/shared/notification-summary.ts";
@@ -2599,6 +2600,13 @@ const RAW_SURFACE_ROWS: {
       "error",
     ],
   },
+  "scope-roots-shared": {
+    surface: { kind: "scope-roots-shared", relation: "shared" },
+    expectedArguments: [
+      "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+      "warning",
+    ],
+  },
   "scope-roots-refused": {
     surface: { kind: "scope-roots-refused", relation: "shared" },
     expectedArguments: [
@@ -2897,6 +2905,14 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title: "says only the user scope is read in an uncertain scope-roots warning (ISO-01)",
+    surface: { kind: "scope-roots-shared", relation: "uncertain" },
+    expectedArguments: [
+      "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2957,6 +2973,39 @@ for (const { finding, expected } of [
     assert.strictEqual(text, expected);
   });
 }
+
+for (const { relation, expected } of [
+  {
+    relation: "shared",
+    expected:
+      "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+  },
+  {
+    relation: "uncertain",
+    expected:
+      "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+  },
+] as const) {
+  test(`scopeRootsSharedText words the ${relation} relation with the way out and no path (ISO-01)`, () => {
+    // act
+    const text = scopeRootsSharedText(relation);
+
+    // assert
+    assert.strictEqual(text, expected);
+  });
+}
+
+test("ISO-03: the same scope-roots surface formats to identical text and severity twice", () => {
+  // arrange
+  const surface = { kind: "scope-roots-refused", relation: "shared" } as const;
+
+  // act
+  const first = formatRawSurface(surface, "/reload");
+  const second = formatRawSurface(surface, undefined);
+
+  // assert
+  assert.deepStrictEqual(second, first);
+});
 
 test("a missing-policy row retains its trailers before the adjacent valid row", () => {
   // arrange

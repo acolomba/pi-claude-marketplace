@@ -42,6 +42,8 @@ import type {
   Reason,
   ReconcilePendingEmptyMessage,
   ScopeRootsOverlap,
+  ScopeRootsRefusedSurface,
+  ScopeRootsSharedSurface,
   Severity,
   StateGenerationFinding,
   VersionCommits,
@@ -1509,6 +1511,19 @@ export function stateGenerationRefusalText(finding: StateGenerationFinding): str
 const SCOPE_ROOTS_WAY_OUT =
   "Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder";
 
+/**
+ * ISO-01: the one text of the warning that the project scope is read as the
+ * user scope, or skipped, so the commands, the load, and the LLM tools say the
+ * same words.
+ */
+export function scopeRootsSharedText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope"
+      : "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read";
+  return `${finding}, and commands that change plugins are refused. ${SCOPE_ROOTS_WAY_OUT}.`;
+}
+
 /** ISO-03 / D-SI-01: the text of a command refused over a shared or uncertain store. */
 function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
   const finding =
@@ -1516,6 +1531,15 @@ function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
       ? "this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed"
       : "it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed";
   return `project and user scopes refused: ${finding}. ${SCOPE_ROOTS_WAY_OUT}, then retry.`;
+}
+
+/** ISO-01 / ISO-03: the text of a scope-roots warning or refusal. */
+function scopeRootsSurfaceText(
+  surface: ScopeRootsSharedSurface | ScopeRootsRefusedSurface,
+): string {
+  return surface.kind === "scope-roots-shared"
+    ? scopeRootsSharedText(surface.relation)
+    : scopeRootsRefusalText(surface.relation);
 }
 
 /**
@@ -1534,6 +1558,11 @@ export function formatRawSurface(
   surface: ResolvedRawSurface,
   reload: ReloadCommand | undefined,
 ): NotifyArguments | undefined {
+  // ISO-01 / ISO-03: only the two scope-roots kinds carry a relation.
+  if ("relation" in surface) {
+    return [scopeRootsSurfaceText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+  }
+
   switch (surface.kind) {
     case "usage-error":
       // SNM-13 / D-06: one blank line separates the message from nonempty usage.
@@ -1574,8 +1603,6 @@ export function formatRawSurface(
       ];
     case "state-generation-refused":
       return [stateGenerationRefusalText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
-    case "scope-roots-refused":
-      return [scopeRootsRefusalText(surface.relation), RAW_SURFACE_SEVERITY[surface.kind]];
     case "mcp-config-notices":
       return [
         composeMcpConfigNoticesText(surface.section, surface.notices),

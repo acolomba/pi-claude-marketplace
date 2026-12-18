@@ -182,7 +182,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-seven kind sections below.                                                                                           |
+| `kind`          | string            | required | Payload kind from the twenty-eight kind sections below.                                                                                           |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -556,6 +556,20 @@ A load skipped one scope, because this release does not read that scope's `state
 | ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `scope`    | Scope  | required | Scope the load skipped.                                                                                                              |
 | `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
+
+<!-- /fields -->
+
+#### scope-roots-shared
+
+A read-only command or the load read the project scope as the user scope, or skipped it, because this project's `.pi` folder is the Pi agent folder, or may be. The text names `PI_CODING_AGENT_DIR` and this project's `.pi` folder, never a path, says that commands that change plugins are refused, and says to point the variable at a folder outside this project's `.pi` folder or to start Pi from another folder. Its origin is `command` for a read-only command and `load` for the load. Severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome: a command sends it before its own outcome.
+
+<!-- fields: kind:scope-roots-shared -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                                                                                           |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `relation` | string | required | `shared` when this project's `.pi` folder is the Pi agent folder, so the project scope is read as the user scope; `uncertain` when the extension could not tell, so it skipped the project scope. |
 
 <!-- /fields -->
 

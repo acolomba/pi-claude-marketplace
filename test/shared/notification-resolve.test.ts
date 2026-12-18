@@ -2355,6 +2355,7 @@ describe("resolveRawSurface", () => {
     { kind: "state-generation-skipped", scope: "user", found: "3" },
     { kind: "state-generation-refused", scope: "project", found: "none" },
     { kind: "scope-roots-refused", relation: "uncertain" },
+    { kind: "scope-roots-shared", relation: "shared" },
   ] as const) {
     test(`returns a ${surface.kind} surface as the same object`, () => {
       // arrange
@@ -2390,6 +2391,14 @@ describe("resolveRawSurface", () => {
 
     // assert
     assert.strictEqual(severity, "error");
+  });
+
+  test("reports scope-roots-shared at warning severity (ISO-01)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["scope-roots-shared"];
+
+    // assert
+    assert.strictEqual(severity, "warning");
   });
 
   test("reports scope-roots-refused at error severity (ISO-03)", () => {

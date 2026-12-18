@@ -132,6 +132,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "internal-error":
       return true;
     case "diagnostic":
+    case "scope-roots-shared":
     case "reconcile-aborted":
     case "plugin-path-skipped":
     case "state-generation-skipped":
@@ -386,6 +387,20 @@ export function notifyScopeRootsRefused(
   relation: ScopeRootsOverlap,
 ): void {
   emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-refused", relation }));
+}
+
+/**
+ * ISO-01: warns that the project scope is read as the user scope, or skipped,
+ * because this project's `.pi` folder is, or may be, the Pi agent folder. A
+ * read-only command sends it before its own outcome, which it never counts as,
+ * and the load sends it as a load entry.
+ */
+export function notifyScopeRootsShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-shared", relation }));
 }
 
 /**

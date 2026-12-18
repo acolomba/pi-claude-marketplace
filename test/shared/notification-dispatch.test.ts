@@ -23,6 +23,7 @@ import {
   notifyReconcileAborted,
   notifyReloadStarted,
   notifyScopeRootsRefused,
+  notifyScopeRootsShared,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
@@ -570,6 +571,13 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyDiagnostic(ctx, run, "Warning.", ["Detail."]);
+    },
+  },
+  {
+    kind: "scope-roots-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyScopeRootsShared(ctx, run, "shared");
     },
   },
   {
@@ -7669,6 +7677,111 @@ test("ISO-03: an uncertain scope-roots refusal is the command's outcome in json 
     settled: false,
     delivery: "open",
   });
+});
+
+test("ISO-01: notifyScopeRootsShared emits one warning that only the user scope is read", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsShared(ctx, runWithNothingLoaded(), "uncertain");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("ISO-01: a scope-roots warning goes out before the command's cascade, which is the outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "shared");
+  notify(ctx, run, { kind: "cascade", marketplaces: [] });
+
+  // assert
+  assert.deepStrictEqual(capture.entries[0], {
+    customType: "claude-plugin",
+    payload: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+    },
+  });
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => {
+      assert.ok(
+        entry.payload !== null && typeof entry.payload === "object" && "kind" in entry.payload,
+      );
+      return entry.payload.kind;
+    }),
+    ["scope-roots-shared", "cascade"],
+  );
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-01: notifyScopeRootsShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "scope-roots-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
 });
 
 test("notifyBackgroundUpdate names the updated plugins at info severity", (t) => {

@@ -3142,6 +3142,17 @@ const RAW_CASES: {
       found: "3",
     },
   },
+  "scope-roots-shared": {
+    surface: { kind: "scope-roots-shared", relation: "shared" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+    },
+  },
   "scope-roots-refused": {
     surface: { kind: "scope-roots-refused", relation: "uncertain" },
     expected: {

@@ -19,7 +19,7 @@ interface CatalogScanState {
 }
 
 const CATALOG_SECTION_RE =
-  /^## (`(\/claude:plugin [^`]+)`|Manual recovery anchors|reconcile-applied-cascade|state-generation-skipped|state-generation-refused)\s*$/;
+  /^## (`(\/claude:plugin [^`]+)`|Manual recovery anchors|reconcile-applied-cascade|state-generation-skipped|state-generation-refused|scope-roots-shared|scope-roots-refused)\s*$/;
 const CATALOG_STATE_RE = /^<!-- catalog-state: ([a-z0-9-]+) -->\s*$/;
 const EMPTY_CATALOG_STATE_RE = /^<!-- catalog-state:\s*-->\s*$/;
 

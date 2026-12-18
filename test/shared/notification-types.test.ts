@@ -42,6 +42,7 @@ import {
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
   type ScopeRootsRefusedSurface,
+  type ScopeRootsSharedSurface,
   type Severity,
   type StateGenerationRefusedSurface,
   type StateGenerationSkippedSurface,
@@ -579,6 +580,17 @@ void ({
   // @ts-expect-error ISO-03 / D-SI-01: the refusal carries no path
   path: "/home/user/project/.pi",
 } satisfies ScopeRootsRefusedSurface);
+// ISO-01: the shared-store warning has no fixed origin, so it is no load surface.
+void ({ kind: "scope-roots-shared", relation: "uncertain" } satisfies ScopeRootsSharedSurface);
+void ({ kind: "scope-roots-shared", relation: "shared" } satisfies RawSurface);
+// @ts-expect-error ISO-01 / D-14: the warning belongs to no fixed-origin group
+void ({ kind: "scope-roots-shared", relation: "shared" } satisfies LoadSurface);
+void ({
+  kind: "scope-roots-shared",
+  relation: "shared",
+  // @ts-expect-error ISO-01 / D-SI-01: the warning carries no path
+  agentDir: "/home/user/project/.pi",
+} satisfies ScopeRootsSharedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",
