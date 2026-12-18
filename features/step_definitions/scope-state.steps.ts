@@ -6,8 +6,11 @@
  * another folder, whose files every command leaves alone (SCACHE-06), and a
  * Pi whose agent folder is this project's `.pi` folder, so both scopes have
  * one root (D-SI-01), whether or not it trusts the project, or whose agent
- * folder reaches that folder through a symbolic link (ISO-02), and its restart
- * with its own agent folder (ISO-05).
+ * folder reaches that folder through a symbolic link, a project `.pi` folder
+ * that is a symbolic link to pi's agent folder or to a folder that does not
+ * exist (ISO-02), a Pi started in the home folder, whose project scope root
+ * holds its user scope root (ISO-06), and its restart with its own agent
+ * folder (ISO-05).
  */
 
 import assert from "node:assert/strict";
@@ -17,7 +20,9 @@ import {
   readdir,
   readFile,
   readlink,
+  realpath,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -114,6 +119,56 @@ Given(
   async function (this: ScenarioWorld) {
     await this.usePiWithAgentDirectory("a symbolic link to this project's .pi folder");
     assert.strictEqual((await lstat(this.scopeRoot("user"))).isSymbolicLink(), true);
+  },
+);
+
+// ISO-02: the project's spelling is the link; the run's Pi keeps running,
+// because the scope-roots check runs again for every command.
+Given(
+  "this project's .pi folder is a symbolic link to pi's agent folder",
+  async function (this: ScenarioWorld) {
+    const link = this.scopeRoot("project");
+    await symlink(this.scopeRoot("user"), link);
+    assert.strictEqual(await realpath(link), await realpath(this.scopeRoot("user")));
+  },
+);
+
+// ISO-02: Pi starts before this project's .pi folder exists.
+Given(
+  "pi runs with its agent folder at this project's .pi folder through a linked parent folder",
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirectory("this project's .pi folder through a linked parent folder");
+    assert.strictEqual(
+      path.dirname(this.scopeRoot("user")),
+      path.join(this.tokens.home, "project-link"),
+    );
+    assert.strictEqual(
+      await realpath(path.dirname(this.scopeRoot("user"))),
+      this.tokens.projectDir,
+    );
+  },
+);
+
+// ISO-02: whether the two roots are one folder cannot be told, so the
+// identity is uncertain.
+Given(
+  "this project's .pi folder is a symbolic link to a folder that does not exist",
+  async function (this: ScenarioWorld) {
+    const link = this.scopeRoot("project");
+    await symlink(path.join(this.tokens.home, "missing-folder"), link);
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+    await assert.rejects(stat(link), { code: "ENOENT" });
+  },
+);
+
+// ISO-06: the project scope root holds the user scope root, and the two stay
+// distinct.
+Given(
+  "pi runs in the home folder with the default agent folder",
+  async function (this: ScenarioWorld) {
+    await this.usePiAtHome();
+    assert.strictEqual(this.scopeRoot("project"), path.join(this.tokens.home, ".pi"));
+    assert.strictEqual(this.scopeRoot("user"), path.join(this.scopeRoot("project"), "agent"));
   },
 );
 

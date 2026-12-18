@@ -332,13 +332,15 @@ export type ProfilePiVariables = Pick<
 /**
  * Where `usePiWithAgentDirectory()` puts the agent folder of the scenario's
  * Pi: this project's `.pi` folder, so both scope roots are one folder
- * (D-SI-01), a symbolic link in the sandbox home to that folder, so they are
- * one folder under two spellings (ISO-02), or the run's own agent folder, so
- * they are two again.
+ * (D-SI-01), a symbolic link in the sandbox home to that folder, or that
+ * folder under a symbolic link in the sandbox home to the project folder
+ * before the folder exists, so they are one folder under two spellings
+ * (ISO-02), or the run's own agent folder, so they are two again.
  */
 export type AgentFolderSpelling =
   | "this project's .pi folder"
   | "a symbolic link to this project's .pi folder"
+  | "this project's .pi folder through a linked parent folder"
   | "its own agent folder";
 
 // The agent folder a spelling gives Pi, and whether Pi gets it as spelled
@@ -365,6 +367,13 @@ const AGENT_FOLDERS: Readonly<
     await mkdir(target, { recursive: true });
     await symlink(target, agentDir);
     assert.strictEqual(await realpath(agentDir), await realpath(target));
+    return { agentDir, keepSpelling: true };
+  },
+  "this project's .pi folder through a linked parent folder": async (sandbox) => {
+    const parent = path.join(sandbox.home, "project-link");
+    await symlink(sandbox.cwd, parent);
+    const agentDir = path.join(parent, ".pi");
+    await assert.rejects(lstat(agentDir), { code: "ENOENT" });
     return { agentDir, keepSpelling: true };
   },
   "its own agent folder": async (sandbox) => {
@@ -492,8 +501,12 @@ export class ScenarioWorld extends World {
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
   // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`
-  // gave it one other than the run's; while set, it is the user scope root.
+  // or `usePiAtHome()` gave it one other than the run's; while set, it is the
+  // user scope root.
   private piAgentDirectory: string | undefined = undefined;
+  // The working folder of the scenario's Pi when `usePiAtHome()` started it
+  // in the sandbox home; while set, its `.pi` folder is the project scope root.
+  private piWorkingDirectory: string | undefined = undefined;
 
   /**
    * The Pi the steps talk to: the one this scenario started with
@@ -580,7 +593,7 @@ export class ScenarioWorld extends World {
     const run = currentRun();
     return {
       home: run.sandbox.home,
-      projectDir: run.sandbox.cwd,
+      projectDir: this.sandbox.cwd,
       agentDir: this.sandbox.agentDir,
       gitHost: run.gitHost.address,
       scenarioStartedAt: this.startedAt,
@@ -984,7 +997,9 @@ export class ScenarioWorld extends World {
    * (D-SI-01), and Pi itself keeps its files in this project's `.pi` folder,
    * which the method makes when it is missing. With `a symbolic link to this
    * project's .pi folder`, Pi gets the link as its agent folder, unresolved
-   * (ISO-02). With `its own agent folder`,
+   * (ISO-02). With `this project's .pi folder through a linked parent
+   * folder`, Pi gets that spelling, unresolved, while the folder does not
+   * exist yet (ISO-02). With `its own agent folder`,
    * the Pi replaces the scenario's Pi, and the scopes have two roots again.
    * Pi writes its own files while it starts, so the method reads the new
    * session, which it returns, and a step that remembers the scope's files
@@ -1007,7 +1022,28 @@ export class ScenarioWorld extends World {
       ...(keepSpelling ? { keepAgentDirSpelling: true } : {}),
     });
     this.piAgentDirectory = agentDir;
+    this.piWorkingDirectory = undefined;
     return readSession(this.pi);
+  }
+
+  /**
+   * Starts a second Pi with the run's HOME and git environment whose working
+   * folder is the sandbox home and whose agent folder is Pi's default there,
+   * `.pi/agent` under the home, which the method makes, and makes it the Pi
+   * the steps talk to. So the project scope root, the home's `.pi` folder,
+   * holds the user scope root, as for a user who starts Pi in the home
+   * folder, and the two scopes stay distinct (ISO-06). While it runs, the
+   * scope steps and the run tokens follow its folders. The method reads the
+   * new session, so Pi has written its own files when it returns.
+   */
+  async usePiAtHome(): Promise<void> {
+    const { sandbox, piEnvironment } = currentRun();
+    const agentDir = path.join(sandbox.home, ".pi", "agent");
+    await mkdir(agentDir, { recursive: true });
+    await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd: sandbox.home });
+    this.piAgentDirectory = agentDir;
+    this.piWorkingDirectory = sandbox.home;
+    await readSession(this.pi);
   }
 
   /**
@@ -1461,11 +1497,16 @@ export class ScenarioWorld extends World {
     assert.strictEqual(await readFile(file, "utf8"), text);
   }
 
-  // The run's sandbox, with the agent folder of the scenario's Pi when
-  // `usePiWithAgentDirectory()` gave it another one.
+  // The run's sandbox, with the agent folder and the working folder of the
+  // scenario's Pi when `usePiWithAgentDirectory()` or `usePiAtHome()` gave it
+  // others.
   private get sandbox(): RpcSandbox {
     const { sandbox } = currentRun();
-    return { ...sandbox, agentDir: this.piAgentDirectory ?? sandbox.agentDir };
+    return {
+      ...sandbox,
+      agentDir: this.piAgentDirectory ?? sandbox.agentDir,
+      cwd: this.piWorkingDirectory ?? sandbox.cwd,
+    };
   }
 
   // Creates the profile's working subdirectory under the sandbox project. A
