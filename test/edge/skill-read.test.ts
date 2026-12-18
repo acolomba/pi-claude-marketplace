@@ -574,6 +574,40 @@ for (const { title, end, expectedResult } of [
   });
 }
 
+test("D-RG6-02: a read of a skill whose fork launches in the background gets Claude Code's launch text with no fill and no start", async () => {
+  // arrange
+  const ctx = forkContext(undefined);
+  const forks = forksEnding(forkStart(undefined), ctx, { kind: "launched", asyncId: "run-7" });
+  const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+  const record = idleRecord();
+  const { pi, listener } = register(fill, record, undefined, {
+    forks,
+    names: namesOf("demo:greet"),
+    forkOf: () => Promise.resolve(READ_FORK),
+  });
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [
+      {
+        type: "text",
+        text:
+          'Skill "demo:greet" launched (forked execution, running in the background).\n\n' +
+          "Running in the background as run-7",
+      },
+    ],
+    isError: false,
+  });
+  verify(forks);
+  verify(fill);
+  verify(record);
+  verify(ctx);
+});
+
 test("D-RG6-01: a fork whose skill the name table lacks is named by its generated name", async () => {
   // arrange
   const ctx = forkContext(undefined);

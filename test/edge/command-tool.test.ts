@@ -664,6 +664,42 @@ for (const { title, end, expectedResult } of [
   });
 }
 
+test("D-RG6-02: a call for a command whose fork launches in the background returns Claude Code's launch text with no start", async () => {
+  // arrange
+  const signal = new AbortController().signal;
+  const ctx = forkCallContext("tui", false);
+  const forks = forksEnding(deployStart(signal), ctx, { kind: "launched", asyncId: "run-7" });
+  const record = idleRecord();
+  const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), record, forks);
+  armCall(pi);
+
+  // act
+  const outcome = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    signal,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    content: [
+      {
+        type: "text",
+        text:
+          'Skill "demo:deploy" launched (forked execution, running in the background).\n\n' +
+          "Running in the background as run-7",
+      },
+    ],
+    details: { command: "demo:deploy" },
+    isError: false,
+  });
+  verify(forks);
+  verify(record);
+  verify(ctx);
+});
+
 test("T-06-21: an aborted call signal ends the fork's wait with Claude Code's interruption text", async () => {
   // arrange
   const bus = createSubagentBusFake({ owner: "registered", answer: "started" });

@@ -725,3 +725,34 @@ Feature: Skill fork
       """
       {"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Write","Agent","Workflow"]}}
       """
+
+  Scenario: The model's read of a skill that forks in the background gets Claude Code's launch text
+    Given pi runs with the scripted model and a stand-in for pi-subagents' launches
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool | arguments                                                                              |
+      |        | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"} |
+      | Noted. |      |                                                                                        |
+    When the user prompts "Summarize the notes for me."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                    |
+      | 1    | user        | Summarize the notes for me.                                                                                                             |
+      | 2    | user        | Summarize the notes for me.                                                                                                             |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"}                                   |
+      | 2    | tool result | read returned: Skill "demo:fork" launched (forked execution, running in the background).\n\nRunning in the background as stand-in-run-1 |
