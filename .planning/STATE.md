@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 1
 current_phase_name: Identical Scope Roots
 status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-12-18T18:51:55.046Z"
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-12-18T20:01:18.489Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 1 execution started
-state_head: c3f9451d2513182978cff629ba0b3d3c2e816255
+state_head: 7655c79d4529dd28fbae4538b2d0a78484264611
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 8
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 1 (Identical Scope Roots) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 1 execution started
 
@@ -679,6 +679,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P02 | 63min | 2 tasks | 17 files |
 | Phase 1 P03 | 70min | 3 tasks | 29 files |
 | Phase 01 P04 | 35min | 2 tasks | 5 files |
+| Phase 01 P05 | 67min | 2 tasks | 20 files |
 
 ## Decisions
 
@@ -689,6 +690,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 01]: routeClaudePlugin passes a fourth handler argument only when the scope-roots gate gives a read-only view (ISO-01)
 - [Phase 1]: Under the read view, plugin info reads no project record (readsProjectScope: false), and marketplace list/info label a record with the scope it was read from (ISO-01)
 - [Phase 01]: The home-folder list control expects both installations under the user marketplace header, the list's CMC-21/D-13-17 rule
+- [Phase 01]: [scope-isolation] ISO-04: index.ts computes the scope-roots relation once per resources_discover (a throw counts as uncertain); the project scope loads only when trusted and distinct
+- [Phase 01]: [scope-isolation] ISO-04: writers that run without a command (agent grants, factory MCP hold-back, background pass) take the relation through a defaulted parameter and stand down unless distinct; the hooks bridge takes it as an option defaulted from persistence
 
 ## Earlier Verification Checkpoint
 
@@ -951,8 +954,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T18:51:54.679Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-12-18T20:01:18.339Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
