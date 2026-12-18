@@ -655,6 +655,7 @@ export const RAW_SURFACE_SEVERITY = {
   "autoapply-status": "info",
   "reload-started": "info",
   "state-generation-refused": "error",
+  "scope-roots-refused": "error",
   diagnostic: "warning",
   "mcp-config-notices": "warning",
   "async-rewake-summary": "info",
@@ -759,6 +760,7 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
     case "reload-started":
     case "state-generation-skipped":
     case "state-generation-refused":
+    case "scope-roots-refused":
       return surface;
   }
 }

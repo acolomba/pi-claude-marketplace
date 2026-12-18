@@ -757,6 +757,61 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
+const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
+
+function scopeRootsRefusedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin install", invocationId: "install-run" },
+    kind: "scope-roots-refused",
+    severity: "error",
+    needsReload: false,
+    relation: "shared",
+  };
+}
+
+for (const relation of ["shared", "uncertain"]) {
+  test(`ISO-03: accepts a command-origin scope-roots-refused payload with relation ${relation}`, () => {
+    // arrange
+    const payload = { ...scopeRootsRefusedPayload(), relation };
+
+    // act
+    const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(valid, true);
+  });
+}
+
+test("ISO-03: rejects a scope-roots-refused payload with a third relation", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), relation: "distinct" };
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
+test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a path", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), path: "/home/user/project/.pi" };
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [
+    { keyword: "boolean", instancePath: "/path" },
+    { keyword: "additionalProperties", instancePath: "" },
+  ]);
+  assert.strictEqual(valid, false);
+});
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,

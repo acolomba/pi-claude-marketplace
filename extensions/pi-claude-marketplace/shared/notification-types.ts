@@ -1736,6 +1736,23 @@ export interface StateGenerationRefusedSurface extends StateGenerationFinding {
 }
 
 /**
+ * ISO-01 / ISO-03 / D-SI-01: how this project's `.pi` folder relates to the Pi
+ * agent folder when the two may be one store: `shared` when they are one
+ * folder, `uncertain` when that could not be told. It is the only field of the
+ * scope-roots kinds, so they carry no path.
+ */
+export type ScopeRootsOverlap = "shared" | "uncertain";
+
+/**
+ * ISO-03 / D-SI-01: a command refused, and changed nothing, because this
+ * project's `.pi` folder is, or may be, the Pi agent folder.
+ */
+export interface ScopeRootsRefusedSurface {
+  readonly kind: "scope-roots-refused";
+  readonly relation: ScopeRootsOverlap;
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1746,6 +1763,7 @@ export type RawSurface =
   | AutoapplyStatusSurface
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
+  | ScopeRootsRefusedSurface
   | DiagnosticSurface
   | McpConfigNoticesSurface
   | HookSurface

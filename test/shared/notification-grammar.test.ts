@@ -2599,6 +2599,13 @@ const RAW_SURFACE_ROWS: {
       "error",
     ],
   },
+  "scope-roots-refused": {
+    surface: { kind: "scope-roots-refused", relation: "shared" },
+    expectedArguments: [
+      "project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+      "error",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2878,6 +2885,15 @@ for (const { title, surface, expectedArguments } of [
     expectedArguments: [
       "project scope skipped: this release does not read its state.json (schema version 3). Run /claude:plugin reset --keep-data to rebuild it.",
       "warning",
+    ],
+  },
+  {
+    title:
+      "says it could not tell whether the folders are one in an uncertain scope-roots refusal (ISO-03)",
+    surface: { kind: "scope-roots-refused", relation: "uncertain" },
+    expectedArguments: [
+      "project and user scopes refused: it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+      "error",
     ],
   },
   {

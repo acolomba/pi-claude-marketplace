@@ -41,6 +41,7 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
@@ -194,6 +195,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     commandId: "plugin install",
     invocationId: "raw-state-generation-refused",
   },
+  "scope-roots-refused": {
+    kind: "command",
+    commandId: "plugin install",
+    invocationId: "raw-scope-roots-refused",
+  },
 };
 
 /**
@@ -265,6 +271,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
+  "scope-roots-refused": { kind: "scope-roots-refused", relation: "shared" },
 };
 
 /** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
@@ -356,6 +363,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "state-generation-refused":
       notifyStateGenerationRefused(ctx, run, surface);
+      return;
+    case "scope-roots-refused":
+      notifyScopeRootsRefused(ctx, run, surface.relation);
       return;
   }
 }
@@ -536,13 +546,14 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "scope-roots-refused",
     "state-generation-refused",
     "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 376);
+  assert.strictEqual(PRESENTED.length, 377);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

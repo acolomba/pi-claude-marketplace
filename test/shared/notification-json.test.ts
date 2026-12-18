@@ -3142,6 +3142,17 @@ const RAW_CASES: {
       found: "3",
     },
   },
+  "scope-roots-refused": {
+    surface: { kind: "scope-roots-refused", relation: "uncertain" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-refused",
+      severity: "error",
+      needsReload: false,
+      relation: "uncertain",
+    },
+  },
   "mcp-config-notices": {
     surface: {
       kind: "mcp-config-notices",

@@ -41,6 +41,7 @@ import {
   type ReconcilePendingEmptyMessage,
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
+  type ScopeRootsRefusedSurface,
   type Severity,
   type StateGenerationRefusedSurface,
   type StateGenerationSkippedSurface,
@@ -562,6 +563,22 @@ void ({
   // @ts-expect-error GEN-03: the refusal carries no text read from the file
   reason: "unreadable",
 } satisfies StateGenerationRefusedSurface);
+// ISO-03: the scope-roots refusal is a command outcome that names the relation only.
+void ({ kind: "scope-roots-refused", relation: "shared" } satisfies ScopeRootsRefusedSurface);
+void ({ kind: "scope-roots-refused", relation: "uncertain" } satisfies RawSurface);
+// @ts-expect-error ISO-03: a refusal is not a load surface
+void ({ kind: "scope-roots-refused", relation: "shared" } satisfies LoadSurface);
+void ({
+  kind: "scope-roots-refused",
+  // @ts-expect-error ISO-03: the relation is closed to shared and uncertain
+  relation: "distinct",
+} satisfies ScopeRootsRefusedSurface);
+void ({
+  kind: "scope-roots-refused",
+  relation: "shared",
+  // @ts-expect-error ISO-03 / D-SI-01: the refusal carries no path
+  path: "/home/user/project/.pi",
+} satisfies ScopeRootsRefusedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

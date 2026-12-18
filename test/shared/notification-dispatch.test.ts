@@ -22,6 +22,7 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
@@ -547,6 +548,13 @@ for (const { kind, outcome, emit } of [
     outcome: true,
     emit: (ctx, run) => {
       notifyStateGenerationRefused(ctx, run, { scope: "project", found: "3" });
+    },
+  },
+  {
+    kind: "scope-roots-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyScopeRootsRefused(ctx, run, "shared");
     },
   },
   {
@@ -7594,6 +7602,63 @@ test("GEN-03: a state-generation refusal is the command's outcome in json", () =
         needsReload: false,
         scope: "project",
         found: "unknown",
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-03: notifyScopeRootsRefused emits one error naming the shared folder and the way out", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsRefused(ctx, runWithNothingLoaded(), "shared");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("ISO-03: an uncertain scope-roots refusal is the command's outcome in json and carries only its relation", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsRefused(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "scope-roots-refused",
+        severity: "error",
+        needsReload: false,
+        relation: "uncertain",
       },
     },
   ]);

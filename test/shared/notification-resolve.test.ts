@@ -2354,6 +2354,7 @@ describe("resolveRawSurface", () => {
     { kind: "reload-started" },
     { kind: "state-generation-skipped", scope: "user", found: "3" },
     { kind: "state-generation-refused", scope: "project", found: "none" },
+    { kind: "scope-roots-refused", relation: "uncertain" },
   ] as const) {
     test(`returns a ${surface.kind} surface as the same object`, () => {
       // arrange
@@ -2386,6 +2387,14 @@ describe("resolveRawSurface", () => {
   test("reports state-generation-refused at error severity (GEN-03)", () => {
     // act
     const severity = RAW_SURFACE_SEVERITY["state-generation-refused"];
+
+    // assert
+    assert.strictEqual(severity, "error");
+  });
+
+  test("reports scope-roots-refused at error severity (ISO-03)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["scope-roots-refused"];
 
     // assert
     assert.strictEqual(severity, "error");

@@ -89,6 +89,7 @@ import type {
   PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  ScopeRootsOverlap,
   StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
@@ -127,6 +128,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "autoapply-status":
     case "reload-started":
     case "state-generation-refused":
+    case "scope-roots-refused":
     case "internal-error":
       return true;
     case "diagnostic":
@@ -371,6 +373,19 @@ export function notifyStateGenerationRefused(
   finding: StateGenerationFinding,
 ): void {
   emitPresentation(ctx, run, resolveRawSurface({ ...finding, kind: "state-generation-refused" }));
+}
+
+/**
+ * ISO-03 / D-SI-01: sends the outcome of a command that refused, and changed
+ * nothing, because this project's `.pi` folder is, or may be, the Pi agent
+ * folder.
+ */
+export function notifyScopeRootsRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-refused", relation }));
 }
 
 /**

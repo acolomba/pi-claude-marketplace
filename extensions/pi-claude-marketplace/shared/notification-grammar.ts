@@ -41,6 +41,7 @@ import type {
   PruneEmptyMessage,
   Reason,
   ReconcilePendingEmptyMessage,
+  ScopeRootsOverlap,
   Severity,
   StateGenerationFinding,
   VersionCommits,
@@ -1503,6 +1504,20 @@ export function stateGenerationRefusalText(finding: StateGenerationFinding): str
   return `${finding.scope} scope refused: this release does not read its state.json (schema version ${finding.found}), so nothing was changed. ${findingRemedy(finding)}`;
 }
 
+// ISO-01 / ISO-03: the way out of a shared store. It names the variable and
+// "this project's .pi folder", never a path or the variable's value (D-SI-01).
+const SCOPE_ROOTS_WAY_OUT =
+  "Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder";
+
+/** ISO-03 / D-SI-01: the text of a command refused over a shared or uncertain store. */
+function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed"
+      : "it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed";
+  return `project and user scopes refused: ${finding}. ${SCOPE_ROOTS_WAY_OUT}, then retry.`;
+}
+
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
  * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
@@ -1559,6 +1574,8 @@ export function formatRawSurface(
       ];
     case "state-generation-refused":
       return [stateGenerationRefusalText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+    case "scope-roots-refused":
+      return [scopeRootsRefusalText(surface.relation), RAW_SURFACE_SEVERITY[surface.kind]];
     case "mcp-config-notices":
       return [
         composeMcpConfigNoticesText(surface.section, surface.notices),

@@ -453,6 +453,7 @@ for (const kind of [
   "autoapply-status",
   "reload-started",
   "state-generation-refused",
+  "scope-roots-refused",
   "internal-error",
 ]) {
   test(`the preparation recognizes the ${kind} outcome kind`, async (t) => {

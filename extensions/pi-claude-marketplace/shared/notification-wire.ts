@@ -893,6 +893,20 @@ const STATE_GENERATION_REFUSED_PAYLOAD = Type.Object(
 );
 
 /**
+ * ISO-03 / D-SI-01: a command refused, and changed nothing, because this
+ * project's `.pi` folder is the Pi agent folder (`shared`) or may be
+ * (`uncertain`). It is the command's outcome, and it carries no path.
+ */
+const SCOPE_ROOTS_REFUSED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("scope-roots-refused"),
+    relation: Type.Union([Type.Literal("shared"), Type.Literal("uncertain")]),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * WIRE-01 / D-01..D-03: the one payload union, keyed by `kind`. Kinds appear
  * in their declared order. D-12: production reads only its static type.
  */
@@ -922,6 +936,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   RELOAD_STARTED_PAYLOAD,
   STATE_GENERATION_SKIPPED_PAYLOAD,
   STATE_GENERATION_REFUSED_PAYLOAD,
+  SCOPE_ROOTS_REFUSED_PAYLOAD,
   Type.Object(
     {
       schemaVersion: Type.Literal(1),

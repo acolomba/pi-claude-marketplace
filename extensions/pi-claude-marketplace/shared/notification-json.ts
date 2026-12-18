@@ -244,6 +244,8 @@ function wireRawSurface(
     case "state-generation-skipped":
     case "state-generation-refused":
       return { ...envelope, kind: surface.kind, scope: surface.scope, found: surface.found };
+    case "scope-roots-refused":
+      return { ...envelope, kind: surface.kind, relation: surface.relation };
     case "mcp-config-notices":
       return {
         ...envelope,
