@@ -16,7 +16,7 @@ changing policy or paths.
 
 - [ ] **ISO-01**: A user can recognize when the agent directory and project `.pi` refer to the same store. A single installation never appears as two independent installations.
 - [ ] **ISO-02**: Direct paths and symlink aliases receive the same protection, including a symlinked parent before the final directory exists.
-- [ ] **ISO-03**: A scoped plugin or marketplace operation cannot change or delete another scope's configuration, installation, artifacts or plugin data through an alias.
+- [x] **ISO-03**: A scoped plugin or marketplace operation cannot change or delete another scope's configuration, installation, artifacts or plugin data through an alias.
 - [ ] **ISO-04**: Loading Pi, applying configuration and running automatic updates cannot process one store twice or bypass scope protections under either project trust decision.
 - [ ] **ISO-05**: Scoped and unscoped reset protect existing records and files when ownership is ambiguous. The user receives actionable recovery guidance and can retry safely.
 - [ ] **ISO-06**: With distinct roots, users can list and manage two installations of the same plugin independently. This includes plugins without workflows at home.
@@ -54,7 +54,7 @@ No additional features are proposed.
 | --- | --- | --- |
 | ISO-01 | Phase 1 | Pending |
 | ISO-02 | Phase 1 | Pending |
-| ISO-03 | Phase 1 | Pending |
+| ISO-03 | Phase 1 | Complete |
 | ISO-04 | Phase 1 | Pending |
 | ISO-05 | Phase 1 | Pending |
 | ISO-06 | Phase 1 | Pending |

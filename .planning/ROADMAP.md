@@ -175,14 +175,14 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 4. With ambiguous ownership, scoped and unscoped reset preserve existing data and give the user a safe way to recover and retry.
 5. With distinct roots, users can list, update and remove two installations of the same plugin independently, including a skills-only plugin at home.
 
-**Plans**: 1/8 plans executed
+**Plans**: 2/8 plans executed
 
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md — the `scope-roots-refused` and `scope-roots-shared` notification kinds, their texts, wire schema, and catalog entries
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-02-PLAN.md — directory identity, the scope-roots relation, and the edge gate that refuses every write while the roots are shared or uncertain (reset included)
+- [x] 01-02-PLAN.md — directory identity, the scope-roots relation, and the edge gate that refuses every write while the roots are shared or uncertain (reset included)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — read-only commands, the LLM tools, and tab completion read a shared store once as the user scope
@@ -215,7 +215,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Identical Scope Roots | 1/8 | In Progress | - |
+| 1. Identical Scope Roots | 2/8 | In Progress | - |
 | 2. Shared Workflow Directories | 0/TBD | Not started | - |
 
 ## Carried Forward
