@@ -962,6 +962,64 @@ test("D-RG6-07: a swap whose commands commit fails counts the new forking skill 
   );
 });
 
+test("D-RG6-07: a swap whose skills commit alone fails keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-skills-failed-old-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["skills"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["skills"],
+      live: { skill: false, command: true },
+    },
+  );
+});
+
+test("D-RG6-07: a swap whose commands commit alone fails keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-commands-failed-old-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["commands"],
+      live: { skill: true, command: false },
+    },
+  );
+});
+
 test("D-RG6-07: a swap whose skills and commands commits both fail keeps the old count when the new staging forks nothing", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-both-failed-");
