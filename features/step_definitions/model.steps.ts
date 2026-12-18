@@ -70,6 +70,10 @@ const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // which a feature file cannot show, so a scenario states it as a token.
 const ZERO_WIDTH_SPACE = /\u200B/gu;
 
+// The em dash (U+2014) of a refusal, which a feature file cannot hold, so a
+// scenario states it as a token.
+const EM_DASH = /\u2014/gu;
+
 // A text Pi sent the model, with the run tokens projected, each UUID read as
 // `{uuid}`, so a scenario states a per-run id without knowing its value, and
 // each zero-width space read as `{zero width space}`.
@@ -581,7 +585,9 @@ Then(
 // without the name of the called tool. The builtin profile adds a
 // `tool_search` call, and pi-mcp-adapter's proxy is called `mcp`, so the
 // number of that call and the tool's name differ by profile. The text is a
-// doc string, so a refusal of two lines is stated as it is.
+// doc string, so a refusal of two lines is stated as it is. The
+// fix-unicode-dashes hook rewrites an em dash in a feature file, so the step
+// reads each one as the token `{em dash}` (D-RG6-06).
 Then(
   "the last model call receives this failed tool result:",
   function (this: ScenarioWorld, text: string) {
@@ -589,7 +595,7 @@ Then(
       callMessageRows(modelCallsOf(this.requireTurn().logs).slice(-1)).at(-1) ?? [];
     const result = shown.slice(shown.indexOf(" ") + 1);
     assert.deepStrictEqual(
-      [role, projectCallText(result, this.tokens)],
+      [role, projectCallText(result, this.tokens).replaceAll(EM_DASH, "{em dash}")],
       ["tool result", `failed: ${text}`],
     );
     this.markTurnCompared();

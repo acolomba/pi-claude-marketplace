@@ -176,10 +176,12 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
   // (D-RG6-04). The main session runs the subagent events of a waiting fork
-  // (D-RG6-03).
+  // (D-RG6-03). In a fork's child, a start of the binding's own skill ends
+  // refused (D-RG6-06).
   const forks = createForkRunner(pi.events, {
     openLimits: runRecord.limits,
     hooks: createForkHookObserver(hooksRuntime, pi),
+    binding,
   });
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the skill alias handler, and the tool limit judge share, so all

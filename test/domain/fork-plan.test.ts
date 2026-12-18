@@ -149,3 +149,18 @@ for (const { status, text } of [
     assert.deepStrictEqual(shown, { text, isError: true });
   });
 }
+
+// Claude Code's refusal of demo:fork, with its em dash escaped because the
+// fix-unicode-dashes hook rewrites a literal one.
+const DEMO_FORK_REFUSAL =
+  "Skill demo:fork is already executing in this forked context \u2014 you are the subagent " +
+  "running it. Execute the instructions in the skill body directly instead of re-invoking " +
+  "the Skill tool.";
+
+test("D-RG6-06: a refused fork's tool text is Claude Code's refusal of the skill as an error", () => {
+  // act
+  const shown = forkToolText("demo:fork", { kind: "refused" });
+
+  // assert
+  assert.deepStrictEqual(shown, { text: DEMO_FORK_REFUSAL, isError: true });
+});

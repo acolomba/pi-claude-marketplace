@@ -5,7 +5,10 @@
 // disposes it on every end, so no registration outlives its fork.
 //
 // D-RG6-06 / D-MB-12: inside a pi-subagents child, a fork runs in the child's
-// own session and nothing goes on the bus. A fork this path cannot honor yet,
+// own session and nothing goes on the bus. HTYP-08: a start of the skill that
+// the child's fork binding names ends refused, as Claude Code refuses a skill
+// started again inside its own fork; the runner compares that one name and
+// counts no depth. A fork this path cannot honor yet,
 // one that runs in the background lane, runs in the session with the
 // settings of its frontmatter.
 //
@@ -65,6 +68,7 @@ import type {
   DelegationUpdateListener,
 } from "../../platform/subagent-bus.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
+import type { ForkBinding } from "./fork-launch.ts";
 
 /** One typed fork, with what its frontmatter and the session give it. */
 export interface ForkStart {
@@ -125,6 +129,8 @@ export interface ForkRunnerOptions {
   readonly slot?: object;
   /** Whether the child entry's file is there; production checks the file. */
   readonly entryExists?: () => Promise<boolean>;
+  /** The fork binding that a pi-subagents child read at load, if any. */
+  readonly binding?: ForkBinding | "unreadable" | undefined;
 }
 
 // D-RG6-04: the absolute path of the entry that a waiting fork's child
@@ -147,6 +153,10 @@ const ENTRY_MISSING =
 const CHILD_NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
 
 const SHUTDOWN: Extract<ForkEnd, { readonly kind: "shutdown" }> = { kind: "shutdown" };
+
+const REFUSED: Extract<ForkEnd, { readonly kind: "refused" }> = { kind: "refused" };
+
+const IN_CHILD: Extract<ForkEnd, { readonly kind: "inline" }> = { kind: "inline", reason: "child" };
 
 // Claude Code's text for a fork whose agent gave no text.
 const COMMAND_COMPLETED = "Command completed";
@@ -333,6 +343,7 @@ export function createForkRunner(
     hooks,
     slot = globalThis,
     entryExists = () => pathExists(FORK_CHILD_ENTRY),
+    binding,
   }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
@@ -457,7 +468,7 @@ export function createForkRunner(
 
   const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
     if (isSubagentChild(env)) {
-      return { kind: "inline", reason: "child" };
+      return typeof binding === "object" && start.name === binding.skill ? REFUSED : IN_CHILD;
     }
 
     if (forkLane(start.fork, start.mode) !== "wait") {

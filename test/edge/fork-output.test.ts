@@ -189,6 +189,39 @@ for (const { subject, reason, header, line } of [
   });
 }
 
+test("HTYP-08: a refused end runs the skill inline once and reports the child's warning diagnostic", async () => {
+  // arrange
+  const pi = strictPi();
+  const ctx = rpcNotice(pi);
+  const forks = runnerEnding({ kind: "refused" }, ctx);
+  expectDiagnostic(
+    pi,
+    "skill",
+    "The skill /skill:demo-fork ran in this session, not in a child.",
+    "This session is a pi-subagents child, and a child starts no child of its own.",
+  );
+  let inlineRuns = 0;
+
+  // act
+  const result = await runTypedFork(
+    pi,
+    ctx,
+    forks,
+    START,
+    SKILL,
+    () => {
+      inlineRuns += 1;
+      return INLINE;
+    },
+    () => "invocation-1",
+  );
+
+  // assert
+  assert.deepStrictEqual({ result, inlineRuns }, { result: INLINE, inlineRuns: 1 });
+  verify(pi);
+  verify(ctx);
+});
+
 test("FMRUN-04: a result end posts the message and handles the line without the inline run", async () => {
   // arrange
   const pi = strictPi();

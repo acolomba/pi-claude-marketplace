@@ -18,6 +18,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 
+import type { ForkBinding } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import type {
   ForkHooks,
   ForkStart,
@@ -124,6 +125,7 @@ function runnerOn(
     slot = {},
     entryExists = () => Promise.resolve(true),
     marks = true,
+    binding,
   }: {
     env?: NodeJS.ProcessEnv;
     openLimits?: readonly string[];
@@ -131,6 +133,7 @@ function runnerOn(
     slot?: object;
     entryExists?: () => Promise<boolean>;
     marks?: boolean;
+    binding?: ForkBinding | "unreadable";
   } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
@@ -145,6 +148,7 @@ function runnerOn(
     hooks,
     slot,
     entryExists,
+    binding,
   });
   return { bus, runner };
 }
@@ -159,6 +163,72 @@ test("D-RG6-06: a fork inside a pi-subagents child runs inline and emits nothing
   // assert
   assert.deepStrictEqual(end, { kind: "inline", reason: "child" });
   assert.deepStrictEqual(bus.emitted, []);
+});
+
+const DEMO_FORK_BINDING: ForkBinding = {
+  claudeAgent: "general-purpose",
+  skill: "demo-fork",
+  rules: ["Write"],
+};
+
+test("HTYP-08: a start of the binding's own skill inside a pi-subagents child ends refused and emits nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered" },
+    { env: { PI_SUBAGENT_CHILD: "1" }, binding: DEMO_FORK_BINDING },
+  );
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "refused" });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("D-RG6-06: a start of another skill inside a fork's pi-subagents child runs inline and emits nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered" },
+    { env: { PI_SUBAGENT_CHILD: "1" }, binding: DEMO_FORK_BINDING },
+  );
+
+  // act
+  const end = await runner.run({ ...START, name: "demo-other" }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "inline", reason: "child" });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("D-RG6-06: a pi-subagents child whose binding cannot be read runs its own skill inline and emits nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered" },
+    { env: { PI_SUBAGENT_CHILD: "1" }, binding: "unreadable" },
+  );
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "inline", reason: "child" });
+  assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("D-RG6-06: outside a pi-subagents child a binding changes nothing, so the fork asks pi-subagents", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({}, { binding: DEMO_FORK_BINDING });
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
+  assert.deepStrictEqual(
+    bus.emitted.map(({ channel }) => channel),
+    [REGISTER],
+  );
 });
 
 test("FMRUN-04: a fork that runs in the background lane runs inline with its settings and emits nothing", async () => {

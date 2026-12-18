@@ -85,6 +85,9 @@ export function notifyForkInline(
  * FMRUN-04: runs `start` and maps its end onto Pi's input result. A result is
  * posted and the line handled; a shutdown ends it with nothing posted; an
  * inline end runs `inline`, with a notice when pi-subagents could not take it.
+ * HTYP-08: a refused end runs `inline` with the child's notice, because a
+ * typed line has no tool call to fail, and Claude Code's refusal asks for the
+ * body to run directly.
  */
 export async function runTypedFork(
   pi: ExtensionAPI,
@@ -108,6 +111,12 @@ export async function runTypedFork(
         notifyForkInline(pi, ctx, subject, end.reason, createInvocationId);
       }
 
+      return result;
+    }
+
+    case "refused": {
+      const result = inline();
+      notifyForkInline(pi, ctx, subject, "child", createInvocationId);
       return result;
     }
   }
