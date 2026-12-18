@@ -367,7 +367,7 @@ Plans:
   2. A fork that names `Explore`, `Plan`, or `general-purpose` uses the recorded mapping. Without pi-subagents, the skill body runs in the main session, and a notice says so (FMRUN-04).
   3. A child that a skill starts carries a marker, and a chain of children stops at the recorded depth limit with a notice (HTYP-08).
   4. Install no longer warns that a field this phase honors is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 7/10 plans executed (0/10 complete)
+**Plans**: 8/10 plans executed (0/10 complete)
 
 Plans:
 
@@ -377,7 +377,7 @@ Plans:
 - [x] 06-04-PLAN.md — The model can start a fork, and a typed command can fork (wave 4)
 - [x] 06-05-PLAN.md — A background child reads the limits and the agent name of its fork, and a fork does not start itself again (wave 5)
 - [x] 06-06-PLAN.md — A fork runs in the background by default, and its result comes back when it ends (wave 6)
-- [ ] 06-07-PLAN.md — A typed fork shows its result in print mode, and Escape stops its wait (wave 7)
+- [x] 06-07-PLAN.md — A typed fork shows its result in print mode, and Escape stops its wait (wave 7)
 - [ ] 06-08-PLAN.md — Install stops naming the three fields as dropped and marks a plugin whose forks need pi-subagents (wave 8)
 - [ ] 06-09-PLAN.md — Evidence file, compatibility pages, decision rows D-RG6-01 to D-RG6-07, BACKLOG, and the codebase maps (wave 9)
 - [x] 06-10-PLAN.md — A limited background fork's child refuses every tool call when the whole extension does not judge it (wave 7, added after 06-06)
@@ -673,7 +673,7 @@ Plans:
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
 | 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
-| 6. Forked Skills | 7/10 | In Progress | - |
+| 6. Forked Skills | 8/10 | In Progress | - |
 | 7. Skill and Command Model | 0/0 | Not started | - |
 | 8. Typed Command Refusal | 0/0 | Not started | - |
 | 9. Idle Notification Hook | 0/0 | Not started | - |
