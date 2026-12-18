@@ -9,7 +9,11 @@ import { test, type TestContext } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
-import { scopeRootsProbe } from "../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
+import {
+  projectScopeLoads,
+  scopeRootsDistinct,
+  scopeRootsProbe,
+} from "../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 
 import type { ScopeRootsRelation } from "../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 
@@ -70,5 +74,42 @@ test("ISO-03: returns an uncertain relation and writes its reason to the debug l
   // assert
   assert.deepStrictEqual(relation, { kind: "uncertain", reason: "user scope root: ELOOP" });
   assert.deepStrictEqual(debugLines(), ["[state] scope roots uncertain: user scope root: ELOOP"]);
+  verify(relate);
+});
+
+for (const { relation, distinct } of [
+  { relation: { kind: "distinct" }, distinct: true },
+  { relation: { kind: "shared" }, distinct: false },
+  { relation: { kind: "uncertain", reason: "project scope root: ELOOP" }, distinct: false },
+] satisfies Array<{ relation: ScopeRootsRelation; distinct: boolean }>) {
+  test(`ISO-04: a ${relation.kind} relation is ${distinct ? "" : "not "}distinct, and a trusted project's scope ${distinct ? "loads" : "does not load"}`, async (t) => {
+    // arrange
+    observeDebugLines(t);
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    when(() => relate(CWD))
+      .thenResolve(relation)
+      .times(2);
+
+    // act
+    const answers = [
+      await scopeRootsDistinct(CWD, relate),
+      await projectScopeLoads(CWD, true, relate),
+    ];
+
+    // assert
+    assert.deepStrictEqual(answers, [distinct, distinct]);
+    verify(relate);
+  });
+}
+
+test("ISO-04 / D-LOC-01: an untrusted project's scope does not load, and no relation is asked", async () => {
+  // arrange
+  const relate = mock<Relate>({ exactParams: true, name: "relate" });
+
+  // act
+  const loads = await projectScopeLoads(CWD, false, relate);
+
+  // assert
+  assert.strictEqual(loads, false);
   verify(relate);
 });

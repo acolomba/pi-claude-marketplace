@@ -10,7 +10,9 @@
  * (BLT-02); nothing is written to a file (D-MB-04).
  *
  * The user scope's records register first, then, only while Pi trusts the
- * project on this call, the project scope's (D-MB-09). A project server
+ * project on this call and the two scope roots are distinct, the project
+ * scope's (D-MB-09, ISO-04): a shared store registers once, from the user
+ * scope. A project server
  * replaces the user server of the same name in place (P2-DC-14), so a user
  * server the project lacks still registers. A background child runs the same
  * steps for its own session (D-MB-12). A name whose registration Pi refuses,
@@ -74,6 +76,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { SCOPES } from "../../shared/types.ts";
+import { projectScopeLoads } from "../scope-roots.ts";
 
 import { recordedServersSourceFor, recordedMcpServers } from "./recorded-servers.ts";
 
@@ -399,11 +402,13 @@ async function syncSession({ pi, ctx, snapshot }: BuiltinRegistrationStepInput):
   }
 
   try {
-    // The step's only read of the process environment. Trust is asked on
-    // every call, since the user can trust a project mid-session.
+    // The step's only read of the process environment. Trust and the
+    // scope-roots relation are asked on every call, since the user can trust
+    // a project mid-session (ISO-04).
+    const cwd = ctx.cwd;
     const desired = await desiredRegistrations(
-      { cwd: ctx.cwd, env: process.env },
-      ctx.isProjectTrusted(),
+      { cwd, env: process.env },
+      await projectScopeLoads(cwd, ctx.isProjectTrusted()),
     );
     const { registrations, leftOutOwners } = onePerNamespace(desired.registrations);
     // A scope or record that failed to read keeps its live servers: they are

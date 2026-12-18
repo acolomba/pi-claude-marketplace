@@ -59,6 +59,7 @@ import {
 } from "../../domain/components/hooks.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
   DEFAULT_STATE,
   isRecordedButDisabled,
@@ -120,6 +121,7 @@ import {
 } from "./settle.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type {
   AgentEndEvent,
   AgentMessage,
@@ -822,6 +824,13 @@ export interface RegisterHooksBridgeOptions {
    * `performance.timeOrigin`.
    */
   readonly processStartedAt?: number;
+  /**
+   * ISO-04 / D-SI-01: the relation of the two scope roots of a working
+   * folder. The `session_start` hydrate takes the project scope only while
+   * Pi trusts it and the roots are distinct, since the user scope already
+   * reads a shared store. Defaults to `scopeRootsRelation`.
+   */
+  readonly scopeRootsRelation?: (cwd: string) => Promise<ScopeRootsRelation>;
 }
 
 /** Hooks hydration operations bound to one required state reader. */
@@ -1679,14 +1688,19 @@ async function registerHooksBridgeWith(
         opts.executor,
       );
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
+      const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
       return async (event, ctx) => {
         try {
           requireNotificationMode(ctx.mode);
           try {
+            // ISO-04: a shared store is hydrated once, as the user scope, so
+            // its project orphans are not reaped under the project label.
+            const projectLoads =
+              ctx.isProjectTrusted() && (await relate(ctx.cwd)).kind === "distinct";
             await hydrateProjectScopeForCwdWith(
               reader,
               ctx.cwd,
-              ctx.isProjectTrusted(),
+              projectLoads,
               routingState,
               generationIsCurrent,
             );

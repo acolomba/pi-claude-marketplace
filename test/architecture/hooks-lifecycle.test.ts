@@ -438,14 +438,16 @@ test("same-runtime reload makes every retained registration inert before argumen
   });
   const liveSessionStart = liveRegistrations[0]?.handler;
   assert.strictEqual(typeof liveSessionStart, "function");
-  const liveResult = (liveSessionStart as (...args: unknown[]) => unknown)(
-    { type: "session_start", reason: "startup" },
-    {
-      cwd: projectRoot,
-      mode: "print",
-      isProjectTrusted: () => true,
-      sessionManager: { getSessionId: () => "lifecycle-session" },
-    },
+  const liveResult = await Promise.resolve(
+    (liveSessionStart as (...args: unknown[]) => unknown)(
+      { type: "session_start", reason: "startup" },
+      {
+        cwd: projectRoot,
+        mode: "print",
+        isProjectTrusted: () => true,
+        sessionManager: { getSessionId: () => "lifecycle-session" },
+      },
+    ),
   );
 
   // assert
@@ -458,6 +460,6 @@ test("same-runtime reload makes every retained registration inert before argumen
     locationsFor("project", projectRoot).extensionRoot,
   ]);
   assert.strictEqual(runtimeAfterStale, runtimeBefore);
-  assert.strictEqual(await Promise.resolve(liveResult), undefined);
+  assert.strictEqual(liveResult, undefined);
   assert.deepStrictEqual(messages, []);
 });
