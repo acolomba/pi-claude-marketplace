@@ -1,10 +1,10 @@
 ---
 phase: 06-forked-skills
-fixed_at: 2026-12-18T19:53:23Z
+fixed_at: 2026-12-18T20:21:59Z
 review_path: .planning/phases/06-forked-skills/06-REVIEW.md
-iteration: 2
-findings_in_scope: 9
-fixed: 8
+iteration: 3
+findings_in_scope: 14
+fixed: 13
 skipped: 1
 status: all_fixed
 ---
@@ -124,8 +124,56 @@ All edits and commits ran in the main checkout on `features/runtime-gaps` (no ag
 **Applied fix:** commit 4b084dec wrote the row's 26 citations of `features/skill/run-tool-limits.feature`. For each, the title at the cited line in 4b084dec was found at its current line. The first five did not move. The others moved by 72 lines, because a scenario was added at line 193 ("A command rule refuses its command after a comment line or a heredoc that holds an apostrophe"). The citation `:193` pointed at a title line but at that new scenario, not the one it meant, so it now cites `:265` ("A PreToolUse hook that allows a limited command does not pass the limit"). A script checked that every `file:line` citation of the row, the three in other files included, points at a line that starts with `Scenario:` or `Scenario Outline:`. No citation was removed. mdformat realigned the whole table around the longer row, so the diff shows about 50 changed table lines.
 **Not done:** the heredoc scenario at line 193 has no citation in the row. Adding one was outside the task.
 
+## Round three
+
+**Fixed at:** 2026-12-18T20:21:59Z
+**Source review:** .planning/phases/06-forked-skills/06-REVIEW.md (round three: WR-05, IN-06, IN-07, IN-08, IN-09)
+
+- Findings in scope: 5. Fixed: 5. Skipped: 0.
+- The counts in the frontmatter cover all three rounds: 14 in scope, 13 fixed, 1 skipped (IN-04 of round one).
+- `status: all_fixed` follows the dispatch rule for this round (all five fixed). IN-04 stays skipped as round one records.
+
+All edits and commits ran in the main checkout on `features/runtime-gaps` (no agent worktree). Each commit passed its pre-commit hooks. The two commits with build inputs (`test/`, `features/`) passed `npm run check:commit`. The two scenarios ran under the adapter profile in the same checkout, and `npm run check:features` passed. `npm run check` was not run; the orchestrator runs it.
+
+### WR-05: No unit test fails if the fork count rule ignores the failure of one of its two commits
+
+**Files modified:** `test/orchestrators/plugin/update-swap.test.ts`
+**Commit:** 986e8ba1
+**Applied fix:** two new cases, "a swap whose skills commit alone fails keeps the old count when the new staging forks nothing" and the mirror for the commands commit. Each starts from a record with `forkCount: 1`, stages an inline skill and an inline command (so the new staging forks nothing), and blocks one commit. Each asserts `forkCount: 1`, the one failed phase, and which new file is live (`{ skill: false, command: true }` for the skills case, the mirror for the commands case). No production change.
+**Red-first evidence:** in the working copy of `update-swap.ts`, the rule `failedPhases.has("skills") || failedPhases.has("commands")` was changed by hand.
+
+- Rule reads only `failedPhases.has("skills")`: only the new commands case failed (`hasForkCount: false, forkCount: undefined` where `true, 1` was expected). The other seven D-RG6-07 cases passed.
+- Rule reads only `failedPhases.has("commands")`: only the new skills case failed. The other seven passed.
+- Then `git checkout -- extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts` restored the file. `git diff --stat` on it showed nothing, and all eight D-RG6-07 cases passed.
+
+### IN-06: The waiting-lane sentence holds only for a fork with limits
+
+**Files modified:** `docs/skills-commands-compatibility.md`
+**Commit:** dcab8309
+**Applied fix:** the sentence now reads "A waiting fork with limits whose child does not load `fork-child.ts` finds no load mark, so it stops the child at the first update of its work and fails." A new sentence follows the one about the child's first reply: "A waiting fork with no limits runs on, because its child has no limit to judge." Checked against `run-fork.ts`: `check` is `"required"` only when `rules.length > 0`, `markWatch` cancels only under `"required"`, and `loaded()` returns true for `"noted"` after one debug line.
+**Not changed:** the bullet at about line 258 ("If the child has not loaded the file at the first update of its work, or at its end, the fork fails with ...") also says this of every waiting fork. It sits under "Tool limits in a fork", so a reader takes it for a fork with limits, and the review did not name it. The maintainer may want the same two words there.
+
+### IN-07: The guide says that code in the main process can reach a mark in another process
+
+**Files modified:** `docs/skills-commands-compatibility.md`
+**Commit:** dcab8309
+**Applied fix:** the sentence now names only what code in Pi's own process can reach: the launch registry and the load marks in `globalThis`, and the delegation and spawn requests on the shared event bus. Then: "A background child is a separate Pi process. Code that runs in that process, such as another extension that loads there, can set the `fork-binding-judged` mark, and then `fork-child.ts` refuses no call." Checked against `fork-launch.ts` (`markForkBindingJudged` sets a `Symbol.for` key on `globalThis`), `index.ts` (sets it last in a child's factory), and `fork-child.ts` (its `tool_call` handler refuses nothing once `forkBindingJudged` is true).
+
+### IN-08: The "A fork inside a fork" Status row now contradicts the prose
+
+**Files modified:** `docs/skills-commands-compatibility.md`
+**Commit:** dcab8309
+**Applied fix:** the Status cell now reads "`⚠` a background child runs the skill in place with a notice; a waiting fork's child starts no fork; the same skill inside its background child gets Claude Code's refusal". It matches the prose of "Hooks and children" and `run-fork.ts` (`IN_CHILD` only under `isSubagentChild(env)`). The row's two citations, `features/skill/fork.feature:181` and `:570`, still point at `Scenario:` lines. mdformat did not realign the table, because the cell still fits its column. No scenario covers "a waiting fork's child starts no fork", so the row cites none for it.
+
+### IN-09: The staged table of the new scenarios names the user's blocking file as a staged skill
+
+**Files modified:** `features/plugin/update.feature`
+**Commit:** c78b2564
+**Applied fix:** one comment above each `Then the project scope stages these skills and prompts:` step of the two scenarios: `# demo-extra is the user's file, which the update left in place.` The row stays, because the step compares the whole set of entries (`installation.steps.ts:503-513`) and does not allow a subset. No step reads the text of the user's file, so I added none; the comment is the smaller change the review offers.
+**Verification:** both scenarios passed under the adapter profile (`npm run test:cucumber:profile -- --profile adapter features/plugin/update.feature --name "names the missing pi-subagents for a forking command that an update left live"`: 2 scenarios, 30 steps passed). `npm run check:features` passed.
+
 ---
 
-_Fixed: 2026-12-18T19:53:23Z_
+_Fixed: 2026-12-18T20:21:59Z_
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 2_
+_Iteration: 3_
