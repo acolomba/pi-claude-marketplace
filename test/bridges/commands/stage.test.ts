@@ -873,7 +873,6 @@ test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install lin
           message: `command source "tools/lint" in "${commandsRoot}" elides to generated name "acme:tools:lint", already produced by command source "acme-tools/lint"; ignoring duplicate.`,
         },
         { kind: "discovery", message: "[acme-tools/lint] dropped fields: model" },
-        { kind: "discovery", message: "[deploy] dropped fields: agent" },
         {
           kind: "discovery",
           message: `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,

@@ -1443,7 +1443,7 @@ describe("prepareStageSkills", () => {
   test("D-CF2-08: follows the discovery warnings with each skill's dropped fields in skill order", async (t) => {
     // arrange
     const sources = {
-      "acme-tool": "---\nname: acme-tool\ndescription: Winning\nagent: helper\n---\n",
+      "acme-tool": "---\nname: acme-tool\ndescription: Winning\npaths: src\n---\n",
       review: "---\nname: review\nmodel: opus\ndescription: Reviews\neffort: high\n---\n",
       tool: "---\nname: tool\ndescription: Losing\nhooks: {}\n---\n",
     };
@@ -1461,7 +1461,7 @@ describe("prepareStageSkills", () => {
           '" elides to generated name "acme-tool", already produced by skill source ' +
           '"acme-tool"; ignoring duplicate.',
       },
-      { kind: "discovery", message: "[acme-tool] dropped fields: agent" },
+      { kind: "discovery", message: "[acme-tool] dropped fields: paths" },
       { kind: "discovery", message: "[review] dropped fields: model" },
     ]);
   });

@@ -23,7 +23,7 @@ const DROPPED_ROWS: readonly WarningRow[] = [
   },
   {
     behavior:
-      "lists the six unhonored fields in frontmatter key order, without effort and disallowed-tools",
+      "lists the three unhonored fields in frontmatter key order, without effort and disallowed-tools",
     frontmatter: {
       paths: "src/**",
       background: true,
@@ -34,7 +34,18 @@ const DROPPED_ROWS: readonly WarningRow[] = [
       agent: "a",
       effort: "high",
     },
-    warnings: ["[greet] dropped fields: paths, background, hooks, context, model, agent"],
+    warnings: ["[greet] dropped fields: paths, hooks, model"],
+  },
+  {
+    behavior: "leaves out agent, context fork, and background, which apply in a fork (D-RG6-07)",
+    frontmatter: {
+      model: "x",
+      agent: "a",
+      context: "fork",
+      background: false,
+      paths: "src/**",
+    },
+    warnings: ["[greet] dropped fields: model, paths"],
   },
   {
     behavior: "lists model alone beside effort and disallowed-tools",
@@ -189,4 +200,72 @@ test("D-RG5-06: gives the same lines on every call and leaves the frontmatter as
   ]);
   assert.deepStrictEqual(second, first);
   assert.deepStrictEqual(frontmatter, { model: "opus", effort: ["high"] });
+});
+
+for (const { label, context, shown } of [
+  { label: "a word", context: "inline", shown: '"inline"' },
+  { label: "fork in another case", context: "Fork", shown: '"Fork"' },
+  { label: "fork with spaces", context: " fork ", shown: '" fork "' },
+  { label: "a list", context: ["a"], shown: "a list" },
+  { label: "a mapping", context: { kind: "fork" }, shown: "a mapping" },
+  { label: "a boolean", context: true, shown: "true" },
+  {
+    label: "a string that holds an escape sequence",
+    context: "\u001b[31mfork",
+    shown: '"\\u001b[31mfork"',
+  },
+]) {
+  test(`D-RG6-07: names a context value that is ${label} as ${shown}`, () => {
+    // act
+    const fieldWarnings = invocationFieldWarnings("s", { name: "s", context });
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, [
+      `[s] unknown context value ${shown} -- the body runs in the main session`,
+    ]);
+  });
+}
+
+for (const { label, frontmatter } of [
+  { label: "the context fork", frontmatter: { context: "fork" } },
+  { label: "no context", frontmatter: { name: "s" } },
+  { label: "a context with no value", frontmatter: { context: null } },
+  { label: "an empty context", frontmatter: { context: "" } },
+  { label: "a blank context", frontmatter: { context: "  " } },
+]) {
+  test(`D-RG6-07: gives no context line for ${label}`, () => {
+    // act
+    const fieldWarnings = invocationFieldWarnings("s", frontmatter);
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, []);
+  });
+}
+
+test("D-RG6-07: gives the context line after the dropped-fields line and the effort line", () => {
+  // act
+  const fieldWarnings = invocationFieldWarnings("s", {
+    context: "inline",
+    effort: "turbo",
+    model: "opus",
+  });
+
+  // assert
+  assert.deepStrictEqual(fieldWarnings, [
+    "[s] dropped fields: model",
+    `[s] unknown effort value "turbo" -- the session's thinking level applies`,
+    `[s] unknown context value "inline" -- the body runs in the main session`,
+  ]);
+});
+
+test("D-RG6-07: ignores a context value that only the prototype carries", () => {
+  // arrange
+  const frontmatter: Record<string, unknown> = {};
+  Object.setPrototypeOf(frontmatter, { context: "inline" });
+
+  // act
+  const fieldWarnings = invocationFieldWarnings("s", frontmatter);
+
+  // assert
+  assert.deepStrictEqual(fieldWarnings, []);
 });

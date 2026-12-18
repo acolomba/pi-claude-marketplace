@@ -7,38 +7,34 @@ import { parseSkillEffort } from "./run-settings.ts";
  * command. Pi reads only `name`, `description`, `argument-hint`, and
  * `disable-model-invocation`, so each field below asks for something Pi does
  * not do. `effort` and `disallowed-tools` apply while the skill or command
- * runs (D-RG5-06), so they are not listed.
+ * runs (D-RG5-06), and `context`, `agent`, and `background` apply where
+ * pi-subagents runs the fork (D-RG6-01 to D-RG6-03, D-RG6-07), so they are
+ * not listed.
  */
 const UNHONORED_FIELDS: readonly string[] = Object.freeze([
   // Runs the invocation on another model; Pi keeps the session's model.
   "model",
-  // Names the subagent a forked invocation runs in; Pi runs it in the session.
-  "agent",
-  // `fork` runs the invocation in a subagent; Pi runs it in the session.
-  "context",
-  // Runs the invocation in the background; Pi runs it in the foreground.
-  "background",
   // Hooks scoped to one component; Pi installs hooks per plugin only.
   "hooks",
   // File globs that decide when a skill is offered; Pi offers every skill.
   "paths",
 ]);
 
-// The longest part of an effort string that an install line shows.
-const SHOWN_EFFORT_CHARS = 64;
+// The longest part of a string value that an install line shows.
+const SHOWN_VALUE_CHARS = 64;
 
-// An effort value as an install line shows it: a string JSON-quoted, with
-// every other control or format character and each line or paragraph
+// A frontmatter value as an install line shows it: a string JSON-quoted,
+// with every other control or format character and each line or paragraph
 // separator shown as its code point (T-03-25), and cut to
-// `SHOWN_EFFORT_CHARS` characters with `...` inside the quotes; a list or a
+// `SHOWN_VALUE_CHARS` characters with `...` inside the quotes; a list or a
 // mapping by its kind only.
-function shownEffort(value: unknown): string {
+function shownValue(value: unknown): string {
   if (typeof value === "string") {
     const chars = Array.from(value);
     return showHiddenCharacters(
       JSON.stringify(
-        chars.length > SHOWN_EFFORT_CHARS
-          ? `${chars.slice(0, SHOWN_EFFORT_CHARS).join("")}...`
+        chars.length > SHOWN_VALUE_CHARS
+          ? `${chars.slice(0, SHOWN_VALUE_CHARS).join("")}...`
           : value,
       ),
     );
@@ -51,23 +47,20 @@ function shownEffort(value: unknown): string {
   return Array.isArray(value) ? "a list" : "a mapping";
 }
 
-// D-RG5-02: a value that is set and is not an effort word keeps the
-// session's level. An empty value or a blank string sets nothing.
-function isIgnoredEffort(value: unknown): boolean {
-  return (
-    value !== undefined &&
-    value !== null &&
-    !(typeof value === "string" && value.trim() === "") &&
-    parseSkillEffort(value) === undefined
-  );
+// An own value of `field` that is set: an absent field, an empty value, or a
+// blank string sets nothing (D-RG5-02, D-RG6-07).
+function setValue(frontmatter: Readonly<Record<string, unknown>>, field: string): unknown {
+  const value = Object.hasOwn(frontmatter, field) ? frontmatter[field] : undefined;
+  return value === null || (typeof value === "string" && value.trim() === "") ? undefined : value;
 }
 
 /**
  * The install lines of a skill or command, in the agents bridge's line
  * format: the D-CF1-05 line that names the unhonored fields that the
  * frontmatter sets, in frontmatter key order, then the D-RG5-06 line for an
- * own `effort` value that does not apply. The list is empty when there is
- * neither.
+ * own `effort` value that does not apply, then the D-RG6-07 line for an own
+ * `context` value other than `fork`, under which the body runs in the main
+ * session. The list is empty when there is none of them.
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
  * and Pi runs every tool without asking. D-CF1-01 and D-CF1-02 honor
@@ -83,10 +76,18 @@ export function invocationFieldWarnings(
     warnings.push(`[${sourceName}] dropped fields: ${dropped.join(", ")}`);
   }
 
-  const effort = Object.hasOwn(frontmatter, "effort") ? frontmatter.effort : undefined;
-  if (isIgnoredEffort(effort)) {
+  // D-RG5-02: a set value that is not an effort word keeps the session's level.
+  const effort = setValue(frontmatter, "effort");
+  if (effort !== undefined && parseSkillEffort(effort) === undefined) {
     warnings.push(
-      `[${sourceName}] unknown effort value ${shownEffort(effort)} -- the session's thinking level applies`,
+      `[${sourceName}] unknown effort value ${shownValue(effort)} -- the session's thinking level applies`,
+    );
+  }
+
+  const context = setValue(frontmatter, "context");
+  if (context !== undefined && context !== "fork") {
+    warnings.push(
+      `[${sourceName}] unknown context value ${shownValue(context)} -- the body runs in the main session`,
     );
   }
 

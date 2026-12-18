@@ -383,7 +383,7 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ndescription: Deploys the branch.\nmodel: opus\neffort: high\nagent: helper\n---\nDeploy the branch.\n",
+    "---\ndescription: Deploys the branch.\nmodel: opus\neffort: high\npaths: src\n---\nDeploy the branch.\n",
   );
 
   // act
@@ -392,10 +392,10 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n"agent": "helper"\n' +
+      '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n"paths": "src"\n' +
       RECORD_LINE +
       "---\nDeploy the branch.\n",
-    fieldWarnings: ["[deploy] dropped fields: model, agent"],
+    fieldWarnings: ["[deploy] dropped fields: model, paths"],
   });
 });
 
@@ -427,7 +427,7 @@ test("D-CF3-09 names a nested command by its source name", async (t) => {
   const command = {
     ...(await commandWithSource(
       t,
-      "---\ndescription: Builds the web app.\nagent: builder\n---\nBuild.\n",
+      "---\ndescription: Builds the web app.\nmodel: haiku\n---\nBuild.\n",
     )),
     sourceName: "build/web",
     generatedName: "acme:build:web",
@@ -439,10 +439,10 @@ test("D-CF3-09 names a nested command by its source name", async (t) => {
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Builds the web app."\n"agent": "builder"\n' +
+      '---\n"description": "Builds the web app."\n"model": "haiku"\n' +
       '"pi-claude-marketplace": {"pluginRoot":"/plugins/acme","pluginData":"/data/acme","claudeName":"acme:build:web"}\n' +
       "---\nBuild.\n",
-    fieldWarnings: ["[build/web] dropped fields: agent"],
+    fieldWarnings: ["[build/web] dropped fields: model"],
   });
 });
 
@@ -732,10 +732,7 @@ test("D-CF3-10 adds a manifest argument hint the command does not set after its 
 test("D-CF3-09 counts a manifest model as a set model field without staging it", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
-    ...(await commandWithSource(
-      t,
-      "---\ndescription: From the file.\nagent: helper\n---\nBody.\n",
-    )),
+    ...(await commandWithSource(t, "---\ndescription: From the file.\npaths: src\n---\nBody.\n")),
     overrides: { model: "opus" },
   };
 
@@ -744,16 +741,15 @@ test("D-CF3-09 counts a manifest model as a set model field without staging it",
 
   // assert
   assert.deepStrictEqual(staged, {
-    text:
-      '---\n"description": "From the file."\n"agent": "helper"\n' + RECORD_LINE + "---\nBody.\n",
-    fieldWarnings: ["[deploy] dropped fields: agent, model"],
+    text: '---\n"description": "From the file."\n"paths": "src"\n' + RECORD_LINE + "---\nBody.\n",
+    fieldWarnings: ["[deploy] dropped fields: paths, model"],
   });
 });
 
 test("D-CF3-09 names a model the command and the manifest both set once, in its place", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
-    ...(await commandWithSource(t, "---\nmodel: sonnet\nagent: helper\n---\nBody.\n")),
+    ...(await commandWithSource(t, "---\nmodel: sonnet\npaths: src\n---\nBody.\n")),
     overrides: { model: "opus" },
   };
 
@@ -763,10 +759,10 @@ test("D-CF3-09 names a model the command and the manifest both set once, in its 
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"model": "sonnet"\n"agent": "helper"\n"description": "Body."\n' +
+      '---\n"model": "sonnet"\n"paths": "src"\n"description": "Body."\n' +
       RECORD_LINE +
       "---\nBody.\n",
-    fieldWarnings: ["[deploy] dropped fields: model, agent"],
+    fieldWarnings: ["[deploy] dropped fields: model, paths"],
   });
 });
 

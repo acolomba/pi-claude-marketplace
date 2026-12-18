@@ -774,3 +774,28 @@ Feature: Skill fork
       | 2    | user        | Summarize the notes for me.                                                                                                             |
       | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"}                                   |
       | 2    | tool result | read returned: Skill "demo:fork" launched (forked execution, running in the background).\n\nRunning in the background as stand-in-run-1 |
+
+  Scenario: Installing a plugin whose skill sets a context other than fork names the value
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "inline" with this skill file:
+      """
+      ---
+      name: inline
+      description: Summarizes the notes.
+      context: inline
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                        |
+      | cascade    | info     | true         |                                                                     |                                                                              |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [inline] unknown context value "inline" -- the body runs in the main session |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
