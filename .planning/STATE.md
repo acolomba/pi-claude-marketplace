@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-05-PLAN.md
-last_updated: "2026-12-18T13:59:19.651Z"
+stopped_at: Completed 06-06-PLAN.md
+last_updated: "2026-12-18T15:35:37.012Z"
 last_activity: 2026-12-18
-last_activity_desc: Completed 06-05-PLAN.md
-state_head: 7f7c44bcbd983fbdd51e1806a270989f9ad2e778
+last_activity_desc: Completed 06-06-PLAN.md
+state_head: 09f8b5b95224c25b69bae88eedab018ff1ae97ae
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 53
+  completed_plans: 54
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 6 of 9
+Plan: 7 of 9
 Status: Ready to execute
-Last activity: 2026-12-18 — Completed 06-05-PLAN.md
+Last activity: 2026-12-18 — Completed 06-06-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -857,6 +857,7 @@ archived milestone artifacts.
 | Phase 06 P03 | 49min | 3 tasks | 18 files |
 | Phase 06 P04 | 54min | 2 tasks | 18 files |
 | Phase 06 P05 | 25m | 3 tasks | 20 files |
+| Phase 06 P06 | 68m | 4 tasks | 23 files |
 
 ## Decisions
 
@@ -1217,6 +1218,10 @@ archived milestone artifacts.
 - [Phase 06]: 06-05: a fork binding's namespace entry must have exactly claudeAgent, skill, and rules; any other shape reads as unreadable, so the child refuses every tool call (D-RG6-04)
 - [Phase 06]: 06-05: a typed start that ends refused runs the body inline with the child notice; only a tool call gets Claude Code's refusal text (D-RG6-06)
 - [Phase 06]: 06-05: open for 06-06 -- a limited background fork on an agent with no tools list can start a pi-dynamic-workflows workflow whose agents run unjudged; options in 06-05-SUMMARY.md
+- [Phase 06]: A limited fork's launch rules end with the whole rules Agent and Workflow, because neither a child of the child nor an agent of a workflow loads this extension's judge (D-RG6-04 amendment).
+- [Phase 06]: A background fork's launch text names pi-subagents' async id, which has no @, in place of Claude Code's agent id.
+- [Phase 06]: A background fork's agent registration is disposed once: at the run's end through a deferred task, at the shutdown, or at once when the launch fails. The shutdown stops no background run.
+- [Phase 06]: While a skill's background run is open, a second start of that skill waits for its child. The open runs hold one entry per launch and are emptied at the shutdown.
 
 ### mcp-4 decisions
 
@@ -1632,8 +1637,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T13:59:18.424Z
-Stopped at: Completed 06-05-PLAN.md
+Last session: 2026-12-18T15:35:35.853Z
+Stopped at: Completed 06-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
