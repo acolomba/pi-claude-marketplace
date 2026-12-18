@@ -1,8 +1,9 @@
 # Phase 7: Skill and Command Model - Research
 
 **Researched:** 2026-12-16
-**Domain:** Pi 1.9.1 model switching from an extension; the Phase 5 run record; Claude model names in Pi's model catalog
-**Confidence:** HIGH for the Pi mechanics and the name rule (read in Pi's source and run in a sandbox). MEDIUM for the plan split, because Phase 5 plans 05-05 to 05-08 and all of Phase 6 are not built yet.
+**Refreshed:** 2026-12-18 at `efc43ed0`
+**Domain:** Pi 1.9.1 model switching from an extension; the Phase 5 run record as built; the Phase 6 fork runner as built; Claude model names in Pi's model catalog; pi-subagents 0.89.2 model resolution
+**Confidence:** HIGH for the Pi mechanics, the name rule, and the code as built (read at `efc43ed0`). MEDIUM for the background fork lane, whose model path was read in pi-subagents' source but not run.
 
 Path placeholders used below:
 
@@ -10,9 +11,53 @@ Path placeholders used below:
 - `<EXT>`: `<REPO>/extensions/pi-claude-marketplace`.
 - `<PI>`: `<REPO>/node_modules/@earendil-works/pi-coding-agent/dist`.
 - `<PI-AI>`: `<REPO>/node_modules/@earendil-works/pi-ai/dist`.
-- `<SCRATCH>`: the session scratchpad. It holds the probes of this research under `07-research/`.
+- `<PSA>`: `<REPO>/node_modules/.cache/optional-peers/node_modules/pi-subagents` (pi-subagents 0.89.2, the declared floor that the integration tests install).
+- `<SCRATCH>`: the session scratchpad. It holds the probes of the first research under `07-research/`. The refresh ran no new probe.
 
-The repository source was read at commit `bcd469e5` (`git show bcd469e5:<path>`), because another agent was editing the working tree at the same time. Every `[VERIFIED: <EXT>/...]` tag refers to that commit.
+The first research read the repository at `bcd469e5`. The refresh read every cited repository file again at `efc43ed0` (branch `features/runtime-gaps`, clean tree). Every `[VERIFIED: <EXT>/...]` and `[VERIFIED: <REPO>/...]` tag below refers to `efc43ed0`. Tags on `<PI>`, `<PI-AI>`, and the sandbox probes are from the first research; three of them were checked again (see "Refresh 2026-12-18").
+
+## Refresh 2026-12-18
+
+Since `bcd469e5`, Phase 5 plans 05-05 to 05-08, four Phase 5 review rounds, and all of Phase 6 (forked skills) were built. The refresh compared the research with the code at `efc43ed0`.
+
+### What changed
+
+| Section | What was wrong or unknown | What it says now |
+|---------|---------------------------|------------------|
+| User Constraints | Did not hold the rulings R1 to R8 | Copied again from 07-CONTEXT.md, R1 to R8 included |
+| Q1 (order of level and model) | Line numbers of `bcd469e5`; the model's start paths were still a plan | Line numbers at `efc43ed0`. Both model paths call `record.start(settings, ctx.model)` (`edge/skill-read.ts:86-96`, `edge/command-tool.ts:124-135`). The registration order in `index.ts` is listed |
+| The record | `start` was described before 05-05 | `start` is shared by the typed path and both model paths. The typed path needs its own entry. The effort clamp reads the model before the switch (new Pitfall 12) |
+| Q3 (harness) | No fork harness | The waiting fork's child calls the same scripted player, so one call log shows the child's model. The real background child harness accepts one model only |
+| Q4 (`model_select`) | Registration order was assumed | `index.ts` registers the hooks bridge (line 267) before the record's `model_select` handler (line 498). The bridge's `model_select` runs only where `PostModelSwitch` dispatches, so never in a pi-subagents child |
+| Every use of `MODEL_MAP` and `--map-model` | File list from `bcd469e5`, `mapModel`'s caller unknown | Full list at `efc43ed0`, with `mapModel(raw.model, mapModelFlag)` at `convert.ts:939` and the fork's use of the mapped agent model |
+| Install, info, docs | Pins listed with `effort` still in the lines | Every pin of `model` as a dropped field, with its line, after D-RG5-06 and D-RG6-07 |
+| The warning | Proposed a new notification kind | The built code has a precedent: the fork's inline notice uses the existing `diagnostic` kind (`notifyDiagnostic`, severity `warning`). Reusing it needs no wire, schema, or catalog change. The file list for a new kind, as `fork-result` needed it, is kept for the maintainer's choice |
+| A fork (new section) | Phase 6 was not built | Where the fork's agent definition is built, what pi-subagents accepts and how it resolves the model in each lane, where the frontmatter `model` is at each fork start point, the inline end, the plugin agent's own model, and how a scenario reads the child's model |
+| Pitfalls 1, 8, 9 | Pitfall 1 described a plan; Pitfall 9 cited old lines | Rewritten against the built code. New Pitfalls 12 (effort clamp), 13 (a skill with only `model`), and 14 (a fork's model and pi-subagents' settings) |
+| Architecture Patterns, Recommended Project Structure | Fork code unknown; warning helper in `shared/` | Fork files named; the warning is an edge helper over `notifyDiagnostic` |
+| Recommended plan split | Gated on Phase 5 and Phase 6 | No gate is left. Six plans, one after another in one working tree, each with its files and the scenario that fails without it |
+| Assumptions, Open Questions, Validation, Security, Questionable decisions, Sources, Metadata | Written for `bcd469e5` | Updated |
+
+Spot check of three Pi claims (unchanged): `_emitModelSelect` returns for an equal model (`<PI>/core/agent-session.js:2145-2146`); `setModel` checks auth, then appends `model_change`, then sets the level (`agent-session.js:2161-2176`; the old range 2157-2178 includes its doc comment); the extension binding returns `false` without auth (`agent-session.js:2957-2961`: `setModel: async (model) => { if (!this._modelRuntime.hasConfiguredAuth(model.provider)) return false; await this.setModel(model); return true;`). All three hold at Pi 1.9.1.
+
+### Rulings the built code puts in question
+
+These are not resolved here. Each one needs the maintainer, or a recorded autonomous ruling, before the plan. The rulings R9 (item 1), R10 (item 2), and R11 (item 3) of `07-CONTEXT.md` now settle them, each with the recommended option. R12 settles the kind of the warning, and R13 the proof of a fork's model.
+
+1. **D-RG7-06 "The main session's model does not change" against the inline end of a fork (D-RG6-05, D-RG6-06).** When pi-subagents does not answer, or the session is a pi-subagents child, or a typed start ends `refused`, the fork's body runs in the main session. On a typed start, that inline run goes through `record.expect(text, settings)` (`edge/skill-aliases.ts:230-233` through `inputResult`; `edge/command-invocation.ts:131-139`). Once `settings` carries `model`, a typed inline end would switch the session's model. D-RG6-05 says the inline body runs "like a skill with no `context`, with its D-RG5 settings".
+   - Option A: an inline end behaves like the same start without a fork. A typed inline end switches the session model; a model-started inline end does not (R7).
+   - Option B: an inline end never switches the model, because the skill asked for a fork.
+   - Recommendation: Option A. D-RG6-05 already treats the inline run as a plain start with its settings, and the user typed the skill. D-RG7-06's sentence then covers a run in a child only.
+2. **D-RG7-07 "`model` leaves the list of dropped fields" against a command map's `model`.** Staging never writes a map entry's `model` into the staged command: `stagedFrontmatter` returns `...source`, `description`, and `argument-hint` only (`bridges/commands/staged-command.ts:192-209`). Only the install line reads the map's `model`, through `frontmatterWithManifestModel` (`staged-command.ts:216-222, 316-320`). If the plan only removes `model` from the list, a command whose model comes from the map loses its warning and still runs on the session model, with no message.
+   - Option A: stage the map's `model` over the source's, as D-CF3-03 merges the other map fields, and delete `frontmatterWithManifestModel`. A command that an earlier release installed runs without the map's model until `/claude:plugin reinstall` or `update`, as D-RG6-07 accepted for `forkCount`.
+   - Option B: keep `model` in the dropped list for a map entry only.
+   - Recommendation: Option A, with the earlier-install case named in the docs.
+3. **D-RG7-05 "A flag in a small shared module" against the project rule of no module-level business state.** R5 already changed the flag into a mark that holds the target model. The wording "in a small shared module" can still be read as a module-level variable, which ARCHITECTURE.md's "Global state: None at the module level" rules out.
+   - Option A: a factory in `shared/` (for example `createOwnModelSwitches()`), one object per extension load, made in `index.ts` and passed to the record and to the hooks bridge.
+   - Option B: a module-level slot.
+   - Recommendation: Option A. It also keeps unit tests independent of each other.
+
+No ruling of D-RG7-01 to D-RG7-04 or R1 to R8 contradicts D-RG5-01 to D-RG5-07 or D-RG6-01 to D-RG6-07 as built. R7 is buildable: it needs a typed entry in the record that the model paths never reach (section "The record").
 
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
@@ -68,9 +113,22 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The harness: two scripted models under two providers, one with no key, and how a scenario reads the model of each call.
 - Whether `model_select` reaches the hooks bridge inside `await pi.setModel` at every point that switches.
 
+#### Rulings after the research (R1 to R8)
+
+`07-RESEARCH.md` answers the questions above. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R1, the order of the rule** in D-RG7-02: only models with a key count. Then the session's provider, the exact id that the value gives, a plain id over a batch or fast id, the id prefix of the session's model (it keeps a Bedrock region), and Pi's own order. When only models without a key match, the warning says that the key is missing.
+- **R2, the module** is `domain/claude-model.ts`, for the agents bridge and for Phases 6, 7, 12, and 13.
+- **R3, a switch to the current model** is left out, because Pi resets the level for it.
+- **R4, the level after the run.** The record reads the model and the level before it changes one of them. When the user changed only the level during the run, the session's model comes back and the user's level stays. When the user picked another model, neither changes.
+- **R5, the mark** of our own switch holds the target model and not a yes or no, so that a switch by the user at the same moment still runs its hooks.
+- **R6, `default`** as a value names no model and gets the warning.
+- **R7, a typed start only.** The paths that the model starts (plan 05-05) ignore `model`, and a test pins that.
+- **R8, costs to document:** each switch starts with a cold prompt cache, and a model with a smaller context window can compact a long session. Phase 6 is built before this phase, so the fork's plan needs no gate.
+
 ### Claude's Discretion
 
-07-CONTEXT.md has no "Claude's Discretion" section. The research makes recommendations only where a decision leaves a detail open: the module names, the entry field names, the warning text, the marker shape, and the plan split.
+07-CONTEXT.md has no "Claude's Discretion" section. The research makes recommendations only where a decision leaves a detail open: the module names, the entry field names, the warning text, the mark's shape, and the plan split.
 
 ### Deferred Ideas (OUT OF SCOPE)
 
@@ -82,8 +140,8 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 
 | ID | Description | Research Support |
 |----|-------------|------------------|
-| FMRUN-05 | A typed skill or command whose frontmatter sets `model` runs on that model, and the session gets its model and level back when the run ends (D-RG7-01 to D-RG7-06) | The name rule and its table (section "The name rule"); the record change and the session entry (section "The record"); the switch facts from Pi's source and the sandbox probes (section "The switch"); the hooks marker (Pattern 3); the warning (Pattern 4); the harness changes (Validation Architecture) |
-| FMRUN-08 (part) | Install stops reporting `model` as a dropped field (D-RG7-07, amends D-CF1-05) | Every pin of `dropped fields: ... model` listed in section "Install, info, docs"; the command map's `model` that staging does not write today (Pitfall 9) |
+| FMRUN-05 | A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model. Whether the extension's own switch fires `PostModelSwitch` is per discuss (D-RG7-01 to D-RG7-06) [VERIFIED: `<REPO>/.planning/REQUIREMENTS.md:79`] | The name rule (section "The name rule"); the record change and the session entry (section "The record"); the switch facts (section "What `pi.setModel` does"); the mark (Pattern 3); the warning (section "The warning"); the fork (section "A fork"); the harness (Q3, Validation Architecture) |
+| FMRUN-08 (part) | Install no longer warns that a field is dropped when this milestone makes the extension honor it, and still warns for each field it does not honor (D-RG7-07, amends D-CF1-05) [VERIFIED: `<REPO>/.planning/REQUIREMENTS.md:82`] | Every pin of `dropped fields: ... model` (section "Install, info, docs"); the command map's `model` that staging does not write (Pitfall 9, questioned ruling 2) |
 </phase_requirements>
 
 ## Project Constraints (from CLAUDE.md)
@@ -91,54 +149,54 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 These come from `<REPO>/AGENTS.md` and the files it includes (STACK.md, CONVENTIONS.md, ARCHITECTURE.md). They bind the planner as locked decisions do.
 
 - **Upstream parity:** Claude Code's behavior is the default. A divergence needs a recorded decision ID or a Pi capability gap. D-RG7-03 (warn, not fail) and D-RG7-04 (a later typed start switches for the rest of the run) are such recorded divergences.
-- **No Pi change** (D-RG-02, from the prompt) and **no new npm package**.
-- **Layering (fallow zones and ESLint BLOCK C):** `domain/` imports `shared/` only. `orchestrators/` may import `bridges/`, `domain/`, `persistence/`, `platform/`, and `shared/`. One bridge kind may not import another kind. Pi types come only through `platform/pi-api.ts` (`pi-peer-chokepoint`).
-- **Output:** user-visible text goes only through `shared/notification-dispatch.ts` (`notify-chokepoint`, IL-2). There is no `console.*` call. The run-settings session entry uses `pi.appendEntry` with the existing `// eslint-disable-next-line no-restricted-syntax -- D-RG5-02 ...` line.
+- **No Pi change and no request to pi-subagents** (D-RG-02, from the prompt). A companion gap is a named difference, at most a drafted BACKLOG entry. **No new npm package.**
+- **Layering (fallow zones and ESLint BLOCK C):** `domain/` imports `shared/` only. `orchestrators/` may import `bridges/`, `domain/`, `persistence/`, `platform/`, and `shared/`. `edge/` may import orchestrators, domain, shared, and platform. One bridge kind may not import another kind. Pi types come only through `platform/pi-api.ts` (`pi-peer-chokepoint`).
+- **Output:** user-visible text goes only through `shared/notification-dispatch.ts` (`notify-chokepoint`, IL-2). No `console.*`. The run-settings session entry uses `pi.appendEntry` with the existing disable line: `// eslint-disable-next-line no-restricted-syntax -- D-RG5-02: a session state entry, not an output; JOUT-01 covers the notification entries` [VERIFIED: `<EXT>/orchestrators/run-settings/run-record.ts:141-144`].
 - **NFR-2:** no throw leaves a Pi event handler. Every new `await pi.setModel` call is wrapped in try/catch and logs through `hookDebugLog`.
-- **NFR-5:** the new code uses no network. `ctx.modelRegistry` reads are in-memory snapshot reads (see "Registry calls").
+- **NFR-5:** the new code uses no network. `ctx.modelRegistry` reads are in-memory snapshot reads.
 - **Quality bar:** `npm run check` is green. Every source file has a test pair with 100% direct coverage. Cognitive complexity is at most 15 in both ESLint (`sonarjs`) and fallow. Exported functions declare return types. Imports are ordered and type imports come last.
-- **Behavioral tests:** a change to `/claude:plugin` behavior that a user can see ships with a cucumber scenario that fails without the change. Tests use a hermetic home and never touch the real `~/.pi/agent`.
-- **Comments:** cite decision and requirement IDs (D-RG7-0x, FMRUN-05), never phase or plan numbers. Add no comment on trivial code.
-- **GSD records:** every plan SUMMARY.md has a `## Threat Flags` section. When a decision amends a PROJECT.md constraint, add the ID to the constraint (D-RG7-07 amends D-CF1-05).
-- **Git:** do not commit to `main`; use a merge, never a rebase.
+- **Behavioral tests:** a change that a user can see ships with a cucumber scenario that fails without the change. Tests use a hermetic home and never touch the real `~/.pi/agent`.
+- **Comments:** cite decision and requirement IDs (D-RG7-0x, FMRUN-05), never phase or plan numbers. No comment on trivial code.
+- **GSD records:** every plan SUMMARY.md has a `## Threat Flags` section. When a decision amends a PROJECT.md constraint, add the ID to the constraint (D-RG7-07 amends D-CF1-05, which D-RG5-06 and D-RG6-07 already amend).
+- **Git:** no commit to `main`; merge, never rebase. No `git add -A`; the maintainer edits the tree at the same time.
 - **Debug log:** `hookDebugLog` redacts its lines itself. Log the error class, not the plugin's text.
 
 ## Summary
 
-Pi 1.9.1 gives an extension everything this phase needs, and no Pi change is required. `pi.setModel(model)` switches the session model for the next model request, even from inside a run. It writes a `model_change` entry to the session file and never writes the user's settings. It returns `false` when the provider has no configured key, and it can still throw `No API key for <provider>/<id>` when the key does not resolve at request time. Inside the call, Pi sets a new thinking level for the target model (the per-model setting, else the settings default, else the current level), then awaits every `model_select` handler in turn. So the extension's own switches reach the hooks bridge synchronously inside the `await`. A marker that the record sets before the call and clears after it is enough to keep `PostModelSwitch` quiet. Sandbox runs confirmed a switch at `message_start` (the request of that run uses the new model), the behavior of `/new` during a switched run, and a crash heal from `session_start` [VERIFIED: sandbox probe, see "The switch"].
+Pi 1.9.1 gives an extension everything this phase needs, and no Pi change is required. `pi.setModel(model)` switches the session model for the next request, even inside a run. It writes a `model_change` entry and never writes the user's settings. It returns `false` when the provider has no configured key, and it can still throw `No API key for <provider>/<id>`. Inside the call, Pi sets a new thinking level for the target model, then awaits every `model_select` handler in registration order. In `index.ts`, the hooks bridge registers its `model_select` handler before the run record does, so a mark that holds the target model, set before the call and cleared after it, keeps `PostModelSwitch` quiet for our own switches [VERIFIED: `<EXT>/index.ts:267-271, 498`; sandbox probes of the first research].
 
-The name rule is a pure function. It belongs in a new domain module, recommended as `domain/claude-model.ts`, beside `domain/components/hooks/claude-model-names.ts`, and it takes a registry snapshot as input. Pi's catalog (1,703 models) holds each current Claude model under 13 to 17 provider and id forms. Examples are `anthropic/claude-sonnet-5-5`, `openrouter/anthropic/claude-sonnet-5.5`, `amazon-bedrock/us.anthropic.claude-sonnet-5-5`, and `github-copilot/claude-sonnet-5.5`. `canonicalModelName` folds all of them to one name. A ranked filter over `ctx.modelRegistry.getAvailable()` gives a deterministic answer in about 5 to 13 ms [VERIFIED: `<SCRATCH>/07-research/perf.ts`, `rule.ts`]. Two details need rules that D-RG7-02 does not spell out: Bedrock's region prefixes (prefer the session model's prefix) and dated ids such as `claude-haiku-4-5-20251001` (an exact id match comes first).
+The name rule is a pure function in a new `domain/claude-model.ts` (R2). It takes a registry snapshot. Pi's catalog holds each current Claude model under 13 to 17 provider and id forms, and `canonicalModelName` folds all of them. A ranked filter over `ctx.modelRegistry.getAvailable()` gives one answer in about 5 to 13 ms.
 
-The record change is the main work, and it depends on Phase 5 code that is still being built. Today `start` is synchronous and sets only the level. With a model, it becomes async: (1) read the current model and level, (2) append an open entry that holds the model to restore and the target, (3) mark the switch as our own, (4) await `pi.setModel`, (5) set the effort, or keep the level Pi chose as `set`. At the end of the run, `settle` must read the current model and level before it changes anything. Pi's model return resets the level, so the level comes back after the model. Only the typed path (`expect` → `messageStarted`/`runStarting`) may switch the model. Plan 05-05 makes the model's own start paths call `record.start(settings, ctx.model)` directly, and those paths must keep the session model (D-RG7-01).
+The record change is the main work. At `efc43ed0`, `start(settings, model)` is synchronous, sets only the level, and is shared by three paths: the typed path (`expect`, then `messageStarted` or `runStarting`) and the two model paths (the skill read and `run_plugin_command`). R7 needs a typed entry that the model paths never reach. The handlers become async, and `settle` must get `ctx.model` and read the model and level before it changes either. The fork needs one more field in `childDefinition` (`orchestrators/fork/run-fork.ts:253-263`); pi-subagents 0.89.2 resolves an exact `provider/id` from the parent's available models in both lanes. The warning can reuse the `diagnostic` notice kind, as the fork's inline notice does.
 
-**Primary recommendation:** Build a tracer slice first: the domain name rule, `model` in `RunSettings`, a typed switch at `message_start` with a return at `agent_settled`, and a harness log of each call's model. Prove it with one scenario: a typed skill with `model: haiku` runs on `faux/claude-haiku-5-5`, and the next prompt runs on the session model. Then add the crash heal, the hooks marker, the warning, the fork, and the install change as separate plans.
+**Primary recommendation:** Build a tracer first: `domain/claude-model.ts`, `model` in `RunSettings`, a typed switch at `message_start` with a return at `agent_settled`, a typed-only entry pinned by a test (R7), and the model of each call in the harness log. Prove it with one scenario: a typed skill with `model: haiku` runs on `faux/claude-haiku-5-5`, and the next prompt runs on `faux/faux-1`. Then the heal and the user cases, the mark, the warning, the fork, and install, in that order.
 
 ## Architectural Responsibility Map
 
-The project is a Pi extension, not a web application. Its tiers are its source layers.
+The project is a Pi extension. Its tiers are its source layers.
 
 | Capability | Primary Tier | Secondary Tier | Rationale |
 |------------|-------------|----------------|-----------|
-| Claude alias table and the `[1m]` strip (`MODEL_MAP`) | `domain/` (new `domain/claude-model.ts`) | `bridges/agents/convert.ts` keeps `--map-model` and imports the table | Pure data that skills, agents, Phase 12 (Haiku for prompt hooks), and Phase 13 share. Domain is the only zone that every one of them may import |
-| From a value and a registry snapshot to a Pi model or a reason | `domain/claude-model.ts` | none | Pure, no I/O, easy to test against a fixed table. The snapshot is passed in, so domain does not need Pi |
-| Reading the registry (`getAvailable`, `getAll`, `ctx.model`) | `edge/` (skill aliases, command invocation) | `orchestrators/` through an injected function | Only the edge holds `ctx`. It builds the snapshot when a typed start is kept |
-| Switch, return, and heal of the model | `orchestrators/run-settings/run-record.ts` | `orchestrators/run-settings/run-entry.ts` (entry schema) | The record already owns the level with the same lifecycle (D-RG7-04) |
-| Marking our own switches | `shared/own-model-switch.ts` (new) | created in `index.ts` and passed to the record and to the hooks bridge | Both an orchestrator and a bridge read it, and only `shared/` is open to both |
-| Keeping `PostModelSwitch` quiet | `bridges/hooks/model-switch.ts` | none | The bridge owns the `model_select` handler |
-| Warning for a model that cannot run | `shared/notification-dispatch.ts` (new `notify*` helper) | `edge/` calls it | IL-2 chokepoint |
-| Fork model | Phase 6's fork code (`orchestrators/` or `edge/`, not built yet) | `domain/claude-model.ts` | D-RG7-06. It depends on where Phase 6 puts the runtime agent definition |
-| `model` no longer a dropped field | `domain/invocation-frontmatter.ts` (after 05-07's change) | `bridges/commands/staged-command.ts` (the map entry's `model`) | D-RG7-07 |
+| Claude alias table and the `[1m]` strip (`MODEL_MAP`) | `domain/claude-model.ts` (new, R2) | `bridges/agents/convert.ts` keeps `--map-model` and imports the table | Pure data that skills, forks, agents, and Phases 12 and 13 share |
+| From a value and a registry snapshot to a Pi model or a reason | `domain/claude-model.ts` | none | Pure, no I/O, tested against a fixed table |
+| Reading the registry (`ctx.model`, `getAll`, `getAvailable`) and warning | `edge/` (a new helper used by the skill alias, the command invocation, the skill read, and the command tool) | `shared/notification-dispatch.ts` (`notifyDiagnostic`) | Only the edge holds `ctx` at the start, and the edge already emits the fork's inline notice |
+| Switch, return, and heal of the session model | `orchestrators/run-settings/run-record.ts` | `orchestrators/run-settings/run-entry.ts` (entry schema) | The record owns the level with the same lifecycle (D-RG7-04) |
+| Marking our own switches | `shared/own-model-switch.ts` (new) | created in `index.ts`, passed to the record and the hooks bridge | Both an orchestrator and a bridge read it; only `shared/` is open to both |
+| Keeping `PostModelSwitch` quiet | `bridges/hooks/model-switch.ts` | `bridges/hooks/event-router.ts` (the option) | The bridge owns the `model_select` handler |
+| Fork model | `orchestrators/fork/run-fork.ts` (`childDefinition`) | `edge/fork-output.ts`, `edge/skill-read.ts`, `edge/command-tool.ts` resolve and warn | The runner builds the definition; it has no notify (orchestrators emit through the edge here) |
+| `model` no longer a dropped field; map `model` staged | `domain/invocation-frontmatter.ts` | `bridges/commands/staged-command.ts` | D-RG7-07, questioned ruling 2 |
 
 ## Standard Stack
 
-No new library. Everything is in the current dependency set.
+No new library.
 
 ### Core
 | Library | Version | Purpose | Why Standard |
 |---------|---------|---------|--------------|
-| `@earendil-works/pi-coding-agent` | 1.9.1 installed (peer `>=1.9.1`) | `pi.setModel`, `ctx.model`, `ctx.modelRegistry`, the `model_select` and `session_start` events | The host API [VERIFIED: `node -p require(...).version` printed `1.9.1 1.9.1`] |
-| `@earendil-works/pi-ai` | 1.9.1 (dev, exact) | The built-in catalog `MODELS` (probes only) and the faux provider (`createFauxCore({provider})`) for the harness | Already the harness's model provider [VERIFIED: `<PI-AI>/providers/faux.d.ts:38,42`] |
-| `typebox` | existing | The schema of the session entry with its new optional fields | `run-entry.ts` already uses it |
+| `@earendil-works/pi-coding-agent` | 1.9.1 installed (peer `>=1.9.1`) | `pi.setModel`, `ctx.model`, `ctx.modelRegistry`, `model_select`, `session_start` | The host API [VERIFIED: `node -p` printed `1.9.1` for both Pi packages this session] |
+| `@earendil-works/pi-ai` | 1.9.1 (dev, exact) | The catalog (probes only) and the faux provider of the harness | Already the harness provider [VERIFIED: `<PI-AI>/providers/faux.d.ts:38, 42`] |
+| `pi-subagents` | 0.89.2 (optional peer floor) | Runtime agent `model` field and its resolution in both fork lanes | Already the fork runner's companion (D-RG6-03) [VERIFIED: `<PSA>/src/agents/runtime-agent-registry.js:183`] |
+| `typebox` | existing | The session entry's new optional fields | `run-entry.ts` already uses it |
 
 ### Supporting
 | Library | Version | Purpose | When to Use |
@@ -148,8 +206,9 @@ No new library. Everything is in the current dependency set.
 ### Alternatives Considered
 | Instead of | Could Use | Tradeoff |
 |------------|-----------|----------|
-| A ranked filter over `getAvailable()` | Pi's own model resolver (`resolveModelScope`, the `--model` pattern matcher) | Pi's resolver is fuzzy and does not know Claude Code's aliases (`find("faux","sonnet")` found nothing, 07-UPSTREAM-PROBE). D-RG7-02 asks for a fixed rule with no fuzzy search |
-| A marker object passed in from `index.ts` | A module-level boolean | Module-level business state goes against the "no global state" constraint. A boolean also cannot tell our switch from a user's switch that lands during the `checkAuth` await (Pitfall 5) |
+| A ranked filter over `getAvailable()` | Pi's `resolveCliModel` or pi-subagents' fuzzy resolver | Both are fuzzy and do not know Claude Code's aliases. D-RG7-02 asks for a fixed rule |
+| A mark object made in `index.ts` | A module-level variable | No module-level business state (questioned ruling 3); a yes-or-no mark also hides a user's switch (R5) |
+| Reusing the `diagnostic` notice kind | A new raw kind such as `skill-model-unavailable` | A new kind touches 9 source and doc files and 9 tests (section "The warning"). The fork's inline notice set the precedent of `diagnostic` |
 
 **Installation:** none.
 
@@ -168,101 +227,93 @@ No external package is installed by this phase. The `package-legitimacy check` s
 
 ### Q1. The order of the level and the model, and what `settle` reads first
 
-What is built today [VERIFIED: `<EXT>/orchestrators/run-settings/run-record.ts:123-148, 152-166, 206-217, 219-232`]:
+What is built at `efc43ed0` [VERIFIED: `<EXT>/orchestrators/run-settings/run-record.ts:148-163, 165-195, 199-214, 216-283`]:
 
-- `start(settings, model)`: `const current = pi.getThinkingLevel();` then `openRecord(current)`. With an effort, it calls `append({ state: "open", restore: record.restore, set: level });` before `pi.setThinkingLevel(level);`, then reads `const kept = pi.getThinkingLevel();` and appends again if `kept !== level`.
-- `close()`: `if (record.set !== undefined && pi.getThinkingLevel() === record.set) { pi.setThinkingLevel(record.restore); }` then `if (record.entered) { append({ state: "closed" }); }`.
-- `modelSelected()`: `const level = pi.getThinkingLevel(); if (level !== record.set) { append({ state: "open", restore: record.restore, set: level }); record.set = level; }`.
-- `sessionStarted(branch)`: `if (pi.getThinkingLevel() === entry.set) { pi.setThinkingLevel(entry.restore); }` then `append({ state: "closed" });`.
-- Everything is synchronous. `createRunRecord(pi: Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel">)`.
+- `createRunRecord(pi: Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel">, { env = process.env, child = false })`. Everything is synchronous.
+- `openRecord(current)` (148-163) makes a record `{ restore: current, set: undefined, entered: false, limits: new Set(), agentLimitLost: false }`, or, when the current level differs from `open.set ?? open.restore`, takes the current level as the one to restore.
+- `start(settings, model)` (165-195): `const current = pi.getThinkingLevel();`, then `openRecord(current)`, then the limits and `writeChildLimits`. It returns when `settings.effort === undefined || cannotThink(model)`. Then `const level = thinkingLevelAtOrBelow(model, settings.effort) ?? settings.effort;`, returns when `level === current`, appends `{ state: "open", restore: record.restore, set: level }`, sets `entered`, calls `pi.setThinkingLevel(level)`, reads `kept`, and appends again when `kept !== level`.
+- `close()` (199-214): `clearChild()`; `if (record.set !== undefined && pi.getThinkingLevel() === record.set) { pi.setThinkingLevel(record.restore); }`; `if (record.entered) { append({ state: "closed" }); }`.
+- The returned object (216-283): `expect: (text, settings) => { pending.push({ text, settings }); }`; `messageStarted` matches `text.startsWith(entry.text)` and calls `start(matched.settings, model)`; `start` is exported as is; `settle: () => { pending.length = 0; close(); }`; `runStarting(prompt, model)` calls `close()`, then `start(entry.settings, model)` for each unmatched pending start with the debug line `"before_agent_start opened a start that no user message matched"`; `modelSelected` returns when `record?.set === undefined`, else takes Pi's level as `set` and appends; `sessionStarted(branch)` heals the level of the last open entry and appends closed.
 
-The event order is set in `edge/run-settings.ts` [VERIFIED: `<EXT>/edge/run-settings.ts:89-113, 131-157`]:
+The callers of `start` [VERIFIED]:
 
-- `registerRunSettingsEarly` registers `session_start` (heal) and `input`. It is registered before the hooks bridge: "Register this before the hooks bridge, so its SessionStart hooks read the healed level."
-- `registerRunSettings` registers `message_start` (`record.messageStarted(messageText(event.message.content), ctx.model)`), `agent_settled` (`record.settle()`), `before_agent_start` (`runStarting`), and `model_select`. It is registered after the hooks bridge: "Register this after the hooks bridge, so a StopFailure hook still reads the run's level."
+| Path | Call | File |
+|------|------|------|
+| Typed skill | `record.expect(result.text, outcome.settings)` in `inputResult` | `<EXT>/edge/skill-aliases.ts:127-149` |
+| Typed command | `record.expect(result.text, settings)` in `inline` | `<EXT>/edge/command-invocation.ts:131-139` |
+| Model's skill read (D-RG5-05) | `record.start(settings, ctx.model)` in `started` | `<EXT>/edge/skill-read.ts:86-96` |
+| Model's `run_plugin_command` (D-RG5-05) | `record.start(settings, model)` in `startRunSettings` | `<EXT>/edge/command-tool.ts:124-135` |
 
-Pi's order inside a switch [VERIFIED: `<PI>/core/agent-session.js:2157-2178`]:
+The handlers [VERIFIED: `<EXT>/edge/run-settings.ts:91-113, 131-180`]: `registerRunSettingsEarly` registers `session_start` (`record.sessionStarted(ctx.sessionManager.getBranch())`), `input`, and the early `tool_call` judge. `registerRunSettings` registers `message_start` (user messages only, `messageStarted(messageText(...), ctx.model)`), `agent_settled` (`settle()`, no `ctx` used), `before_agent_start` (`runStarting(event.messageType === "user" ? event.prompt : undefined, ctx.model)`), `model_select` (`modelSelected()`, lines 164-170), and the late `tool_call` judge. Every handler is synchronous and wrapped in try/catch with `logFailure`.
 
-```js
-async setModel(model, options = {}) {
-    if (!(await this._modelRuntime.checkAuth(model.provider))) {
-        throw new Error(`No API key for ${model.provider}/${model.id}`);
-    }
-    const previousModel = this.model;
-    const thinkingLevel = this._getThinkingLevelForModelSwitch(model);
-    this.agent.state.model = model;
-    this.sessionManager.appendModelChange(model.provider, model.id);
-    if (options.persist) { ... }
-    this.setThinkingLevel(thinkingLevel);
-    await this._emitModelSelect(model, previousModel, "set");
-}
-```
+The registration order in `index.ts` [VERIFIED: `<EXT>/index.ts:178, 185-189, 198, 267-271, 476-504`]: `createRunRecord` (178), `createForkRunner(pi.events, { openLimits: runRecord.limits, hooks, binding })` (185-189), `registerRunSettingsEarly` (198), `await hooksHydration.registerHooksBridge(pi, { cwd, resolveTypedExpansion, isBackgroundRun })` (267-271), then `registerSkillAliases` (476), `registerForkOutput` (479), `registerCommandInvocation` (483), `registerSkillReadFill` (489), `registerCommandTool` (492), `registerRunSettings` (498), and `markForkBindingJudged()` when `child` (502-504).
 
-and the level rule [VERIFIED: `<PI>/core/agent-session.js:2310-2321`]: `const perModel = this.settingsManager.getModelThinkingLevel(targetModel.provider, targetModel.id); if (perModel !== undefined) { return perModel; } ... return this.settingsManager.getDefaultThinkingLevel() ?? this.thinkingLevel ?? DEFAULT_THINKING_LEVEL;`
+Pi's order inside a switch [VERIFIED: `<PI>/core/agent-session.js:2157-2178`, spot-checked again]: `checkAuth`, else throw; `previousModel`; `_getThinkingLevelForModelSwitch(model)`; set the model; `appendModelChange`; `persist` only when asked; `setThinkingLevel(thinkingLevel)`; then `await this._emitModelSelect(model, previousModel, "set")`. The level rule [VERIFIED: `agent-session.js:2310-2321`]: the per-model setting, else the settings default, else the current level.
 
 Answer: the new order at each point.
 
 | Point | Today | With a model |
 |-------|-------|--------------|
-| Typed start (`messageStarted`, or `runStarting` for an unmatched pending start) | read the level; append open; set the level | read the model AND the level; append open (with the model to restore and the target model); mark our switch; `await pi.setModel(target)` in try/catch; unmark; then the effort as today, measured against the level Pi set. With no effort, `set` = the level Pi chose, and `restore` = the level from before the switch |
-| Model's start paths (05-05: `run_plugin_command`, the skill-read fill) | `record.start(settings, ctx.model)` | unchanged. They must ignore `settings.model` (D-RG7-01 "A skill or command that the model starts in the main session keeps the session model") |
-| `settle` / `runStarting`'s `close()` | read the level; restore it if it is still `set` | **First read both `currentModel` and `currentLevel`, before any change.** If the record switched the model and `currentModel` is still the target: mark, `await pi.setModel(restoreModel)`, unmark. Pi then sets a level of its own. Next: if `currentLevel === record.set`, set `record.restore`; else set `currentLevel` again (the user's choice during the run, which the model return replaced). If the model is no longer the target (the user picked one), change neither the model nor the level. Then append closed |
-| `modelSelected` | takes Pi's level as `set` | return at once while our marker is set, because our own switch handles its own level. A user's switch keeps today's behavior and also marks the record as "model left", so `settle` will not switch back |
-| `sessionStarted` (heal) | level only | read the model and the level first. If the entry has a target model and the current model equals it, `await pi.setModel(restoreModel)` (looked up by `ctx.modelRegistry.find` and `hasConfiguredAuth`). Then the level as in `settle`. Append closed |
+| Typed start (`messageStarted`, or `runStarting` for an unmatched pending start) | `start`: read the level, append open, set the level | A new typed entry (`typedStart`): read model M0 and level L0; when the target T differs from M0 (R3), append open `{restore: L0, set: L0, restoreModel: M0, model: T}`; mark T; `await pi.setModel(T)` in try/catch; clear the mark; read Pi's level L1; then the effort, clamped against T (Pitfall 12), measured against L1. With no effort, `set` = L1 and `entered` = true. Append again when the kept level differs |
+| Model's start paths (skill read, `run_plugin_command`) | `start(settings, ctx.model)` | unchanged; `start` never reads `settings.model` (R7, Pitfall 1) |
+| `settle`, and `runStarting`'s `close()` | read the level; restore it while it is `set` | `settle(ctx.model)`: first read the current model M and level L. When the record switched and M equals T: mark M0, `await pi.setModel(M0)`, clear; then `pi.setThinkingLevel(L === set ? restore : L)` (R4). When M differs from T (the user picked a model), change neither. Then append closed |
+| `modelSelected` | takes Pi's level as `set` | the hooks bridge and the record both skip a marked switch. A user's switch keeps today's behavior and also marks the record "model left", so `settle` will not switch back |
+| `sessionStarted` (heal) | level only | read the model and the level first. When the last open entry has `model` and the current model equals it, look up `restoreModel` with `ctx.modelRegistry.find` and `hasConfiguredAuth`, mark, `await pi.setModel`, clear. Then the level as in `settle`. Append closed |
 
-`settle` must read the model first, because `pi.setModel` changes the level. If `settle` read the level after the model return, it would compare Pi's new default level with `set` and would get the user's choice wrong.
+`settle` must read the model first, because `pi.setModel` replaces the level. The `agent_settled` handler must pass `ctx.model`; `ExtensionAPI` has no `getModel`.
 
 ### Q2. Registry calls, their cost, and the id form in each provider
 
-The registry facade is synchronous [VERIFIED: `<PI>/core/model-registry.d.ts:27-32`]: `getAll(): Model<Api>[];`, `getAvailable(): Model<Api>[];`, `find(provider: string, modelId: string): Model<Api> | undefined;`, `hasConfiguredAuth(model: Model<Api>): boolean;`. The pre-compaction research read `model-runtime.js` and `agent-session-services.js` and found that the snapshot is filled before `session_start` by a refresh with `allowNetwork:false`. `getAvailable()` filters by the configured providers. The sandbox run printed `avail: 5` at `session_start` [VERIFIED: sandbox probe `newsess`, `session_start` line].
+Unchanged from the first research. The registry facade is synchronous [VERIFIED: `<PI>/core/model-registry.d.ts:27-32`]: `getAll()`, `getAvailable()`, `find(provider, modelId)`, `hasConfiguredAuth(model)`. The snapshot is filled before `session_start` with no network. Filtering all 1,703 catalog models with `canonicalModelName` took 13.3, 8.2, then 4.7 ms [VERIFIED: `<SCRATCH>/07-research/perf.ts`]. `getAvailable()` is a subset. No cache is needed.
 
-Cost: filtering all 1,703 catalog models with `canonicalModelName` took 13.3 ms on the first run, then 8.2 ms, then 4.7 ms [VERIFIED: `<SCRATCH>/07-research/perf.ts` output `ms 13.30 16 1703` / `ms 8.18` / `ms 4.71`]. `getAvailable()` is a subset, so the real cost is lower. This runs once per typed start with a `model` field. No caching is needed.
-
-Providers that ship Claude ids: `amazon-bedrock anthropic cloudflare-ai-gateway github-copilot opencode opencode-go openrouter radius vercel-ai-gateway` [VERIFIED: perf.ts output]. The id forms for the current models (from the pre-compaction catalog probe, `<SCRATCH>/07-research/catalog.ts`):
+Providers that ship Claude ids: `amazon-bedrock anthropic cloudflare-ai-gateway github-copilot opencode opencode-go openrouter radius vercel-ai-gateway` [VERIFIED: perf.ts output].
 
 | Provider | Id form | Example |
 |----------|---------|---------|
 | `anthropic` | dashed, sometimes dated | `claude-sonnet-5-5`, `claude-haiku-4-5-20251001` |
-| `amazon-bedrock` | `anthropic.` with an optional region prefix (`au.`, `ca.`, `eu.`, `global.`, `jp.`, `us.`), older ones dated with `-v1:0` or `-v1` | `us.anthropic.claude-sonnet-5-5`, `us.anthropic.claude-sonnet-4-5-20250929-v1:0`, `global.anthropic.claude-opus-4-6-v1` |
-| `openrouter` | `anthropic/` with a dotted version, plus `:batch` | `anthropic/claude-sonnet-5.5`, `anthropic/claude-sonnet-5.5:batch` |
+| `amazon-bedrock` | `anthropic.` with an optional region prefix (`au.`, `ca.`, `eu.`, `global.`, `jp.`, `us.`), older ones dated with `-v1:0` or `-v1` | `us.anthropic.claude-sonnet-5-5`, `global.anthropic.claude-opus-4-6-v1` |
+| `openrouter` | `anthropic/` with a dotted version, plus `:batch` | `anthropic/claude-sonnet-5.5:batch` |
 | `vercel-ai-gateway` | `anthropic/` with a dot, plus `-batch` and `-fast` | `anthropic/claude-opus-5.5-fast` |
 | `github-copilot` | dotted | `claude-sonnet-5.5` |
 | `cloudflare-ai-gateway`, `opencode`, `opencode-go`, `radius` | dashed | `claude-sonnet-5-5` |
 
-Candidate counts: `claude-sonnet-5-5` 16, `claude-opus-5-5` 16, `claude-haiku-5-5` 17, `claude-fable-5-2` 13, `claude-sonnet-4-5` 9 (no `anthropic/claude-sonnet-4-5` exists), `claude-opus-4-6` 12, `claude-3-5-haiku` 0. No catalog id contains `[1m]`. All 74 candidates of the 5-5 family, `fable-5-2`, and `opus-4-6` have `contextWindow` 1000000 [VERIFIED: `<SCRATCH>/07-research/win.ts` output `74 1000000`].
+Candidate counts: `claude-sonnet-5-5` 16, `claude-opus-5-5` 16, `claude-haiku-5-5` 17, `claude-fable-5-2` 13, `claude-sonnet-4-5` 9, `claude-opus-4-6` 12, `claude-3-5-haiku` 0. No catalog id contains `[1m]`. All 74 candidates of the 5-5 family, `fable-5-2`, and `opus-4-6` have `contextWindow` 1000000 [VERIFIED: `<SCRATCH>/07-research/win.ts`].
 
 ### Q3. The harness: two providers, one with no key, and the model of each call
 
-What exists [VERIFIED: `<REPO>/features/lib/scripted-model/extension.ts:381-397, 427-468`]:
+What exists [VERIFIED: `<REPO>/features/lib/scripted-model/extension.ts:381-425, 430, 435-438, 447-468`]:
 
-- One faux core: `createFauxCore(models === undefined ? {} : { models: [...models.definitions] })`, registered with `apiKey: "scripted-model"`.
-- `playNextStep(messages, thinkingLevel)` writes a `ModelCall` of `{ index, overflow, systemPrompt, tools, thinkingLevel, messages }`. It does not write the model.
-- The player is `const player: FauxResponseFactory = (context, options) => { ... return playNextStep(context.messages, options?.reasoning ?? "off"); };`.
-
-What the faux API offers: `export type FauxResponseFactory = (context: TranscriptContext, options: SimpleStreamOptions | undefined, state: FauxProviderState, model: Model<string>) => ...` and an option `provider?: string;` [VERIFIED: `<PI-AI>/providers/faux.d.ts:38, 42`].
+- One faux core, `createFauxCore(models === undefined ? {} : { models: [...models.definitions] })` (430), registered with `pi.registerProvider(faux.provider, { baseUrl: "http://localhost:0", apiKey: "scripted-model", api, streamSimple, models })` (447-468). Extra models come from `extra-models.json`.
+- `playNextStep(messages, thinkingLevel)` (381-425) writes a `ModelCall` of `{ index, overflow, systemPrompt, tools, thinkingLevel, messages }` (389-396). It does not write the model.
+- The player (435-438): `const player: FauxResponseFactory = (context, options) => { faux.appendResponses([player]); return playNextStep(context.messages, options?.reasoning ?? "off"); };`.
+- The startup arguments are `SCRIPTED_MODEL_ARGUMENTS = ["--provider", "faux", "--model", "faux-1"]` [VERIFIED: `<REPO>/features/support/world.ts:137`].
+- The faux factory's fourth argument is the model: `FauxResponseFactory = (context, options, state, model: Model<string>) => ...`, and the core takes `provider?: string` [VERIFIED: `<PI-AI>/providers/faux.d.ts:38, 42`].
+- `model.steps.ts` has "the model calls run at these thinking levels:" (line 608) and "pi's thinking level is {string}", but no step for the model of each call and no "pi's model is" step [VERIFIED: `<REPO>/features/step_definitions/model.steps.ts`].
 
 Recommended changes:
 
-1. The player takes the fourth argument and logs `model: \`${model.provider}/${model.id}\`` in `ModelCall`. A new step reads the log: "the model calls run on these models:" with columns `call | model`. Existing steps ignore the field.
-2. A second provider file, for example `second-provider.json` beside `extra-models.json`, holds `{ provider, models, key: "literal" | "unset" }`. The extension then registers a second faux core `createFauxCore({ provider, models })`. With `key: "unset"`, it uses an `apiKey` that names an unset variable, as the probe did (`apiKey:"$PROBE_NO_SUCH_KEY_VAR"`, 07-UPSTREAM-PROBE pm1). Pi then leaves that provider out of `getAvailable()`, and `pi.setModel` returns `false`.
-   - The provider names must not be real ones (`faux`, `faux-two`). Then the scenario needs models named `claude-haiku-5-5` and so on, through the existing `extra-models.json` ids.
-3. A step "pi's model is {string}" reads RPC `get_state` (`data.model.provider/id`), as "pi's thinking level is {string}" already does. It covers the heal and `/new`.
+1. The player takes the fourth argument and logs `model: \`${model.provider}/${model.id}\`` in `ModelCall`. A new step "the model calls run on these models:" with columns `call | model`. Existing steps ignore the field.
+2. A second provider file (for example `second-provider.json`) holds `{ provider, models, key: "literal" | "unset" }`. The extension registers a second core `createFauxCore({ provider, models })`. With `key: "unset"`, its `apiKey` names an unset variable, as probe pm1 did (`apiKey:"$PROBE_NO_SUCH_KEY_VAR"`). Pi then leaves that provider out of `getAvailable()`. Use names that are not real providers (`faux`, `faux-two`).
+3. A step "pi's model is {string}" reads RPC `get_state` (`data.model.provider/id`), as "pi's thinking level is {string}" does.
 
-The existing steps "the user switches the model to {string} and prompts {string}" and "the user prompts {string} and switches the model to {string} once the running tool has created {string}" (`features/step_definitions/model.steps.ts`) already cover a user's switch before and during a run.
+The fork's child [VERIFIED: `<REPO>/features/skill/fork.feature:313-342`]: "A typed skill that forks with an effort runs its child at that thinking level" uses `pi runs with a scripted model that reasons and these companions: pi-subagents`, `background: false`, and "the model calls run at these thinking levels". The waiting fork's child runs in Pi's own process and calls the same scripted player, so the same log, with a model field, shows the child's model. This scenario is the template of the fork model scenario.
+
+The background lane has two harnesses:
+
+- The stand-in (`features/lib/subagent-launch-stand-in.ts`) answers a registration, a spawn (it logs `{agent, extensionBindings}` to `subagent-launch-stand-in.jsonl`), and a delegation (`Stand-in answer.`). It does not log the registered definition, so it cannot show the model today. Logging the definition's `model` at registration is a small harness change [VERIFIED: file read this session].
+- The real background child (`features/lib/real-subagent-child.ts`) runs a scripted OpenAI-compatible provider with one model. It refuses a request for another model (line 508) and asserts that "every provider request named the scripted model" (lines 1150-1155). A model scenario there needs a second model in that harness. Recommendation: use the stand-in's registration log for the background lane, and the waiting lane for the end-to-end proof.
 
 ### Q4. Does `model_select` reach the hooks bridge inside `await pi.setModel`?
 
-Yes, at every switch point. `_emitModelSelect` runs last inside `setModel` and is awaited. The runner's `emit` awaits each handler in turn (pre-compaction read of `<PI>/core/extensions/runner.js:828-853`). One exception: `_emitModelSelect` begins with `if (modelsAreEqual(previousModel, nextModel))` and then returns [VERIFIED: `<PI>/core/agent-session.js:2145-2146`]. A switch to the current model therefore fires no `model_select`, but Pi still appends `model_change` and still resets the level (Pitfall 2).
+Yes, at every switch point. `_emitModelSelect` runs last inside `setModel` and is awaited. A switch to the current model fires no `model_select` [VERIFIED: `<PI>/core/agent-session.js:2145-2146`, spot-checked], but Pi still appends `model_change` and still resets the level (Pitfall 2). The sandbox showed `model_select` in the same millisecond as the call at `message_start`, `agent_settled`, and `session_start` [VERIFIED: sandbox probes `newsess` and `crash`].
 
-The sandbox shows `model_select` firing in the same millisecond as the `setModel` call at each point: `message_start` (`"idle":false`), `agent_settled` (`"idle":true`), and `session_start` [VERIFIED: sandbox probes `newsess` and `crash`, lines `model_select ... source:"set"` followed by `setModel where:<point>`].
-
-So the hooks bridge handler (`modelSelectHandlerFor` → `startModelSwitchHooks` → `startSwitchRun`, whose first line is `runtime.clearModelSwitch();` [VERIFIED: `<EXT>/bridges/hooks/model-switch.ts:192-199`]) runs while our marker is still set. The skip must come before `clearModelSwitch()`. Otherwise our switch would erase the slot of a user's switch whose hooks are still pending.
+The bridge's handler is registered before the record's (`index.ts:267` against `498`), so it runs first. The bridge subscribes at `event-router.ts:2078-2088` through `bindWithMode`, and only `dispatchesInCurrentSession("PostModelSwitch")` calls the handler, so a pi-subagents child runs none (D-PG3-08) [VERIFIED: `<EXT>/bridges/hooks/event-router.ts:2078-2088`]. The handler chain is `modelSelectHandlerFor` (`model-switch.ts:254`) → `startModelSwitchHooks` (267) → `startSwitchRun`, whose first statement is `runtime.clearModelSwitch();` (199) [VERIFIED: `<EXT>/bridges/hooks/model-switch.ts:192-199, 254, 267`]. The skip must come before `clearModelSwitch()`, or our switch erases the slot of a user's switch whose hooks are still pending. The only two `model_select` subscribers in the extension are `event-router.ts:2079` and `edge/run-settings.ts:164` [VERIFIED: git grep this session].
 
 ## The name rule
 
 ### Every use of `MODEL_MAP` and `--map-model`
 
-The table and its two helpers [VERIFIED: `<EXT>/bridges/agents/convert.ts:69-76, 79, 89, 304-310, 319-321`]:
+The table and its helpers [VERIFIED: `<EXT>/bridges/agents/convert.ts:69-76, 79, 89, 275, 304-309, 319, 939`]:
 
 ```ts
 const MODEL_MAP: ReadonlyMap<string, string> = new Map([
@@ -275,25 +326,23 @@ const MODEL_MAP: ReadonlyMap<string, string> = new Map([
 ]);
 const LONG_CONTEXT_SUFFIX = "[1m]";
 const INHERIT_MODEL_VALUE = '""';
-function aliasModel(value: string): string | undefined { ... return MODEL_MAP.get(alias); }
-function fullModelId(value: string): string | undefined {
-  return value.startsWith("claude-") && !/[\s:]/.test(value) ? value : undefined;
-}
 ```
 
-`mapModel(raw, mapModelFlag)` is the one caller (convert.ts:275-298). Its warning is `unknown model "${raw}" -- omitted from generated frontmatter`.
+`mapModel` (275) is called once, as `mapModel(raw.model, mapModelFlag)` (939). `aliasModel` is at 304-309 and `fullModelId` at 319.
 
-Files that name `MODEL_MAP` or thread the `--map-model` flag (git grep at `bcd469e5`, from the pre-compaction pass):
+Files that name `MODEL_MAP` or thread `--map-model` at `efc43ed0` (git grep this session):
 
-- **Table:** `bridges/agents/convert.ts`.
-- **Flag threading, unchanged by this phase:** `edge/handlers/plugin/{shared,update,install}.ts`, `edge/flag-catalog.ts`, `bridges/agents/{stage,types}.ts`, `orchestrators/plugin/{install-flow-cascade-context,update-swap,dependency-bindings,install-outcome,dependency-move,update-flow,install-flow-results,install-flow-ledger,update-preflight,install-flow-dependency-ledger}.ts`.
-- **Tests:** `test/bridges/agents/convert.test.ts`, `test/edge/handlers/plugin/{install,shared,update}.test.ts`, `test/architecture/flag-catalog-drift.test.ts`, `test/edge/handlers/shared.test.ts`, `test/edge/completions/provider.test.ts`, `test/edge/register.test.ts`, `test/edge/flag-catalog.test.ts`, `test/orchestrators/plugin/install-flow-ledger.test.ts`.
-- **Features:** `features/plugin/usage-errors.feature`, `features/agent/frontmatter.feature`.
-- **Docs:** the PRD, `docs/research/parity-gaps/{subagents,skills-commands,workflows}.md`, `docs/output-catalog.md`, `docs/mcp-compatibility.md`, `docs/dependency-resolution.md`.
+- **Table:** `bridges/agents/convert.ts`; also quoted in `docs/research/parity-gaps/subagents.md`.
+- **Flag threading, unchanged by this phase:** `bridges/agents/{convert,stage,types}.ts`, `edge/flag-catalog.ts`, `edge/handlers/plugin/{install,shared,update}.ts`, `orchestrators/plugin/{dependency-bindings,dependency-move,install-flow-cascade-context,install-flow-dependency-ledger,install-flow-ledger,install-flow-results,install-outcome,update-flow,update-preflight,update-swap}.ts`.
+- **Tests:** `test/architecture/flag-catalog-drift.test.ts`, `test/bridges/agents/{convert,grant-forms,stage,types}.test.ts`, `test/edge/completions/provider.test.ts`, `test/edge/flag-catalog.test.ts`, `test/edge/handlers/plugin/{install,shared,update}.test.ts`, `test/edge/handlers/shared.test.ts`, `test/edge/register.test.ts`, `test/integration/{agents-adapter-grant-conformance,agents-builtin-grant-conformance,pi-subagents-child-launch-conformance,workflow-engine-agent-registry}.test.ts`, `test/orchestrators/plugin/{dependency-bindings,dependency-move,install-flow-cascade-context,install-flow-ledger,install-flow-planning}.test.ts`.
+- **Features:** `features/agent/frontmatter.feature`, `features/plugin/usage-errors.feature`.
+- **Docs:** `README.md`, `docs/competitive-analysis/pi-code-areas.md`, `docs/dependency-resolution.md`, `docs/mcp-compatibility.md`, `docs/output-catalog.md`, `docs/prd/parity-gaps-prd.md`, `docs/prd/pi-claude-marketplace-prd.md`, `docs/research/parity-gaps/{skills-commands,subagents,workflows}.md`, and review reports.
 
-What moves to `domain/claude-model.ts`: `MODEL_MAP`, `LONG_CONTEXT_SUFFIX`, `aliasModel`, and `fullModelId`, exported as `claudeAliasModel(value)` and `claudeModelId(value)` (or one `mappedClaudeModel(value)` that tries both). `INHERIT_MODEL_VALUE` and `mapModel` stay in convert.ts, because they are the agents' frontmatter form. convert.ts imports the moved functions. Its behavior and tests do not change, except for the deferred `[1m]` fix, which stays out of scope.
+The fork also reads the mapped agent model: `resolveForkAgent` copies a plugin agent's generated frontmatter, `model` included, through `settingFields` (`domain/fork-agent.ts:170-181`), so a plugin agent fork runs on the `--map-model` value or `""` (inherit) today.
 
-The new resolver lives in the same module, so Phases 6, 12, and 13 can import it from `domain/`:
+What moves to `domain/claude-model.ts`: `MODEL_MAP`, `LONG_CONTEXT_SUFFIX`, `aliasModel`, and `fullModelId`. `INHERIT_MODEL_VALUE` and `mapModel` stay in `convert.ts`, which imports the moved functions. Its behavior and tests do not change, except for the deferred `[1m]` fix.
+
+The resolver lives in the same module:
 
 ```ts
 // domain/claude-model.ts (recommended shape; names are suggestions)
@@ -304,240 +353,306 @@ export interface ModelSnapshot {
   readonly available: readonly ModelRef[];    // ctx.modelRegistry.getAvailable()
 }
 export type ModelChoice =
-  | { readonly kind: "none" }                         // inherit, empty, not a string
+  | { readonly kind: "none" }                         // absent, inherit, empty, not a string
   | { readonly kind: "model"; readonly model: ModelRef }
   | { readonly kind: "unavailable"; readonly reason: "unknown" | "no-key" };
 export function resolveClaudeModel(raw: unknown, snapshot: ModelSnapshot): ModelChoice;
 ```
 
-Rule (each step in order):
+Rule (R1 order):
 
-1. If the value is not a string, or is empty or `inherit` (any case) after trimming, return `none`.
-2. If the value contains `/`, split it at the first `/`. If `all` has that exact `provider` and `id`, return it when `available` has it, else `unavailable/no-key`. If no model matches, go on, because `anthropic/claude-sonnet-5.5` is also an openrouter id form.
-3. Strip one trailing `[1m]`, in any case.
-4. Map the value: `MODEL_MAP` (lower case), else a `claude-` id that passes `fullModelId`. With neither, return `unavailable/unknown`.
-5. The candidates are the models in `all` whose `canonicalModelName(id)` equals `canonicalModelName(mapped)`. When `canonicalModelName(mapped)` is undefined (an unknown future id), use the models whose id, with dots between digits read as dashes, equals the mapped id.
-6. With no candidate, return `unavailable/unknown`. If no candidate is in `available`, return `unavailable/no-key`.
-7. Rank the available candidates by these keys, in order: (a) the session's provider; (b) an id that equals the mapped id exactly, so a dated value picks the dated model; (c) an id that ends with the canonical name, which ranks a plain id over `:batch`, `-batch`, `-fast`, `-v1`, and dated forms; (d) the same id prefix as the session model, which keeps Bedrock's region; (e) registry order. The first one wins.
+1. Not a string, empty, or `inherit` (any case) after trimming: `none`.
+2. A value with `/`: split at the first `/`. If `all` has that exact `provider` and `id`, return it when `available` has it, else `unavailable/no-key`. Else go on, because `anthropic/claude-sonnet-5.5` is also an openrouter id.
+3. Strip one trailing `[1m]`, any case.
+4. Map the value: `MODEL_MAP` (lower case), else a `claude-` id that passes `fullModelId`. With neither (`default` included, R6): `unavailable/unknown`.
+5. Candidates: the models in `all` whose `canonicalModelName(id)` equals `canonicalModelName(mapped)`. When that is undefined (a newer id), the models whose id, with dots between digits read as dashes, equals the mapped id.
+6. No candidate: `unavailable/unknown`. No candidate in `available`: `unavailable/no-key` (R1: "only models with a key count").
+7. Rank the available candidates: (a) the session's provider; (b) the exact mapped id; (c) an id that ends with the canonical name (plain over `:batch`, `-batch`, `-fast`, `-v1`, dated); (d) the session model's id prefix (Bedrock region); (e) registry order.
 
-The "provider with a key" of D-RG7-02 becomes a filter (step 6), not a rank key. A model without a key cannot run, and D-RG7-03 says a run with such a model must not happen. See Open Question 1.
+Results against Pi's real catalog are unchanged from the first research [VERIFIED: `<SCRATCH>/07-research/rule.ts`]:
 
-Results of the rule against Pi's real catalog [VERIFIED: `<SCRATCH>/07-research/rule.ts` output]:
-
-| Value | A: only `anthropic` has a key; session `anthropic/claude-opus-4-6` | B: `openrouter` and `anthropic`; session on openrouter | C: only `openai`; session `openai/gpt-5` | D: `openai` and `vercel-ai-gateway`; session openai | E: only `amazon-bedrock`; session `us.anthropic.claude-opus-4-6-v1` |
+| Value | A: only `anthropic` keyed; session `anthropic/claude-opus-4-6` | B: `openrouter` and `anthropic`; session on openrouter | C: only `openai` | D: `openai` and `vercel-ai-gateway` | E: only `amazon-bedrock`; session `us.anthropic.claude-opus-4-6-v1` |
 |-------|------|------|------|------|------|
 | `sonnet` | anthropic/claude-sonnet-5-5 | openrouter/anthropic/claude-sonnet-5.5 | warn | vercel-ai-gateway/anthropic/claude-sonnet-5.5 | amazon-bedrock/us.anthropic.claude-sonnet-5-5 |
-| `Opus`, `best` | anthropic/claude-opus-5-5 | openrouter/anthropic/claude-opus-5.5 | warn | vercel …/claude-opus-5.5 | bedrock us.anthropic.claude-opus-5-5 |
+| `Opus`, `best` | anthropic/claude-opus-5-5 | openrouter …/claude-opus-5.5 | warn | vercel …/claude-opus-5.5 | bedrock us.anthropic.claude-opus-5-5 |
 | `haiku` | anthropic/claude-haiku-5-5 | openrouter …/claude-haiku-5.5 | warn | vercel …/claude-haiku-5.5 | bedrock us.anthropic.claude-haiku-5-5 |
-| `fable` | anthropic/claude-fable-5-2 | openrouter …/claude-fable-5.2 | warn | vercel …/claude-fable-5.2 | bedrock us.anthropic.claude-fable-5-2 |
-| `opusplan` | anthropic/claude-sonnet-5-5 | openrouter …/claude-sonnet-5.5 | warn | vercel …/claude-sonnet-5.5 | bedrock us.anthropic.claude-sonnet-5-5 |
 | `sonnet[1m]`, `claude-opus-5-5[1m]` | as without `[1m]` | as without | warn | as without | as without |
 | `inherit`, `""` | no switch | no switch | no switch | no switch | no switch |
 | `default` | warn (unknown) | warn | warn | warn | warn |
-| `claude-haiku-4-5` | anthropic/claude-haiku-4-5 | openrouter …/claude-haiku-4.5 | warn | vercel …/claude-haiku-4.5 | bedrock us.anthropic.claude-haiku-4-5-20251001-v1:0 |
 | `claude-haiku-4-5-20251001` | anthropic/claude-haiku-4-5-20251001 | openrouter …/claude-haiku-4.5 | warn | vercel …/claude-haiku-4.5 | bedrock us.…-20251001-v1:0 |
 | `claude-sonnet-4-5` | warn (no anthropic id) | openrouter …/claude-sonnet-4.5 | warn | vercel …/claude-sonnet-4.5 | bedrock us.anthropic.claude-sonnet-4-5-20250929-v1:0 |
-| `claude-3-5-haiku-20241022` | warn (no model in the catalog) | warn | warn | warn | warn |
 | `claude-sonnet-9-9`, `gpt-5`, `banana`, `sonet` | warn (unknown) | warn | warn | warn | warn |
 | `openai/gpt-5` | warn (no key) | warn (no key) | openai/gpt-5 | openai/gpt-5 | warn (no key) |
 | `anthropic/claude-sonnet-5-5` | itself | itself | warn (no key) | warn (no key) | warn (no key) |
 
-How many providers match changes only which provider wins:
-
-- **No provider:** the result is the warning (columns C and E for non-Claude values).
-- **One provider:** that provider wins.
-- **Two or more:** the session's provider wins (column B), else the first key-holding provider in registry order (column D).
-
-The last case depends on Pi's provider order, which is the catalog order (`anthropic` before `openrouter` before `vercel-ai-gateway` in Pi 1.9.1). It is stable for one Pi version [ASSUMED for later versions].
-
-`canonicalModelName` facts that the rule relies on [VERIFIED: perf.ts output]: `claude-3-5-haiku-20241022=>claude-3-5-haiku`, `claude-haiku-4-5-20251001=>claude-haiku-4-5`, `default=>undefined`, `opus-5-5=>undefined`, `gpt-5=>undefined`, `claude-sonnet-9-9=>undefined`. Its 28-name table is pinned to Claude Code 2.1.346 (ARCHITECTURE.md, D-RG3-01). A Claude id newer than the table falls back to step 5's dot fold.
+With two or more keyed providers and none of them the session's, registry order decides; that order is the catalog order in Pi 1.9.1 [ASSUMED for later versions]. `canonicalModelName` is pinned to Claude Code 2.1.346's 28 names (D-RG3-01).
 
 ## The record
 
 ### The change to `RunSettings`
 
-`domain/run-settings.ts` today: `export interface RunSettings { readonly effort: ClaudeEffort | undefined; readonly limits: readonly string[]; }`. `runSettingsOf` returns `effort === undefined && limits.length === 0 ? undefined : { effort, limits }` [VERIFIED: `<EXT>/domain/run-settings.ts:14-18, 44-54`].
+`domain/run-settings.ts` at `efc43ed0` [VERIFIED: `<EXT>/domain/run-settings.ts:14-18, 44-54`]: `RunSettings { readonly effort: ClaudeEffort | undefined; readonly limits: readonly string[] }`, and `runSettingsOf` returns `effort === undefined && limits.length === 0 ? undefined : { effort, limits }`.
 
-Change: add `readonly model: string | undefined` (the raw, trimmed frontmatter value, or `undefined` when the key is absent or not a string). `runSettingsOf` returns settings when any of the three is set. `inherit` and the empty string can stay as `undefined` here, so the record never sees them. The edge resolves the string to a Pi model, because only the edge holds `ctx`. It passes the result to `record.expect(text, settings, choice)`, or makes the choice part of the pending start. The record then holds a `PiModel | undefined` to switch to, and never touches the registry except `find` in the heal.
+Change: add `readonly model: string | undefined` (the raw trimmed string, or `undefined` when absent or not a string). `runSettingsOf` returns settings when any of the three is set.
 
-Callers of `runSettingsOf` that need the new field: `orchestrators/command-invocation.ts` (`settings: runSettingsOf(file.frontmatter)`) and `orchestrators/skill-invocation.ts` (`settings: runSettingsOf(parsed.frontmatter)`) [VERIFIED: `git show bcd469e5:<EXT>/orchestrators/command-invocation.ts` lines 255-258; `skill-invocation.ts` lines 238-242]. 05-05 adds more callers on the model's paths, and those must drop `model`.
+Callers of `runSettingsOf` [VERIFIED: git grep and reads this session]:
+
+| Caller | Start point | What it must do with `model` |
+|--------|-------------|------------------------------|
+| `orchestrators/skill-invocation.ts:259` | typed skill (`invokeSkill`) | carry it |
+| `orchestrators/command-invocation.ts:280` (`sendOutcome`) | typed command, and `run_plugin_command` | carry it; the tool path ignores it unless it forks |
+| `orchestrators/skill-invocation.ts:572` (`stagedSkillFork`) | the model's read of a whole forking `SKILL.md` | carry it to the fork (D-RG7-06) |
+| `orchestrators/skill-invocation.ts:582-600` (`stagedSkillSettings`) | the model's read of a non-forking `SKILL.md` | ignored by `start` (R7); see Pitfall 13 |
+
+### The record's interface
+
+Recommended:
+
+- `expect(text, settings, target?)`: the edge resolves the model at `input` (only the edge has `ctx` there, and the warning belongs to that moment) and passes the `PiModel` target. A pending entry holds it.
+- A private `typedStart(settings, target, current)`, called by `messageStarted` and by `runStarting` for an unmatched pending start. It is the only code that calls `setModel`.
+- `start(settings, model)` stays for the model paths and never reads `settings.model` (R7). A unit test pins that `start` with `settings.model` set calls no `setModel`.
+- `messageStarted`, `runStarting`, `settle`, and `sessionStarted` return a promise. `settle` takes `ctx.model`; `sessionStarted` takes a `ModelLookup` (`find`, `hasConfiguredAuth`), as `bridges/hooks/model-resume.ts:31-34` defines one [VERIFIED].
+- `createRunRecord`'s `Pick<ExtensionAPI, ...>` gains `"setModel"`, and its options gain the mark.
 
 ### The session entry
 
-Today [VERIFIED: `<EXT>/orchestrators/run-settings/run-entry.ts:20, 32-38, 56-63`]:
+At `efc43ed0` [VERIFIED: `<EXT>/orchestrators/run-settings/run-entry.ts:20, 22-30, 32-38, 56-64`]: `RUN_SETTINGS_ENTRY_TYPE = "claude-run-settings"`; `LEVEL` is the union of `"off"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`; the open entry is `{ state: "open", restore: LEVEL, set: LEVEL }` and the closed one `{ state: "closed" }`, both with `additionalProperties: false`; `lastRunSettingsEntry` reads only the last entry of the type, and one that does not parse counts as none.
 
-```ts
-export const RUN_SETTINGS_ENTRY_TYPE = "claude-run-settings";
-const RUN_SETTINGS_ENTRY = Type.Union([
-  Type.Object(
-    { state: Type.Literal("open"), restore: LEVEL, set: LEVEL },
-    { additionalProperties: false },
-  ),
-  Type.Object({ state: Type.Literal("closed") }, { additionalProperties: false }),
-]);
-// lastRunSettingsEntry: only the LAST entry of the type counts; one that does not parse counts as none.
-```
-
-Recommended open entry: `{ state: "open", restore: LEVEL, set: LEVEL, restoreModel?: MODEL, model?: MODEL }` with `MODEL = Type.Object({ provider: Type.String(), id: Type.String() }, { additionalProperties: false })`. Both new fields are `Type.Optional`, so:
-
-- An older entry without them still parses and heals only the level, as today.
-- An entry with them, read by an older version of the extension (for example after a downgrade), does not parse because of `additionalProperties: false`, so it heals nothing. That is the safe direction: it leaves the user on the skill's model, as Pi restores it, and the next run starts clean.
-
-The JSON output mode prints every appended entry (run-entry.ts header). Model ids are not secret.
+Recommended open entry: `{ state: "open", restore, set, restoreModel?: MODEL, model?: MODEL }` with `MODEL = Type.Object({ provider: Type.String(), id: Type.String() }, { additionalProperties: false })`, both `Type.Optional`. An older entry parses and heals the level only. A newer entry read by an older extension does not parse and heals nothing (Pitfall 11).
 
 When the record appends:
 
-- **Typed start with a model:** before `pi.setModel`, append `{ state:"open", restore, set: <the current level>, restoreModel: <current>, model: <target> }`. After the switch, if Pi's level differs from `set` (it usually does), append again with `set` = Pi's level. This is today's "append again if Pi kept another level" pattern. If Pi dies between the two appends, the heal sees the current level ≠ `set` and keeps it, which is the level Pi gave the skill model. The model heal still returns the session model, and Pi then sets its default level for that model. Small, and the same class as today.
-- **A second typed start in the run with another model:** the record keeps `restoreModel` from the first start (D-RG7-04 "The return model stays the one from before the run"). It appends with the new `model` target. If the user picked a model between the two starts, the record's "model left" state is cleared, `restoreModel` stays the pre-run model, and the new target is current again. See Open Question 4.
-- **A typed start with effort only, in a run whose record switched the model:** append as today, keeping `restoreModel` and `model`, so the entry stays complete.
-- **Close:** append `{ state: "closed" }` as today.
+- **Typed start with a model:** before `setModel`, append `{ state: "open", restore, set: <current level>, restoreModel, model }`. After the switch, append again with `set` = Pi's level (or the effort's level).
+- **A second typed start with another model:** keep `restoreModel` from the first start (D-RG7-04). Append with the new `model`. A "model left" state from a user's pick is cleared.
+- **A typed start with effort only, in a run whose record switched the model:** append as today, keeping both model fields.
+- **Close:** `{ state: "closed" }`.
 
 ### The cases
 
 | Case | What happens | Evidence |
 |------|--------------|----------|
-| Typed skill with `model: haiku`, no effort | The record switches at `message_start`, and the first request of the run uses haiku. At `agent_settled` the model comes back, then the level | Probe `newsess`: `setModel where:"message_start" ... after:"faux/faux-b"`, then `CALL model:"faux/faux-b"`, then at `agent_settled` `setModel ... after:"faux/faux-a"` [VERIFIED: sandbox] |
-| Second typed skill with another model in the same run | Switches again. The return model stays the first one (D-RG7-04) | Design; Phase 5 already updates an open record |
-| User's `/model` or `set_model` during the run | `model_select` arrives with no marker. The record notes that the model left its target and takes Pi's level as `set` (today's `modelSelected`). At settle the current model ≠ target, so neither the model nor the level comes back | D-RG7-04; `modelSelected` today [VERIFIED: run-record.ts:206-217] |
-| User changes only the level during the run | At settle the model is still the target: return the model, then set the user's level again, because the model return replaced it | Pi's level rule [VERIFIED: agent-session.js:2310-2321] |
-| Killed Pi during a switched run | The session file ends with `model_change` to the skill model. `--continue` starts on it. The early `session_start` heal switches back | Probe `crash`: phase C `session_start ... model:"faux/faux-b"`, then `setModel where:"session_start-heal" ... after:"faux/faux-a"`, then `CALL model:"faux/faux-a"` [VERIFIED: sandbox] |
-| Resume of a session whose skill run closed normally | Pi restores the last `model_change`, which the return wrote, so it starts on the session model. Nothing to heal | Probe `newsess`: the old session file ends with `model_change faux-a` [VERIFIED: sandbox] |
-| `/new` during a switched run | Pi aborts the run. `agent_settled` fires in the old session and the record returns the model there. Then `session_shutdown`, then a new session on the startup model (settings default or `--model`) | Probe `newsess`: `new_session` at t=…0533, `agent_settled` at …0574, `setModel where:"agent_settled"`, `session_shutdown reason:"new"`, `session_start reason:"new" model:"faux/faux-a"` [VERIFIED: sandbox]. The new runtime runs `createRuntime` again, and its `buildSessionOptions` reads the CLI and settings, not the old session [VERIFIED: `<PI>/main.js:742, 756-767`] |
-| Older entry without the model fields | Parses. Level heal only | Optional fields |
-| Pi's resume check of the hooks bridge (`model-resume.ts`) after a crash heal | The heal runs first (`registerRunSettingsEarly` is registered before the bridge). The resume check compares "the branch's selection … only when it is the current model" with the fresh model. After the heal, the branch's last `model_change` is the session model, which our heal just appended, so the check sees the healed state | [VERIFIED: `<EXT>/bridges/hooks/model-resume.ts` header lines 12-19: "The restored model is the branch's selection ... It counts only when it is the current model"]. Our heal's own `model_select` must be marked so that it runs no `PostModelSwitch` |
-| Heal when the restore model is gone or has no key | `find` returns undefined or `hasConfiguredAuth` is false: debug line, no switch, level heal as today, append closed | NFR-2 |
+| Typed skill with `model: haiku`, no effort | Switch at `message_start`; the first request uses haiku. At `agent_settled` the model comes back, then the level | Probe `newsess` [VERIFIED: sandbox] |
+| Second typed skill with another model in the same run | Switches again; the return model stays the first | D-RG7-04 |
+| User's `/model` during the run | `model_select` without the mark; the record notes "model left" and takes Pi's level as `set`. At settle the model differs from T, so neither comes back | D-RG7-04, R4; `modelSelected` [VERIFIED: run-record.ts:254-265] |
+| User changes only the level during the run | At settle the model is still T: return the model, then set the user's level again (R4) | Pi's level rule [VERIFIED: agent-session.js:2310-2321] |
+| Killed Pi during a switched run | The session file ends with `model_change` to T; `--continue` starts on it; the early `session_start` heal switches back | Probe `crash` [VERIFIED: sandbox]; the harness has `continue-after-crash` |
+| `/new` during a switched run | `agent_settled` in the old session returns the model; the new session starts on the startup model | Probe `newsess` [VERIFIED: sandbox] |
+| Heal and the hooks bridge's resume check | `registerRunSettingsEarly` (198) runs before the bridge (267), so the heal's `model_change` comes first, and its marked `model_select` runs no hook | `<EXT>/bridges/hooks/model-resume.ts` header [VERIFIED] |
+| Heal when the restore model is gone or has no key | Debug line, no switch, level heal, append closed | NFR-2 |
+| A typed fork that ends inline | Runs as a typed start without a fork: switches (questioned ruling 1, Option A) | `edge/skill-aliases.ts:230-233`, `edge/command-invocation.ts:131-139` [VERIFIED] |
 
-### What `pi.setModel` does (question 4 of the prompt)
+### What `pi.setModel` does
 
-- **Session file:** one `model_change` entry per call, even to the current model, and one `thinking_level_change` when the level changes [VERIFIED: probe sessions: `model_change faux-b`, `thinking_level_change minimal`, …, `model_change faux-a`, `thinking_level_change low`]. Our heal and return each add a pair. JSON mode shows them.
-- **Settings:** none. `persist` is never passed by the extension binding, so `settings.json` stays byte-identical (07-UPSTREAM-PROBE pm1, pm2) [VERIFIED: `<PI>/core/agent-session.js:2957-2961` `setModel: async (model) => { if (!this._modelRuntime.hasConfiguredAuth(model.provider)) return false; await this.setModel(model); return true; }`].
-- **Thinking level:** reset at every switch (Q1). That is why the record handles the level even when the skill sets no effort (D-RG7-04).
-- **Missing key:** `false`, with no change, when the provider has no configured auth. A throw of `No API key for <provider>/<id>` when `hasConfiguredAuth` is true but `checkAuth` fails (for example an expired OAuth token or a key command that fails). The record must treat both as "the switch did not happen": no target, a debug line, and the warning of D-RG7-03 with reason `no-key`. The `false` case should never happen in practice, because the resolver already filtered on `getAvailable()`.
-- **Prompt cache:** Pi's cache warmer stops warming when the current model differs from the request's model (`cacheContextIsCurrent(model)`, pre-compaction read of `<PI>/core/sdk.js:213-223`). Each switch starts a cold prompt cache on the new model, and the return starts cold again on the session model. This is the cost that D-RG7-01's docs line should name. Claude Code pays the same cost.
-- **Context window and compaction:** `_exceedsCompactionThreshold(this.model, …)` is checked before the next assistant response (pre-compaction read of `<PI>/core/agent-session.js:489-503`). All Claude models in the catalog have a 1,000,000-token window, so a switch between Claude models does not change the threshold. A switch to a smaller model (for example a non-Claude `provider/id` value, or a provider whose model has a smaller window) can compact the session before the first request of the skill run, on the skill's model. The compaction stays after the return. See Pitfall 6.
-- **Equal model:** a switch to the current model still appends `model_change` and still resets the level, but fires no `model_select` [VERIFIED: agent-session.js:2145-2146]. The record must skip `setModel` when the target equals the current model.
-- **Switch in `before_agent_start`:** used by `runStarting` for an unmatched pending start. Pi says it supports model selection there: "Normalize images after before_agent_start so extension-driven model selection determines the resize profile used for the request and history." [CITED: `<PI>/core/agent-session.js:1599-1600`]. This path was not probed.
+Unchanged from the first research, with the line ranges spot-checked:
 
-## The warning (question 5 of the prompt)
+- **Session file:** one `model_change` per call and one `thinking_level_change` when the level changes. JSON mode shows them.
+- **Settings:** none; the extension binding never passes `persist` [VERIFIED: agent-session.js:2957-2961].
+- **Thinking level:** reset at every switch (Q1).
+- **Missing key:** `false` with no change when the provider has no configured auth; a throw `No API key for <provider>/<id>` when `checkAuth` fails. Both mean "no switch": a debug line and the warning with reason `no-key`. `false` should not happen, because the resolver filters on `getAvailable()`.
+- **Prompt cache:** each switch, and the return, starts cold on the new model (R8). Claude Code pays the same cost.
+- **Context window and compaction:** a switch to a smaller window can compact the session before the skill's first request, and the compaction stays after the return (R8, Pitfall 6).
+- **Equal model:** appends `model_change` and resets the level, but fires no `model_select` (R3, Pitfall 2).
+- **Switch in `before_agent_start`:** Pi's comment says extension-driven model selection there decides the request [CITED: `<PI>/core/agent-session.js:1599-1600`]. Not probed.
 
-- **Where:** at the typed start, in the edge, where the resolver runs. That is `edge/skill-aliases.ts` (`inputResult` → `record.expect(result.text, outcome.settings)`) and `edge/command-invocation.ts:125-126` (pre-compaction read). The edge already opens a notification run for a skill abort, with origin `openNotificationRun(pi, { kind: "command", commandId: "skill", invocationId })` and `notifyUsageError`.
-- **How often:** once per typed start whose value resolves to `unavailable`. A run with two such starts shows two warnings. The once-per-typed-start rule matches Claude Code, which reports per turn. No per-session latch, because the user may add a key between runs.
-- **Severity:** `warning`. The run still happens (the "carried out but short" rule of the severity model).
-- **Recommended text,** following the out-of-band pattern of `docs/output-catalog.md` ("Stop hook override cap reached.": a summary line, a blank line, a detail line [VERIFIED: `docs/output-catalog.md:5699-5707`]):
+## A fork (D-RG7-06)
 
-  ```text
-  Skill model not available.
+### Where the fork's agent definition is built
 
-  Skill "demo:review" sets model "opus", which no provider with a key offers; the run uses the session's model.
-  ```
+`createForkRunner`'s `run(start, ctx)` (`orchestrators/fork/run-fork.ts:576-633`) resolves the agent with `resolveForkAgent(start.name, start.fork.agent, start)` (586), computes `thinking = forkThinking(start.settings?.effort)` (603), and builds the definition with `childDefinition(definition, thinking, ...)` for the background lane (606) and the waiting lane (627). `childDefinition` (253-263) spreads `thinking` and adds `subagentOnlyExtensions: [FORK_CHILD_ENTRY]` [VERIFIED: `<EXT>/orchestrators/fork/run-fork.ts:253-263, 576-633`]. The model belongs next to `thinking` there, spread last, so it wins over the agent's.
 
-  Variants of the detail, one per reason: `… which names no model that Pi knows; …` (unknown) and `… which no provider with a key offers; …` (no-key). For a command, use `Command "demo:deploy"`. The value is the plugin author's text: print it JSON-quoted and cut to a fixed length (Security).
-- **Catalog:** a new "Out-of-band notifications" section, `### Skill model not available (FMRUN-05 / D-RG7-03)`, with `<!-- catalog-state: skill-model-unavailable -->`, and a lock test of its byte form in the style of `test/architecture/hooks-cap-notify.test.ts`. The JSON mode needs a schema entry for the new kind if the JSON strategy uses a closed kind set. Check `shared/notification-types.ts` when planning.
-- **Print mode:** the warning still goes through `notify`, which in print mode follows 06 R7. Nothing is special here.
+`ForkAgentDefinition` already has `readonly model?: string` (line 23) and `thinking?: string` (30) [VERIFIED: `<EXT>/domain/fork-agent.ts:23, 30`]. The built-in agents (`general-purpose`, `Explore`, `Plan`) set no model. A plugin agent copy takes the generated file's `model` through `settingFields` (170-181), which holds the `--map-model` value or `""`.
 
-## Install, `info`, docs (question 6 of the prompt)
+`ForkStart` is `{ name, task, fork, settings: RunSettings | undefined, sessionId, cwd, projectTrusted, mode, stop? }` [VERIFIED: run-fork.ts:104-120]. Recommended: add `model?: string`, the resolved `provider/id` from the edge. The runner does not resolve and does not warn: it has no notify, and the edge already notifies for the fork (`notifyForkInline`).
 
-Every pin of `model` as a dropped field [VERIFIED: `git grep "dropped fields" bcd469e5`]:
+The registration goes over `RUNTIME_AGENT_REGISTER_CHANNEL = "pi-subagents:runtime-agent-register:v1"` with `registerRuntimeAgent(events, name, definition: object)` [VERIFIED: `<EXT>/platform/subagent-bus.ts:43, 162-185`]. `DelegationRequest` is `{ requestId, ownerRunId, nodeId, agent, task, cwd, thinking? }` (197-205), with no `model`, and `SpawnRequest` is `{ requestId, agent, task, extensionBindings }` (430-435). So the model travels only in the registered definition. No bus schema changes.
+
+### What pi-subagents 0.89.2 accepts, and how it resolves the model
+
+- **Registration:** `validateDefinition` accepts `model` as an optional string (`validateOptionalString`, line 183) and refuses `fallbackModels` (184-185). `toAgentConfig` copies `model` (292) [VERIFIED: `<PSA>/src/agents/runtime-agent-registry.js:149-243, 292`].
+- **User settings:** `applyRuntimeAgentSettings` applies `subagents.defaultModel`, `defaultProvider`, `defaultThinking`, and `agentOverrides` to runtime agents; its doc says "A definition `model` still wins over `defaultModel`" [VERIFIED: `<PSA>/src/agents/agents.js:1454-1462`; `runtime-agent-registry.js:386-394`]. So today a fork with no model runs on the user's `subagents.defaultModel` when one is set. A per-fork name (`<claude>-fork-<8 chars>`, D-RG6-03) is not one a user's `agentOverrides` can name ahead of time [ASSUMED].
+- **Waiting lane:** the structured delegation reaches `executeDelegated` (`<PSA>/src/runs/foreground/subagent-executor.js:8002-8022`, through `registerPromptTemplateDelegationBridge`, `src/extension/index.js:677-686`), which calls the single-run path. There, `availableModels = ctx.modelRegistry.getAvailable()`, `modelOrigin = resolveModelOrigin({ explicitModel: params.model, agentModel: agentConfig.model, parentModel })`, and `resolveEffectiveSubagentModel(params.model, agentConfig.model, parentModel, availableModels, agentConfig.modelProvider ?? currentProvider, { scope, source, knownProviders })` (3656-3673) [VERIFIED]. A definition model has origin `configured` (`model-resolution.js:357-366`) and resolves as source `inherited`. `resolveSubagentModelOverride` (326-349) matches an exact `fullId` first; an inherited model that does not resolve passes through unchecked (340-342). Only an explicit request model throws `Unknown subagent model` (273-280) [VERIFIED: `<PSA>/src/runs/shared/model-resolution.js`]. The in-process child then calls `pi.resolveCliModel({ cliModel: launch.model, modelRuntime })` and `createAgentSession({ model })` (`<PSA>/src/runs/shared/child-session.js:543-553`) [VERIFIED].
+- **Background lane:** the single async run resolves `resolveSubagentModelOverride(params.modelOverride ?? agentConfig.model, ...)` and turns an error into `formatAsyncStartError` (`<PSA>/src/runs/background/async-execution.js:1747-1762`) [VERIFIED]. How the child process receives the model was not traced [ASSUMED: the same `provider/id`, which the child's own registry must hold, as it holds the parent's providers through the same settings].
+- **Model verification:** the foreground run arms a check when `verifyModel = Boolean(candidate) && !options.modelOverrideFromParent` (`<PSA>/src/runs/foreground/execution.js:1899`), and `modelOverrideFromParent` is true only for origin `inherited`, so a definition model is checked. `formatSubagentModelVerificationError` passes when the reported model equals the expected `fullId`'s `id` (`model-resolution.js:10-32`) [VERIFIED]. The faux provider reports `model.id` (`<PI-AI>/providers/faux.js:198`), so a scripted child passes [VERIFIED: grep of the line this session].
+- **Model scopes:** `resolveModelScopesForAgent` may warn or refuse a model outside a user's configured scope [VERIFIED: call at subagent-executor.js:3662; the scope rules were not read, ASSUMED].
+
+### What happens when the model cannot run
+
+Our resolver passes only a model from `getAvailable()`, so pi-subagents never sees a model without a key. An unknown or keyless value sets no `model` (D-RG7-06), and the edge shows the D-RG7-03 warning. The fork then runs on the agent's own model, or on `subagents.defaultModel`, or on the parent's model, as it does today.
+
+### Where the frontmatter `model` is at each fork start point
+
+| Start point | Who starts | Settings source | Where the edge can resolve |
+|-------------|------------|-----------------|----------------------------|
+| Typed skill | user | `invokeSkill` outcome `settings` (`skill-invocation.ts:259`) | `edge/skill-aliases.ts` before `runTypedFork` (238-257) |
+| Typed command | user | `sendOutcome` (`command-invocation.ts:280`) | `edge/command-invocation.ts` before `runTypedFork` (146-163) |
+| Whole `SKILL.md` read | model | `stagedSkillFork` (`skill-invocation.ts:572`) | `edge/skill-read.ts` `forkedRead` (130-167) |
+| `run_plugin_command` | model | `sendOutcome` | `edge/command-tool.ts` `forked` (149-193) |
+
+All four hold `ctx`. Recommended: one edge helper resolves once per start and warns once, and the result goes both into `ForkStart.model` and, for a typed start, into the inline callback, so an inline end does not resolve or warn a second time.
+
+### The main session's record and an inline end
+
+A fork that runs in a child starts no run setting in the main session: the typed fork path calls `forks.run`, not `record.expect` (D-RG6-04) [VERIFIED: `<EXT>/edge/fork-output.ts:132-178`]. `ForkEnd` has inline reasons `not-loaded` and `child`, and a typed `refused` end also runs inline with the child notice [VERIFIED: run-fork.ts; fork-output.ts:132-178]. The inline callbacks:
+
+- Typed skill: `inline = () => inputResult(outcome, event, record, ...)`, which calls `record.expect` (`skill-aliases.ts:230-233`).
+- Typed command: `inline` calls `record.expect(result.text, settings)` (`command-invocation.ts:131-139`).
+- Model's read: `inlineRead(request, ctx)` then `notifyForkInline` (`skill-read.ts:150-158`); the read path calls `record.start`.
+- Model's tool: `inline()` then `notifyForkInline` (`command-tool.ts:172-181`); the tool path calls `record.start`.
+
+So a typed inline end switches the session model and a model-started one does not, unless the plan adds a special case. See questioned ruling 1.
+
+### The plugin agent's own model against the skill's
+
+Claude Code runs a fork on the skill's model over the agent's (07-UPSTREAM-PROBE). With the model spread last in `childDefinition`, the skill's `provider/id` replaces the plugin agent copy's `model`. With no skill model, the agent's mapped model stays, as today.
+
+### How a scenario reads the model of the child's calls
+
+The waiting fork's child calls the scripted player in the same process, so "the model calls run on these models:" shows it (template: `fork.feature:313-342`). The background lane's registration log of the stand-in, once it logs the definition, shows the registered `model`. Claude Code's fork model under RPC `spawn` is on 07-UPSTREAM-PROBE's "Not verified" list, so no scenario pins an upstream claim about it.
+
+## The warning
+
+### As built
+
+The fork's inline notice is the closest precedent. `notifyForkInline` opens a command-origin run (`forkNoticeRun`, `fork-output.ts:74-84`) and calls `notifyDiagnostic(ctx, run, header, [line])` with the header `` `${what} ${subject.shown} ran in this session, not in a child.` `` (87-99) [VERIFIED: `<EXT>/edge/fork-output.ts:74-99`]. `notifyDiagnostic` emits the raw kind `diagnostic` and does nothing for an empty line list [VERIFIED: `<EXT>/shared/notification-dispatch.ts:392-403`]. Its severity is fixed: `diagnostic: "warning"` [VERIFIED: `<EXT>/shared/notification-resolve.ts:651`]. The notice has no `docs/output-catalog.md` section; `docs/skills-commands-compatibility.md:280` documents it. A scenario step reads it: "the turn reports this warning diagnostic:" with `header` and `line` rows [VERIFIED: `<REPO>/features/skill/fork.feature:70-72`].
+
+### Recommendation
+
+- **Where:** the edge helper of the fork section, at the typed start (at `input`) and at a model-started fork. Never at a model-started start that does not fork (R7: nothing to warn about).
+- **How often:** once per start whose value resolves to `unavailable`. No session latch.
+- **Kind:** `diagnostic` through `notifyDiagnostic`, run origin as `forkNoticeRun` builds it. No wire, schema, or catalog change. Document the text in `docs/skills-commands-compatibility.md` beside the fork notice.
+- **Text (proposal, R1):**
+  - header: `The skill /skill:demo-review runs on this session's model.` (`The command ...` for a command; the typed or Claude-form name as `shown` gives it)
+  - line, unknown: `pi has no model named "banana".`
+  - line, no key: `No provider with a key offers the model "opus".`
+  - The value is the plugin author's text: JSON-quote it and cut it to 64 characters, as D-RG5-06 does for an effort value.
+
+### If the maintainer wants a new kind instead
+
+Plan 06-07 added `fork-result`. A new raw kind touches these files [VERIFIED: `git diff bcd469e5..efc43ed0` of the `fork-result` change, read this session]:
+
+- `shared/notification-types.ts` (a surface interface and the `RawSurface` union member)
+- `shared/notification-resolve.ts` (`RAW_SURFACE_SEVERITY` and the `resolveRawSurface` case)
+- `shared/notification-grammar.ts` (`formatRawSurface` case)
+- `shared/notification-json.ts` (`wireRawSurface` case)
+- `shared/notification-wire.ts` (the payload and the `NOTIFICATION_PAYLOAD_SCHEMA` union member)
+- `shared/notification-dispatch.ts` (`isRawOutcome` case and the `notify*` helper)
+- `schema/claude-plugin.schema.json` (one `anyOf` entry)
+- `docs/json-output.md` (a `####` section with a `<!-- fields: kind:... -->` block; the file now has 26 such kind sections, grep count)
+- `docs/output-catalog.md` (a section with `<!-- catalog-state: ... -->`)
+- Tests: `test/shared/notification-{types,resolve,grammar,json,wire,dispatch}.test.ts`, `test/architecture/wire-schema.test.ts`, `test/architecture/json-output-docs.test.ts`, `test/architecture/catalog-uat/catalog-wire.test.ts`.
+
+## Install, `info`, docs
+
+`UNHONORED_FIELDS` at `efc43ed0` holds `"model"`, `"hooks"`, and `"paths"`, with the comment `// Runs the invocation on another model; Pi keeps the session's model.` above `"model"` [VERIFIED: `<EXT>/domain/invocation-frontmatter.ts:14-21`]. `invocationFieldWarnings` builds `` `[${sourceName}] dropped fields: ...` `` at line 76, then the unknown effort line, then the unknown context line [VERIFIED: 69-95].
+
+Every pin of `model` as a dropped field [VERIFIED: `git grep -n "dropped fields"` at `efc43ed0`]:
 
 | Kind | File | Line(s) | What it pins |
 |------|------|---------|--------------|
-| Source | `<EXT>/domain/invocation-frontmatter.ts` | 10-11 | `// Runs the invocation on another model; Pi keeps the session's model.` / `"model",`. Plan 05-07 rewrites this file (`invocationFieldWarnings`). Phase 7 edits whatever 05-07 leaves |
-| Source | `<EXT>/bridges/commands/staged-command.ts` | 203-213, 308 | `frontmatterWithManifestModel` adds a map entry's `model` to the frontmatter that the dropped-fields line reads. After D-RG7-07 it has no purpose and is removed |
-| Unit test | `test/domain/invocation-frontmatter.test.ts` | 22, 37 | `"[greet] dropped fields: model, hooks"` and the full list |
-| Unit test | `test/bridges/commands/stage.test.ts` | 293, 875 | `[deploy] dropped fields: model`, `[acme-tools/lint] dropped fields: model, effort` |
-| Unit test | `test/bridges/commands/staged-command.test.ts` | 146, 386, 702, 722 | `droppedFields: "[deploy] dropped fields: model"` and others |
-| Unit test | `test/bridges/skills/stage.test.ts` | 1465, 1477 | `[review] dropped fields: model, effort`, `[helper] dropped fields: model` |
-| Scenario | `features/skill/frontmatter.feature` | 29, 57 | `[review] dropped fields: model, effort`, the full list |
-| Scenario | `features/slash-command/frontmatter.feature` | 26, 57 | `[deploy] dropped fields: model, effort`, the full list |
-| Scenario | `features/slash-command/manifest-forms.feature` | 698-725 | "A command map entry's model is reported as a dropped field": `[alpha] dropped fields: model`. It must become a scenario where the map's `model` runs the command on that model |
-| Doc | `docs/skills-commands-compatibility.md` | 92 | "`disallowed-tools`, `model`, `effort`, … are dropped" |
-| Doc | `docs/research/parity-gaps/skills-commands.md` | 161, 267-276 | the dropped row and SKILL-08 / CMD-05 |
+| Source | `<EXT>/domain/invocation-frontmatter.ts` | 15-16 | the comment and `"model",` |
+| Source | `<EXT>/bridges/commands/staged-command.ts` | 211-222, 316-320 | `frontmatterWithManifestModel` and its one call; removed with questioned ruling 2, Option A |
+| Unit test | `test/domain/invocation-frontmatter.test.ts` | 22, 37, 48, 53, 171, 198, 255 | `[greet] dropped fields: model, hooks`; `paths, hooks, model`; `model, paths`; `model`; `[review] dropped fields: model`; `[s] dropped fields: model` |
+| Unit test | `test/bridges/commands/stage.test.ts` | 293, 875 | `[deploy] dropped fields: model`, `[acme-tools/lint] dropped fields: model` |
+| Unit test | `test/bridges/commands/staged-command.test.ts` | 150, 398, 419, 445, 745, 765 | `model`, `model, paths`, `[build/web] ...: model`, `paths, model` |
+| Unit test | `test/bridges/skills/stage.test.ts` | 1465, 1500, 1516 (titles at 1443, 1492, 1508, 1520, 1570) | `[review] dropped fields: model`, `[helper] dropped fields: model` |
+| Scenario | `features/skill/frontmatter.feature` | 29 (scenario at 12), 99 (scenario at 76); check 104 | `[review] dropped fields: model`; `[audit] dropped fields: paths, hooks, model`; "A skill that sets only fields pi honors ..." may gain `model` |
+| Scenario | `features/slash-command/frontmatter.feature` | 26, 81 | `[deploy] dropped fields: model`; `[audit] ...: paths, hooks, model` |
+| Scenario | `features/slash-command/manifest-forms.feature` | 699-725 | "A command map entry's model is reported as a dropped field": `[alpha] dropped fields: model`. It becomes a run scenario |
+| Doc | `docs/skills-commands-compatibility.md` | 92 | "`model`, `hooks`, and `paths` are dropped. ..." |
+| Doc | `docs/research/parity-gaps/skills-commands.md` | 161 | the dropped row |
+| Doc | `docs/prd/pi-claude-marketplace-prd.md` | 436 | CM-5, the general line format; check only |
 
-Phase 5 plans 05-07 (frontmatter) and 05-08 (docs) already change several of these rows for `effort` and `disallowed-tools`. Phase 7's install plan runs after them and edits the result.
-
-`info`: no line of `info` names skill frontmatter fields. Nothing changes there [ASSUMED: from the absence of a `model` pin in `features/plugin/info*.feature`; not searched line by line].
+`info`: no `info` line names skill frontmatter fields [ASSUMED: no `model` pin under `features/plugin/info*.feature`; not searched line by line].
 
 ## Architecture Patterns
 
 ### System Architecture Diagram
 
 ```text
- user types "/demo:review x"
+ user types "/skill:demo-review x"  (or "/demo:deploy x")
         |
         v
- [input] edge/skill-aliases.ts or edge/command-invocation.ts
-        |  orchestrators/{skill,command}-invocation: runSettingsOf(frontmatter) -> {effort, limits, model:"haiku"}
-        |  edge builds ModelSnapshot from ctx.model + ctx.modelRegistry.getAll()/getAvailable()
-        |  domain/claude-model.ts resolveClaudeModel("haiku", snapshot)
-        |        |-- none ---------------> no model switch
-        |        |-- unavailable --------> notify warning (D-RG7-03); effort still applies
-        |        '-- model faux/claude-haiku-5-5
-        v
- record.expect(text, settings, target)          (pending start, keyed on text)
+ [input] edge/skill-aliases.ts | edge/command-invocation.ts
+        |  orchestrators/{skill,command}-invocation -> runSettingsOf -> {effort, limits, model:"haiku"}, fork?
+        |  edge helper: snapshot(ctx.model, getAll, getAvailable) -> domain/claude-model.ts resolveClaudeModel
+        |        |-- none ---------> no target
+        |        |-- unavailable --> notifyDiagnostic warning (D-RG7-03); effort still applies
+        |        '-- model T
         |
-        v
- [message_start of the user message]  edge/run-settings.ts (async handler)
-        |  record.messageStarted -> typedStart:
-        |     read model M0 + level L0 -> append open {restore:L0, set:L0, restoreModel:M0, model:T}
-        |     own.mark(T) -> await pi.setModel(T) -------------------+
-        |                                                            | Pi: appendModelChange, setThinkingLevel(Pi rule),
-        |                                                            | await model_select handlers in order:
-        |                                                            |   hooks bridge: own.is(T) -> skip (before clearModelSwitch)
-        |                                                            |   record.modelSelected: own -> skip
-        |     own.clear() <------------------------------------------+
-        |     effort? set it : set := Pi's level -> append open again if changed
-        v
- Pi's requests of the run use T
+        |-- fork? --yes--> forks.run({..., model: T}) --> run-fork.ts childDefinition {...agent, thinking, model: T}
+        |                      |                              --> pi-subagents: exact provider/id from the parent's
+        |                      |                                  getAvailable(); child runs on T; main model unchanged
+        |                      '-- inline end --> inline() --> record.expect(...) (questioned ruling 1)
         |
-        |   (user /model during the run -> model_select unmarked -> record: "model left")
-        v
- [agent_settled]  record.settle:
-        read model M1 + level L1 FIRST
-        M1 == T ? own.mark(M0); await pi.setModel(M0); own.clear(); set level (L1 == set ? L0 : L1)
-                : leave model and level
+        '-- no fork --> record.expect(text, settings, T)          (pending start)
+                              |
+                              v
+ [message_start] edge/run-settings.ts (async) -> record.messageStarted -> typedStart:
+        read M0, L0 -> append open {restore:L0, set:L0, restoreModel:M0, model:T}
+        own.begin(T) -> await pi.setModel(T) ------------------------+
+                                                                     | Pi: model_change, level by Pi's rule,
+                                                                     | await model_select handlers in order:
+                                                                     |   hooks bridge (index.ts:267): own(T) -> skip
+                                                                     |   record (index.ts:498): own(T) -> skip
+        own.end() <--------------------------------------------------+
+        effort (clamped for T) ? set it : set := Pi's level -> append open again if changed
+        |
+ Pi's requests of the run use T   (user /model -> model_select unmarked -> record "model left")
+        |
+ [agent_settled] record.settle(ctx.model): read M1, L1 FIRST
+        M1 == T ? own.begin(M0); await pi.setModel(M0); own.end(); level := (L1 == set ? restore : L1)
+                : leave both
         append closed
-        |
- [crash instead] --> next session_start (early handler): same steps from the last open entry (find + hasConfiguredAuth)
+ [crash instead] -> next session_start (early handler): heal from the last open entry, model first
 ```
+
+The model paths (skill read, `run_plugin_command`) call `record.start(settings, ctx.model)` and never switch (R7).
 
 ### Recommended Project Structure
 
 ```text
 extensions/pi-claude-marketplace/
-├── domain/claude-model.ts              # MODEL_MAP (moved), aliasModel/fullModelId, resolveClaudeModel
-├── domain/run-settings.ts              # + model
-├── shared/own-model-switch.ts          # createOwnModelSwitches(): mark/clear/isOwn(model)
+├── domain/claude-model.ts                  # new: MODEL_MAP (moved), aliasModel, fullModelId, resolveClaudeModel
+├── domain/run-settings.ts                  # + model
+├── shared/own-model-switch.ts              # new: createOwnModelSwitches(): begin(model) / end() / isOwn(model)
 ├── orchestrators/run-settings/
-│   ├── run-record.ts                   # async typed start, settle, heal; model fields
-│   └── run-entry.ts                    # optional restoreModel/model in the open entry
-├── edge/run-settings.ts                # handlers become async and return the promise
-├── edge/skill-aliases.ts, edge/command-invocation.ts   # resolve + warn at the typed start
-├── bridges/hooks/model-switch.ts       # skip own switches before clearModelSwitch
-├── bridges/agents/convert.ts           # imports the moved table
-└── shared/notification-dispatch.ts     # notifySkillModelUnavailable (name a suggestion)
+│   ├── run-record.ts                       # typedStart; async messageStarted/runStarting/settle/sessionStarted
+│   └── run-entry.ts                        # optional restoreModel/model
+├── orchestrators/fork/run-fork.ts          # ForkStart.model; childDefinition spreads model last
+├── edge/run-model.ts                       # new: snapshot + resolve + notifyDiagnostic warning (name a suggestion)
+├── edge/run-settings.ts                    # async handlers; settle(ctx.model); heal lookup
+├── edge/skill-aliases.ts, edge/command-invocation.ts   # resolve at the typed start; pass T to expect and to the fork
+├── edge/skill-read.ts, edge/command-tool.ts            # resolve for a model-started fork only
+├── bridges/hooks/model-switch.ts, event-router.ts      # skip own switches before clearModelSwitch
+├── bridges/agents/convert.ts               # imports the moved table
+├── bridges/commands/staged-command.ts      # stage the map's model; drop frontmatterWithManifestModel
+├── domain/invocation-frontmatter.ts        # model leaves UNHONORED_FIELDS
+└── index.ts                                # create the mark; pass it to the record and the bridge
 features/
-├── skill/run-model.feature             # new
-├── slash-command/run-model.feature     # new, or scenarios in an existing command file
-├── hook/model-switch.feature           # + "a skill's switch runs no PostModelSwitch hook"
-└── lib/scripted-model/extension.ts     # model in the call log; second provider
+├── skill/run-model.feature                 # new
+├── slash-command/run-model.feature         # new
+├── skill/fork.feature, slash-command/fork.feature   # + fork model scenarios
+├── hook/model-switch.feature               # + own switch runs no PostModelSwitch
+├── skill/frontmatter.feature, slash-command/frontmatter.feature, slash-command/manifest-forms.feature  # updated pins
+├── lib/scripted-model/extension.ts         # model in the call log; second provider
+├── lib/subagent-launch-stand-in.ts         # log the registered definition's model
+└── step_definitions/model.steps.ts         # "the model calls run on these models:", "pi's model is {string}"
 ```
 
 ### Pattern 1: Read everything, then change
 
-**What:** every place that may undo a switch reads the current model and level into locals before any `await`. It then decides from those locals only.
-**When to use:** `settle`, `close` in `runStarting`, and `sessionStarted`.
-**Example:**
+Every place that may undo a switch reads the current model and level into locals before any `await`, then decides from those locals only (`settle`, `close` in `runStarting`, `sessionStarted`).
 
 ```ts
 // Pattern only; field names are suggestions.
-async function close(): Promise<void> {
+async function close(current: PiModel | undefined): Promise<void> {
   const record = open;
   open = undefined;
+  clearChild();
   if (record === undefined) return;
-  const model = currentModel();          // ctx.model passed in, or a getter
   const level = pi.getThinkingLevel();
-  if (record.target !== undefined && sameModel(model, record.target) && record.restoreModel !== undefined) {
-    await switchOwn(record.restoreModel); // mark, await pi.setModel, clear, try/catch
+  if (record.model !== undefined && !record.modelLeft && sameModel(current, record.model) && record.restoreModel !== undefined) {
+    await switchOwn(record.restoreModel);
     pi.setThinkingLevel(level === record.set ? record.restore : level);
   } else if (record.set !== undefined && level === record.set) {
     pi.setThinkingLevel(record.restore);
@@ -546,99 +661,105 @@ async function close(): Promise<void> {
 }
 ```
 
-The `currentModel` getter needs a source. `ExtensionAPI` has no `getModel`. The handlers receive `ctx.model`, so the edge passes it as an argument (`settle(ctx.model)`), as `messageStarted` already does.
-
 ### Pattern 2: Only the typed path switches
 
-`RunRecord.start(settings, model)` is the model's entry point (05-05) and keeps ignoring the model. The typed path gets its own internal function (`typedStart(settings, target, current)`), called by `messageStarted` and by `runStarting` for an unmatched pending start. One test pins that `start` with `settings.model` set calls no `setModel`.
+`start(settings, model)` stays the model paths' entry and never reads `settings.model`. `typedStart` is private and reached only from `messageStarted` and `runStarting`. One unit test pins that `start` with `settings.model` set calls no `setModel` (R7).
 
-### Pattern 3: Own-switch marker, dependency-injected
+### Pattern 3: Own-switch mark, injected
 
 ```ts
 // shared/own-model-switch.ts (suggested)
 export interface OwnModelSwitches {
-  readonly begin: (model: { provider: string; id: string }) => void;
+  readonly begin: (model: { readonly provider: string; readonly id: string }) => void;
   readonly end: () => void;
-  readonly isOwn: (model: { provider: string; id: string }) => boolean;
+  readonly isOwn: (model: { readonly provider: string; readonly id: string }) => boolean;
 }
-export function createOwnModelSwitches(): OwnModelSwitches { /* one slot */ }
+export function createOwnModelSwitches(): OwnModelSwitches { /* one slot holding the target */ }
 ```
 
-`index.ts` creates one per extension load and passes it to `createRunRecord` and to the hooks bridge (a new option of `registerHooksBridgeWith`, or of `ModelSwitchOptions`). The bridge checks `own.isOwn(event.model)` first in `modelSelectHandlerFor`, before `startModelSwitchHooks`. `isOwn` compares the target, so a user's switch to another model during our `checkAuth` await is not hidden (Pitfall 5).
+`index.ts` makes one per extension load and passes it to `createRunRecord` and to `registerHooksBridge`. The bridge checks `isOwn(event.model)` in `modelSelectHandlerFor` before `startModelSwitchHooks` (R5).
 
-### Pattern 4: Warning through the chokepoint
+### Pattern 4: Resolve once in the edge, warn through the chokepoint
 
-The edge receives `{ kind: "unavailable", reason }` and calls one new helper in `shared/notification-dispatch.ts`. The record never notifies.
+The edge helper builds the snapshot, calls `resolveClaudeModel`, warns through `notifyDiagnostic`, and returns the target. The record and the fork runner never notify.
 
 ### Anti-Patterns to Avoid
 
-- **Switching inside `start`:** it would switch the model on the model's own start paths after 05-05 and break D-RG7-01.
-- **Calling `setModel` for the current model:** it appends `model_change` and resets the level with no `model_select` (Pitfall 2).
-- **Fire-and-forget `setModel` in a sync handler:** the first request could go out before the switch. Pi awaits async handlers, so make the handler `async` and return the promise.
+- **Switching inside `start`:** it would switch on the model's own start paths (R7).
+- **Calling `setModel` for the current model** (R3).
+- **Fire-and-forget `setModel` in a sync handler:** the first request could go out before the switch.
 - **Reading the level after the model return:** Pi has already replaced it.
-- **A global boolean marker:** see Alternatives.
-- **Writing the user's default model:** never pass `persist`. The extension binding cannot anyway.
+- **Resolving the fork's model in the runner:** the runner cannot notify, and an inline end would resolve twice.
+- **Passing a model that is not in `getAvailable()` to pi-subagents:** an inherited model that does not resolve passes through unchecked and fails later in the child.
 
 ## Don't Hand-Roll
 
 | Problem | Don't Build | Use Instead | Why |
 |---------|-------------|-------------|-----|
-| Folding `claude-sonnet-5.5`, `us.anthropic.claude-sonnet-5-5`, dated and `-v1` ids to one name | A new regex | `canonicalModelName` in `domain/components/hooks/claude-model-names.ts` | Already pinned to Claude Code's table and used by `PostModelSwitch` matchers |
-| Knowing which providers have a key | Reading env vars or `auth.json` | `ctx.modelRegistry.getAvailable()` and `hasConfiguredAuth` | Pi owns auth resolution: OAuth, key commands, and env names |
-| The model to restore after a crash | A side file under the extension root | The Phase 5 session entry | It already heals the level, and it lives with the session |
-| The level Pi gives a model | Copying `_getThinkingLevelForModelSwitch` | Read `pi.getThinkingLevel()` after `setModel` | Pi's settings can change; read the result |
-| A fork's model | A second resolver | `resolveClaudeModel` with the same snapshot | One rule for skill, fork, Phase 12, and Phase 13 |
+| Folding provider id forms to one name | A new regex | `canonicalModelName` (`domain/components/hooks/claude-model-names.ts`) | Pinned to Claude Code's table (D-RG3-01) |
+| Knowing which providers have a key | Reading env vars or `auth.json` | `getAvailable()`, `hasConfiguredAuth` | Pi owns auth |
+| The model to restore after a crash | A side file | The Phase 5 session entry | It already heals the level |
+| The level Pi gives a model | A copy of `_getThinkingLevelForModelSwitch` | `pi.getThinkingLevel()` after `setModel` | Read the result |
+| A fork's model | A second resolver, or a bus field | `resolveClaudeModel`, then the definition's `model` | pi-subagents already resolves an exact `provider/id` |
+| A run-time warning | A new notification kind | `notifyDiagnostic` | The fork's inline notice uses it |
 
-**Key insight:** Pi already does the hard parts: auth, the level per model, session restore, and cache handling. The extension decides only which model and when, and it must read Pi's state before every change.
+**Key insight:** Pi and pi-subagents already do the hard parts: auth, the level per model, session restore, cache handling, and child model resolution. The extension decides which model and when, and it reads Pi's state before every change.
 
 ## Common Pitfalls
 
 ### Pitfall 1: The model's start paths switch the model
-**What goes wrong:** after 05-05, `run_plugin_command` and the skill-read fill call `record.start(settings, ctx.model)`. If `start` switches, a skill that the model starts changes the session model.
-**Why it happens:** `start` is the shared entry of both paths today.
-**How to avoid:** Pattern 2, plus a unit test and a scenario ("a skill that the model reads keeps the session model").
+**What goes wrong:** `edge/skill-read.ts:86-96` and `edge/command-tool.ts:124-135` call `record.start(settings, ctx.model)`. If `start` switches, a skill that the model starts changes the session model, against D-RG7-01 and R7.
+**Why it happens:** `start` is shared by the typed path and both model paths at `efc43ed0`.
+**How to avoid:** Pattern 2, a unit test in `test/orchestrators/run-settings/run-record.test.ts`, and a scenario: a skill that the model reads, with `model: haiku`, keeps the session model.
 **Warning signs:** the call log shows the skill model after a `read` of a staged `SKILL.md`.
 
 ### Pitfall 2: A switch to the current model
-**What goes wrong:** the level resets, a `model_change` is written, and no `model_select` fires, so the record's `set` is wrong.
-**How to avoid:** compare provider and id with the current model and skip.
+**What goes wrong:** the level resets, a `model_change` is written, and no `model_select` fires.
+**How to avoid:** compare provider and id with the current model and skip (R3).
 
 ### Pitfall 3: Sync handlers
-**What goes wrong:** `edge/run-settings.ts` handlers are synchronous today. An un-awaited `setModel` at `message_start` races the first request. At `session_start` it races the hooks bridge's SessionStart and resume check.
-**How to avoid:** make `message_start`, `before_agent_start`, `agent_settled`, and `session_start` handlers `async` and await the record. Pi awaits handlers in order.
+**What goes wrong:** every handler of `edge/run-settings.ts` is synchronous today. An un-awaited `setModel` at `message_start` races the first request; at `session_start` it races the bridge's SessionStart and resume check.
+**How to avoid:** make `message_start`, `before_agent_start`, `agent_settled`, and `session_start` async and await the record. Keep the try/catch and `logFailure`.
 
 ### Pitfall 4: Level restore after the model return
-**What goes wrong:** `setModel(restore)` sets the settings default level. If the record then compares that with `set`, it gets the user's choice wrong.
-**How to avoid:** Pattern 1. Read both values before the return.
+**How to avoid:** Pattern 1 (R4).
 
-### Pitfall 5: The marker and a user's switch
-**What goes wrong:** inside `setModel`, `checkAuth` is awaited before `model_select`. A user's `/model` that lands in that gap runs its own `setModel`, whose `model_select` would see our marker set.
-**How to avoid:** the marker holds our target. `isOwn(event.model)` is true only for our target. The remaining window (the user picks exactly our target in that gap) loses one PostModelSwitch run, which is harmless.
-**Warning signs:** a `PostModelSwitch` scenario with a user switch during a skill run fails.
+### Pitfall 5: The mark and a user's switch
+**What goes wrong:** inside `setModel`, `checkAuth` is awaited before `model_select`. A user's `/model` in that gap runs its own `setModel`.
+**How to avoid:** the mark holds our target (R5).
 
-### Pitfall 6: Compaction on a smaller-window skill model
-**What goes wrong:** a skill with `model: some-provider/small-model` in a long session triggers compaction before its first request. The compacted history stays after the return.
-**How to avoid:** nothing to build. Pi's behavior is correct for the model it runs. Document it beside the cost note (D-RG7-01 docs line). All Claude models in Pi 1.9.1 have a 1M window, so the common case is not affected [VERIFIED: win.ts].
+### Pitfall 6: Compaction on a smaller-window model
+Nothing to build. Document it (R8). All Claude models in Pi 1.9.1 have a 1M window [VERIFIED: win.ts].
 
 ### Pitfall 7: Prompt cache cold start
-**What goes wrong:** every switch, and every return, misses the prompt cache, so the first request after a long skill run is a full-price write.
-**How to avoid:** document it. Claude Code has the same cost. Do not try to keep warming.
+Document it (R8).
 
 ### Pitfall 8: The heal and the hooks bridge's resume check
 **What goes wrong:** the heal's `setModel` fires `model_select` (source `set`), which would run `PostModelSwitch` at startup.
-**How to avoid:** the heal uses the same marker. Keep `registerRunSettingsEarly` before the bridge, so the resume check reads the healed branch.
+**How to avoid:** the heal uses the mark. `registerRunSettingsEarly` stays at `index.ts:198`, before the bridge at 267, so the heal runs before the bridge's `session_start` handler and its resume check (`resumeModelSwitchFor`, `model-switch.ts:281`) reads the healed branch. The heal needs a `ModelLookup` from `ctx.modelRegistry`.
 
 ### Pitfall 9: The command map's `model` never reaches the staged command
-**What goes wrong:** `stagedFrontmatter` writes `...source`, `description`, and `argument-hint`. The map entry's `model` goes only to the dropped-fields line (`frontmatterWithManifestModel`) [VERIFIED: `<EXT>/bridges/commands/staged-command.ts:183-199, 203-213, 293, 308`]. After D-RG7-07, `command-invocation.ts` reads the staged file and never sees it.
-**How to avoid:** write `model` from the map over the source's `model` in `stagedFrontmatter`, as D-CF3-03 merges the other map fields. Turn `manifest-forms.feature`'s "A command map entry's model is reported as a dropped field" into a run scenario.
+**What goes wrong:** `stagedFrontmatter` returns `...source`, `description`, and `argument-hint` (`staged-command.ts:192-209`). The map's `model` reaches only the install line, through `frontmatterWithManifestModel` (216-222, called at 316-320). `command-invocation.ts` reads the staged file, so the map's model never runs.
+**How to avoid:** stage the map's `model` over the source's (questioned ruling 2, Option A), and turn `manifest-forms.feature:699` into a run scenario.
 
 ### Pitfall 10: Bedrock region and dated ids
-**What goes wrong:** without rank keys (b) and (d), a Bedrock user in `us.` gets `anthropic.` or `au.` (another region), and `claude-haiku-4-5-20251001` could pick the undated id.
-**How to avoid:** the two rank keys. Unit test them with a fixed table taken from the catalog.
+Rank keys (b) and (d) of R1. Unit test with a fixed table.
 
-### Pitfall 11: The entry no longer parses after a downgrade
-**What goes wrong:** an older extension reading a newer open entry heals nothing.
-**How to avoid:** accepted (safe direction). Mention it in the SUMMARY.
+### Pitfall 11: The entry after a downgrade
+An older extension reading a newer open entry heals nothing. Accepted (safe direction).
+
+### Pitfall 12: The effort clamp reads the model before the switch
+**What goes wrong:** `start` clamps with `cannotThink(model)` and `thinkingLevelAtOrBelow(model, settings.effort)`, where `model` is the `ctx.model` that `message_start` passed, which is the session's model before our switch (`run-record.ts:177-181`). It also compares with `current`, read before the switch (182).
+**How to avoid:** `typedStart` clamps against the target model and compares with the level Pi set after the switch.
+**Warning signs:** a skill with `model:` and `effort:` on a model that cannot think gets a level set anyway, or keeps Pi's reset level.
+
+### Pitfall 13: A skill with only `model` on a model path
+**What goes wrong:** once `runSettingsOf` returns settings for `model` alone, `stagedSkillSettings` and `run_plugin_command` pass settings where they passed `undefined`. `start` then opens a record with no limits and no effort.
+**How to avoid:** `start` opens nothing for settings with no effort and no limits (or the model paths drop such settings). A unit test pins that a model-only skill read writes no entry and changes nothing.
+
+### Pitfall 14: A fork's model and pi-subagents' own settings
+**What goes wrong:** pi-subagents applies `subagents.defaultModel` and model scopes to runtime agents. A definition `model` wins over `defaultModel`, but a model scope may still warn or refuse.
+**How to avoid:** set `model` only for a resolved, available `provider/id`. A refusal by a scope reaches the user as the fork's failure (D-RG6-05: a refused launch fails with the reason). Name it in the docs.
 
 ## Code Examples
 
@@ -671,73 +792,78 @@ async function switchOwn(pi: Pick<ExtensionAPI, "setModel">, own: OwnModelSwitch
 }
 ```
 
-`createRunRecord`'s `Pick<ExtensionAPI, ...>` gains `"setModel"`. The heal also needs `find` and `hasConfiguredAuth`, so pass a narrow `ModelLookup` like the one in `model-resume.ts` (`find(provider, id)`, `hasConfiguredAuth(model)` [VERIFIED: `<EXT>/bridges/hooks/model-resume.ts:31-34`]), or have the edge pass `ctx.modelRegistry` per call.
+`PiModel` is `NonNullable<ExtensionContext["model"]>` in `platform/pi-api.ts:99` [VERIFIED].
+
+### The fork definition
+
+```ts
+// orchestrators/fork/run-fork.ts (sketch of childDefinition with a model)
+function childDefinition(definition: ForkAgentDefinition, thinking: ..., withEntry: boolean, model: string | undefined) {
+  return {
+    ...definition,
+    ...thinking,
+    ...(model !== undefined && { model }),        // the skill's provider/id beats the agent's (D-RG7-06)
+    ...(withEntry && { subagentOnlyExtensions: [FORK_CHILD_ENTRY] }),
+  };
+}
+```
+
+The exact current body of `childDefinition` is at `run-fork.ts:253-263`; the sketch shows only where the model goes.
 
 ## State of the Art
 
 | Old Approach | Current Approach | When Changed | Impact |
 |--------------|------------------|--------------|--------|
-| `model` dropped with an install warning (D-CF1-05) | `model` honored for a typed start (D-RG7-01) | this phase | The warning line disappears from many install outputs |
-| `MODEL_MAP` private to the agents bridge | `domain/claude-model.ts` shared | this phase | Phases 6, 12, and 13 reuse it |
+| `model` dropped with an install warning (D-CF1-05, D-RG5-06, D-RG6-07) | `model` honored for a typed start and a fork (D-RG7-01, D-RG7-06) | this phase | The warning line leaves many install outputs |
+| `MODEL_MAP` private to the agents bridge | `domain/claude-model.ts` | this phase | Phases 12 and 13 reuse it |
 | The run record restores the level only | The model, then the level | this phase | The session entry gains two optional fields |
+| A fork's child runs on the agent's or the user's default model | On the skill's model when it can run | this phase | `childDefinition` gains `model` |
 
-**Deprecated/outdated:** `frontmatterWithManifestModel` in `staged-command.ts` (Pitfall 9).
+**Deprecated/outdated:** `frontmatterWithManifestModel` (Pitfall 9).
 
 ## Recommended plan split
 
-All of these plans start after Phase 5 plans 05-05, 05-06, and 05-07 are built, because they change the same files (run-record.ts, edge/run-settings.ts, index.ts, invocation-frontmatter.ts). Each plan ships its scenario.
+No gate on Phase 5 or Phase 6 is left. The plans run one after another in one working tree. Each ships the scenario that fails without it. Shared files are named so that no two plans run at the same time.
 
-| Plan | Wave | Content | Scenario that fails without it |
-|------|------|---------|-------------------------------|
-| **07-01 tracer** | 1 | `domain/claude-model.ts` (moved table plus the resolver, with unit tests from the table above); `model` in `RunSettings`; harness logs the model per call; step "the model calls run on these models:"; edge resolves at the typed start; record's typed start switches at `message_start` and `settle` returns it (model then level); async handlers; `shared/own-model-switch.ts` wired, but only the record reads it | A typed skill with `model: haiku` (harness extra model `claude-haiku-5-5`) runs its call on `faux/claude-haiku-5-5`, and the next prompt runs on `faux/faux-1` |
-| 07-02 | 2 | Session entry fields; crash heal (model first); a user's model pick during the run; a user's level during the run; a second typed start with another model; skip the equal model; `runStarting` path; step "pi's model is {string}" | Kill Pi in a switched run, `--continue`, and the next call runs on the session model (uses `continue-after-crash`); `/model` during the run keeps the user's model |
-| 07-03 | 2 | The hooks bridge skips own switches (before `clearModelSwitch`); `modelSelected` skips them | `features/hook/model-switch.feature`: a typed skill with a model runs no `PostModelSwitch` hook, and a user's `/model` still does |
-| 07-04 | 2 | The warning: `notify*` helper, catalog section, byte lock test; the harness second provider (`faux-two`) with no key | A skill with `model: banana` warns and runs on the session model; a skill whose model only `faux-two` (no key) has warns; `effort` still applies |
-| 07-05 | 3, after Phase 6's fork code | The fork's runtime agent definition gets the resolved `provider/id` (D-RG7-06), including a fork that the model starts | A `context: fork` skill with `model: haiku` runs its child call on haiku while the parent stays on the session model |
-| 07-06 | 3 | Install: `model` leaves the dropped list (after 05-07's form); the command map's `model` is staged (Pitfall 9); update every pin in the table above; copy 07-UPSTREAM-PROBE to `docs/research/claude-skill-model.md`; `docs/skills-commands-compatibility.md` gets the cost, cache, and compaction lines; PROJECT.md rows D-RG7-01 to D-RG7-07 (D-RG7-07 on D-CF1-05); BACKLOG SKILLMODEL-01 closed | `frontmatter.feature` scenarios no longer show `model` in the dropped line; the manifest-map command runs on the map's model |
+| Plan | Wave | Files | Scenario that fails without it |
+|------|------|-------|-------------------------------|
+| **07-01 tracer** | 1 | `domain/claude-model.ts` (+ test, table of the name rule); `bridges/agents/convert.ts` (import the moved table); `domain/run-settings.ts` (+ `model`); `orchestrators/run-settings/run-record.ts` (`typedStart`, async `messageStarted`/`settle`, model then level, R3, R7 test, Pitfalls 12 and 13); `edge/run-settings.ts` (async handlers, `settle(ctx.model)`); `edge/skill-aliases.ts` (resolve at the typed start, pass T to `expect`; no warning yet); `features/lib/scripted-model/extension.ts` (model in `ModelCall`); `features/step_definitions/model.steps.ts` (new step); `features/skill/run-model.feature` (new) | A typed skill with `model: haiku` (extra model `claude-haiku-5-5`) runs its call on `faux/claude-haiku-5-5`, and the next prompt runs on `faux/faux-1`; a skill that the model reads with `model: haiku` keeps `faux/faux-1` |
+| 07-02 | 2 | `run-record.ts` (user pick, user level, second typed start, `runStarting`, heal); `run-entry.ts` (optional fields); `edge/run-settings.ts` (heal lookup); `edge/command-invocation.ts` (typed command); `model.steps.ts` ("pi's model is {string}"); `features/skill/run-model.feature`; `features/slash-command/run-model.feature` (new) | Kill Pi in a switched run, `--continue`, and the next call runs on `faux/faux-1`; `/model` during the run keeps the user's model; a typed command with `model: haiku` runs on it |
+| 07-03 | 3 | `shared/own-model-switch.ts` (+ test); `bridges/hooks/model-switch.ts`, `bridges/hooks/event-router.ts` (option, skip before `clearModelSwitch`); `run-record.ts` (`modelSelected` skips, switch marks); `index.ts` (make and pass the mark); `features/hook/model-switch.feature` | A typed skill with a model runs no `PostModelSwitch` hook on the switch or the return; a user's `/model` during the run still runs it |
+| 07-04 | 4 | `edge/run-model.ts` (new helper + test: snapshot, resolve, `notifyDiagnostic`); `edge/skill-aliases.ts`, `edge/command-invocation.ts` (call it); `features/lib/scripted-model/extension.ts` (second provider, no key); `model.steps.ts`; `features/skill/run-model.feature` | `model: banana` warns and runs on `faux/faux-1` with its effort; a model that only the keyless `faux-two` offers warns that the key is missing |
+| 07-05 | 5 | `orchestrators/fork/run-fork.ts` (`ForkStart.model`, `childDefinition`); `edge/fork-output.ts`, `edge/skill-aliases.ts`, `edge/command-invocation.ts`, `edge/skill-read.ts`, `edge/command-tool.ts` (resolve once, pass to the fork and to the inline callback); `features/lib/subagent-launch-stand-in.ts` (log the definition's model); `features/skill/fork.feature`, `features/slash-command/fork.feature` | A waiting typed fork with `model: haiku` and pi-subagents runs its child call on `faux/claude-haiku-5-5` while the next main prompt runs on `faux/faux-1`; a background fork registers its agent with that model (stand-in log); a model-started fork does the same; a typed inline end follows questioned ruling 1 |
+| 07-06 | 6 | `domain/invocation-frontmatter.ts`; `bridges/commands/staged-command.ts` (stage the map's model, remove `frontmatterWithManifestModel`); every pin of the install table; `docs/skills-commands-compatibility.md` (line 92, cost, cache, compaction, the warning, the fork, the earlier-install case); `docs/research/claude-skill-model.md` (copy of 07-UPSTREAM-PROBE); `.planning/PROJECT.md` rows D-RG7-01 to D-RG7-07 (D-RG7-07 on D-CF1-05); BACKLOG SKILLMODEL-01 note | `frontmatter.feature` scenarios show no `model` in the dropped line; the manifest-map command runs on the map's model |
 
-07-02, 07-03, and 07-04 all touch `run-record.ts` or `edge/`. If plans in one wave share a worktree, run them in sequence (memory: parallel executors in one worktree are risky).
+Files shared by more than one plan: `run-record.ts` (01, 02, 03), `edge/run-settings.ts` (01, 02), `edge/skill-aliases.ts` (01, 04, 05), `edge/command-invocation.ts` (02, 04, 05), `features/lib/scripted-model/extension.ts` (01, 04), `model.steps.ts` (01, 02, 04), `features/skill/run-model.feature` (01, 02, 04). Run the plans strictly in order.
 
 ## Assumptions Log
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | Pi's provider order in `getAll()`/`getAvailable()` stays the catalog order in later Pi versions | Name rule | With no session provider and two keyed providers, another provider wins. Low: the result is still a runnable model |
-| A2 | A switch at `before_agent_start` reaches the first request (Pi's comment says so; not probed) | The switch | The `runStarting` path would run its first request on the session model. Low: a rare path. Add a scenario in 07-02 |
-| A3 | `info` shows no skill frontmatter fields, so it needs no change | Install | A missed pin fails in CI, not in production |
-| A4 | The JSON output mode accepts a new out-of-band kind without a schema change, or the planner finds the closed set in `shared/notification-types.ts` | Warning | One more file in 07-04 |
-| A5 | Phase 6 puts the fork's runtime agent definition where an edge or orchestrator can set `model` from a `ModelSnapshot` | Plan 07-05 | 07-05 changes shape. It is gated on Phase 6 anyway |
-| A6 | The warning text and kind name in this file are acceptable to the maintainer | Warning | Text changes only |
+| A1 | Pi's provider order stays the catalog order in later Pi versions | Name rule | Another keyed provider wins. Low |
+| A2 | A switch at `before_agent_start` reaches the first request (Pi's comment; not probed) | The switch | The `runStarting` path runs its first request on the session model. Add a 07-02 scenario |
+| A3 | `info` shows no skill frontmatter fields | Install | A missed pin fails in CI |
+| A4 | A background fork's child process receives the definition's `provider/id` and finds it in its own registry | A fork | The background child runs on another model or fails the launch; the stand-in scenario would not see it |
+| A5 | A user's `agentOverrides` cannot name a per-fork runtime agent ahead of time | A fork | A user override could replace the skill's model |
+| A6 | pi-subagents' model scopes refuse or warn only when a user configured a scope | Pitfall 14 | A default scope could refuse the skill's model |
+| A7 | The warning text proposed here is acceptable to the maintainer | Warning | Text changes only |
 
 ## Open Questions
 
-1. **D-RG7-02's order says "the session's provider, then a provider with a key, then a plain id".**
-   - What we know: a model without a key cannot run, and D-RG7-03 turns such a model into a warning.
-   - What's unclear: whether "the session's provider" should win even when it has no key. It always has a key in practice, because the session runs on it.
-   - Recommendation: read "a provider with a key" as a filter applied first (step 6). The result is the same in every real case, and the rule never picks a model that cannot run.
-2. **Exact id before the canonical name.**
-   - What we know: `claude-haiku-4-5-20251001` and `claude-haiku-4-5` share a canonical name.
-   - Recommendation: rank an exact id first (key b). It respects an author who pinned a date.
-3. **Bedrock region.**
-   - Recommendation: rank key (d) (same id prefix as the session model), else registry order, which puts `anthropic.` (no region) before the regional ids. Ask the maintainer only if a Bedrock user reports a wrong region.
-4. **A user's pick, then a second typed start.**
-   - What we know: D-RG7-04 says the return model stays the one from before the run.
-   - What's unclear: whether the return model should become the user's pick.
-   - Recommendation: keep the pre-run model, as D-RG7-04 says. A user who picks a model mid-run and then types another model skill gets the pre-run model back at the end. Record it as a named case in the docs.
-5. **The fork plan depends on code that does not exist yet.**
-   - Recommendation: plan 07-05 as a stub gated on Phase 6, or move it into Phase 6's last plan if Phase 6 is planned first.
-6. **`default` as a value.**
-   - What we know: Claude Code's `/model default` means the account default, but `canonicalModelName("default")` is undefined and `MODEL_MAP` has no entry.
-   - Recommendation: warn, as for any word that is no model (D-RG7-03). Listed under Questionable decisions.
+1. **Inline end of a typed fork.** See questioned ruling 1. Recommendation: Option A.
+2. **The command map's `model`.** See questioned ruling 2. Recommendation: Option A.
+3. **A user's pick, then a second typed start.** D-RG7-04 keeps the pre-run model as the return model. Recommendation: keep it and name the case in the docs.
+4. **The background lane's model in a real child.** The real child harness accepts one model. Recommendation: prove the background lane through the stand-in's registration log, and leave a real-child model run to the deferred human check list, not to a scenario.
+5. **A fork with no skill model runs on `subagents.defaultModel` when set.** Phase 6 behavior, unchanged here. Recommendation: name it in the docs, no change.
 
 ## Environment Availability
 
 | Dependency | Required By | Available | Version | Fallback |
 |------------|------------|-----------|---------|----------|
-| Node | everything | ✓ | v26.15.0 locally; CI runs Node 24 | none needed |
+| Node | everything | ✓ | local v26; CI Node 24 | none needed |
 | Pi (`@earendil-works/pi-coding-agent`) | runtime, cucumber | ✓ | 1.9.1 | none |
 | `@earendil-works/pi-ai` faux provider | harness | ✓ | 1.9.1 | none |
-| `unshare` (user and network namespaces) | research probes only | ✓ (used) | | not needed by the phase |
+| pi-subagents | fork scenarios | ✓ | 0.89.2 under `node_modules/.cache/optional-peers` (installed by `scripts/install-test-peers.mjs`) | none |
 
 **Missing dependencies with no fallback:** none.
 
@@ -748,23 +874,27 @@ All of these plans start after Phase 5 plans 05-05, 05-06, and 05-07 are built, 
 |----------|-------|
 | Framework | `node:test` (unit), cucumber-js through `scripts/cucumber.mjs` (behavioral) |
 | Config file | `package.json` scripts; cucumber profiles `adapter` and `builtin` |
-| Quick run command | `node --test test/domain/claude-model.test.ts` (one pair); `npm run test:coverage:direct:commit` through the commit hook |
+| Quick run command | `node --test test/domain/claude-model.test.ts` (one pair); one scenario with `node scripts/cucumber.mjs --profile builtin <feature>:<line>` [ASSUMED: exact form; see the cucumber skill] |
 | Full suite command | `npm run check` |
 
 ### Phase Requirements → Test Map
 | Req ID | Behavior | Test Type | Automated Command | File Exists? |
 |--------|----------|-----------|-------------------|-------------|
-| FMRUN-05 | The name rule per value and provider set | unit | `node --test test/domain/claude-model.test.ts` | ❌ Wave 1 |
+| FMRUN-05 | The name rule per value and provider set | unit | `node --test test/domain/claude-model.test.ts` | ❌ 07-01 |
 | FMRUN-05 | `runSettingsOf` reads `model` | unit | `node --test test/domain/run-settings.test.ts` | ✅ (extend) |
-| FMRUN-05 | Typed start switches; `start` does not; settle model-then-level; user pick kept; equal model skipped; heal | unit | `node --test test/orchestrators/run-settings/run-record.test.ts` | ✅ (extend) |
-| FMRUN-05 | Entry with and without the model fields parses | unit | `node --test test/orchestrators/run-settings/run-entry.test.ts` | ✅ (extend) |
-| FMRUN-05 | Own-switch marker | unit | `node --test test/shared/own-model-switch.test.ts` | ❌ Wave 1 |
+| FMRUN-05 | `typedStart` switches; `start` never does (R7); model-only settings change nothing on a model path; clamp against the target; settle model then level; user pick; equal model; heal | unit | `node --test test/orchestrators/run-settings/run-record.test.ts` | ✅ (extend) |
+| FMRUN-05 | Entry with and without the model fields | unit | `node --test test/orchestrators/run-settings/run-entry.test.ts` | ✅ (extend) |
+| FMRUN-05 | Async handlers pass `ctx.model` and the lookup | unit | `node --test test/edge/run-settings.test.ts` | ✅ (extend) |
+| FMRUN-05 | Own-switch mark | unit | `node --test test/shared/own-model-switch.test.ts` | ❌ 07-03 |
 | FMRUN-05 | Hooks skip own switch before `clearModelSwitch` | unit | `node --test test/bridges/hooks/model-switch.test.ts` | ✅ (extend) |
-| FMRUN-05 | Typed skill and command run on the model and return | behavioral | `node scripts/cucumber.mjs --profile builtin features/skill/run-model.feature` [ASSUMED: exact CLI form; see the cucumber skill] | ❌ Wave 1 |
-| FMRUN-05 | Crash heal, `/model` during the run | behavioral | same, `features/skill/run-model.feature` | ❌ Wave 2 |
+| FMRUN-05 | Edge resolves and warns once | unit | `node --test test/edge/run-model.test.ts`, `test/edge/skill-aliases.test.ts`, `test/edge/command-invocation.test.ts` | ❌ / ✅ (extend) |
+| FMRUN-05 | Fork definition carries the model; the skill's beats the agent's | unit | `node --test test/orchestrators/fork/run-fork.test.ts`, `test/edge/skill-read.test.ts`, `test/edge/command-tool.test.ts`, `test/edge/fork-output.test.ts` | ✅ (extend) |
+| FMRUN-05 | Typed skill and command run on the model and return; model's read keeps the session model | behavioral | `features/skill/run-model.feature`, `features/slash-command/run-model.feature` | ❌ 07-01, 07-02 |
+| FMRUN-05 | Crash heal; `/model` during the run | behavioral | `features/skill/run-model.feature` | ❌ 07-02 |
 | FMRUN-05 | No `PostModelSwitch` for own switches | behavioral | `features/hook/model-switch.feature` | ✅ (extend) |
-| FMRUN-05 | Warning text and once per typed start | unit + behavioral + byte lock | `test/architecture/<new>-notify.test.ts`, scenario | ❌ Wave 2 |
-| FMRUN-08 (part) | `model` not in the dropped list; map model staged | unit + behavioral | `test/domain/invocation-frontmatter.test.ts`, `features/skill/frontmatter.feature`, `features/slash-command/manifest-forms.feature` | ✅ (update) |
+| FMRUN-05 | Warning for an unknown value and a missing key | behavioral | `features/skill/run-model.feature` ("the turn reports this warning diagnostic:") | ❌ 07-04 |
+| FMRUN-05 | Fork child on the skill's model | behavioral | `features/skill/fork.feature`, `features/slash-command/fork.feature` | ✅ (extend) |
+| FMRUN-08 (part) | `model` not in the dropped list; map model staged and run | unit + behavioral | `test/domain/invocation-frontmatter.test.ts`, `test/bridges/commands/staged-command.test.ts`, `features/skill/frontmatter.feature`, `features/slash-command/manifest-forms.feature` | ✅ (update) |
 
 ### Sampling Rate
 - **Per task commit:** the touched pairs with `node --test`, plus the commit hook (`check:commit`).
@@ -772,9 +902,10 @@ All of these plans start after Phase 5 plans 05-05, 05-06, and 05-07 are built, 
 - **Phase gate:** `npm run check` green before `/gsd-verify-work`.
 
 ### Wave 0 Gaps
-- [ ] `features/lib/scripted-model/extension.ts`: the model in `ModelCall` and an optional second provider (part of 07-01 and 07-04, not a separate wave).
-- [ ] `features/step_definitions/model.steps.ts`: "the model calls run on these models:" and "pi's model is {string}".
-- [ ] `test/domain/claude-model.test.ts` and `test/shared/own-model-switch.test.ts` (new pairs).
+- [ ] `features/lib/scripted-model/extension.ts`: the model in `ModelCall` (07-01) and a second provider without a key (07-04).
+- [ ] `features/step_definitions/model.steps.ts`: "the model calls run on these models:" (07-01) and "pi's model is {string}" (07-02).
+- [ ] `features/lib/subagent-launch-stand-in.ts`: log the registered definition's `model` (07-05), with a step that reads it.
+- [ ] New test pairs: `test/domain/claude-model.test.ts`, `test/shared/own-model-switch.test.ts`, `test/edge/run-model.test.ts`.
 
 ## Security Domain
 
@@ -786,46 +917,47 @@ ASVS level 1; block on high.
 |---------------|---------|-----------------|
 | V2 Authentication | no (Pi owns provider auth) | `getAvailable` / `hasConfiguredAuth` only; never read keys |
 | V3 Session Management | no | |
-| V4 Access Control | yes, lightly | Only a typed start switches. A plugin's skill that the model starts cannot switch (D-RG7-01) |
-| V5 Input Validation | yes | Frontmatter `model` must be a string; no regex built from it; exact `find`. The session entry is validated by typebox, and only the last entry counts |
+| V4 Access Control | yes, lightly | Only a typed start switches the session model (R7). A model-started fork sets the child's model only |
+| V5 Input Validation | yes | Frontmatter `model` must be a string; no regex built from it; exact matches. The session entry is validated by typebox, and only the last entry counts |
 | V6 Cryptography | no | |
-| V7 Error Handling and Logging | yes | `hookDebugLog` with the error class only; no plugin text in debug lines |
+| V7 Error Handling and Logging | yes | `hookDebugLog` with the error class only |
 
 ### Known Threat Patterns
 
 | Pattern | STRIDE | Standard Mitigation |
 |---------|--------|---------------------|
-| A plugin skill picks an expensive model the user has a key for | Elevation (cost) | Accepted by D-RG7-01: the user typed the skill, and the docs name the cost. Only typed starts switch |
-| A forged `claude-run-settings` entry makes the heal switch to another keyed model | Tampering | Same trust as the session file, which Pi already reads to restore the model. Validate with typebox, `find` exactly, require `hasConfiguredAuth`, and heal only when the current model equals the entry's target |
-| Control characters or a very long value in the warning text | Spoofing (terminal output) | JSON-quote the value and cut it to a fixed length before it reaches `notify` |
-| A model value that makes Pi call a network endpoint at resolve time | Information disclosure | The resolver reads the in-memory snapshot only (NFR-5). `pi.setModel`'s `checkAuth` may run a configured key command, which is the user's own setup and happens only for a model that is already available |
+| A plugin skill picks an expensive model the user has a key for | Elevation (cost) | Accepted by D-RG7-01: the user typed the skill, and the docs name the cost. A model-started skill does not switch the session (R7). A model-started fork can run its child on that model (D-RG7-06), so the docs name that cost too |
+| A forged `claude-run-settings` entry makes the heal switch to another keyed model | Tampering | Same trust as the session file. Validate with typebox, `find` exactly, require `hasConfiguredAuth`, and heal only when the current model equals the entry's target |
+| Control characters or a long value in the warning | Spoofing (terminal) | JSON-quote and cut to 64 characters, as D-RG5-06 does |
+| A model value that reaches a network endpoint at resolve time | Information disclosure | The resolver reads the in-memory snapshot (NFR-5). `checkAuth` may run a configured key command, which is the user's own setup |
+| A fork definition's model text reaches pi-subagents unchecked | Tampering | Only a resolved `provider/id` from `getAvailable()` goes into the definition; a raw value never does |
 
 ## Questionable decisions
 
-These are items a reviewer may want to change. Each one is also listed in the final report.
-
-1. D-RG7-02's "provider with a key" is applied as a filter, not as a rank key (Open Question 1).
-2. Rank keys that the decision does not name: an exact id first, and the session's id prefix (Bedrock region). See Open Questions 2 and 3.
-3. After the model return, the user's mid-run level is set again (Pi would otherwise replace it with the settings default). This goes beyond the D-RG7-04 text, but it follows its intent.
-4. The marker holds the target model, not a boolean as D-RG7-05 says ("A flag"). Same purpose, narrower race.
-5. The warning kind `skill-model-unavailable` and its text are a proposal.
-6. `default` gets the warning (Open Question 6).
-7. A compaction caused by a smaller-window skill model stays after the return, and a cache cold start follows each switch. Both are documented, not prevented.
-8. The model's start paths of 05-05 must never switch. This constrains a plan of another phase that is not built yet.
-9. An entry written by this version, read by an older version, heals nothing (safe direction).
+1. "Provider with a key" is a filter, not a rank key (R1 settled it).
+2. Rank keys that D-RG7-02 does not name: the exact id, and the session's id prefix (R1 settled them).
+3. After the model return, the user's mid-run level is set again (R4 settled it).
+4. The mark holds the target model (R5); it is an injected object, not a module variable (questioned ruling 3).
+5. The warning reuses the `diagnostic` notice kind with a proposed text, and has no catalog section, like the fork's inline notice.
+6. `default` gets the warning (R6).
+7. A compaction caused by a smaller-window model stays after the return, and each switch starts a cold cache; both are documented, not prevented (R8).
+8. A typed fork that ends inline switches the session model (questioned ruling 1, Option A).
+9. The command map's `model` is staged and runs; an earlier install needs a reinstall or update (questioned ruling 2, Option A).
+10. An entry written by this version, read by an older one, heals nothing.
+11. A fork with no skill model keeps running on the agent's model or on pi-subagents' `subagents.defaultModel`, as Phase 6 built it.
+12. A background fork's model is proven only through the stand-in's registration log, not through a real child.
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- `<PI>/core/agent-session.js` lines 1595-1604, 1799-1812, 2145-2178, 2310-2321, 2957-2961 (read this session); 489-560, 730-830 (read before compaction)
-- `<PI>/core/model-registry.d.ts:27-44`; `<PI>/main.js:663-767`; `<PI-AI>/providers/faux.d.ts:38-79`
-- Repository at `bcd469e5`: `orchestrators/run-settings/run-record.ts`, `run-entry.ts`, `domain/run-settings.ts`, `edge/run-settings.ts`, `bridges/agents/convert.ts`, `bridges/hooks/model-switch.ts`, `bridges/hooks/model-resume.ts`, `bridges/commands/staged-command.ts`, `domain/invocation-frontmatter.ts`, `domain/component-paths.ts`, `features/lib/scripted-model/extension.ts`, `docs/output-catalog.md`
-- Sandbox probes (network namespace, tmpfs over `~/.pi` and `~/.claude`, `env -i`): `<SCRATCH>/07-research/rig/{ext.ts,drv.mjs,run.sh}`, runs `newsess` (switch at `message_start`, `/new` during the run) and `crash` (SIGKILL, `--continue`, heal at `session_start`)
-- Catalog probes: `<SCRATCH>/07-research/{catalog.ts,perf.ts,win.ts,rule.ts,names.ts}` over `<PI-AI>` `MODELS`
-- `07-UPSTREAM-PROBE.md` (Claude Code 2.1.348 and Pi 1.9.1 probes, taken as given)
+- Repository at `efc43ed0`, read this session: `orchestrators/run-settings/run-record.ts`, `run-entry.ts`, `domain/run-settings.ts`, `edge/run-settings.ts`, `index.ts`, `edge/skill-aliases.ts`, `edge/command-invocation.ts`, `edge/skill-read.ts`, `edge/command-tool.ts`, `edge/fork-output.ts`, `orchestrators/fork/run-fork.ts`, `orchestrators/fork/plugin-agent.ts`, `domain/fork-agent.ts`, `domain/fork-plan.ts`, `platform/subagent-bus.ts`, `platform/pi-api.ts`, `orchestrators/skill-invocation.ts`, `orchestrators/command-invocation.ts`, `domain/invocation-frontmatter.ts`, `bridges/commands/staged-command.ts`, `bridges/agents/convert.ts`, `bridges/hooks/model-switch.ts`, `model-resume.ts`, `event-router.ts`, `shared/notification-{dispatch,resolve}.ts`, the `fork-result` diff, `features/lib/scripted-model/extension.ts`, `features/lib/subagent-launch-stand-in.ts`, `features/lib/real-subagent-child.ts`, `features/support/world.ts`, `features/step_definitions/model.steps.ts`, `features/skill/fork.feature`, `features/skill/frontmatter.feature`, `.planning/PROJECT.md` rows D-RG5-01 to D-RG6-07, `.planning/REQUIREMENTS.md`, `.planning/STATE.md`
+- pi-subagents 0.89.2 (`<PSA>`): `src/agents/runtime-agent-registry.js`, `src/agents/agents.js`, `src/runs/shared/model-resolution.js`, `src/runs/foreground/subagent-executor.js`, `src/runs/foreground/execution.js`, `src/extension/index.js`, `src/runs/shared/child-session.js`, `src/runs/background/async-execution.js`, `src/runs/background/run-child-session.js`
+- `<PI>/core/agent-session.js` lines 1595-1604, 2145-2178, 2310-2321, 2957-2961; `<PI>/core/model-registry.d.ts:27-44`; `<PI>/core/model-resolver.js:311-341`; `<PI-AI>/providers/faux.d.ts:38-79`, `faux.js:198`
+- Sandbox probes of the first research: `<SCRATCH>/07-research/rig/{ext.ts,drv.mjs,run.sh}`, runs `newsess` and `crash`; catalog probes `<SCRATCH>/07-research/{catalog.ts,perf.ts,win.ts,rule.ts,names.ts}`
+- `07-UPSTREAM-PROBE.md` (taken as given)
 
 ### Secondary (MEDIUM confidence)
-- `05-CONTEXT.md`, `05-05-PLAN.md` to `05-08-PLAN.md`, `06-CONTEXT.md`, `06-RESEARCH.md` (plans, not built code)
+- `06-CONTEXT.md` R2 and R5; Phase 5 and Phase 6 summaries as summarized in STATE.md
 
 ### Tertiary (LOW confidence)
 - None.
@@ -834,8 +966,9 @@ These are items a reviewer may want to change. Each one is also listed in the fi
 
 **Confidence breakdown:**
 - Standard stack: HIGH. No new package; versions read from `node_modules`.
-- Architecture: MEDIUM-HIGH. Pi's mechanics are verified. The record design depends on Phase 5 code that is still changing.
-- Pitfalls: HIGH for Pitfalls 1-5, 8, and 9 (read in source or probed). MEDIUM for Pitfall 6 (read in source, not probed).
+- Architecture: HIGH for the main session (built code read at `efc43ed0`). MEDIUM for the background fork lane (read, not run).
+- Pitfalls: HIGH for 1-5, 8, 9, 12, 13 (read in source or probed). MEDIUM for 6 and 14.
 
 **Research date:** 2026-12-16
-**Valid until:** 2027-01-15, or until the Pi peer floor moves past 1.9.1.
+**Refreshed:** 2026-12-18 at `efc43ed0`
+**Valid until:** 2027-01-15, or until the Pi peer floor moves past 1.9.1 or the pi-subagents floor moves past 0.89.2.

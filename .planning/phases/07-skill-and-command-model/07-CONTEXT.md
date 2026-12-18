@@ -1,7 +1,7 @@
 # Phase 7: Skill and Command Model - Context
 
 **Gathered:** 2026-12-16
-**Status:** Ready for research and planning
+**Status:** Ready for planning
 
 <domain>
 ## Phase Boundary
@@ -76,6 +76,16 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - **R6, `default`** as a value names no model and gets the warning.
 - **R7, a typed start only.** The paths that the model starts (plan 05-05) ignore `model`, and a test pins that.
 - **R8, costs to document:** each switch starts with a cold prompt cache, and a model with a smaller context window can compact a long session. Phase 6 is built before this phase, so the fork's plan needs no gate.
+
+### Rulings after the research refresh (R9 to R13)
+
+`07-RESEARCH.md` was refreshed on 2026-12-18 against the code of Phases 5 and 6 as built. Where one of these rulings and an earlier section differ, the ruling holds.
+
+- **R9, a typed fork that runs in the session.** When a fork ends inline (no pi-subagents, or a refused typed start, D-RG6-05), the body runs like the same start with no `context`. So a typed inline end switches the session's model, with the return of D-RG7-04, and an inline end that the model started does not (R7). The sentence of D-RG7-06 "the main session's model does not change" covers a fork that runs in a child.
+- **R10, the `model` of a command map entry** (amends D-RG7-07). Staging writes the map's `model` into the staged command, over the source's, so the command runs on it. `frontmatterWithManifestModel` goes. A command that an earlier release installed runs without the map's model until `/claude:plugin reinstall` or `update`, and the docs say so.
+- **R11, the mark of D-RG7-05** is one object for each load of the extension. `index.ts` makes it and passes it to the run record and to the hooks bridge. No module holds it as a variable.
+- **R12, the warning of D-RG7-03** uses the `diagnostic` notice, as the inline notice of a fork does. No new kind in the JSON output. The header names the skill or command and says that it runs on the session's model. The line says either that Pi has no model of that name or that no provider with a key offers it. The value is JSON-quoted and cut to 64 characters. One warning for each start, also for a fork that the model starts. No warning for a start by the model that does not fork.
+- **R13, the proof of a fork's model.** A waiting fork is proven by the model of the child's call. A background fork is proven by the definition that the extension registers, and by one scenario with a real background child when the real-child fixture can take a second model with a change to the fixture alone. When it cannot, the plan says why, and the item is a manual check with a line in the roadmap.
 
 </decisions>
 
