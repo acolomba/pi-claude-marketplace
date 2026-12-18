@@ -115,13 +115,24 @@ export function registerSkillReadFill(
     return result;
   };
 
+  // The name the fork's texts show. A failed read of the name table shows
+  // the generated name with one debug line, so it never fails the fork (NFR-2).
+  const claudeNameOf = async (request: SkillReadRequest, name: string): Promise<string> => {
+    try {
+      const table = await names.get(request.cwd, request.projectTrusted);
+      return table.skills.get(name) ?? name;
+    } catch (err) {
+      hookDebugLog(`a skill read name lookup failed: ${errorMessage(err)}`, "fork");
+      return name;
+    }
+  };
+
   const forkedRead = async (
     request: SkillReadRequest,
     read: SkillReadFork,
     ctx: ExtensionContext,
   ): Promise<ToolResultEventResult | undefined> => {
-    const table = await names.get(request.cwd, request.projectTrusted);
-    const claudeName = table.skills.get(read.name) ?? read.name;
+    const claudeName = await claudeNameOf(request, read.name);
     const end = await forks.run(
       {
         name: read.name,

@@ -639,6 +639,47 @@ test("D-RG6-01: a fork whose skill the name table lacks is named by its generate
   });
 });
 
+test("NFR-2: a fork whose name table read fails still runs, named by its generated name, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const ctx = forkContext(undefined);
+  const forks = forksEnding(forkStart(undefined), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Greeted.",
+  });
+  const names = mock<PluginNamesCache>({ exactParams: true, name: "plugin names" });
+  when(() => names.get("/workspace", true))
+    .thenReject(new Error("state.json unreadable"))
+    .times(1);
+  const { pi, listener } = register(
+    mock<ReadFill>({ exactParams: true, name: "read fill" }),
+    idleRecord(),
+    undefined,
+    { forks, names, forkOf: () => Promise.resolve(READ_FORK) },
+  );
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [
+      {
+        type: "text",
+        text: 'Skill "demo-greet" completed (forked execution).\n\nResult:\nGreeted.',
+      },
+    ],
+    isError: false,
+  });
+  assert.deepStrictEqual(diagnostics, [
+    "[fork] a skill read name lookup failed: state.json unreadable",
+  ]);
+  verify(forks);
+  verify(names);
+});
+
 /** A notice entry with its random invocation id left out. */
 function withoutInvocationId(entry: unknown): unknown {
   const { origin, ...rest } = entry as { origin: Record<string, unknown> };
