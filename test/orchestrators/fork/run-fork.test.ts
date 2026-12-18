@@ -241,6 +241,7 @@ test("D-RG6-06: outside a pi-subagents child a binding changes nothing, so the f
 });
 
 const SPAWN = "subagents:rpc:v1:request";
+const SPAWN_REPLY = `subagents:rpc:v1:reply:${REQUEST_ID}`;
 const COMPLETE = "subagent:async-complete";
 
 const BACKGROUND_START: ForkStart = {
@@ -502,7 +503,7 @@ test("T-06-02: endAll while a background fork waits for its launch reply ends it
   // assert
   assert.deepStrictEqual(await end, { kind: "shutdown" });
   assert.strictEqual(bus.disposals(), 1);
-  assert.deepStrictEqual(channels(bus), [REGISTER, SPAWN, `subagents:rpc:v1:reply:${REQUEST_ID}`]);
+  assert.deepStrictEqual(channels(bus), [REGISTER, SPAWN, SPAWN_REPLY]);
 });
 
 test("T-06-21: a stop while a background fork waits for its launch reply ends it as interrupted and disposes its agent", async () => {
@@ -523,6 +524,23 @@ test("T-06-21: a stop while a background fork waits for its launch reply ends it
   });
   assert.strictEqual(bus.disposals(), 1);
   assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY), 0);
+});
+
+test("T-06-02: endAll while a background fork waits for a launch reply that never comes leaves no reply listener", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "never" });
+  const end = runner.run(BACKGROUND_START, CTX);
+  await delegationOpened();
+
+  // act
+  runner.endAll();
+
+  // assert
+  assert.deepStrictEqual(await end, { kind: "shutdown" });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY), 0);
 });
 
 const SECOND_REQUEST_ID = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";

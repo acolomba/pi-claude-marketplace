@@ -760,7 +760,7 @@ test("D-RG6-02: a spawn emits one fresh background request with the bindings and
   const bus = createSubagentBusFake({ spawn: "launched", asyncId: "run-7" });
 
   // act
-  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+  const reply = await spawnBackground(bus, SPAWN_REQUEST).reply;
 
   // assert
   assert.deepStrictEqual(reply, { kind: "launched", asyncId: "run-7" });
@@ -785,7 +785,7 @@ test("D-RG6-02: a spawn emits one fresh background request with the bindings and
 test("D-RG6-02: a spawn waits for a reply that comes after its emit", async () => {
   // arrange
   const bus = createSubagentBusFake({ spawn: "later", asyncId: "run-7" });
-  const reply = spawnBackground(bus, SPAWN_REQUEST);
+  const { reply } = spawnBackground(bus, SPAWN_REQUEST);
   const early = await settled(reply);
 
   // act
@@ -801,7 +801,7 @@ test("D-RG6-02: a refused spawn gives pi-subagents' error and removes its listen
   const bus = createSubagentBusFake({ spawn: "refused", spawnRefusal: "Unknown agent." });
 
   // act
-  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+  const reply = await spawnBackground(bus, SPAWN_REQUEST).reply;
 
   // assert
   assert.deepStrictEqual(reply, { kind: "refused", error: "Unknown agent." });
@@ -816,7 +816,7 @@ for (const { label, details } of [
   test(`D-RG6-02: a successful reply with ${label} gives a refusal that names no background run`, async () => {
     // arrange
     const bus = createSubagentBusFake({ spawn: "never" });
-    const reply = spawnBackground(bus, SPAWN_REQUEST);
+    const { reply } = spawnBackground(bus, SPAWN_REQUEST);
 
     // act
     bus.emitRaw(SPAWN_REPLY_CHANNEL, {
@@ -872,7 +872,7 @@ for (const { label, payload } of [
   test(`T-06-28: a spawn ignores ${label} and settles on its own`, async () => {
     // arrange
     const bus = createSubagentBusFake({ spawn: "later" });
-    const reply = spawnBackground(bus, SPAWN_REQUEST);
+    const { reply } = spawnBackground(bus, SPAWN_REQUEST);
 
     // act
     bus.emitRaw(SPAWN_REPLY_CHANNEL, payload);
@@ -888,7 +888,7 @@ for (const { label, payload } of [
 test("T-06-28: a doubled reply changes nothing after the first", async () => {
   // arrange
   const bus = createSubagentBusFake({ spawn: "later" });
-  const reply = spawnBackground(bus, SPAWN_REQUEST);
+  const { reply } = spawnBackground(bus, SPAWN_REQUEST);
   bus.replySpawn("req-1");
 
   // act
@@ -904,13 +904,28 @@ test("T-06-28: a doubled reply changes nothing after the first", async () => {
   assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
 });
 
+test("D-RG6-02: a spawn closed before its reply removes its reply listener and settles on no later reply", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ spawn: "later" });
+  const spawn = spawnBackground(bus, SPAWN_REQUEST);
+
+  // act
+  spawn.close();
+  const listeners = bus.listenerCount(SPAWN_REPLY_CHANNEL);
+  bus.replySpawn("req-1");
+
+  // assert
+  assert.strictEqual(listeners, 0);
+  assert.strictEqual(await settled(spawn.reply), false);
+});
+
 test("NFR-2: a spawn whose emit throws is refused with the thrown message and one debug line", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
   const bus = createSubagentBusFake({ spawn: "never", throwOn: "subagents:rpc:v1:request" });
 
   // act
-  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+  const reply = await spawnBackground(bus, SPAWN_REQUEST).reply;
 
   // assert
   assert.deepStrictEqual(reply, {

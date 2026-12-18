@@ -180,6 +180,15 @@ export function registerRuntimeAgent(
   return registrationOf(request.result, name);
 }
 
+// Removes each listener of `unsubscribes` once, however often it runs.
+function closerOf(unsubscribes: (() => void)[]): () => void {
+  return () => {
+    for (const unsubscribe of unsubscribes.splice(0)) {
+      unsubscribe();
+    }
+  };
+}
+
 /** One structured delegation of a task to a pi-subagents child. */
 export interface DelegationRequest {
   readonly requestId: string;
@@ -346,11 +355,7 @@ export function delegate(
   };
   const state = { started: false, settled: false };
   const unsubscribes: (() => void)[] = [];
-  function close(): void {
-    for (const unsubscribe of unsubscribes.splice(0)) {
-      unsubscribe();
-    }
-  }
+  const close = closerOf(unsubscribes);
 
   const cancel = (): void => {
     try {
@@ -470,22 +475,38 @@ function spawnReplyOf(payload: unknown, requestId: string): SpawnReply | undefin
   }
 }
 
+/** A background launch that was asked for: pi-subagents' reply, and the end of the wait for it. */
+export interface Spawn {
+  readonly reply: Promise<SpawnReply>;
+  /**
+   * Removes the reply listener, so a reply that never comes holds nothing;
+   * `reply` then settles on no later reply. pi-subagents has no cancel of a
+   * spawn request, so a run that it launches after the close still runs.
+   */
+  readonly close: () => void;
+}
+
 /**
  * D-RG6-02 / T-06-28: asks pi-subagents for a background run of
  * `request.agent` in a fresh child, with `request.extensionBindings` for that
  * child alone. The first reply that passes its schema and repeats the request
  * id settles it, and an emit that throws settles it as refused with the
- * thrown message (NFR-2).
+ * thrown message (NFR-2). Either end removes the reply listener.
  */
-export function spawnBackground(events: PiEventBus, request: SpawnRequest): Promise<SpawnReply> {
-  return new Promise<SpawnReply>((resolve) => {
-    const unsubscribe = events.on(`${RPC_REPLY_CHANNEL_PREFIX}${request.requestId}`, (payload) => {
-      const reply = spawnReplyOf(payload, request.requestId);
-      if (reply !== undefined) {
-        unsubscribe();
-        resolve(reply);
-      }
-    });
+export function spawnBackground(events: PiEventBus, request: SpawnRequest): Spawn {
+  const unsubscribes: (() => void)[] = [];
+  const close = closerOf(unsubscribes);
+
+  const reply = new Promise<SpawnReply>((resolve) => {
+    unsubscribes.push(
+      events.on(`${RPC_REPLY_CHANNEL_PREFIX}${request.requestId}`, (payload) => {
+        const answer = spawnReplyOf(payload, request.requestId);
+        if (answer !== undefined) {
+          close();
+          resolve(answer);
+        }
+      }),
+    );
     try {
       events.emit(RPC_REQUEST_CHANNEL, {
         version: 1,
@@ -501,10 +522,11 @@ export function spawnBackground(events: PiEventBus, request: SpawnRequest): Prom
       });
     } catch (error) {
       hookDebugLog(`spawn ${request.requestId} not sent: ${errorMessage(error)}`, "fork");
-      unsubscribe();
+      close();
       resolve({ kind: "refused", error: errorMessage(error) });
     }
   });
+  return { reply, close };
 }
 
 const ASYNC_COMPLETE_VALIDATOR = Compile(

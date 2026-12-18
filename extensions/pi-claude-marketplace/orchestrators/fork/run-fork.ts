@@ -356,11 +356,6 @@ function stopped(
   };
 }
 
-// A background launch has no delegation to cancel and no hook to run while it waits.
-function noCancel(): void {
-  // Nothing is open before pi-subagents answers the launch.
-}
-
 async function noHooks(): Promise<void> {
   // A background launch runs no hook in the main session.
 }
@@ -556,7 +551,11 @@ export function createForkRunner(
 
     background.add(release);
     const request = { requestId, agent, task: start.task, extensionBindings };
-    const reply = await race(noCancel, start.stop, spawnBackground(events, request), noHooks);
+    const spawn = spawnBackground(events, request);
+    // A stop or a shutdown during the wait closes the reply channel and
+    // withdraws nothing: pi-subagents has no cancel of a spawn request, so a
+    // run that it launches after that runs on with no watch here.
+    const reply = await race(spawn.close, start.stop, spawn.reply, noHooks);
     if (reply.kind !== "launched") {
       release();
       return reply.kind === "refused"
