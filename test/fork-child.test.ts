@@ -317,6 +317,22 @@ test("D-RG6-04: a child whose agent name has no launch refuses every call", asyn
   assert.deepStrictEqual(refusal, REFUSE_ALL);
 });
 
+test("D-RG6-04: a second run of a child whose agent name has no launch refuses every call after a first run that had one", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  agentStart(TAGGED, CTX);
+  agentStart(startEvent('<active_agent name="another-fork-00000000"/>'), CTX);
+
+  // act
+  const refusal = await onToolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+  // assert
+  assert.deepStrictEqual(refusal, REFUSE_ALL);
+});
+
 test("D-RG6-04: a child whose prompt names no agent refuses every call", async (t) => {
   // arrange
   setChildMarker(t, undefined);

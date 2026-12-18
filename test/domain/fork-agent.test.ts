@@ -193,6 +193,19 @@ test("D-RG6-03: a plugin agent copy takes the generated file's fields and leaves
   });
 });
 
+test("D-RG6-03: a plugin agent copy drops the empty entries of a comma list", () => {
+  // act
+  const copy = pluginAgentCopy(
+    { description: "Reviews.", tools: "read,, ,bash,", excludeTools: ",write" },
+    "Review.",
+    AGENTS_DIR,
+  );
+
+  // assert
+  assert.deepStrictEqual(copy.tools, ["read", "bash"]);
+  assert.deepStrictEqual(copy.excludeTools, ["write"]);
+});
+
 test("D-RG6-03: a plugin agent copy keeps an absolute skill path as it is", () => {
   // act
   const copy = pluginAgentCopy(

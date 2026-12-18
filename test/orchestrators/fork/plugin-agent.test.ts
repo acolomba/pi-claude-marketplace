@@ -256,6 +256,24 @@ for (const { label, agent } of [
   });
 }
 
+for (const agent of ["other:reviewer", "demo:writer"]) {
+  test(`T-06-08: the name ${agent} does not take the agent of the top-level row demo:reviewer`, async (t) => {
+    // arrange
+    const environment = await environmentOf(t);
+    await installAgents(scopeRoot(environment, "user"), [reviewer("user")]);
+    captureDebugLog(t);
+
+    // act
+    const resolved = await resolveForkAgent("demo-fork", agent, {
+      cwd: environment.cwd,
+      projectTrusted: true,
+    });
+
+    // assert
+    assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  });
+}
+
 test("T-06-10: the debug line shows a value with breaks, escapes, and format characters as one clean line", async (t) => {
   // arrange
   const environment = await environmentOf(t);
