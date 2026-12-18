@@ -127,6 +127,7 @@ function runnerOn(
     marks = true,
     binding,
     defer,
+    requestIds = [REQUEST_ID],
   }: {
     env?: NodeJS.ProcessEnv;
     openLimits?: readonly string[];
@@ -136,6 +137,7 @@ function runnerOn(
     marks?: boolean;
     binding?: ForkBinding | "unreadable";
     defer?: (task: () => void) => void;
+    requestIds?: readonly string[];
   } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
@@ -143,9 +145,10 @@ function runnerOn(
     childMarks(bus, slot);
   }
 
+  const ids = [...requestIds];
   const runner = createForkRunner(bus, {
     env,
-    createRequestId: () => REQUEST_ID,
+    createRequestId: () => (ids.length > 1 ? (ids.shift() ?? REQUEST_ID) : (ids[0] ?? REQUEST_ID)),
     openLimits: () => openLimits,
     hooks,
     slot,
@@ -490,6 +493,209 @@ test("T-06-21: a stop while a background fork waits for its launch reply ends it
   });
   assert.strictEqual(bus.disposals(), 1);
   assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+});
+
+const SECOND_REQUEST_ID = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+const SECOND_AGENT = "general-purpose-fork-9f8e7d6c";
+
+// The lane of the next start of `BACKGROUND_START`: `launched` in the
+// background, or `waited` for its child's answer.
+async function nextLane(runner: ReturnType<typeof createForkRunner>): Promise<string> {
+  const end = await runner.run(BACKGROUND_START, CTX);
+  if (end.kind === "launched") {
+    return "launched";
+  }
+
+  return end.kind === "result" ? "waited" : end.kind;
+}
+
+// How many runtime agents were registered on `bus`.
+function registrations(bus: SubagentBusFake): number {
+  return bus.emitted.filter(({ channel }) => channel === REGISTER).length;
+}
+
+test("D-RG6-02: a start of a skill whose background run is open waits for its child", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", answer: "terminal", terminal: DONE },
+    { defer: heldDefer().defer },
+  );
+  await runner.run(BACKGROUND_START, CTX);
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(channels(bus), [
+    REGISTER,
+    SPAWN,
+    `subagents:rpc:v1:reply:${REQUEST_ID}`,
+    REGISTER,
+    REQUEST,
+    RESPONSE,
+  ]);
+  assert.strictEqual(bus.disposals(), 1);
+});
+
+test("D-RG6-02: two launches of one skill keep it running until both runs end", async () => {
+  // arrange
+  const held = heldDefer();
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "later", answer: "terminal", terminal: DONE },
+    { defer: held.defer, requestIds: [REQUEST_ID, SECOND_REQUEST_ID, REQUEST_ID] },
+  );
+  const first = runner.run(BACKGROUND_START, CTX);
+  const second = runner.run(BACKGROUND_START, CTX);
+  await delegationOpened();
+  bus.replySpawn(REQUEST_ID);
+  bus.replySpawn(SECOND_REQUEST_ID);
+  const launched = [await first, await second];
+
+  // act
+  bus.complete("run-1", AGENT);
+  const afterFirst = await nextLane(runner);
+  bus.complete("run-1", SECOND_AGENT);
+  held.run();
+  const afterSecond = runner.run(BACKGROUND_START, CTX);
+  await delegationOpened();
+  runner.endAll();
+
+  // assert
+  assert.deepStrictEqual(launched, [
+    { kind: "launched", asyncId: "run-1" },
+    { kind: "launched", asyncId: "run-1" },
+  ]);
+  assert.deepStrictEqual([afterFirst, (await afterSecond).kind], ["waited", "shutdown"]);
+  assert.strictEqual(bus.disposals(), registrations(bus));
+});
+
+test("D-RG6-02: endAll empties the open runs, so the next start launches again", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched" },
+    { defer: heldDefer().defer },
+  );
+  await runner.run(BACKGROUND_START, CTX);
+
+  // act
+  runner.endAll();
+  const lane = await nextLane(runner);
+
+  // assert
+  assert.strictEqual(lane, "launched");
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(registrations(bus), 2);
+});
+
+for (const { label, agent, runId } of [
+  { label: "another agent", agent: SECOND_AGENT, runId: "run-1" },
+  { label: "another async id", agent: AGENT, runId: "run-2" },
+]) {
+  test(`D-RG6-02: a completion for ${label} leaves the run open and its agent registered`, async () => {
+    // arrange
+    const held = heldDefer();
+    const { bus, runner } = runnerOn(
+      { owner: "registered", spawn: "launched", answer: "terminal", terminal: DONE },
+      { defer: held.defer },
+    );
+    await runner.run(BACKGROUND_START, CTX);
+
+    // act
+    bus.complete(runId, agent);
+    const lane = await nextLane(runner);
+
+    // assert
+    assert.deepStrictEqual(
+      { lane, deferred: held.run(), disposals: bus.disposals() },
+      {
+        lane: "waited",
+        deferred: 0,
+        disposals: 1,
+      },
+    );
+  });
+}
+
+for (const { label, end } of [
+  {
+    label: "the stop",
+    end: { kind: "result", status: "cancelled", text: "[Request interrupted by user]" },
+  },
+  { label: "endAll", end: { kind: "shutdown" } },
+] as const) {
+  test(`T-06-02 / T-06-21: a spawn reply that never comes ends at ${label}, and a late reply or completion disposes nothing again`, async () => {
+    // arrange
+    const held = heldDefer();
+    const { bus, runner } = runnerOn(
+      { owner: "registered", spawn: "later" },
+      { defer: held.defer },
+    );
+    const stop = new AbortController();
+    const started = runner.run({ ...BACKGROUND_START, stop: stop.signal }, CTX);
+    await delegationOpened();
+
+    // act
+    if (end.kind === "shutdown") {
+      runner.endAll();
+    } else {
+      stop.abort();
+    }
+
+    const ended = await started;
+    bus.replySpawn(REQUEST_ID);
+    bus.complete("run-1", AGENT);
+
+    // assert
+    assert.deepStrictEqual(ended, end);
+    assert.deepStrictEqual(
+      { deferred: held.run(), disposals: bus.disposals() },
+      {
+        deferred: 0,
+        disposals: 1,
+      },
+    );
+  });
+}
+
+test("NFR-2: a fork whose spawn emit throws fails with the first paragraph of the thrown message and disposes its registration once", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({
+    owner: "registered",
+    spawn: "never",
+    throwOn: SPAWN,
+  });
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "failed",
+    text: "emit on subagents:rpc:v1:request failed",
+  });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+});
+
+test("HTYP-08: a command's background fork binds the command's own name as its skill", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched" });
+
+  // act
+  await runner.run({ ...BACKGROUND_START, name: "demo:greet" }, CTX);
+
+  // assert
+  const [spawn] = bus.emitted.filter(({ channel }) => channel === SPAWN);
+  const { params } = spawn?.data as { params: { extensionBindings: unknown } };
+  assert.deepStrictEqual(params.extensionBindings, {
+    "pi-claude-marketplace/1": {
+      claudeAgent: "general-purpose",
+      skill: "demo:greet",
+      rules: ["Write", "Agent", "Workflow"],
+    },
+  });
 });
 
 // The launch of the fork's agent when the delegation request is emitted.

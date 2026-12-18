@@ -6,7 +6,8 @@
 // frontmatter's own keys count, and each value is compared as written.
 //
 // D-RG6-02: print and json mode end with their one prompt, so there a fork
-// always waits, as Claude Code's non-interactive run does.
+// always waits, as Claude Code's non-interactive run does. A second start of
+// a skill whose fork still runs in the background waits for its child.
 
 /** The fork that a frontmatter asks for. */
 export interface ForkFrontmatter {
@@ -44,9 +45,16 @@ export function forkFrontmatterOf(
   };
 }
 
-/** D-RG6-02: the lane of `fork` in Pi's `mode`. */
-export function forkLane(fork: ForkFrontmatter, mode: "tui" | "rpc" | "json" | "print"): ForkLane {
-  if (mode === "print" || mode === "json") {
+/**
+ * D-RG6-02: the lane of `fork` in Pi's `mode`. A fork whose skill still
+ * `running` in the background waits for its child, in every mode.
+ */
+export function forkLane(
+  fork: ForkFrontmatter,
+  mode: "tui" | "rpc" | "json" | "print",
+  running: boolean,
+): ForkLane {
+  if (running || mode === "print" || mode === "json") {
     return "wait";
   }
 

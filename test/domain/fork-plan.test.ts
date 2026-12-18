@@ -104,10 +104,20 @@ for (const { mode, waits, lane } of [
 ] as const) {
   test(`D-RG6-02: a fork that ${waits ? "waits" : "does not wait"} in ${mode} mode runs in the ${lane} lane`, () => {
     // act
-    const chosen = forkLane({ agent: undefined, waits }, mode);
+    const chosen = forkLane({ agent: undefined, waits }, mode, false);
 
     // assert
     assert.strictEqual(chosen, lane);
+  });
+}
+
+for (const mode of ["tui", "rpc", "json", "print"] as const) {
+  test(`D-RG6-02: a background fork whose skill still runs in ${mode} mode waits`, () => {
+    // act
+    const chosen = forkLane({ agent: undefined, waits: false }, mode, true);
+
+    // assert
+    assert.strictEqual(chosen, "wait");
   });
 }
 

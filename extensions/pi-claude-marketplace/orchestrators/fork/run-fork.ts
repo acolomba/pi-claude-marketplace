@@ -19,6 +19,9 @@
 // at the session's shutdown, or at once when the launch fails. The shutdown
 // stops no background run: pi-subagents' runner holds its own copy of the
 // agent, and pi-subagents clears its runtime agents at its own teardown.
+// While a skill's background run is open, a second start of that skill waits
+// for its child; the count of open runs per skill falls at each run's end and
+// is emptied at the shutdown.
 //
 // D-RG6-04: a waiting fork's agent loads this extension's child entry,
 // `fork-child.ts`, which judges each tool call of the child against the
@@ -377,6 +380,8 @@ export function createForkRunner(
 ): ForkRunner {
   const open = new Set<OpenWait>();
   const background = new Set<() => void>();
+  // The open background runs, one entry per launch, by the name of the skill.
+  const running = new Set<{ readonly name: string }>();
   let shutdowns = 0;
 
   // `answer`, or the end of a shutdown or a stop that comes first, which
@@ -548,7 +553,10 @@ export function createForkRunner(
         : reply;
     }
 
+    const run = { name: start.name };
+    running.add(run);
     watch.follow(reply.asyncId, () => {
+      running.delete(run);
       defer(release);
     });
     return { kind: "launched", asyncId: reply.asyncId };
@@ -561,7 +569,8 @@ export function createForkRunner(
 
     const requestId = createRequestId();
     const shutdownsAtStart = shutdowns;
-    const waits = forkLane(start.fork, start.mode) === "wait";
+    const stillRunning = [...running].some(({ name }) => name === start.name);
+    const waits = forkLane(start.fork, start.mode, stillRunning) === "wait";
     const withEntry = waits && (await entryExists());
     const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
     // T-06-02: a shutdown or a stop can come while the entry file or the
@@ -624,6 +633,8 @@ export function createForkRunner(
       for (const release of [...background]) {
         release();
       }
+
+      running.clear();
     },
   };
 }

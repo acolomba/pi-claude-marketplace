@@ -15,13 +15,17 @@
  * runs, the project's files, the fork result messages, and pi-subagents'
  * completion notices as the last turn. The launch message names the async id
  * of the run that the notice names, which reads as `{async id}`.
+ *
+ * A stand-in for pi-subagents' launches answers a fork with no child, so a
+ * scenario can hold a background run open; its log records the extension
+ * bindings of each background launch.
  */
 
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Then, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 import { Type } from "typebox";
 import { Compile } from "typebox/compile";
 
@@ -30,8 +34,14 @@ import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { runOneShotPi } from "../../lib/pi-one-shot.ts";
 import { FIXTURE_TIMEOUT_MS, runRealFork } from "../../lib/real-subagent-child.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
+import { modelCallsOf } from "../../lib/scripted-model/script.ts";
+import {
+  SUBAGENT_LAUNCH_STAND_IN_EXTENSION,
+  SUBAGENT_LAUNCH_STAND_IN_LOG,
+} from "../../lib/subagent-launch-stand-in.ts";
 import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 import { projectSubagentNotice } from "../../lib/upstream/subagents.ts";
+import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
@@ -123,6 +133,50 @@ When(
       records: [],
       logs: new Map([[REAL_FORK_LOG, [observed]]]),
     });
+  },
+);
+
+// D-RG6-02: no companion loads, and the stand-in answers each registration,
+// background launch, and delegation in pi-subagents' place.
+Given(
+  "pi runs with the scripted model and a stand-in for pi-subagents' launches",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [SUBAGENT_LAUNCH_STAND_IN_EXTENSION],
+    });
+  },
+);
+
+// D-RG6-02: the turn of a typed fork calls no model and posts one message.
+Then(
+  "the turn calls no model and posts one fork result message with this content:",
+  function (this: ScenarioWorld, content: string) {
+    const turn = this.requireTurn();
+    const contents = turn.records.flatMap((record) =>
+      FORK_RESULT_RECORD.Check(record) ? [record.message.content] : [],
+    );
+    assert.deepStrictEqual(
+      { calls: modelCallsOf(turn.logs).length, contents },
+      { calls: 0, contents: [content] },
+    );
+    this.markTurnCompared();
+  },
+);
+
+// D-RG6-04: the extension bindings of each background launch of the turn,
+// in launch order, as the stand-in received them.
+Then(
+  "the stand-in received one background launch with these extension bindings:",
+  function (this: ScenarioWorld, bindings: string) {
+    const launches = (this.requireTurn().logs.get(SUBAGENT_LAUNCH_STAND_IN_LOG) ?? []) as readonly {
+      readonly extensionBindings: unknown;
+    }[];
+    assert.deepStrictEqual(
+      launches.map(({ extensionBindings }) => extensionBindings),
+      [JSON.parse(bindings) as unknown],
+    );
   },
 );
 
