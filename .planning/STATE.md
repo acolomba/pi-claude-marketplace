@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 1
 current_phase_name: Identical Scope Roots
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-18T18:14:36.441Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-18T18:51:55.046Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 1 execution started
-state_head: 2d3aa905d5d9af3323502677917522c7039bcf88
+state_head: c3f9451d2513182978cff629ba0b3d3c2e816255
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 8
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 1 (Identical Scope Roots) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 1 execution started
 
@@ -678,6 +678,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P01 | 34 min | 2 tasks | 24 files |
 | Phase 01 P02 | 63min | 2 tasks | 17 files |
 | Phase 1 P03 | 70min | 3 tasks | 29 files |
+| Phase 01 P04 | 35min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -687,6 +688,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 01]: The cucumber world reads an aliased Pi's first session before remembering scope files, because Pi writes auth.json and models-store.json into its agent folder after start; the full project byte check stays (ISO-03)
 - [Phase 01]: routeClaudePlugin passes a fourth handler argument only when the scope-roots gate gives a read-only view (ISO-01)
 - [Phase 1]: Under the read view, plugin info reads no project record (readsProjectScope: false), and marketplace list/info label a record with the scope it was read from (ISO-01)
+- [Phase 01]: The home-folder list control expects both installations under the user marketplace header, the list's CMC-21/D-13-17 rule
 
 ## Earlier Verification Checkpoint
 
@@ -949,8 +951,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T18:14:36.295Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-18T18:51:54.679Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
