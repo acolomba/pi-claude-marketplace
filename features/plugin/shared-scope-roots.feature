@@ -112,6 +112,21 @@ Feature: Plugin shared scope roots
       | state-generation-refused | error    | false        |          | user  | {newer schema version} |
     Then the files of the project scope are unchanged
 
+  Scenario: Listing shows a shared store's installation once, under the user scope, with one warning (ISO-01)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation | tally label | tally failures | tally warnings | tally success count |
+      | scope-roots-shared | warning  | false        | shared   |             |                |                |                     |
+      | cascade            | info     | false        |          | Plugin list | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    Then the files of the project scope are unchanged
+
   Scenario: A refused uninstall runs once pi restarts with its own agent folder (ISO-05, D-SI-01)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

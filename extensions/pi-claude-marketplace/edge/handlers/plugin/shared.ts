@@ -16,7 +16,7 @@ import type { PluginListPayloadOptions } from "../../../orchestrators/plugin/lis
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { Scope } from "../../../shared/types.ts";
-import type { SubcommandHandler } from "../../router.ts";
+import type { ScopeReadView, SubcommandHandler } from "../../router.ts";
 
 export interface PluginMarketplaceRef {
   readonly marketplace: string;
@@ -311,14 +311,21 @@ export function parseRequiredPluginMarketplaceRef(
  *
  * The returned handler takes the router's notification run and hands it to
  * `operation` beside the parsed arguments and the context (D-05). An operation
- * that renders no notification from the run may declare two parameters.
+ * that renders no notification from the run may declare two parameters. The
+ * router's read view, when it has one, goes on as the fourth argument, so a
+ * read-only operation reads the user scope only (ISO-01).
  */
 export function withParsedArgs<P>(
   parse: (args: string) => P,
   usage: string,
-  operation: (parsed: P, ctx: ExtensionCommandContext, run: NotificationRun) => Promise<void>,
+  operation: (
+    parsed: P,
+    ctx: ExtensionCommandContext,
+    run: NotificationRun,
+    view?: ScopeReadView,
+  ) => Promise<void>,
 ): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, view): Promise<void> => {
     let parsed: P;
     try {
       parsed = parse(args);
@@ -327,7 +334,8 @@ export function withParsedArgs<P>(
       return;
     }
 
-    await operation(parsed, ctx, run);
+    // ISO-01: the operation gets a view only from a command that has one.
+    await (view === undefined ? operation(parsed, ctx, run) : operation(parsed, ctx, run, view));
   };
 }
 
@@ -335,7 +343,8 @@ export function withParsedArgs<P>(
  * D-07: the prelude of a verb whose only argument is `--scope` (`pending`,
  * `apply`). After `withParsedArgs`, a token that opens with `--` is an unknown
  * flag, and any other positional is one too many. Only then does `operation`
- * run, with the parsed scope (`undefined` when no flag narrows the command).
+ * run, with the parsed scope (`undefined` when no flag narrows the command)
+ * and the router's read view (ISO-01).
  */
 export function withScopeOnlyArgs(
   usage: string,
@@ -343,9 +352,10 @@ export function withScopeOnlyArgs(
     scope: Scope | undefined,
     ctx: ExtensionCommandContext,
     run: NotificationRun,
+    view?: ScopeReadView,
   ) => Promise<void>,
 ): SubcommandHandler {
-  return withParsedArgs(parseArgs, usage, async (parsed, ctx, run): Promise<void> => {
+  return withParsedArgs(parseArgs, usage, async (parsed, ctx, run, view): Promise<void> => {
     if (rejectUnknownFlag(parsed.positional, { ctx, run, usage })) {
       return;
     }
@@ -355,6 +365,8 @@ export function withScopeOnlyArgs(
       return;
     }
 
-    await operation(parsed.scope, ctx, run);
+    await (view === undefined
+      ? operation(parsed.scope, ctx, run)
+      : operation(parsed.scope, ctx, run, view));
   });
 }
