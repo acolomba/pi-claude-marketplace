@@ -6,6 +6,7 @@ import { mock, verify, when } from "strong-mock";
 import forkChild from "../extensions/pi-claude-marketplace/fork-child.ts";
 import {
   forkLaunchLoaded,
+  markForkBindingJudged,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 
@@ -120,17 +121,89 @@ function setChildMarker(t: TestContext, value: string | undefined): void {
   });
 }
 
-// eslint-disable-next-line sonarjs/assertions-in-tests -- the strict mock throws on any call, and verify proves none was made
-test("D-MB-12: under PI_SUBAGENT_CHILD=1 the entry registers nothing", (t) => {
-  // arrange
-  setChildMarker(t, "1");
+const BACKGROUND_REFUSAL = {
+  block: true,
+  reason: "This extension did not load in the child of this fork, so every tool call is refused.",
+};
+
+/** The environment of a pi-subagents background child whose launch carried `bindings`. */
+function backgroundEnv(bindings?: string): NodeJS.ProcessEnv {
+  return {
+    PI_SUBAGENT_CHILD: "1",
+    ...(bindings === undefined ? {} : { PI_SUBAGENT_EXTENSION_BINDINGS: bindings }),
+  };
+}
+
+for (const { label, bindings } of [
+  { label: "no binding", bindings: undefined },
+  {
+    label: "a binding with no rule",
+    bindings:
+      '{"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":[]}}',
+  },
+]) {
+  // eslint-disable-next-line sonarjs/assertions-in-tests -- the strict mock throws on any call, and verify proves none was made
+  test(`D-RG6-04: in a pi-subagents background child with ${label} the entry registers nothing`, () => {
+    // arrange
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+
+    // act
+    forkChild(pi, {}, backgroundEnv(bindings));
+
+    // assert
+    verify(pi);
+  });
+}
+
+// The one tool_call listener the entry registered in a background child
+// whose launch carried `bindings`.
+function loadBackgroundChild(slot: object, bindings: string): ToolCallListener {
+  const registered: string[] = [];
+  const listeners = new Map<string, unknown>();
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- strong-mock records the registration through the method reference
+  when(() => pi.on)
+    .thenReturn(((event: string, listener: unknown) => {
+      registered.push(event);
+      listeners.set(event, listener);
+    }) as ExtensionAPI["on"])
+    .times(1);
+  forkChild(pi, slot, backgroundEnv(bindings));
+  verify(pi);
+  assert.deepStrictEqual(registered, ["tool_call"]);
+  return listeners.get("tool_call") as ToolCallListener;
+}
+
+const LIMITED_BINDINGS =
+  '{"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Write"]}}';
+
+for (const { label, bindings } of [
+  { label: "a binding that holds a rule", bindings: LIMITED_BINDINGS },
+  { label: "a binding that cannot be read", bindings: '{"pi-claude-marketplace/1":{"rules":1}}' },
+]) {
+  test(`D-RG6-04: in a pi-subagents background child with ${label} the entry refuses a call while the whole extension has not marked the child`, async () => {
+    // arrange
+    const onToolCall = loadBackgroundChild({}, bindings);
+
+    // act
+    const refusal = await onToolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(refusal, BACKGROUND_REFUSAL);
+  });
+}
+
+test("D-RG6-04: in a pi-subagents background child with a limited binding the entry blocks nothing once the whole extension marks the child", async () => {
+  // arrange
+  const slot = {};
+  const onToolCall = loadBackgroundChild(slot, LIMITED_BINDINGS);
+  markForkBindingJudged(slot);
 
   // act
-  forkChild(pi, {});
+  const verdict = await onToolCall(WRITE_CALL, CTX);
 
   // assert
-  verify(pi);
+  assert.strictEqual(verdict, undefined);
 });
 
 test("D-RG6-04: the entry registers tool_call first and before_agent_start second", (t) => {

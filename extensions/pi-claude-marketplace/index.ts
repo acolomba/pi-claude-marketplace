@@ -15,7 +15,11 @@ import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settin
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
-import { readForkBinding, withForkRules } from "./orchestrators/fork/fork-launch.ts";
+import {
+  markForkBindingJudged,
+  readForkBinding,
+  withForkRules,
+} from "./orchestrators/fork/fork-launch.ts";
 import { createForkRunner } from "./orchestrators/fork/run-fork.ts";
 import { createBackgroundGate } from "./orchestrators/marketplace/background-gate.ts";
 import { createBackgroundPass } from "./orchestrators/marketplace/background-pass.ts";
@@ -492,4 +496,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // D-RG5-03: its `tool_call` handler comes after the bridge's PreToolUse
   // handler, so a limit judges the input that the hooks left.
   registerRunSettings(pi, runRecord, toolLimitJudge);
+  // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
+  // refuses every tool call until this mark says that the whole extension
+  // judges there. It comes last, so a factory that throws leaves no mark.
+  if (child) {
+    markForkBindingJudged();
+  }
 }

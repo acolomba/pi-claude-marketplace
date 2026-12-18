@@ -1,12 +1,13 @@
 // fork-child.ts
 //
 // FMRUN-04 / D-RG6-04: the second entry of this extension, which only the
-// child of a waiting fork loads. Each waiting fork's runtime agent names this
-// file in `subagentOnlyExtensions`, and `package.json` `pi.extensions` never
-// names it, so no main session loads it. It does one thing: it judges each
-// tool call of the child with the judge of FMRUN-02, against the launch that
-// the main session left under the child's agent name. The fork's limits are
-// the child's own run's rules, so a refusal has the main session's text.
+// child of a fork loads. Each waiting fork's runtime agent, and each limited
+// background fork's, names this file in `subagentOnlyExtensions`, and
+// `package.json` `pi.extensions` never names it, so no main session loads it.
+// In a waiting fork's child it judges each tool call with the judge of
+// FMRUN-02, against the launch that the main session left under the child's
+// agent name. The fork's limits are the child's own run's rules, so a refusal
+// has the main session's text.
 //
 // T-06-12: a limit must not fail open. The entry refuses every call
 // until its `before_agent_start` handler has read a launch, and for good when
@@ -14,14 +15,27 @@
 // the call (NFR-2). Once it has read a launch, it marks it, so the main
 // session knows that the child judges its calls (D-RG6-04).
 //
-// D-MB-12: a pi-subagents background child loads the whole extension, which
-// judges there, so this entry does nothing under `PI_SUBAGENT_CHILD=1`.
+// D-RG6-04: under `PI_SUBAGENT_CHILD=1` the entry is in a background fork's
+// child, a separate Pi whose agent names this file when the fork has a rule.
+// The whole extension judges there when it loads, and marks the child once
+// its tool limit handlers are registered. A user who loads the extension only
+// with Pi's `--extension` flag gets a child without it, so the entry refuses
+// every tool call of a child whose binding holds a rule or cannot be read,
+// until the mark is set. Once it is, the entry blocks nothing: it loads before
+// the whole extension, so a block of its own would come before the plugin's
+// `PreToolUse` hooks. A child with no binding, or one with no rule, gets no
+// handler.
 //
 // The entry imports nothing of the hooks runtime: a waiting child runs no
 // plugin hook.
 
 import { judgedToolCall } from "./edge/run-settings.ts";
-import { markForkLaunchLoaded, readForkLaunch } from "./orchestrators/fork/fork-launch.ts";
+import {
+  forkBindingJudged,
+  markForkLaunchLoaded,
+  readForkBinding,
+  readForkLaunch,
+} from "./orchestrators/fork/fork-launch.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { activeAgentName, isSubagentChild } from "./platform/subagent-child.ts";
@@ -39,14 +53,36 @@ const REFUSE_ALL: ToolCallEventResult = {
   reason: "The tool limits of this fork cannot be read, so every tool call is refused.",
 };
 
+const NOT_JUDGED: ToolCallEventResult = {
+  block: true,
+  reason: "This extension did not load in the child of this fork, so every tool call is refused.",
+};
+
+// D-RG6-04: the one handler of a background child whose binding needs a judge.
+function guardBackgroundChild(pi: ExtensionAPI, slot: object, env: NodeJS.ProcessEnv): void {
+  const binding = readForkBinding(env);
+  if (binding === undefined || (binding !== "unreadable" && binding.rules.length === 0)) {
+    return;
+  }
+
+  pi.on("tool_call", () => Promise.resolve(forkBindingJudged(slot) ? undefined : NOT_JUDGED));
+}
+
 /**
- * Registers the child's tool limit handlers on `pi`: `tool_call` first and
- * `before_agent_start` second. `slot` holds the launches; Pi's loader passes
- * only `pi`, so production reads `globalThis`.
+ * Registers the child's tool limit handlers on `pi`: in a waiting fork's
+ * child `tool_call` first and `before_agent_start` second, and in a
+ * background child the one guard of a limited binding. `slot` holds the
+ * launches and the mark, and `env` is the child's environment; Pi's loader
+ * passes only `pi`, so production reads `globalThis` and `process.env`.
  */
-// fallow-ignore-next-line unused-export -- a waiting fork's agent names this file in `subagentOnlyExtensions`, and pi-subagents loads this default.
-export default function forkChild(pi: ExtensionAPI, slot: object = globalThis): void {
-  if (isSubagentChild(process.env)) {
+// fallow-ignore-next-line unused-export -- a fork's agent names this file in `subagentOnlyExtensions`, and pi-subagents loads this default.
+export default function forkChild(
+  pi: ExtensionAPI,
+  slot: object = globalThis,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (isSubagentChild(env)) {
+    guardBackgroundChild(pi, slot, env);
     return;
   }
 

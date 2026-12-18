@@ -124,6 +124,14 @@ const SCRIPTED_MODEL_EXTENSION = fileURLToPath(
   new URL("../lib/scripted-model/extension.ts", import.meta.url),
 );
 
+// The child entry of this extension, which only a fork's child loads (D-RG6-04).
+const FORK_CHILD_ENTRY = path.join(
+  fileURLToPath(new URL("../..", import.meta.url)),
+  "extensions",
+  "pi-claude-marketplace",
+  "fork-child.ts",
+);
+
 // The profile Pi selects the scripted model over RPC; a terminal Pi selects it
 // on its command line.
 const SCRIPTED_MODEL_ARGUMENTS = ["--provider", "faux", "--model", "faux-1"];
@@ -217,6 +225,12 @@ export interface PiProfile {
    * a child of a launch that carries them (D-RG6-04).
    */
   readonly extensionBindings?: string;
+  /**
+   * The profile Pi loads this extension's child entry, `fork-child.ts`, in
+   * place of the real extension, as a background fork's child does when the
+   * user loads the extension only with Pi's `--extension` flag (D-RG6-04).
+   */
+  readonly forkChildEntryOnly?: true;
   /**
    * The profile Pi starts with the run's git environment minus
    * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`, and a terminal session the
@@ -1645,6 +1659,7 @@ export class ScenarioWorld extends World {
       ...(launch.leadingExtensions === undefined
         ? {}
         : { leadingExtensions: launch.leadingExtensions }),
+      ...(launch.forkChildEntryOnly === true ? { realExtension: FORK_CHILD_ENTRY } : {}),
       environment: {
         TMPDIR: path.join(sandbox.home, "tmp"),
         ...(launch.subagentChild === true ? { PI_SUBAGENT_CHILD: "1" } : {}),

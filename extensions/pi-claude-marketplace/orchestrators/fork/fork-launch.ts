@@ -28,6 +28,11 @@
 // binding only adds rules to the ones the child inherits, and bindings that
 // cannot be read refuse every tool call, as an unreadable inherited value
 // does.
+//
+// The whole extension marks a background child in a third slot once its tool
+// limit handlers are registered there. A limited background fork's agent
+// names the child entry too, and the entry refuses every tool call of a child
+// that holds no mark: one where the whole extension did not load (D-RG6-04).
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -99,6 +104,26 @@ export function markForkLaunchLoaded(name: string, slot: object = globalThis): v
 export function forkLaunchLoaded(name: string, slot: object = globalThis): boolean {
   try {
     return marksIn(slot)?.has(name) === true;
+  } catch {
+    return false;
+  }
+}
+
+const FORK_BINDING_JUDGED_KEY = Symbol.for("pi-claude-marketplace.fork-binding-judged.v1");
+
+/**
+ * D-RG6-04: marks that the whole extension judges the tool calls of this
+ * pi-subagents background child. The child entry reads the mark, so it
+ * refuses nothing once the whole extension loaded beside it.
+ */
+export function markForkBindingJudged(slot: object = globalThis): void {
+  Reflect.set(slot, FORK_BINDING_JUDGED_KEY, true);
+}
+
+/** Whether the whole extension marked the child; a slot that holds another value or cannot be read holds no mark. */
+export function forkBindingJudged(slot: object = globalThis): boolean {
+  try {
+    return Reflect.get(slot, FORK_BINDING_JUDGED_KEY) === true;
   } catch {
     return false;
   }

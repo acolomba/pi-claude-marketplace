@@ -23,6 +23,13 @@
 // for its child; the count of open runs per skill falls at each run's end and
 // is emptied at the shutdown.
 //
+// D-RG6-04: a background fork with a rule names the child entry too. Its
+// child is another Pi, which judges with the whole extension when it loads
+// it; the entry there refuses every tool call until the whole extension marks
+// that it judges the child, so a child without it runs no tool. A background
+// fork with no rule names no entry. A fork of either lane with a rule fails
+// before anything registers when the entry file is missing.
+//
 // D-RG6-04: a waiting fork's agent loads this extension's child entry,
 // `fork-child.ts`, which judges each tool call of the child against the
 // fork's launch. The runner sets the launch under the fork's agent name
@@ -571,7 +578,7 @@ export function createForkRunner(
     const shutdownsAtStart = shutdowns;
     const stillRunning = [...running].some(({ name }) => name === start.name);
     const waits = forkLane(start.fork, start.mode, stillRunning) === "wait";
-    const withEntry = waits && (await entryExists());
+    const withEntry = await entryExists();
     const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
     // T-06-02: a shutdown or a stop can come while the entry file or the
     // agent file is read, before a delegation is open to cancel.
@@ -584,16 +591,16 @@ export function createForkRunner(
     }
 
     const rules = launchRules(start, openLimits);
+    if (!withEntry && rules.length > 0) {
+      return { kind: "result", status: "failed", text: ENTRY_MISSING };
+    }
+
     const agent = forkAgentName(claudeName, requestId);
     const thinking = forkThinking(start.settings?.effort);
     if (!waits) {
       const forkBinding = { claudeAgent: claudeName, skill: start.name, rules };
-      const childAgent = childDefinition(definition, thinking, false);
+      const childAgent = childDefinition(definition, thinking, rules.length > 0);
       return launched(start, requestId, agent, childAgent, forkBinding);
-    }
-
-    if (!withEntry && rules.length > 0) {
-      return { kind: "result", status: "failed", text: ENTRY_MISSING };
     }
 
     if (!withEntry) {

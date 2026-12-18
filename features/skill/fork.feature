@@ -525,6 +525,24 @@ Feature: Skill fork
       | 2    | assistant   | tool call read {"path":"notes.txt"}                                                   |
       | 2    | tool result | read failed: The inherited tool limits cannot be read, so every tool call is refused. |
 
+  Scenario: A fork's background child that loads only the child entry refuses every tool call
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given pi runs with the scripted model as a pi-subagents background child that loads only the child entry of this extension, with these extension bindings:
+      """
+      {"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Write"]}}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Done. |      |                      |
+    When the user prompts "read the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                               |
+      | 1    | user        | read the notes                                                                                     |
+      | 2    | user        | read the notes                                                                                     |
+      | 2    | assistant   | tool call read {"path":"notes.txt"}                                                                |
+      | 2    | tool result | read failed: This extension did not load in the child of this fork, so every tool call is refused. |
+
   Scenario: The hooks of a fork's background child name its agent by its Claude agent name
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

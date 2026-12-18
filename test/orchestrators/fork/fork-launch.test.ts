@@ -4,8 +4,10 @@ import { describe, test } from "node:test";
 import {
   canonicalBindingsBytes,
   deleteForkLaunch,
+  forkBindingJudged,
   forkBindings,
   forkLaunchLoaded,
+  markForkBindingJudged,
   markForkLaunchLoaded,
   readForkBinding,
   readForkLaunch,
@@ -218,6 +220,55 @@ describe("forkLaunchLoaded", () => {
       [false, true],
     );
   });
+});
+
+const JUDGED = Symbol.for("pi-claude-marketplace.fork-binding-judged.v1");
+
+describe("forkBindingJudged", () => {
+  test("D-RG6-04: a fresh slot holds no mark", () => {
+    // arrange
+    const slot = {};
+
+    // act
+    const judged = forkBindingJudged(slot);
+
+    // assert
+    assert.strictEqual(judged, false);
+  });
+
+  test("D-RG6-04: markForkBindingJudged sets the mark", () => {
+    // arrange
+    const slot = {};
+
+    // act
+    markForkBindingJudged(slot);
+
+    // assert
+    assert.strictEqual(forkBindingJudged(slot), true);
+  });
+
+  for (const { label, slot } of [
+    { label: "a slot whose key holds another value", slot: { [JUDGED]: "yes" } },
+    {
+      label: "a slot whose read throws",
+      slot: Object.defineProperty({}, JUDGED, {
+        get: () => {
+          throw new Error("unreadable mark");
+        },
+      }),
+    },
+  ]) {
+    test(`D-RG6-04: reads ${label} as no mark`, () => {
+      // arrange
+      const holder: object = slot;
+
+      // act
+      const judged = forkBindingJudged(holder);
+
+      // assert
+      assert.strictEqual(judged, false);
+    });
+  }
 });
 
 /** The bindings variable of a child whose launch carried `text`. */

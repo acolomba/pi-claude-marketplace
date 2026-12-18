@@ -48,6 +48,9 @@ const CHILD_ENTRY = {
   ],
 };
 
+const ENTRY_MISSING =
+  "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
+
 /** One call of a fork's hooks, as the runner made it. */
 interface HookCall {
   readonly hook: keyof ForkHooks;
@@ -269,7 +272,7 @@ function channels(bus: SubagentBusFake): string[] {
   return bus.emitted.map(({ channel }) => channel);
 }
 
-test("D-RG6-02: a background fork registers its agent without the child entry and spawns it with its binding", async () => {
+test("D-RG6-02 / D-RG6-04: a background fork with a rule registers its agent with the child entry and spawns it with its binding", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });
   const variables = Object.keys(process.env).sort((a, b) => a.localeCompare(b));
@@ -281,7 +284,7 @@ test("D-RG6-02: a background fork registers its agent without the child entry an
   assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
   assert.deepStrictEqual(registeredAgent(bus), {
     name: AGENT,
-    definition: { ...generalPurposeAgent(), thinking: "high" },
+    definition: { ...generalPurposeAgent(), thinking: "high", ...CHILD_ENTRY },
   });
   assert.deepStrictEqual(
     bus.emitted.filter(({ channel }) => channel === SPAWN).map(({ data }) => data),
@@ -311,6 +314,33 @@ test("D-RG6-02: a background fork registers its agent without the child entry an
     Object.keys(process.env).sort((a, b) => a.localeCompare(b)),
     variables,
   );
+});
+
+test("D-RG6-04: a background fork with no rule registers its agent without the child entry", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });
+
+  // act
+  const end = await runner.run({ ...BACKGROUND_START, settings: undefined }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  assert.deepStrictEqual(registeredAgent(bus).definition, generalPurposeAgent());
+});
+
+test("D-RG6-04: a background fork with a rule fails before it registers or spawns anything when the child entry file is missing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", asyncId: "run-7" },
+    { entryExists: () => Promise.resolve(false) },
+  );
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: ENTRY_MISSING });
+  assert.deepStrictEqual(bus.emitted, []);
 });
 
 test("D-RG6-02: a background fork's completion disposes its agent once through the defer", async () => {
@@ -1664,9 +1694,6 @@ for (const { label, options, settle, end } of [
 }
 
 const UPDATE = "prompt-template:subagent:update";
-
-const ENTRY_MISSING =
-  "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
 
 const NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
 

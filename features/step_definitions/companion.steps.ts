@@ -205,6 +205,22 @@ Given(
   },
 );
 
+// D-RG6-04: a user who loads the extension only with Pi's `--extension` flag
+// gets a background fork's child without it. The fork's agent still names the
+// child entry, so pi-subagents loads that entry alone.
+Given(
+  "pi runs with the scripted model as a pi-subagents background child that loads only the child entry of this extension, with these extension bindings:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, value: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      subagentChild: true,
+      extensionBindings: value,
+      forkChildEntryOnly: true,
+    });
+  },
+);
+
 // D-RG6-04: a background child loads the user's extensions, so it can hold
 // pi-dynamic-workflows' `workflow` tool beside the bindings of its launch.
 Given(

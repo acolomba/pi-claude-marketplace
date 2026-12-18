@@ -3239,3 +3239,35 @@ for (const { label, child, bindings, outcome } of [
     verify(ctx);
   });
 }
+
+const FORK_BINDING_JUDGED = Symbol.for("pi-claude-marketplace.fork-binding-judged.v1");
+
+for (const { label, child, judged } of [
+  {
+    label: "a factory outside a pi-subagents child leaves no",
+    child: undefined,
+    judged: undefined,
+  },
+  { label: "a factory in a pi-subagents child sets the", child: "1", judged: true },
+]) {
+  test(`D-RG6-04: ${label} mark that the whole extension judges the child's tool calls`, async (t) => {
+    // arrange
+    await createHermeticScope(t, "child-judged");
+    setEnvForCase(t, {
+      PI_SUBAGENT_CHILD: child,
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: undefined,
+      PI_SUBAGENT_EXTENSION_BINDINGS: WRITE_BINDINGS,
+    });
+    Reflect.deleteProperty(globalThis, FORK_BINDING_JUDGED);
+    t.after(() => {
+      Reflect.deleteProperty(globalThis, FORK_BINDING_JUDGED);
+    });
+
+    // act
+    const { verifyBoundary } = await loadExtension(0, 0);
+
+    // assert
+    assert.strictEqual(Reflect.get(globalThis, FORK_BINDING_JUDGED), judged);
+    verifyBoundary();
+  });
+}

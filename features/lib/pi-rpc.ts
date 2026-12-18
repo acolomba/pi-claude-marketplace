@@ -212,6 +212,8 @@ export interface RpcProfile {
    * order, so Pi runs their handlers of an event first.
    */
   readonly leadingExtensions?: readonly string[];
+  /** The absolute path of an extension loaded in place of the real one. */
+  readonly realExtension?: string;
   readonly environment: RpcProfileEnvironment;
   /** Starts Pi with `--no-mcp`, which turns its built-in MCP off for this run. */
   readonly noMcp?: true;
@@ -240,6 +242,8 @@ export interface PiArgumentOptions {
   readonly noMcp?: boolean;
   /** Extensions loaded before the real one, in this order. */
   readonly leadingExtensions?: readonly string[];
+  /** The absolute path of an extension loaded in place of the real one. */
+  readonly realExtension?: string;
   /** Replaces `--no-session` with the flags of a saved session (D-PG6-16). */
   readonly session?: PiSessionLaunch;
   /** Adds `--tools` with these names joined by commas, Pi's tool allowlist. */
@@ -389,8 +393,8 @@ export function launchedPiVersion(): string {
 
 /**
  * Returns the arguments that start the repository's Pi CLI in `mode` with
- * `options.leadingExtensions`, the real extension, and `extraExtensions`, in
- * that load order, with `--no-mcp` when `options` asks for it, and with
+ * `options.leadingExtensions`, the real extension or `options.realExtension`
+ * in its place, and `extraExtensions`, in that load order, with `--no-mcp` when `options` asks for it, and with
  * `--tools` when `options` names a tool allowlist. In `json`
  * mode Pi prints each session event as one JSON line on stdout (D-BG-09). It
  * never passes `--no-extensions`, which also removes `builtin:mcp`. Pi runs
@@ -401,7 +405,11 @@ export function piArguments(
   extraExtensions: readonly string[] = [],
   options: PiArgumentOptions = {},
 ): string[] {
-  const extensions = [...(options.leadingExtensions ?? []), EXTENSION_ENTRY, ...extraExtensions];
+  const extensions = [
+    ...(options.leadingExtensions ?? []),
+    options.realExtension ?? EXTENSION_ENTRY,
+    ...extraExtensions,
+  ];
   return [
     resolvePiRuntime(REPO_ROOT).cliPath,
     ...(mode === "tui" ? [] : ["--mode", mode]),
@@ -471,6 +479,7 @@ export async function startRpcPi(
       ...(profile?.leadingExtensions === undefined
         ? {}
         : { leadingExtensions: profile.leadingExtensions }),
+      ...(profile?.realExtension === undefined ? {} : { realExtension: profile.realExtension }),
       ...(profile?.session === undefined ? {} : { session: profile.session }),
       ...(profile?.tools === undefined ? {} : { tools: profile.tools }),
     },
