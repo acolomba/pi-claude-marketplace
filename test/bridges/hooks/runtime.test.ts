@@ -1127,6 +1127,45 @@ test(
   },
 );
 
+test(
+  "D-RG6-03: a fork's child identity takes its Claude agent name in place of the tag's name",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "1");
+    const runtime = createHooksRuntime({ claudeAgent: "Explore" });
+
+    // act
+    runtime.captureChildIdentity(
+      identityEvent(undefined, '<active_agent name="Explore-fork-1a2b3c4d"/>\n\n'),
+      "child-session",
+    );
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+      kind: "known",
+      agentType: "Explore",
+      childId: "child-session",
+    });
+  },
+);
+
+test(
+  "D-RG6-03: a fork's child whose prompt has no agent tag has no identity",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "1");
+    const runtime = createHooksRuntime({ claudeAgent: "Explore" });
+
+    // act
+    runtime.captureChildIdentity(identityEvent("ordinary prompt"), "child-session");
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
+  },
+);
+
 for (const { title, custom } of [
   { title: "a prompt with no agent tag", custom: "ordinary prompt" },
   { title: "a malformed agent tag", custom: '<active_agent name="demo:runner"/>\nbody' },

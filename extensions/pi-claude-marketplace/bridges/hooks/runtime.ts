@@ -336,8 +336,15 @@ function createContextBuffer<T extends { readonly context: string }>(): ContextB
   };
 }
 
-/** Creates one isolated owner for a hooks extension lifecycle. */
-export function createHooksRuntime(): HooksRuntime {
+/**
+ * Creates one isolated owner for a hooks extension lifecycle. D-RG6-03: in a
+ * fork's background child, `claudeAgent` is Claude Code's name of the fork's
+ * agent, which the child's hooks see in place of the per-fork name in
+ * pi-subagents' tag.
+ */
+export function createHooksRuntime({
+  claudeAgent,
+}: { readonly claudeAgent?: string | undefined } = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
   const children = new Map<string, HooksRuntimeChildEntry>();
@@ -610,7 +617,7 @@ export function createHooksRuntime(): HooksRuntime {
       const agentType = activeAgentName(event.systemPromptOptions);
       childIdentity =
         typeof agentType === "string"
-          ? { kind: "known", agentType, childId: sessionId }
+          ? { kind: "known", agentType: claudeAgent ?? agentType, childId: sessionId }
           : { kind: "unavailable" };
     },
 

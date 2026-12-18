@@ -145,7 +145,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   const inheritedLimits = child
     ? withForkRules(readChildLimits(process.env), binding)
     : { kind: "none" as const };
-  const hooksRuntime = createHooksRuntime();
+  // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
+  const hooksRuntime = createHooksRuntime({
+    claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
+  });
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
   const completionCache = createCompletionCache();
   // D-PL8-04: one gate per extension runtime. Every `/claude:plugin` command

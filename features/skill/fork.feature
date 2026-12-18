@@ -524,3 +524,27 @@ Feature: Skill fork
       | 2    | user        | read the notes                                                                        |
       | 2    | assistant   | tool call read {"path":"notes.txt"}                                                   |
       | 2    | tool result | read failed: The inherited tool limits cannot be read, so every tool call is refused. |
+
+  Scenario: The hooks of a fork's background child name its agent by its Claude agent name
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher |
+      | before | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the append section of pi's system prompt holds pi-subagents' tag for the agent 'Explore-fork-1a2b3c4d' and the body ''
+    Given pi runs with the scripted model as a pi-subagents background child with these extension bindings:
+      """
+      {"pi-claude-marketplace/1":{"claudeAgent":"Explore","skill":"demo-scan","rules":[]}}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "run the tools"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                    | agent type | agent id | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | Explore    | first    | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

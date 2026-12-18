@@ -1693,7 +1693,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
     path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/index.ts"),
     "utf8",
   );
-  const runtimeConstructions = source.match(/createHooksRuntime\(\)/g) ?? [];
+  const runtimeConstructions = source.match(/createHooksRuntime\([^)]*\)/g) ?? [];
   const cacheConstructions = source.match(/createCompletionCache\(\)/g) ?? [];
   const routingConstructions =
     source.match(/createHooksRouting\(hooksRuntime, \{ readHooksJson \}\)/g) ?? [];
@@ -1710,7 +1710,13 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   );
 
   // assert
-  assert.deepStrictEqual(runtimeConstructions, ["createHooksRuntime()"]);
+  // D-RG6-03: only a binding that was read names the child's agent.
+  assert.deepStrictEqual(
+    runtimeConstructions.map((construction) => construction.replaceAll(/\s+/g, " ")),
+    [
+      'createHooksRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, })',
+    ],
+  );
   assert.deepStrictEqual(cacheConstructions, ["createCompletionCache()"]);
   assert.deepStrictEqual(routingConstructions, [
     "createHooksRouting(hooksRuntime, { readHooksJson })",
