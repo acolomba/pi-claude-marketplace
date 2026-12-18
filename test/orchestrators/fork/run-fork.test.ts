@@ -258,19 +258,31 @@ for (const { label, limits, openLimits, rules } of [
     label: "a skill that limits Write",
     limits: ["Write"],
     openLimits: [],
-    rules: ["Write", "Agent"],
+    rules: ["Write", "Agent", "Workflow"],
   },
   {
     label: "a skill and an open run that limit tools",
     limits: ["Write", "Bash"],
     openLimits: ["Bash", "Read"],
-    rules: ["Write", "Bash", "Read", "Agent"],
+    rules: ["Write", "Bash", "Read", "Agent", "Workflow"],
   },
   {
-    label: "a list that holds Agent",
+    label: "a list that holds Agent and no Workflow",
     limits: ["Agent", "Write"],
     openLimits: [],
-    rules: ["Agent", "Write"],
+    rules: ["Agent", "Write", "Workflow"],
+  },
+  {
+    label: "a list that holds Workflow",
+    limits: ["Workflow", "Write"],
+    openLimits: [],
+    rules: ["Workflow", "Write", "Agent"],
+  },
+  {
+    label: "a list that holds Agent and Workflow",
+    limits: ["Write", "Workflow", "Agent"],
+    openLimits: [],
+    rules: ["Write", "Workflow", "Agent"],
   },
 ]) {
   test(`D-RG6-04: ${label} delegates with the launch ${JSON.stringify(rules)} set and deletes it at the end`, async () => {
@@ -1085,13 +1097,13 @@ test("D-RG6-04: two waiting forks of one skill keep their own agent names and la
 
   // assert
   assert.deepStrictEqual(launches, [
-    { kind: "launch", launch: { rules: ["Write", "Agent"] } },
-    { kind: "launch", launch: { rules: ["Bash", "Agent"] } },
+    { kind: "launch", launch: { rules: ["Write", "Agent", "Workflow"] } },
+    { kind: "launch", launch: { rules: ["Bash", "Agent", "Workflow"] } },
   ]);
   assert.deepStrictEqual(firstEnd, { kind: "result", status: "completed", text: "Done." });
   assert.deepStrictEqual(
     [readForkLaunch(AGENT, slot), readForkLaunch(second, slot), bus.disposals()],
-    [{ kind: "missing" }, { kind: "launch", launch: { rules: ["Bash", "Agent"] } }, 1],
+    [{ kind: "missing" }, { kind: "launch", launch: { rules: ["Bash", "Agent", "Workflow"] } }, 1],
   );
   bus.respond("5e6f7081-92a3-4b4c-8d5e-6f708192a3b4", DONE);
   assert.deepStrictEqual(await running, { kind: "result", status: "completed", text: "Done." });

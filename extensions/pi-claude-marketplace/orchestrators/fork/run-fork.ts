@@ -16,8 +16,9 @@
 // `fork-child.ts`, which judges each tool call of the child against the
 // fork's launch. The runner sets the launch under the fork's agent name
 // before it registers the agent and deletes it at every end. A launch with a
-// rule ends with the whole rule `Agent`: no child of the child loads the
-// entry, so the child may start none.
+// rule ends with the whole rules `Agent` and `Workflow`: no child of the
+// child and no agent of a workflow loads the entry, so the child may start
+// neither.
 //
 // D-RG6-04: pi-subagents skips a `subagentOnlyExtensions` file that does not
 // load, with no error, so the runner checks the mark that only a loaded entry
@@ -145,7 +146,7 @@ const FORK_CHILD_ENTRY = path.join(
 const LAUNCH_TAKEN =
   "The tool limits of this fork cannot be passed to its child, so the fork failed.";
 
-const WHOLE_AGENT_RULE = "Agent";
+const WHOLE_START_RULES = ["Agent", "Workflow"];
 
 const ENTRY_MISSING =
   "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
@@ -200,13 +201,13 @@ function forkEndOf(response: DelegationResponse): ForkResult {
 }
 
 // D-RG6-04: the rules a fork's child judges as its own: the skill's limits,
-// then the open run's, each once, and the whole rule `Agent` after a list
-// that is not empty and lacks it.
+// then the open run's, each once, and after a list that is not empty the
+// whole rules `Agent` and `Workflow`, each one the list lacks. No session
+// that the child starts loads this extension's judge: neither a child of the
+// child nor an agent of a workflow.
 function launchRules(start: ForkStart, openLimits: () => readonly string[]): readonly string[] {
   const rules = [...new Set([...(start.settings?.limits ?? []), ...openLimits()])];
-  return rules.length === 0 || rules.includes(WHOLE_AGENT_RULE)
-    ? rules
-    : [...rules, WHOLE_AGENT_RULE];
+  return rules.length === 0 ? rules : [...new Set([...rules, ...WHOLE_START_RULES])];
 }
 
 // D-RG6-04: the skill's effort replaces the agent's own thinking level, and

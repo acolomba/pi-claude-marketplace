@@ -579,3 +579,20 @@ Feature: Skill fork
       """
       Skill demo:fork is already executing in this forked context {em dash} you are the subagent running it. Execute the instructions in the skill body directly instead of re-invoking the Skill tool.
       """
+
+  Scenario: A fork's background child refuses pi-dynamic-workflows' workflow tool when its extension bindings limit Workflow
+    Given pi runs with the scripted model and pi-dynamic-workflows as a pi-subagents background child with these extension bindings:
+      """
+      {"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Write","Agent","Workflow"]}}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments            |
+      |       | workflow | {"name":"demo:scan"} |
+      | Done. |          |                      |
+    When the user prompts "run the scan"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                           |
+      | 1    | user        | run the scan                                                                                                                   |
+      | 2    | user        | run the scan                                                                                                                   |
+      | 2    | assistant   | tool call workflow {"name":"demo:scan"}                                                                                        |
+      | 2    | tool result | workflow failed: Error: No such tool available: workflow. workflow is disabled for this session, in subagents as well as here. |

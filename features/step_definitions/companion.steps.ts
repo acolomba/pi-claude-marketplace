@@ -205,6 +205,20 @@ Given(
   },
 );
 
+// D-RG6-04: a background child loads the user's extensions, so it can hold
+// pi-dynamic-workflows' `workflow` tool beside the bindings of its launch.
+Given(
+  "pi runs with the scripted model and pi-dynamic-workflows as a pi-subagents background child with these extension bindings:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, value: string) {
+    await this.usePiWithProfile({
+      companions: ["pi-dynamic-workflows"],
+      subagentChild: true,
+      extensionBindings: value,
+    });
+  },
+);
+
 // D-RG5-07: a Pi that a Bash command of a limited run starts copies the
 // variable too, but carries no background-child marker.
 Given(
