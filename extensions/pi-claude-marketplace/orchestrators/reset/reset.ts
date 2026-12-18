@@ -136,7 +136,7 @@ function pushRemovedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
   swept: EarlierStateView,
-  rebuilt: ExtensionState,
+  rebuilt: Pick<ExtensionState, "marketplaces">,
   named: ReturnType<typeof namedByRows>,
 ): void {
   for (const marketplace of swept.marketplaces) {
@@ -276,7 +276,7 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
  */
 async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
   await rebuildScope(run, swept.scope);
-  if (swept.result.kind === "untouched") {
+  if (swept.result.kind !== "swept") {
     return;
   }
 
@@ -285,6 +285,27 @@ async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
     const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
     pushUnreportedRows(run.accumulators.outcomes, swept.scope, view, rebuilt);
   });
+}
+
+/**
+ * ISO-05: a sweep whose recheck found the scope roots one store refuses the
+ * whole run, so no scope is rebuilt: a rebuild would write the shared store.
+ * Each scope swept before that refusal reports what it removed, as a rebuild
+ * that brought nothing back would.
+ */
+function reportUnrebuilt(run: ResetRun, swept: readonly SweptScope[]): void {
+  const { outcomes } = run.accumulators;
+  for (const { scope, result } of swept) {
+    if (result.kind === "swept") {
+      pushRemovedRows(
+        outcomes,
+        scope,
+        result.view,
+        { marketplaces: {} },
+        namedByRows(outcomes, scope),
+      );
+    }
+  }
 }
 
 /**
@@ -306,6 +327,11 @@ async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promis
 
   if (swept.some(({ result }) => result.kind === "swept")) {
     await resyncBuiltin(run);
+  }
+
+  if (swept.some(({ result }) => result.kind === "roots-changed")) {
+    reportUnrebuilt(run, swept);
+    return;
   }
 
   for (const scope of REBUILD_ORDER) {

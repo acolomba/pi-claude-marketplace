@@ -55,13 +55,19 @@ type SweepOptions = Parameters<typeof sweepScope>[1];
 type RelateScopeRoots = NonNullable<Parameters<typeof sweepScope>[2]>;
 
 /**
- * What a sweep that did not refuse leaves: `swept` carries the records read
- * before its removals, and `untouched` means it removed nothing on purpose.
+ * What a sweep leaves: `swept` carries the records read before its removals,
+ * `untouched` means it removed nothing on purpose, and `roots-changed` means
+ * its recheck found the scope roots one store and refused the scope, with its
+ * row pushed (ISO-05).
  */
 export type SweepResult =
-  { readonly kind: "swept"; readonly view: EarlierStateView } | { readonly kind: "untouched" };
+  | { readonly kind: "swept"; readonly view: EarlierStateView }
+  | { readonly kind: "untouched" }
+  | { readonly kind: "roots-changed" };
 
 const UNTOUCHED: SweepResult = { kind: "untouched" };
+
+const ROOTS_CHANGED: SweepResult = { kind: "roots-changed" };
 
 // What a scope with no `state.json` records.
 const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
@@ -78,8 +84,9 @@ interface LegacyMcpRead {
 
 /**
  * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
- * it removed nothing on purpose, and `undefined` when it refused or stopped,
- * with its row pushed to `options.outcomes`. `options.cwd` is the reset's
+ * it removed nothing on purpose, `roots-changed` when its recheck refused it,
+ * and `undefined` when it refused or stopped for another reason, with its row
+ * pushed to `options.outcomes` in both refusals. `options.cwd` is the reset's
  * working folder, whose scope roots the sweep checks again (ISO-05).
  */
 export async function sweepScope(
@@ -108,7 +115,7 @@ export async function sweepScope(
     options.outcomes.push(
       failureRow(locations.scope, path.basename(locations.stateJsonPath), error),
     );
-    return undefined;
+    return error instanceof ScopeRootsChangedError ? ROOTS_CHANGED : undefined;
   }
 }
 
@@ -211,7 +218,7 @@ async function sweepLocked(
  * ISO-05 / D-SI-01: throws `ScopeRootsChangedError` unless the scope roots of
  * `cwd` are two folders. A folder can become the Pi agent folder between the
  * command gate and the sweep; `sweepScope` turns the throw into the scope's
- * one failed row, and the scope is not rebuilt.
+ * one failed row and `roots-changed`, and the reset rebuilds no scope.
  */
 async function recheckScopeRoots(cwd: string, relate: RelateScopeRoots): Promise<void> {
   const relation = await relate(cwd);

@@ -565,6 +565,45 @@ test("ISO-05: a sweep that finds the scope roots of the reset's folder one store
   ]);
 });
 
+test("ISO-05: a user sweep that finds the scope roots one store after the project sweep rebuilds no scope, and the project reports what it removed", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "reset-");
+  const harness = createResetHarness(environment.cwd, {
+    sweep: (scope) =>
+      scope === "project" ? swept(viewOf({ mp: [viewPlugin("p")] })) : { kind: "roots-changed" },
+  });
+  const resetScopes = createResetScopes(harness.composition);
+  const project = projectRoot(environment.cwd);
+  const user = path.join(environment.agentDir, "pi-claude-marketplace");
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, [
+    `load ${project}`,
+    `load ${user}`,
+    `sweep project ${project} keepData=false`,
+    "route drop project mp p",
+    "routes rebuild",
+    `cache drop ${path.join(project, "cache", "plugins", "mp.json")}`,
+    `sweep user ${user} keepData=false`,
+    "resync",
+    "resync",
+    "report",
+  ]);
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "plugin-uninstalled",
+      scope: "project",
+      marketplace: "mp",
+      plugin: "p",
+      version: "1.0.0",
+    },
+    { kind: "mp-removed", scope: "project", marketplace: "mp" },
+  ]);
+});
+
 test("an untouched sweep leaves the config to the rebuild's read pass and reports no row for the records it kept", async (t) => {
   // arrange
   const cwd = await hermeticCwd(t);

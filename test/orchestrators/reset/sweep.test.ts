@@ -1085,7 +1085,7 @@ test("ISO-05: a locked sweep whose scope roots became one folder refuses with on
   );
 
   // assert
-  assert.strictEqual(sweptState, undefined);
+  assert.deepStrictEqual(sweptState, { kind: "roots-changed" });
   assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
   assert.deepStrictEqual(options.outcomes, [ROOTS_CHANGED_ROW]);
 });
@@ -1128,7 +1128,7 @@ for (const relation of [
     const sweptState = await sweepScope(locations, options, relationFor(options.cwd, relation));
 
     // assert
-    assert.strictEqual(sweptState, undefined);
+    assert.deepStrictEqual(sweptState, { kind: "roots-changed" });
     assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
     assert.deepStrictEqual(options.outcomes, [ROOTS_CHANGED_ROW]);
   });
@@ -1149,7 +1149,7 @@ test("ISO-05: a sweep the recheck refused, retried once the scope roots are two 
   const sweptState = await sweepScope(locations, options, relationFor(options.cwd, DISTINCT));
 
   // assert
-  assert.strictEqual(refusedState, undefined);
+  assert.deepStrictEqual(refusedState, { kind: "roots-changed" });
   assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
   assert.deepStrictEqual(await treeOf(locations.agentsDir), {});
   assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
