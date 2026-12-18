@@ -848,6 +848,7 @@ Feature: Plugin update
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+    # demo-extra is the user's file, which the update left in place.
     Then the project scope stages these skills and prompts:
       | kind   | name          |
       | skill  | demo-extra    |
@@ -887,6 +888,7 @@ Feature: Plugin update
       | plugin components resolved     | true                                          |
       | plugin components skills       | demo-skill                                    |
       | plugin components commands     | demo:audit                                    |
+    # demo-extra is the user's file, which the update left in place.
     Then the project scope stages these skills and prompts:
       | kind   | name          |
       | skill  | demo-extra    |
