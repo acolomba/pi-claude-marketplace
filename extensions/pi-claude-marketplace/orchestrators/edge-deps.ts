@@ -36,6 +36,7 @@
 
 import { lookupDeclaredPlugin } from "../domain/manifest-lookup.ts";
 import { locationsFor } from "../persistence/locations.ts";
+import { scopeRootsRelation } from "../persistence/scope-roots.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -174,13 +175,36 @@ async function classifyInstalledPluginRow(
  * completion lookup, with the implementation that lookup's inventory snapshot
  * names (MSEL-01, D-P6-22), and threads the returned resolver into
  * `getArgumentCompletions`.
+ *
+ * ISO-01: while the scope roots are one folder, or may be, the project scope
+ * is the user scope's own store, so the resolver reads it as empty. It asks
+ * how the roots relate at most once, the first time it reads the project
+ * scope, and a relation that throws counts as one folder.
  */
 export function makeLocationsResolver(
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
+  relate: typeof scopeRootsRelation = scopeRootsRelation,
 ): LocationsResolverLike {
+  let sharedRoots: Promise<boolean> | undefined;
+  const readsAsEmpty = async (scope: Scope): Promise<boolean> => {
+    if (scope === "user") {
+      return false;
+    }
+
+    sharedRoots ??= relate(cwd).then(
+      ({ kind }) => kind !== "distinct",
+      () => true,
+    );
+    return sharedRoots;
+  };
+
   return {
     async loadStateForScope(scope: Scope) {
+      if (await readsAsEmpty(scope)) {
+        return { marketplaces: {} };
+      }
+
       const locations = locationsFor(scope, cwd);
       const state = await loadState(locations.extensionRoot);
       // Project the persistence-level state shape into the structural
@@ -196,6 +220,10 @@ export function makeLocationsResolver(
     },
 
     async pluginRows(scope, marketplace, completionCache) {
+      if (await readsAsEmpty(scope)) {
+        return [];
+      }
+
       try {
         const locations = locationsFor(scope, cwd);
         const state = await loadState(locations.extensionRoot);

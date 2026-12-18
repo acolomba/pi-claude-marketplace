@@ -56,6 +56,11 @@
 // scope it was asked for, as the commands do. A scope of another generation
 // makes the result an error whose lines are the command's refusal text, one
 // per such scope, project first, and the tool reads nothing else.
+//
+// ISO-01: each execute first asks how the two scope roots relate. While they
+// are one folder, or may be, the call reads the user scope only, whatever
+// scope it was asked for, checks the generation of the user scope only, and
+// its content opens with the warning text the commands send.
 
 import Type from "typebox";
 
@@ -68,10 +73,14 @@ import {
 } from "../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../orchestrators/plugin/list-flow.ts";
 import { LIST_CONTEXT as PLUGIN_LIST_CONTEXT } from "../../orchestrators/plugin/list.messaging.ts";
+import { scopeRootsProbe } from "../../orchestrators/scope-roots.ts";
 import { otherGenerationScopes } from "../../orchestrators/state-generation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
-import { stateGenerationRefusalText } from "../../shared/notification-grammar.ts";
+import {
+  scopeRootsSharedText,
+  stateGenerationRefusalText,
+} from "../../shared/notification-grammar.ts";
 import { toWireMarketplaces } from "../../shared/notification-json.ts";
 import { presentCascade } from "../../shared/notification-present.ts";
 import { openNotificationSnapshot } from "../../shared/notification-run.ts";
@@ -89,6 +98,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { CascadeNotificationMessage } from "../../shared/notification-types.ts";
+import type { Scope } from "../../shared/types.ts";
 
 // ─── LLM tool parameter schemas (TypeBox) ─────────────────────────────────
 
@@ -189,6 +199,55 @@ async function stateGenerationRefusal(
   };
 }
 
+/** The checks one tool call runs before it loads (ISO-01, GEN-03). */
+interface ListToolProbes {
+  readonly generation: typeof otherGenerationScopes;
+  readonly scopeRoots: typeof scopeRootsProbe;
+}
+
+/**
+ * ISO-01: how the scope roots relate for one call. A probe that throws cannot
+ * tell two folders apart, so the call reads as if they may be one.
+ */
+async function scopeRootsKindOf(
+  cwd: string,
+  probe: typeof scopeRootsProbe,
+): Promise<Awaited<ReturnType<typeof scopeRootsProbe>>["kind"]> {
+  return probe(cwd).then(
+    ({ kind }) => kind,
+    (error: unknown) => {
+      hookDebugLog(`scope roots check failed: ${errorMessage(error)}`, "state");
+      return "uncertain" as const;
+    },
+  );
+}
+
+/**
+ * ISO-01 / GEN-03: one tool call. With two scope roots it checks the
+ * generation of both scopes and builds the result as asked. Otherwise it
+ * checks and builds the user scope only, and its content opens with the
+ * warning the commands send, which names no path.
+ */
+async function runListTool<P extends { readonly scope?: Scope }>(
+  cwd: string,
+  params: P,
+  probes: ListToolProbes,
+  build: (params: P) => Promise<ListToolResult>,
+): Promise<ListToolResult> {
+  const relation = await scopeRootsKindOf(cwd, probes.scopeRoots);
+  if (relation === "distinct") {
+    return (await stateGenerationRefusal(cwd, probes.generation)) ?? (await build(params));
+  }
+
+  const result =
+    (await stateGenerationRefusal(cwd, (dir) => probes.generation(dir, { scopes: ["user"] }))) ??
+    (await build({ ...params, scope: "user" }));
+  return {
+    ...result,
+    content: [...textContent(scopeRootsSharedText(relation)), ...result.content],
+  };
+}
+
 // ─── Tool 1: pi_claude_marketplace_list ──────────────────────────────────────
 
 /**
@@ -254,6 +313,7 @@ async function buildMarketplaceListResult(
 export function registerListMarketplacesTool(
   pi: ExtensionAPI,
   probe: typeof otherGenerationScopes = otherGenerationScopes,
+  rootsProbe: typeof scopeRootsProbe = scopeRootsProbe,
 ): void {
   pi.registerTool({
     name: "pi_claude_marketplace_list",
@@ -264,9 +324,11 @@ export function registerListMarketplacesTool(
     parameters: LIST_MARKETPLACES_PARAMS,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
-        return (
-          (await stateGenerationRefusal(ctx.cwd, probe)) ??
-          (await buildMarketplaceListResult(pi, params, ctx))
+        return await runListTool(
+          ctx.cwd,
+          params,
+          { generation: probe, scopeRoots: rootsProbe },
+          (asked) => buildMarketplaceListResult(pi, asked, ctx),
         );
       } catch (error: unknown) {
         return loadFailure("marketplace list", error);
@@ -655,6 +717,7 @@ export function registerListPluginsTool(
   pi: ExtensionAPI,
   completionCache?: CompletionCache,
   probe: typeof otherGenerationScopes = otherGenerationScopes,
+  rootsProbe: typeof scopeRootsProbe = scopeRootsProbe,
 ): void {
   pi.registerTool({
     name: "pi_claude_marketplace_plugin_list",
@@ -664,9 +727,11 @@ export function registerListPluginsTool(
     parameters: LIST_PLUGINS_PARAMS,
     async execute(_id, params, _signal, _onUpdate, ctx) {
       try {
-        return (
-          (await stateGenerationRefusal(ctx.cwd, probe)) ??
-          (await buildPluginListResult(pi, params, ctx, completionCache))
+        return await runListTool(
+          ctx.cwd,
+          params,
+          { generation: probe, scopeRoots: rootsProbe },
+          (asked) => buildPluginListResult(pi, asked, ctx, completionCache),
         );
       } catch (error: unknown) {
         return loadFailure("plugin list", error);
