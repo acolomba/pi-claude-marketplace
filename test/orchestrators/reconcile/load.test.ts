@@ -31,7 +31,9 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { scopeRootsSharedText } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { retryTree } from "../plugin/scope-tree-inventory.ts";
@@ -41,6 +43,7 @@ import type {
   ApplyReconcileOptions,
   McpLoadStep,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
+import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { SubagentChildEnv } from "../../../extensions/pi-claude-marketplace/platform/subagent-child.ts";
@@ -48,6 +51,9 @@ import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/typ
 import type { TestContext } from "node:test";
 
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
+
+/** ISO-04: the scope roots of every case but the shared-store ones. */
+const DISTINCT: ScopeRootsRelation = { kind: "distinct" };
 
 /** AAP-02: the apply step of a load whose configs leave autoapply off. */
 function applyNeverRuns(): Promise<void> {
@@ -58,11 +64,15 @@ const loadReconcile = createLoadReconcile({ loadState }, applyNeverRuns);
 
 /** One load over the case's tree with a fresh routing owner, in a project Pi trusts. */
 function load(
-  opts: Omit<LoadReconcileOptions, "hooksRouting" | "run" | "completionCache" | "projectTrusted">,
+  opts: Omit<
+    LoadReconcileOptions,
+    "hooksRouting" | "run" | "completionCache" | "projectTrusted" | "scopeRoots"
+  >,
 ): Promise<void> {
   return loadReconcile({
     ...opts,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     run: runWithNothingLoaded(),
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
@@ -739,7 +749,15 @@ test("AAP-02 / D-05: a project config that turns autoapply on hands the load to 
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
   // act
-  await autoLoad({ ctx, run, cwd: scope.cwd, projectTrusted: true, hooksRouting, completionCache });
+  await autoLoad({
+    ctx,
+    run,
+    cwd: scope.cwd,
+    projectTrusted: true,
+    scopeRoots: DISTINCT,
+    hooksRouting,
+    completionCache,
+  });
 
   // assert
   assert.equal(applied.length, 1);
@@ -780,6 +798,7 @@ test("D-LOC-01: in a project Pi does not trust, a user config's autoapply applie
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: false,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -817,6 +836,7 @@ test("D-LOC-01: in a project Pi does not trust, the project config's autoapply a
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: false,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -847,6 +867,7 @@ test("AAP-02 / D-PG10-25: an autoapply load hands the apply step its MCP load st
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
     mcpLoadStep,
@@ -878,6 +899,7 @@ test("AAP-03 / NFR-2: an apply step that throws is reported as aborted, then the
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -924,6 +946,7 @@ test("AAP-03 / NFR-2: a refused abort notice still lets the read-only pass run",
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -952,6 +975,7 @@ test("AAP-01 / D-03: a config that turns autoapply on beside an invalid config k
     run: runWithNothingLoaded(),
     cwd: scope.cwd,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -990,6 +1014,7 @@ function trustedLoadOptions(
     run: runWithNothingLoaded(),
     cwd,
     projectTrusted: true,
+    scopeRoots: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
     ...(mcpLoadStep !== undefined && { mcpLoadStep }),
@@ -1244,4 +1269,129 @@ test("GEN-02: two scopes of another generation are two warnings, project first, 
   ]);
   assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
   verifyBoundary();
+});
+
+/** ISO-04: the one warning a load sends while the two scope roots share, or may share, one store. */
+function scopeRootsWarning(relation: "shared" | "uncertain"): {
+  message: string;
+  severity: "warning";
+} {
+  return { message: scopeRootsSharedText(relation), severity: "warning" };
+}
+
+for (const { title, relation, scopeRoots, projectTrusted } of [
+  {
+    title: "a shared store in a project Pi trusts",
+    relation: "shared",
+    scopeRoots: { kind: "shared" },
+    projectTrusted: true,
+  },
+  {
+    title: "a shared store in a project Pi does not trust",
+    relation: "shared",
+    scopeRoots: { kind: "shared" },
+    projectTrusted: false,
+  },
+  {
+    title: "a store that may be shared",
+    relation: "uncertain",
+    scopeRoots: { kind: "uncertain", reason: "user scope root: ELOOP" },
+    projectTrusted: true,
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly relation: "shared" | "uncertain";
+  readonly scopeRoots: ScopeRootsRelation;
+  readonly projectTrusted: boolean;
+}>) {
+  test(`ISO-04: ${title} warns first, reads only the user scope, and runs no apply step or MCP load step, with autoapply on`, async (t) => {
+    // arrange
+    const scope = await createSkippedScope(t, `scope-roots-${relation}`, [], true);
+    const before = await filesOf(scope.cwd, ["project", "user"]);
+    const { mcpLoadStep, ran } = recordingStep();
+    const { loadReconcile: autoLoad, applied } = recordingLoad({});
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+    // act
+    await autoLoad({
+      ...trustedLoadOptions(ctx, scope.cwd, mcpLoadStep),
+      projectTrusted,
+      scopeRoots,
+    });
+
+    // assert
+    assert.deepStrictEqual(applied, []);
+    assert.deepStrictEqual(ran, []);
+    assert.deepStrictEqual(notifications, [scopeRootsWarning(relation), pendingHello("user")]);
+    assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
+    verifyBoundary();
+  });
+}
+
+test("ISO-04 / GEN-02: a shared store whose user scope is of another generation gets the scope-roots warning, then the user scope's generation warning, and no pending block", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "scope-roots-generation", ["user"], true);
+  const before = await filesOf(scope.cwd, ["project", "user"]);
+  const { loadReconcile: autoLoad, applied } = recordingLoad({});
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await autoLoad({ ...trustedLoadOptions(ctx, scope.cwd), scopeRoots: { kind: "shared" } });
+
+  // assert
+  assert.deepStrictEqual(applied, []);
+  assert.deepStrictEqual(notifications, [scopeRootsWarning("shared"), generationWarning("user")]);
+  assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
+  verifyBoundary();
+});
+
+test("ISO-04 / GEN-02: a shared store reads no generation of the project scope, so a project state.json of another generation gets no warning", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "scope-roots-project-generation", ["project"], true);
+  const before = await filesOf(scope.cwd, ["project", "user"]);
+  const { loadReconcile: autoLoad, applied } = recordingLoad({});
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await autoLoad({ ...trustedLoadOptions(ctx, scope.cwd), scopeRoots: { kind: "shared" } });
+
+  // assert
+  assert.deepStrictEqual(applied, []);
+  assert.deepStrictEqual(notifications, [scopeRootsWarning("shared"), pendingHello("user")]);
+  assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
+  verifyBoundary();
+});
+
+test("ISO-04 / NFR-2: a refused scope-roots warning is debug-logged and the read-only pass still runs", async (t) => {
+  // arrange
+  const scope = await createSkippedScope(t, "scope-roots-refused", [], true);
+  const logged = captureDebugLog(t);
+  const attempted: string[] = [];
+  const ctx: LoadReconcileOptions["ctx"] = {
+    mode: "tui",
+    hasUI: true,
+    ui: {
+      notify: (message: string): void => {
+        attempted.push(message);
+        if (attempted.length === 1) {
+          throw new Error("host notification refused");
+        }
+      },
+    },
+  };
+  const { loadReconcile: autoLoad, applied } = recordingLoad({});
+
+  // act
+  await autoLoad({ ...trustedLoadOptions(ctx, scope.cwd), scopeRoots: { kind: "shared" } });
+
+  // assert
+  assert.deepStrictEqual(applied, []);
+  assert.deepStrictEqual(attempted, [
+    scopeRootsWarning("shared").message,
+    pendingHello("user").message,
+  ]);
+  assert.deepStrictEqual(
+    logged.filter((line) => line.includes("scope-roots")),
+    ["[env] scope-roots notify failed: host notification refused"],
+  );
 });

@@ -69,6 +69,16 @@
 // apply step runs. A failed warning is debug-logged and the load goes on
 // (NFR-2).
 //
+// ISO-04 / D-SI-01: when this project's `.pi` folder is, or may be, the Pi
+// agent folder (`scopeRoots` is not `distinct`), the two scopes share one
+// store. Before anything else the load sends one `scope-roots-shared` warning,
+// then reads that store once, as the user scope, and skips the project scope,
+// in a project Pi trusts or not. It probes the generation of the user scope
+// only, runs the read-only pass over it with no MCP load step, and never runs
+// the apply step, even with autoapply on, so it writes nothing to the shared
+// store. The pending block still reports what apply would change. A failed
+// warning is debug-logged and the pass still runs (NFR-2).
+//
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface. Its read-only pass calls no operation that clones; only the
 // injected apply step, run when autoapply is on, may reach the network
@@ -82,6 +92,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import {
   notifyMcpConfigNotices,
   notifyReconcileAborted,
+  notifyScopeRootsShared,
   notifyStateGenerationSkipped,
 } from "../../shared/notification-dispatch.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
@@ -93,8 +104,10 @@ import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
+import type { ScopeRootsOverlap } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
+import type { ScopeRootsRelation } from "../scope-roots.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
 import type { ApplyReconcileOptions, McpLoadStep } from "./types.ts";
@@ -107,6 +120,12 @@ export interface LoadReconcileOptions {
   readonly cwd: string;
   /** D-LOC-01: whether Pi trusts the project at `cwd` (`ctx.isProjectTrusted()`). */
   readonly projectTrusted: boolean;
+  /**
+   * ISO-04 / D-SI-01: the relation of the two scope roots of `cwd`, computed
+   * once for this load. Unless it is `distinct`, the load reads the shared
+   * store once, as the user scope, and writes nothing.
+   */
+  readonly scopeRoots: ScopeRootsRelation;
   /** Lifecycle-owned route effects shared with registered hook callbacks. */
   readonly hooksRouting: InstallHooksRouting;
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
@@ -121,21 +140,25 @@ export interface LoadReconcileOptions {
 
 const SCOPES: readonly Scope[] = ["project", "user"];
 
+/** ISO-04: the one scope a load reads while the two scope roots share one store. */
+const USER_ONLY: readonly Scope[] = ["user"];
+
 /** GEN-02: `scopes` without the `skipped` ones, in their order. */
 function without(scopes: readonly Scope[], skipped: readonly Scope[]): readonly Scope[] {
   return scopes.filter((scope) => !skipped.includes(scope));
 }
 
 /**
- * GEN-02: warns once for each scope of another generation, project first, and
- * returns those scopes. A refused warning is debug-logged, so the load goes on
- * (NFR-2).
+ * GEN-02: warns once for each of `scopes` of another generation, project
+ * first, and returns those scopes. A refused warning is debug-logged, so the
+ * load goes on (NFR-2).
  */
 async function warnOtherGenerations(
   reader: ReconcileStateReader,
   opts: LoadReconcileOptions,
+  scopes: readonly Scope[],
 ): Promise<readonly Scope[]> {
-  const others = await otherGenerationScopes(opts.cwd, { read: reader.loadState });
+  const others = await otherGenerationScopes(opts.cwd, { scopes, read: reader.loadState });
   for (const other of others) {
     try {
       notifyStateGenerationSkipped(opts.ctx, opts.run, other);
@@ -147,7 +170,10 @@ async function warnOtherGenerations(
   return others.map(({ scope }) => scope);
 }
 
-/** MGRT-02 / D-MB-12: the MCP load step of a pi-subagents background child, which writes nothing. */
+/**
+ * MGRT-02 / D-MB-12 / ISO-04: the MCP load step of a pi-subagents background
+ * child and of a load over a shared store, which writes nothing.
+ */
 const NO_MCP_LOAD_STEP: McpLoadStep = () => Promise.resolve();
 
 /**
@@ -281,6 +307,35 @@ async function readOnlyPass(
 }
 
 /**
+ * ISO-04: the one warning that the project scope is read as the user scope,
+ * or skipped. A refused warning is debug-logged, so the load goes on (NFR-2).
+ */
+function warnScopeRootsShared(opts: LoadReconcileOptions, relation: ScopeRootsOverlap): void {
+  try {
+    notifyScopeRootsShared(opts.ctx, opts.run, relation);
+  } catch (notifyErr) {
+    hookDebugLog(`scope-roots notify failed: ${errorMessage(notifyErr)}`, "env");
+  }
+}
+
+/**
+ * GEN-02 / MGRT-02 / ISO-04: the generation warnings for `scopes`, then the
+ * read-only pass over the ones of this generation with no MCP load step, so
+ * the load writes nothing.
+ */
+async function readOnlyLoad(
+  reader: ReconcileStateReader,
+  opts: LoadReconcileOptions,
+  scopes: readonly Scope[],
+): Promise<void> {
+  const skipped = await warnOtherGenerations(reader, opts, scopes);
+  await readOnlyPass(reader, without(scopes, skipped), {
+    ...opts,
+    mcpLoadStep: NO_MCP_LOAD_STEP,
+  });
+}
+
+/**
  * Creates the load's reconcile step with one required selected-state reader
  * and the apply step an autoapply load runs (AAP-02). The single production
  * composition lives in the extension entry point, which binds `loadState` and
@@ -296,15 +351,18 @@ export function createLoadReconcile(
   env: SubagentChildEnv = process.env,
 ): (opts: LoadReconcileOptions) => Promise<void> {
   return async function loadReconcile(opts: LoadReconcileOptions): Promise<void> {
-    const skipped = await warnOtherGenerations(reader, opts);
-    if (isSubagentChild(env)) {
-      await readOnlyPass(reader, without(SCOPES, skipped), {
-        ...opts,
-        mcpLoadStep: NO_MCP_LOAD_STEP,
-      });
+    if (opts.scopeRoots.kind !== "distinct") {
+      warnScopeRootsShared(opts, opts.scopeRoots.kind);
+      await readOnlyLoad(reader, opts, USER_ONLY);
       return;
     }
 
+    if (isSubagentChild(env)) {
+      await readOnlyLoad(reader, opts, SCOPES);
+      return;
+    }
+
+    const skipped = await warnOtherGenerations(reader, opts, SCOPES);
     await loadReconcileWithReader(reader, applyReconcile, opts, skipped);
   };
 }
