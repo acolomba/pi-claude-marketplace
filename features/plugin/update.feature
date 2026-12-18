@@ -815,3 +815,80 @@ Feature: Plugin update
       | app@tools     | 1.0.0   | true    |
       | demo@fixtures | 1.0.0   | true    |
       | lib@tools     | 2.0.0   | true    |
+
+  Scenario: The plugin list names the missing pi-subagents for a forking command that an update left live when its skills failed
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "audit" with this command file:
+      """
+      ---
+      description: Audits a change.
+      context: fork
+      ---
+
+      Audit the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the user has run "/claude:plugin update demo@fixtures --scope project", which failed
+    # An upgradable row names no companion, so the marketplace goes back to
+    # the installed version and the row reads installed.
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 1           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+    Then the project scope stages these skills and prompts:
+      | kind   | name          |
+      | skill  | demo-extra    |
+      | skill  | demo-skill    |
+      | prompt | demo:audit.md |
+
+  Scenario: Info on the plugin names the missing pi-subagents for a forking command that an update left live when its skills failed
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "audit" with this command file:
+      """
+      ---
+      description: Audits a change.
+      context: fork
+      ---
+
+      Audit the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the user has run "/claude:plugin update demo@fixtures --scope project", which failed
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                   |
+      | severity                       | info                                          |
+      | needs reload                   | false                                         |
+      | marketplace name               | fixtures                                      |
+      | marketplace scope              | project                                       |
+      | marketplace details autoupdate | false                                         |
+      | plugin id                      | demo@fixtures                                 |
+      | plugin name                    | demo                                          |
+      | plugin status                  | installed                                     |
+      | plugin reasons                 |                                               |
+      | plugin requires                | [{"companion":"pi-subagents","missing":true}] |
+      | plugin scope                   | project                                       |
+      | plugin version                 | 1.0.0                                         |
+      | plugin components resolved     | true                                          |
+      | plugin components skills       | demo-skill                                    |
+      | plugin components commands     | demo:audit                                    |
+    Then the project scope stages these skills and prompts:
+      | kind   | name          |
+      | skill  | demo-extra    |
+      | skill  | demo-skill    |
+      | prompt | demo:audit.md |
