@@ -283,6 +283,7 @@ for (const label of ["command-severity", "command-exit-status", "needs-reload"])
       "async-rewake-summary",
       "stop-override-cap",
       "hook-notice",
+      "fork-result",
       "future-kind",
     ].map((kind) => ({ name: `${kind} only`, records: [commandEvent({ kind })] })),
   ]) {

@@ -76,11 +76,11 @@ function expectDiagnostic(pi: ExtensionAPI, commandId: string, header: string, l
     .times(1);
 }
 
-function runnerEnding(end: ForkEnd, ctx: ExtensionContext): ForkRunner {
+function runnerEnding(end: ForkEnd, ctx: ExtensionContext, start = START): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
-      START,
+      start,
       It.matches((value) => value === ctx),
     ),
   )
@@ -257,6 +257,121 @@ test("FMRUN-04: a result end posts the message and handles the line without the 
   assert.deepStrictEqual(result, { action: "handled" });
   verify(pi);
   verify(forks);
+});
+
+const PRINT_START: ForkStart = { ...START, mode: "print" };
+
+/** A print-mode context over `ui`, with the inventory reads of one notification run. */
+function printContext(pi: ExtensionAPI, ui: ExtensionContext["ui"]): ExtensionContext {
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  when(() => ctx.mode)
+    .thenReturn("print")
+    .times(1);
+  when(() => ctx.hasUI)
+    .thenReturn(false)
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(1);
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  return ctx;
+}
+
+for (const status of ["completed", "failed", "cancelled"] as const) {
+  test(`R7 / IL-2: in print mode a ${status} result is posted, then shown once on the notify path`, async () => {
+    // arrange
+    const pi = strictPi();
+    const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+    const log: unknown[] = [];
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the order of the post and the notice can be compared
+    when(() => pi.sendMessage)
+      .thenReturn((message) => {
+        log.push(["post", message.content]);
+      })
+      .times(1);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the recorder stands in for the method, so the order of the post and the notice can be compared
+    when(() => ui.notify)
+      .thenReturn((message, severity) => {
+        log.push(["notify", message, severity]);
+      })
+      .times(1);
+    const ctx = printContext(pi, ui);
+    const forks = runnerEnding({ kind: "result", status, text: "Done." }, ctx, PRINT_START);
+
+    // act
+    const result = await runTypedFork(pi, ctx, forks, PRINT_START, SKILL, () => {
+      throw new Error("a result end must not run the skill inline");
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { result, log },
+      {
+        result: { action: "handled" },
+        log: [
+          ["post", "/skill:demo-fork\n\nDone."],
+          ["notify", "Done.", "info"],
+        ],
+      },
+    );
+    verify(pi);
+    verify(ctx);
+    verify(ui);
+  });
+}
+
+for (const mode of ["tui", "rpc", "json"] as const) {
+  test(`R7: in ${mode} mode a result is posted and shown on no notify path`, async () => {
+    // arrange
+    const pi = strictPi();
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const start: ForkStart = { ...START, mode };
+    const forks = runnerEnding({ kind: "result", status: "completed", text: "Done." }, ctx, start);
+    expectPost(pi, "/skill:demo-fork\n\nDone.", "completed");
+
+    // act
+    const result = await runTypedFork(pi, ctx, forks, start, SKILL, () => INLINE);
+
+    // assert
+    assert.deepStrictEqual(result, { action: "handled" });
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+test("NFR-2: a print-mode notice that throws gives one debug line and still handles the line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = strictPi();
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  when(() => {
+    ui.notify("Done.", "info");
+  })
+    .thenThrow(new Error("UI gone"))
+    .times(1);
+  const ctx = printContext(pi, ui);
+  const forks = runnerEnding(
+    { kind: "result", status: "completed", text: "Done." },
+    ctx,
+    PRINT_START,
+  );
+  expectPost(pi, "/skill:demo-fork\n\nDone.", "completed");
+
+  // act
+  const result = await runTypedFork(pi, ctx, forks, PRINT_START, SKILL, () => INLINE);
+
+  // assert
+  assert.deepStrictEqual(
+    { result, logged },
+    { result: { action: "handled" }, logged: ["[fork] fork result not shown: UI gone"] },
+  );
+  verify(pi);
+  verify(ui);
 });
 
 test("R9: a shutdown end handles the line and posts nothing", async () => {

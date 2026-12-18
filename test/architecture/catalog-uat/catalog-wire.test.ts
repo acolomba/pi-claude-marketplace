@@ -36,6 +36,7 @@ import {
   notifyBackgroundUpdate,
   notifyCommandError,
   notifyDiagnostic,
+  notifyForkResult,
   notifyHookNotice,
   notifyMcpConfigNotices,
   notifyPluginPathSkipped,
@@ -183,6 +184,7 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
   },
   "background-update": { kind: "load" },
   "hook-notice": { kind: "hook" },
+  "fork-result": { kind: "command", commandId: "skill", invocationId: "raw-fork-result" },
   "reload-started": {
     kind: "command",
     commandId: "plugin reload",
@@ -262,6 +264,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     ],
   },
   "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
+  "fork-result": { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
 };
@@ -349,6 +352,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "hook-notice":
       notifyHookNotice(ctx, run, surface.text);
+      return;
+    case "fork-result":
+      notifyForkResult(ctx, run, surface);
       return;
     case "reload-started":
       notifyReloadStarted(ctx, run);
@@ -519,6 +525,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "background-update",
     "cascade",
     "diagnostic",
+    "fork-result",
     "hook-notice",
     "internal-error",
     "marketplace-info",
@@ -540,7 +547,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "usage-error",
     "usage-info",
   ]);
-  assert.strictEqual(PRESENTED.length, 368);
+  assert.strictEqual(PRESENTED.length, 369);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));

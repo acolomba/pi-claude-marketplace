@@ -604,6 +604,21 @@ A command refused because this release does not read one scope's `state.json`. T
 
 <!-- /fields -->
 
+#### fork-result
+
+The result of a skill or command that the user typed and that ran in a child (FMRUN-04, D-RG6-02). Only print mode (`pi -p`) emits this notice. In print mode Pi does not show a message from an extension and gives an extension no way to print, so the result goes out as a notice, as every notice does. Pi's print mode does not show notices either, so you cannot see this one. A json or rpc session never receives this entry. It receives the result as the `claude-fork-result` message of the session instead. The kind stays in the schema. Its origin is `command`, severity is always `info`, and `needsReload` is always `false`. It is not a command outcome.
+
+<!-- fields: kind:fork-result -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                                                                                                  |
+| ---------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | string | required | The typed name of the skill or command, such as `/skill:demo-fork`.                                                                                                                                      |
+| `text`     | string | required | The result text without terminal escapes or control characters other than line breaks and tabs, at most 2,000 characters before a `… (+N chars)` marker. This is distinct from the envelope's `summary`. |
+
+<!-- /fields -->
+
 #### internal-error
 
 An unexpected command failure or a final outcome when ordinary delivery failed. Its origin is always `command`, severity is always `error`, and `summary` is required.

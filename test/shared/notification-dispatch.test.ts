@@ -15,6 +15,7 @@ import {
   notifyCommandError,
   notifyAsyncRewakeSummary,
   notifyHookNotice,
+  notifyForkResult,
   notifyBackgroundUpdate,
   notifyDiagnostic,
   notifyMcpConfigNotices,
@@ -619,6 +620,13 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyHookNotice(ctx, run, "UserPromptSubmit says: hi");
+    },
+  },
+  {
+    kind: "fork-result",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyForkResult(ctx, run, { name: "/skill:demo-fork", text: "Done." });
     },
   },
 ] satisfies Array<{
@@ -7228,6 +7236,73 @@ test("an empty hook notice does not read mode or sink", () => {
 
   // assert
   assert.deepStrictEqual(capture.entries, []);
+  capture.assertValid();
+});
+
+test("T-06-33 / FMRUN-04: fork result dispatch shows the text without escapes or control characters at info", (t) => {
+  // arrange
+  const ctx = { ...createContext(t), mode: "print", hasUI: false };
+
+  // act
+  notifyForkResult(ctx, runWithNothingLoaded(), {
+    name: "/skill:demo-fork",
+    text: "\u001b[31mred\u001b[0m\u001b]52;c;Y2xpcA==\u0007 a\rb\u0000c\n\td",
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [["red a b c\n\td", "info"]],
+  );
+});
+
+test("T-06-33: fork result dispatch cuts a text past 2,000 characters and counts the rest", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyForkResult(ctx, runWithNothingLoaded(), {
+    name: "/skill:demo-fork",
+    text: "é".repeat(2_003),
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [[`${"é".repeat(2_000)}… (+3 chars)`, "info"]],
+  );
+});
+
+test("T-06-33: fork result dispatch appends the stripped text and the typed token in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+
+  // act
+  notifyForkResult(ctx, run, { name: "/skill:demo-fork", text: "Done.\u001b[2J" });
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "fork-result",
+        severity: "info",
+        needsReload: false,
+        name: "/skill:demo-fork",
+        text: "Done.",
+      },
+    },
+  ]);
   capture.assertValid();
 });
 

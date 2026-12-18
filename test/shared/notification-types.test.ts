@@ -12,6 +12,7 @@ import {
   type ContentReason,
   type CascadeNotificationMessage,
   type DiagnosticSurface,
+  type ForkResultSurface,
   type HookNoticeSurface,
   type HookSurface,
   type LoadSurface,
@@ -529,6 +530,13 @@ void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies HookS
 void ({ kind: "hook-notice", text: "hi", label: "UserPromptSubmit" } satisfies HookNoticeSurface);
 // @ts-expect-error D-14: a hook notice is not a load surface
 void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies LoadSurface);
+// FMRUN-04: a print-mode fork result carries the typed token and its text.
+void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies ForkResultSurface);
+void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies RawSurface);
+// @ts-expect-error FMRUN-04: a fork result names the typed token it belongs to
+void ({ kind: "fork-result", text: "Done." } satisfies ForkResultSurface);
+// @ts-expect-error FMRUN-04: a fork result is no hook surface
+void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies HookSurface);
 // RELOADCMD-D1: the reload outcome carries no field beyond its kind.
 void ({ kind: "reload-started" } satisfies ReloadStartedSurface);
 // @ts-expect-error RELOADCMD-D1: the reload outcome reports no counts

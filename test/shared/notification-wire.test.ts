@@ -650,6 +650,46 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
+const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
+
+function forkResultPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "skill", invocationId: "skill-run" },
+    kind: "fork-result",
+    severity: "info",
+    needsReload: false,
+    name: "/skill:demo-fork",
+    text: "Done.",
+  };
+}
+
+test("FMRUN-04: accepts a command-origin fork-result payload", () => {
+  // arrange
+  const payload = forkResultPayload();
+
+  // act
+  const errors = leafErrors(FORK_RESULT_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("FMRUN-04: rejects a fork-result payload without the typed token", () => {
+  // arrange
+  const { name: _name, ...payload } = forkResultPayload();
+
+  // act
+  const errors = leafErrors(FORK_RESULT_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [{ keyword: "required", instancePath: "" }]);
+  assert.strictEqual(valid, false);
+});
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,

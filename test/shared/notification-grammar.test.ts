@@ -2461,6 +2461,10 @@ const RAW_SURFACE_ROWS: {
     surface: { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
     expectedArguments: ["UserPromptSubmit says: remember the tests", "info"],
   },
+  "fork-result": {
+    surface: { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
+    expectedArguments: ["Done.", "info"],
+  },
 };
 
 for (const [kind, { surface, expectedArguments }] of Object.entries(RAW_SURFACE_ROWS)) {
@@ -2629,6 +2633,16 @@ for (const { title, surface, expectedArguments } of [
     title: "emits nothing for an empty hook notice (D-CF5-14)",
     surface: { kind: "hook-notice", text: "" },
     expectedArguments: undefined,
+  },
+  {
+    title: "emits nothing for a fork result whose text is empty (FMRUN-04)",
+    surface: { kind: "fork-result", name: "/skill:demo-fork", text: "" },
+    expectedArguments: undefined,
+  },
+  {
+    title: "renders a multi-line fork result as its text alone, without its name (FMRUN-04)",
+    surface: { kind: "fork-result", name: "/skill:demo-fork", text: "First.\n\nSecond." },
+    expectedArguments: ["First.\n\nSecond.", "info"],
   },
   {
     title: "returns a padded multi-line hook notice verbatim (D-CF5-24)",

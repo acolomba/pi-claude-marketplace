@@ -234,6 +234,8 @@ function wireRawSurface(
       };
     case "hook-notice":
       return { ...envelope, kind: surface.kind, text: surface.text };
+    case "fork-result":
+      return { ...envelope, kind: surface.kind, name: surface.name, text: surface.text };
     case "reload-started":
       return { ...envelope, kind: surface.kind };
   }

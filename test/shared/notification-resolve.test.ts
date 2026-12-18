@@ -2215,6 +2215,7 @@ describe("resolveRawSurface", () => {
     { kind: "async-rewake-summary", summary: "rewake with Bearer abc" },
     { kind: "stop-override-cap", pluginId: "alpha@official", cap: 8 },
     { kind: "hook-notice", text: "UserPromptSubmit says: token Bearer abc" },
+    { kind: "fork-result", name: "/skill:demo-fork", text: "token Bearer abc" },
     { kind: "reload-started" },
     { kind: "state-generation-skipped", scope: "user", found: "3" },
     { kind: "state-generation-refused", scope: "project", found: "none" },
@@ -2230,6 +2231,14 @@ describe("resolveRawSurface", () => {
       assert.strictEqual(resolved, expectedSurface);
     });
   }
+
+  test("reports fork-result at info severity (FMRUN-04)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["fork-result"];
+
+    // assert
+    assert.strictEqual(severity, "info");
+  });
 
   test("reports reload-started at info severity (RELOADCMD-D1)", () => {
     // act

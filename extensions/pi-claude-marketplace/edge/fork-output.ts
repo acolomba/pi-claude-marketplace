@@ -20,12 +20,13 @@ import { Text } from "@earendil-works/pi-tui";
 import { forkBackgroundLine } from "../domain/fork-plan.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
-import { notifyDiagnostic } from "../shared/notification-dispatch.ts";
+import { notifyDiagnostic, notifyForkResult } from "../shared/notification-dispatch.ts";
 import { terminalSafeHookNotice } from "../shared/notification-resolve.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
 
 import type { ForkRunner, ForkStart } from "../orchestrators/fork/run-fork.ts";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "../platform/pi-api.ts";
+import type { NotificationRun } from "../shared/notification-run.ts";
 
 // The custom type of the message that holds a fork's result.
 const FORK_RESULT_CUSTOM_TYPE = "claude-fork-result";
@@ -67,6 +68,19 @@ function postForkMessage(
   }
 }
 
+// The notification run of one notice about the typed fork of `subject`.
+function forkNoticeRun(
+  pi: ExtensionAPI,
+  subject: ForkSubject,
+  createInvocationId: () => string,
+): NotificationRun {
+  return openNotificationRun(pi, {
+    kind: "command",
+    commandId: subject.commandId,
+    invocationId: createInvocationId(),
+  });
+}
+
 /** HTYP-08: the one notice of a fork that ran in the session. */
 export function notifyForkInline(
   pi: ExtensionAPI,
@@ -75,21 +89,38 @@ export function notifyForkInline(
   reason: "not-loaded" | "child",
   createInvocationId: () => string = randomUUID,
 ): void {
-  const run = openNotificationRun(pi, {
-    kind: "command",
-    commandId: subject.commandId,
-    invocationId: createInvocationId(),
-  });
+  const run = forkNoticeRun(pi, subject, createInvocationId);
   const what = subject.kind === "skill" ? "The skill" : "The command";
   notifyDiagnostic(ctx, run, `${what} ${subject.shown} ran in this session, not in a child.`, [
     INLINE_LINES[reason],
   ]);
 }
 
+// FMRUN-04 / D-RG6-02 / IL-2: Pi's print mode shows no message and gives an
+// extension no way to print, so a result there also goes out on the notify
+// path, which every notice takes. It starts no turn and writes to no stream.
+function notifyPrintResult(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  subject: ForkSubject,
+  text: string,
+  createInvocationId: () => string,
+): void {
+  try {
+    notifyForkResult(ctx, forkNoticeRun(pi, subject, createInvocationId), {
+      name: subject.shown,
+      text,
+    });
+  } catch (error) {
+    hookDebugLog(`fork result not shown: ${errorMessage(error)}`, "fork");
+  }
+}
+
 /**
  * FMRUN-04: runs `start` and maps its end onto Pi's input result. A result or
  * a background launch is posted and the line handled; a shutdown ends it with
- * nothing posted; an inline end runs `inline` with a notice of its reason.
+ * nothing posted; an inline end runs `inline` with a notice of its reason. In
+ * print mode, where a fork always waits, a result is also shown as a notice.
  * HTYP-08: a refused end runs `inline` with the child's notice, because a
  * typed line has no tool call to fail, and Claude Code's refusal asks for the
  * body to run directly.
@@ -107,6 +138,10 @@ export async function runTypedFork(
   switch (end.kind) {
     case "result":
       postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });
+      if (start.mode === "print") {
+        notifyPrintResult(pi, ctx, subject, end.text, createInvocationId);
+      }
+
       return { action: "handled" };
     case "launched": {
       const text = forkBackgroundLine(end.asyncId);

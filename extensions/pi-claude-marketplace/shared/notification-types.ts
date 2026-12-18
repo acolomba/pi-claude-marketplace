@@ -1725,6 +1725,18 @@ export interface StateGenerationRefusedSurface extends StateGenerationFinding {
 }
 
 /**
+ * FMRUN-04 / D-RG6-02: a typed fork's result in print mode, where Pi shows no
+ * message and gives an extension no way to print. `name` is the typed token,
+ * such as `/skill:demo-fork`, and `text` is the result as the terminal may
+ * show it.
+ */
+export interface ForkResultSurface {
+  readonly kind: "fork-result";
+  readonly name: string;
+  readonly text: string;
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1735,6 +1747,7 @@ export type RawSurface =
   | AutoapplyStatusSurface
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
+  | ForkResultSurface
   | DiagnosticSurface
   | McpConfigNoticesSurface
   | HookSurface
