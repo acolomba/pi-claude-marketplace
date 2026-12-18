@@ -135,7 +135,7 @@ Then run `study.sh stop`. It removes the homes, the marketplaces, and the sessio
 
 ## Isolation
 
-The sandbox settings are in the file `sandbox.json` that `start claude` writes: no network domain is allowed, your home directory cannot be read, and writes are allowed only inside the study directory. Before Claude Code runs, the script checks from inside the sandbox that a file in your home cannot be read, that a file outside the study cannot be written, and that a network connection fails. When a check passes that must fail, the script stops and Claude Code does not start. So the `checked in the sandbox` line that `start claude` prints means that all three held.
+The sandbox settings are in the file `sandbox.json` that `start claude` writes: no network domain is allowed, your home directory cannot be read, and writes are allowed only inside the study directory. Before Claude Code runs, the script checks from inside the sandbox that a file in your home cannot be read, that a file outside the study cannot be written, and that a network connection fails. When a check passes that must fail, the script stops and Claude Code does not start. So the `checked in the sandbox` line that `start claude` prints means that all three held. When sandbox-runtime itself cannot run, `start` says so and stops too. On a machine under heavy load its one-second lookup of `bash` can time out. Run `start` again when the machine is less busy.
 
 The launcher gives Claude Code none of your environment variables. It passes a fixed, short list, all pointing inside the study directory.
 

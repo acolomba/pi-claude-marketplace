@@ -104,7 +104,7 @@ start_session() {
 }
 
 start_claude() {
-  local size=$1 plugins=$2 dir="$root/claude" claude canary="" candidate version
+  local size=$1 plugins=$2 dir="$root/claude" claude canary="" candidate version probe=0
   need tmux node npx
   claude=$(command -v "${CLAUDE_BIN:-claude}") || fail "Claude Code is not on PATH; set CLAUDE_BIN"
   claude=$(node -p 'require("node:fs").realpathSync(process.argv[1])' "$claude")
@@ -151,10 +151,17 @@ JSON
     if head -c 1 "$1" >/dev/null 2>&1; then exit 11; fi
     if touch "$2" 2>/dev/null; then rm -f "$2"; exit 12; fi
     if (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null; then exit 13; fi
-  ' probe "$canary" "$root-escape")" ||
-    fail "the sandbox allowed a read of your home (11), a write outside the study (12), or a network connection (13): status $?. Claude Code was not started"
+  ' probe "$canary" "$root-escape")" || probe=$?
+  case $probe in
+    0) ;;
+    11) fail "the sandbox allowed a read of your home. Claude Code was not started" ;;
+    12) fail "the sandbox allowed a write outside the study. Claude Code was not started" ;;
+    13) fail "the sandbox allowed a network connection. Claude Code was not started" ;;
+    *) fail "sandbox-runtime could not run the checks (status $probe); its own message is above. Claude Code was not started" ;;
+  esac
 
-  version=$("${sandboxed[@]}" "$(printf '%q ' "$dir/run" "$claude" --version)")
+  version=$("${sandboxed[@]}" "$(printf '%q ' "$dir/run" "$claude" --version)") ||
+    fail "sandbox-runtime could not run $claude --version; its own message is above"
 
   # These two files only skip Claude Code's first-run screens. A release that
   # ignores them shows those screens in the session instead.
@@ -268,7 +275,12 @@ case "${1-}" in
     socket=$("${tmux[@]}" display-message -p '#{socket_path}' 2>/dev/null || true)
     "${tmux[@]}" kill-server 2>/dev/null || true
     [[ ! -S "$socket" ]] || rm -f -- "$socket"
-    rm -rf -- "$root"
+    # A program that is still exiting can write a file during the removal.
+    for _ in 1 2 3 4 5; do
+      rm -rf -- "$root" 2>/dev/null && break
+      sleep 0.5
+    done
+    [[ ! -e "$root" ]] || fail "could not remove $root"
     ;;
   -h | --help) usage ;;
   *)

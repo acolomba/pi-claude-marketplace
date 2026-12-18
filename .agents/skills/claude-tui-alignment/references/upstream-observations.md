@@ -17,7 +17,7 @@ Fixture: the 45-plugin local marketplace of `study.sh`, no network, dummy API ke
 - An idle capture shows no scrollbar, and keys never show one. It shows only while the pointer is over the list rows, the `N more` rows included, and only when the list has more entries than fit. Moving off the list hides it, and the list keeps its position.
 - The scrollbar takes one column, with three empty columns to its right: `↑` on the first list row, `↓` on the last, a `│` track, and a `┃` thumb. For 45 plugins the thumb was 3 cells of 17 at 100 by 32 and 1 cell of 8 at 80 by 24. The arrows and the track are gray, and the thumb has the default text color.
 - One wheel notch, or one short click on an arrow, moves the list by one plugin, which is two screen rows. A held arrow repeats. A click on the track moves the thumb to that cell. A drag of the thumb scrolls while the button is down, to the last entry.
-- A click on a plugin row moves the focus to it. It toggles nothing and opens nothing.
+- A click on a plugin row moves the focus to it. It toggles nothing and opens nothing. A click on the `↓ N more` row moves the list to its end.
 - After `/tui classic`, Claude Code asks for no mouse reports and the list shows no scrollbar.
 
 ## 2.1.348 (2026-12-16)
