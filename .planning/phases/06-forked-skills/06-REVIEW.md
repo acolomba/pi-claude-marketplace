@@ -1,249 +1,149 @@
 ---
 phase: 06-forked-skills
-reviewed: 2026-12-18T18:42:30Z
+reviewed: 2026-12-18T19:24:36Z
+re_reviewed: 2026-12-18T19:24:36Z
+iteration: 2
+re_review_range: df10aa73..185f3c4a
 depth: standard
-files_reviewed: 111
+files_reviewed: 9
 files_reviewed_list:
-  - extensions/pi-claude-marketplace/bridges/commands/stage.ts
-  - extensions/pi-claude-marketplace/bridges/commands/staged-command.ts
-  - extensions/pi-claude-marketplace/bridges/commands/types.ts
-  - extensions/pi-claude-marketplace/bridges/hooks/index.ts
-  - extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts
-  - extensions/pi-claude-marketplace/bridges/hooks/runtime.ts
-  - extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts
-  - extensions/pi-claude-marketplace/bridges/skills/stage.ts
-  - extensions/pi-claude-marketplace/bridges/skills/types.ts
-  - extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts
-  - extensions/pi-claude-marketplace/domain/fork-agent.ts
-  - extensions/pi-claude-marketplace/domain/fork-plan.ts
-  - extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts
-  - extensions/pi-claude-marketplace/edge/command-invocation.ts
-  - extensions/pi-claude-marketplace/edge/command-tool.ts
-  - extensions/pi-claude-marketplace/edge/fork-output.ts
-  - extensions/pi-claude-marketplace/edge/fork-wait-ui.ts
-  - extensions/pi-claude-marketplace/edge/run-settings.ts
-  - extensions/pi-claude-marketplace/edge/skill-aliases.ts
-  - extensions/pi-claude-marketplace/edge/skill-read.ts
-  - extensions/pi-claude-marketplace/fork-child.ts
-  - extensions/pi-claude-marketplace/index.ts
-  - extensions/pi-claude-marketplace/orchestrators/command-invocation.ts
-  - extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts
-  - extensions/pi-claude-marketplace/orchestrators/fork/plugin-agent.ts
-  - extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/info.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/list-installed-row.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
-  - extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts
-  - extensions/pi-claude-marketplace/persistence/state-io.ts
-  - extensions/pi-claude-marketplace/platform/pi-api.ts
-  - extensions/pi-claude-marketplace/platform/subagent-bus.ts
-  - extensions/pi-claude-marketplace/platform/subagent-child.ts
-  - extensions/pi-claude-marketplace/shared/notification-dispatch.ts
-  - extensions/pi-claude-marketplace/shared/notification-grammar.ts
-  - extensions/pi-claude-marketplace/shared/notification-json.ts
-  - extensions/pi-claude-marketplace/shared/notification-resolve.ts
-  - extensions/pi-claude-marketplace/shared/notification-types.ts
-  - extensions/pi-claude-marketplace/shared/notification-wire.ts
-  - .fallowrc.json
-  - features/lib/pi-rpc.ts
-  - features/lib/real-subagent-child.ts
-  - features/lib/subagent-launch-stand-in.ts
-  - features/lib/upstream/subagents.ts
-  - features/lib/upstream/workflows.ts
-  - features/step_definitions/companion.steps.ts
-  - features/step_definitions/model.steps.ts
-  - features/step_definitions/skill/fork.steps.ts
-  - features/support/world.ts
-  - features/skill/fork.feature
-  - features/skill/frontmatter.feature
-  - features/slash-command/fork.feature
-  - features/slash-command/frontmatter.feature
-  - test/architecture/catalog-uat/catalog-wire.test.ts
-  - test/architecture/compat-01-no-expansion.test.ts
-  - test/architecture/hermetic-git-environment.test.ts
-  - test/architecture/json-output-docs.test.ts
-  - test/architecture/wire-schema.test.ts
-  - test/bridges/commands/stage.test.ts
-  - test/bridges/commands/staged-command.test.ts
-  - test/bridges/commands/types.test.ts
-  - test/bridges/hooks/observed-subagent.test.ts
-  - test/bridges/hooks/runtime.test.ts
-  - test/bridges/skills/stage.test.ts
-  - test/bridges/skills/types.test.ts
-  - test/domain/components/hooks/pi-subagents-need.test.ts
-  - test/domain/fork-agent.test.ts
-  - test/domain/fork-plan.test.ts
-  - test/domain/invocation-frontmatter.test.ts
-  - test/edge/command-invocation.test.ts
-  - test/edge/command-tool.test.ts
-  - test/edge/fork-output.test.ts
-  - test/edge/fork-wait-ui.test.ts
-  - test/edge/run-settings.test.ts
-  - test/edge/skill-aliases.test.ts
-  - test/edge/skill-read.test.ts
-  - test/fork-child.test.ts
-  - test/index.test.ts
-  - test/orchestrators/command-invocation.test.ts
-  - test/orchestrators/fork/fork-launch.test.ts
-  - test/orchestrators/fork/plugin-agent.test.ts
-  - test/orchestrators/fork/run-fork.test.ts
-  - test/orchestrators/plugin/enable-disable.test.ts
-  - test/orchestrators/plugin/info.test.ts
-  - test/orchestrators/plugin/install-cascade.test.ts
-  - test/orchestrators/plugin/install-flow-ledger.test.ts
-  - test/orchestrators/plugin/install-flow-results.test.ts
-  - test/orchestrators/plugin/install-outcome.test.ts
-  - test/orchestrators/plugin/list-installed-row.test.ts
-  - test/orchestrators/plugin/update-swap.test.ts
-  - test/orchestrators/skill-invocation.test.ts
-  - test/persistence/state-io.test.ts
-  - test/platform/subagent-bus-fake.ts
-  - test/platform/subagent-bus.test.ts
-  - test/platform/subagent-child.test.ts
-  - test/shared/notification-dispatch.test.ts
-  - test/shared/notification-grammar.test.ts
-  - test/shared/notification-json.test.ts
-  - test/shared/notification-resolve.test.ts
-  - test/shared/notification-types.test.ts
-  - test/shared/notification-wire.test.ts
-  - docs/hooks-compatibility.md
-  - docs/json-output.md
-  - docs/output-catalog.md
   - docs/skills-commands-compatibility.md
+  - extensions/pi-claude-marketplace/edge/skill-read.ts
+  - extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
+  - extensions/pi-claude-marketplace/platform/subagent-bus.ts
+  - test/edge/skill-read.test.ts
+  - test/orchestrators/fork/run-fork.test.ts
+  - test/orchestrators/plugin/update-swap.test.ts
+  - test/platform/subagent-bus.test.ts
 findings:
   critical: 0
-  warning: 3
-  info: 4
-  total: 7
+  warning: 1
+  info: 1
+  total: 2
   necessity: 0
 status: issues_found
 ---
 
-# Phase 06: Code Review Report
+# Phase 06: Code Review Report (round two)
 
-**Reviewed:** 2026-12-18T18:42:30Z
+**Reviewed:** 2026-12-18T19:24:36Z
 **Depth:** standard
-**Files Reviewed:** 111
+**Files Reviewed:** 9
 **Status:** issues_found
 
 ## Summary
 
-I read every production and harness file of the phase in full. I read the tests, the feature files, and the four docs as far as the focus areas needed. I checked the pi-subagents 0.89.2 source under `node_modules/.cache/optional-peers/node_modules/pi-subagents/` and Pi's event bus (`dist/core/event-bus.js`) for each claim about upstream behavior. I verified everything by reading. I ran no npm script, test, or linter, because a full `npm run check` was running in this tree.
+This round re-reviews the six fix commits of round one (`df10aa73..185f3c4a`). I read the full diff. I read each changed production file at HEAD, with the callers of each changed function. I also read every reader of `forkCount`, the fake bus at `df10aa73`, and the project's unit-test review rules. I verified everything by reading. I ran no npm script, test, or linter, because a full `npm run check` was running in this tree.
 
-I found no Critical issue. The tool limits fail closed in both lanes in every path I traced:
+All six fixes close their findings, and none of them adds a code defect. The skip of IN-04 is correct.
 
-- **Waiting lane.** A waiting child's `tool_call` refuses everything until `before_agent_start` reads its launch. A judge that throws refuses the call (`edge/run-settings.ts:49-74`). Removing the launch slot while the child runs leaves the child with the rules it already took, or with REFUSE_ALL if it had not started yet.
-- **Background lane.** The child refuses every call until the whole extension sets the judged mark. A binding that does not parse refuses everything. The binding is size-checked before it is parsed.
-- **Binding read.** pi-subagents applies the child env before `await openSession()` (child-session.js:590-600). A runner host never restores it. So reading the binding after an `await` in `index.ts` cannot miss it.
-- **Spawn order.** `run-fork.ts` checks the entry, the shutdown, and the stop before it spawns. A completion that comes before the spawn reply is buffered. A reply with another request id is ignored.
+Two items are open. Neither is a code bug:
 
-The three Warnings are these:
+- **WR-04.** The WR-01 fix changes what `/claude:plugin list` and `info` show after an update that partly failed. It ships with no cucumber scenario. AGENTS.md requires one for each change to `/claude:plugin` output that a user can see.
+- **IN-05.** Two of the new WR-01 unit tests do not check that the commit they name really failed. If the blocking file stopped blocking, those two tests would still pass.
 
-- An update where one bridge fails can leave a stale `forkCount`. A stale count can hide the `{requires pi-subagents}` marker.
-- A background spawn that a stop or a shutdown ends before pi-subagents replies leaves the reply listener on the bus for the life of the process.
-- One sentence in the skills doc says the model can start a skill with `run_plugin_command`. It cannot.
+I read the necessity rubric. None of the changed lines guards against a state that cannot occur.
 
-The Info items are narrow robustness gaps that fail closed.
+## Round one findings
 
-I read the necessity rubric (`.claude/gsd-core/references/necessity-review.md`) and found no necessity finding that meets its evidence rule. One example: the `catch` blocks around `events.emit` in `platform/subagent-bus.ts` cannot fire on Pi's current bus, because every handler is wrapped in a try/catch (`event-bus.js`). But the bus is another component's API, and its behavior can change across the open `>=1.9.1` peer range. So that is a judgment call, not a proven impossibility, and I did not report it.
+| ID    | Verdict | Fix commit | Evidence |
+| ----- | ------- | ---------- | -------- |
+| WR-01 | closed  | 7ec262cf   | See "WR-01" below. The count can no longer read as "no fork" while a live file forks, and the only side effect of the higher count is one marker too many. |
+| WR-02 | closed  | 65ceaacd   | See "WR-02" below. Every path removes the reply listener. A reply after `close` cannot reach `running` or the watch. The behavior of `delegate` did not change. |
+| WR-03 | closed  | 185f3c4a   | `docs/skills-commands-compatibility.md:217` and the `context: fork` row at `:323` now limit `run_plugin_command` to commands. The other mentions of the tool in the file (`:80`, `:98`, `:133`, `:179`, `:284`, `:334`, `:366`, `:398`) are correct. |
+| IN-01 | closed  | c6833972   | `registrationOf` (`platform/subagent-bus.ts:135-156`) now wraps its whole body, including `isRecord`, in a try. `Array.isArray` throws on a revoked proxy, so this matters. The catch arm of `registerRuntimeAgent` (`:175`) no longer throws either. A throw reads as `no-owner`, as an emit that throws already did (`:181`). |
+| IN-02 | closed  | 592a21e7   | See "IN-02" below. The new order changes a result only when a shutdown actually happened. |
+| IN-03 | closed  | c9eb3f9c   | See "IN-03" below. The fallback changes only the name that is shown. The fork still runs the skill named by `read.name`. |
+| IN-04 | skipped, correctly | none | At `df10aa73`, `test/platform/subagent-bus-fake.ts:41` already had `spawn?: "launched" \| "refused" \| "later" \| "never"`, and `replySpawn` at `:189`. The T-06-21 stop test (`run-fork.test.ts:510` at that commit) used `spawn: "never"`. So round one's main claim was wrong. The real gap was the missing reply-listener assertion, and 65ceaacd adds it. I withdraw the side point about `throwOn` too: other tests need it, and it hides no defect. |
 
-The known and accepted items from 06-10-SUMMARY are not reported: the three fail-open paths, the typed wait with no time limit, no stop for a typed wait in RPC mode, the `Workflow` rule, and the async id without `@`.
+### WR-01 (`update-swap.ts:899-914`)
+
+- **Can the count read as "no fork" while a live file forks?** No, on every path that saves the record.
+  - **Both commits succeed.** The count is the new staging's count, as before.
+  - **One or both commits fail.** The count is the record's old count plus the new staging's count. A live forking file is either an old file or a new file. The old count covers the old files. The new count covers the new files, whether a commit moved them fully or partly. This includes a cleanup leak, which records a failure after every file moved (`:1318-1331`, `:1337-1350`). The old count was itself never too low, because every earlier update used the same rule.
+- **What does not reach this code.**
+  - An intent-mark or target-refusal failure (`:1598-1608`) throws before any commit, so the old count stays right.
+  - A throw inside finalize (`:1639-1654`) saves nothing. Then every field of the record is stale, and the intent mark already shows `installable: false` with the reinstall hint. That is the general contract of the intent mark, not part of this fix.
+  - After phase 3a, the update has no rollback of the whole update that puts the old files back. So no restore path needs the old count.
+- **Unbounded growth.** Repeated failed updates add the new count each time. No reader cares:
+  - Every reader only tests for a count above zero: `list-installed-row.ts:67`, `info.ts:2153`, which feeds `needsPiSubagents` through `:3719`, and `install-flow-results.ts:389` and `:1092`.
+  - No notification or JSON wire module names `forkCount`.
+  - The schema has no maximum (`state-io.ts:115`).
+  - The next update in which both commits succeed sets the exact count again.
+
+### WR-02 (`subagent-bus.ts:482-534`, `run-fork.ts:552-565`)
+
+- **Listener paths.**
+  - The executor of the `new Promise` runs synchronously. So the listener is in `unsubscribes` before `spawnBackground` returns, and before any reply during the emit.
+  - A valid reply closes the channel itself (`:509`). So does an emit that throws (`:529`).
+  - A stop closes it through `stopped` → `cancel` (`run-fork.ts:345`).
+  - A shutdown closes it through `endAll` → `entry.cancel()` (`:640`).
+  - Nothing awaits between `spawnBackground` (`:555`) and the synchronous `open.add(entry)` inside `race`. Nothing awaits between the stop check (`:593`) and the stop listener. So no shutdown or stop can fall into a gap.
+- **When `close` runs.** `closerOf` empties the list with `splice(0)`, so it is safe before a reply, during one (a stop after the reply's own close finds the list empty), and after one.
+- **A reply after `close`.** It finds no listener, so `reply` never settles. `race` has already returned STOPPED or SHUTDOWN, and `launched` returns before `running.add` and `watch.follow` (`:560-565`). So no `running` entry and no watch can come from that reply.
+- **`delegate`.** The shared helper does the same thing as the old local `close`. `close` is a `const`, but it is used only inside listener callbacks and after line 362, so it is never read before it is set.
+
+### IN-02 (`run-fork.ts:409`)
+
+The order of the promises matters only for promises that had already settled when `Promise.race` was called, so it matters only for what settles while `opened()` runs. `shutdown` settles only in `endAll`, and `stopEnd.ended` only when the stop signal aborts. So a real answer is now dropped only when a shutdown or a stop came in that window.
+
+- **Stop and answer.** The stop already won before this change, so nothing changed here.
+- **Shutdown and answer.** The shutdown now wins. That is the fix: nothing is posted after `session_shutdown`.
+- **Shutdown and stop.** The result is now SHUTDOWN, not STOPPED. Both callers handle SHUTDOWN, and after a shutdown it is the right result.
+- **Background lane.** `opened` is `noHooks`, so the window is only microtasks. A shutdown in it now returns SHUTDOWN instead of adding a stale `running` entry after `endAll` cleared the set. That is an improvement.
+
+### IN-03 (`skill-read.ts:118-135`)
+
+- **No wrong skill.** `claudeName` is used only for display: the inline notice at `:155` and the tool text from `forkToolText` at `:165`. `forks.run` gets `name: read.name` (`:138`), and `run-fork.ts` resolves its own agent name from that. So the fallback cannot start a fork of another skill.
+- **The fallback name.** It is the generated Pi name, the same one the name table gives for a skill it lacks. An earlier test, "a fork whose skill the name table lacks is named by its generated name", already accepts that name. No decision depends on the shown name.
+- **Matches the other readers.** The fallback matches the other readers of the name table, which also degrade when the table cannot be read: `skill-aliases.ts:105-111`, `:283-286`, and `typed-expansion.ts:101-110`.
+
+### The new and changed tests
+
+Each new assertion fails on the old code:
+
+- **update-swap.** The "skills commit fails" and "commands commit fails" cases got `undefined` from the old code, because neither bridge wrote a count. The "both fail adds" case got `1` instead of `3`. The "both fail keeps the old count" case is a guard that passes on both the old and the new code. It still fails on an implementation that ignores the failures, because it would delete the count.
+- **run-fork.**
+  - The T-06-21 stop case and the new endAll case with `spawn: "never"` assert `listenerCount(SPAWN_REPLY) === 0`. The old code left 1.
+  - The new IN-02 case (endAll, then a `failed` response, inside SubagentStart) got the `failed` result and a StopFailure call from the old code. The fake does not answer a cancel by itself, so the response really is the later `failed` one.
+- **subagent-bus.**
+  - The three new rows of the "reads as no owner" table threw on the old code.
+  - The "closed before its reply" case uses `spawn.close`, which did not exist before. Its `settled(...) === false` check fails if `close` leaves the listener.
+- **skill-read.** The NFR-2 case got `isError: true` from the old code, and it checks the exact debug line.
+
+No assertion is unable to fail. IN-05 is about the precondition of two update-swap cases.
 
 ## Warnings
 
-### WR-01: An update in which one of the skills and commands commits fails keeps a stale fork count, which can hide the `{requires pi-subagents}` marker
+### WR-04: The WR-01 fix changes the `list` and `info` output after a partly failed update, with no cucumber scenario
 
-**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts:898-909`
-**Issue:** `applyPerBridgeResources` rewrites `sRecord.forkCount` only when both the skills phase and the commands phase committed. Each bridge's names still move on their own (lines 890-896). So when one bridge commits and the other fails, the live files are a mix of the new and the old staging, but the count still describes the old one.
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts:899-914` (commit 7ec262cf)
+**Issue:** After an update in which the skills or commands commit fails, `/claude:plugin list` now shows `{requires pi-subagents}` for a plugin whose new version adds a forking skill or command. `/claude:plugin info` changes in the same way. Before the fix, both showed no marker (`list-installed-row.ts:67`, `info.ts:2153`). That is a change to `/claude:plugin` output that a user can see. AGENTS.md ("Behavioral tests") says such a change "ships with a cucumber scenario under `features/` that fails without the change. Unit tests and direct coverage do not replace it." Commit 7ec262cf adds only unit tests, and no file under `features/` changed in the range.
+**Fix:** Add a scenario next to `features/plugin/update-rollback.feature`, which already sets up a failed update by blocking a target ("a directory blocks the mcp-adapter.json file of the project scope"). For example:
 
-Concrete case:
-
-1. Version A of a plugin has no forking skill or command, so its record has no `forkCount`.
-2. Version B adds a command with `context: fork`.
-3. During `plugin update`, the skills commit throws, but the commands commit succeeds.
-4. `resources.prompts` now names the new forking command, and that command is live. But `forkCount` stays absent.
-
-Then `list-installed-row.ts:67` calls `needsPiSubagents(..., record.forkCount ?? 0)`, and `info` reads `record.forkCount ?? 0` (`info.ts`, `composeRecordComponents`). Both see 0. With no agents and no subagent hooks, the row shows no `{requires pi-subagents}` marker, though the plugin now has a command that needs pi-subagents to fork. D-RG6-07 exists to show exactly that marker. It stays wrong until a later update or reinstall in which both bridges commit.
-
-The opposite mix (the old version forked, and the bridge that dropped the fork committed) leaves too high a count. That only shows a marker too many, which is the safe direction.
-**Fix:** Count per bridge, so that each bridge's share moves with its own names. For example, store `skillForkCount` and `commandForkCount`, or keep the old per-bridge share from the preflight record:
-
-```ts
-const skillForks = failedPhases.has("skills")
-  ? previousSkillForks                      // from preflight.record
-  : (handles.skills.result.forkCount ?? 0);
-const commandForks = failedPhases.has("commands")
-  ? previousCommandForks
-  : (handles.commands.result.forkCount ?? 0);
-const forkCount = skillForks + commandForks;
+```gherkin
+Scenario: The plugin list keeps the pi-subagents marker after an update whose skills commit failed
+  Given the marketplace "fixtures" offers version 1.1.0 of demo with a command that forks
+  Given a file blocks the skill target of demo in the project scope
+  Given the user has run "/claude:plugin update demo@fixtures --scope project", which failed
+  When the user runs "/claude:plugin list --scope project"
+  Then the result lists these plugins:
+    | ... | requires pi-subagents | ... |
 ```
 
-If the record must keep one field, a cheap safe rule is this: when one bridge failed, set `forkCount` to the larger of the old count and the committed bridge's new count, so the error stays in the over-count direction. Add an `update-swap.test.ts` case for "skills failed, commands committed with a new fork, old record had no count".
-
-### WR-02: A background spawn that a stop or a shutdown ends before the reply leaves its reply listener on the bus
-
-**File:** `extensions/pi-claude-marketplace/platform/subagent-bus.ts:480-508`, `extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts:557-562`
-**Issue:** `spawnBackground` subscribes to `subagents:rpc:v1:reply:<requestId>`. It unsubscribes only when a valid reply comes or when the emit throws. In `launched`, the spawn promise goes into `race(noCancel, start.stop, ...)`. When the user presses Escape (or `ctx.signal` aborts on a read) or a `session_shutdown` comes before pi-subagents replies, `race` returns `STOPPED` or `SHUTDOWN`. `launched` then calls `release()` and returns. Nothing ever removes the reply listener.
-
-- If pi-subagents never replies, the listener and the closure over `resolve` stay on `pi.events` for the life of the Pi process. This happens, for example, when the request is dropped, or when the RPC bridge is disposed at the reload that caused the shutdown. Each such fork adds one.
-- If the reply comes later, the listener removes itself, but the reply resolves a promise that nobody awaits. The spawn request was already in pi-subagents' hands (`noCancel` withdraws nothing). So the run may still start after the user saw "stopped". `release()` has disposed the agent registration and closed the watch, so no `running` entry and no completion watch exists for that run.
-
-The test at `test/orchestrators/fork/run-fork.test.ts:508-526` ("stop during the spawn wait") checks only that the completion listener is gone. It does not check the reply-channel listener, so the leak passes.
-**Fix:** Give the spawn a way to end its subscription. Either return `{ reply: Promise<SpawnReply>, cancel(): void }` from `spawnBackground`, or let it take an `AbortSignal`. Then call `cancel` in `launched` when `reply.kind !== "launched"`:
-
-```ts
-const spawn = spawnBackground(events, request);
-const reply = await race(spawn.cancel, start.stop, spawn.reply, noHooks);
-if (reply.kind !== "launched") {
-  spawn.cancel();          // unsubscribes the reply channel
-  release();
-  ...
-}
-```
-
-Extend the run-fork test to assert `listenerCount(\`subagents:rpc:v1:reply:${requestId}\`) === 0` after a stop and after a shutdown.
-
-### WR-03: The skills doc says the model can start a forked skill with `run_plugin_command`
-
-**File:** `docs/skills-commands-compatibility.md:217`
-**Issue:** The bullet reads "The model runs the command or skill with `run_plugin_command`." But `run_plugin_command` lists and expands only staged prompt templates: `listModelCommands` keeps only commands whose `source === "prompt"` (`orchestrators/command-invocation.ts`). The tool's fork path, `forked()` in `edge/command-tool.ts`, applies only to a staged command. A forked skill starts from a typed line or from a whole read of its staged `SKILL.md` (line 216) and from nothing else. A reader who follows line 217 expects a model tool call to fork a skill, but that tool cannot reach skills at all.
-**Fix:** Change the bullet to "The model runs the command with `run_plugin_command`." If you want, add that a skill forks from the model only through a whole read of its `SKILL.md`.
+Check that the scenario fails on `df10aa73`. If a step to block the skill target does not exist, add it in the steps file that holds the `mcp-adapter.json` blocker.
 
 ## Info
 
-### IN-01: `registrationOf` reads the registration answer with no guard against a throwing getter
+### IN-05: Two new WR-01 tests do not check that the commit they name failed
 
-**File:** `extensions/pi-claude-marketplace/platform/subagent-bus.ts:135-152`
-**Issue:** The other readers of bus payloads (`runIdOf`, `isStartedOf`, `responseOf`, `updateOf`, `spawnReplyOf`, `completedRunOf`) catch a getter that throws. `registrationOf` reads `result.registration`, `registration.dispose`, `result.ok`, and `result.error` bare. Any extension on the bus can write `request.result`. If it writes an object with a throwing getter or a revoked Proxy, the throw leaves `registerRuntimeAgent` (line 180), and in the catch arm at line 172 as well. It then leaves `forks.run`.
-
-This fails closed, because no child starts. The typed paths show a usage error, `run_plugin_command` gets a Pi tool error, and a read gets a failed tool result. But it breaks the module header's promise that every answer is checked.
-**Fix:** Wrap the body of `registrationOf` in try/catch and return `{ kind: "no-owner" }` (or `refused` with the message) on a throw, as the other `*Of` readers do.
-
-### IN-02: A shutdown that arrives while the start hooks run can lose to an answer that settled in the meantime
-
-**File:** `extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts:411-413`
-**Issue:** `race` awaits `opened()` (the SubagentStart hooks) before it calls `Promise.race([stopEnd.ended, answer, shutdown])`. A shutdown during `opened()` aborts the controller and calls `cancel`. If pi-subagents' cancelled response also settles `answer` before `opened()` returns, both promises are already settled when `Promise.race` runs, and the array order makes `answer` win. `delegated` then treats a shutdown as a normal end: it may run the StopFailure hooks and post a result after `session_shutdown`. This needs a shutdown and a response inside the hook window, so it is narrow.
-**Fix:** Put `shutdown` (and `stopEnd.ended`) before `answer`, as `[shutdown, stopEnd.ended, answer]`. Or check `entry.controller.signal.aborted` right after `await opened()` and return `SHUTDOWN` there.
-
-### IN-03: A failed name table read fails a skill read that could still fork
-
-**File:** `extensions/pi-claude-marketplace/edge/skill-read.ts:123-124`
-**Issue:** `forkedRead` awaits `names.get(...)` before it starts the fork. It uses the table only to show the Claude name (`table.skills.get(read.name) ?? read.name`). When that read throws (for example, a `state.json` that does not load), the catch at lines 195-203 turns the whole read into a failed tool result, and the fork never runs. The fallback name is already there.
-**Fix:** Catch around `names.get` and fall back to `read.name`, so a display-name lookup cannot fail the fork.
-
-### IN-04: The spawn fake answers during the emit, so no unit test covers a reply that never comes
-
-**File:** `test/platform/subagent-bus-fake.ts`
-**Issue:** The fake bus answers a `spawn` request synchronously, inside the emit. Real pi-subagents answers after an `await` (`src/extension/rpc.js:702-713`), and so does the cucumber stand-in (`features/lib/subagent-launch-stand-in.ts:73`). The fake's `throwOn` also makes `emit` throw, which Pi's real bus never does (`event-bus.js` wraps every handler). So the unit tests exercise a throw that cannot happen, and they have no default way to hold a spawn open with no reply. That is why the WR-02 leak was not caught.
-**Fix:** Give the fake a mode that holds a spawn reply until the test releases it, or never sends it. Use that mode in the stop-during-spawn and shutdown-during-spawn tests.
+**File:** `test/orchestrators/plugin/update-swap.test.ts:880-910`, helper at `:792-833`
+**Issue:** The cases "a swap whose skills commit fails counts the new forking command" and "... commands commit fails counts the new forking skill" expect `forkCount: 1`. If both commits succeed, the expected count is also 1: `stagedForkCount` is 1 and the old count is 0. So these two cases depend on the blocking file to send the code down the path they name, but they never check that the block worked. Today the block works, as the fixer's red-first run shows (the old code gave `undefined`). But suppose a later change to the skills or commands commit replaces a taken target instead of failing. Then these two cases would quietly test the path where both commits succeed and still pass. The two "both fail" cases do not have this gap, because their expected values (2 with no new forks, 3 with old plus new) differ from what success would give.
+**Fix:** Make `swapForkUpdate` also return the outcome's failed phases (or its outcome kind), and assert in each blocked case that the named bridge failed and the other one committed. Then the test proves the precondition it names.
 
 ---
 
-_Reviewed: 2026-12-18T18:42:30Z_
+_Reviewed: 2026-12-18T19:24:36Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
