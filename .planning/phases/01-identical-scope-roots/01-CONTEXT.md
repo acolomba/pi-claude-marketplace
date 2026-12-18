@@ -35,6 +35,14 @@ When the user scope root (Pi's agent directory) and the project scope root (`<cw
 ### Reset and recovery
 - `reset`, scoped or unscoped, refuses while the roots are shared or uncertain, like every other write, and changes nothing; the refusal gives the same way out. After the user separates the roots, a retry of the command or of `reset` runs normally (ISO-05). The extension never moves records between scopes. Old-generation state in a shared store gets the overlap refusal first.
 
+### Decided after research
+- [Recovery] The way out (change `PI_CODING_AGENT_DIR` or start Pi from another folder) needs a Pi restart, which the Recovery model constraint (NFR-2) forbids. D-SI-01 amends NFR-2 for this case and the AGENTS.md constraint line is updated, as D-NBC-07 did. — **Reversibility:** costly — a project constraint amendment.
+- [Gate] A scope-roots probe that throws refuses writing routes (GEN-03 runs the command instead); read-only routes still run and read the store once as user. While shared, read-only routes probe the generation of the user scope only.
+- [Readers] Event-time project readers (skill aliases, command invocation, skill read fill, typed expansion) use the same distinct-aware trust, so they see the shared records once.
+- [Writers] The hooks bridge's factory-time maintenance on the user label (PID-table reap, hook-output sweep) keeps running; it changes no installation state. The status cache may be written once, as user.
+- [Wording] Refusal and warning text name the folder as "this project's `.pi` folder" and the variable `PI_CODING_AGENT_DIR`, never an absolute path.
+- [Out of scope] A user root nested inside the project's extension root (which a project reset would delete) is not an identity overlap; it goes to BACKLOG. Companion extensions (pi-subagents, pi-mcp-adapter) discovering shared files on their own is outside the extension's control.
+
 ### Decided autonomously
 - [Detection] Q: 'How are the two roots compared?' → Selected: 'Resolve each root with realpath; for a missing leaf, walk up to the nearest existing ancestor (lstat tells a dangling link from an absent component), resolve it and append the missing components; when both exist, also compare dev and ino from stat with bigint. Never a prefix test, so the nested default roots at home stay distinct.' — internal function, replaceable behind one interface.
 - [Detection] Q: 'Where and when does the check run?' → Selected: 'An async read-only check, outside the synchronous locationsFor, computed once per command, load and background pass from the real event cwd, and checked again just before a destructive step that holds a lock.' — call sites are few and local.
