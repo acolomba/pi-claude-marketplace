@@ -102,7 +102,11 @@ import type { ForkBinding } from "./fork-launch.ts";
 
 /** One typed fork, with what its frontmatter and the session give it. */
 export interface ForkStart {
-  /** The generated name of the skill or command. */
+  /**
+   * The name of the skill or command as its start gives it: a skill's
+   * generated name, such as `demo-fork`, or Pi's command name, such as
+   * `demo:greet`.
+   */
   readonly name: string;
   readonly task: string;
   readonly fork: ForkFrontmatter;

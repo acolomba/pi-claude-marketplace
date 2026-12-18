@@ -197,7 +197,7 @@ function shownResult(message: unknown): string {
 
 /**
  * Shows a fork's result as the terminal may show it (T-06-05), and ends every
- * open fork when the session shuts down (R9).
+ * open fork when the session shuts down (D-RG6-02).
  */
 export function registerForkOutput(pi: ExtensionAPI, forks: ForkRunner): void {
   pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, (message: unknown) => {

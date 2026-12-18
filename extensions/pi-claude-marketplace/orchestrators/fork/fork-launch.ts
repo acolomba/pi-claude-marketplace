@@ -174,7 +174,10 @@ const MAX_BINDINGS_BYTES = 65_536;
 export interface ForkBinding {
   /** Claude Code's name of the fork's agent, which the child's hooks see. */
   readonly claudeAgent: string;
-  /** The generated name of the forked skill, whose start the child refuses. */
+  /**
+   * The forked skill or command, whose start the child refuses, named as its
+   * start names it: a skill's generated name or Pi's command name.
+   */
   readonly skill: string;
   readonly rules: readonly string[];
 }

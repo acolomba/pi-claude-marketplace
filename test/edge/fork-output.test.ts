@@ -600,7 +600,7 @@ test("FMRUN-04: an Escape during the wait stops the fork, which posts Claude Cod
   verify(ui);
 });
 
-test("R9: a shutdown end handles the line and posts nothing", async () => {
+test("D-RG6-02: a shutdown end handles the line and posts nothing", async () => {
   // arrange
   const pi = strictPi();
   const ctx = contextIn("rpc");
@@ -617,7 +617,7 @@ test("R9: a shutdown end handles the line and posts nothing", async () => {
   verify(forks);
 });
 
-test("T-06-05 / R9: registers the result renderer and ends every fork at shutdown", () => {
+test("T-06-05 / D-RG6-02: registers the result renderer and ends every fork at shutdown", () => {
   // arrange
   const pi = strictPi();
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
