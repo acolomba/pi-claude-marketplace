@@ -897,15 +897,20 @@ function applyPerBridgeResources(
   }
 
   // D-RG6-07: the fork count follows the new staging once both of its bridges
-  // committed, and goes when nothing staged forks (GEN-01). A failed slot
-  // keeps the count it had, as it keeps its names.
-  if (!failedPhases.has("skills") && !failedPhases.has("commands")) {
-    const forkCount = stagedForkCount(handles);
-    if (forkCount > 0) {
-      sRecord.forkCount = forkCount;
-    } else {
-      delete sRecord.forkCount;
-    }
+  // committed, and goes when nothing staged forks (GEN-01). When either commit
+  // failed, the live skills and commands can mix old and new files: a commit
+  // that threw can leave part of its new staging in place, and a cleanup leak
+  // fails a commit after every file moved. So the count adds the new
+  // staging's forks to the count the record had. That can count too high, but
+  // never reads as "no fork" while a live file forks, and a count too high
+  // only shows a `{requires pi-subagents}` marker too many. The next update
+  // whose two commits succeed makes the count exact again.
+  const failedForkBridge = failedPhases.has("skills") || failedPhases.has("commands");
+  const forkCount = (failedForkBridge ? (sRecord.forkCount ?? 0) : 0) + stagedForkCount(handles);
+  if (forkCount > 0) {
+    sRecord.forkCount = forkCount;
+  } else {
+    delete sRecord.forkCount;
   }
 
   if (!failedPhases.has("agents")) {

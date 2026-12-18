@@ -786,12 +786,14 @@ test("D-PG10-15: a swap to a version that declares no options records null optio
 /**
  * D-RG6-07: swaps `hello` to 2.0.0, whose skill `tool` and command `scan` hold
  * the given texts, over a 1.0.0 record that holds the `previous` fields, and
- * returns the fork count it records and the outcome's agents dependency.
+ * returns the fork count it records and the outcome's agents dependency. Each
+ * bridge named in `blocked` finds its commit target taken, so its commit fails.
  */
 async function swapForkUpdate(
   cwd: string,
   previous: Partial<PluginInstallRecord>,
   sources: { readonly skill: string; readonly command: string },
+  blocked: readonly ("skills" | "commands")[] = [],
 ): Promise<{
   readonly hasForkCount: boolean;
   readonly forkCount: number | undefined;
@@ -807,6 +809,17 @@ async function swapForkUpdate(
   await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), sources.skill);
   await mkdir(path.join(pluginRoot, "commands"), { recursive: true });
   await writeFile(path.join(pluginRoot, "commands", "scan.md"), sources.command);
+  if (blocked.includes("skills")) {
+    await mkdir(args.locations.skillsTargetDir, { recursive: true });
+    await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
+  }
+
+  if (blocked.includes("commands")) {
+    await mkdir(path.join(args.locations.promptsTargetDir, "hello:scan.md", "old"), {
+      recursive: true,
+    });
+  }
+
   const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
   assert.ok(!("partition" in preflight));
   const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
@@ -857,6 +870,81 @@ test("D-RG6-07 / GEN-01: a swap whose new staging forks nothing removes the reco
     forkCount: undefined,
     declaresAgents: false,
   });
+});
+
+const INLINE_SKILL = "---\nname: tool\n---\nScan.\n";
+const FORKED_SKILL = "---\nname: tool\ncontext: fork\n---\nScan.\n";
+const INLINE_COMMAND = "---\ndescription: Scans.\n---\nScan.\n";
+const FORKED_COMMAND = "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n";
+
+test("D-RG6-07: a swap whose skills commit fails counts the new forking command on a record with no count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-skills-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(cwd, {}, { skill: INLINE_SKILL, command: FORKED_COMMAND }, [
+    "skills",
+  ]);
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 1 },
+  );
+});
+
+test("D-RG6-07: a swap whose commands commit fails counts the new forking skill on a record with no count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-commands-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(cwd, {}, { skill: FORKED_SKILL, command: INLINE_COMMAND }, [
+    "commands",
+  ]);
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 1 },
+  );
+});
+
+test("D-RG6-07: a swap whose skills and commands commits both fail keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-both-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 2 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["skills", "commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 2 },
+  );
+});
+
+test("D-RG6-07: a swap whose skills and commands commits both fail adds the new forks to the old count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-both-failed-new-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: FORKED_SKILL, command: FORKED_COMMAND },
+    ["skills", "commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 3 },
+  );
 });
 
 test("GEN-05: an all-success swap to a version that declares nothing saves a record that loads back complete", async (t) => {
