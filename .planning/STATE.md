@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: "Resumed at phase 06 plan 05: Task 2 committed (ee492b26), Task 3 of 3 is next"
-last_updated: "2026-12-18T13:07:33.417Z"
-last_activity: 2026-12-17
-last_activity_desc: Completed 06-04-PLAN.md
-state_head: 8a1b980c9e0f9d4b8abb1d17bf8ee273ac49e124
+stopped_at: Completed 06-05-PLAN.md
+last_updated: "2026-12-18T13:59:19.651Z"
+last_activity: 2026-12-18
+last_activity_desc: Completed 06-05-PLAN.md
+state_head: 7f7c44bcbd983fbdd51e1806a270989f9ad2e778
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 57
-  completed_plans: 52
+  completed_plans: 53
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 5 of 9
+Plan: 6 of 9
 Status: Ready to execute
-Last activity: 2026-12-17 — Completed 06-04-PLAN.md
+Last activity: 2026-12-18 — Completed 06-05-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -856,6 +856,7 @@ archived milestone artifacts.
 | Phase 06 P02 | 66min | 2 tasks | 20 files |
 | Phase 06 P03 | 49min | 3 tasks | 18 files |
 | Phase 06 P04 | 54min | 2 tasks | 18 files |
+| Phase 06 P05 | 25m | 3 tasks | 20 files |
 
 ## Decisions
 
@@ -1213,6 +1214,9 @@ archived milestone artifacts.
 - [Phase 06]: 06-03: a fork with a rule fails when fork-child.ts is missing or its child left no mark; a fork with no rule runs on with one debug line
 - [Phase 06]: A read forks only when it is whole: no offset past line 1, no limit, and the returned text equals the file (D-RG6-01).
 - [Phase 06]: A stop during a fork's wait wins over a late response; the fork ends as [Request interrupted by user] (T-06-21).
+- [Phase 06]: 06-05: a fork binding's namespace entry must have exactly claudeAgent, skill, and rules; any other shape reads as unreadable, so the child refuses every tool call (D-RG6-04)
+- [Phase 06]: 06-05: a typed start that ends refused runs the body inline with the child notice; only a tool call gets Claude Code's refusal text (D-RG6-06)
+- [Phase 06]: 06-05: open for 06-06 -- a limited background fork on an agent with no tools list can start a pi-dynamic-workflows workflow whose agents run unjudged; options in 06-05-SUMMARY.md
 
 ### mcp-4 decisions
 
@@ -1628,8 +1632,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T13:07:32.184Z
-Stopped at: Resumed at phase 06 plan 05: Task 2 committed (ee492b26), Task 3 of 3 is next
+Last session: 2026-12-18T13:59:18.424Z
+Stopped at: Completed 06-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
