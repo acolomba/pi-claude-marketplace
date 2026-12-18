@@ -126,6 +126,7 @@ function runnerOn(
     entryExists = () => Promise.resolve(true),
     marks = true,
     binding,
+    defer,
   }: {
     env?: NodeJS.ProcessEnv;
     openLimits?: readonly string[];
@@ -134,6 +135,7 @@ function runnerOn(
     entryExists?: () => Promise<boolean>;
     marks?: boolean;
     binding?: ForkBinding | "unreadable";
+    defer?: (task: () => void) => void;
   } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
@@ -149,6 +151,7 @@ function runnerOn(
     slot,
     entryExists,
     binding,
+    ...(defer === undefined ? {} : { defer }),
   });
   return { bus, runner };
 }
@@ -231,16 +234,262 @@ test("D-RG6-06: outside a pi-subagents child a binding changes nothing, so the f
   );
 });
 
-test("FMRUN-04: a fork that runs in the background lane runs inline with its settings and emits nothing", async () => {
+const SPAWN = "subagents:rpc:v1:request";
+const COMPLETE = "subagent:async-complete";
+
+const BACKGROUND_START: ForkStart = {
+  ...START,
+  fork: { agent: undefined, waits: false },
+  settings: { effort: "high", limits: ["Write"] },
+};
+
+// A defer that keeps each task until the case runs it.
+function heldDefer(): { readonly defer: (task: () => void) => void; readonly run: () => number } {
+  const tasks: (() => void)[] = [];
+  return {
+    defer: (task) => {
+      tasks.push(task);
+    },
+    run: () => {
+      const ran = tasks.splice(0);
+      for (const task of ran) {
+        task();
+      }
+
+      return ran.length;
+    },
+  };
+}
+
+// The channels emitted, in order.
+function channels(bus: SubagentBusFake): string[] {
+  return bus.emitted.map(({ channel }) => channel);
+}
+
+test("D-RG6-02: a background fork registers its agent without the child entry and spawns it with its binding", async () => {
   // arrange
-  const { bus, runner } = runnerOn({ owner: "registered" });
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });
+  const variables = Object.keys(process.env).sort((a, b) => a.localeCompare(b));
 
   // act
-  const end = await runner.run({ ...START, fork: { agent: undefined, waits: false } }, CTX);
+  const end = await runner.run(BACKGROUND_START, CTX);
 
   // assert
-  assert.deepStrictEqual(end, { kind: "inline", reason: "pending" });
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: AGENT,
+    definition: { ...generalPurposeAgent(), thinking: "high" },
+  });
+  assert.deepStrictEqual(
+    bus.emitted.filter(({ channel }) => channel === SPAWN).map(({ data }) => data),
+    [
+      {
+        version: 1,
+        requestId: REQUEST_ID,
+        method: "spawn",
+        params: {
+          agent: AGENT,
+          task: BACKGROUND_START.task,
+          async: true,
+          context: "fresh",
+          extensionBindings: {
+            "pi-claude-marketplace/1": {
+              claudeAgent: "general-purpose",
+              skill: "demo-fork",
+              rules: ["Write", "Agent", "Workflow"],
+            },
+          },
+        },
+      },
+    ],
+  );
+  assert.strictEqual(bus.disposals(), 0);
+  assert.deepStrictEqual(
+    Object.keys(process.env).sort((a, b) => a.localeCompare(b)),
+    variables,
+  );
+});
+
+test("D-RG6-02: a background fork's completion disposes its agent once through the defer", async () => {
+  // arrange
+  const held = heldDefer();
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", asyncId: "run-7" },
+    { defer: held.defer },
+  );
+  await runner.run(BACKGROUND_START, CTX);
+
+  // act
+  bus.complete("run-7", AGENT);
+  const disposedInListener = bus.disposals();
+  const ran = held.run();
+  bus.complete("run-7", AGENT);
+  runner.endAll();
+
+  // assert
+  assert.deepStrictEqual(
+    { disposedInListener, ran, later: held.run(), disposals: bus.disposals() },
+    { disposedInListener: 0, ran: 1, later: 0, disposals: 1 },
+  );
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+});
+
+test("D-RG6-02: a completion that comes before the launch reply disposes the agent once the fork follows it", async () => {
+  // arrange
+  const held = heldDefer();
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "later" }, { defer: held.defer });
+  const end = runner.run(BACKGROUND_START, CTX);
+  await delegationOpened();
+  bus.complete("run-1", AGENT);
+
+  // act
+  bus.replySpawn(REQUEST_ID);
+  const launched = await end;
+
+  // assert
+  assert.deepStrictEqual(launched, { kind: "launched", asyncId: "run-1" });
+  assert.strictEqual(held.run(), 1);
+  assert.strictEqual(bus.disposals(), 1);
+});
+
+test("D-RG6-02: endAll disposes a launched fork's agent once and emits nothing", async () => {
+  // arrange
+  const held = heldDefer();
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", asyncId: "run-7" },
+    { defer: held.defer },
+  );
+  await runner.run(BACKGROUND_START, CTX);
+  const emitted = bus.emitted.length;
+
+  // act
+  runner.endAll();
+  runner.endAll();
+  bus.complete("run-7", AGENT);
+
+  // assert
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(bus.emitted.length, emitted + 1);
+  assert.strictEqual(held.run(), 0);
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+});
+
+test("D-RG6-02: a refused spawn fails with the first paragraph of its error and disposes the agent at once", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({
+    owner: "registered",
+    spawn: "refused",
+    spawnRefusal: "Unknown agent.\n\nRun: subagent-1",
+  });
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: "Unknown agent." });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
+});
+
+test("D-RG6-05: a background fork with no registration owner runs inline as not loaded and spawns nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "none", spawn: "launched" });
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "inline", reason: "not-loaded" });
+  assert.deepStrictEqual(channels(bus), [REGISTER]);
+});
+
+test("R11: a background fork whose registration is refused fails with the reason and spawns nothing", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "refused", refusal: "Name taken.", spawn: "launched" });
+
+  // act
+  const end = await runner.run(BACKGROUND_START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "failed", text: "Name taken." });
+  assert.deepStrictEqual(channels(bus), [REGISTER]);
+});
+
+// The bindings of a fork of `BACKGROUND_START` whose one limit is
+// `Bash(é)`, then the filler rule, take 124 bytes with an empty filler:
+// {"pi-claude-marketplace/1":{"claudeAgent":"general-purpose","skill":"demo-fork","rules":["Bash(é)","","Agent","Workflow"]}}
+// and `é` takes two bytes in UTF-8.
+const EMPTY_FILLER_BYTES = 124;
+
+test("D-RG6-02: a background fork whose bindings take 16384 bytes launches", async () => {
+  // arrange
+  const { runner } = runnerOn({ owner: "registered", spawn: "launched" });
+  const limits = ["Bash(é)", "x".repeat(16_384 - EMPTY_FILLER_BYTES)];
+
+  // act
+  const end = await runner.run(
+    { ...BACKGROUND_START, settings: { effort: undefined, limits } },
+    CTX,
+  );
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-1" });
+});
+
+test("D-RG6-02: a background fork whose bindings take 16385 bytes fails before it registers anything", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched" });
+  const limits = ["Bash(é)", "x".repeat(16_385 - EMPTY_FILLER_BYTES)];
+
+  // act
+  const end = await runner.run(
+    { ...BACKGROUND_START, settings: { effort: undefined, limits } },
+    CTX,
+  );
+
+  // assert
+  assert.deepStrictEqual(end, {
+    kind: "result",
+    status: "failed",
+    text: "The tool limits of this fork take 16385 bytes, more than the 16384 that pi-subagents passes to a child.",
+  });
   assert.deepStrictEqual(bus.emitted, []);
+});
+
+test("T-06-02: endAll while a background fork waits for its launch reply ends it as a shutdown and disposes its agent once", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "later" });
+  const end = runner.run(BACKGROUND_START, CTX);
+  await delegationOpened();
+
+  // act
+  runner.endAll();
+  bus.replySpawn(REQUEST_ID);
+
+  // assert
+  assert.deepStrictEqual(await end, { kind: "shutdown" });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.deepStrictEqual(channels(bus), [REGISTER, SPAWN, `subagents:rpc:v1:reply:${REQUEST_ID}`]);
+});
+
+test("T-06-21: a stop while a background fork waits for its launch reply ends it as interrupted and disposes its agent", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "never" });
+  const stop = new AbortController();
+  const end = runner.run({ ...BACKGROUND_START, stop: stop.signal }, CTX);
+  await delegationOpened();
+
+  // act
+  stop.abort();
+
+  // assert
+  assert.deepStrictEqual(await end, {
+    kind: "result",
+    status: "cancelled",
+    text: "[Request interrupted by user]",
+  });
+  assert.strictEqual(bus.disposals(), 1);
+  assert.strictEqual(bus.listenerCount(COMPLETE), 0);
 });
 
 // The launch of the fork's agent when the delegation request is emitted.

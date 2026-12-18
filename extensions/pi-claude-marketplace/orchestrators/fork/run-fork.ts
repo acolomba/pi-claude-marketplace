@@ -8,9 +8,17 @@
 // own session and nothing goes on the bus. HTYP-08: a start of the skill that
 // the child's fork binding names ends refused, as Claude Code refuses a skill
 // started again inside its own fork; the runner compares that one name and
-// counts no depth. A fork this path cannot honor yet,
-// one that runs in the background lane, runs in the session with the
-// settings of its frontmatter.
+// counts no depth.
+//
+// D-RG6-02: a fork in the background lane registers its agent and asks
+// pi-subagents for a background run of it, whose child reads the fork's
+// binding from its extension bindings: the Claude agent, the skill, and the
+// rules. The bindings are measured before anything registers, so a fork
+// whose limits pi-subagents would not pass fails and starts nothing. The
+// registration outlives the launch: it is disposed once, at the run's end,
+// at the session's shutdown, or at once when the launch fails. The shutdown
+// stops no background run: pi-subagents' runner holds its own copy of the
+// agent, and pi-subagents clears its runtime agents at its own teardown.
 //
 // D-RG6-04: a waiting fork's agent loads this extension's child entry,
 // `fork-child.ts`, which judges each tool call of the child against the
@@ -50,12 +58,23 @@ import { fileURLToPath } from "node:url";
 
 import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
 import { FORK_INTERRUPTED, forkLane } from "../../domain/fork-plan.ts";
-import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
+import {
+  delegate,
+  registerRuntimeAgent,
+  spawnBackground,
+  watchAsyncRun,
+} from "../../platform/subagent-bus.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 
-import { deleteForkLaunch, forkLaunchLoaded, setForkLaunch } from "./fork-launch.ts";
+import {
+  canonicalBindingsBytes,
+  deleteForkLaunch,
+  forkBindings,
+  forkLaunchLoaded,
+  setForkLaunch,
+} from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
@@ -88,7 +107,7 @@ export interface ForkStart {
 
 /** How a fork ended: in the session instead, with the child's result, or at shutdown. */
 export type ForkEnd =
-  | { readonly kind: "inline"; readonly reason: "not-loaded" | "child" | "pending" }
+  | { readonly kind: "inline"; readonly reason: "not-loaded" | "child" }
   | ForkToolEnd
   | { readonly kind: "shutdown" };
 
@@ -116,7 +135,7 @@ export interface ForkHooks {
 /** The forks of one extension load. */
 export interface ForkRunner {
   readonly run: (start: ForkStart, ctx: ExtensionContext) => Promise<ForkEnd>;
-  /** Cancels each open delegation and ends its wait. */
+  /** Cancels each open delegation, ends its wait, and disposes each background fork's agent. */
   readonly endAll: () => void;
 }
 
@@ -132,6 +151,8 @@ export interface ForkRunnerOptions {
   readonly entryExists?: () => Promise<boolean>;
   /** The fork binding that a pi-subagents child read at load, if any. */
   readonly binding?: ForkBinding | "unreadable" | undefined;
+  /** Runs `task` after pi-subagents' completion listeners; `setImmediate` in production. */
+  readonly defer?: (task: () => void) => void;
 }
 
 // D-RG6-04: the absolute path of the entry that a waiting fork's child
@@ -147,6 +168,9 @@ const LAUNCH_TAKEN =
   "The tool limits of this fork cannot be passed to its child, so the fork failed.";
 
 const WHOLE_START_RULES = ["Agent", "Workflow"];
+
+// pi-subagents' cap of the extension bindings of one launch, in UTF-8 bytes.
+const MAX_SPAWN_BINDINGS_BYTES = 16_384;
 
 const ENTRY_MISSING =
   "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
@@ -281,13 +305,7 @@ interface OpenWait {
   readonly controller: AbortController;
 }
 
-/** How a wait ended: with pi-subagents' response, at the shutdown, or at the stop. */
-type WaitEnd =
-  | { readonly kind: "response"; readonly response: DelegationResponse }
-  | typeof SHUTDOWN
-  | typeof STOPPED;
-
-function aborted(signal: AbortSignal): Promise<WaitEnd> {
+function aborted(signal: AbortSignal): Promise<typeof SHUTDOWN> {
   return new Promise((resolve) => {
     signal.addEventListener(
       "abort",
@@ -304,9 +322,9 @@ function aborted(signal: AbortSignal): Promise<WaitEnd> {
 function stopped(
   stop: AbortSignal | undefined,
   cancel: () => void,
-): { readonly ended: Promise<WaitEnd>; readonly release: () => void } {
+): { readonly ended: Promise<typeof STOPPED>; readonly release: () => void } {
   const released = new AbortController();
-  const ended = new Promise<WaitEnd>((resolve) => {
+  const ended = new Promise<typeof STOPPED>((resolve) => {
     stop?.addEventListener(
       "abort",
       () => {
@@ -322,6 +340,15 @@ function stopped(
       released.abort();
     },
   };
+}
+
+// A background launch has no delegation to cancel and no hook to run while it waits.
+function noCancel(): void {
+  // Nothing is open before pi-subagents answers the launch.
+}
+
+async function noHooks(): Promise<void> {
+  // A background launch runs no hook in the main session.
 }
 
 // NFR-2: a hook run that fails leaves the fork's end as it is.
@@ -345,36 +372,47 @@ export function createForkRunner(
     slot = globalThis,
     entryExists = () => pathExists(FORK_CHILD_ENTRY),
     binding,
+    defer = setImmediate,
   }: ForkRunnerOptions,
 ): ForkRunner {
   const open = new Set<OpenWait>();
+  const background = new Set<() => void>();
   let shutdowns = 0;
 
-  // The response, or the end of a shutdown or a stop that comes first. The
-  // wait is open while SubagentStart runs, so a shutdown or a stop then
-  // cancels it too.
-  const wait = async (
-    delegation: Extract<Delegation, { kind: "answered" }>,
-    ctx: ExtensionContext,
-    child: ForkChild,
+  // `answer`, or the end of a shutdown or a stop that comes first, which
+  // calls `cancel`. The race is open while `opened` runs, so a shutdown or a
+  // stop then ends it too.
+  const race = async <T>(
+    cancel: () => void,
     stop: AbortSignal | undefined,
-  ): Promise<WaitEnd> => {
-    const entry: OpenWait = { cancel: delegation.cancel, controller: new AbortController() };
+    answer: Promise<T>,
+    opened: () => Promise<void>,
+  ): Promise<T | typeof SHUTDOWN | typeof STOPPED> => {
+    const entry: OpenWait = { cancel, controller: new AbortController() };
     open.add(entry);
-    const stopEnd = stopped(stop, delegation.cancel);
+    const stopEnd = stopped(stop, cancel);
     try {
       const shutdown = aborted(entry.controller.signal);
-      const response = delegation.response.then((answer): WaitEnd => ({
-        kind: "response",
-        response: answer,
-      }));
-      await runHooks("SubagentStart", () => hooks.started(ctx, child));
-      return await Promise.race([stopEnd.ended, response, shutdown]);
+      await opened();
+      return await Promise.race([stopEnd.ended, answer, shutdown]);
     } finally {
       stopEnd.release();
       open.delete(entry);
     }
   };
+
+  // The response, or the end of a shutdown or a stop that comes first. The
+  // wait is open while SubagentStart runs, so a shutdown or a stop then
+  // cancels it too.
+  const wait = (
+    delegation: Extract<Delegation, { kind: "answered" }>,
+    ctx: ExtensionContext,
+    child: ForkChild,
+    stop: AbortSignal | undefined,
+  ): Promise<DelegationResponse | typeof SHUTDOWN | typeof STOPPED> =>
+    race(delegation.cancel, stop, delegation.response, () =>
+      runHooks("SubagentStart", () => hooks.started(ctx, child)),
+    );
 
   const ended = async (
     ctx: ExtensionContext,
@@ -404,7 +442,8 @@ export function createForkRunner(
     stop: AbortSignal | undefined,
   ): Promise<ForkEnd> => {
     const waitEnd = await wait(delegation, ctx, child, stop);
-    if (waitEnd.kind !== "response") {
+    // A shutdown or a stop has a kind, and pi-subagents' response has none.
+    if ("kind" in waitEnd) {
       return waitEnd;
     }
 
@@ -413,7 +452,7 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text: CHILD_NOT_LOADED };
     }
 
-    return ended(ctx, child, waitEnd.response);
+    return ended(ctx, child, waitEnd);
   };
 
   // Registers the fork's agent, delegates the task, and waits for its end;
@@ -467,18 +506,63 @@ export function createForkRunner(
     }
   };
 
+  // D-RG6-02: launches the fork in the background. The agent's registration
+  // is released once: at once when the launch fails, at the run's end, or at
+  // the shutdown.
+  const launched = async (
+    start: ForkStart,
+    requestId: string,
+    agent: string,
+    definition: ForkAgentDefinition,
+    forkBinding: ForkBinding,
+  ): Promise<ForkEnd> => {
+    const extensionBindings = forkBindings(forkBinding);
+    const bytes = canonicalBindingsBytes(extensionBindings);
+    if (bytes > MAX_SPAWN_BINDINGS_BYTES) {
+      const text = `The tool limits of this fork take ${bytes} bytes, more than the ${MAX_SPAWN_BINDINGS_BYTES} that pi-subagents passes to a child.`;
+      return { kind: "result", status: "failed", text };
+    }
+
+    const registration = registerRuntimeAgent(events, agent, definition);
+    if (registration.kind !== "registered") {
+      return registration.kind === "no-owner"
+        ? { kind: "inline", reason: "not-loaded" }
+        : { kind: "result", status: "failed", text: registration.reason };
+    }
+
+    const watch = watchAsyncRun(events, agent);
+    const release = (): void => {
+      if (background.delete(release)) {
+        watch.close();
+        registration.dispose();
+      }
+    };
+
+    background.add(release);
+    const request = { requestId, agent, task: start.task, extensionBindings };
+    const reply = await race(noCancel, start.stop, spawnBackground(events, request), noHooks);
+    if (reply.kind !== "launched") {
+      release();
+      return reply.kind === "refused"
+        ? { kind: "result", status: "failed", text: firstParagraph(reply.error) }
+        : reply;
+    }
+
+    watch.follow(reply.asyncId, () => {
+      defer(release);
+    });
+    return { kind: "launched", asyncId: reply.asyncId };
+  };
+
   const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
     if (isSubagentChild(env)) {
       return typeof binding === "object" && start.name === binding.skill ? REFUSED : IN_CHILD;
     }
 
-    if (forkLane(start.fork, start.mode) !== "wait") {
-      return { kind: "inline", reason: "pending" };
-    }
-
     const requestId = createRequestId();
     const shutdownsAtStart = shutdowns;
-    const withEntry = await entryExists();
+    const waits = forkLane(start.fork, start.mode) === "wait";
+    const withEntry = waits && (await entryExists());
     const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
     // T-06-02: a shutdown or a stop can come while the entry file or the
     // agent file is read, before a delegation is open to cancel.
@@ -491,6 +575,14 @@ export function createForkRunner(
     }
 
     const rules = launchRules(start, openLimits);
+    const agent = forkAgentName(claudeName, requestId);
+    const thinking = forkThinking(start.settings?.effort);
+    if (!waits) {
+      const forkBinding = { claudeAgent: claudeName, skill: start.name, rules };
+      const childAgent = childDefinition(definition, thinking, false);
+      return launched(start, requestId, agent, childAgent, forkBinding);
+    }
+
     if (!withEntry && rules.length > 0) {
       return { kind: "result", status: "failed", text: ENTRY_MISSING };
     }
@@ -499,7 +591,6 @@ export function createForkRunner(
       hookDebugLog("fork child entry missing", "fork");
     }
 
-    const agent = forkAgentName(claudeName, requestId);
     // T-06-16: two forks never share a launch.
     if (setForkLaunch(agent, { rules }, slot) === "taken") {
       return { kind: "result", status: "failed", text: LAUNCH_TAKEN };
@@ -507,7 +598,6 @@ export function createForkRunner(
 
     const check: MarkCheck = rules.length > 0 ? "required" : "noted";
     try {
-      const thinking = forkThinking(start.settings?.effort);
       return await delegated(
         start,
         ctx,
@@ -529,6 +619,10 @@ export function createForkRunner(
       for (const entry of [...open]) {
         entry.cancel();
         entry.controller.abort();
+      }
+
+      for (const release of [...background]) {
+        release();
       }
     },
   };

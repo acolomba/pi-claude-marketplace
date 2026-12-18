@@ -121,6 +121,25 @@ test("FMRUN-04: a completed end posts the result under the typed line in a messa
   verify(forks);
 });
 
+test("D-RG6-02: a launched end posts the run's line under the typed line and runs nothing inline", async () => {
+  // arrange
+  const pi = strictPi();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const forks = runnerEnding({ kind: "launched", asyncId: "run-1" }, ctx);
+  expectPost(pi, "/skill:demo-fork\n\nRunning in the background as run-1", "launched");
+
+  // act
+  const result = await runTypedFork(pi, ctx, forks, START, SKILL, () => {
+    throw new Error("a launched end must not run the skill inline");
+  });
+
+  // assert
+  assert.deepStrictEqual(result, { action: "handled" });
+  verify(pi);
+  verify(forks);
+  verify(ctx);
+});
+
 test("NFR-2: a post that throws gives one debug line and still handles the line", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
@@ -255,21 +274,6 @@ test("R9: a shutdown end handles the line and posts nothing", async () => {
   assert.deepStrictEqual(result, { action: "handled" });
   verify(pi);
   verify(forks);
-});
-
-test("FMRUN-04: a pending end runs the skill inline with no notice", async () => {
-  // arrange
-  const pi = strictPi();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const forks = runnerEnding({ kind: "inline", reason: "pending" }, ctx);
-
-  // act
-  const result = await runTypedFork(pi, ctx, forks, START, SKILL, () => INLINE);
-
-  // assert
-  assert.deepStrictEqual(result, INLINE);
-  verify(pi);
-  verify(ctx);
 });
 
 test("T-06-05 / R9: registers the result renderer and ends every fork at shutdown", () => {

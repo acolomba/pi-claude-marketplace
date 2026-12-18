@@ -138,14 +138,12 @@ export function registerSkillReadFill(
     );
     if (end.kind === "inline") {
       const result = await inlineRead(request, ctx);
-      if (end.reason !== "pending") {
-        notifyForkInline(
-          pi,
-          ctx,
-          { kind: "skill", shown: claudeName, commandId: "skill" },
-          end.reason,
-        );
-      }
+      notifyForkInline(
+        pi,
+        ctx,
+        { kind: "skill", shown: claudeName, commandId: "skill" },
+        end.reason,
+      );
 
       return result;
     }

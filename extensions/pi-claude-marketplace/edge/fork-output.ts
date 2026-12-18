@@ -6,6 +6,10 @@
 // command output does. A fork that runs in the session instead says why in
 // one diagnostic. The skill and the command handlers share this one branch.
 //
+// D-RG6-02: a fork launched in the background posts the line that names its
+// run in the same message; pi-subagents' own notice brings the child's
+// result when the run ends.
+//
 // IL-2: the message goes through Pi's message path and the notice through the
 // notify chokepoint. NFR-2: nothing here throws past a Pi handler.
 
@@ -13,6 +17,7 @@ import { randomUUID } from "node:crypto";
 
 import { Text } from "@earendil-works/pi-tui";
 
+import { forkBackgroundLine } from "../domain/fork-plan.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { notifyDiagnostic } from "../shared/notification-dispatch.ts";
@@ -82,9 +87,9 @@ export function notifyForkInline(
 }
 
 /**
- * FMRUN-04: runs `start` and maps its end onto Pi's input result. A result is
- * posted and the line handled; a shutdown ends it with nothing posted; an
- * inline end runs `inline`, with a notice when pi-subagents could not take it.
+ * FMRUN-04: runs `start` and maps its end onto Pi's input result. A result or
+ * a background launch is posted and the line handled; a shutdown ends it with
+ * nothing posted; an inline end runs `inline` with a notice of its reason.
  * HTYP-08: a refused end runs `inline` with the child's notice, because a
  * typed line has no tool call to fail, and Claude Code's refusal asks for the
  * body to run directly.
@@ -103,14 +108,17 @@ export async function runTypedFork(
     case "result":
       postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });
       return { action: "handled" };
+    case "launched": {
+      const text = forkBackgroundLine(end.asyncId);
+      postForkMessage(pi, { typed: subject.shown, text, status: "launched" });
+      return { action: "handled" };
+    }
+
     case "shutdown":
       return { action: "handled" };
     case "inline": {
       const result = inline();
-      if (end.reason !== "pending") {
-        notifyForkInline(pi, ctx, subject, end.reason, createInvocationId);
-      }
-
+      notifyForkInline(pi, ctx, subject, end.reason, createInvocationId);
       return result;
     }
 

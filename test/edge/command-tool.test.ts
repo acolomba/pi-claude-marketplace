@@ -742,47 +742,43 @@ function expectInlineNotice(pi: ExtensionAPI): void {
     .times(1);
 }
 
-for (const { reason, notices } of [
-  { reason: "not-loaded", notices: true },
-  { reason: "pending", notices: false },
-] as const) {
-  test(`D-RG6-05: a call whose fork runs in the session as ${reason} returns the body and starts its settings${notices ? " with the notice" : ""}`, async () => {
-    // arrange
-    const record = mock<StartRecord>({ exactParams: true, name: "run record" });
-    when(() => {
-      record.start(HIGH, MODEL);
-    })
-      .thenReturn()
-      .times(1);
-    const ctx = forkCallContext("rpc", notices, MODEL);
-    const forks = forksEnding(deployStart(undefined, "rpc"), ctx, { kind: "inline", reason });
-    const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), record, forks);
-    when(() => pi.getCommands())
-      .thenReturn([DEPLOY])
-      .times(1);
-    when(() => pi.getThinkingLevel())
-      .thenReturn("low")
-      .times(1);
-    if (notices) {
-      expectInlineNotice(pi);
-    }
-
-    // act
-    const outcome = await tool.execute(
-      "call-1",
-      { command: "demo:deploy" },
-      undefined,
-      undefined,
-      ctx as Parameters<ToolDefinition["execute"]>[4],
-    );
-
-    // assert
-    assert.deepStrictEqual(outcome, {
-      content: [{ type: "text", text: "Deploy now." }],
-      details: { command: "demo:deploy" },
-    });
-    verify(record);
-    verify(pi);
-    verify(ctx);
+test("D-RG6-05: a call whose fork pi-subagents does not take returns the body and starts its settings with the notice", async () => {
+  // arrange
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(HIGH, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = forkCallContext("rpc", true, MODEL);
+  const forks = forksEnding(deployStart(undefined, "rpc"), ctx, {
+    kind: "inline",
+    reason: "not-loaded",
   });
-}
+  const { pi, tool } = await registeredTool(() => Promise.resolve(FORKING), record, forks);
+  when(() => pi.getCommands())
+    .thenReturn([DEPLOY])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectInlineNotice(pi);
+
+  // act
+  const outcome = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    content: [{ type: "text", text: "Deploy now." }],
+    details: { command: "demo:deploy" },
+  });
+  verify(record);
+  verify(pi);
+  verify(ctx);
+});

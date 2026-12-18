@@ -230,3 +230,17 @@ export function withForkRules(
   const rules = [...new Set([...inheritedRules, ...binding.rules])];
   return rules.length === 0 ? { kind: "none" } : { kind: "rules", rules };
 }
+
+/** D-RG6-02: the extension bindings of a background fork's launch, with this extension's one entry. */
+export function forkBindings(binding: ForkBinding): Readonly<Record<string, ForkBinding>> {
+  return { [BINDING_NAMESPACE]: binding };
+}
+
+/**
+ * D-RG6-02: the size of `bindings` as pi-subagents measures it before a
+ * launch: the UTF-8 bytes of their JSON. pi-subagents sorts the keys first,
+ * which changes no byte count.
+ */
+export function canonicalBindingsBytes(bindings: Readonly<Record<string, unknown>>): number {
+  return Buffer.byteLength(JSON.stringify(bindings), "utf8");
+}

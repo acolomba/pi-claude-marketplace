@@ -1,13 +1,16 @@
 /**
- * @fileoverview A Pi event bus with pi-subagents' two services on it, as the
- * fork client sees them (FMRUN-04).
+ * @fileoverview A Pi event bus with pi-subagents' three services on it, as
+ * the fork client sees them (FMRUN-04, D-RG6-02).
  *
  * `emit` records each payload, answers a runtime agent registration on the
  * request object, and answers a delegation request with `started` or a
  * terminal response, each inside the emit, as pi-subagents does on Pi's bus.
- * Then it calls the listeners of the channel, and last it throws when the
- * case configured a throw for that channel. A later answer comes through
- * `respond`, and a forged, late, or doubled one through `emitRaw`.
+ * It answers a background spawn with a launch or a refusal on the request's
+ * reply channel, inside the emit after the listeners, or later through
+ * `replySpawn`, or never. Then it calls the listeners of the channel, and
+ * last it throws when the case configured a throw for that channel. A later
+ * answer comes through `respond`, the end of a background run through
+ * `complete`, and a forged, late, or doubled one through `emitRaw`.
  */
 
 import type { PiEventBus } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -16,6 +19,9 @@ const REGISTER_CHANNEL = "pi-subagents:runtime-agent-register:v1";
 const REQUEST_CHANNEL = "prompt-template:subagent:request";
 const STARTED_CHANNEL = "prompt-template:subagent:started";
 const RESPONSE_CHANNEL = "prompt-template:subagent:response";
+const SPAWN_CHANNEL = "subagents:rpc:v1:request";
+const SPAWN_REPLY_PREFIX = "subagents:rpc:v1:reply:";
+const COMPLETE_CHANNEL = "subagent:async-complete";
 
 /** How the fake bus answers. */
 export interface SubagentBusFakeOptions {
@@ -31,6 +37,12 @@ export interface SubagentBusFakeOptions {
   readonly terminal?: Readonly<Record<string, unknown>>;
   /** A channel whose emit throws after the fake answered it. */
   readonly throwOn?: string;
+  /** The answer to a background spawn: during its emit, through `replySpawn`, or never. */
+  readonly spawn?: "launched" | "refused" | "later" | "never";
+  /** The async id of a launch; `run-1` by default. */
+  readonly asyncId?: string;
+  /** The error message of a refused spawn. */
+  readonly spawnRefusal?: string;
 }
 
 /** One payload emitted on the bus. */
@@ -50,6 +62,10 @@ export interface SubagentBusFake extends PiEventBus {
   readonly respond: (requestId: string, fields: Readonly<Record<string, unknown>>) => void;
   /** Calls the listeners of `channel` with `data`, as another extension's emit would. */
   readonly emitRaw: (channel: string, data: unknown) => void;
+  /** Sends the launch reply of the spawn `requestId`, with the configured async id. */
+  readonly replySpawn: (requestId: string) => void;
+  /** Sends pi-subagents' completion of the background run `runId` of `agent`. */
+  readonly complete: (runId: string, agent: string) => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,6 +112,32 @@ export function createSubagentBusFake(options: SubagentBusFakeOptions = {}): Sub
     }
   };
 
+  const spawns: Readonly<Record<string, unknown>>[] = [];
+
+  const launchReply = (requestId: unknown): Record<string, unknown> => ({
+    version: 1,
+    requestId,
+    method: "spawn",
+    success: true,
+    data: { text: "Async: started", details: { asyncId: options.asyncId ?? "run-1" } },
+  });
+
+  const spawn = (request: Readonly<Record<string, unknown>>): void => {
+    spawns.push(request);
+    const channel = `${SPAWN_REPLY_PREFIX}${String(request.requestId)}`;
+    if (options.spawn === "launched") {
+      emitRaw(channel, launchReply(request.requestId));
+    } else if (options.spawn === "refused") {
+      emitRaw(channel, {
+        version: 1,
+        requestId: request.requestId,
+        method: "spawn",
+        success: false,
+        error: { code: "execution_failed", message: options.spawnRefusal ?? "refused" },
+      });
+    }
+  };
+
   const answer = (request: Readonly<Record<string, unknown>>): void => {
     requests.push(request);
     if (options.answer === "started") {
@@ -127,6 +169,10 @@ export function createSubagentBusFake(options: SubagentBusFakeOptions = {}): Sub
         answer(data);
       }
 
+      if (channel === SPAWN_CHANNEL && isRecord(data)) {
+        spawn(data);
+      }
+
       if (options.throwOn === channel) {
         throw new Error(`emit on ${channel} failed`);
       }
@@ -140,5 +186,15 @@ export function createSubagentBusFake(options: SubagentBusFakeOptions = {}): Sub
       emitRaw(RESPONSE_CHANNEL, { ...idsOf(request), ...fields });
     },
     emitRaw,
+    replySpawn: (requestId) => {
+      if (!spawns.some((candidate) => candidate.requestId === requestId)) {
+        throw new Error(`no spawn ${requestId} was emitted`);
+      }
+
+      emitRaw(`${SPAWN_REPLY_PREFIX}${requestId}`, launchReply(requestId));
+    },
+    complete: (runId, agent) => {
+      emitRaw(COMPLETE_CHANNEL, { id: runId, runId, agent, state: "complete" });
+    },
   };
 }

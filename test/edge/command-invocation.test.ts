@@ -596,25 +596,38 @@ test("D-RG6-01 / D-RG6-04: a command that forks posts the child's result under t
   verify(ctx);
 });
 
-test("FMRUN-04: a command whose fork runs in the background lane sends its filled body with its pending start", async () => {
+test("D-RG6-05: a command whose fork pi-subagents does not take sends its filled body with its pending start and the notice", async () => {
   // arrange
   const { invoke, ctx } = forkingInvocation();
-  const forks = forksEnding(ctx, { kind: "inline", reason: "pending" });
+  const forks = forksEnding(ctx, { kind: "inline", reason: "not-loaded" });
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
     record.expect("Greet Ada.", { effort: "high", limits: [] });
   })
     .thenReturn()
     .times(1);
-  const { pi, input } = register(
-    invoke,
-    () => {
-      throw new Error("a fork that runs in the background lane must not open a notification run");
-    },
-    record,
-    forks,
-  );
-  expectInvocationReads(pi);
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(1);
+  when(() => {
+    ui.notify(
+      It.matches(
+        (text: string) =>
+          text.includes("The command /demo:greet ran in this session, not in a child.") &&
+          text.includes("pi-subagents did not answer."),
+      ),
+      "warning",
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, input } = register(invoke, () => "invocation-1", record, forks);
+  expectInvocationReads(pi, 2);
+  expectNotificationRun(pi);
 
   // act
   const outcome = await input(
@@ -626,6 +639,7 @@ test("FMRUN-04: a command whose fork runs in the background lane sends its fille
   assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
   verify(record);
   verify(forks);
+  verify(ui);
 });
 
 test("NFR-2: a fork that fails unexpectedly is reported as a usage error and handles the prompt", async () => {

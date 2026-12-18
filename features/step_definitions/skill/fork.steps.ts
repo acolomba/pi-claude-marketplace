@@ -8,10 +8,17 @@
  * The one-shot Pi shares the sandbox HOME with the profile Pi, so its model
  * calls land in the profile Pi's harness directory, and the step keeps them
  * with every record Pi printed as the last turn.
+ *
+ * A real fork runs through `features/lib/real-subagent-child.ts`, in a
+ * fixture of the driver's own, with the installed pi-subagents, which
+ * launches a real background child of the fork. The step keeps the hook
+ * runs, the project's files, the fork result messages, and pi-subagents'
+ * completion notices as the last turn. The launch message names the async id
+ * of the run that the notice names, which reads as `{async id}`.
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Then, When } from "@cucumber/cucumber";
@@ -21,10 +28,14 @@ import { Compile } from "typebox/compile";
 import { resolveCompanion } from "../../lib/companions.ts";
 import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { runOneShotPi } from "../../lib/pi-one-shot.ts";
+import { FIXTURE_TIMEOUT_MS, runRealFork } from "../../lib/real-subagent-child.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
+import { projectSubagentNotice } from "../../lib/upstream/subagents.ts";
 
+import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
+import type { RealForkObservation } from "../../lib/real-subagent-child.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 // Starting Pi takes a few seconds and the child's turn a fraction of that.
@@ -52,6 +63,9 @@ const CUSTOM_ENTRY_RECORD = Compile(
     }),
   }),
 );
+
+// The turn log of a real fork's observation.
+const REAL_FORK_LOG = "real-fork";
 
 function parsedRecords(stdout: string): RpcRecord[] {
   return stdout
@@ -81,6 +95,34 @@ When(
     const logs = await readLogLinesSince(harness, before);
     const records = parsedRecords(output.stdout);
     this.recordTurn({ prompt: line, disposition: "handled", records, logs });
+  },
+);
+
+// D-RG6-02: the fixture's plugin holds the skill `name` with the skill file
+// `text`, and the user types `line` in its main Pi; the fork's child calls
+// bash with `command`, then answers `Done.`.
+When(
+  "the user types {string} in a real main pi session whose plugin, with a stub mcp server, holds the skill {string} that forks to a child calling bash with {string}:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, line: string, name: string, command: string, text: string) {
+    const { git, environment } = await this.oneShotPiLaunch();
+    const observed = await runRealFork({
+      mcpProfile: this.mcpProfile,
+      piPath: git.PATH,
+      compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
+      extraHooks: this.realChildExtraHooks,
+      register: (release) => {
+        this.onRelease(release);
+      },
+      forkSkills: [{ name, text, calls: [{ tool: "bash", arguments: { command } }] }],
+      typed: line,
+    });
+    this.recordTurn({
+      prompt: line,
+      disposition: "handled",
+      records: [],
+      logs: new Map([[REAL_FORK_LOG, [observed]]]),
+    });
   },
 );
 
@@ -133,5 +175,66 @@ Then(
   "the project has no file {string} after the fork",
   async function (this: ScenarioWorld, name: string) {
     await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
+  },
+);
+
+function realFork(world: ScenarioWorld): RealForkObservation {
+  const [observed] = (world.requireTurn().logs.get(REAL_FORK_LOG) ?? []) as RealForkObservation[];
+  assert.ok(observed !== undefined, "no real fork ran in this scenario");
+  return observed;
+}
+
+// HEVT-05 / HEVT-06: every hook run of the fork's child, those that name an
+// agent, in the order the hooks appended them; no run of the main session
+// names one.
+Then(
+  "the hooks of the real fork's child record these runs:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = realFork(this).hookRuns.filter((run: HookRun) =>
+      Object.hasOwn(run.stdin, "agent_id"),
+    );
+    const cell = (value: unknown): string => (typeof value === "string" ? value : "");
+    assert.deepStrictEqual(
+      [
+        ["event", "tool name", "agent type"],
+        ...runs.map((run) => [run.event, cell(run.stdin.tool_name), cell(run.stdin.agent_type)]),
+      ],
+      table.raw(),
+    );
+    this.markTurnCompared();
+  },
+);
+
+// D-RG6-04: a tool call that the fork's limits refuse in its child writes
+// nothing, which the real fork's project shows.
+Then(
+  "the project of the real fork holds these files:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const files = realFork(this).projectFiles;
+    assert.deepStrictEqual([["name"], ...files.map((file) => [file])], table.raw());
+  },
+);
+
+// D-RG6-02: pi-subagents' completion notices that reached the main Pi,
+// each reduced to the child's final text.
+Then(
+  "the main session receives one completion notice of pi-subagents with the child's text {string}",
+  function (this: ScenarioWorld, text: string) {
+    assert.deepStrictEqual(realFork(this).notices.map(projectSubagentNotice), [text]);
+  },
+);
+
+// D-RG6-02: the messages the typed line posted, with the async id of the run
+// that the one notice names read as `{async id}`.
+Then(
+  "the typed line of the real fork posts this message:",
+  function (this: ScenarioWorld, content: string) {
+    const { forkMessages, noticeRunIds } = realFork(this);
+    assert.strictEqual(noticeRunIds.length, 1, JSON.stringify(noticeRunIds));
+    const [runId = ""] = noticeRunIds;
+    assert.deepStrictEqual(
+      forkMessages.map((message) => message.replaceAll(runId, "{async id}")),
+      [content],
+    );
   },
 );

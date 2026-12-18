@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  canonicalBindingsBytes,
   deleteForkLaunch,
+  forkBindings,
   forkLaunchLoaded,
   markForkLaunchLoaded,
   readForkBinding,
@@ -404,4 +406,38 @@ describe("withForkRules", () => {
     // assert
     assert.strictEqual(limits, inherited);
   });
+});
+
+describe("forkBindings", () => {
+  test("D-RG6-02: holds the binding under this extension's one namespace", () => {
+    // arrange
+    const binding = EXPLORE_BINDING(["Write"]);
+
+    // act
+    const bindings = forkBindings(binding);
+
+    // assert
+    assert.deepStrictEqual(bindings, { "pi-claude-marketplace/1": binding });
+  });
+});
+
+// The bindings of `EXPLORE_BINDING(["Bash(é)", ""])` are the 96 characters
+// {"pi-claude-marketplace/1":{"claudeAgent":"Explore","skill":"demo-scan","rules":["Bash(é)",""]}}
+// and `é` takes two bytes in UTF-8, so they take 97 bytes, and each character
+// of the second rule adds one.
+const EMPTY_FILLER_BYTES = 97;
+
+describe("canonicalBindingsBytes", () => {
+  for (const bytes of [16_384, 16_385]) {
+    test(`D-RG6-02: counts the UTF-8 bytes of bindings of ${bytes} bytes with a multi-byte rule`, () => {
+      // arrange
+      const rules = ["Bash(é)", "x".repeat(bytes - EMPTY_FILLER_BYTES)];
+
+      // act
+      const counted = canonicalBindingsBytes(forkBindings(EXPLORE_BINDING(rules)));
+
+      // assert
+      assert.strictEqual(counted, bytes);
+    });
+  }
 });

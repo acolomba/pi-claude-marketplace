@@ -43,6 +43,12 @@
  * the main Pi to settle. A run fails unless each child sent the provider the
  * results of all its tool calls, foreground children included.
  *
+ * `runRealFork` installs plugin skills that fork, has the user type one of
+ * them in the main Pi, and waits for pi-subagents' completion notice of the
+ * fork's background run and for the main Pi's run that it starts to settle.
+ * The fixture appends a marker line to each fork skill's body, so the
+ * provider knows the fork's child by its task.
+ *
  * `runConcurrentRealSubagentChildren` starts one runner process of its own,
  * with pi-subagents' child marker, that builds the sessions of a generation
  * through pi-subagents' launch module and session factory, as its background
@@ -89,6 +95,7 @@ import { rpcChildEnvironment } from "./pi-rpc.ts";
 import { listProcesses } from "./process-table.ts";
 import { within } from "./subagent-hook-session.ts";
 import { harnessDirectory, isRunning } from "./turn-records.ts";
+import { SUBAGENT_NOTICE_CUSTOM_TYPE } from "./upstream/subagents.ts";
 
 import type { Companion } from "./companions.ts";
 import type { HookRun } from "./hook-recorder.ts";
@@ -221,6 +228,15 @@ export interface RealChildFixtureOptions {
   readonly extraHooks?: readonly (readonly string[])[];
   /** Receives the run's idempotent release before anything starts. */
   readonly register?: (release: () => Promise<void>) => void;
+  /** The plugin skills that fork, which the plugin holds beside its agents. */
+  readonly forkSkills?: readonly RealForkSkill[];
+}
+
+/** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
+export interface RealForkSkill {
+  readonly name: string;
+  readonly text: string;
+  readonly calls: readonly ScriptedToolCall[];
 }
 
 /** What `runRealSubagentChild` installs and launches. */
@@ -303,6 +319,22 @@ export interface MainObservation {
 /** What one run of `runRealSubagentChild` observed. */
 export interface RealChildObservation extends MainObservation {
   readonly children: readonly DetachedChildObservation[];
+}
+
+/** What `runRealFork` installs and the line the user types. */
+export interface RealForkOptions extends RealChildFixtureOptions {
+  readonly forkSkills: readonly RealForkSkill[];
+  readonly typed: string;
+}
+
+/** What one run of `runRealFork` observed. */
+export interface RealForkObservation extends MainObservation {
+  /** The content of each fork result message the main Pi posted, in order. */
+  readonly forkMessages: readonly string[];
+  /** The content of each completion notice of pi-subagents, in order. */
+  readonly notices: readonly string[];
+  /** The run id of each run that a completion notice names, in order. */
+  readonly noticeRunIds: readonly string[];
 }
 
 /** What one run of `runConcurrentRealSubagentChildren` observed. */
@@ -511,6 +543,11 @@ function launchMarker(agent: string): string {
   return `[pg3-launch-${agent}]`;
 }
 
+/** The marker that ends the body of the fork skill `skill`. */
+function forkMarker(skill: string): string {
+  return `[pg3-fork-${skill}]`;
+}
+
 /** The marker of the task that the child of `agent` gets. */
 function taskMarker(agent: string): string {
   return `[pg3-task-${agent}]`;
@@ -595,6 +632,12 @@ async function createFixture(
         launchingSkillText(agent.name, agent.launchingSkillLimits),
       );
     }
+  }
+
+  for (const { name, text } of options.forkSkills ?? []) {
+    const skill = path.join(marketplace, "plugins", PLUGIN, "skills", name);
+    await mkdir(skill, { recursive: true });
+    await writeFile(path.join(skill, "SKILL.md"), `${text}\n${forkMarker(name)}\n`);
   }
 
   const settings = {
@@ -1242,6 +1285,75 @@ export async function runRealSubagentWorkflow(
     await settleMainPi(run);
     const children = await launchWorkflow(run, launches, shape);
     return { ...(await observeMain(run)), children };
+  });
+}
+
+// D-RG6-02: whether `record` starts pi-subagents' completion notice in the main Pi.
+function isNoticeStart(record: RpcRecord): boolean {
+  const message = record.message as { readonly customType?: unknown } | undefined;
+  return record.type === "message_start" && message?.customType === SUBAGENT_NOTICE_CUSTOM_TYPE;
+}
+
+// The contents of the custom messages of `customType` that `records` end, in order.
+function customContents(records: readonly RpcRecord[], customType: string): string[] {
+  return records.flatMap((record) => {
+    const message = record.message as
+      { readonly customType?: unknown; readonly content?: unknown } | undefined;
+    return record.type === "message_end" &&
+      message?.customType === customType &&
+      typeof message.content === "string"
+      ? [message.content]
+      : [];
+  });
+}
+
+// The run ids that the completion notices of `records` name, in order.
+function noticeRunIds(records: readonly RpcRecord[]): string[] {
+  return records.filter(isNoticeStart).flatMap((record) => {
+    const details = (record.message as { readonly details?: { readonly runs?: unknown } }).details;
+    const runs = Array.isArray(details?.runs) ? (details.runs as unknown[]) : [];
+    return runs.flatMap((run) => {
+      const runId = (run as { readonly runId?: unknown }).runId;
+      return typeof runId === "string" ? [runId] : [];
+    });
+  });
+}
+
+/**
+ * Installs the fork skills of `options`, has the user type `options.typed`
+ * in the main Pi, and waits for pi-subagents' completion notice and for the
+ * main Pi's run that it starts to settle. Returns the hook runs, the
+ * project's files, the fork result messages, and the notices, after
+ * asserting that each fork's child sent the provider the results of all its
+ * tool calls.
+ */
+export async function runRealFork(options: RealForkOptions): Promise<RealForkObservation> {
+  const script = new Map(options.forkSkills.map(({ name, calls }) => [forkMarker(name), calls]));
+  return withMainRun(options, [], script, async (run) => {
+    const from = run.pi.recordCount();
+    await expectSuccess(run.pi, { type: "prompt", message: options.typed });
+    const notice = await run.pi.waitForRecord(from, isNoticeStart, CHILD_TIMEOUT_MS);
+    const noticeAt = run.pi.recordsSince(from).indexOf(notice) + from;
+    await run.pi.waitForRecord(
+      noticeAt,
+      (record) => record.type === "agent_settled",
+      CHILD_TIMEOUT_MS,
+    );
+    for (const { name, calls } of options.forkSkills) {
+      const requests = run.provider.requests.filter(({ marker }) => marker === forkMarker(name));
+      assert.ok(
+        requests.some(({ toolResults }) => toolResults === calls.length),
+        `the child of the fork ${name} sent the results of its ${calls.length} tool calls`,
+      );
+    }
+
+    const records = run.pi.recordsSince(from);
+    return {
+      ...(await observeMain(run)),
+      forkMessages: customContents(records, "claude-fork-result"),
+      notices: customContents(records, SUBAGENT_NOTICE_CUSTOM_TYPE),
+      noticeRunIds: noticeRunIds(records),
+    };
   });
 }
 

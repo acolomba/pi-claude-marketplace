@@ -7,6 +7,8 @@ import {
   createSubagentBus,
   delegate,
   registerRuntimeAgent,
+  spawnBackground,
+  watchAsyncRun,
 } from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
 
 import { captureDebugLog } from "./debug-log-capture.ts";
@@ -732,4 +734,271 @@ test("NFR-2: an update listener that throws gives one debug line", (t) => {
 
   // assert
   assert.deepStrictEqual(logged, ["[fork] delegation r-1 update failed: listener failed"]);
+});
+
+const SPAWN_REQUEST = {
+  requestId: "req-1",
+  agent: "Explore-fork-1a2b3c4d",
+  task: "Scan the project.",
+  extensionBindings: { "pi-claude-marketplace/1": { rules: ["Write"] } },
+};
+
+const SPAWN_REPLY_CHANNEL = "subagents:rpc:v1:reply:req-1";
+
+// Whether `promise` settled once every queued task ran.
+async function settled(promise: Promise<unknown>): Promise<boolean> {
+  let done = false;
+  void promise.then(() => {
+    done = true;
+  });
+  await new Promise(setImmediate);
+  return done;
+}
+
+test("D-RG6-02: a spawn emits one fresh background request with the bindings and reads the launch", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ spawn: "launched", asyncId: "run-7" });
+
+  // act
+  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+
+  // assert
+  assert.deepStrictEqual(reply, { kind: "launched", asyncId: "run-7" });
+  assert.deepStrictEqual(bus.emitted[0], {
+    channel: "subagents:rpc:v1:request",
+    data: {
+      version: 1,
+      requestId: "req-1",
+      method: "spawn",
+      params: {
+        agent: "Explore-fork-1a2b3c4d",
+        task: "Scan the project.",
+        async: true,
+        context: "fresh",
+        extensionBindings: { "pi-claude-marketplace/1": { rules: ["Write"] } },
+      },
+    },
+  });
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
+});
+
+test("D-RG6-02: a spawn waits for a reply that comes after its emit", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ spawn: "later", asyncId: "run-7" });
+  const reply = spawnBackground(bus, SPAWN_REQUEST);
+  const early = await settled(reply);
+
+  // act
+  bus.replySpawn("req-1");
+
+  // assert
+  assert.strictEqual(early, false);
+  assert.deepStrictEqual(await reply, { kind: "launched", asyncId: "run-7" });
+});
+
+test("D-RG6-02: a refused spawn gives pi-subagents' error and removes its listener", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ spawn: "refused", spawnRefusal: "Unknown agent." });
+
+  // act
+  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+
+  // assert
+  assert.deepStrictEqual(reply, { kind: "refused", error: "Unknown agent." });
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
+});
+
+for (const { label, details } of [
+  { label: "no details", details: undefined },
+  { label: "no async id", details: {} },
+  { label: "an empty async id", details: { asyncId: "" } },
+]) {
+  test(`D-RG6-02: a successful reply with ${label} gives a refusal that names no background run`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({ spawn: "never" });
+    const reply = spawnBackground(bus, SPAWN_REQUEST);
+
+    // act
+    bus.emitRaw(SPAWN_REPLY_CHANNEL, {
+      version: 1,
+      requestId: "req-1",
+      success: true,
+      data: details === undefined ? {} : { details },
+    });
+
+    // assert
+    assert.deepStrictEqual(await reply, {
+      kind: "refused",
+      error: "pi-subagents started no background run.",
+    });
+  });
+}
+
+// `base` with `key` holding `value` at its first read, which the schema
+// check makes, and throwing at every later one.
+function throwsAfterCheck(base: object, key: string, value: unknown): object {
+  let reads = 0;
+  return Object.defineProperty({ ...base }, key, {
+    enumerable: true,
+    get() {
+      reads += 1;
+      if (reads > 1) {
+        throw new Error("hostile payload");
+      }
+
+      return value;
+    },
+  });
+}
+
+const throwingReply = throwsAfterCheck(
+  { version: 1, success: false, error: { message: "x" } },
+  "requestId",
+  "req-1",
+);
+
+for (const { label, payload } of [
+  {
+    label: "another request's reply",
+    payload: { version: 1, requestId: "req-2", success: false, error: { message: "x" } },
+  },
+  {
+    label: "a reply of another version",
+    payload: { version: 2, requestId: "req-1", success: false, error: { message: "x" } },
+  },
+  { label: "a reply with no success", payload: { version: 1, requestId: "req-1" } },
+  { label: "a getter that throws after the schema check", payload: throwingReply },
+]) {
+  test(`T-06-28: a spawn ignores ${label} and settles on its own`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({ spawn: "later" });
+    const reply = spawnBackground(bus, SPAWN_REQUEST);
+
+    // act
+    bus.emitRaw(SPAWN_REPLY_CHANNEL, payload);
+    const early = await settled(reply);
+    bus.replySpawn("req-1");
+
+    // assert
+    assert.strictEqual(early, false);
+    assert.deepStrictEqual(await reply, { kind: "launched", asyncId: "run-1" });
+  });
+}
+
+test("T-06-28: a doubled reply changes nothing after the first", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ spawn: "later" });
+  const reply = spawnBackground(bus, SPAWN_REQUEST);
+  bus.replySpawn("req-1");
+
+  // act
+  bus.emitRaw(SPAWN_REPLY_CHANNEL, {
+    version: 1,
+    requestId: "req-1",
+    success: false,
+    error: { message: "late" },
+  });
+
+  // assert
+  assert.deepStrictEqual(await reply, { kind: "launched", asyncId: "run-1" });
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
+});
+
+test("NFR-2: a spawn whose emit throws is refused with the thrown message and one debug line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake({ spawn: "never", throwOn: "subagents:rpc:v1:request" });
+
+  // act
+  const reply = await spawnBackground(bus, SPAWN_REQUEST);
+
+  // assert
+  assert.deepStrictEqual(reply, {
+    kind: "refused",
+    error: "emit on subagents:rpc:v1:request failed",
+  });
+  assert.deepStrictEqual(logged, [
+    "[fork] spawn req-1 not sent: emit on subagents:rpc:v1:request failed",
+  ]);
+  assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
+});
+
+const FORK_AGENT = "Explore-fork-1a2b3c4d";
+
+test("D-RG6-02: a followed run calls its end once at its completion and removes the listener", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+  const watch = watchAsyncRun(bus, FORK_AGENT);
+  let ends = 0;
+  watch.follow("run-7", () => {
+    ends += 1;
+  });
+
+  // act
+  bus.complete("run-7", FORK_AGENT);
+  bus.complete("run-7", FORK_AGENT);
+
+  // assert
+  assert.strictEqual(ends, 1);
+  assert.strictEqual(bus.listenerCount("subagent:async-complete"), 0);
+});
+
+test("T-06-28: a completion that comes before the follow ends the run at the follow", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+  const watch = watchAsyncRun(bus, FORK_AGENT);
+  bus.complete("run-7", FORK_AGENT);
+  let ends = 0;
+
+  // act
+  watch.follow("run-7", () => {
+    ends += 1;
+  });
+
+  // assert
+  assert.strictEqual(ends, 1);
+});
+
+const throwingCompletion = throwsAfterCheck({ runId: "run-7" }, "agent", FORK_AGENT);
+
+for (const { label, payload } of [
+  { label: "another agent's completion", payload: { runId: "run-7", agent: "other-fork" } },
+  { label: "another run's completion", payload: { runId: "run-8", agent: FORK_AGENT } },
+  { label: "a completion with no agent", payload: { runId: "run-7" } },
+  { label: "a getter that throws after the schema check", payload: throwingCompletion },
+]) {
+  test(`T-06-28: a followed run ignores ${label}`, () => {
+    // arrange
+    const bus = createSubagentBusFake();
+    const watch = watchAsyncRun(bus, FORK_AGENT);
+    let ends = 0;
+    watch.follow("run-7", () => {
+      ends += 1;
+    });
+
+    // act
+    bus.emitRaw("subagent:async-complete", payload);
+
+    // assert
+    assert.strictEqual(ends, 0);
+    assert.strictEqual(bus.listenerCount("subagent:async-complete"), 1);
+  });
+}
+
+test("D-RG6-02: a closed watch removes its listener and calls no end", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+  const watch = watchAsyncRun(bus, FORK_AGENT);
+  let ends = 0;
+  watch.follow("run-7", () => {
+    ends += 1;
+  });
+
+  // act
+  watch.close();
+  bus.complete("run-7", FORK_AGENT);
+
+  // assert
+  assert.strictEqual(ends, 0);
+  assert.strictEqual(bus.listenerCount("subagent:async-complete"), 0);
 });

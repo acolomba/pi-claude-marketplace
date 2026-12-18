@@ -23,6 +23,7 @@
  *   holds a blank line, or a line that reads as `<label>: <value>`, cannot
  *   be read here;
  * - a run: the child's final text alone;
+ * - a completion notice of a background run: the child's final text alone;
  * - an error: `error`, or `error naming <value>, <value>` with each value
  *   that this extension wrote and the error names: a model id, an adapter
  *   selector `plugin_<plugin>_<server>_/<tool>`, an adapter direct tool
@@ -305,4 +306,28 @@ const CHILD_TASK_PATTERN = /^task:\s*/iu;
 export function projectChildTask(text: string): string {
   const label = CHILD_TASK_PATTERN.exec(text);
   return label === null ? text : `task ${text.slice(label[0].length)}`;
+}
+
+/** The custom type of the message with which pi-subagents reports a background run's end. */
+export const SUBAGENT_NOTICE_CUSTOM_TYPE = "subagent-notify";
+
+// The notice's first line: `Background task <status>: **<agent>**`.
+const NOTICE_HEADER_PATTERN = /^Background task \S+: \*\*([^*\n]+)\*\*/u;
+
+/**
+ * D-RG6-02: pi-subagents' completion notice of one background run, reduced to
+ * the child's final text: the lines between the header's blank line and the
+ * next blank line, without the line that names the run's agent before them.
+ */
+export function projectSubagentNotice(text: string): string {
+  const [header = "", blank, ...rest] = text.split("\n");
+  const agent = NOTICE_HEADER_PATTERN.exec(header)?.[1];
+  const end = rest.indexOf("");
+  const lines = end === -1 ? rest : rest.slice(0, end);
+  const result = (lines[0] === `${agent}:` ? lines.slice(1) : lines).join("\n").trim();
+  if (agent === undefined || blank !== "" || result === "") {
+    throw unreadable("completion notice", text);
+  }
+
+  return result;
 }

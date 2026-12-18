@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  forkBackgroundLine,
   forkFrontmatterOf,
   forkLane,
   forkToolText,
@@ -163,4 +164,25 @@ test("D-RG6-06: a refused fork's tool text is Claude Code's refusal of the skill
 
   // assert
   assert.deepStrictEqual(shown, { text: DEMO_FORK_REFUSAL, isError: true });
+});
+
+test("D-RG6-02: a background fork's line names the run by its async id", () => {
+  // act
+  const line = forkBackgroundLine("abc");
+
+  // assert
+  assert.strictEqual(line, "Running in the background as abc");
+});
+
+test("D-RG6-02: a launched fork's tool text is Claude Code's background text with the async id", () => {
+  // act
+  const shown = forkToolText("demo:scan", { kind: "launched", asyncId: "abc" });
+
+  // assert
+  assert.deepStrictEqual(shown, {
+    text:
+      'Skill "demo:scan" launched (forked execution, running in the background).\n\n' +
+      "Running in the background as abc",
+    isError: false,
+  });
 });

@@ -62,8 +62,9 @@ export function skillForkTask(baseDir: string, body: string): string {
 export const FORK_INTERRUPTED = "[Request interrupted by user]";
 
 /**
- * The ends of a fork that a tool result shows: the child's result, or the
- * refusal of a skill started again inside its own fork.
+ * The ends of a fork that a tool result shows: the child's result, the
+ * launch of a background child, or the refusal of a skill started again
+ * inside its own fork.
  */
 export type ForkToolEnd =
   | {
@@ -71,7 +72,25 @@ export type ForkToolEnd =
       readonly status: "completed" | "failed" | "cancelled";
       readonly text: string;
     }
+  | { readonly kind: "launched"; readonly asyncId: string }
   | { readonly kind: "refused" };
+
+/**
+ * D-RG6-02: Claude Code's line that names a background fork's run, with
+ * pi-subagents' async id of the run in place of Claude Code's agent id.
+ */
+export function forkBackgroundLine(asyncId: string): string {
+  return `Running in the background as ${asyncId}`;
+}
+
+// D-RG6-02: Claude Code's text of a skill, named by `claudeName`, whose fork
+// runs in the background.
+function forkLaunchText(claudeName: string, asyncId: string): string {
+  return (
+    `Skill "${claudeName}" launched (forked execution, running in the background).\n\n` +
+    forkBackgroundLine(asyncId)
+  );
+}
 
 // The em dash of Claude Code's refusal. It stays escaped because the
 // fix-unicode-dashes hook rewrites a literal one.
@@ -89,8 +108,9 @@ function sameForkRefusal(claudeName: string): string {
 
 /**
  * D-RG6-01: the tool result of a fork that the model started, named by
- * `claudeName`: Claude Code's foreground text with the child's result, or the
- * text of a failed, stopped, or refused fork as an error.
+ * `claudeName`: Claude Code's foreground text with the child's result, its
+ * background text with the run's id, or the text of a failed, stopped, or
+ * refused fork as an error.
  */
 export function forkToolText(
   claudeName: string,
@@ -98,6 +118,10 @@ export function forkToolText(
 ): { readonly text: string; readonly isError: boolean } {
   if (end.kind === "refused") {
     return { text: sameForkRefusal(claudeName), isError: true };
+  }
+
+  if (end.kind === "launched") {
+    return { text: forkLaunchText(claudeName, end.asyncId), isError: false };
   }
 
   return end.status === "completed"

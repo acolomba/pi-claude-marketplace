@@ -640,41 +640,34 @@ function expectInlineNotice(pi: ExtensionAPI): void {
     .times(1);
 }
 
-for (const { reason, notices } of [
-  { reason: "not-loaded", notices: true },
-  { reason: "pending", notices: false },
-] as const) {
-  test(`D-RG6-05: a read whose fork runs in the session as ${reason} gets the fill and one start${notices ? " with the notice" : ""}`, async () => {
-    // arrange
-    const ctx = forkContext(undefined, notices ? 2 : 1, MODEL);
-    const forks = forksEnding(forkStart(undefined), ctx, { kind: "inline", reason });
-    const record = mock<StartRecord>({ exactParams: true, name: "run record" });
-    when(() => {
-      record.start(HIGH, MODEL);
-    })
-      .thenReturn()
-      .times(1);
-    const { pi, listener } = register(
-      () => Promise.resolve("Greet ."),
-      record,
-      () => Promise.resolve(HIGH),
-      { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
-    );
-    armFill(pi);
-    if (notices) {
-      expectInlineNotice(pi);
-    }
+test("D-RG6-05: a read whose fork pi-subagents does not take gets the fill and one start with the notice", async () => {
+  // arrange
+  const ctx = forkContext(undefined, 2, MODEL);
+  const forks = forksEnding(forkStart(undefined), ctx, { kind: "inline", reason: "not-loaded" });
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(HIGH, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, listener } = register(
+    () => Promise.resolve("Greet ."),
+    record,
+    () => Promise.resolve(HIGH),
+    { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
+  );
+  armFill(pi);
+  expectInlineNotice(pi);
 
-    // act
-    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
 
-    // assert
-    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
-    verify(record);
-    verify(pi);
-    verify(ctx);
-  });
-}
+  // assert
+  assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+  verify(record);
+  verify(pi);
+  verify(ctx);
+});
 
 test("NFR-2 / D-RG5-05: a read whose fork check throws gets the fill and one start with one debug line", async (t) => {
   // arrange

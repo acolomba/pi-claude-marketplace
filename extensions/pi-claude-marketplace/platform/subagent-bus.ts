@@ -22,6 +22,13 @@
 // pi-subagents reports the child's progress as updates of the delegation,
 // also inside its own emit, so a caller can cancel the child before its next
 // step (D-RG6-04).
+//
+// D-RG6-02: a background fork is an RPC `spawn`, which pi-subagents answers
+// after its emit returns, on a reply channel named by the request's own id.
+// The async id comes from that reply alone, never from the broadcast
+// `subagent:async-started`. pi-subagents reports the run's end on
+// `subagent:async-complete`, whose `runId` is that async id and whose `agent`
+// is the agent of a run of one step (T-06-28).
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -44,6 +51,14 @@ const DELEGATION_RESPONSE_CHANNEL = "prompt-template:subagent:response";
 const DELEGATION_CANCEL_CHANNEL = "prompt-template:subagent:cancel";
 
 const DELEGATION_UPDATE_CHANNEL = "prompt-template:subagent:update";
+
+const RPC_REQUEST_CHANNEL = "subagents:rpc:v1:request";
+
+const RPC_REPLY_CHANNEL_PREFIX = "subagents:rpc:v1:reply:";
+
+const ASYNC_COMPLETE_CHANNEL = "subagent:async-complete";
+
+const NO_BACKGROUND_RUN = "pi-subagents started no background run.";
 
 const MAX_RUN_IDS = 256;
 
@@ -400,4 +415,153 @@ export function delegate(
   }
 
   return { kind: "answered", response, cancel, close };
+}
+
+/** One background launch of a pi-subagents run of `agent`, with the bindings its child reads. */
+export interface SpawnRequest {
+  readonly requestId: string;
+  readonly agent: string;
+  readonly task: string;
+  readonly extensionBindings: Readonly<Record<string, unknown>>;
+}
+
+/** pi-subagents' answer to a background launch: the run's async id, or the refusal. */
+export type SpawnReply =
+  | { readonly kind: "launched"; readonly asyncId: string }
+  | { readonly kind: "refused"; readonly error: string };
+
+const SPAWN_REPLY_VALIDATOR = Compile(
+  Type.Union([
+    Type.Object({
+      version: Type.Literal(1),
+      requestId: Type.String(),
+      success: Type.Literal(true),
+      data: Type.Object({
+        details: Type.Optional(Type.Object({ asyncId: Type.Optional(Type.String()) })),
+      }),
+    }),
+    Type.Object({
+      version: Type.Literal(1),
+      requestId: Type.String(),
+      success: Type.Literal(false),
+      error: Type.Object({ message: Type.String() }),
+    }),
+  ]),
+);
+
+// The reply that `payload` gives the request `requestId`, or undefined for
+// another request's, a malformed one, or one whose getter throws.
+function spawnReplyOf(payload: unknown, requestId: string): SpawnReply | undefined {
+  try {
+    if (!SPAWN_REPLY_VALIDATOR.Check(payload) || payload.requestId !== requestId) {
+      return undefined;
+    }
+
+    if (!payload.success) {
+      return { kind: "refused", error: payload.error.message };
+    }
+
+    const asyncId = payload.data.details?.asyncId ?? "";
+    return asyncId === ""
+      ? { kind: "refused", error: NO_BACKGROUND_RUN }
+      : { kind: "launched", asyncId };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * D-RG6-02 / T-06-28: asks pi-subagents for a background run of
+ * `request.agent` in a fresh child, with `request.extensionBindings` for that
+ * child alone. The first reply that passes its schema and repeats the request
+ * id settles it, and an emit that throws settles it as refused with the
+ * thrown message (NFR-2).
+ */
+export function spawnBackground(events: PiEventBus, request: SpawnRequest): Promise<SpawnReply> {
+  return new Promise<SpawnReply>((resolve) => {
+    const unsubscribe = events.on(`${RPC_REPLY_CHANNEL_PREFIX}${request.requestId}`, (payload) => {
+      const reply = spawnReplyOf(payload, request.requestId);
+      if (reply !== undefined) {
+        unsubscribe();
+        resolve(reply);
+      }
+    });
+    try {
+      events.emit(RPC_REQUEST_CHANNEL, {
+        version: 1,
+        requestId: request.requestId,
+        method: "spawn",
+        params: {
+          agent: request.agent,
+          task: request.task,
+          async: true,
+          context: "fresh",
+          extensionBindings: request.extensionBindings,
+        },
+      });
+    } catch (error) {
+      hookDebugLog(`spawn ${request.requestId} not sent: ${errorMessage(error)}`, "fork");
+      unsubscribe();
+      resolve({ kind: "refused", error: errorMessage(error) });
+    }
+  });
+}
+
+const ASYNC_COMPLETE_VALIDATOR = Compile(
+  Type.Object({ runId: Type.String(), agent: Type.String() }),
+);
+
+// The run id of a completion of `agent`, or undefined for another agent's, a
+// malformed one, or one whose getter throws.
+function completedRunOf(payload: unknown, agent: string): string | undefined {
+  try {
+    return ASYNC_COMPLETE_VALIDATOR.Check(payload) && payload.agent === agent
+      ? payload.runId
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The end of the background runs of one agent. */
+export interface AsyncRunWatch {
+  /** Calls `onComplete` once, at the end of the run `asyncId`, also when it came before. */
+  readonly follow: (asyncId: string, onComplete: () => void) => void;
+  readonly close: () => void;
+}
+
+/**
+ * D-RG6-02 / T-06-28: subscribes at once to `subagent:async-complete` for the
+ * runs of `agent`, so the end of a run that comes before its reply is kept.
+ */
+export function watchAsyncRun(events: PiEventSource, agent: string): AsyncRunWatch {
+  const ended = new Set<string>();
+  let followed: { readonly asyncId: string; readonly onComplete: () => void } | undefined;
+  const unsubscribe = events.on(ASYNC_COMPLETE_CHANNEL, (payload) => {
+    const runId = completedRunOf(payload, agent);
+    if (runId !== undefined) {
+      ended.add(runId);
+      settle();
+    }
+  });
+  // Calls the followed run's end once that run has ended.
+  function settle(): void {
+    if (followed !== undefined && ended.has(followed.asyncId)) {
+      const { onComplete } = followed;
+      followed = undefined;
+      unsubscribe();
+      onComplete();
+    }
+  }
+
+  return {
+    follow: (asyncId, onComplete) => {
+      followed = { asyncId, onComplete };
+      settle();
+    },
+    close: () => {
+      followed = undefined;
+      unsubscribe();
+    },
+  };
 }

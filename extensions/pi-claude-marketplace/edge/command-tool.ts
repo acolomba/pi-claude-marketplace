@@ -171,14 +171,12 @@ export function registerCommandTool(
     );
     if (end.kind === "inline") {
       const result = inline();
-      if (end.reason !== "pending") {
-        notifyForkInline(
-          pi,
-          ctx,
-          { kind: "command", shown: request.typed, commandId: command },
-          end.reason,
-        );
-      }
+      notifyForkInline(
+        pi,
+        ctx,
+        { kind: "command", shown: request.typed, commandId: command },
+        end.reason,
+      );
 
       return result;
     }

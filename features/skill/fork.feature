@@ -596,3 +596,66 @@ Feature: Skill fork
       | 2    | user        | run the scan                                                                                                                   |
       | 2    | assistant   | tool call workflow {"name":"demo:scan"}                                                                                        |
       | 2    | tool result | workflow failed: Error: No such tool available: workflow. workflow is disabled for this session, in subagents as well as here. |
+
+  @mcp
+  Scenario: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name  | event         | matcher | form | on reentry | output |
+      | begin | SubagentStart |         |      |            |        |
+      | end   | SubagentStop  |         |      |            |        |
+    When the user types "/skill:demo-scan" in a real main pi session whose plugin, with a stub mcp server, holds the skill "scan" that forks to a child calling bash with "touch out.txt":
+      """
+      ---
+      name: scan
+      description: Scans the project.
+      context: fork
+      agent: Explore
+      disallowed-tools: Bash(touch *)
+      ---
+
+      Run touch out.txt, then reply Done.
+      """
+    Then the hooks of the real fork's child record these runs:
+      | event         | tool name | agent type |
+      | SubagentStart |           | Explore    |
+      | PreToolUse    | Bash      | Explore    |
+      | SubagentStop  |           | Explore    |
+    Then the project of the real fork holds these files:
+      | name |
+    Then the main session receives one completion notice of pi-subagents with the child's text "Done."
+    Then the typed line of the real fork posts this message:
+      """
+      /skill:demo-scan
+
+      Running in the background as {async id}
+      """
+
+  Scenario: A typed skill that forks in the background by default runs in the session with a notice when pi-subagents is not loaded
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                       |
+      | 1    | user | <skill name="demo-fork" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork.\n\nSummarize the notes.\n</skill> |
+    Then the turn reports this warning diagnostic:
+      | header | The skill /skill:demo-fork ran in this session, not in a child. |
+      | line   | pi-subagents did not answer.                                    |
