@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-06-PLAN.md
-last_updated: "2026-12-18T15:35:37.012Z"
+stopped_at: Completed 06-10-PLAN.md
+last_updated: "2026-12-18T16:13:13.404Z"
 last_activity: 2026-12-18
-last_activity_desc: Completed 06-06-PLAN.md
-state_head: 09f8b5b95224c25b69bae88eedab018ff1ae97ae
+last_activity_desc: Completed 06-10-PLAN.md
+state_head: 341c3ec9878d28cafafeef1c1654b02e6d643307
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 58
-  completed_plans: 54
+  completed_plans: 55
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 7 of 9
+Plan: 8 of 10
 Status: Ready to execute
-Last activity: 2026-12-18 — Completed 06-06-PLAN.md
+Last activity: 2026-12-18 — Completed 06-10-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -858,6 +858,7 @@ archived milestone artifacts.
 | Phase 06 P04 | 54min | 2 tasks | 18 files |
 | Phase 06 P05 | 25m | 3 tasks | 20 files |
 | Phase 06 P06 | 68m | 4 tasks | 23 files |
+| Phase 06 P10 | 13m | 1 tasks | 12 files |
 
 ## Decisions
 
@@ -1222,6 +1223,7 @@ archived milestone artifacts.
 - [Phase 06]: A background fork's launch text names pi-subagents' async id, which has no @, in place of Claude Code's agent id.
 - [Phase 06]: A background fork's agent registration is disposed once: at the run's end through a deferred task, at the shutdown, or at once when the launch fails. The shutdown stops no background run.
 - [Phase 06]: While a skill's background run is open, a second start of that skill waits for its child. The open runs hold one entry per launch and are emptied at the shutdown.
+- [Phase 06]: A limited background fork's agent names the child entry fork-child.ts, which refuses every tool call in a child where the whole extension did not mark on globalThis that it judges; the factory of a pi-subagents child sets the mark last (D-RG6-04).
 
 ### mcp-4 decisions
 
@@ -1637,8 +1639,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T15:35:35.853Z
-Stopped at: Completed 06-06-PLAN.md
+Last session: 2026-12-18T16:13:12.048Z
+Stopped at: Completed 06-10-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
