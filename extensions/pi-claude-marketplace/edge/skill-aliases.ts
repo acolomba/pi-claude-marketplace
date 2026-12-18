@@ -10,6 +10,7 @@ import { reloadCommandFor } from "../shared/session-host.ts";
 
 import { runTypedFork } from "./fork-output.ts";
 import { finishedTransform } from "./input-transform.ts";
+import { resolveRunModel } from "./run-model.ts";
 
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
@@ -28,6 +29,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  PiModel,
 } from "../platform/pi-api.ts";
 
 type Suggestions = Awaited<ReturnType<AutocompleteProvider["getSuggestions"]>>;
@@ -122,19 +124,21 @@ function aliasProvider(
  * D-CF2-06: maps an invocation outcome onto Pi's input result. T-01-24: an
  * aborted invocation is reported to the user and handled, so nothing of it
  * reaches the model. FMRUN-01: a skill with run settings starts them at the
- * user message that holds the returned text.
+ * user message that holds the returned text, on `target` when the typed skill
+ * names a model that can run (FMRUN-05).
  */
 function inputResult(
   outcome: SkillInvocationOutcome,
   event: InputEvent,
   record: Pick<RunRecord, "expect">,
   reportAbort: (message: string) => void,
+  target?: PiModel,
 ): InputEventResult {
   switch (outcome.kind) {
     case "ok": {
       const result = finishedTransform(outcome.text, event);
       if (outcome.settings !== undefined) {
-        record.expect(result.text, outcome.settings);
+        record.expect(result.text, outcome.settings, target);
       }
 
       return result;
@@ -227,12 +231,23 @@ export function registerSkillAliases(
       outcome = { kind: "abort", message: errorMessage(error) };
     }
 
-    const inline = (): InputEventResult =>
-      inputResult(outcome, event, record, (message) => {
-        reportAbort(ctx, message);
-      });
-    if (outcome.kind !== "ok" || outcome.fork === undefined) {
+    const inline = (target?: PiModel): InputEventResult =>
+      inputResult(
+        outcome,
+        event,
+        record,
+        (message) => {
+          reportAbort(ctx, message);
+        },
+        target,
+      );
+    if (outcome.kind !== "ok") {
       return inline();
+    }
+
+    // FMRUN-05 / D-RG7-01: a typed skill that does not fork runs on its model.
+    if (outcome.fork === undefined) {
+      return inline(resolveRunModel(ctx, outcome.settings?.model));
     }
 
     const { fork, settings } = outcome;

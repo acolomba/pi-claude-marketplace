@@ -323,7 +323,7 @@ test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on th
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
-    record.expect("​/greet Ada", { effort: "high", limits: [] });
+    record.expect("​/greet Ada", { effort: "high", limits: [] }, undefined);
   })
     .thenReturn()
     .times(1);
@@ -347,6 +347,86 @@ test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on th
   verify(pi);
   verify(ctx);
   verify(invokeSkill);
+  verify(record);
+});
+
+type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];
+
+/** A model of the scripted provider with the id `id`, as Pi's registry lists it. */
+function fauxModel(id: string): RegistryModel {
+  return {
+    id,
+    name: id,
+    api: "faux",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    reasoning: true,
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 128000,
+    maxTokens: 16384,
+  };
+}
+
+test("FMRUN-05: a typed skill with a model keeps the model it resolves as the target of its start", async () => {
+  // arrange
+  const session = fauxModel("faux-1");
+  const haiku = fauxModel("claude-haiku-5-5");
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill(greetRequest("Ada")))
+    .thenResolve({
+      kind: "ok",
+      text: GREET_BLOCK,
+      settings: { effort: undefined, limits: [], model: "haiku" },
+      fork: undefined,
+    })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(
+      GREET_BLOCK,
+      { effort: undefined, limits: [], model: "haiku" },
+      It.matches((target) => target === haiku),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext();
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([session, haiku])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([session, haiku])
+    .times(1);
+  const { pi, input } = registerWithInvoker(invokeSkill, { record });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(registry);
   verify(record);
 });
 
@@ -448,7 +528,7 @@ for (const { reason, line } of [
     const invokeSkill = forkingInvoker();
     const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
     when(() => {
-      record.expect(GREET_BLOCK, { effort: "high", limits: [] });
+      record.expect(GREET_BLOCK, { effort: "high", limits: [] }, undefined);
     })
       .thenReturn()
       .times(1);

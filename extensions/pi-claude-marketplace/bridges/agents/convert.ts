@@ -12,6 +12,7 @@
 // Model, tool, and thinking mappings are user contracts; owner tests assert
 // their exact converted output.
 
+import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
@@ -54,29 +55,6 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
   "skills",
   "background",
 ]);
-
-/**
- * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code's model aliases,
- * keyed lower-case, mapped to the first-party models they select. `best`
- * selects opus, as upstream's `best:"opus"` does. `claude-fable-5-2` needs
- * Pi 1.5.1 or later, which the peer floor guarantees. `opusplan` runs a
- * subagent on sonnet, because its plan-mode upgrade to opus applies only to
- * a session that inherits it.
- * D-PG1-04: pi-subagents 0.87.0+ keeps a provider-qualified ID on that
- * provider, while a bare ID resolves in the session registry with its provider
- * preferred.
- */
-const MODEL_MAP: ReadonlyMap<string, string> = new Map([
-  ["sonnet", "claude-sonnet-5-5"],
-  ["opusplan", "claude-sonnet-5-5"],
-  ["opus", "claude-opus-5-5"],
-  ["haiku", "claude-haiku-5-5"],
-  ["fable", "claude-fable-5-2"],
-  ["best", "claude-opus-5-5"],
-]);
-
-/** The suffix of Claude Code's one-million-token context aliases. */
-const LONG_CONTEXT_SUFFIX = "[1m]";
 
 /**
  * D-PG7-17: the `model:` value written for a source `inherit`, an empty quoted
@@ -295,29 +273,6 @@ function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping 
         ? `unknown model "${raw}" -- omitted from generated frontmatter`
         : undefined,
   };
-}
-
-/**
- * D-CF4-07 as amended: Claude Code matches its aliases case-insensitively,
- * and one trailing `[1m]` selects the same model with a longer context.
- */
-function aliasModel(value: string): string | undefined {
-  const lower = value.toLowerCase();
-  const alias = lower.endsWith(LONG_CONTEXT_SUFFIX)
-    ? lower.slice(0, -LONG_CONTEXT_SUFFIX.length)
-    : lower;
-  return MODEL_MAP.get(alias);
-}
-
-/**
- * D-CF4-07 as amended: Claude Code sends any other value as a model ID. Only
- * a `claude-` ID with no whitespace and no `:` passes through, because
- * pi-subagents reads a `:` suffix as a thinking level (T-04-06). D-PG1-04:
- * pi-subagents 0.87.0+ resolves bare IDs in the session's model registry,
- * preferring the session's provider.
- */
-function fullModelId(value: string): string | undefined {
-  return value.startsWith("claude-") && !/[\s:]/.test(value) ? value : undefined;
 }
 
 /**

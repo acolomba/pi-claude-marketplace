@@ -57,8 +57,11 @@ import type { RunSettingsEntry, SessionBranch } from "./run-entry.ts";
 
 /** The record's operations, declared as properties so callers pass them by reference. */
 export interface RunRecord {
-  /** Keeps a start that opens the record at the user message whose text is `text`. */
-  readonly expect: (text: string, settings: RunSettings) => void;
+  /**
+   * Keeps a start that opens the record at the user message whose text is
+   * `text`. `target` is the model that a typed start runs on (D-RG7-01).
+   */
+  readonly expect: (text: string, settings: RunSettings, target?: PiModel) => void;
   /**
    * Starts the first pending start whose text is `text`, or that `text`
    * starts with, for the model that runs it.
@@ -95,6 +98,7 @@ export interface RunRecord {
 interface PendingStart {
   readonly text: string;
   readonly settings: RunSettings;
+  readonly target: PiModel | undefined;
 }
 
 interface OpenRecord {
@@ -214,8 +218,8 @@ export function createRunRecord(
   }
 
   return {
-    expect: (text, settings) => {
-      pending.push({ text, settings });
+    expect: (text, settings, target) => {
+      pending.push({ text, settings, target });
     },
     messageStarted: (text, model) => {
       const index = pending.findIndex((entry) => text.startsWith(entry.text));

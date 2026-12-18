@@ -103,3 +103,49 @@ for (const { label, frontmatter } of [
     assert.strictEqual(settings, undefined);
   });
 }
+
+test("FMRUN-05: gives settings with the trimmed model when a frontmatter sets only a model", () => {
+  // act
+  const settings = runSettingsOf({ name: "review", model: "  haiku " });
+
+  // assert
+  assert.deepStrictEqual(settings, { effort: undefined, limits: [], model: "haiku" });
+});
+
+test("FMRUN-05: keeps the model beside the effort and the tool limits", () => {
+  // act
+  const settings = runSettingsOf({ effort: "low", "disallowed-tools": "Write", model: "opus" });
+
+  // assert
+  assert.deepStrictEqual(settings, { effort: "low", limits: ["Write"], model: "opus" });
+});
+
+for (const { label, frontmatter } of [
+  { label: "an empty string", frontmatter: { effort: "high", model: "" } },
+  { label: "a blank string", frontmatter: { effort: "high", model: " \n " } },
+  { label: "a number", frontmatter: { effort: "high", model: 5 } },
+  { label: "a list", frontmatter: { effort: "high", model: ["haiku"] } },
+  { label: "null", frontmatter: { effort: "high", model: null } },
+  {
+    label: "a value it only inherits",
+    frontmatter: Object.assign(Object.create({ model: "haiku" }) as Record<string, unknown>, {
+      effort: "high",
+    }),
+  },
+]) {
+  test(`FMRUN-05: leaves the model out for a model that is ${label}`, () => {
+    // act
+    const settings = runSettingsOf(frontmatter);
+
+    // assert
+    assert.deepStrictEqual(settings, { effort: "high", limits: [] });
+  });
+}
+
+test("FMRUN-05: gives no settings for a frontmatter whose only model is blank", () => {
+  // act
+  const settings = runSettingsOf({ name: "review", model: "  " });
+
+  // assert
+  assert.strictEqual(settings, undefined);
+});
