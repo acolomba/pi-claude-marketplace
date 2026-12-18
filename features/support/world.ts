@@ -329,6 +329,17 @@ export type ProfilePiVariables = Pick<
   | "GH_TOKEN"
 >;
 
+/**
+ * Where `usePiWithAgentDirectory()` puts the agent folder of the scenario's
+ * Pi: this project's `.pi` folder, so both scope roots are one folder
+ * (D-SI-01).
+ */
+export type AgentFolderSpelling = "this project's .pi folder";
+
+const AGENT_FOLDERS: Readonly<Record<AgentFolderSpelling, (sandbox: RpcSandbox) => string>> = {
+  "this project's .pi folder": (sandbox) => path.join(sandbox.cwd, ".pi"),
+};
+
 // What a profile Pi starts with: its profile, whether it starts with
 // `--no-mcp`, and its session flags.
 interface ProfileLaunch extends Omit<PiProfile, "session"> {
@@ -447,6 +458,9 @@ export class ScenarioWorld extends World {
   private tuiExtensions: readonly string[] = [];
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
+  // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`
+  // gave it one other than the run's; while set, it is the user scope root.
+  private piAgentDirectory: string | undefined = undefined;
 
   /**
    * The Pi the steps talk to: the one this scenario started with
@@ -517,7 +531,7 @@ export class ScenarioWorld extends World {
    * project for `project`.
    */
   scopeRoot(scope: string): string {
-    const { sandbox } = currentRun();
+    const { sandbox } = this;
     switch (scope) {
       case "user":
         return sandbox.agentDir;
@@ -534,7 +548,7 @@ export class ScenarioWorld extends World {
     return {
       home: run.sandbox.home,
       projectDir: run.sandbox.cwd,
-      agentDir: run.sandbox.agentDir,
+      agentDir: this.sandbox.agentDir,
       gitHost: run.gitHost.address,
       scenarioStartedAt: this.startedAt,
       revisions: this.revisionTokens("revision", (sha) => sha.slice(0, 12)),
@@ -928,6 +942,35 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Starts a second Pi with the run's HOME, project, and git environment, as
+   * `usePiWith()` does, whose agent folder is `spelling`, and makes it the Pi
+   * the steps talk to. While it runs, that folder is the user scope root, for
+   * the scope steps, the run tokens, and a terminal or one-shot Pi the
+   * scenario starts later; the terminal environment an earlier step set stays
+   * as it was. With `this project's .pi folder`, both scopes have one root
+   * (D-SI-01), and Pi itself keeps its files in this project's `.pi` folder,
+   * which the method makes when it is missing. Pi writes those files while
+   * it starts, so the method waits for Pi to answer a first request, and a
+   * step that remembers the scope's files sees them. With `trust: "trusted"`,
+   * the agent folder records that the user trusts the project, in Pi's format.
+   */
+  async usePiWithAgentDirectory(
+    spelling: AgentFolderSpelling,
+    options: { readonly trust?: "trusted" } = {},
+  ): Promise<void> {
+    const { sandbox, piEnvironment } = currentRun();
+    const agentDir = AGENT_FOLDERS[spelling](sandbox);
+    await mkdir(agentDir, { recursive: true });
+    if (options.trust === "trusted") {
+      await this.saveTrust(agentDir, true);
+    }
+
+    await this.usePiWith(piEnvironment, { ...sandbox, agentDir });
+    this.piAgentDirectory = agentDir;
+    await readSession(this.pi);
+  }
+
+  /**
    * Starts a second Pi as `usePiWithGitHubBaseUrl()` does, except that the
    * maximum delay of the background update is `value` (D-PL8-09) instead of
    * the GitHub base override. A Pi's environment is fixed when it starts, and
@@ -1064,10 +1107,10 @@ export class ScenarioWorld extends World {
    * here, so no step module reaches the run's state.
    */
   async oneShotPiLaunch(): Promise<OneShotPiLaunch> {
-    const { sandbox, piEnvironment } = currentRun();
+    const { piEnvironment } = currentRun();
     const temporary = await this.prepareTemporaryDirectory();
     return {
-      sandbox,
+      sandbox: this.sandbox,
       git: this.tuiEnvironment ?? piEnvironment,
       environment: { TMPDIR: temporary },
       extensions: this.tuiExtensions,
@@ -1255,7 +1298,7 @@ export class ScenarioWorld extends World {
     const run = currentRun();
     const scripted = model === "scripted" ? this.scriptedModelTuiOptions() : {};
     const tui = await PiTuiSession.start({
-      sandbox: run.sandbox,
+      sandbox: this.sandbox,
       git: this.tuiEnvironment ?? run.piEnvironment,
       ...scripted,
       variables: {
@@ -1367,11 +1410,22 @@ export class ScenarioWorld extends World {
   // JSON, and a trailing newline. Pi keys the entry by the project's realpath
   // (D-CF1-07, D-PG10-17).
   private async saveSandboxTrust(trusted: boolean): Promise<void> {
-    const { sandbox } = currentRun();
-    const file = path.join(sandbox.agentDir, "trust.json");
-    const text = `${JSON.stringify({ [await realpath(sandbox.cwd)]: trusted }, null, 2)}\n`;
+    await this.saveTrust(currentRun().sandbox.agentDir, trusted);
+  }
+
+  // Writes that entry into the `trust.json` of the agent folder `agentDir`.
+  private async saveTrust(agentDir: string, trusted: boolean): Promise<void> {
+    const file = path.join(agentDir, "trust.json");
+    const text = `${JSON.stringify({ [await realpath(currentRun().sandbox.cwd)]: trusted }, null, 2)}\n`;
     await writeFile(file, text, { flag: "wx" });
     assert.strictEqual(await readFile(file, "utf8"), text);
+  }
+
+  // The run's sandbox, with the agent folder of the scenario's Pi when
+  // `usePiWithAgentDirectory()` gave it another one.
+  private get sandbox(): RpcSandbox {
+    const { sandbox } = currentRun();
+    return { ...sandbox, agentDir: this.piAgentDirectory ?? sandbox.agentDir };
   }
 
   // Creates the profile's working subdirectory under the sandbox project. A
@@ -1488,10 +1542,13 @@ export class ScenarioWorld extends World {
     await this.usePiWith(environment);
   }
 
-  // Starts a Pi in the run's sandbox with `environment`, stops it with the
-  // scenario, and makes it the Pi the steps talk to.
-  private async usePiWith(environment: RpcGitEnvironment): Promise<void> {
-    const pi = await PiProcess.start(currentRun().sandbox, environment);
+  // Starts a Pi in `sandbox`, the run's by default, with `environment`, stops
+  // it with the scenario, and makes it the Pi the steps talk to.
+  private async usePiWith(
+    environment: RpcGitEnvironment,
+    sandbox: RpcSandbox = currentRun().sandbox,
+  ): Promise<void> {
+    const pi = await PiProcess.start(sandbox, environment);
     this.onRelease(() => pi.stop());
     this.scenarioPi = pi;
   }

@@ -1,0 +1,114 @@
+// platform/directory-identity.ts
+//
+// Whether two folder paths name one folder (D-SI-01, ISO-02). The two scope
+// roots can be one folder through a link, through a linked parent of a folder
+// that does not exist yet, or because the agent folder is spelled as this
+// project's `.pi` folder. Two spellings name one folder when their device and
+// inode numbers match, or, for a folder that does not exist yet, when the
+// nearest existing parent resolves to one path. No string prefix decides
+// anything, so a folder and a folder inside it stay two folders.
+//
+// What cannot be told is `uncertain`: a dangling link, a link loop, a file
+// where a folder should be, a folder that cannot be read, or a path that is
+// not absolute. The caller treats it as possibly one folder (fail closed).
+
+import { lstat, realpath, stat } from "node:fs/promises";
+import path from "node:path";
+
+import { isErrnoException } from "../shared/errors.ts";
+
+/** What a folder path names: a folder, a folder still to be made, or nothing that can be told. */
+export type DirectoryIdentity =
+  | { readonly kind: "exists"; readonly real: string; readonly dev: bigint; readonly ino: bigint }
+  | { readonly kind: "missing"; readonly canonical: string }
+  | { readonly kind: "uncertain"; readonly reason: string };
+
+const DANGLING_LINK = "dangling link";
+
+// Every call here fails with an errno error, whose code names the failure.
+function failureCode(error: unknown): string | false {
+  return isErrnoException(error) && error.code;
+}
+
+function uncertain(error: unknown): DirectoryIdentity {
+  return { kind: "uncertain", reason: String(failureCode(error)) };
+}
+
+// A path that does not resolve because nothing is there walks on to its
+// parent. A root has no parent, so its failure is `uncertain`.
+function canWalkUp(error: unknown, current: string): boolean {
+  return failureCode(error) === "ENOENT" && path.dirname(current) !== current;
+}
+
+// `current` did not resolve. An entry that `lstat` still sees there is a link
+// whose target is missing; otherwise the walk goes on to the parent, which
+// carries the missing tail.
+async function resolveMissing(
+  current: string,
+  tail: readonly string[],
+): Promise<DirectoryIdentity> {
+  const present = await lstat(current).then(
+    () => true,
+    (error: unknown) => failureCode(error) !== "ENOENT",
+  );
+  if (present) {
+    return { kind: "uncertain", reason: DANGLING_LINK };
+  }
+
+  return resolveFrom(path.dirname(current), [path.basename(current), ...tail]);
+}
+
+// Resolves `current`, the folder itself while `tail` is empty, else the
+// nearest parent tried so far. The walk is recursive, since each step waits
+// on the one before it.
+async function resolveFrom(current: string, tail: readonly string[]): Promise<DirectoryIdentity> {
+  try {
+    const real = await realpath(current);
+    if (tail.length > 0) {
+      return { kind: "missing", canonical: path.join(real, ...tail) };
+    }
+
+    const { dev, ino } = await stat(real, { bigint: true });
+    return { kind: "exists", real, dev, ino };
+  } catch (error: unknown) {
+    return canWalkUp(error, current) ? resolveMissing(current, tail) : uncertain(error);
+  }
+}
+
+/**
+ * Resolves the absolute folder path `dir`: an existing folder to its real path
+ * and its device and inode numbers, and a missing one to the real path of its
+ * nearest existing parent joined with the missing part. Reads only; never
+ * throws.
+ */
+export async function directoryIdentity(dir: string): Promise<DirectoryIdentity> {
+  if (!path.isAbsolute(dir)) {
+    return { kind: "uncertain", reason: "not an absolute path" };
+  }
+
+  return resolveFrom(dir, []);
+}
+
+/**
+ * Whether two identities name one folder: `same` for equal device and inode
+ * numbers, or for two missing folders with one canonical path; `unknown` when
+ * either side is `uncertain`; else `different`.
+ */
+export function sameDirectory(
+  a: DirectoryIdentity,
+  b: DirectoryIdentity,
+): "same" | "different" | "unknown" {
+  if (a.kind === "uncertain" || b.kind === "uncertain") {
+    return "unknown";
+  }
+
+  if (a.kind === "exists" && b.kind === "exists") {
+    return a.dev === b.dev && a.ino === b.ino ? "same" : "different";
+  }
+
+  if (a.kind === "missing" && b.kind === "missing") {
+    return a.canonical === b.canonical ? "same" : "different";
+  }
+
+  return "different";
+}

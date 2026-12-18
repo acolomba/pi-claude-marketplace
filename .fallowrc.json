@@ -5,7 +5,7 @@
   "ignoreExports": [
     {
       "file": "extensions/pi-claude-marketplace/shared/notification-dispatch.ts",
-      "exports": ["notifyScopeRootsRefused", "notifyScopeRootsShared"]
+      "exports": ["notifyScopeRootsShared"]
     },
     {
       "file": "extensions/pi-claude-marketplace/shared/notification-grammar.ts",

@@ -3,7 +3,9 @@
  * takes before it changes the scope, held by a live process or left by one
  * that died (D-BG-11), the files under the scope's root, which a refused
  * command leaves as they were, and a cache folder that is a symbolic link to
- * another folder, whose files every command leaves alone (SCACHE-06).
+ * another folder, whose files every command leaves alone (SCACHE-06), and a
+ * Pi whose agent folder is this project's `.pi` folder, so both scopes have
+ * one root (D-SI-01).
  */
 
 import assert from "node:assert/strict";
@@ -84,6 +86,14 @@ Given(
     const lockFile = path.join(extensionRoot, ".state-lock");
     this.onRelease(() => rm(lockFile, { recursive: true, force: true }));
     await leaveStaleStateLock(extensionRoot, lockFile);
+  },
+);
+
+Given(
+  "pi runs with its agent folder at this project's .pi folder",
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirectory("this project's .pi folder");
+    assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
   },
 );
 
