@@ -76,6 +76,18 @@ Feature: Plugin shared scope roots
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
 
+  Scenario: A refused reset refuses the same way when the user runs it again, and changes nothing (ISO-03, ISO-05)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    Given the user has run "/claude:plugin reset --scope project", which failed
+    When the user runs "/claude:plugin reset --scope project"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+
   Scenario: Reset refuses a shared store whose records are of another generation, with the scope-roots refusal (ISO-05, GEN-03)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
