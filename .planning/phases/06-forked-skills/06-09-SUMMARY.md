@@ -39,7 +39,7 @@ key-files:
 decisions:
   - "D-RG6-01 to D-RG6-07 are recorded in PROJECT.md as settled autonomously 2026-12-16, pending the maintainer's review. D-RG6-07 amends D-CF1-05, D-CF3-09, and D-RG5-06, and D-RG6-04 amends D-RG5-07. No PROJECT.md constraint is amended."
   - "FORKPLACEHOLDER-01 is the ID of the unbuilt placeholder-task idea, which closes the denyExtensions ceiling and the silently skipped entry by construction; it does not close the --extension case."
-requirements-completed: []
+requirements-completed: [FMRUN-04, HTYP-08]
 metrics:
   duration: 39m (from the plan's base commit at 12:49 to the last task commit at 13:27, local time)
   completed: 2026-12-18

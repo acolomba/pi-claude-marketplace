@@ -4,17 +4,17 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
-status: executing
-stopped_at: Completed 06-08-PLAN.md
-last_updated: "2026-12-18T17:49:01.964Z"
+status: verifying
+stopped_at: Completed 06-09-PLAN.md
+last_updated: "2026-12-18T18:29:50.453Z"
 last_activity: 2026-12-18
-last_activity_desc: Completed 06-08-PLAN.md
-state_head: d7b5efd8a6ee3b0c8c39f23d7bf262845f31c741
+last_activity_desc: Completed 06-09-PLAN.md
+state_head: af99ec104d1812683ff9ab45bd0febf949de765b
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 58
-  completed_plans: 57
+  completed_plans: 58
   percent: 29
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 06 — Forked Skills
 Plan: 10 of 10
-Status: Ready to execute
-Last activity: 2026-12-18 — Completed 06-08-PLAN.md
+Status: Phase complete — ready for verification
+Last activity: 2026-12-18 — Completed 06-09-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -861,6 +861,7 @@ archived milestone artifacts.
 | Phase 06 P10 | 13m | 1 tasks | 12 files |
 | Phase 06 P07 | 26m | 2 tasks | 24 files |
 | Phase 06 P08 | 40m | 2 tasks | 36 files |
+| Phase 06 P09 | 39m | 3 tasks | 14 files |
 
 ## Decisions
 
@@ -1230,6 +1231,8 @@ archived milestone artifacts.
 - [Phase 06]: In Pi's terminal a waiting typed fork shows the footer status claude-fork and a lone Escape stops it with [Request interrupted by user]; RPC, JSON, and print mode show nothing, and nothing stops a typed wait there (D-RG6-02).
 - [Phase 06]: Install stops naming context, agent, and background as dropped fields; a set context other than fork gets its own install line, and a plugin whose staged skill or command forks needs pi-subagents (D-RG6-07).
 - [Phase 06]: The record keeps the fork count in the optional field forkCount, left out at zero, with no schemaVersion change; an older record shows no fork marker until reinstall or update (GEN-01).
+- [Phase 06]: D-RG6-01 to D-RG6-07 recorded in PROJECT.md, settled autonomously and pending the maintainer's review; D-RG6-07 amends D-CF1-05, D-CF3-09, and D-RG5-06, and D-RG6-04 amends D-RG5-07
+- [Phase 06]: FORKPLACEHOLDER-01 holds the unbuilt placeholder-task idea, which closes the denyExtensions ceiling and the silently skipped child entry by construction
 
 ### mcp-4 decisions
 
@@ -1645,8 +1648,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T17:49:00.751Z
-Stopped at: Completed 06-08-PLAN.md
+Last session: 2026-12-18T18:29:49.196Z
+Stopped at: Completed 06-09-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

@@ -68,14 +68,14 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [ ] **HTYP-05**: A `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to a model, and reads the answer `{ok, reason, impossible}`. `ok: false` acts for each event as in Claude Code, `continueOnBlock` included. The model for the call, in a main session and in a pi-subagents child, follows a recorded rule, and the call has its place in the network policy. **[decision]**
 - [ ] **HTYP-06**: An `agent` hook runs its prompt as a pi-subagents child with a limited tool set and reads the same answer. What pi-subagents cannot give (the turn limit, for example) closes as a named gap with a drafted request. Without pi-subagents, the hook is reported as unsupported. **[decision]**
 - [ ] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with no request to Pi (D-RG-02), and the plugin reports the hook as unsupported under that implementation. **[research]**
-- [ ] **HTYP-08**: A child session that a hook or a skill starts cannot start further children without limit. The child carries a marker, and a recorded depth limit stops the chain with a notice.
+- [x] **HTYP-08**: A child session that a hook or a skill starts cannot start further children without limit. The child carries a marker, and a recorded depth limit stops the chain with a notice.
 
 ### Skill and command frontmatter at run time (FMRUN)
 
 - [x] **FMRUN-01**: A typed skill or command whose frontmatter sets `effort` runs at that effort level, and the session returns to its own level when the run ends. The same holds when the model starts the command through the `run_plugin_command` tool.
 - [x] **FMRUN-02**: While a skill or command whose frontmatter sets `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends.
 - [x] **FMRUN-03**: A per-run setting is restored on every way a run can end (done, aborted, failed, or a session switch; a compaction continues the run). Nested skills follow Claude Code: the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash does not keep a skill's setting.
-- [ ] **FMRUN-04**: With pi-subagents loaded, a skill with `context: fork` runs its body as the task of a child of the type that `agent` names. The child runs in the background by default, and `background: false` waits for its result in the same run. The built-in type names (`Explore`, `Plan`, `general-purpose`) follow a recorded mapping, per discuss. Without pi-subagents, the body runs in the main session and a notice says so.
+- [x] **FMRUN-04**: With pi-subagents loaded, a skill with `context: fork` runs its body as the task of a child of the type that `agent` names. The child runs in the background by default, and `background: false` waits for its result in the same run. The built-in type names (`Explore`, `Plan`, `general-purpose`) follow a recorded mapping, per discuss. Without pi-subagents, the body runs in the main session and a notice says so.
 - [ ] **FMRUN-05**: A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model, as in Claude Code. Whether the extension's own switch fires `PostModelSwitch` is per discuss. **[decision]**
 - [ ] **FMRUN-06**: The `hooks` of a skill's frontmatter become active when the skill is invoked on a path the extension owns (typed, and the `run_plugin_command` tool) and stay active until the session ends or is replaced. `once: true` removes a hook after its first successful run. Claude Code's limits apply. **[decision]**
 - [ ] **FMRUN-07**: A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it (reopens D-CF3-02 and D-CF1-09). **[decision]**
@@ -152,11 +152,11 @@ Filled by the roadmap.
 | HTYP-05 | Phase 12 | Pending |
 | HTYP-06 | Phase 13 | Pending |
 | HTYP-07 | Phase 14 | Pending |
-| HTYP-08 | Phase 6 | Pending |
+| HTYP-08 | Phase 6 | Complete |
 | FMRUN-01 | Phase 5 | Complete |
 | FMRUN-02 | Phase 5 | Complete |
 | FMRUN-03 | Phase 5 | Complete |
-| FMRUN-04 | Phase 6 | Pending |
+| FMRUN-04 | Phase 6 | Complete |
 | FMRUN-05 | Phase 7 | Pending |
 | FMRUN-06 | Phase 10 | Pending |
 | FMRUN-07 | Phase 8 | Pending |
