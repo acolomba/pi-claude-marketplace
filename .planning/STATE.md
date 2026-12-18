@@ -4,17 +4,17 @@ milestone: scope-isolation
 milestone_name: Scope Isolation
 current_phase: 1
 current_phase_name: Identical Scope Roots
-status: executing
-stopped_at: Completed 01-07-PLAN.md
-last_updated: "2026-12-18T21:16:08.897Z"
+status: verifying
+stopped_at: Completed 01-08-PLAN.md
+last_updated: "2026-12-18T21:21:39.642Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 1 execution started
-state_head: 49617128cfdae0a80afc4056d747dfcea41b06c2
+state_head: 4134b5b08369ff71345b130ef9c5ff6ddf72baca
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 
 Phase: 1 (Identical Scope Roots) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 1 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -682,6 +682,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P05 | 67min | 2 tasks | 20 files |
 | Phase 01 P06 | 22min | 2 tasks | 6 files |
 | Phase 01 P07 | 41min | 3 tasks | 17 files |
+| Phase 01 P08 | 3min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -697,6 +698,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 01]: Reset sweeps recheck the scope roots as their first statement, under the scope lock or before the unlocked removals, and refuse the scope with ScopeRootsChangedError (ISO-05)
 - [Phase 01]: Shared-store skills and commands are classified user-first; distinct roots never match both paths (ISO-01, D-SI-01)
 - [Phase 01]: Event-time readers (aliases, /skill:, typed command, command tool, skill read fill, typed expansion) ask projectScopeLoads instead of Pi's bare trust (ISO-04)
+- [Phase 01]: D-SI-01 recorded in PROJECT.md: two scope roots that reach one folder are one store, read once as the user scope, every write refused; amends NFR-2 and the Scope model, mirrored in AGENTS.md
 
 ## Earlier Verification Checkpoint
 
@@ -959,8 +961,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T21:16:08.749Z
-Stopped at: Completed 01-07-PLAN.md
+Last session: 2026-12-18T21:21:39.492Z
+Stopped at: Completed 01-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
