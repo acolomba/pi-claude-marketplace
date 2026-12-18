@@ -198,6 +198,8 @@ El ámbito del proyecto hereda del ámbito de usuario. Así, puedes instalar un 
 
 También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y el de proyecto. El complemento del ámbito de usuario tiene prioridad.
 
+Si la carpeta `.pi` de este proyecto es también la carpeta del agente de Pi, los dos ámbitos usan la misma carpeta. Esto ocurre, por ejemplo, cuando `PI_CODING_AGENT_DIR` indica la carpeta `.pi` de este proyecto, o cuando `.pi` es un enlace a la carpeta del agente. En ese caso, la extensión muestra un aviso y lista los complementos de esa carpeta una sola vez, en el ámbito de usuario. Rechaza todos los comandos que cambian complementos o mercados, porque ese cambio afecta a los dos ámbitos. Si la extensión no puede saber si las dos son la misma carpeta, por ejemplo porque un enlace está roto, hace lo mismo. Para solucionarlo, apunta `PI_CODING_AGENT_DIR` a una carpeta fuera de la carpeta `.pi` de este proyecto, o inicia Pi desde otra carpeta. Después, vuelve a ejecutar el comando.
+
 ### Complementos parcialmente disponibles
 
 Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.

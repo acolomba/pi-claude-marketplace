@@ -198,6 +198,8 @@ The project scope inherits from the user scope. So you can install a plugin from
 
 You can also install the same plugin in both the user and project scopes. The user-scope plugin takes precedence.
 
+If this project's `.pi` folder is also the Pi agent folder, the two scopes use the same folder. This happens, for example, when `PI_CODING_AGENT_DIR` names this project's `.pi` folder, or when `.pi` is a link to the agent folder. The extension then shows a warning and lists the plugins of that folder once, under the user scope. It refuses every command that changes plugins or marketplaces, because such a change reaches both scopes. If the extension cannot tell whether the two are the same folder, for example because a link is broken, it does the same. To fix it, point `PI_CODING_AGENT_DIR` at a folder outside this project's `.pi` folder, or start Pi from another folder. Then run the command again.
+
 ### Partially available plugins
 
 Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
