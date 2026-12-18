@@ -1516,6 +1516,34 @@ test("T-06-02: endAll while the start hooks run cancels the delegation and runs 
   );
 });
 
+test("T-06-02: endAll while the start hooks run wins over a response that comes before the hooks end", async () => {
+  // arrange
+  const recording = recordingHooks();
+  let endWithResponse = (): void => undefined;
+  const hooks: ForkHooks = {
+    ...recording.hooks,
+    started: async (ctx, child) => {
+      await recording.hooks.started(ctx, child);
+      endWithResponse();
+    },
+  };
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" }, { hooks });
+  endWithResponse = () => {
+    runner.endAll();
+    bus.respond(REQUEST_ID, { status: "failed", error: "boom" });
+  };
+
+  // act
+  const end = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "shutdown" });
+  assert.deepStrictEqual(
+    recording.calls.map(({ hook }) => hook),
+    ["started"],
+  );
+});
+
 for (const { hook, terminal, end } of [
   {
     hook: "started",

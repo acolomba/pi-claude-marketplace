@@ -392,7 +392,8 @@ export function createForkRunner(
 
   // `answer`, or the end of a shutdown or a stop that comes first, which
   // calls `cancel`. The race is open while `opened` runs, so a shutdown or a
-  // stop then ends it too.
+  // stop then ends it too, and wins over an answer that settled meanwhile:
+  // `Promise.race` takes the first of its settled promises in array order.
   const race = async <T>(
     cancel: () => void,
     stop: AbortSignal | undefined,
@@ -405,7 +406,7 @@ export function createForkRunner(
     try {
       const shutdown = aborted(entry.controller.signal);
       await opened();
-      return await Promise.race([stopEnd.ended, answer, shutdown]);
+      return await Promise.race([shutdown, stopEnd.ended, answer]);
     } finally {
       stopEnd.release();
       open.delete(entry);
