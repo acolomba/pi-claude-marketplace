@@ -2853,6 +2853,41 @@ test(
   },
 );
 
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project scope root: ELOOP" },
+] satisfies ScopeRootsRelation[]) {
+  test(`ISO-04: a registration whose scope roots are ${relation.kind} hydrates only the user scope`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, `hooks-router-factory-${relation.kind}-`);
+    const factoryRoot = path.join(root, "factory");
+    const readRoots: string[] = [];
+    const related: string[] = [];
+    const { pi } = makeRecordingPi();
+    const hooksHydration = createHooksHydration(createHooksRuntime(), {
+      loadState(extensionRoot: string): Promise<ExtensionState> {
+        readRoots.push(extensionRoot);
+        return Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} });
+      },
+      readHooksJson,
+      readMcpServerNames: readStoredServerNames,
+    });
+
+    // act
+    await hooksHydration.registerHooksBridge(pi, {
+      cwd: factoryRoot,
+      scopeRootsRelation: (cwd) => {
+        related.push(cwd);
+        return Promise.resolve(relation);
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(related, [factoryRoot]);
+    assert.deepStrictEqual(readRoots, [locationsFor("user", factoryRoot).extensionRoot]);
+  });
+}
+
 test("same-runtime registration invalidates an earlier callback before lazy hydration", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-runtime-generation-");
@@ -3826,7 +3861,7 @@ for (const { relation, dispatchedScopes } of [
     );
 
     // assert
-    assert.deepStrictEqual(related, [projectRoot]);
+    assert.deepStrictEqual(related, [projectRoot, projectRoot]);
     assert.deepStrictEqual(dispatched, dispatchedScopes);
   });
 }
@@ -3837,6 +3872,7 @@ test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots
   const { root, projectRoot } = await makeSessionStartFixture(t);
   const dispatched: string[] = [];
   const { pi, registrations } = makeRecordingPi();
+  let registered = false;
   await createHooksHydration(runtime, {
     loadState,
     readHooksJson,
@@ -3848,9 +3884,14 @@ test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots
       return Promise.resolve({ kind: "noop" });
     },
     scopeRootsRelation: () => {
-      throw new Error("an untrusted project must not ask the scope-roots relation");
+      if (registered) {
+        throw new Error("an untrusted project must not ask the scope-roots relation");
+      }
+
+      return Promise.resolve({ kind: "distinct" });
     },
   });
+  registered = true;
 
   // act
   await registeredHandler(registrations, "session_start")(
