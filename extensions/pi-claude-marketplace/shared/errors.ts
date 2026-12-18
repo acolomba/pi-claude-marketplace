@@ -1828,3 +1828,20 @@ export class UnsafeGeneratedNameError extends Error {
     this.attemptedName = attemptedName;
   }
 }
+
+/**
+ * ISO-05 / D-SI-01: a reset sweep checked the scope roots again under the
+ * scope lock and found them one folder, or could not tell. The command gate
+ * checked them before the command ran, so the roots changed in between. The
+ * sweep refuses the scope and changes nothing. The message names no path.
+ */
+export class ScopeRootsChangedError extends Error {
+  readonly relation: "shared" | "uncertain";
+  constructor(relation: "shared" | "uncertain") {
+    super(
+      "the project and user scopes became one store while the reset ran, so nothing was changed",
+    );
+    this.name = "ScopeRootsChangedError";
+    this.relation = relation;
+  }
+}

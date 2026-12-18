@@ -52,6 +52,7 @@ import {
   RepositoryRefusedError,
   ReservedMarketplaceNameError,
   rethrowInvalidGitHubBaseUrl,
+  ScopeRootsChangedError,
   serializeCauseChain,
   StaleSourceCloneError,
   StateGenerationError,
@@ -3545,4 +3546,26 @@ describe("UnsafeGeneratedNameError", () => {
       { name: "UnsafeGeneratedNameError", message: detail, attemptedName },
     );
   });
+});
+
+describe("ScopeRootsChangedError", () => {
+  for (const relation of ["shared", "uncertain"] as const) {
+    test(`ISO-05: carries the ${relation} relation as data and names no path`, () => {
+      // act
+      const error = new ScopeRootsChangedError(relation);
+
+      // assert
+      assert.ok(error instanceof ScopeRootsChangedError);
+      assert.ok(error instanceof Error);
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, relation: error.relation },
+        {
+          name: "ScopeRootsChangedError",
+          message:
+            "the project and user scopes became one store while the reset ran, so nothing was changed",
+          relation,
+        },
+      );
+    });
+  }
 });

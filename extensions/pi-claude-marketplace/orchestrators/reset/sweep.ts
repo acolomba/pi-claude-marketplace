@@ -21,7 +21,8 @@ import {
   hasInvalidConfigLayer,
   loadMergedScopeConfig,
 } from "../../persistence/config-merge.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
+import { errorMessage, ScopeRootsChangedError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
@@ -41,6 +42,7 @@ import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
@@ -48,6 +50,9 @@ import type { EarlierStateView } from "./legacy/earlier-state.ts";
 import type { RemovalFailure } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
+
+/** How the scope roots of a working folder relate (D-SI-01). */
+type RelateScopeRoots = NonNullable<Parameters<typeof sweepScope>[2]>;
 
 /**
  * What a sweep that did not refuse leaves: `swept` carries the records read
@@ -74,15 +79,18 @@ interface LegacyMcpRead {
 /**
  * Sweeps one scope. Returns `swept` when it ran to the end, `untouched` when
  * it removed nothing on purpose, and `undefined` when it refused or stopped,
- * with its row pushed to `options.outcomes`.
+ * with its row pushed to `options.outcomes`. `options.cwd` is the reset's
+ * working folder, whose scope roots the sweep checks again (ISO-05).
  */
 export async function sweepScope(
   locations: ScopedLocations,
   options: {
+    readonly cwd: string;
     readonly keepData: boolean;
     readonly outcomes: PerEntryOutcome[];
     readonly mcpConfigNotices: McpConfigNotice[];
   },
+  relate: (cwd: string) => Promise<ScopeRootsRelation> = scopeRootsRelation,
 ): Promise<SweepResult | undefined> {
   try {
     // NFR-10: the removals trust the extension root as their boundary, so a
@@ -94,7 +102,7 @@ export async function sweepScope(
     }
 
     return await withExistingScopeLock(locations, (assertLockHeld) =>
-      sweepLocked(locations, options, assertLockHeld),
+      sweepLocked(locations, options, assertLockHeld, relate),
     );
   } catch (error: unknown) {
     options.outcomes.push(
@@ -141,7 +149,12 @@ async function sweepLocked(
   locations: ScopedLocations,
   options: SweepOptions,
   assertLockHeld: () => void,
+  relate: RelateScopeRoots,
 ): Promise<SweepResult | undefined> {
+  // ISO-05: the command gate checked the roots before the command ran. This
+  // check runs under the lock, before the first read and the first write, so
+  // roots that became one folder since then refuse the scope unchanged.
+  await recheckScopeRoots(options.cwd, relate);
   // D-NBC-05: a record the reader refuses throws to `sweepScope`, which
   // reports it before anything is written or removed.
   const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
@@ -188,6 +201,19 @@ async function sweepLocked(
       return undefined;
     },
   ]);
+}
+
+/**
+ * ISO-05 / D-SI-01: throws `ScopeRootsChangedError` unless the scope roots of
+ * `cwd` are two folders. A folder can become the Pi agent folder between the
+ * command gate and the sweep; `sweepScope` turns the throw into the scope's
+ * one failed row, and the scope is not rebuilt.
+ */
+async function recheckScopeRoots(cwd: string, relate: RelateScopeRoots): Promise<void> {
+  const relation = await relate(cwd);
+  if (relation.kind !== "distinct") {
+    throw new ScopeRootsChangedError(relation.kind);
+  }
 }
 
 /** Runs the removals in order; the first failure pushes its row and stops the sweep. */

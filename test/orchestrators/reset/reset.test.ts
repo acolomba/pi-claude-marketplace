@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -6,6 +7,7 @@ import { mock } from "strong-mock";
 
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
+import { sweepScope } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -529,6 +531,37 @@ test("a refused project sweep skips its resync and rebuild, and the user scope s
     `load ${user}`,
     "resync",
     "report",
+  ]);
+});
+
+test("ISO-05: a sweep that finds the scope roots of the reset's folder one store under its lock reports its row, and the scope is not rebuilt", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  await mkdir(projectRoot(cwd), { recursive: true });
+  const harness = createResetHarness(cwd, {}, { scope: "project" });
+  const resetScopes = createResetScopes({
+    ...harness.composition,
+    sweepScope: (locations, options) =>
+      sweepScope(locations, options, (asked) =>
+        Promise.resolve(asked === cwd ? { kind: "shared" } : { kind: "distinct" }),
+      ),
+  });
+
+  // act
+  await resetScopes(harness.opts);
+
+  // assert
+  assert.deepStrictEqual(harness.log, ["resync", "report"]);
+  assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "state.json",
+      reason: "unreadable",
+      cause: new Error(
+        "the project and user scopes became one store while the reset ran, so nothing was changed",
+      ),
+    },
   ]);
 });
 

@@ -252,6 +252,7 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
   const { composition, opts, accumulators } = run;
   const locations = locationsFor(scope, opts.cwd);
   const result = await composition.sweepScope(locations, {
+    cwd: opts.cwd,
     keepData: opts.keepData,
     outcomes: accumulators.outcomes,
     mcpConfigNotices: run.mcpConfigNotices,
@@ -404,6 +405,7 @@ export function createResetScopes(composition: {
   readonly sweepScope: (
     locations: ScopedLocations,
     options: {
+      readonly cwd: string;
       readonly keepData: boolean;
       readonly outcomes: PerEntryOutcome[];
       readonly mcpConfigNotices: McpConfigNotice[];
