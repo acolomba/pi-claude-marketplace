@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { createPluginNamesCache, loadPluginNames } from "../orchestrators/skill-alias-state.ts";
 import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -100,8 +101,13 @@ function aliasProvider(
       }
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
+      // ISO-04: a shared store's aliases are the user scope's.
       try {
-        const { aliases } = await names.get(ctx.cwd, ctx.isProjectTrusted());
+        const cwd = ctx.cwd;
+        const { aliases } = await names.get(
+          cwd,
+          await projectScopeLoads(cwd, ctx.isProjectTrusted()),
+        );
         return appendAliasSuggestions(typed, suggestions, aliases.entries());
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
@@ -192,13 +198,17 @@ export function registerSkillAliases(
   ): Promise<InputEventResult> => {
     let outcome: SkillInvocationOutcome;
     try {
+      // ISO-04: a project of a shared store is not loaded, so its skills
+      // read as the user scope's.
+      const cwd = ctx.cwd;
+      const projectTrusted = await projectScopeLoads(cwd, ctx.isProjectTrusted());
       outcome = await invokeSkill({
         commands,
         generatedName,
         typed: `/${token}`,
         args: event.text.slice(token.length + 1).trim(),
-        cwd: ctx.cwd,
-        projectTrusted: ctx.isProjectTrusted(),
+        cwd,
+        projectTrusted,
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
         reloadCommand: reloadCommandFor(ctx.mode, ctx),
@@ -234,7 +244,11 @@ export function registerSkillAliases(
     // D-CF2-02 residual: a bare alias that equals a Pi built-in command name is
     // not reserved here, because Pi does not export its built-in list.
     // A table that cannot be loaded holds no alias, so the token stays Pi's.
-    return names.get(ctx.cwd, ctx.isProjectTrusted()).then(
+    const cwd = ctx.cwd;
+    const table = projectScopeLoads(cwd, ctx.isProjectTrusted()).then((projectLoads) =>
+      names.get(cwd, projectLoads),
+    );
+    return table.then(
       ({ aliases }) => {
         const target = aliases.get(token);
         if (target === undefined) {

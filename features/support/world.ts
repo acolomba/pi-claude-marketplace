@@ -255,6 +255,12 @@ export interface PiProfile {
    * stay those of the sandbox project.
    */
   readonly workingSubdirectory?: string;
+  /**
+   * The profile Pi's agent folder is this project's `.pi` folder, made when it
+   * is missing, so both scope roots are one folder (D-SI-01). The trust
+   * decision, the built-in MCP check, and the run tokens use that folder.
+   */
+  readonly agentFolder?: "this project's .pi folder";
 }
 
 /**
@@ -500,9 +506,9 @@ export class ScenarioWorld extends World {
   private tuiExtensions: readonly string[] = [];
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
-  // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`
-  // or `usePiAtHome()` gave it one other than the run's; while set, it is the
-  // user scope root.
+  // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`,
+  // `usePiAtHome()`, or a profile's `agentFolder` gave it one other than the
+  // run's; while set, it is the user scope root.
   private piAgentDirectory: string | undefined = undefined;
   // The working folder of the scenario's Pi when `usePiAtHome()` started it
   // in the sandbox home; while set, its `.pi` folder is the project scope root.
@@ -1146,8 +1152,13 @@ export class ScenarioWorld extends World {
     const harness = harnessDirectory(currentRun().sandbox.home);
     await mkdir(harness, { recursive: true });
     await this.prepareTemporaryDirectory();
+    if (profile.agentFolder !== undefined) {
+      const { agentDir } = await AGENT_FOLDERS[profile.agentFolder](currentRun().sandbox);
+      this.piAgentDirectory = agentDir;
+    }
+
     if (profile.trust !== "untrusted") {
-      await this.saveSandboxTrust(profile.trust !== "refused");
+      await this.saveTrust(this.profileSandbox(profile).agentDir, profile.trust !== "refused");
     }
 
     if (profile.reasoningModel === true) {
@@ -1482,19 +1493,20 @@ export class ScenarioWorld extends World {
   }
 
   // Writes the `trust.json` entry Pi saves when a user answers its trust
-  // prompt for the sandbox project, in Pi's format: sorted keys, two-space
-  // JSON, and a trailing newline. Pi keys the entry by the project's realpath
-  // (D-CF1-07, D-PG10-17).
-  private async saveSandboxTrust(trusted: boolean): Promise<void> {
-    await this.saveTrust(currentRun().sandbox.agentDir, trusted);
-  }
-
-  // Writes that entry into the `trust.json` of the agent folder `agentDir`.
+  // prompt for the sandbox project into the agent folder `agentDir`, in Pi's
+  // format: sorted keys, two-space JSON, and a trailing newline. Pi keys the
+  // entry by the project's realpath (D-CF1-07, D-PG10-17).
   private async saveTrust(agentDir: string, trusted: boolean): Promise<void> {
     const file = path.join(agentDir, "trust.json");
     const text = `${JSON.stringify({ [await realpath(currentRun().sandbox.cwd)]: trusted }, null, 2)}\n`;
     await writeFile(file, text, { flag: "wx" });
     assert.strictEqual(await readFile(file, "utf8"), text);
+  }
+
+  // The sandbox of a profile Pi: the run's, or with the agent folder its
+  // profile chose.
+  private profileSandbox(profile: Pick<PiProfile, "agentFolder">): RpcSandbox {
+    return profile.agentFolder === undefined ? currentRun().sandbox : this.sandbox;
   }
 
   // The run's sandbox, with the agent folder and the working folder of the
@@ -1597,7 +1609,7 @@ export class ScenarioWorld extends World {
       assert.fail("no profile Pi of this scenario opened a hook gate");
     }
 
-    const { agentDir } = currentRun().sandbox;
+    const { agentDir } = this.profileSandbox(launch);
     if (launch.companions.includes("pi-mcp-adapter")) {
       const { version } = await resolveCompanion("pi-mcp-adapter");
       await waitForAdapterOnboarding(agentDir, version, ADAPTER_ONBOARDING_TIMEOUT_MS);
@@ -1638,7 +1650,7 @@ export class ScenarioWorld extends World {
   // prepared, makes it the Pi the steps talk to, selects the scripted model,
   // and fails unless the Pi runs the MCP implementation that `launch` implies.
   private async startProfilePi(launch: ProfileLaunch): Promise<void> {
-    const { sandbox } = currentRun();
+    const sandbox = this.profileSandbox(launch);
     const harness = harnessDirectory(sandbox.home);
     const adapterLoaded = launch.companions.includes("pi-mcp-adapter");
     if (adapterLoaded && this.ownImplementation) {
