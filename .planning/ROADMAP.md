@@ -175,7 +175,26 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 4. With ambiguous ownership, scoped and unscoped reset preserve existing data and give the user a safe way to recover and retry.
 5. With distinct roots, users can list, update and remove two installations of the same plugin independently, including a skills-only plugin at home.
 
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — the `scope-roots-refused` and `scope-roots-shared` notification kinds, their texts, wire schema, and catalog entries
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-02-PLAN.md — directory identity, the scope-roots relation, and the edge gate that refuses every write while the roots are shared or uncertain (reset included)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-03-PLAN.md — read-only commands, the LLM tools, and tab completion read a shared store once as the user scope
+- [ ] 01-04-PLAN.md — symlink spellings of a shared store and the distinct-roots controls at home
+- [ ] 01-05-PLAN.md — loading, session start, and the background update read a shared store once and write nothing
+- [ ] 01-06-PLAN.md — reset re-checks the scope roots under the scope lock before its first write
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 01-07-PLAN.md — event-time readers and skill and command invocation treat a shared store as the user scope's
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-08-PLAN.md — the D-SI-01 decision, the amended constraints, the README guidance, the codebase docs, and the nested-root backlog entry
 
 ### Phase 2: Shared Workflow Directories
 
@@ -196,7 +215,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Identical Scope Roots | 0/TBD | Not started | - |
+| 1. Identical Scope Roots | 0/8 | Not started | - |
 | 2. Shared Workflow Directories | 0/TBD | Not started | - |
 
 ## Carried Forward
