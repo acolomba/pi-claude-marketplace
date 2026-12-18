@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 06
 current_phase_name: Forked Skills
 status: executing
-stopped_at: Completed 06-07-PLAN.md
-last_updated: "2026-12-18T16:43:36.953Z"
+stopped_at: Completed 06-08-PLAN.md
+last_updated: "2026-12-18T17:49:01.964Z"
 last_activity: 2026-12-18
-last_activity_desc: Completed 06-07-PLAN.md
-state_head: 972a594bbb0704fdf9e7ca2fbf2973e394054a1f
+last_activity_desc: Completed 06-08-PLAN.md
+state_head: d7b5efd8a6ee3b0c8c39f23d7bf262845f31c741
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 58
-  completed_plans: 56
+  completed_plans: 57
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Forked Skills
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Ready to execute
-Last activity: 2026-12-18 — Completed 06-07-PLAN.md
+Last activity: 2026-12-18 — Completed 06-08-PLAN.md
 
 Progress: [███░░░░░░░] 29%
 
@@ -860,6 +860,7 @@ archived milestone artifacts.
 | Phase 06 P06 | 68m | 4 tasks | 23 files |
 | Phase 06 P10 | 13m | 1 tasks | 12 files |
 | Phase 06 P07 | 26m | 2 tasks | 24 files |
+| Phase 06 P08 | 40m | 2 tasks | 36 files |
 
 ## Decisions
 
@@ -1227,6 +1228,8 @@ archived milestone artifacts.
 - [Phase 06]: A limited background fork's agent names the child entry fork-child.ts, which refuses every tool call in a child where the whole extension did not mark on globalThis that it judges; the factory of a pi-subagents child sets the mark last (D-RG6-04).
 - [Phase 06]: In print mode a typed fork's result also goes out on the notify path as the raw notice kind fork-result (the typed token as name, the terminal-safe result as text, info); Pi's print mode shows no notice either, a named Pi limit (D-RG6-02).
 - [Phase 06]: In Pi's terminal a waiting typed fork shows the footer status claude-fork and a lone Escape stops it with [Request interrupted by user]; RPC, JSON, and print mode show nothing, and nothing stops a typed wait there (D-RG6-02).
+- [Phase 06]: Install stops naming context, agent, and background as dropped fields; a set context other than fork gets its own install line, and a plugin whose staged skill or command forks needs pi-subagents (D-RG6-07).
+- [Phase 06]: The record keeps the fork count in the optional field forkCount, left out at zero, with no schemaVersion change; an older record shows no fork marker until reinstall or update (GEN-01).
 
 ### mcp-4 decisions
 
@@ -1642,8 +1645,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T16:43:35.767Z
-Stopped at: Completed 06-07-PLAN.md
+Last session: 2026-12-18T17:49:00.751Z
+Stopped at: Completed 06-08-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
