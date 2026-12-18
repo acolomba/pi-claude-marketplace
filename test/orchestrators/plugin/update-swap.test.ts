@@ -783,11 +783,26 @@ test("D-PG10-15: a swap to a version that declares no options records null optio
   );
 });
 
+/** Whether `file` is a regular file. A missing path or a parent that is a file reads as false. */
+async function isRegularFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 /**
  * D-RG6-07: swaps `hello` to 2.0.0, whose skill `tool` and command `scan` hold
  * the given texts, over a 1.0.0 record that holds the `previous` fields, and
- * returns the fork count it records and the outcome's agents dependency. Each
- * bridge named in `blocked` finds its commit target taken, so its commit fails.
+ * returns the fork count it records, the outcome's agents dependency and
+ * failed phases, and whether the new skill and command files are in place.
+ * Each bridge named in `blocked` finds its commit target taken, so its commit
+ * fails.
  */
 async function swapForkUpdate(
   cwd: string,
@@ -798,6 +813,8 @@ async function swapForkUpdate(
   readonly hasForkCount: boolean;
   readonly forkCount: number | undefined;
   readonly declaresAgents: boolean | undefined;
+  readonly failedPhases: readonly string[];
+  readonly live: { readonly skill: boolean; readonly command: boolean };
 }> {
   const args = await seedOptionsUpdate(cwd, {}, undefined);
   const state = await loadState(args.locations.extensionRoot);
@@ -829,6 +846,14 @@ async function swapForkUpdate(
     hasForkCount: Object.hasOwn(record, "forkCount"),
     forkCount: record.forkCount,
     declaresAgents: "declaresAgents" in outcome ? outcome.declaresAgents : undefined,
+    failedPhases:
+      "phaseFailures" in outcome ? outcome.phaseFailures.map((failure) => failure.phase) : [],
+    live: {
+      skill: await isRegularFile(
+        path.join(args.locations.skillsTargetDir, "hello-tool", "SKILL.md"),
+      ),
+      command: await isRegularFile(path.join(args.locations.promptsTargetDir, "hello:scan.md")),
+    },
   };
 }
 
@@ -847,7 +872,13 @@ test("D-RG6-07: a swap records the fork count of the new skills and commands and
   );
 
   // assert
-  assert.deepStrictEqual(swapped, { hasForkCount: true, forkCount: 2, declaresAgents: true });
+  assert.deepStrictEqual(swapped, {
+    hasForkCount: true,
+    forkCount: 2,
+    declaresAgents: true,
+    failedPhases: [],
+    live: { skill: true, command: true },
+  });
 });
 
 test("D-RG6-07 / GEN-01: a swap whose new staging forks nothing removes the record's fork count", async (t) => {
@@ -869,6 +900,8 @@ test("D-RG6-07 / GEN-01: a swap whose new staging forks nothing removes the reco
     hasForkCount: false,
     forkCount: undefined,
     declaresAgents: false,
+    failedPhases: [],
+    live: { skill: true, command: true },
   });
 });
 
@@ -888,8 +921,18 @@ test("D-RG6-07: a swap whose skills commit fails counts the new forking command 
 
   // assert
   assert.deepStrictEqual(
-    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
-    { hasForkCount: true, forkCount: 1 },
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["skills"],
+      live: { skill: false, command: true },
+    },
   );
 });
 
@@ -904,8 +947,18 @@ test("D-RG6-07: a swap whose commands commit fails counts the new forking skill 
 
   // assert
   assert.deepStrictEqual(
-    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
-    { hasForkCount: true, forkCount: 1 },
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["commands"],
+      live: { skill: true, command: false },
+    },
   );
 });
 
