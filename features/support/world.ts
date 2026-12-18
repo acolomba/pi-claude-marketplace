@@ -341,19 +341,23 @@ export type ProfilePiVariables = Pick<
  * (D-SI-01), a symbolic link in the sandbox home to that folder, or that
  * folder under a symbolic link in the sandbox home to the project folder
  * before the folder exists, so they are one folder under two spellings
- * (ISO-02), or the run's own agent folder, so they are two again.
+ * (ISO-02), the run's own agent folder, so they are two again, or a folder
+ * in the project folder beside its `.pi` folder, spelled relative to the
+ * project folder, where Pi runs, so they are two under a spelling Pi takes
+ * as it is (D-SI-01).
  */
 export type AgentFolderSpelling =
   | "this project's .pi folder"
   | "a symbolic link to this project's .pi folder"
   | "this project's .pi folder through a linked parent folder"
-  | "its own agent folder";
+  | "its own agent folder"
+  | "a relative path inside this project, outside its .pi folder";
 
-// The agent folder a spelling gives Pi, and whether Pi gets it as spelled
-// instead of resolved.
+// The agent folder a spelling gives Pi, and the spelling Pi gets instead of
+// the resolved folder, if any.
 interface SpelledAgentFolder {
   readonly agentDir: string;
-  readonly keepSpelling: boolean;
+  readonly keptSpelling: string | undefined;
 }
 
 // Makes the folders and links of a spelling and returns its agent folder.
@@ -365,7 +369,7 @@ const AGENT_FOLDERS: Readonly<
   "this project's .pi folder": async (sandbox) => {
     const agentDir = path.join(sandbox.cwd, ".pi");
     await mkdir(agentDir, { recursive: true });
-    return { agentDir, keepSpelling: false };
+    return { agentDir, keptSpelling: undefined };
   },
   "a symbolic link to this project's .pi folder": async (sandbox) => {
     const target = path.join(sandbox.cwd, ".pi");
@@ -373,18 +377,24 @@ const AGENT_FOLDERS: Readonly<
     await mkdir(target, { recursive: true });
     await symlink(target, agentDir);
     assert.strictEqual(await realpath(agentDir), await realpath(target));
-    return { agentDir, keepSpelling: true };
+    return { agentDir, keptSpelling: agentDir };
   },
   "this project's .pi folder through a linked parent folder": async (sandbox) => {
     const parent = path.join(sandbox.home, "project-link");
     await symlink(sandbox.cwd, parent);
     const agentDir = path.join(parent, ".pi");
     await assert.rejects(lstat(agentDir), { code: "ENOENT" });
-    return { agentDir, keepSpelling: true };
+    return { agentDir, keptSpelling: agentDir };
   },
   "its own agent folder": async (sandbox) => {
     await mkdir(sandbox.agentDir, { recursive: true });
-    return { agentDir: sandbox.agentDir, keepSpelling: false };
+    return { agentDir: sandbox.agentDir, keptSpelling: undefined };
+  },
+  "a relative path inside this project, outside its .pi folder": async (sandbox) => {
+    const keptSpelling = "pi-agent";
+    const agentDir = path.join(sandbox.cwd, keptSpelling);
+    await mkdir(agentDir);
+    return { agentDir, keptSpelling };
   },
 };
 
@@ -1007,6 +1017,9 @@ export class ScenarioWorld extends World {
    * folder`, Pi gets that spelling, unresolved, while the folder does not
    * exist yet (ISO-02). With `its own agent folder`,
    * the Pi replaces the scenario's Pi, and the scopes have two roots again.
+   * With `a relative path inside this project, outside its .pi folder`, Pi
+   * gets a new folder beside that `.pi` folder, spelled relative to the
+   * project folder, where it runs (D-SI-01).
    * Pi writes its own files while it starts, so the method reads the new
    * session, which it returns, and a step that remembers the scope's files
    * sees them. With `trust: "trusted"`, the agent folder records that the
@@ -1017,15 +1030,16 @@ export class ScenarioWorld extends World {
     options: { readonly trust?: "trusted" } = {},
   ): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
-    const { agentDir, keepSpelling } = await AGENT_FOLDERS[spelling](sandbox);
+    const { agentDir, keptSpelling } = await AGENT_FOLDERS[spelling](sandbox);
     if (options.trust === "trusted") {
       await this.saveTrust(agentDir, true);
     }
 
     await this.usePiWith(piEnvironment, {
       ...sandbox,
-      agentDir,
-      ...(keepSpelling ? { keepAgentDirSpelling: true } : {}),
+      ...(keptSpelling === undefined
+        ? { agentDir }
+        : { agentDir: keptSpelling, keepAgentDirSpelling: true }),
     });
     this.piAgentDirectory = agentDir;
     this.piWorkingDirectory = undefined;

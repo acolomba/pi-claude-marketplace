@@ -60,6 +60,33 @@ test("ISO-06: an agent folder outside this project's .pi folder is distinct", as
   assert.deepStrictEqual(relation, { kind: "distinct" });
 });
 
+test("ISO-06: an agent folder spelled relative to the working folder, outside this project's .pi folder, is distinct", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "scope-roots-relative-distinct-");
+  await mkdir(path.join(environment.cwd, ".pi"));
+  process.env.PI_CODING_AGENT_DIR = path.relative(process.cwd(), environment.agentDir);
+
+  // act
+  const relation = await scopeRootsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "distinct" });
+});
+
+test("ISO-01: an agent folder spelled relative to the working folder as this project's .pi folder is shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "scope-roots-relative-shared-");
+  const piFolder = path.join(environment.cwd, ".pi");
+  await mkdir(piFolder);
+  process.env.PI_CODING_AGENT_DIR = path.relative(process.cwd(), piFolder);
+
+  // act
+  const relation = await scopeRootsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+});
+
 test("ISO-06: the default agent folder inside the .pi folder of a project at home is distinct", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "scope-roots-home-");

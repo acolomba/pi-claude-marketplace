@@ -4,9 +4,9 @@
  * inside the temporary directory and outside the repository. A scenario can
  * keep the spelling of the agent folder, such as a symbolic link to this
  * project's `.pi` folder or a folder under a linked parent that does not exist
- * yet, so the scope-roots check sees that spelling (ISO-02). The kept
- * spelling passes only when the realpath of its nearest existing folder meets
- * the same rules.
+ * yet, so the scope-roots check sees that spelling (ISO-02), or a path
+ * relative to the folder Pi runs in (D-SI-01). The kept spelling passes only
+ * when the realpath of its nearest existing folder meets the same rules.
  */
 
 import assert from "node:assert/strict";
@@ -100,11 +100,23 @@ describe("resolveRpcSandbox", () => {
     });
   });
 
-  test("ISO-02: refuses a kept spelling that is relative", async (t) => {
+  test("D-SI-01: keeps an agent folder spelled relative to the folder pi runs in", async (t) => {
     const folders = await sandboxFolders(t);
+    const spelling = path.relative(folders.cwd, folders.agentDir);
 
-    await assert.rejects(resolveRpcSandbox(keptSpelling(folders, "agent")), {
-      message: "runRpcSession: kept agent folder agent is not an absolute, normalized path",
+    assert.deepStrictEqual(await resolveRpcSandbox(keptSpelling(folders, spelling)), {
+      home: folders.home,
+      agentDir: spelling,
+      cwd: folders.cwd,
+    });
+  });
+
+  test("D-SI-01: refuses a relative kept spelling that reaches outside the temporary directory", async (t) => {
+    const folders = await sandboxFolders(t);
+    const spelling = path.relative(folders.cwd, path.parse(folders.root).root);
+
+    await assert.rejects(resolveRpcSandbox(keptSpelling(folders, spelling)), {
+      message: `runRpcSession: sandbox location ${spelling} is outside ${await realpath(tmpdir())}`,
     });
   });
 
@@ -113,7 +125,7 @@ describe("resolveRpcSandbox", () => {
     const spelling = `${folders.home}${path.sep}..${path.sep}agent`;
 
     await assert.rejects(resolveRpcSandbox(keptSpelling(folders, spelling)), {
-      message: `runRpcSession: kept agent folder ${spelling} is not an absolute, normalized path`,
+      message: `runRpcSession: kept agent folder ${spelling} is not a normalized path`,
     });
   });
 

@@ -2,8 +2,8 @@ Feature: Plugin scope roots
 
   The project scope and the user scope are this project's .pi folder and pi's agent folder. A symbolic
   link that makes them one folder, or that makes it unclear whether they are one folder, gets the same
-  refusal, and the home folder keeps them apart (ISO-02, ISO-06). A temporary sandbox stands in for the
-  home, agent, and project folders.
+  refusal, while the home folder and a relative agent folder keep them apart (ISO-02, ISO-06, D-SI-01).
+  A temporary sandbox stands in for the home, agent, and project folders.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -68,6 +68,20 @@ Feature: Plugin scope roots
       | kind                | severity | needs reload | relation  |
       | scope-roots-refused | error    | false        | uncertain |
     Then the files of the user scope are unchanged
+
+  Scenario: Installing into the user scope runs while pi's agent folder is a relative path outside this project's .pi folder (D-SI-01)
+    Given pi runs with its agent folder at a relative path inside this project, outside its .pi folder
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
 
   Scenario: In the home folder, uninstalling the project installation keeps the user installation of the same plugin (ISO-06)
     Given pi runs in the home folder with the default agent folder

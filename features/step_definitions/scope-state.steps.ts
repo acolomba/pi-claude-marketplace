@@ -9,8 +9,8 @@
  * folder reaches that folder through a symbolic link, a project `.pi` folder
  * that is a symbolic link to pi's agent folder or to a folder that does not
  * exist (ISO-02), a Pi started in the home folder, whose project scope root
- * holds its user scope root (ISO-06), and its restart with its own agent
- * folder (ISO-05).
+ * holds its user scope root (ISO-06), a Pi whose agent folder is a relative
+ * path (D-SI-01), and its restart with its own agent folder (ISO-05).
  */
 
 import assert from "node:assert/strict";
@@ -169,6 +169,18 @@ Given(
     await this.usePiAtHome();
     assert.strictEqual(this.scopeRoot("project"), path.join(this.tokens.home, ".pi"));
     assert.strictEqual(this.scopeRoot("user"), path.join(this.scopeRoot("project"), "agent"));
+  },
+);
+
+// D-SI-01: Pi takes a relative agent folder as spelled, and the two roots
+// stay distinct.
+Given(
+  "pi runs with its agent folder at a relative path inside this project, outside its .pi folder",
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirectory(
+      "a relative path inside this project, outside its .pi folder",
+    );
+    assert.notStrictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
   },
 );
 

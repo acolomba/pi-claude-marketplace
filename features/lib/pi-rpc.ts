@@ -44,7 +44,8 @@ export interface RpcSandbox {
   /**
    * Passes `agentDir` to Pi as spelled, such as through a symbolic link, so a
    * scenario reaches the scope-roots check with each spelling of one folder
-   * (ISO-02). The spelling may name a folder that does not exist yet.
+   * (ISO-02). The spelling may name a folder that does not exist yet, and it
+   * may be relative to `cwd`, where Pi runs (D-SI-01).
    */
   readonly keepAgentDirSpelling?: true;
 }
@@ -288,9 +289,10 @@ async function nearestExistingPath(location: string): Promise<string> {
 // Pi asks for project trust in every directory under the repository, and the
 // session cancels every dialog, so a location there is refused by name.
 // A kept agent-folder spelling (ISO-02) is the one path the child receives
-// unresolved: it must be absolute and normalized, and the realpath of its
-// nearest existing folder gets the same checks, so it still lands inside
-// the temp directory, among the run's own folders.
+// unresolved: it must be normalized, a relative one names the folder it
+// reaches from the child's working folder, as it does for Pi (D-SI-01), and
+// the realpath of its nearest existing folder gets the same checks, so it
+// still lands inside the temp directory, among the run's own folders.
 export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox> {
   const repoRoot = await realpath(REPO_ROOT);
   const tmpRoot = await realpath(tmpdir());
@@ -311,24 +313,25 @@ export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox
 
   const resolve = async (location: string): Promise<string> =>
     check(location, await resolveLocation(location));
+  const home = await resolve(sandbox.home);
+  const cwd = await resolve(sandbox.cwd);
   const keepSpelling = async (location: string): Promise<string> => {
-    if (!path.isAbsolute(location) || path.normalize(location) !== location) {
-      throw new Error(
-        `runRpcSession: kept agent folder ${location} is not an absolute, normalized path`,
-      );
+    if (path.normalize(location) !== location) {
+      throw new Error(`runRpcSession: kept agent folder ${location} is not a normalized path`);
     }
 
-    check(location, await resolveLocation(await nearestExistingPath(location)));
+    const reached = path.resolve(cwd, location);
+    check(location, await resolveLocation(await nearestExistingPath(reached)));
     return location;
   };
 
   return {
-    home: await resolve(sandbox.home),
+    home,
     agentDir:
       sandbox.keepAgentDirSpelling === true
         ? await keepSpelling(sandbox.agentDir)
         : await resolve(sandbox.agentDir),
-    cwd: await resolve(sandbox.cwd),
+    cwd,
   };
 }
 

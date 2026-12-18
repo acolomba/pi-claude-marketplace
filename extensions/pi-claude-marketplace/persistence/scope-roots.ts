@@ -9,6 +9,8 @@
 // `locationsFor`, which has hundreds of callers. A caller computes it once per
 // command, from the command's own working folder, and never keeps it.
 
+import path from "node:path";
+
 import { directoryIdentity, sameDirectory } from "../platform/directory-identity.ts";
 import { errorMessage } from "../shared/errors.ts";
 
@@ -40,6 +42,10 @@ function relationOf(user: DirectoryIdentity, project: DirectoryIdentity): ScopeR
 /**
  * Compares the user scope root with the project scope root of `cwd`. Never
  * throws: a failure of either identity is `uncertain`.
+ *
+ * Pi takes a relative `PI_CODING_AGENT_DIR` as spelled, and every file call
+ * resolves it against the process's working folder, so each root is resolved
+ * against that folder before it is identified (D-SI-01, ISO-06).
  */
 export async function scopeRootsRelation(
   cwd: string,
@@ -47,8 +53,8 @@ export async function scopeRootsRelation(
 ): Promise<ScopeRootsRelation> {
   try {
     const [user, project] = await Promise.all([
-      identify(locationsFor("user", cwd).scopeRoot),
-      identify(locationsFor("project", cwd).scopeRoot),
+      identify(path.resolve(locationsFor("user", cwd).scopeRoot)),
+      identify(path.resolve(locationsFor("project", cwd).scopeRoot)),
     ]);
     return relationOf(user, project);
   } catch (error: unknown) {
