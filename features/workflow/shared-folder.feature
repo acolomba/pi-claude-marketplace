@@ -64,8 +64,9 @@ Feature: Workflow shared folder
     Given the files of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
     Then the session reports these results:
-      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+      | kind                   | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count | relation | plugins       |
+      | workflow-folder-shared | warning  | false        |             |                   |                |                |                     | shared   | demo@fixtures |
+      | cascade                | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |          |               |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.1.0 |
@@ -125,7 +126,9 @@ Feature: Workflow shared folder
       """
     Given the files of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
     Then the command reports these results:
       | kind    | severity | needs reload | summary                        |
@@ -344,3 +347,49 @@ Feature: Workflow shared folder
     Then the files of the project scope are unchanged
     Then the folder that this project's .pi/workflows link names still does not exist
     Then the project scope has no installed plugins
+
+  Scenario: A load at home warns about project workflows in the user folder
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the files of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+    Then the files of the project scope are unchanged
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:hello.json |
+
+  Scenario: No warning when pi does not trust the project
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    When the user restarts pi in the home folder, which the user marked "do not trust", with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.1.0 |
+    Then the session offers no skills
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:hello.json |

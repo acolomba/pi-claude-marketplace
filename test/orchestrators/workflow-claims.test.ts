@@ -1,6 +1,6 @@
 // Owner for orchestrators/workflow-claims.ts.
 //
-// D-SI-02, WISO-01 to WISO-04: the relation of the two workflow folders and the
+// D-SI-02, WISO-01 to WISO-05: the relation of the two workflow folders and the
 // claims of the other scope are strict mocks, so a case also proves whether the
 // module asked for them. The cases of the default reader use a hermetic scope.
 
@@ -13,6 +13,7 @@ import { mock, verify, when } from "strong-mock";
 import {
   assertSoleWorkflowClaimant,
   assertWorkflowFolderFree,
+  otherScopePlacingPlugins,
   otherScopeWorkflowClaims,
   workflowHolderOf,
   workflowKeepFor,
@@ -424,6 +425,69 @@ describe("otherScopeWorkflowClaims", () => {
 
     // assert
     assert.deepStrictEqual(claims, { kind: "unreadable" });
+    verify(load);
+  });
+});
+
+describe("otherScopePlacingPlugins", () => {
+  for (const { scope, other } of [
+    { scope: "user", other: "project" },
+    { scope: "project", other: "user" },
+  ] as const) {
+    test(`WISO-05: for the ${scope} scope, answers the sorted ids of the enabled records of the ${other} scope that have workflows`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "placing-plugins-read-");
+      await saveState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith({ own: { enabled: true, workflows: ["own:hello"] } }),
+      );
+      await saveState(
+        locationsFor(other, cwd).extensionRoot,
+        stateWith({
+          tools: { enabled: true, workflows: ["tools:scan"] },
+          demo: { enabled: true, workflows: ["demo:hello", "demo:bye"] },
+          plain: { enabled: true, workflows: [] },
+          paused: { enabled: false, workflows: ["paused:wait"] },
+        }),
+      );
+
+      // act
+      const placing = await otherScopePlacingPlugins(cwd, scope);
+
+      // assert
+      assert.deepStrictEqual(placing, {
+        kind: "read",
+        plugins: ["demo@fixtures", "tools@fixtures"],
+      });
+    });
+  }
+
+  test("WISO-05: answers no plugins for a scope with no installation record, and creates nothing", async (t) => {
+    // arrange
+    const { cwd, root } = await createHermeticEnvironment(t, "placing-plugins-missing-");
+    const expectedEntries = await readdir(root, { recursive: true });
+
+    // act
+    const placing = await otherScopePlacingPlugins(cwd, "user");
+
+    // assert
+    assert.deepStrictEqual(placing, { kind: "read", plugins: [] });
+    assert.deepStrictEqual(await readdir(root, { recursive: true }), expectedEntries);
+  });
+
+  test("WISO-05: answers unreadable when the installation record does not load", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "placing-plugins-unreadable-");
+    const load = mock<LoadState>({ exactParams: true, name: "load" });
+    when(() => load(locationsFor("project", cwd).extensionRoot)).thenReject(
+      new Error("state.json is not valid JSON"),
+    );
+
+    // act
+    const placing = await otherScopePlacingPlugins(cwd, "user", load);
+
+    // assert
+    assert.deepStrictEqual(placing, { kind: "unreadable" });
     verify(load);
   });
 });

@@ -1077,14 +1077,23 @@ export class ScenarioWorld extends World {
    * workflow folder, `.pi/workflows` under that home, from HOME, as for a user
    * who never set the variable. At home, the user's saved workflow folder is
    * then the home project's, one folder for both scopes (WISO-01, D-SI-02);
-   * in the sandbox project, the two are separate folders. The method returns
-   * the new session it reads.
+   * in the sandbox project, the two are separate folders. With
+   * `trust: "refused"`, the agent folder records `false` for that folder, as
+   * Pi's "Do not trust" option does, so Pi does not trust the project. The
+   * method returns the new session it reads.
    */
-  async usePiWithAgentDirVariableUnset(where: "home" | "project"): Promise<SessionReport> {
+  async usePiWithAgentDirVariableUnset(
+    where: "home" | "project",
+    options: { readonly trust?: "refused" } = {},
+  ): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
     const cwd = { home: sandbox.home, project: sandbox.cwd }[where];
     const agentDir = path.join(sandbox.home, ".pi", "agent");
     await mkdir(agentDir, { recursive: true });
+    if (options.trust === "refused") {
+      await this.saveTrust(agentDir, false, cwd);
+    }
+
     await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, agentDirVariable: "unset" });
     this.piAgentDirectory = agentDir;
     this.piWorkingDirectory = cwd;
@@ -1532,12 +1541,17 @@ export class ScenarioWorld extends World {
   }
 
   // Writes the `trust.json` entry Pi saves when a user answers its trust
-  // prompt for the sandbox project into the agent folder `agentDir`, in Pi's
-  // format: sorted keys, two-space JSON, and a trailing newline. Pi keys the
-  // entry by the project's realpath (D-CF1-07, D-PG10-17).
-  private async saveTrust(agentDir: string, trusted: boolean): Promise<void> {
+  // prompt for `project`, the sandbox project unless given, into the agent
+  // folder `agentDir`, in Pi's format: sorted keys, two-space JSON, and a
+  // trailing newline. Pi keys the entry by the project's realpath (D-CF1-07,
+  // D-PG10-17).
+  private async saveTrust(
+    agentDir: string,
+    trusted: boolean,
+    project: string = currentRun().sandbox.cwd,
+  ): Promise<void> {
     const file = path.join(agentDir, "trust.json");
-    const text = `${JSON.stringify({ [await realpath(currentRun().sandbox.cwd)]: trusted }, null, 2)}\n`;
+    const text = `${JSON.stringify({ [await realpath(project)]: trusted }, null, 2)}\n`;
     await writeFile(file, text, { flag: "wx" });
     assert.strictEqual(await readFile(file, "utf8"), text);
   }

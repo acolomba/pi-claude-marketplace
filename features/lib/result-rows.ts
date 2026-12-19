@@ -10,7 +10,9 @@
  * marketplace rows, and a `plugin-info-cascade`'s are plugin rows. So are the
  * `plugins` of a `background-update`, one row per updated plugin, and the
  * `plugins` of a `plugin-search`, one row per match. A search's
- * `marketplaces` are the catalogs it could not read.
+ * `marketplaces` are the catalogs it could not read. The `plugins` of a
+ * `workflow-folder-shared` are plain plugin ids, so they are an envelope
+ * field, one cell of the results table.
  */
 
 import assert from "node:assert/strict";
@@ -26,11 +28,16 @@ import type { RunTokens } from "./run-tokens.ts";
 // empty and no row step read it.
 const ROW_FIELDS: ReadonlySet<string> = new Set(["marketplaces", "blocks", "plugins"]);
 
+// Whether the field `key` of `result` is one of its row arrays. The plugins a
+// `workflow-folder-shared` names are ids, not rows.
+function isRowField(result: NotificationPayload, key: string): boolean {
+  return ROW_FIELDS.has(key) && result.kind !== "workflow-folder-shared";
+}
+
 // Fields no scenario states: `schemaVersion` is fixed by the schema the
-// driver checks, `origin` carries per-run ids, and the row arrays have steps
-// of their own. Every table states `kind`, as the wire writes it, hyphens
-// included.
-const UNSTATED_FIELDS: ReadonlySet<string> = new Set(["schemaVersion", "origin", ...ROW_FIELDS]);
+// driver checks, and `origin` carries per-run ids. Every table states `kind`,
+// as the wire writes it, hyphens included.
+const UNSTATED_FIELDS: ReadonlySet<string> = new Set(["schemaVersion", "origin"]);
 
 type MarketplaceBlocksResult = Extract<
   NotificationPayload,
@@ -82,7 +89,7 @@ function pluginRecords(
 export function rowArrays(results: readonly NotificationPayload[]): string[] {
   return results.flatMap((result) =>
     Object.entries(result)
-      .filter(([key, value]) => ROW_FIELDS.has(key) && Array.isArray(value) && value.length > 0)
+      .filter(([key, value]) => isRowField(result, key) && Array.isArray(value) && value.length > 0)
       .map(([key]) => `${result.kind} ${key}`),
   );
 }
@@ -97,7 +104,11 @@ export function envelopeFields(
 ): Map<string, string> {
   return fieldRecord(
     flatten(
-      Object.fromEntries(Object.entries(result).filter(([key]) => !UNSTATED_FIELDS.has(key))),
+      Object.fromEntries(
+        Object.entries(result).filter(
+          ([key]) => !UNSTATED_FIELDS.has(key) && !isRowField(result, key),
+        ),
+      ),
       tokens,
     ),
   );
@@ -175,7 +186,10 @@ export function resultsRowRecords(
       return pluginRowRecords(result, tokens);
     }
 
-    if (!hasMarketplaceBlocks(result) && !Object.keys(result).some((key) => ROW_FIELDS.has(key))) {
+    if (
+      !hasMarketplaceBlocks(result) &&
+      !Object.keys(result).some((key) => isRowField(result, key))
+    ) {
       return [];
     }
 

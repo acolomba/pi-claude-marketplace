@@ -16,6 +16,8 @@ import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
+import { mock, verify, when } from "strong-mock";
+
 import {
   createHooksRouting,
   createHooksRuntime,
@@ -44,16 +46,24 @@ import type {
   McpLoadStep,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
+import type { PlacingPlugins } from "../../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { DirectoryRelation } from "../../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { SubagentChildEnv } from "../../../extensions/pi-claude-marketplace/platform/subagent-child.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { TestContext } from "node:test";
 
+/** WISO-05: the read of the plugins that keep workflows in the other scope. */
+type ReadPlacing = (cwd: string, scope: Scope) => Promise<PlacingPlugins>;
+
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
 
-/** ISO-04: the scope roots of every case but the shared-store ones. */
-const DISTINCT: ScopeRootsRelation = { kind: "distinct" };
+/**
+ * ISO-04 / WISO-05: the relation of the scope roots, and of the workflow
+ * folders, in every case that is not about that relation.
+ */
+const DISTINCT = { kind: "distinct" } as const;
 
 /** AAP-02: the apply step of a load whose configs leave autoapply off. */
 function applyNeverRuns(): Promise<void> {
@@ -66,13 +76,14 @@ const loadReconcile = createLoadReconcile({ loadState }, applyNeverRuns);
 function load(
   opts: Omit<
     LoadReconcileOptions,
-    "hooksRouting" | "run" | "completionCache" | "projectTrusted" | "scopeRoots"
+    "hooksRouting" | "run" | "completionCache" | "projectTrusted" | "scopeRoots" | "workflowDirs"
   >,
 ): Promise<void> {
   return loadReconcile({
     ...opts,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     run: runWithNothingLoaded(),
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
@@ -706,7 +717,10 @@ test("IL-2: the MCP step's notices, the pending block and the warnings go out in
  * AAP-02: a load step whose apply step records each call and changes nothing.
  * MGRT-02: `env` is the environment the step reads the child marker from.
  */
-function recordingLoad(env?: SubagentChildEnv): {
+function recordingLoad(
+  env?: SubagentChildEnv,
+  readPlacing?: ReadPlacing,
+): {
   readonly loadReconcile: (opts: LoadReconcileOptions) => Promise<void>;
   readonly applied: ApplyReconcileOptions[];
 } {
@@ -719,6 +733,7 @@ function recordingLoad(env?: SubagentChildEnv): {
         return Promise.resolve();
       },
       env,
+      readPlacing,
     ),
     applied,
   };
@@ -755,6 +770,7 @@ test("AAP-02 / D-05: a project config that turns autoapply on hands the load to 
     cwd: scope.cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting,
     completionCache,
   });
@@ -799,6 +815,7 @@ test("D-LOC-01: in a project Pi does not trust, a user config's autoapply applie
     cwd: scope.cwd,
     projectTrusted: false,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -837,6 +854,7 @@ test("D-LOC-01: in a project Pi does not trust, the project config's autoapply a
     cwd: scope.cwd,
     projectTrusted: false,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -868,6 +886,7 @@ test("AAP-02 / D-PG10-25: an autoapply load hands the apply step its MCP load st
     cwd: scope.cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
     mcpLoadStep,
@@ -900,6 +919,7 @@ test("AAP-03 / NFR-2: an apply step that throws is reported as aborted, then the
     cwd: scope.cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -947,6 +967,7 @@ test("AAP-03 / NFR-2: a refused abort notice still lets the read-only pass run",
     cwd: scope.cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -976,6 +997,7 @@ test("AAP-01 / D-03: a config that turns autoapply on beside an invalid config k
     cwd: scope.cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
   });
@@ -1015,6 +1037,7 @@ function trustedLoadOptions(
     cwd,
     projectTrusted: true,
     scopeRoots: DISTINCT,
+    workflowDirs: DISTINCT,
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
     ...(mcpLoadStep !== undefined && { mcpLoadStep }),
@@ -1394,4 +1417,243 @@ test("ISO-04 / NFR-2: a refused scope-roots warning is debug-logged and the read
     logged.filter((line) => line.includes("scope-roots")),
     ["[env] scope-roots notify failed: host notification refused"],
   );
+});
+
+/** WISO-05: the one warning a load sends while `demo@mp` and `tools@mp` keep workflows in a folder that is, or may be, the user's. */
+const WORKFLOW_FOLDER_WARNINGS = {
+  shared: {
+    message:
+      "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, " +
+      "and these project plugins keep workflows there: demo@mp, tools@mp. " +
+      "To fix it, uninstall them at project scope and install them at user scope.",
+    severity: "warning",
+  },
+  uncertain: {
+    message:
+      "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, " +
+      "and these project plugins keep workflows there: demo@mp, tools@mp. " +
+      "To fix it, uninstall them at project scope and install them at user scope.",
+    severity: "warning",
+  },
+} as const;
+
+const PLACING = { kind: "read", plugins: ["demo@mp", "tools@mp"] } as const;
+
+for (const workflowDirs of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] as const satisfies readonly DirectoryRelation[]) {
+  test(`WISO-05: warns once after the generation warnings and before the pending block when the relation of the workflow folders is ${workflowDirs.kind}, and changes nothing`, async (t) => {
+    // arrange
+    const scope = await createSkippedScope(t, `workflow-dirs-${workflowDirs.kind}`, ["user"]);
+    const before = await filesOf(scope.cwd, ["project", "user"]);
+    const readPlacing = mock<ReadPlacing>({ exactParams: true, name: "read placing" });
+    when(() => readPlacing(scope.cwd, "user")).thenResolve(PLACING);
+    const { loadReconcile: warningLoad } = recordingLoad({}, readPlacing);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(3);
+
+    // act
+    await warningLoad({ ...trustedLoadOptions(ctx, scope.cwd), workflowDirs });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      generationWarning("user"),
+      WORKFLOW_FOLDER_WARNINGS[workflowDirs.kind],
+      pendingHello("project"),
+    ]);
+    assert.deepStrictEqual(await filesOf(scope.cwd, ["project", "user"]), before);
+    verify(readPlacing);
+    verifyBoundary();
+  });
+}
+
+test("WISO-05 / AAP-02: warns before the apply step of an autoapply load", async (t) => {
+  // arrange
+  const scope = await createHelloScope(t, "workflow-dirs-autoapply", true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const sentBeforeApply: unknown[] = [];
+  const autoLoad = createLoadReconcile(
+    { loadState },
+    () => {
+      sentBeforeApply.push([...notifications]);
+      return Promise.resolve();
+    },
+    {},
+    () => Promise.resolve(PLACING),
+  );
+
+  // act
+  await autoLoad({ ...trustedLoadOptions(ctx, scope.cwd), workflowDirs: { kind: "shared" } });
+
+  // assert
+  assert.deepStrictEqual(sentBeforeApply, [[WORKFLOW_FOLDER_WARNINGS.shared]]);
+  verifyBoundary();
+});
+
+for (const { title, placing } of [
+  { title: "no project plugin keeps a workflow", placing: { kind: "read", plugins: [] } },
+  { title: "the project's records cannot be read", placing: { kind: "unreadable" } },
+] satisfies ReadonlyArray<{ readonly title: string; readonly placing: PlacingPlugins }>) {
+  test(`WISO-05: sends no workflow folder warning when ${title}`, async (t) => {
+    // arrange
+    const scope = await createHelloScope(t, "workflow-dirs-no-plugins", undefined);
+    const readPlacing = mock<ReadPlacing>({ exactParams: true, name: "read placing" });
+    when(() => readPlacing(scope.cwd, "user")).thenResolve(placing);
+    const { loadReconcile: silentLoad } = recordingLoad({}, readPlacing);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await silentLoad({ ...trustedLoadOptions(ctx, scope.cwd), workflowDirs: { kind: "shared" } });
+
+    // assert
+    assert.deepStrictEqual(notifications, [PENDING_HELLO]);
+    verify(readPlacing);
+    verifyBoundary();
+  });
+}
+
+/** WISO-05: the pending block of a project and a user scope that both declare the uninstalled `hello@mp`. */
+const PENDING_HELLO_BOTH = {
+  message:
+    "● mp [project]\n  ● hello (will install)\n\n" +
+    "● mp [user]\n  ● hello (will install)\n\nReconcile pending: 2 successes" +
+    APPLY_TRAILER,
+} as const;
+
+for (const { title, env, skipped, changed, expected } of [
+  {
+    title: "the workflow folders are distinct",
+    env: {},
+    skipped: [],
+    changed: { workflowDirs: DISTINCT },
+    expected: [PENDING_HELLO_BOTH],
+  },
+  {
+    title: "Pi does not trust the project",
+    env: {},
+    skipped: [],
+    changed: { projectTrusted: false },
+    expected: [PENDING_HELLO_BOTH],
+  },
+  {
+    title: "the load skips the project scope for its generation",
+    env: {},
+    skipped: ["project"],
+    changed: {},
+    expected: [generationWarning("project"), pendingHello("user")],
+  },
+  {
+    title: "Pi is a pi-subagents background child",
+    env: { PI_SUBAGENT_CHILD: "1" },
+    skipped: [],
+    changed: {},
+    expected: [PENDING_HELLO_BOTH],
+  },
+  {
+    title: "the scope roots share one store",
+    env: {},
+    skipped: [],
+    changed: { scopeRoots: { kind: "shared" } },
+    expected: [scopeRootsWarning("shared"), pendingHello("user")],
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly env: SubagentChildEnv;
+  readonly skipped: readonly Scope[];
+  readonly changed: Partial<LoadReconcileOptions>;
+  readonly expected: ReadonlyArray<{ readonly message: string; readonly severity?: "warning" }>;
+}>) {
+  test(`WISO-05 / D-SI-02: reads no placing plugins and sends no workflow folder warning when ${title}`, async (t) => {
+    // arrange
+    const scope = await createSkippedScope(t, "workflow-dirs-silent", skipped);
+    const readPlacing = mock<ReadPlacing>({ exactParams: true, name: "read placing" });
+    const { loadReconcile: silentLoad } = recordingLoad(env, readPlacing);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(expected.length);
+
+    // act
+    await silentLoad({
+      ...trustedLoadOptions(ctx, scope.cwd),
+      workflowDirs: { kind: "shared" },
+      ...changed,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, expected);
+    verify(readPlacing);
+    verifyBoundary();
+  });
+}
+
+test("WISO-05 / NFR-2: a refused workflow folder warning is debug-logged and the load continues", async (t) => {
+  // arrange
+  const scope = await createHelloScope(t, "workflow-dirs-refused", undefined);
+  const logged = captureDebugLog(t);
+  const attempted: string[] = [];
+  const ctx: LoadReconcileOptions["ctx"] = {
+    mode: "tui",
+    hasUI: true,
+    ui: {
+      notify: (message: string): void => {
+        attempted.push(message);
+        if (attempted.length === 1) {
+          throw new Error("host notification refused");
+        }
+      },
+    },
+  };
+  const { loadReconcile: refusedLoad } = recordingLoad({}, () => Promise.resolve(PLACING));
+
+  // act
+  await refusedLoad({ ...trustedLoadOptions(ctx, scope.cwd), workflowDirs: { kind: "shared" } });
+
+  // assert
+  assert.deepStrictEqual(attempted, [
+    WORKFLOW_FOLDER_WARNINGS.shared.message,
+    PENDING_HELLO.message,
+  ]);
+  assert.deepStrictEqual(
+    logged.filter((line) => line.includes("workflow-folder")),
+    ["[env] workflow-folder notify failed: host notification refused"],
+  );
+});
+
+test("WISO-05: names the enabled project plugins with workflows from the project's records by default", async (t) => {
+  // arrange
+  const scope = await createLoadScope(t, "workflow-dirs-default-reader");
+  await seedInstalled(
+    scope,
+    scope.project,
+    { tools: {}, demo: {}, plain: {}, paused: { enabled: false } },
+    ["demo", "paused", "plain", "tools"],
+  );
+  const seeded = await loadState(scope.project.extensionRoot);
+  for (const name of ["tools", "demo", "paused"]) {
+    const record = seeded.marketplaces["mp"]?.plugins[name];
+    assert.ok(record !== undefined);
+    record.resources.workflows = [`${name}:hello`];
+  }
+
+  await saveState(scope.project.extensionRoot, seeded);
+  await writeUnder(
+    scope.project.baseConfigJsonPath,
+    declaring(scope.marketplaceRoot, {
+      "demo@mp": {},
+      "paused@mp": { enabled: false },
+      "plain@mp": {},
+      "tools@mp": {},
+    }),
+  );
+  const before = await scopeFiles(scope.project);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await loadReconcile({
+    ...trustedLoadOptions(ctx, scope.cwd),
+    workflowDirs: { kind: "shared" },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [WORKFLOW_FOLDER_WARNINGS.shared]);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  verifyBoundary();
 });

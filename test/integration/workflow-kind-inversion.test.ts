@@ -397,6 +397,7 @@ test("WCONV-01 / WCONV-02: a load leaves a record whose kind was invisible alone
         cwd,
         projectTrusted: true,
         scopeRoots: { kind: "distinct" },
+        workflowDirs: { kind: "distinct" },
         hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
         completionCache: createCompletionCache(),
       });

@@ -18,7 +18,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
       | kind    | severity | needs reload | summary                        |
@@ -44,7 +46,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin install demo@fixtures --scope user --partial"
     Then the command reports these results:
       | kind    | severity | needs reload | summary                        |
@@ -196,7 +200,9 @@ Feature: Workflow shared folder ownership
       }
       """
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin enable demo@fixtures --scope user"
     Then the command reports these results:
       | kind    | severity | needs reload | summary                        |
@@ -269,8 +275,9 @@ Feature: Workflow shared folder ownership
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
     Then the session reports these results:
-      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
+      | kind                   | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count | relation | plugins       |
+      | workflow-folder-shared | warning  | false        |             |                   |                |                |                     | shared   | demo@fixtures |
+      | cascade                | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |          |               |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.1.0 |
@@ -308,7 +315,9 @@ Feature: Workflow shared folder ownership
     Given the installation record bytes of the user scope are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin reinstall demo@fixtures --scope user"
     Then the command reports these results:
       | kind    | severity | needs reload | summary                        |
@@ -398,8 +407,9 @@ Feature: Workflow shared folder ownership
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-dynamic-workflows | project | 2.0.0   |
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
     Then the session reports these results:
-      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+      | kind                   | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count | relation | plugins       |
+      | workflow-folder-shared | warning  | false        |             |                   |                |                |                     | shared   | demo@fixtures |
+      | cascade                | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |          |               |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope | from  | to    |
       | fixtures         | user              | demo@fixtures | demo | will update |         | user  | 1.0.0 | 2.0.0 |
@@ -452,7 +462,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the user scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:
@@ -478,7 +490,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:
@@ -500,7 +514,9 @@ Feature: Workflow shared folder ownership
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
     Then the saved workflows directory of the project holds no files
     Then the command reports these results:
@@ -573,7 +589,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin disable demo@fixtures --scope user"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:
@@ -601,7 +619,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the user scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin marketplace remove fixtures --scope project"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:
@@ -630,8 +650,9 @@ Feature: Workflow shared folder ownership
       | marketplace | plugin | enabled |
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
     Then the session reports these results:
-      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+      | kind                   | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count | relation | plugins       |
+      | workflow-folder-shared | warning  | false        |             |                   |                |                |                     | shared   | demo@fixtures |
+      | cascade                | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |          |               |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status         | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | will uninstall |         | project | 1.0.0   |
@@ -660,7 +681,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the user scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin reset --scope project"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:
@@ -687,7 +710,9 @@ Feature: Workflow shared folder ownership
     Given the saved workflow files of the project are remembered
     Given the installation record bytes of the project scope are remembered
     When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
-    Then the session reports no results
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
     When the user runs "/claude:plugin reset --scope user"
     Then the saved workflow files of the project are unchanged
     Then the command reports these results:

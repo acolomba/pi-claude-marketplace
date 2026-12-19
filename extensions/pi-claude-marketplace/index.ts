@@ -47,6 +47,7 @@ import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-a
 import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
 import { loadState } from "./persistence/state-io.ts";
+import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
 import { createMcpStatusTracker } from "./platform/mcp-status.ts";
 import { createCompletionCache } from "./shared/completion-cache.ts";
@@ -57,6 +58,7 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
+import type { DirectoryRelation } from "./platform/directory-identity.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -102,6 +104,19 @@ async function applyOptionVariablesWith(apply: () => Promise<void>): Promise<voi
 async function loadScopeRoots(event: ResourcesDiscoverEvent): Promise<ScopeRootsRelation> {
   try {
     return await scopeRootsProbe(event.cwd);
+  } catch (err) {
+    return { kind: "uncertain", reason: errorMessage(err) };
+  }
+}
+
+/**
+ * WISO-05 / D-SI-02: the relation of the project's and the user's saved
+ * workflow folders, for the event's working folder. A read that throws is an
+ * `uncertain` relation, so the load still warns (NFR-2).
+ */
+async function loadWorkflowDirs(event: ResourcesDiscoverEvent): Promise<DirectoryRelation> {
+  try {
+    return await workflowDirsRelation(event.cwd);
   } catch (err) {
     return { kind: "uncertain", reason: errorMessage(err) };
   }
@@ -249,6 +264,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
       hookDebugLog(`project-scope hydrate threw unexpectedly: ${errorMessage(err)}`, "hydrate");
     }
 
+    const workflowDirs = await loadWorkflowDirs(event);
     requireNotificationMode(ctx.mode);
     try {
       await loadReconcile({
@@ -257,6 +273,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
         cwd: event.cwd,
         projectTrusted,
         scopeRoots,
+        workflowDirs,
         hooksRouting,
         completionCache,
       });

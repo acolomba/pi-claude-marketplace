@@ -178,8 +178,8 @@ const EMPTY_DISCOVERY: ResourcesDiscoverResult = { skillPaths: [], promptPaths: 
  * Which `event.cwd` read each NFR-2 refusal case targets, and how many reads the
  * handler makes in all. The discover handler reads the event's working directory
  * once per stage, in this order: the ISO-04 scope-roots check, the deferred
- * project-scope hydrate, the reconcile, the hooks' MCP server refresh, the
- * plugin PATH recompute, the plugin option variables, and the project-scope
+ * project-scope hydrate, the WISO-05 workflow folder check, the reconcile, the
+ * hooks' MCP server refresh, the plugin PATH recompute, the plugin option variables, and the project-scope
  * half of the resource aggregation. Naming the ordinals states which stage a
  * case refuses; asserting the total states that the stage list itself has not
  * moved.
@@ -192,11 +192,12 @@ const EMPTY_DISCOVERY: ResourcesDiscoverResult = { skillPaths: [], promptPaths: 
  */
 const CWD_READ_SCOPE_ROOTS = 1;
 const CWD_READ_DEFERRED_HYDRATE = 2;
-const CWD_READ_RECONCILE = 3;
-const CWD_READ_MCP_SERVER_REFRESH = 4;
-const CWD_READ_PLUGIN_PATH_RECOMPUTE = 5;
-const CWD_READ_PLUGIN_OPTIONS = 6;
-const CWD_READS_PER_DISCOVER = 7;
+const CWD_READ_WORKFLOW_DIRS = 3;
+const CWD_READ_RECONCILE = 4;
+const CWD_READ_MCP_SERVER_REFRESH = 5;
+const CWD_READ_PLUGIN_PATH_RECOMPUTE = 6;
+const CWD_READ_PLUGIN_OPTIONS = 7;
+const CWD_READS_PER_DISCOVER = 8;
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
 const OWNED_OPTION_PREFIX = "PI_CLAUDE_MARKETPLACE_OPTION_";
@@ -1655,7 +1656,7 @@ test("APL-03: the discover handler hands the load reconcile the event's cwd and 
   // act
   const loadCalls =
     source.match(
-      /loadReconcile\(\{\s*ctx,\s*run,\s*cwd:\s*event\.cwd,\s*projectTrusted,\s*scopeRoots,\s*hooksRouting,\s*completionCache,?\s*\}\)/g,
+      /loadReconcile\(\{\s*ctx,\s*run,\s*cwd:\s*event\.cwd,\s*projectTrusted,\s*scopeRoots,\s*workflowDirs,\s*hooksRouting,\s*completionCache,?\s*\}\)/g,
     ) ?? [];
 
   // assert
@@ -2322,6 +2323,80 @@ test("still answers when the deferred project-scope hydrate fails (NFR-2)", asyn
   // The refusal landed upstream of the recompute, so that stage still ran.
   assert.deepStrictEqual(process.env.PATH, `/usr/bin${path.delimiter}${binDir}`);
   assert.deepStrictEqual(process.env.PI_CLAUDE_MARKETPLACE_PATH, binDir);
+  verifyBoundary();
+});
+
+test("WISO-05 / NFR-2: a working-folder read that the workflow folder check cannot make reads as uncertain, so the load warns and still answers", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "workflow-dirs-refused");
+  const resolvedSource = path.join(scope.cwd, "vendored-plugin");
+  const binDir = await seedPluginBinDirectory(resolvedSource);
+  await seedEnabledPlugin(scope.cwd, resolvedSource, {
+    resources: {
+      skills: [],
+      prompts: [],
+      agents: [],
+      mcpServers: [],
+      hooks: [],
+      workflows: ["plug:hello"],
+    },
+  });
+  const promptPath = await seedPrompt(scope.cwd, "project.md");
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    1,
+    PROBES_PER_DISCOVER,
+  );
+  process.env.PATH = "/usr/bin";
+  Reflect.deleteProperty(process.env, "PI_CLAUDE_MARKETPLACE_PATH");
+  const refusal = eventRefusingCwdRead(discoverEvent(scope.cwd), CWD_READ_WORKFLOW_DIRS);
+
+  // act
+  const discovered = await discover(refusal.event, ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, { skillPaths: [], promptPaths: [promptPath] });
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, " +
+        "and these project plugins keep workflows there: plug@mp. " +
+        "To fix it, uninstall them at project scope and install them at user scope.",
+      severity: "warning",
+    },
+  ]);
+  assert.deepStrictEqual(
+    { refused: refusal.refused(), reads: refusal.readCount() },
+    { refused: true, reads: CWD_READS_PER_DISCOVER },
+  );
+  // The later stages of the load still ran.
+  assert.deepStrictEqual(process.env.PATH, `/usr/bin${path.delimiter}${binDir}`);
+  verifyBoundary();
+});
+
+test("WISO-05: a load over separate workflow folders says nothing about a project plugin's workflows", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "workflow-dirs-distinct");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), {
+    resources: {
+      skills: [],
+      prompts: [],
+      agents: [],
+      mcpServers: [],
+      hooks: [],
+      workflows: ["plug:hello"],
+    },
+  });
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+  );
+
+  // act
+  const discovered = await discover(discoverEvent(scope.cwd), ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(notifications, []);
   verifyBoundary();
 });
 

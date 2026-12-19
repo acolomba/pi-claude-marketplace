@@ -1,6 +1,6 @@
 /**
  * Who may save a workflow in the folder of a scope, and who holds a name there
- * (D-SI-02, WISO-01 to WISO-04).
+ * (D-SI-02, WISO-01 to WISO-05).
  *
  * The project scope and the user scope can save their workflows in one folder.
  * The workflow engine reads the user's folder in every project, so a project
@@ -31,6 +31,17 @@ import type { Scope } from "../shared/types.ts";
  */
 export type WorkflowClaims =
   { readonly kind: "read"; readonly names: ReadonlySet<string> } | { readonly kind: "unreadable" };
+
+/**
+ * The plugins whose enabled records have workflows, or `unreadable`. Exported
+ * because the signature of `otherScopePlacingPlugins` names it.
+ */
+export type PlacingPlugins =
+  { readonly kind: "read"; readonly plugins: readonly string[] } | { readonly kind: "unreadable" };
+
+/** What the other scope's installation record holds, or `unreadable`. */
+type OtherScopeRecords =
+  { readonly kind: "read"; readonly state: ExtensionState } | { readonly kind: "unreadable" };
 
 /**
  * Refuses to save `workflows`, the generated names of `plugin`
@@ -117,14 +128,28 @@ export async function otherScopeWorkflowClaims(
   scope: Scope,
   load: typeof loadState = loadState,
 ): Promise<WorkflowClaims> {
-  const other = otherScope(scope);
-  try {
-    const state = await load(locationsFor(other, cwd).extensionRoot);
-    return { kind: "read", names: claimedWorkflows(state) };
-  } catch (err) {
-    hookDebugLog(`workflow claims of the ${other} scope: ${errorMessage(err)}`, "workflows");
-    return { kind: "unreadable" };
-  }
+  const records = await otherScopeRecords(cwd, scope, load);
+  return records.kind === "read"
+    ? { kind: "read", names: claimedWorkflows(records.state) }
+    : records;
+}
+
+/**
+ * Reads which plugins keep workflows in the folder of the scope other than
+ * `scope`: the sorted `<plugin>@<marketplace>` ids of its enabled records that
+ * have at least one workflow (WISO-05). Takes no lock and writes nothing. A
+ * missing installation record names no plugins. Never throws: any failure is
+ * `unreadable`.
+ */
+export async function otherScopePlacingPlugins(
+  cwd: string,
+  scope: Scope,
+  load: typeof loadState = loadState,
+): Promise<PlacingPlugins> {
+  const records = await otherScopeRecords(cwd, scope, load);
+  return records.kind === "read"
+    ? { kind: "read", plugins: placingPlugins(records.state) }
+    : records;
 }
 
 /**
@@ -213,6 +238,21 @@ async function readableClaims(
   return claims.names;
 }
 
+/** The installation record of the scope other than `scope`; any failure is `unreadable`. */
+async function otherScopeRecords(
+  cwd: string,
+  scope: Scope,
+  load: typeof loadState,
+): Promise<OtherScopeRecords> {
+  const other = otherScope(scope);
+  try {
+    return { kind: "read", state: await load(locationsFor(other, cwd).extensionRoot) };
+  } catch (err) {
+    hookDebugLog(`workflow claims of the ${other} scope: ${errorMessage(err)}`, "workflows");
+    return { kind: "unreadable" };
+  }
+}
+
 function otherScope(scope: Scope): Scope {
   return scope === "user" ? "project" : "user";
 }
@@ -224,4 +264,14 @@ function claimedWorkflows(state: ExtensionState): ReadonlySet<string> {
   return new Set(
     records.filter(({ enabled }) => enabled).flatMap(({ resources }) => resources.workflows),
   );
+}
+
+function placingPlugins(state: ExtensionState): readonly string[] {
+  return Object.entries(state.marketplaces)
+    .flatMap(([marketplace, { plugins }]) =>
+      Object.entries(plugins)
+        .filter(([, { enabled, resources }]) => enabled && resources.workflows.length > 0)
+        .map(([plugin]) => `${plugin}@${marketplace}`),
+    )
+    .sort(compareNames);
 }

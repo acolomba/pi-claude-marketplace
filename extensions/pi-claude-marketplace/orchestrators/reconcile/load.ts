@@ -79,6 +79,18 @@
 // store. The pending block still reports what apply would change. A failed
 // warning is debug-logged and the pass still runs (NFR-2).
 //
+// WISO-05 / D-SI-02: the project's and the user's saved workflow folders can be
+// one folder while the scope roots stay distinct, as when Pi runs in the home
+// folder. The project's workflows there show in every project. When
+// `workflowDirs` is not `distinct`, the load sends one
+// `workflow-folder-shared` warning that names the enabled project plugins with
+// workflows, after the generation warnings and before the apply step and the
+// read-only pass. It reads the project's records only when it loads the
+// project scope: Pi trusts the project, the scope roots are distinct, and the
+// project is of this generation. A pi-subagents child sends none, because its
+// parent's load does. No such plugin, or records that cannot be read, sends
+// none. A failed warning is debug-logged and the load goes on (NFR-2).
+//
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface. Its read-only pass calls no operation that clones; only the
 // injected apply step, run when autoapply is on, may reach the network
@@ -94,12 +106,15 @@ import {
   notifyReconcileAborted,
   notifyScopeRootsShared,
   notifyStateGenerationSkipped,
+  notifyWorkflowFolderShared,
 } from "../../shared/notification-dispatch.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
+import { otherScopePlacingPlugins } from "../workflow-claims.ts";
 
 import { composePendingReport, notifyPendingReport } from "./pending.ts";
 import { closeScopePass, notifyScopeOutcomes, openScopePass } from "./read-pass.ts";
 
+import type { DirectoryRelation } from "../../platform/directory-identity.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
@@ -126,6 +141,12 @@ export interface LoadReconcileOptions {
    * store once, as the user scope, and writes nothing.
    */
   readonly scopeRoots: ScopeRootsRelation;
+  /**
+   * WISO-05 / D-SI-02: the relation of the project's and the user's saved
+   * workflow folders, computed once for this load. Unless it is `distinct`,
+   * the load names the project plugins that keep workflows there.
+   */
+  readonly workflowDirs: DirectoryRelation;
   /** Lifecycle-owned route effects shared with registered hook callbacks. */
   readonly hooksRouting: InstallHooksRouting;
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
@@ -319,6 +340,35 @@ function warnScopeRootsShared(opts: LoadReconcileOptions, relation: ScopeRootsOv
 }
 
 /**
+ * WISO-05 / D-SI-02: the one warning that names the project plugins whose
+ * workflows are, or may be, in the user's workflow folder. Sends nothing while
+ * the folders are distinct, when the load does not read the project scope, and
+ * when there is no such plugin or the records cannot be read. A refused
+ * warning is debug-logged, so the load goes on (NFR-2).
+ */
+async function warnWorkflowFolderShared(
+  opts: LoadReconcileOptions,
+  skipped: readonly Scope[],
+  readPlacing: typeof otherScopePlacingPlugins,
+): Promise<void> {
+  const { workflowDirs } = opts;
+  if (workflowDirs.kind === "distinct" || !opts.projectTrusted || skipped.includes("project")) {
+    return;
+  }
+
+  const placing = await readPlacing(opts.cwd, "user");
+  if (placing.kind === "unreadable" || placing.plugins.length === 0) {
+    return;
+  }
+
+  try {
+    notifyWorkflowFolderShared(opts.ctx, opts.run, workflowDirs.kind, placing.plugins);
+  } catch (notifyErr) {
+    hookDebugLog(`workflow-folder notify failed: ${errorMessage(notifyErr)}`, "env");
+  }
+}
+
+/**
  * GEN-02 / MGRT-02 / ISO-04: the generation warnings for `scopes`, then the
  * read-only pass over the ones of this generation with no MCP load step, so
  * the load writes nothing.
@@ -344,11 +394,14 @@ async function readOnlyLoad(
  *
  * MGRT-02: `env` is read on every load, never copied, so a child marker set
  * after this call still makes the next load a child load.
+ *
+ * WISO-05: `readPlacing` reads which project plugins keep workflows.
  */
 export function createLoadReconcile(
   reader: ReconcileStateReader,
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
   env: SubagentChildEnv = process.env,
+  readPlacing: typeof otherScopePlacingPlugins = otherScopePlacingPlugins,
 ): (opts: LoadReconcileOptions) => Promise<void> {
   return async function loadReconcile(opts: LoadReconcileOptions): Promise<void> {
     if (opts.scopeRoots.kind !== "distinct") {
@@ -363,6 +416,7 @@ export function createLoadReconcile(
     }
 
     const skipped = await warnOtherGenerations(reader, opts, SCOPES);
+    await warnWorkflowFolderShared(opts, skipped, readPlacing);
     await loadReconcileWithReader(reader, applyReconcile, opts, skipped);
   };
 }

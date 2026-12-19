@@ -13,8 +13,8 @@
  * PI_CODING_AGENT_DIR unset, whose user and project saved workflow folders
  * are one folder (D-SI-02), a Pi whose agent folder is a relative path
  * (D-SI-01), and a Pi restarted with its own agent folder (ISO-05), or in the
- * home folder with the default agent folder or with PI_CODING_AGENT_DIR unset
- * (D-SI-02).
+ * home folder with the default agent folder or with PI_CODING_AGENT_DIR unset,
+ * whether or not the user trusts that folder (D-SI-02).
  */
 
 import assert from "node:assert/strict";
@@ -243,6 +243,22 @@ When(
   async function (this: ScenarioWorld) {
     const report = await this.usePiWithAgentDirVariableUnset("home");
     assertHomeScopeRoots(this);
+    this.recordResults(report.payloads, "session");
+    this.skills = report.skills;
+  },
+);
+
+// D-SI-02: as above, with `false` saved for the home folder in Pi's trust
+// store, which is what Pi's "Do not trust" option saves.
+When(
+  'the user restarts pi in the home folder, which the user marked "do not trust", with the environment variable "PI_CODING_AGENT_DIR" unset',
+  async function (this: ScenarioWorld) {
+    const report = await this.usePiWithAgentDirVariableUnset("home", { trust: "refused" });
+    assertHomeScopeRoots(this);
+    const trustFile = path.join(this.scopeRoot("user"), "trust.json");
+    assert.deepStrictEqual(JSON.parse(await readFile(trustFile, "utf8")), {
+      [await realpath(this.tokens.home)]: false,
+    });
     this.recordResults(report.payloads, "session");
     this.skills = report.skills;
   },
