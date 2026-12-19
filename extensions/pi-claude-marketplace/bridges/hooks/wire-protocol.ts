@@ -63,6 +63,7 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   PostModelSwitch: true,
   SubagentStart: false,
   SubagentStop: false,
+  Notification: false,
 } as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as

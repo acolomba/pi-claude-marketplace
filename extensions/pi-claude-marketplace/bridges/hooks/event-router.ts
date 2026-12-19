@@ -209,6 +209,8 @@ const CHILD_EVENT_POLICY = {
   // a child does not hide them.
   SubagentStart: "dispatch",
   SubagentStop: "dispatch",
+  // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
+  Notification: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =
@@ -676,8 +678,9 @@ function collectAllCachedPlugins(routingState: EventRouterRoutingState): CacheEn
 
 /**
  * The routed parse of a group's matcher, by the event's matcher rule: a name
- * for a command name (D-PG6-19) or a canonical model name (D-RG3-01), none
- * for an event with no upstream matcher, and a tool name for the rest.
+ * for a command name (D-PG6-19), a canonical model name (D-RG3-01), or a
+ * notification type (D-RG9-03), none for an event with no upstream matcher,
+ * and a tool name for the rest.
  */
 function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMatcher {
   switch (MATCHER_RULES[claudeEvent]) {
@@ -688,6 +691,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
       return parseMatcher("");
     case "name":
     case "model-name":
+    case "notification-type":
       return parseNameMatcher(rawMatcher);
   }
 }

@@ -24,6 +24,7 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "Notification",
 ];
 
 const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
@@ -41,6 +42,7 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   PostModelSwitch: "post-model-switch",
   SubagentStart: "subagent-start",
   SubagentStop: "subagent-stop",
+  Notification: "notification",
 };
 
 const TOOL_EVENTS: readonly ToolEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
@@ -65,6 +67,7 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   PostModelSwitch: "translatePostModelSwitch",
   SubagentStart: "translateSubagentStart",
   SubagentStop: "translateSubagentStop",
+  Notification: "translateNotification",
 };
 
 type Translator = (event: unknown, context: TranslationContext) => unknown;
@@ -114,6 +117,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "PostModelSwitch", exportType: "function" },
     { event: "SubagentStart", exportType: "function" },
     { event: "SubagentStop", exportType: "function" },
+    { event: "Notification", exportType: "function" },
   ];
   const expectedAdmission = [
     "SessionStart",
@@ -130,6 +134,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     "PostModelSwitch",
     "SubagentStart",
     "SubagentStop",
+    "Notification",
   ];
 
   // act

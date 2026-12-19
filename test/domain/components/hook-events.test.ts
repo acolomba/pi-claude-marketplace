@@ -16,12 +16,14 @@ import {
 import type { ClaudeHookEvent } from "../../../extensions/pi-claude-marketplace/shared/concerns/hooks.ts";
 
 void ("SessionStart" satisfies BucketAEvent);
+void ("Notification" satisfies BucketAEvent);
 // @ts-expect-error Events outside bucket A are not admitted.
 void ("PermissionRequest" satisfies BucketAEvent);
 void ("PreToolUse" satisfies ToolEvent);
 // @ts-expect-error A non-tool event is not a ToolEvent.
 void ("SessionStart" satisfies ToolEvent);
 void ("StopFailure" satisfies DispatchableEvent);
+void ("Notification" satisfies DispatchableEvent);
 // @ts-expect-error Events outside bucket A are not dispatchable.
 void ("PermissionRequest" satisfies DispatchableEvent);
 void ("rate_limit" satisfies StopFailureErrorType);
@@ -54,6 +56,7 @@ describe("BUCKET_A_EVENTS", () => {
       "PostModelSwitch",
       "SubagentStart",
       "SubagentStop",
+      "Notification",
     ] as const;
 
     // act
@@ -120,6 +123,7 @@ describe("MATCHER_RULES", () => {
       PostModelSwitch: "model-name",
       SubagentStart: "name",
       SubagentStop: "name",
+      Notification: "notification-type",
     } as const;
 
     // act

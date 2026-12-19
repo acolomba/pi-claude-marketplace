@@ -443,6 +443,7 @@ for (const event of [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "Notification",
 ] as const satisfies readonly BucketAEvent[]) {
   test(`D-CF5-23: compiles an if condition on ${event} to a predicate that never fires`, () => {
     // arrange

@@ -31,6 +31,7 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   PostModelSwitch: undefined,
   SubagentStart: "agent_type",
   SubagentStop: "agent_type",
+  Notification: "notification_type",
 };
 
 /**

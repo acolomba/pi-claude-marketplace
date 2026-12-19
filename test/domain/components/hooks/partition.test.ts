@@ -340,6 +340,52 @@ describe("partitionHooks", () => {
     });
   });
 
+  for (const { name, group } of [
+    {
+      name: "the matcher idle_prompt",
+      group: { matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] },
+    },
+    {
+      name: "the matcher permission_prompt",
+      group: { matcher: "permission_prompt", hooks: [{ type: "command", command: "permission" }] },
+    },
+    {
+      name: "the matcher idle_prompt|permission_prompt",
+      group: {
+        matcher: "idle_prompt|permission_prompt",
+        hooks: [{ type: "command", command: "list" }],
+      },
+    },
+    {
+      name: "the matcher *",
+      group: { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+    },
+    {
+      name: "an empty matcher",
+      group: { matcher: "", hooks: [{ type: "command", command: "empty" }] },
+    },
+    { name: "no matcher", group: { hooks: [{ type: "command", command: "absent" }] } },
+    {
+      name: "the invalid pattern idle_(",
+      group: { matcher: "idle_(", hooks: [{ type: "command", command: "invalid" }] },
+    },
+  ]) {
+    test(`D-RG9-03: keeps a Notification group with ${name} and drops nothing`, () => {
+      // arrange
+      const config = { Notification: [group] };
+
+      // act
+      const partition = partitionHooks(config);
+
+      // assert
+      assert.deepStrictEqual(partition, {
+        supported: { Notification: [group] },
+        dropped: [],
+        mismatched: [],
+      });
+    });
+  }
+
   test("HEVT-02: a prompt handler under a never-matching PostModelSwitch matcher is a type mismatch", () => {
     // arrange
     const config = {

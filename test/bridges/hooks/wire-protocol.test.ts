@@ -393,6 +393,7 @@ for (const claudeEvent of [
   "StopFailure",
   "SubagentStart",
   "SubagentStop",
+  "Notification",
 ] as const) {
   test(`ignores plain stdout on exit 0 for ${claudeEvent} and reports it (D-CF5-13)`, (t) => {
     // arrange

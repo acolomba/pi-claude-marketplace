@@ -105,6 +105,10 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
       // D-RG3-02: Claude Code stages every model-name matcher, an invalid
       // pattern included, and runs it for a model it has no name for.
       return null;
+    case "notification-type":
+      // D-RG9-03: Claude Code stages every notification-type matcher, an
+      // invalid pattern included.
+      return null;
   }
 }
 

@@ -200,6 +200,21 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
       agent_transcript_path: "/sessions/child-session.jsonl",
     },
   },
+  {
+    claudeEvent: "Notification",
+    diagnosedOmissions: ["message", "notification_type"],
+    // D-RG9-02: a title is never part of the event's stdin.
+    benignOmission: "title",
+    envelope: () => ({
+      message: "Claude is waiting for your input",
+      notification_type: "idle_prompt",
+      title: "Claude Code",
+    }),
+    payloadFields: {
+      message: "Claude is waiting for your input",
+      notification_type: "idle_prompt",
+    },
+  },
 ];
 
 function withoutField(envelope: Record<string, unknown>, field: string): Record<string, unknown> {

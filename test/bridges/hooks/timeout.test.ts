@@ -147,6 +147,23 @@ test("HEVT-05, HEVT-06: defaults a blocking subagent event timeout to 600 second
   assert.deepStrictEqual(timeouts, [600, 600]);
 });
 
+test("D-RG9-02: defaults a blocking Notification command hook timeout to the handler type's 600 seconds", () => {
+  // arrange
+  const options = {
+    raw: undefined,
+    event: "Notification",
+    pluginId: "idle-plugin",
+    lane: "blocking",
+    handlerType: "command",
+  } as const;
+
+  // act
+  const timeoutSeconds = resolveTimeoutSeconds(options);
+
+  // assert
+  assert.strictEqual(timeoutSeconds, 600);
+});
+
 test("defaults a background event timeout to 600 seconds", () => {
   // arrange
   const options = {

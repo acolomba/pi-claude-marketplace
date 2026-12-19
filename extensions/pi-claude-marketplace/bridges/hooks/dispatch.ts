@@ -957,8 +957,8 @@ function sendToolContext(
  * event except the two `tool_result`-routed events (handled by
  * `toolResultCompositeHandler`), the two settle-routed events (handled
  * in `settle.ts`), and the events whose own lanes run them through
- * `collectBucketOutcomes` (PostModelSwitch, and the two subagent events of
- * HEVT-05 and HEVT-06). Declared once so the exclusion set cannot drift
+ * `collectBucketOutcomes` (PostModelSwitch, the two subagent events of
+ * HEVT-05 and HEVT-06, and Notification, D-RG9-01). Declared once so the exclusion set cannot drift
  * between the factory constraint and its private helpers.
  */
 export type CompositeDispatchEvent = Exclude<
@@ -970,6 +970,7 @@ export type CompositeDispatchEvent = Exclude<
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"
+  | "Notification"
 >;
 
 /**

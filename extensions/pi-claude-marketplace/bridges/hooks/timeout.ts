@@ -87,6 +87,7 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   PostModelSwitch: 30,
   SubagentStart: undefined,
   SubagentStop: undefined,
+  Notification: undefined,
 };
 
 /**

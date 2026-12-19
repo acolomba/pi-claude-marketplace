@@ -25,6 +25,7 @@ describe("rewakeLabel", () => {
     ["PostModelSwitch", { to_model: "claude-opus-4-6", source: "sdk" }, "PostModelSwitch"],
     ["SubagentStart", { agent_type: "demo:reviewer" }, "SubagentStart:demo:reviewer"],
     ["SubagentStop", { agent_type: "worker" }, "SubagentStop:worker"],
+    ["Notification", { notification_type: "idle_prompt" }, "Notification:idle_prompt"],
     ["PreToolUse", { tool_name: 7 }, "PreToolUse"],
     ["SessionStart", {}, "SessionStart"],
     ["SessionStart", null, "SessionStart"],

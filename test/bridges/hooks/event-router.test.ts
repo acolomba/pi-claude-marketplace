@@ -3093,10 +3093,11 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all fourteen buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all fifteen buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
+    "Notification",
     "PostCompact",
     "PostModelSwitch",
     "PostToolUse",
@@ -3344,6 +3345,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     PostModelSwitch: parseNameMatcher,
     SubagentStart: parseNameMatcher,
     SubagentStop: parseNameMatcher,
+    Notification: parseNameMatcher,
   };
   const config: HooksConfig = Object.fromEntries(
     BUCKET_A_EVENTS.map((event) => [
@@ -3439,6 +3441,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
 
   // assert
   assert.deepStrictEqual(table, [
+    { event: "Notification", commands: [] },
     { event: "PostCompact", commands: [] },
     { event: "PostModelSwitch", commands: [] },
     { event: "PostToolUse", commands: [] },
@@ -7407,7 +7410,11 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
       : [];
   }
 
-  if (claudeEvent === "SubagentStart" || claudeEvent === "SubagentStop") {
+  if (
+    claudeEvent === "SubagentStart" ||
+    claudeEvent === "SubagentStop" ||
+    claudeEvent === "Notification"
+  ) {
     return [];
   }
 
@@ -7522,12 +7529,14 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   // HEVT-05, HEVT-06: no event the router registers runs either one.
   SubagentStart: (run) => fireSettle(run, "stop"),
   SubagentStop: (run) => fireSettle(run, "stop"),
+  // D-RG9-01: no event the router registers runs it.
+  Notification: (run) => fireSettle(run, "stop"),
 };
 
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the fourteen-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the fifteen-event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");

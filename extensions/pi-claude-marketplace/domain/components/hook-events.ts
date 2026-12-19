@@ -45,7 +45,9 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * appended last (D-PG6-21): its matcher selects on `command_name` by the rules
  * of a tool matcher, with no tool name map (D-PG6-19). `PostModelSwitch` is
  * appended last, and its matcher selects on the canonical model name
- * (D-RG3-01). Every admitted event
+ * (D-RG3-01). `Notification` is appended last, and its matcher selects on
+ * `notification_type`, the one type `idle_prompt` that the idle clock raises
+ * (D-RG9-03). Every admitted event
  * currently has a dispatch translator; each dispatch owner pins that invariant
  * with an exhaustive record keyed by `DispatchableEvent`.
  */
@@ -64,6 +66,7 @@ const ADMITTED_EVENT_NAMES = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "Notification",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -129,9 +132,10 @@ export type ToolEvent = (typeof TOOL_EVENTS)[number];
 /**
  * How a matcher of an event is read: as a tool name (`tool`), as a value of a
  * closed set (`closed-set`), as an open name (`name`), as a model name
- * (`model-name`), or not at all (`none`).
+ * (`model-name`), as a notification type (`notification-type`), or not at all
+ * (`none`).
  */
-type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "none";
+type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification-type" | "none";
 
 /**
  * The matcher rule of each admitted event. Every reader of a matcher switches
@@ -160,6 +164,7 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "none";
  * | StopFailure      | `error`        | `stopReason` error-type classification                       |
  * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
  * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
+ * | Notification     | `notification_type` | the fixed idle_prompt of the idle clock (D-RG9-03) |
  *
  * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
  * matcher with the mapped value, never with Pi's own value.
@@ -180,6 +185,10 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "none";
  * tested against the canonical name of the target model (D-RG3-01). No group
  * drops for its matcher, an invalid pattern included: Claude Code stages such
  * a hook and runs it only for a model it has no name for (D-RG3-02).
+ *
+ * A `notification-type` matcher (`Notification`) is read as a `name` matcher
+ * and tested against `notification_type`. No group drops for its matcher, an
+ * invalid pattern included, because Claude Code stages such a hook (D-RG9-03).
  */
 export const MATCHER_RULES = {
   SessionStart: "closed-set",
@@ -196,6 +205,7 @@ export const MATCHER_RULES = {
   PostModelSwitch: "model-name",
   SubagentStart: "name",
   SubagentStop: "name",
+  Notification: "notification-type",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
@@ -383,6 +393,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
   // PostModelSwitch is omitted too: its model name has no closed set.
+  // Notification is omitted too: no group drops for its matcher (D-RG9-03).
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from
   // the `STOP_FAILURE_ERROR_TYPES` single source of truth above. Membership
   // is exact; a `|` list is admitted when one listed type is a member

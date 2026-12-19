@@ -11,6 +11,7 @@
 
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { translateNotification } from "./payloads/notification.ts";
 import { translatePostCompact } from "./payloads/post-compact.ts";
 import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
@@ -54,6 +55,7 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   PostModelSwitch: translatePostModelSwitch,
   SubagentStart: translateSubagentStart,
   SubagentStop: translateSubagentStop,
+  Notification: translateNotification,
 };
 
 /**
@@ -82,6 +84,7 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   PostModelSwitch: ["to_model", "source"],
   SubagentStart: ["agent_id", "agent_type"],
   SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
+  Notification: ["message", "notification_type"],
 };
 
 /**
