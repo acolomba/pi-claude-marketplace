@@ -12,8 +12,9 @@
  * holds its user scope root (ISO-06), a Pi started in the home folder with
  * PI_CODING_AGENT_DIR unset, whose user and project saved workflow folders
  * are one folder (D-SI-02), a Pi whose agent folder is a relative path
- * (D-SI-01), and a Pi restarted with its own agent folder (ISO-05) or in the
- * home folder with PI_CODING_AGENT_DIR unset (D-SI-02).
+ * (D-SI-01), and a Pi restarted with its own agent folder (ISO-05), or in the
+ * home folder with the default agent folder or with PI_CODING_AGENT_DIR unset
+ * (D-SI-02).
  */
 
 import assert from "node:assert/strict";
@@ -222,6 +223,18 @@ When("the user restarts pi with its own agent folder", async function (this: Sce
   this.recordResults(report.payloads, "session");
   this.skills = report.skills;
 });
+
+// D-SI-02: with PI_CODING_AGENT_DIR set to the default agent folder, the
+// restarted Pi has two separate saved workflow folders.
+When(
+  "the user restarts pi in the home folder with the default agent folder",
+  async function (this: ScenarioWorld) {
+    const report = await this.usePiAtHome();
+    assertHomeScopeRoots(this);
+    this.recordResults(report.payloads, "session");
+    this.skills = report.skills;
+  },
+);
 
 // D-SI-02: what the scenario installed while the two saved workflow folders
 // were distinct stays, and they are one folder for the restarted Pi.

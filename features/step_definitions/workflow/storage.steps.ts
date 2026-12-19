@@ -134,6 +134,16 @@ Then(
   },
 );
 
+// WISO-03: the whole text, so a file that another scope's operation replaced
+// fails here, even when its name is the same.
+Then(
+  "the saved workflow file {string} of the project holds this text:",
+  async function (this: ScenarioWorld, file: string, text: string) {
+    const saved = await readFile(path.join(projectSavedDirectory(this), file), "utf8");
+    assert.strictEqual(saved, `${text}\n`);
+  },
+);
+
 Then("the saved workflow files of the project are unchanged", async function (this: ScenarioWorld) {
   assert.ok(this.rememberedSavedWorkflows !== undefined, "no saved workflows were remembered");
   assert.deepStrictEqual(await savedWorkflows(this), this.rememberedSavedWorkflows);

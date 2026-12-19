@@ -156,3 +156,67 @@ Feature: Workflow shared folder ownership
     Then the command result contains no absolute sandbox path
     Then the saved workflow files of the project are unchanged
     Then the installation record bytes of the user scope are unchanged
+
+  Scenario: A re-enable cannot take a workflow the project placed meanwhile
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user", which warned
+    Given the config and installation record bytes of the user scope are remembered
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello again."};
+
+      return "Hello 2.";
+      """
+    When the user restarts pi in the home folder with the default agent folder
+    Then the session reports no results
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | warning  | true         | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons                       | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-dynamic-workflows | project | 1.1.0   |
+    Then the saved workflow file "demo:hello.json" of the project holds this text:
+      """
+      {
+        "name": "demo:hello",
+        "description": "Says hello again.",
+        "script": "export const meta = {name:\"hello\",description:\"Says hello again.\"};\n\nreturn \"Hello 2.\";"
+      }
+      """
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin enable demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | cause chain                                                     | cause truncated | leaks | rollback partial | version |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" is already installed by the project scope | false           |       |                  | 1.0.0   |
+    Then the command result contains no absolute sandbox path
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:hello.json |
+    Then the saved workflow file "demo:hello.json" of the project holds this text:
+      """
+      {
+        "name": "demo:hello",
+        "description": "Says hello again.",
+        "script": "export const meta = {name:\"hello\",description:\"Says hello again.\"};\n\nreturn \"Hello 2.\";"
+      }
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.1.0   | true    |

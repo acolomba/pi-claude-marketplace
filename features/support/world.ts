@@ -1057,17 +1057,17 @@ export class ScenarioWorld extends World {
    * the steps talk to. So the project scope root, the home's `.pi` folder,
    * holds the user scope root, as for a user who starts Pi in the home
    * folder, and the two scopes stay distinct (ISO-06). While it runs, the
-   * scope steps and the run tokens follow its folders. The method reads the
-   * new session, so Pi has written its own files when it returns.
+   * scope steps and the run tokens follow its folders. The method returns the
+   * new session it reads, so Pi has written its own files when it returns.
    */
-  async usePiAtHome(): Promise<void> {
+  async usePiAtHome(): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
     const agentDir = path.join(sandbox.home, ".pi", "agent");
     await mkdir(agentDir, { recursive: true });
     await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd: sandbox.home });
     this.piAgentDirectory = agentDir;
     this.piWorkingDirectory = sandbox.home;
-    await readSession(this.pi);
+    return readSession(this.pi);
   }
 
   /**

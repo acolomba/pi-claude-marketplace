@@ -1,6 +1,6 @@
 // Owner for orchestrators/workflow-claims.ts.
 //
-// D-SI-02, WISO-01, WISO-02: the relation of the two workflow folders and the
+// D-SI-02, WISO-01 to WISO-03: the relation of the two workflow folders and the
 // claims of the other scope are strict mocks, so a case also proves whether the
 // module asked for them. The cases of the default reader use a hermetic scope.
 
@@ -14,6 +14,7 @@ import {
   assertWorkflowFolderFree,
   otherScopeWorkflowClaims,
   workflowHolderOf,
+  workflowKeepFor,
 } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -452,5 +453,121 @@ describe("workflowHolderOf", () => {
 
     // assert
     assert.strictEqual(holder, "project");
+  });
+});
+
+describe("workflowKeepFor", () => {
+  test("WISO-03: keeps nothing for a record with no workflows, and asks nothing", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const kept = await workflowKeepFor("/work/project", "user", [], relate, readClaims);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set());
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-06: keeps nothing for distinct folders, and does not read the other scope", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
+
+    // act
+    const kept = await workflowKeepFor("/work/project", "user", ["demo:hello"], relate, readClaims);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set());
+    verify(relate);
+    verify(readClaims);
+  });
+
+  for (const { scope, relation } of [
+    { scope: "user", relation: { kind: "shared" } },
+    {
+      scope: "user",
+      relation: { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+    },
+    { scope: "project", relation: { kind: "shared" } },
+  ] satisfies { scope: Scope; relation: DirectoryRelation }[]) {
+    test(`WISO-03: for the ${scope} scope, keeps only the names the other scope claims when the relation of the folders is ${relation.kind}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+      when(() => readClaims("/work/project", scope)).thenResolve({
+        kind: "read",
+        names: new Set(["demo:hello", "tools:scan"]),
+      });
+
+      // act
+      const kept = await workflowKeepFor(
+        "/work/project",
+        scope,
+        ["demo:hello", "demo:bye"],
+        relate,
+        readClaims,
+      );
+
+      // assert
+      assert.deepStrictEqual(kept, new Set(["demo:hello"]));
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  for (const { condition, relate, readClaims } of [
+    {
+      condition: "the claims of the other scope are unreadable",
+      relate: () => Promise.resolve({ kind: "shared" } as const),
+      readClaims: () => Promise.resolve({ kind: "unreadable" } as const),
+    },
+    {
+      condition: "a read of the relation of the folders throws",
+      relate: () => Promise.reject(new Error("relation failed")),
+      readClaims: () => Promise.resolve({ kind: "read", names: new Set<string>() } as const),
+    },
+    {
+      condition: "a read of the claims of the other scope throws",
+      relate: () => Promise.resolve({ kind: "shared" } as const),
+      readClaims: () => Promise.reject(new Error("claims failed")),
+    },
+  ] satisfies { condition: string; relate: Relate; readClaims: ReadClaims }[]) {
+    test(`WISO-03: keeps every name when ${condition}`, async () => {
+      // act
+      const kept = await workflowKeepFor(
+        "/work/project",
+        "user",
+        ["demo:hello", "demo:bye"],
+        relate,
+        readClaims,
+      );
+
+      // assert
+      assert.deepStrictEqual(kept, new Set(["demo:hello", "demo:bye"]));
+    });
+  }
+
+  test("WISO-03: reads the folders and the records of the other scope by default", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-keep-default-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(
+      locationsFor("project", home).extensionRoot,
+      stateWith({
+        demo: { enabled: true, workflows: ["demo:hello"] },
+        paused: { enabled: false, workflows: ["demo:bye"] },
+      }),
+    );
+
+    // act
+    const kept = await workflowKeepFor(home, "user", ["demo:hello", "demo:bye"]);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set(["demo:hello"]));
   });
 });

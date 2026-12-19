@@ -1,6 +1,6 @@
 /**
  * Who may save a workflow in the folder of a scope, and who holds a name there
- * (D-SI-02, WISO-01, WISO-02).
+ * (D-SI-02, WISO-01, WISO-02, WISO-03).
  *
  * The project scope and the user scope can save their workflows in one folder.
  * The workflow engine reads the user's folder in every project, so a project
@@ -125,6 +125,41 @@ export async function workflowHolderOf(
   } catch (err) {
     hookDebugLog(`holder of the workflow ${workflow}: ${errorMessage(err)}`, "workflows");
     return "unknown";
+  }
+}
+
+/**
+ * Says which of `names`, the workflows a record of `scope` keeps, the other
+ * scope may hold, so `scope` must not move or remove their files (WISO-03).
+ * That is the names the other scope claims, and none while the two folders are
+ * distinct: then the other scope is not read. Never throws: when the folders
+ * or the claims cannot be read, it answers every name (D-SI-02).
+ */
+export async function workflowKeepFor(
+  cwd: string,
+  scope: Scope,
+  names: readonly string[],
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<ReadonlySet<string>> {
+  if (names.length === 0) {
+    return new Set();
+  }
+
+  try {
+    const relation = await relate(cwd);
+    if (relation.kind === "distinct") {
+      return new Set();
+    }
+
+    const claims = await readClaims(cwd, scope);
+    return new Set(claims.kind === "read" ? names.filter((name) => claims.names.has(name)) : names);
+  } catch (err) {
+    hookDebugLog(
+      `workflows the ${otherScope(scope)} scope holds: ${errorMessage(err)}`,
+      "workflows",
+    );
+    return new Set(names);
   }
 }
 

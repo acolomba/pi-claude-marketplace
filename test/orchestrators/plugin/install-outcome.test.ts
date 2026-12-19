@@ -2307,6 +2307,96 @@ for (const { claim, claimed, otherRecord, holder, readCount } of [
   });
 }
 
+/** The saved text of the workflow `delta` that `seedPlugin` writes for the plugin `empty`. */
+const DELTA_WORKFLOW_TEXT = `{
+  "name": "empty:delta",
+  "description": "delta workflow",
+  "script": "export const meta = { name: \\"delta\\", description: \\"delta workflow\\" };\\n"
+}
+`;
+
+/**
+ * A disabled user record of the plugin that keeps `recorded` (ENBL-18), the
+ * plugin offering the workflow `delta`, and a file at the saved path of each
+ * recorded name.
+ */
+async function seedWorkflowReenable(cwd: string, recorded: readonly string[]) {
+  const { state } = await seedPlugin(cwd, {
+    preinstalled: true,
+    components: { workflows: ["delta"] },
+  });
+  const record = state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(record !== undefined);
+  record.resources.workflows = [...recorded];
+  const locations = locationsFor("user", cwd);
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  for (const name of recorded) {
+    await writeFile(await locations.workflowArtifactPath(name), `SAVED ${name}\n`);
+  }
+
+  return { locations, state };
+}
+
+test("WISO-03: an enable whose recorded workflow name the project scope claims is refused, and no file moves", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-reenable-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+  const expectedState = structuredClone(state);
+
+  // act
+  const operation = runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    "SAVED empty:delta\n",
+  );
+  assert.deepStrictEqual(state, expectedState);
+});
+
+test("WISO-03: an enable replaces the plugin's own file and leaves a recorded name the project scope claims alone", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-own-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, [
+    "empty:delta",
+    "empty:gone",
+  ]);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:gone"]) }),
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    DELTA_WORKFLOW_TEXT,
+  );
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:gone"), "utf8"),
+    "SAVED empty:gone\n",
+  );
+});
+
 for (const { caller, run } of [
   { caller: "a user install", run: runInstallLedger },
   { caller: "previewInstall", run: previewInstall },

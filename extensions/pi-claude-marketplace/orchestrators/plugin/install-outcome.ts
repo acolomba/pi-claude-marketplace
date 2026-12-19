@@ -160,7 +160,7 @@ import {
   settleAddedMarketplace,
 } from "../marketplace/add.ts";
 import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
-import { assertWorkflowFolderFree, workflowHolderOf } from "../workflow-claims.ts";
+import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
@@ -1191,6 +1191,38 @@ async function skillsUndoError(
 }
 
 /**
+ * The workflow names that this plugin's previous install recorded and that are
+ * still its own. A fresh install has no record, so it has none. An enable
+ * reaches the disabled record, which keeps its names (ENBL-18), and the commit
+ * moves the plugin's own files aside instead of refusing the names.
+ *
+ * WISO-03: a disabled plugin has no file, so the other scope may have placed
+ * one at such a name meanwhile. That name is left out, and the commit refuses
+ * it as occupied.
+ */
+async function previousWorkflowNamesOf(
+  installCtx: InstallLedgerContext,
+  opts: InstallLedgerOptions,
+): Promise<readonly string[] | undefined> {
+  const recorded = ownValue(
+    ownValue(installCtx.stateSnapshot.marketplaces, installCtx.marketplace)?.plugins,
+    installCtx.plugin,
+  )?.resources.workflows;
+  if (recorded === undefined) {
+    return undefined;
+  }
+
+  const kept = await workflowKeepFor(
+    opts.cwd,
+    opts.scope,
+    recorded,
+    opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
+  );
+  return recorded.filter((name) => !kept.has(name));
+}
+
+/**
  * The ledger body proper, under the contract documented on `runInstallLedger`.
  * Hands back the working `InstallLedgerContext` to this module's public-result
  * projection. Module-private: only the declaring module holds the mutable
@@ -1577,16 +1609,9 @@ async function runInstallLedgerBody(
   const workflowsPhase: Phase<InstallLedgerContext> = {
     name: "workflows",
     do: async (installCtx) => {
-      // The names this plugin's PREVIOUS install recorded. A fresh install
-      // finds no record and the bridge's re-stage branch stays inert; the
-      // enable path reaches the deliberately-kept disabled record, which is
-      // what lets the commit displace the plugin's own envelopes aside
-      // instead of hitting the occupancy refusal. Spread conditionally --
-      // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
-      const previousWorkflowNames = ownValue(
-        ownValue(installCtx.stateSnapshot.marketplaces, installCtx.marketplace)?.plugins,
-        installCtx.plugin,
-      )?.resources.workflows;
+      // Spread conditionally -- `exactOptionalPropertyTypes` rejects an
+      // explicit `undefined`.
+      const previousWorkflowNames = await previousWorkflowNamesOf(installCtx, opts);
       const prep = await prepareStageWorkflows({
         locations: installCtx.locations,
         pluginName: installCtx.plugin,
