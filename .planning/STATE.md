@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-14-PLAN.md
-last_updated: "2026-12-19T12:59:27.241Z"
+stopped_at: Completed 02-15-PLAN.md
+last_updated: "2026-12-19T13:49:54.955Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: af3a6e74d0be39718a900cad85170092a0e42aa2
+state_head: 9148147d566b1c2d55ae7eadea4000ee67ad09dc
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 22
+  completed_plans: 23
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 15 of 16
+Plan: 16 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -708,6 +708,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P12 | 50min | 3 tasks | 11 files |
 | Phase 02 P13 | 41min | 2 tasks | 20 files |
 | Phase 02 P14 | 62min | 2 tasks | 4 files |
+| Phase 02 P15 | 52min | 2 tasks | 15 files |
 
 ## Decisions
 
@@ -749,6 +750,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: Apply's (uninstalled) row shows its reasons, so that {workflow kept} is visible there (D-SI-02, WISO-04)
 - [Phase 02]: A reset keeps each workflow name an enabled record of the other scope claims, and every name when that scope's state.json cannot be read (D-SI-02, WISO-04)
 - [Phase 02]: A folder that another process makes during the folder check is resolved again, and one path that is missing for one check and there for the other counts as shared (D-SI-02)
+- [Phase 02]: The load sends the workflow folder warning after the generation warnings and before autoapply, so it names the plugins that were there when the load started (WISO-05)
+- [Phase 02]: An autoapply load that itself places the first project workflow warns at the next load (WISO-05)
 
 ## Earlier Verification Checkpoint
 
@@ -1011,8 +1014,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T12:59:26.839Z
-Stopped at: Completed 02-14-PLAN.md
+Last session: 2026-12-19T13:49:54.570Z
+Stopped at: Completed 02-15-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

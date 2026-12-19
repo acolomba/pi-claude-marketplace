@@ -209,7 +209,7 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: 14/16 plans executed
+**Plans**: 15/16 plans executed
 
 Plans:
 **Wave 1**
@@ -255,7 +255,7 @@ Plans:
 - [x] 02-14-PLAN.md — multi-process races: two placers of one name, and a user install racing a project uninstall
 
 **Wave 15** *(blocked on Wave 14 completion)*
-- [ ] 02-15-PLAN.md — the load warning and the `info` note for project workflows already in the shared folder
+- [x] 02-15-PLAN.md — the load warning and the `info` note for project workflows already in the shared folder
 
 **Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 02-16-PLAN.md — engine discovery from a second project, the distinct-folder controls, the README passage, the D-SI-02 record checked against the delivered behavior, and the docs and codebase maps
@@ -265,7 +265,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 14/16 | In Progress | - |
+| 2. Shared Workflow Directories | 15/16 | In Progress | - |
 
 ## Carried Forward
 

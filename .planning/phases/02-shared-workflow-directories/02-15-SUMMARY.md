@@ -212,7 +212,7 @@ T-02-36 is mitigated: the warning goes out only in a trusted project with two se
 
 ## Next Phase Readiness
 
-Ready for 02-16, which also has to add the info note to the docs.
+Ready for 02-16, which also has to add the info note to the docs. WISO-05 stays open in REQUIREMENTS.md until 02-16, which also declares it, finishes.
 
 ## Self-Check: PASSED
 
