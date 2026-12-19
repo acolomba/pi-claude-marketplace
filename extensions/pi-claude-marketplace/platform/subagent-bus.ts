@@ -15,7 +15,10 @@
 // D-RG9-01: the bus also keeps the runs that have not ended yet, which
 // pi-subagents reports on `subagent:async-complete`, so the idle clock waits
 // while one runs and starts when the last one ends. That list also keeps at
-// most `MAX_RUN_IDS` ids, oldest first out.
+// most `MAX_RUN_IDS` ids, oldest first out. A dropped run may still be
+// running, so after the first drop the bus reads as running for the rest of
+// the load and wakes no idle listener: the limit fails closed, and no idle
+// hook runs early.
 //
 // A run announced with `parentWorkflowRunId` is a workflow's child. The
 // running list leaves it out, because the workflow's own run or tool call
@@ -142,13 +145,14 @@ function endedRunIdOf(payload: unknown): string | undefined {
 }
 
 // Adds `runId` to `ids` once, keeping at most `MAX_RUN_IDS`, oldest first out.
-function remember(ids: string[], runId: string | undefined): void {
+// Returns whether it dropped an id.
+function remember(ids: string[], runId: string | undefined): boolean {
   if (runId === undefined || ids.includes(runId)) {
-    return;
+    return false;
   }
 
   ids.push(runId);
-  ids.splice(0, ids.length - MAX_RUN_IDS);
+  return ids.splice(0, ids.length - MAX_RUN_IDS).length > 0;
 }
 
 /**
@@ -159,9 +163,10 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
   const runIds: string[] = [];
   const running: string[] = [];
   const idleListeners = new Set<() => void>();
+  let lostRunningRun = false;
   events.on(ASYNC_STARTED_CHANNEL, (payload) => {
     remember(runIds, runIdOf(payload));
-    remember(running, heldRunIdOf(payload));
+    lostRunningRun = remember(running, heldRunIdOf(payload)) || lostRunningRun;
   });
   events.on(ASYNC_COMPLETE_CHANNEL, (payload) => {
     const runId = endedRunIdOf(payload);
@@ -171,7 +176,7 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
     }
 
     running.splice(index, 1);
-    if (running.length === 0) {
+    if (running.length === 0 && !lostRunningRun) {
       for (const listener of [...idleListeners]) {
         try {
           listener();
@@ -183,7 +188,7 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
   });
   return {
     isBackgroundRun: (runId) => runIds.includes(runId),
-    backgroundRunning: () => running.length > 0,
+    backgroundRunning: () => lostRunningRun || running.length > 0,
     onBackgroundIdle: (listener) => {
       idleListeners.add(listener);
       return () => {

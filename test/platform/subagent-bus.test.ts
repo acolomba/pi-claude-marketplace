@@ -389,7 +389,7 @@ test("D-RG9-01: a workflow's child is not a running run, and isBackgroundRun sti
   );
 });
 
-test("D-RG9-01: after 257 starts, the end of the 256 newest runs empties the list and runs the idle listener once", () => {
+test("D-RG9-01: after 257 starts drop a run, the end of every run still reads as running and runs no idle listener", () => {
   // arrange
   const { bus, publish, complete } = busWithPublisher();
   const idle = idleCounter(bus);
@@ -397,12 +397,34 @@ test("D-RG9-01: after 257 starts, the end of the 256 newest runs empties the lis
     publish({ id: `run-${index}` });
   }
 
-  for (let index = 1; index < 256; index += 1) {
+  for (let index = 0; index < 256; index += 1) {
     complete({ runId: `run-${index}` });
   }
 
   // act
   complete({ runId: "run-256" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: true, idleCalls: 0 },
+  );
+});
+
+test("D-RG9-01: 256 starts drop no run, so the end of the last one runs the idle listener once", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+  for (let index = 0; index < 256; index += 1) {
+    publish({ id: `run-${index}` });
+  }
+
+  for (let index = 0; index < 255; index += 1) {
+    complete({ runId: `run-${index}` });
+  }
+
+  // act
+  complete({ runId: "run-255" });
 
   // assert
   assert.deepStrictEqual(
