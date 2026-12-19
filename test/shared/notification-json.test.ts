@@ -3164,6 +3164,18 @@ const RAW_CASES: {
       relation: "uncertain",
     },
   },
+  "workflow-folder-shared": {
+    surface: { kind: "workflow-folder-shared", relation: "shared", plugins: ["a@m", "b@m"] },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "workflow-folder-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+      plugins: ["a@m", "b@m"],
+    },
+  },
   "mcp-config-notices": {
     surface: {
       kind: "mcp-config-notices",

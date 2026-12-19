@@ -133,6 +133,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
       return true;
     case "diagnostic":
     case "scope-roots-shared":
+    case "workflow-folder-shared":
     case "reconcile-aborted":
     case "plugin-path-skipped":
     case "state-generation-skipped":
@@ -401,6 +402,25 @@ export function notifyScopeRootsShared(
   relation: ScopeRootsOverlap,
 ): void {
   emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-shared", relation }));
+}
+
+/**
+ * WISO-05 / D-SI-02: warns that the listed project plugins keep workflows in
+ * this project's `.pi/workflows` folder, which is, or may be, the user workflow
+ * folder, so those workflows show in every project. The load sends it; it is
+ * never a command's outcome.
+ */
+export function notifyWorkflowFolderShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+  plugins: readonly string[],
+): void {
+  emitPresentation(
+    ctx,
+    run,
+    resolveRawSurface({ kind: "workflow-folder-shared", relation, plugins }),
+  );
 }
 
 /**

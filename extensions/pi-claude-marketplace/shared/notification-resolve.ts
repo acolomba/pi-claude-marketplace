@@ -658,6 +658,7 @@ export const RAW_SURFACE_SEVERITY = {
   "scope-roots-refused": "error",
   diagnostic: "warning",
   "scope-roots-shared": "warning",
+  "workflow-folder-shared": "warning",
   "mcp-config-notices": "warning",
   "async-rewake-summary": "info",
   "stop-override-cap": "warning",
@@ -763,6 +764,7 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
     case "state-generation-refused":
     case "scope-roots-refused":
     case "scope-roots-shared":
+    case "workflow-folder-shared":
       return surface;
   }
 }

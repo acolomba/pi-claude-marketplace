@@ -281,6 +281,7 @@ for (const label of ["command-severity", "command-exit-status", "needs-reload"])
       "plugin-path-skipped",
       "state-generation-skipped",
       "scope-roots-shared",
+      "workflow-folder-shared",
       "async-rewake-summary",
       "stop-override-cap",
       "hook-notice",

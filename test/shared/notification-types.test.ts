@@ -52,6 +52,7 @@ import {
   type UsageInfoSurface,
   type VersionCommits,
   type WithPlugins,
+  type WorkflowFolderSharedSurface,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -594,6 +595,28 @@ void ({
   // @ts-expect-error ISO-01 / D-SI-01: the warning carries no path
   agentDir: "/home/user/project/.pi",
 } satisfies ScopeRootsSharedSurface);
+// WISO-05 / D-SI-02: the workflow folder warning names plugin ids and the relation only.
+void ({
+  kind: "workflow-folder-shared",
+  relation: "shared",
+  plugins: ["a@m", "b@m"],
+} satisfies WorkflowFolderSharedSurface);
+void ({ kind: "workflow-folder-shared", relation: "uncertain", plugins: [] } satisfies RawSurface);
+// @ts-expect-error WISO-05 / D-14: the warning belongs to no fixed-origin group
+void ({ kind: "workflow-folder-shared", relation: "shared", plugins: [] } satisfies LoadSurface);
+void ({
+  kind: "workflow-folder-shared",
+  // @ts-expect-error WISO-05: the relation is closed to shared and uncertain
+  relation: "distinct",
+  plugins: [],
+} satisfies WorkflowFolderSharedSurface);
+void ({
+  kind: "workflow-folder-shared",
+  relation: "shared",
+  plugins: [],
+  // @ts-expect-error WISO-05 / D-SI-02: the warning carries no path
+  path: "/home/user/project/.pi/workflows",
+} satisfies WorkflowFolderSharedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

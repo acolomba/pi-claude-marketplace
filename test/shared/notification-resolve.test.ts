@@ -2356,6 +2356,7 @@ describe("resolveRawSurface", () => {
     { kind: "state-generation-refused", scope: "project", found: "none" },
     { kind: "scope-roots-refused", relation: "uncertain" },
     { kind: "scope-roots-shared", relation: "shared" },
+    { kind: "workflow-folder-shared", relation: "uncertain", plugins: ["a@m"] },
   ] as const) {
     test(`returns a ${surface.kind} surface as the same object`, () => {
       // arrange
@@ -2396,6 +2397,14 @@ describe("resolveRawSurface", () => {
   test("reports scope-roots-shared at warning severity (ISO-01)", () => {
     // act
     const severity = RAW_SURFACE_SEVERITY["scope-roots-shared"];
+
+    // assert
+    assert.strictEqual(severity, "warning");
+  });
+
+  test("reports workflow-folder-shared at warning severity (WISO-05)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["workflow-folder-shared"];
 
     // assert
     assert.strictEqual(severity, "warning");

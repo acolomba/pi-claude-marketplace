@@ -1774,6 +1774,19 @@ export interface ScopeRootsSharedSurface {
 }
 
 /**
+ * WISO-05 / D-SI-02: this project's `.pi/workflows` folder is, or may be, the
+ * user workflow folder, and the listed project plugins (`<plugin>@<marketplace>`
+ * ids, never paths) already keep workflows there, so those workflows show in
+ * every project. Like `scope-roots-shared`, the kind belongs to no fixed-origin
+ * group (D-14): only the load sends it, and it is never a command's outcome.
+ */
+export interface WorkflowFolderSharedSurface {
+  readonly kind: "workflow-folder-shared";
+  readonly relation: ScopeRootsOverlap;
+  readonly plugins: readonly string[];
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1787,6 +1800,7 @@ export type RawSurface =
   | ScopeRootsRefusedSurface
   | DiagnosticSurface
   | ScopeRootsSharedSurface
+  | WorkflowFolderSharedSurface
   | McpConfigNoticesSurface
   | HookSurface
   | LoadSurface;

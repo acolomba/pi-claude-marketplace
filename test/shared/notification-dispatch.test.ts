@@ -30,6 +30,7 @@ import {
   notifyUsageError,
   notifyAutoapplyStatus,
   notifyUsageInfo,
+  notifyWorkflowFolderShared,
 } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { CENTRAL_ROW_POLICY } from "../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import {
@@ -578,6 +579,13 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyScopeRootsShared(ctx, run, "shared");
+    },
+  },
+  {
+    kind: "workflow-folder-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyWorkflowFolderShared(ctx, run, "shared", ["a@m"]);
     },
   },
   {
@@ -7778,6 +7786,66 @@ test("ISO-01: notifyScopeRootsShared appends one load-origin entry in json", () 
         severity: "warning",
         needsReload: false,
         relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
+});
+
+test("WISO-05: notifyWorkflowFolderShared emits one warning that names the plugins and the fix", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyWorkflowFolderShared(ctx, runWithNothingLoaded(), "shared", ["a@m", "b@m"]);
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m, b@m. To fix it, uninstall them at project scope and install them at user scope.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("WISO-05: notifyWorkflowFolderShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyWorkflowFolderShared(ctx, run, "uncertain", ["a@m"]);
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "workflow-folder-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+        plugins: ["a@m"],
       },
     },
   ]);

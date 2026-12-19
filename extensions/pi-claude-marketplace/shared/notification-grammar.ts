@@ -47,6 +47,7 @@ import type {
   Severity,
   StateGenerationFinding,
   VersionCommits,
+  WorkflowFolderSharedSurface,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
 import type { Scope } from "./types.ts";
@@ -1533,13 +1534,37 @@ function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
   return `project and user scopes refused: ${finding}. ${SCOPE_ROOTS_WAY_OUT}, then retry.`;
 }
 
-/** ISO-01 / ISO-03: the text of a scope-roots warning or refusal. */
+// WISO-05 / D-SI-02: the way out of project workflows in a shared workflow
+// folder. It never names PI_CODING_AGENT_DIR: set to the default agent folder,
+// it moves the engine's user workflow folder and hides the user's workflows.
+const WORKFLOW_FOLDER_WAY_OUT =
+  "To fix it, uninstall them at project scope and install them at user scope";
+
+/**
+ * WISO-05 / D-SI-02: the text of the load warning that project plugins keep
+ * workflows in a workflow folder that is, or may be, the user's. It names the
+ * folders in words, never a path.
+ */
+function workflowFolderSharedText(relation: ScopeRootsOverlap, plugins: readonly string[]): string {
+  const finding =
+    relation === "shared"
+      ? "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder"
+      : "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder";
+  return `${finding}, and these project plugins keep workflows there: ${plugins.join(", ")}. ${WORKFLOW_FOLDER_WAY_OUT}.`;
+}
+
+/** ISO-01 / ISO-03 / WISO-05: the text of a raw kind that carries a relation. */
 function scopeRootsSurfaceText(
-  surface: ScopeRootsSharedSurface | ScopeRootsRefusedSurface,
+  surface: ScopeRootsSharedSurface | ScopeRootsRefusedSurface | WorkflowFolderSharedSurface,
 ): string {
-  return surface.kind === "scope-roots-shared"
-    ? scopeRootsSharedText(surface.relation)
-    : scopeRootsRefusalText(surface.relation);
+  switch (surface.kind) {
+    case "scope-roots-shared":
+      return scopeRootsSharedText(surface.relation);
+    case "scope-roots-refused":
+      return scopeRootsRefusalText(surface.relation);
+    case "workflow-folder-shared":
+      return workflowFolderSharedText(surface.relation, surface.plugins);
+  }
 }
 
 /**
@@ -1558,7 +1583,8 @@ export function formatRawSurface(
   surface: ResolvedRawSurface,
   reload: ReloadCommand | undefined,
 ): NotifyArguments | undefined {
-  // ISO-01 / ISO-03: only the two scope-roots kinds carry a relation.
+  // ISO-01 / ISO-03 / WISO-05: only the scope-roots and workflow folder kinds
+  // carry a relation.
   if ("relation" in surface) {
     return [scopeRootsSurfaceText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
   }

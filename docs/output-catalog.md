@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the two scope-roots sections are byte-equal to what `notifyScopeRootsShared` and `notifyScopeRootsRefused` emit, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the two scope-roots sections are byte-equal to what `notifyScopeRootsShared` and `notifyScopeRootsRefused` emit, and the blocks of the workflow-folder-shared section are byte-equal to what `notifyWorkflowFolderShared` emits, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -4995,6 +4995,32 @@ project and user scopes refused: it is not clear whether this project's .pi fold
 
 ______________________________________________________________________
 
+## workflow-folder-shared
+
+WISO-05 / D-SI-02: the load sends this warning when this project's `.pi/workflows` folder is your user workflow folder, or may be, and the records of the project scope already keep workflows there. Those workflows show in every project. The extension does not move, copy, or delete them; the warning names the plugins and the fix: uninstall them at project scope and install them at user scope. The warning is a raw surface, not a `NotificationMessage`; `notifyWorkflowFolderShared` sends it with severity `warning`, and it carries no reload hint and no summary line. It is never a command's outcome. The text names the folders in words, never an absolute path, and it does not name `PI_CODING_AGENT_DIR`, because setting it to the default agent folder moves the user workflow folder and hides the user's workflows.
+
+### Shared folder
+
+This project's `.pi/workflows` folder is your user workflow folder, and two project plugins keep workflows there. Severity `warning`; no reload hint (WISO-05).
+
+<!-- catalog-state: shared -->
+
+```text
+project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: review@tools, triage@tools. To fix it, uninstall them at project scope and install them at user scope.
+```
+
+### Uncertain folder
+
+The extension could not tell whether this project's `.pi/workflows` folder is your user workflow folder, and two project plugins keep workflows there. Severity `warning`; no reload hint (WISO-05).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: review@tools, triage@tools. To fix it, uninstall them at project scope and install them at user scope.
+```
+
+______________________________________________________________________
+
 ## `/claude:plugin marketplace remove <name>`
 
 Single-marketplace command that cascades plugin unstaging.
@@ -5866,7 +5892,7 @@ ______________________________________________________________________
 
 Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, run, NotificationMessage)` entrypoint. These bypass the renderer's severity, reload-hint, and soft-dependency pipeline. Only surfaces that pre-date the `NotificationMessage` payload contract use them.
 
-The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation and scope-roots warnings and refusals are raw surfaces too, but they have their own sections above (`state-generation-skipped`, `state-generation-refused`, `scope-roots-shared`, and `scope-roots-refused`), and the catalog-uat contract checks those sections.
+The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation, scope-roots, and workflow folder warnings and refusals are raw surfaces too, but they have their own sections above (`state-generation-skipped`, `state-generation-refused`, `scope-roots-shared`, `scope-roots-refused`, and `workflow-folder-shared`), and the catalog-uat contract checks those sections.
 
 ### Autoapply status (AAP-04 / AAP-D2)
 
@@ -6110,5 +6136,5 @@ ______________________________________________________________________
 - [`extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts`](../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts) -- notification diagnostic path redaction.
 - [`extensions/pi-claude-marketplace/shared/compare-name-scope.ts`](../extensions/pi-claude-marketplace/shared/compare-name-scope.ts) -- stable name-first, project-before-user ordering.
 - [`extensions/pi-claude-marketplace/shared/notify-reasons.ts`](../extensions/pi-claude-marketplace/shared/notify-reasons.ts) -- compile-time closed-set membership proof: the `UncoveredReason` / `ExtraReason` reason-coverage check, plus the per-command `satisfies CommandContext` checks in the `*.messaging.ts` modules.
-- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`, and the two scope-roots sections through `notifyScopeRootsShared` and `notifyScopeRootsRefused`.
+- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`. It drives the two scope-roots sections through `notifyScopeRootsShared` and `notifyScopeRootsRefused`, and the workflow-folder-shared section through `notifyWorkflowFolderShared`.
 - [`docs/prd/pi-claude-marketplace-prd.md`](prd/pi-claude-marketplace-prd.md) §6.12 ES-5 -- the origin of the stable user-contract strings. No renderer arm emits an ES-5 marker, and no test bans the marker strings. A reintroduction is caught only where `test/architecture/catalog-uat/catalog-contract.test.ts` records the row byte-for-byte.

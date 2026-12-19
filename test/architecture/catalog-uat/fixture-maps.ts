@@ -24,6 +24,7 @@ import { PLUGIN_UPDATE_FIXTURES } from "./fixtures/plugin-update.ts";
 import { RECONCILE_APPLIED_FIXTURES } from "./fixtures/reconcile-applied.ts";
 import { SCOPE_ROOTS_FIXTURES } from "./fixtures/scope-roots.ts";
 import { STATE_GENERATION_FIXTURES } from "./fixtures/state-generation.ts";
+import { WORKFLOW_FOLDER_FIXTURES } from "./fixtures/workflow-folder.ts";
 
 import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
 
@@ -53,6 +54,7 @@ export const FIXTURE_MAPS: readonly FixtureMap[] = [
   PLUGIN_RESET_FIXTURES,
   STATE_GENERATION_FIXTURES,
   SCOPE_ROOTS_FIXTURES,
+  WORKFLOW_FOLDER_FIXTURES,
   MARKETPLACE_REMOVE_FIXTURES,
   MARKETPLACE_UPDATE_FIXTURES,
   PLUGIN_ENABLE_FIXTURES,

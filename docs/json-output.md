@@ -182,7 +182,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-eight kind sections below.                                                                                           |
+| `kind`          | string            | required | Payload kind from the twenty-nine kind sections below.                                                                                            |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -570,6 +570,21 @@ A read-only command or the load read the project scope as the user scope, or ski
 | Field path | Type   | Presence | Meaning                                                                                                                                                                                           |
 | ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `relation` | string | required | `shared` when this project's `.pi` folder is the Pi agent folder, so the project scope is read as the user scope; `uncertain` when the extension could not tell, so it skipped the project scope. |
+
+<!-- /fields -->
+
+#### workflow-folder-shared
+
+The load found that this project's `.pi/workflows` folder is your user workflow folder, or may be, and that project plugins already keep workflows there, so those workflows show in every project. The text names the plugins and the folders in words, never a path, and says to uninstall the plugins at project scope and install them at user scope. It does not name `PI_CODING_AGENT_DIR`. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome.
+
+<!-- fields: kind:workflow-folder-shared -->
+
+<!-- use: common-fields -->
+
+| Field path | Type     | Presence | Meaning                                                                                                                          |
+| ---------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `relation` | string   | required | `shared` when this project's `.pi/workflows` folder is your user workflow folder; `uncertain` when the extension could not tell. |
+| `plugins`  | string[] | required | The project plugins, as `<plugin>@<marketplace>`, whose workflows are in that folder.                                            |
 
 <!-- /fields -->
 

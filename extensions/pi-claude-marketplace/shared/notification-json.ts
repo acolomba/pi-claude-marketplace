@@ -247,6 +247,13 @@ function wireRawSurface(
     case "scope-roots-refused":
     case "scope-roots-shared":
       return { ...envelope, kind: surface.kind, relation: surface.relation };
+    case "workflow-folder-shared":
+      return {
+        ...envelope,
+        kind: surface.kind,
+        relation: surface.relation,
+        plugins: [...surface.plugins],
+      };
     case "mcp-config-notices":
       return {
         ...envelope,

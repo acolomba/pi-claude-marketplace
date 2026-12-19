@@ -73,6 +73,11 @@ test("loadCatalogExamples maps the non-command catalog sections exactly", () => 
     "```text",
     "uncertain bytes",
     "```",
+    "## workflow-folder-shared",
+    "<!-- catalog-state: shared -->",
+    "```text",
+    "workflow bytes",
+    "```",
   ].join("\n");
 
   // act & assert
@@ -107,6 +112,11 @@ test("loadCatalogExamples maps the non-command catalog sections exactly", () => 
       state: "uncertain",
       expected: "uncertain bytes",
     },
+    {
+      section: "workflow-folder-shared",
+      state: "shared",
+      expected: "workflow bytes",
+    },
   ]);
 });
 
@@ -118,8 +128,8 @@ test("loadCatalogExamples parses every independent catalog tuple", async () => {
   const examples = loadCatalogExamples(catalog);
 
   // assert
-  assert.equal(examples.length, 366);
-  assert.equal(new Set(examples.map(({ section }) => section)).size, 28);
+  assert.equal(examples.length, 368);
+  assert.equal(new Set(examples.map(({ section }) => section)).size, 29);
   assert.deepStrictEqual(examples[0], {
     section: "/claude:plugin list",
     state: "empty",

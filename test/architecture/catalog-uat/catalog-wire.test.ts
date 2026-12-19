@@ -48,6 +48,7 @@ import {
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyUsageInfo,
+  notifyWorkflowFolderShared,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { formatRawSurface } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { toWirePayload } from "../../../extensions/pi-claude-marketplace/shared/notification-json.ts";
@@ -151,7 +152,8 @@ const CATALOG_COMMANDS = new Map([
 function catalogOrigin(example: CatalogExample): NotificationOrigin {
   if (
     example.section === "reconcile-applied-cascade" ||
-    example.section === "state-generation-skipped"
+    example.section === "state-generation-skipped" ||
+    example.section === "workflow-folder-shared"
   ) {
     return { kind: "load" };
   }
@@ -208,6 +210,7 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     commandId: "plugin install",
     invocationId: "raw-scope-roots-refused",
   },
+  "workflow-folder-shared": { kind: "load" },
 };
 
 /**
@@ -281,6 +284,11 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
   "scope-roots-refused": { kind: "scope-roots-refused", relation: "shared" },
   "scope-roots-shared": { kind: "scope-roots-shared", relation: "uncertain" },
+  "workflow-folder-shared": {
+    kind: "workflow-folder-shared",
+    relation: "shared",
+    plugins: ["review@tools", "triage@tools"],
+  },
 };
 
 /** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
@@ -378,6 +386,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "scope-roots-shared":
       notifyScopeRootsShared(ctx, run, surface.relation);
+      return;
+    case "workflow-folder-shared":
+      notifyWorkflowFolderShared(ctx, run, surface.relation, surface.plugins);
       return;
   }
 }
@@ -565,8 +576,9 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "stop-override-cap",
     "usage-error",
     "usage-info",
+    "workflow-folder-shared",
   ]);
-  assert.strictEqual(PRESENTED.length, 382);
+  assert.strictEqual(PRESENTED.length, 385);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -780,7 +792,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 366);
+    assert.strictEqual(new Set(emittedKeys).size, 368);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

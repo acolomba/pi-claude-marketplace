@@ -2614,6 +2614,13 @@ const RAW_SURFACE_ROWS: {
       "error",
     ],
   },
+  "workflow-folder-shared": {
+    surface: { kind: "workflow-folder-shared", relation: "shared", plugins: ["a@m", "b@m"] },
+    expectedArguments: [
+      "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m, b@m. To fix it, uninstall them at project scope and install them at user scope.",
+      "warning",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2913,6 +2920,15 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title:
+      "says it could not tell whether the folders are one in an uncertain workflow folder warning (WISO-05)",
+    surface: { kind: "workflow-folder-shared", relation: "uncertain", plugins: ["a@m"] },
+    expectedArguments: [
+      "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m. To fix it, uninstall them at project scope and install them at user scope.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2992,6 +3008,20 @@ for (const { relation, expected } of [
 
     // assert
     assert.strictEqual(text, expected);
+  });
+}
+
+for (const relation of ["shared", "uncertain"] as const) {
+  test(`WISO-05 / D-SI-02: the ${relation} workflow folder warning names no path and not PI_CODING_AGENT_DIR`, () => {
+    // arrange
+    const surface = { kind: "workflow-folder-shared", relation, plugins: ["a@m", "b@m"] } as const;
+
+    // act
+    const [text] = formatRawSurface(surface, "/reload") ?? [""];
+
+    // assert
+    assert.doesNotMatch(text, /PI_CODING_AGENT_DIR/);
+    assert.doesNotMatch(text, /(?:^|\s)\//);
   });
 }
 

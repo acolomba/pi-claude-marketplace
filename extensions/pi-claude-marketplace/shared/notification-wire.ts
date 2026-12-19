@@ -928,6 +928,22 @@ const SCOPE_ROOTS_REFUSED_PAYLOAD = Type.Object(
 );
 
 /**
+ * WISO-05 / D-SI-02: this project's `.pi/workflows` folder is, or may be, the
+ * user workflow folder, and the listed project plugins keep workflows there.
+ * Only the load sends it; it is never a command's outcome, and it carries
+ * plugin ids, never a path.
+ */
+const WORKFLOW_FOLDER_SHARED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("workflow-folder-shared"),
+    relation: SCOPE_ROOTS_RELATION,
+    plugins: Type.Array(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * WIRE-01 / D-01..D-03: the one payload union, keyed by `kind`. Kinds appear
  * in their declared order. D-12: production reads only its static type.
  */
@@ -959,6 +975,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   STATE_GENERATION_REFUSED_PAYLOAD,
   SCOPE_ROOTS_REFUSED_PAYLOAD,
   SCOPE_ROOTS_SHARED_PAYLOAD,
+  WORKFLOW_FOLDER_SHARED_PAYLOAD,
   Type.Object(
     {
       schemaVersion: Type.Literal(1),

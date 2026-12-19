@@ -849,6 +849,56 @@ test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
   assert.strictEqual(valid, false);
 });
 
+const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
+
+function workflowFolderSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "workflow-folder-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "shared",
+    plugins: ["a@m", "b@m"],
+  };
+}
+
+test("WISO-05: accepts a load-origin workflow-folder-shared payload", () => {
+  // arrange
+  const payload = workflowFolderSharedPayload();
+
+  // act
+  const errors = leafErrors(WORKFLOW_FOLDER_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+for (const { title, payload } of [
+  {
+    title: "without plugins",
+    payload: (({ plugins: _plugins, ...rest }) => rest)(workflowFolderSharedPayload()),
+  },
+  {
+    title: "with a third relation",
+    payload: { ...workflowFolderSharedPayload(), relation: "distinct" },
+  },
+  {
+    title: "with a path",
+    payload: { ...workflowFolderSharedPayload(), path: "/home/user/.pi/workflows" },
+  },
+]) {
+  test(`WISO-05 / D-SI-02: rejects a workflow-folder-shared payload ${title}`, () => {
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, false);
+  });
+}
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,
