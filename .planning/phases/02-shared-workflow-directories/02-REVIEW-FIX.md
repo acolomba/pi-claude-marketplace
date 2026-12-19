@@ -1,15 +1,89 @@
 ---
 phase: 02-shared-workflow-directories
-fixed_at: 2026-12-19T17:30:59Z
+fixed_at: 2026-12-19T18:51:30Z
 review_path: .planning/phases/02-shared-workflow-directories/02-REVIEW.md
-iteration: 1
-findings_in_scope: 10
-fixed: 10
+iteration: 2
+findings_in_scope: 3
+fixed: 3
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 02: Code Review Fix Report
+
+## Iteration 2
+
+**Fixed at:** 2026-12-19T18:51:30Z
+**Source review:** .planning/phases/02-shared-workflow-directories/02-REVIEW.md
+**Iteration:** 2
+
+**Summary:**
+
+- Findings in scope: 3 (WR-06, WR-07, WR-08)
+- Fixed: 3
+- Skipped: 0
+- Not in scope, still open: IN-04, IN-05, IN-06, IN-08
+
+### WR-06: A user `reset` outside the home folder deletes a plugin with workflows and cannot install it again
+
+**Status:** fixed: requires human verification
+**Commit:** d87eaf77
+**Files modified:** `orchestrators/reset/{sweep,reset}.ts`, `orchestrators/workflow-claims.ts`, `orchestrators/reconcile/{apply,apply-outcomes}.ts`, `orchestrators/marketplace/shared.ts`, `orchestrators/types.ts`, `orchestrators/plugin/{install-flow-cascade-context,install-flow-ledger,install-flow-dependency-ledger,install-flow-results,install-cascade,dependency-bindings,dependency-move,enable-disable,update-flow}.ts`, comments in `install-outcome.ts` and `update-swap.ts`, `shared/{errors,notification-types,notify-reasons}.ts`, their tests, `features/workflow/shared-folder-reset.feature` (new), `features/step_definitions/plugin/installation.steps.ts`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/output-catalog.md`, `docs/workflows-compatibility.md`
+**Applied fix:** the rebuild of a reset reads the other claimants' records with reset's own reader, `readOtherScopeClaims`. `reset.ts` passes the function in, so nothing outside `orchestrators/reset/` imports `orchestrators/reset/legacy/`. Every placement and removal of the rebuild gets it, and every other command keeps the strict reader. When that reader cannot read a record either, the sweep refuses a scope that has an enabled plugin with workflows. It does so under the lock and before the first write or removal, so nothing changes and the scope is not rebuilt. The scope gets one failed row with `{unreadable}`, and the other scope of the same reset still runs.
+
+### WR-07: An update refused for a taken workflow name still moves its dependencies, and its row then gives no reason
+
+**Status:** fixed: requires human verification
+**Commit:** 6594d9f4
+**Files modified:** `bridges/workflows/{stage,index}.ts`, `orchestrators/plugin/{update-swap,materialize-latest}.ts`, their tests, `features/plugin/update-dependencies.feature`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/workflows-compatibility.md`
+**Applied fix:** `assertUpdateNamesFree` checks the new workflow names after the agent targets, before any dependency moves. It asks the bridge's existing probe, now exported as `unownedWorkflowNames`, so the rule has one copy. The checks in the swap and at commit stay. If a name is taken while the dependencies move, the row keeps the reason of the refusal.
+
+### WR-08: The new refusal tells the user to run a reset that deletes the data of every plugin in that scope
+
+**Status:** fixed
+**Commit:** bf0aa161
+**Files modified:** `shared/errors.ts`, the five unit test files that hold the text, the three `features/workflow/shared-folder-{ownership,unreadable-record,reset}.feature` files, `.planning/PROJECT.md`, `docs/output-catalog.md`, `docs/workflows-compatibility.md`
+**Applied fix:** the advised resets name `--keep-data`. The scenario that follows the advice runs the command as the text gives it.
+
+### Decisions
+
+**WR-06**
+
+- The refused row is labeled `state.json` of the scope that was being reset, as every refused scope is, although the unreadable file belongs to the other side. The cause names the right record.
+- The cause ends with "Then reset this scope again."
+- The way out is proven by scenario. `reset` of the unreadable scope refuses too and tells the user to move its `state.json` aside. After that the first reset works, and the plugin is installed with its workflow.
+- A scope with no enabled plugin with workflows resets as before, as decided. One gap follows from that. If the catalog has since given a plugin its first workflow, or the config enables a plugin whose record was disabled, the rebuild refuses that plugin after the sweep removed it.
+- A project plugin with workflows that is reset in the home folder is still refused with `{workflow folder shared}` in the rebuild. That is the known behavior of IN-07.
+
+**WR-07**
+
+- The same check judges a dependency that has to move. A dependency whose own new workflow name is taken now blocks the whole plan before anything moves, as an occupied agent file does. No scenario covers that case on its own.
+- A name that another process takes while the dependencies move still leaves the moved dependencies in place. The row then reads `{workflow name taken}`.
+
+**WR-08**
+
+- No other text that this phase added advises a `reset` without the flag. One older text does: "move state.json aside, then run /claude:plugin reset again" in `orchestrators/reset/legacy/earlier-state.ts`. It is not from this phase and stays as it is.
+
+### Changed existing scenarios and tests
+
+- No existing scenario stated the old rule that a reset keeps the workflow files while the other record cannot be read.
+- `test/orchestrators/reset/sweep.test.ts`: the table of kept files lost its row for a `state.json` that cannot be read. A refusal test for both scopes replaces it.
+- `test/orchestrators/plugin/install-cascade.test.ts`: the test of a cascade member's undo is now a loop of two cases.
+- `test/orchestrators/marketplace/shared.test.ts`: the test of kept workflows also passes a claims reader and expects it to be used.
+- `test/orchestrators/reset/reset.test.ts` and `test/orchestrators/plugin/{install-flow-cascade-context,dependency-bindings}.test.ts`: the expected options hold the claims reader.
+- The `cause:` text with the advised reset changed in `shared-folder-ownership.feature` and `shared-folder-unreadable-record.feature`, and in the unit tests of errors, enable-disable, uninstall, and apply.
+
+### Verification
+
+Everything ran in this checkout, `/home/acolomba/src/pi-claude-marketplace-scope-isolation`. No isolated worktree was created, as the dispatch said.
+
+- WR-06: five of the six new scenarios failed against the old code. The sixth guards a scope without workflows, whose behavior does not change. Each place that passes the reader on was taken out by hand, and a unit test failed or a whole-object test covers it.
+- WR-07: with the two changes taken out, the new scenario and three unit tests failed.
+- WR-08: with the old text, 13 of 16 scenarios in two features and four unit tests failed.
+- The pre-commit hook passed on all three commits.
+- The full `npm run check` ran once, on bf0aa161, the last commit: npm exit code 0. `adapter` profile 2775 of 2775 scenarios passed, `builtin` profile 249 of 249.
+
+## Iteration 1
 
 **Fixed at:** 2026-12-19T17:30:59Z
 **Source review:** .planning/phases/02-shared-workflow-directories/02-REVIEW.md
@@ -22,79 +96,79 @@ status: all_fixed
 - Skipped: 0
 - Not in scope, still open: IN-04, IN-05, IN-06
 
-## Fixed Issues
+### Fixed Issues
 
-### CR-01: From any folder but home, a user command replaces or deletes a workflow the home project claims
+#### CR-01: From any folder but home, a user command replaces or deletes a workflow the home project claims
 
 **Status:** fixed: requires human verification
 **Commit:** 51969c33
 **Files modified:** `persistence/workflow-dirs.ts`, `orchestrators/workflow-claims.ts`, `shared/errors.ts`, `shared/errors-bridges.ts`, their tests, `features/workflow/shared-folder-ownership.feature`, three step files, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `.planning/codebase/TESTING.md`, `docs/output-catalog.md`, `docs/workflows-compatibility.md`
 **Applied fix:** `userWorkflowFolderProject(cwd)` names the project whose `.pi` folder holds the user's workflow folder. Every user-scope check reads that project's enabled records too, whatever folder Pi runs in. Refusals name it as "the project in your home folder". Three new scenarios run from a second project folder with the variable unset: uninstall, enable, and update at user scope.
 
-### WR-02: A removal while the other scope's record is unreadable leaves a live workflow that no command can remove
+#### WR-02: A removal while the other scope's record is unreadable leaves a live workflow that no command can remove
 
 **Status:** fixed: requires human verification
 **Commit:** 90e62ac2
 **Files modified:** `orchestrators/workflow-claims.ts`, `orchestrators/marketplace/{shared,remove}.ts`, `orchestrators/plugin/{enable-disable,install-cascade,install-flow-ledger,uninstall,uninstall.messaging}.ts`, `orchestrators/reconcile/{apply,apply-outcomes,notify}.ts`, `shared/{errors,errors-bridges,notification-types,notify-reasons}.ts`, their tests, `features/workflow/shared-folder-unreadable-record.feature` (new), `features/workflow/shared-folder-ownership.feature`, `.planning/PROJECT.md`, `.planning/codebase/{ARCHITECTURE,TESTING}.md`, `docs/output-catalog.md`, `docs/workflows-compatibility.md`
 **Applied fix:** uninstall, disable, prune, `uninstall --prune`, marketplace remove, and the same steps of `apply` refuse an enabled plugin with workflows with `{unreadable}` before the first change. The cause names the installation record and the `reset` to run. An undo and `reset` never refuse. The text for an unknown holder is now `workflow "X" already exists, and no installation record this command could read claims it`.
 
-### WR-03: With distinct folders, uninstall and reset no longer remove a disabled record's workflow files
+#### WR-03: With distinct folders, uninstall and reset no longer remove a disabled record's workflow files
 
 **Status:** fixed: requires human verification
 **Commit:** 1a5ad416
 **Files modified:** `orchestrators/workflow-claims.ts`, `orchestrators/marketplace/shared.ts`, `orchestrators/plugin/{enable-disable,install-cascade,install-flow-ledger}.ts`, `orchestrators/reset/sweep.ts`, `persistence/workflow-dirs.ts`, `platform/workflow-home.ts`, their tests, `features/workflow/storage.feature`, `features/step_definitions/workflow/storage.steps.ts`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/workflows-compatibility.md`
 **Applied fix:** a removal of a disabled record, and reset, delete the files at its workflow names when the folders are distinct and no enabled record claims the name. A project whose saved folder is `~/.pi/workflows/saved` still deletes none. Reset also removes the disabled names from the former `projects/<key>/saved` folder. The race test is unchanged and green. With the exception taken out, its third test failed in round 7; the exception was then restored.
 
-### IN-01: The refusal's advice does not work for a project plugin that is already installed
+#### IN-01: The refusal's advice does not work for a project plugin that is already installed
 
 **Status:** fixed
 **Commit:** 248d0c36
 **Files modified:** `shared/errors.ts`, `orchestrators/workflow-claims.ts`, `orchestrators/plugin/{update-swap,install-outcome}.ts`, their tests, `features/workflow/shared-folder.feature`, `.planning/PROJECT.md`, `docs/workflows-compatibility.md`
 **Applied fix:** on update and reinstall, the refusal ends with "Uninstall it at project scope, then install it at user scope." The reinstall scenario now also follows that advice to the end.
 
-### WR-01: An update whose new workflow name is taken changes the plugin, and its advised repair fails every time
+#### WR-01: An update whose new workflow name is taken changes the plugin, and its advised repair fails every time
 
 **Status:** fixed: requires human verification
 **Commit:** d5b75fdb
 **Files modified:** `orchestrators/plugin/update-swap.ts`, `bridges/workflows/{stage,types}.ts` (comments only), `test/orchestrators/plugin/{update-swap,update-flow}.test.ts`, `test/bridges/workflows/stage.test.ts`, `features/workflow/shared-folder-ownership.feature`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/output-catalog.md`, `docs/workflows-compatibility.md`
 **Applied fix:** the update checks its new workflow names after staging and before it marks the record. A taken name refuses the update there. The record, every component, and the other file stay as they were, and the staged files are removed. The row has only the refusal; it claims no replaced part and does not advise `reinstall`. The commit keeps its own check for a name that is taken later, and that row keeps its text.
 
-### WR-04: A hard link refused with EACCES or EXDEV now fails every workflow install
+#### WR-04: A hard link refused with EACCES or EXDEV now fails every workflow install
 
 **Status:** fixed: requires human verification
 **Commit:** 8752994d, and c319d647 (three more tests)
 **Files modified:** `bridges/workflows/publish.ts`, `test/bridges/workflows/publish.test.ts`, `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow}.test.ts`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/workflows-compatibility.md`
 **Applied fix:** every failure of `link` except EEXIST now leads to the check and the rename. If the rename fails too, its own error is the one shown.
 
-### WR-05: A missing folder is compared by path text, so one folder can read as two until it exists
+#### WR-05: A missing folder is compared by path text, so one folder can read as two until it exists
 
 **Status:** fixed: requires human verification
 **Commit:** 9e74882c
 **Files modified:** `platform/directory-identity.ts`, `test/platform/directory-identity.test.ts`, `test/persistence/{scope-roots,workflow-dirs}.test.ts`, `.planning/PROJECT.md` (D-SI-01 and D-SI-02), `.planning/codebase/ARCHITECTURE.md`
 **Applied fix:** two missing folders are one when their nearest existing parents have one device and inode and the missing parts are equal. Equal real paths still count as one folder while either folder is missing, which keeps the two faults of 0b8245cd fixed. The scope roots had the same gap, and the same change closes it.
 
-### IN-02: A target that is already gone counts as a failed rollback
+#### IN-02: A target that is already gone counts as a failed rollback
 
 **Status:** fixed: requires human verification
 **Commit:** 98f4f075
 **Files modified:** `bridges/workflows/stage.ts`, `test/bridges/workflows/stage.test.ts`
 **Applied fix:** when a placed file cannot be taken back and nothing is at its target, it counts as taken back. A target that cannot be looked up is still reported.
 
-### IN-03: The retry in `resolveMissing` has no limit
+#### IN-03: The retry in `resolveMissing` has no limit
 
 **Status:** fixed: requires human verification
 **Commit:** 3001c619
 **Files modified:** `platform/directory-identity.ts`, `test/platform/directory-identity.test.ts`, `.planning/codebase/ARCHITECTURE.md`
 **Applied fix:** a folder is resolved again once. If it still does not resolve, the answer is `uncertain` with the reason "changed during the check".
 
-### IN-07: At home, an unscoped reset drops an earlier release's project plugin
+#### IN-07: At home, an unscoped reset drops an earlier release's project plugin
 
 **Status:** fixed
 **Commit:** a44a17e3
 **Files modified:** `docs/workflows-compatibility.md`, `features/workflow/shared-folder.feature`
 **Applied fix:** confirmed with a new scenario, then documented. The page says that the reset removes the whole plugin and that its rebuild is refused, and how to get the plugin back at user scope.
 
-## Decisions
+### Decisions
 
 **CR-01**
 
@@ -145,7 +219,7 @@ status: all_fixed
 - The scenario showed one thing the finding does not say. The project's `claude-plugins.json` still declares the plugin after the reset, so `pending` keeps showing it as still to install. `uninstall --scope project` does not help, because it answers `{not installed}`. The page tells the user to delete the entry.
 - The README stays as it is. It does not describe this case, and it points to the workflow page.
 
-## Changed existing scenarios and tests
+### Changed existing scenarios and tests
 
 - `features/workflow/shared-folder-ownership.feature`: the `cause:` text changes in the two scenarios with an unreadable project record (user install, user update). The scenario about a hand-saved file has the new unknown-holder text and a new title.
 - No existing scenario stated that a removal keeps the files while the records cannot be read. Only unit tests did, in the uninstall and enable-disable tests; refusal tests replace them.
@@ -159,7 +233,7 @@ status: all_fixed
 - `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow}.test.ts`: three tests that make a placement fail with a link error now refuse the rename too. The first full check found them.
 - `test/platform/directory-identity.test.ts`: the expected values of a missing folder have the device, the inode, and the missing part.
 
-## Verification
+### Verification
 
 Everything ran in this checkout, `/home/acolomba/src/pi-claude-marketplace-scope-isolation`. No isolated worktree was created, as the dispatch said.
 
