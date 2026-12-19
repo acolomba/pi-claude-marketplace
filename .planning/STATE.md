@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-19T02:42:43.192Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-19T03:19:13.224Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: 2df6b02de922bf408289ded78720b55bcccdb46d
+state_head: 9769c073f63609f80676d5c29fafc5b99b65de43
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 2 of 16
+Plan: 3 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -695,6 +695,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P07 | 41min | 3 tasks | 17 files |
 | Phase 01 P08 | 3min | 2 tasks | 8 files |
 | Phase 02 P01 | 26min | 2 tasks | 13 files |
+| Phase 02 P02 | 33 min | 1 tasks | 24 files |
 
 ## Decisions
 
@@ -712,6 +713,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 01]: Event-time readers (aliases, /skill:, typed command, command tool, skill read fill, typed expansion) ask projectScopeLoads instead of Pi's bare trust (ISO-04)
 - [Phase 01]: D-SI-01 recorded in PROJECT.md: two scope roots that reach one folder are one store, read once as the user scope, every write refused; amends NFR-2 and the Scope model, mirrored in AGENTS.md
 - [Phase 02]: D-SI-02 recorded: a project placement into a saved workflow folder shared with the user's is refused, and neither scope replaces or removes a workflow the other scope's records claim
+- [Phase 02]: workflow-folder-shared stays out of the jq outcome lists of docs/json-output.md, because it is never a command outcome
+- [Phase 02]: notifyWorkflowFolderShared is bridged by an ignoreExports entry only, not by making notification-dispatch.ts an entry, which would exempt all its exports; 02-15 removes it
 
 ## Earlier Verification Checkpoint
 
@@ -974,8 +977,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T02:42:38.521Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-19T03:19:12.843Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
