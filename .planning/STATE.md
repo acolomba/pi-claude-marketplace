@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 08
 current_phase_name: Typed Command Refusal
 status: executing
-stopped_at: Completed 08-02-PLAN.md
-last_updated: "2026-12-19T11:47:23.875Z"
+stopped_at: Completed 08-03-PLAN.md
+last_updated: "2026-12-19T12:32:49.172Z"
 last_activity: 2026-12-19
-last_activity_desc: 08-02 executed (the typed refusal of a skill or command the user may not type); the human verification of Phase 6 is still open
-state_head: baa90653c52463615fcf62d3dc95090324a9e039
+last_activity_desc: 08-03 executed (the scenarios of what a refused typed line leaves out and what it leaves alone); the human verification of Phase 6 is still open
+state_head: 5937f5553f7ab343ac52440b53701b5e1d16d714
 progress:
   total_phases: 17
   completed_phases: 6
   total_plans: 69
-  completed_plans: 67
+  completed_plans: 68
   percent: 35
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 08 — Typed Command Refusal
-Plan: 3 of 4
-Status: Executing; 08-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 08-02 executed: a typed skill or command that the user may not type is refused with Claude Code's text under every typed form, before every other `input` handler; D-RG8-01 to D-RG8-05 wait for the maintainer
+Plan: 4 of 4
+Status: Executing; 08-04 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 08-03 executed: scenarios pin that a refused line typed during a run is handled at once and reaches the run's next model call, that it runs no hook, run setting, `!` command, or fork, the five values that refuse, and that the model still starts a refused item unless `disable-model-invocation: true` also forbids it; D-RG8-01 to D-RG8-05 wait for the maintainer
 
 Progress: [████░░░░░░] 35%
 
@@ -886,6 +886,7 @@ archived milestone artifacts.
 | Phase 07 P07 | 45min | 3 tasks | 22 files |
 | Phase 08 P01 | 20min | 2 tasks | 13 files |
 | Phase 08 P02 | 47min | 3 tasks | 17 files |
+| Phase 08 P03 | 25min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -1278,6 +1279,8 @@ archived milestone artifacts.
 - [Phase 08]: D-RG8-04: PluginNames.notUserInvocable lists the Pi names of the refused skills and commands and keeps their aliases in the table; the alias menu leaves those aliases out, and Pi's own /skill: and template rows stay (a Pi limit)
 - [Phase 08]: D-RG8-01: an input handler registered before every other input handler of the extension refuses a typed skill or command that the user may not type; it posts one claude-typed-refusal message, /<typed name>, an empty line, and Claude Code's text, with triggerTurn false, and returns handled; no hook, run setting, expansion, ! command, fork, or model call sees the line (settled autonomously, pending the maintainer's review)
 - [Phase 08]: D-RG8-02: the refusal names the token as typed, with no slash and no arguments; a template or skill: token is tested as itself and an alias under aliasPiName(target), through one lookup shared with the typed expansion; a line from another extension and an SK-6 name pass; a plugin name table that cannot be loaded refuses nothing (settled autonomously, pending the maintainer's review)
+- [Phase 08]: Rule 13b holds on Pi 1.9.1: a refused line typed during a run is handled at once, and the run's next model call holds the refusal after the tool result (D-RG8-01)
+- [Phase 08]: No scenario proves the refusal's order against the run settings boundary: a refused line posts no user message, so the run settings change nothing either way; the hook scenario proves the order against the hooks bridge (T-08-05)
 
 ### mcp-4 decisions
 
@@ -1693,8 +1696,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T11:47:20.969Z
-Stopped at: Completed 08-02-PLAN.md
+Last session: 2026-12-19T12:32:46.632Z
+Stopped at: Completed 08-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
