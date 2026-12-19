@@ -513,6 +513,19 @@ export function createRunRecord(
     }
   }
 
+  // FMRUN-02 / NFR-2: a close at the start of a run that fails writes one
+  // debug line and leaves the session's model `current`, so the run's starts
+  // still open and their limits apply.
+  async function closeAtRunStart(current: PiModel | undefined): Promise<PiModel | undefined> {
+    try {
+      return await close(current);
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`the close at the run start failed: ${kind}`, "run-settings");
+      return current;
+    }
+  }
+
   // While the current model is one that the record switched to and the user
   // picked no model since, the session's model comes back, then the level:
   // the one to restore while the level is still the one the record set, else
@@ -560,7 +573,7 @@ export function createRunRecord(
       }
     },
     runStarting: async (prompt, model) => {
-      let current = await close(model);
+      let current = await closeAtRunStart(model);
       if (prompt === undefined) {
         return;
       }

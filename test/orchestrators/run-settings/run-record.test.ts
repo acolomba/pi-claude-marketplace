@@ -1072,6 +1072,49 @@ describe("runStarting", () => {
     ]);
   });
 
+  for (const { label, failure, kind } of [
+    { label: "throws an error", failure: new Error("session file"), kind: "Error" },
+    { label: "throws a text", failure: "session file", kind: "string" },
+  ]) {
+    test(`FMRUN-02: a close of the old record that ${label} at the run start still opens a start that no user message matched, with one debug line`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const level = sessionLevel("medium");
+      const record = createRunRecord(
+        {
+          ...level.pi,
+          appendEntry: (customType, data) => {
+            if (JSON.stringify(data) === JSON.stringify({ state: "closed" })) {
+              // eslint-disable-next-line @typescript-eslint/only-throw-error -- a throw that is not an Error is the case
+              throw failure;
+            }
+
+            level.pi.appendEntry(customType, data);
+          },
+        },
+        { env: {}, ownSwitches: createOwnModelSwitches() },
+      );
+      record.start({ effort: "high", limits: [] }, undefined);
+      record.expect("<skill>audit</skill>", { effort: "max", limits: ["Write"] });
+
+      // act
+      await record.runStarting("Rewritten audit.", undefined);
+
+      // assert
+      assert.deepStrictEqual(
+        { limits: record.limits(), level: level.pi.getThinkingLevel(), diagnostics },
+        {
+          limits: ["Write"],
+          level: "max",
+          diagnostics: [
+            `[run-settings] the close at the run start failed: ${kind}`,
+            "[run-settings] before_agent_start opened a start that no user message matched",
+          ],
+        },
+      );
+    });
+  }
+
   test("D-RG7-04: a typed start whose text a later handler rewrote switches the session to its model at the start of its run", async () => {
     // arrange
     const level = sessionLevel("low");
