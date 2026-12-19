@@ -488,11 +488,12 @@ export function createRunRecord(
     }
   }
 
-  // While the current model is one that the record switched to and the
-  // user picked no model since, the session's model comes back, then the
-  // level: the one to restore while the level is still the one the record set,
-  // else the level the user chose (D-RG7-04). Otherwise the level comes back while the level the record set
-  // is still current. A closed entry follows an open one.
+  // While the current model is one that the record switched to and the user
+  // picked no model since, the session's model comes back, then the level:
+  // the one to restore while the level is still the one the record set, else
+  // the level the user chose (D-RG7-04). Otherwise the level comes back while
+  // the level the record set is still current. A closed entry follows an open
+  // one.
   async function closeRecord(
     record: OpenRecord,
     current: PiModel | undefined,
