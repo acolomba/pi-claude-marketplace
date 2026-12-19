@@ -42,7 +42,7 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The switch is part of the Phase 5 run record: at the user message that starts the run, the model first, then the level. Pi resets the level at each model switch, so the record keeps the session's level also when the skill sets no effort.
 - With no `effort` in the skill, the level of the run is the one Pi gives that model. Claude Code uses the model's own default too.
 - At the end of the run, the session's model comes back, then its level, but only while the current model is still the one that the record set. A user who picks a model during the run keeps it.
-- A later typed start in the same run switches the model for the rest of the run. The return model stays the one from before the run. Claude Code runs such a line as a turn of its own, which Pi cannot do: a named difference.
+- A later typed start in the same run switches the model for the rest of the run. The return model stays the one from before the run, or the model that the user last picked during the run (amended 2026-12-19 after the code review, WR-06). Claude Code runs such a line as a turn of its own, which Pi cannot do: a named difference.
 - The model to restore goes into the session entry of Phase 5, so a crash heals at the next `session_start`, the model before the level. `pi.setModel` writes no user setting.
 
 ### Hooks (D-RG7-05)

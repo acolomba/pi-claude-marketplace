@@ -49,17 +49,18 @@
 //
 // FMRUN-05 / D-RG7-04: a typed start whose skill names a model that can run
 // switches the session to it at its user message, before the first model
-// call of the run, and the record keeps the model that the session had when
-// the record opened as the model to give back, also across a later typed
-// start. It reads the model and the level before it changes either, and a
-// switch to the session's own model is left out, because Pi resets the level
-// at every switch. At the end of the run the session's model comes back while
-// the current model is still one that the record set and the user picked no
-// model since the last typed start switched one, then the level. A start that
-// the model makes never switches the model (D-RG7-01). D-RG7-05: each switch
-// of the record holds its target in the mark, so the record's own
-// `model_select` changes nothing, and any other one is the user's pick, also
-// of the model that the record set.
+// call of the run, and the record keeps the session's model as the user last
+// set it as the model to give back: the model that the session had when the
+// record opened, or the model that the user picked last during the run, also
+// across a later typed start. It reads the model and the level before it
+// changes either, and a switch to the session's own model is left out,
+// because Pi resets the level at every switch. At the end of the run that
+// model comes back while the current model is still one that the record set
+// and the user picked no model since the last typed start switched one, then
+// the level. A start that the model makes never switches the model
+// (D-RG7-01). D-RG7-05: each switch of the record holds its target in the
+// mark, so the record's own `model_select` changes nothing, and any other one
+// is the user's pick, also of the model that the record set.
 //
 // D-RG5-07: a main Pi's record puts its limits in the variable that a
 // pi-subagents background child reads at load, and removes it at every close
@@ -110,8 +111,8 @@ export interface RunRecord {
   readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => Promise<void>;
   /**
    * Takes the level Pi set for a switch to `model` as the level the record
-   * set, and a switch after a typed start switched the model as the user's
-   * pick, unless the switch is the record's own.
+   * set, and the switch as the user's pick, the model that a later typed
+   * start gives back, unless the switch is the record's own.
    */
   readonly modelSelected: (model: PiModel) => void;
   /** The tool limits of every start of the open record, each once; none while closed. */
@@ -170,6 +171,8 @@ interface OpenRecord {
     | undefined;
   /** Whether the user picked a model since a typed start last switched one. */
   modelLeft: boolean;
+  /** The model that the user picked last while the record was open. */
+  lastPick: PiModel | undefined;
 }
 
 function sameModel(a: PiModel | undefined, b: ModelRef): boolean {
@@ -259,6 +262,7 @@ export function createRunRecord(
         opened: model,
         switched: undefined,
         modelLeft: false,
+        lastPick: undefined,
       };
     } else if (current !== (open.set ?? open.restore)) {
       open.restore = current;
@@ -364,11 +368,14 @@ export function createRunRecord(
   // FMRUN-05 / D-RG7-04: a typed start on `target` from the session's model
   // `current`. The open entry before the switch holds the level that Pi
   // replaces, and the effort is clamped against the target. The model to give
-  // back stays the one the session had when the record opened, and the start
-  // clears a pick of the user since the last switch. A failed switch keeps the
-  // target and any level Pi set in the record, so the end of the run gives the
-  // session's model and level back if Pi took the target anyway. Gives the
-  // model that the session is on after the start.
+  // back is the model that the user picked last in the run, else the one the
+  // session had when the record opened, and the start clears a pick of the
+  // user since the last switch. Pi does not serialize two switches, so a pick
+  // can land while the switch runs: when the switch then succeeds, the pick
+  // becomes the model to give back, whichever of the two Pi ran last. A failed
+  // switch keeps the target and any level Pi set in the record, so the end of
+  // the run gives the session's model and level back if Pi took the target
+  // anyway. Gives the model that the session is on after the start.
   async function typedStart(
     settings: RunSettings,
     target: PiModel,
@@ -382,7 +389,7 @@ export function createRunRecord(
     const before = pi.getThinkingLevel();
     const record = openRecord(before, current);
     record.switched = {
-      restoreModel: record.switched?.restoreModel ?? record.opened ?? current,
+      restoreModel: record.lastPick ?? record.switched?.restoreModel ?? record.opened ?? current,
       models: [target, ...(record.switched?.models ?? [])],
     };
     record.modelLeft = false;
@@ -390,13 +397,17 @@ export function createRunRecord(
     record.entered = true;
     const switched = await switchModel(target);
     const after = pi.getThinkingLevel();
-    const overwritten = switched && modelLeft(record);
-    if (overwritten) {
+    const pick = switched && modelLeft(record) ? record.lastPick : undefined;
+    if (pick !== undefined) {
+      record.switched = { ...record.switched, restoreModel: pick };
       record.modelLeft = false;
-      hookDebugLog("the switch to the start's model overwrote a model pick", "run-settings");
+      hookDebugLog(
+        "a model pick during the switch to the start's model becomes the model to give back",
+        "run-settings",
+      );
     }
 
-    if (overwritten || after !== before) {
+    if (pick !== undefined || after !== before) {
       append(openEntry(record, after));
     }
 
@@ -567,7 +578,8 @@ export function createRunRecord(
       }
 
       // The entry after a pick no longer names the models, so a session
-      // start keeps the pick.
+      // start keeps the pick, and a later typed start gives the pick back.
+      record.lastPick = model;
       let changed = false;
       if (record.switched !== undefined && !record.modelLeft) {
         record.modelLeft = true;

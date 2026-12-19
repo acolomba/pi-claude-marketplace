@@ -1429,7 +1429,7 @@ describe("a typed start on a model", () => {
     );
   });
 
-  test("D-RG7-04: a typed start after the user picked a model in the run gives back the model from before the run", async () => {
+  test("D-RG7-04: a typed start after the user picked a model in the run gives back the picked model", async () => {
     // arrange
     const level = sessionLevel("low");
     const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
@@ -1445,9 +1445,28 @@ describe("a typed start on a model", () => {
     // assert
     assert.deepStrictEqual(
       level.calls.filter((call) => call.startsWith("model ")),
-      ["model claude-haiku-5-5", "model claude-haiku-5-5", "model faux-1"],
+      ["model claude-haiku-5-5", "model claude-haiku-5-5", "model claude-opus-5-5"],
     );
-    assert.strictEqual(level.model(), FAUX);
+    assert.strictEqual(level.model(), OPUS);
+  });
+
+  test("D-RG7-04: a typed start after the user picked a model in a run that an effort opened gives back the picked model", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    record.start({ effort: "high", limits: [] }, FAUX);
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    await record.messageStarted(REVIEW, level.model());
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { switches: level.calls.filter((call) => call.startsWith("model ")), model: level.model() },
+      { switches: ["model claude-haiku-5-5", "model claude-opus-5-5"], model: OPUS },
+    );
   });
 
   test("D-RG7-04: a typed start in a run that an effort opened gives back the model the run opened on", async () => {
@@ -1622,7 +1641,7 @@ describe("a typed start on a model", () => {
     );
   });
 
-  test("D-RG7-04: a switch to the start's model that ends after a pick of the user gives the session's model back at the end, with one debug line", async (t) => {
+  test("D-RG7-04: a switch to the start's model that ends after a pick of the user gives the pick back at the end, with one debug line", async (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);
     const level = sessionLevel("low", undefined, { answers: ["hold"] });
@@ -1640,17 +1659,52 @@ describe("a typed start on a model", () => {
     assert.deepStrictEqual(
       { model: level.model(), calls: level.calls, diagnostics },
       {
-        model: FAUX,
+        model: OPUS,
         calls: [
           `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
           "model claude-haiku-5-5",
           `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
-          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
-          "model faux-1",
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU, restoreModel: { provider: "faux", id: "claude-opus-5-5" } })}`,
+          "model claude-opus-5-5",
           "set low",
           `entry ${JSON.stringify({ state: "closed" })}`,
         ],
-        diagnostics: ["[run-settings] the switch to the start's model overwrote a model pick"],
+        diagnostics: [
+          "[run-settings] a model pick during the switch to the start's model becomes the model to give back",
+        ],
+      },
+    );
+  });
+
+  test("D-RG7-04: a pick of the user that Pi runs after it took the start's model stays after the run, with one debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold"] });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, OPUS);
+    record.expect("<skill>plan</skill>", { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    const starting = record.messageStarted("<skill>plan</skill>", level.model());
+    level.release();
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    await starting;
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        model: level.model(),
+        switches: level.calls.filter((call) => call.startsWith("model ")),
+        diagnostics,
+      },
+      {
+        model: OPUS,
+        switches: ["model claude-opus-5-5", "model claude-haiku-5-5"],
+        diagnostics: [
+          "[run-settings] a model pick during the switch to the start's model becomes the model to give back",
+        ],
       },
     );
   });
