@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 08
-current_phase_name: Typed Command Refusal
-status: executing
-stopped_at: Completed 08-04-PLAN.md
-last_updated: "2026-12-19T13:07:37.566Z"
+current_phase: 09
+current_phase_name: Idle Notification Hook
+status: planning
+stopped_at: Phase 08 complete, ready to plan Phase 09
+last_updated: "2026-12-19T15:30:44.234Z"
 last_activity: 2026-12-19
-last_activity_desc: 08-04 executed (the evidence page, the docs, the rows D-RG8-01 to D-RG8-05 with three amendments, and the codebase maps); all four plans of Phase 8 are executed; the human verification of Phase 6 is still open
-state_head: 710cb64e2d892b3c1b471412fe311d3957b75b1d
+last_activity_desc: Phase 08 complete and verified; Phase 09 is next, and the human verification of Phase 6 is still open
+state_head: 31c43a83838536c45adcb325cf92324557a2d02b
 progress:
   total_phases: 17
-  completed_phases: 6
+  completed_phases: 7
   total_plans: 69
   completed_plans: 69
-  percent: 35
+  percent: 41
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-19 after runtime-gaps Phase 7)
+See: `.planning/PROJECT.md` (updated 2026-12-19 after runtime-gaps Phase 8)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 8 — Typed Command Refusal
+**Current focus:** Phase 9 — Idle Notification Hook
 
 ## Current Position
 
-Phase: 08 — Typed Command Refusal
-Plan: 4 of 4
-Status: Executing; all four plans of Phase 8 are executed, and the phase gate and verification are next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 08-04 executed: the evidence page `docs/research/claude-user-invocable.md`, the refusal in the compatibility, hooks, parity, PRD, and pi-code pages, the rows D-RG8-01 to D-RG8-05 with the amendments of D-CF1-09, D-CF2-09, and D-CF3-02, and the codebase maps; D-RG8-01 to D-RG8-05 wait for the maintainer; FMRUN-07 stays open until phase completion
+Phase: 09 — Idle Notification Hook
+Plan: Not started
+Status: Ready to plan. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Phase 08 complete: two review and fix passes, 17 of 17 threats closed, validation with one gap filled, and verification passed 15 of 15; FMRUN-07 is complete, and D-RG8-01 to D-RG8-06 with seven accepted risks wait for the maintainer
 
-Progress: [████░░░░░░] 35%
+Progress: [████░░░░░░] 41%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1700,7 +1700,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-19T13:07:34.838Z
-Stopped at: Completed 08-04-PLAN.md
+Stopped at: Phase 08 complete, ready to plan Phase 09
 Resume file: None
 
 ### Phase 2 completion-helper notes

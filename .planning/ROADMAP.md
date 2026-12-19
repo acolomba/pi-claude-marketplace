@@ -135,7 +135,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends (completed 2026-12-17)
 - [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
 - [x] **Phase 7: Skill and Command Model** - A typed skill or command with `model` runs on the mapped Pi model, if the maintainer accepts it (completed 2026-12-19)
-- [ ] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it
+- [x] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it (completed 2026-12-19)
 - [ ] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it
 - [ ] **Phase 10: Skill Frontmatter Hooks** - A skill's own `hooks` become active when the skill is invoked, if the maintainer accepts it
 - [ ] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it
@@ -422,7 +422,7 @@ Plans:
   2. If accepted: when the user types a `user-invocable: false` skill or command, the user sees Claude Code's refusal message, and the body is not sent to the model.
   3. If accepted: the model still runs the same command through the `run_plugin_command` tool.
   4. If accepted: each behavior has a cucumber scenario that fails without the change.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 
@@ -692,7 +692,7 @@ Plans:
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
 | 6. Forked Skills | 10/10 | In Progress | - |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
-| 8. Typed Command Refusal | 4/4 | In Progress | - |
+| 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 0/0 | Not started | - |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |

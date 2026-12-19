@@ -1445,6 +1445,14 @@ the 36 json-output requirements in
   value that cannot run gives one warning; and the extension's own switches
   run no `PostModelSwitch` hook -- runtime-gaps Phase 7 (FMRUN-05, settled
   autonomously, pending the maintainer's review)
+- ✓ A line that the user types to start a skill or command whose
+  `user-invocable` value does not spell true is refused with Claude Code's
+  text, in every typed form, with no model turn and before any hook, run
+  setting, `!` command, or fork; the refusal reads the staged file when the
+  line is typed; the alias menu leaves such an item out; the model can still
+  start it; and an item that also has `disable-model-invocation: true` starts
+  for nobody -- runtime-gaps Phase 8 (FMRUN-07, settled autonomously, pending
+  the maintainer's review)
 - ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
   `subagent` tool with Claude Code's field names, and `SubagentStart` and
   `SubagentStop` run once for each child: in a background child with full
@@ -3287,3 +3295,5 @@ _Last updated: 2026-12-19 after runtime-gaps Phase 7 completed. FMRUN-05 is veri
 _Last updated: 2026-12-19 after D-RG8-01 to D-RG8-05, settled autonomously and pending the maintainer's review, recorded the refusal of a typed skill or command whose `user-invocable` is not true: Claude Code's text under the typed line, the typed forms, the value rule, the alias menu, and the amendments of D-CF1-09, D-CF2-09, and D-CF3-02._
 
 _Last updated: 2026-12-19 after D-RG8-06, settled autonomously after the code review and pending the maintainer's review, recorded that a model's read of the `SKILL.md` of a skill with `disable-model-invocation: true` gives the plain file and starts nothing, and D-RG8-02 was amended so that the typed refusal reads the staged file._
+
+_Last updated: 2026-12-19 after runtime-gaps Phase 8 completed. FMRUN-07 is verified, and Validated gains the Phase 8 entry. Phase 6 (FMRUN-04) still waits for its human verification, so Validated has no Phase 6 entry yet._

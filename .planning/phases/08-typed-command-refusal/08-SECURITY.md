@@ -52,7 +52,7 @@ Source paths are relative to `extensions/pi-claude-marketplace/`. "The page" is 
 | T-08-14 | Tampering | a red-run change of `index.ts` left in the tree | low | mitigate | one `registerTypedRefusal(` call at HEAD, and the file is clean | closed |
 | T-08-15 | Information disclosure | machine paths in the docs | low | mitigate | no home, temp, or user path in the docs lines and the evidence page that the phase added (checked at the audit; no committed gate holds it) | closed |
 | T-08-16 | Repudiation | autonomous decisions that read as accepted | low | mitigate | all six D-RG8 rows say "settled autonomously" and "pending the maintainer's review" | closed |
-| T-08-17 | Spoofing | docs that claim more than the code does | low | mitigate | the page names Pi's own rows, print mode, the difference during a run, the two races, and the menu until `/reload` | closed |
+| T-08-17 | Spoofing | docs that claim more than the code does | low | mitigate | the page names Pi's own rows, print mode, the difference during a run, the four states in which a refused line still runs, and the menu until `/reload` | closed |
 
 *Status: open · closed*
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
@@ -68,8 +68,8 @@ Source paths are relative to `extensions/pi-claude-marketplace/`. "The page" is 
 | AR-08-03 | T-08-08, T-08-02 | Race 1: the refusal's read of the staged file fails, and the start's read of the same file a moment later succeeds. Refusing on a file that cannot be read would refuse with no evidence. The page and the D-RG8-02 row name it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
 | AR-08-04 | T-08-08 | Race 2: the file is rewritten to "not user-invocable" between the refusal's read and the start's read, by an update in another Pi process or by a hook. To close it, the start must apply the rule again, which needs its own decision. The page and the D-RG8-02 row name it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
 | AR-08-05 | T-08-03 | Pi's own `/skill:` and template rows stay in its menu, and the alias menu follows the table of the session until `/reload`. Both lines are refused when typed. Pi cannot hide a loaded skill or template. The page and the D-RG8-04 row say so. | Autonomous run, pending the maintainer's review | 2026-12-19 |
-| AR-08-06 | T-08-10 | A resolver that rejects passes the line on (NFR-2), so the line runs. It can reject only when Pi's own `getCommands()` or `ctx.cwd` throws. Only the D-RG8-02 row records it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
-| AR-08-07 | T-08-04 | The audit's flag UF-08-01: when the user or a Pi package supplies a prompt template whose file is named `skill:<plugin>-<name>.md`, the shared lookup judges that template, which is the user's own, and Pi then expands the skill of the same name. The refused skill's body reaches the model, not filled, with no `!` command, run setting, or fork. The template-first order is that of D-PG6-18 and is older than this phase. A colon in a file name is not possible on Windows. This row is its only record; the page does not name it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
+| AR-08-06 | T-08-10 | A resolver that rejects passes the line on (NFR-2), so the line runs. It can reject only when Pi's own `getCommands()` or `ctx.cwd` throws. The page and the D-RG8-02 row record it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
+| AR-08-07 | T-08-04 | The audit's flag UF-08-01: when the user or a Pi package supplies a prompt template whose file is named `skill:<plugin>-<name>.md`, the shared lookup judges that template, which is the user's own, and Pi then expands the skill of the same name. The refused skill's body reaches the model, not filled, with no `!` command, run setting, or fork. The template-first order is that of D-PG6-18 and is older than this phase. A colon in a file name is not possible on Windows. The page and the evidence page name it. | Autonomous run, pending the maintainer's review | 2026-12-19 |
 
 Notes from the audit that are not risks of their own:
 
@@ -86,6 +86,7 @@ Notes from the audit that are not risks of their own:
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-19 | 17 | 17 | 0 | gsd-security-auditor (ASVS level 1, block on high) at `cb4c1bb2`, after the second review fix pass |
+| 2026-12-19 | 17 | 17 | 0 | orchestrator, after the verification: the page and the evidence page now name the two states of AR-08-06 and AR-08-07; no code changed |
 
 ---
 
