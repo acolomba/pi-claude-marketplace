@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-08-PLAN.md
-last_updated: "2026-12-19T08:02:08.323Z"
+stopped_at: Completed 02-09-PLAN.md
+last_updated: "2026-12-19T08:40:52.195Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: bc84d40729a9ac63b8c39f7b2f77ed0c69ee4e7a
+state_head: 3f513ebe16ab61dd2b59298e513684a0add951f5
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 16
+  completed_plans: 17
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 9 of 16
+Plan: 10 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -702,6 +702,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P06 | 62min | 3 tasks | 17 files |
 | Phase 02 P07 | 43min | 2 tasks | 17 files |
 | Phase 02 P08 | 70min | 2 tasks | 19 files |
+| Phase 02 P09 | 36min | 2 tasks | 9 files |
 
 ## Decisions
 
@@ -732,6 +733,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: An unreadable other scope answers the holder unknown; the refusal of a placement for it comes with 02-08
 - [Phase 02]: A user placement into a shared workflow folder is refused with {unreadable} while the project's records cannot be read; with distinct folders those records are never read (D-SI-02, WISO-02)
 - [Phase 02]: A workflow is published with link(2), which fails when the name is taken, or with a check and a rename where hard links do not work; a target that another file took is named in the error but left out of onPlaced, because callers remove by name what onPlaced reports
+- [Phase 02]: An enable leaves out of its previous names each recorded workflow name that the other scope claims, so the commit refuses it as taken and names the holder instead of moving the file aside (D-SI-02, WISO-03)
+- [Phase 02]: workflowKeepFor keeps every name when the folders or the other scope's claims cannot be read, and reads nothing of the other scope while the folders are distinct (D-SI-02, WISO-06)
 
 ## Earlier Verification Checkpoint
 
@@ -994,8 +997,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T08:02:07.908Z
-Stopped at: Completed 02-08-PLAN.md
+Last session: 2026-12-19T08:40:51.794Z
+Stopped at: Completed 02-09-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
