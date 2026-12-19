@@ -10,6 +10,7 @@ import {
   PluginShapeError,
   PluginUpdateConcurrencyError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { partitionStagingWarnings } from "../../shared/staging-warnings.ts";
@@ -185,6 +186,11 @@ export function reinstallReasonsFromError(error: unknown): readonly ContentReaso
 
 /** The reason a typed reinstall failure names, by the failure's class. */
 function typedReinstallReason(error: unknown): ContentReason | undefined {
+  // D-SI-02: each refused placement carries its own reason.
+  if (error instanceof WorkflowPlacementRefusedError) {
+    return error.reason;
+  }
+
   if (error instanceof PluginShapeError) {
     return "source mismatch";
   }
@@ -248,15 +254,21 @@ function isLayerRefusal(error: unknown): error is LayerRefusal {
 /**
  * The failures whose message is safe as a rendered cause line: a layer
  * refusal, a held state lock, which names the lock file as the uninstall row
- * does (D-01), and an unreadable dependency walk, whose message is the walk's
- * path-free cause line (D-18-17).
+ * does (D-01), an unreadable dependency walk, whose message is the walk's
+ * path-free cause line (D-18-17), and a refused workflow placement, whose
+ * message names no path and says how to get past it (WISO-01).
  */
 function isRenderedCause(
   error: unknown,
-): error is LayerRefusal | StateLockHeldError | DependencyDeclarationsUnreadableError {
+): error is
+  | LayerRefusal
+  | StateLockHeldError
+  | DependencyDeclarationsUnreadableError
+  | WorkflowPlacementRefusedError {
   return (
     isLayerRefusal(error) ||
     error instanceof StateLockHeldError ||
+    error instanceof WorkflowPlacementRefusedError ||
     error instanceof DependencyDeclarationsUnreadableError
   );
 }

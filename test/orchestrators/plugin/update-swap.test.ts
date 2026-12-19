@@ -34,7 +34,10 @@ import {
   PluginUpdateConcurrencyError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
+import {
+  createRemovalOps,
+  pathExists,
+} from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
@@ -3306,3 +3309,48 @@ for (const { update, scope, scripts } of [
     verify(relateWorkflowDirs);
   });
 }
+
+test("WISO-01: a project update refuses when the workflow folders become shared after its first check, before its intent mark, and its retry lands", async (t) => {
+  // arrange
+  const { args, greetPath } = await seedWorkflowUpdate(t, {
+    scope: "project",
+    scripts: ["greet", "wave"],
+  });
+  const { stateJsonPath, stateLockFile, workflowsSavedDir, workflowsStagingDir } = args.locations;
+  const preflight = await preflightOf(args);
+  const stateBefore = await readFile(stateJsonPath, "utf8");
+  const lockHeldAtCheck: boolean[] = [];
+  const relateWorkflowDirs: RelateWorkflowDirs = async () => {
+    lockHeldAtCheck.push(await pathExists(stateLockFile));
+    return { kind: lockHeldAtCheck.length === 1 ? "distinct" : "shared" };
+  };
+
+  // act
+  const operation = swapPluginUpdate({ ...args, relateWorkflowDirs }, preflight, UPDATE_POLICY);
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowFolderSharedError);
+    assert.strictEqual(error.plugin, "hello@mp");
+    return true;
+  });
+  assert.deepStrictEqual(lockHeldAtCheck, [false, true]);
+  assert.strictEqual(await pathExists(stateLockFile), false);
+  assert.strictEqual(await readFile(stateJsonPath, "utf8"), stateBefore);
+  assert.deepStrictEqual(await readdir(workflowsSavedDir), ["hello:greet.json"]);
+  assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+  assert.deepStrictEqual(await readdir(workflowsStagingDir), []);
+
+  // arrange: the folders are distinct again
+  const retryPreflight = await preflightOf(args);
+
+  // act
+  const retried = await swapPluginUpdate(args, retryPreflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(retried.partition, "updated");
+  assert.deepStrictEqual((await readdir(workflowsSavedDir)).sort(), [
+    "hello:greet.json",
+    "hello:wave.json",
+  ]);
+});

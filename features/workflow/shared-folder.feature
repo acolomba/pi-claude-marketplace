@@ -107,3 +107,34 @@ Feature: Workflow shared folder
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
+
+  Scenario: A project reinstall at home is refused
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello again."};
+
+      return "Hello 2.";
+      """
+    Given the files of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | version | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | 1.0.0   | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the files of the project scope are unchanged
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:hello.json |

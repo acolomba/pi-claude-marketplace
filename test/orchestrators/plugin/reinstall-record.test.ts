@@ -18,6 +18,7 @@ import {
   PluginShapeError,
   PluginUpdateConcurrencyError,
   StateLockHeldError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import type { UpdateRunOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
@@ -361,6 +362,32 @@ test("FLR-01: a held state lock wrapped with cleanup failures carries lock held 
     cause: lock,
   });
   assert.strictEqual(outcome.cause, lock);
+});
+
+test("WISO-01: a refused workflow folder carries its own reason and the refusal as its cause", () => {
+  // arrange
+  const error = new WorkflowFolderSharedError("hello@mp", "shared");
+
+  // act
+  const outcome = recordReinstallOutcome({
+    partition: "failed",
+    name: "hello",
+    marketplace: "mp",
+    scope: "project",
+    error,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    partition: "failed",
+    name: "hello",
+    marketplace: "mp",
+    scope: "project",
+    notes: [`${error.message}\n\ncause: ${error.message}`],
+    reasons: ["workflow folder shared"],
+    cause: error,
+  });
+  assert.strictEqual(outcome.cause, error);
 });
 
 for (const { kind, reason } of [

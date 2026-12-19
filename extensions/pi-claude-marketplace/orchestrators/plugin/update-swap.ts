@@ -747,17 +747,25 @@ function nextUpdateStamp(previous: string): string {
  * strictly later than the stamp it replaces, so the ST-9 check sees an
  * overlapping run even when the version and the sha stay the same, and
  * `sRecord.resources.workflows` is widened, as CR-02 below says.
+ *
+ * D-SI-02: first of all, under the lock, it repeats the `assertWorkflowFolderFree`
+ * check of `assertNamesFree` for `workflows`, the candidate's names, because the
+ * folders can become one while the swap prepares. A refusal here leaves the
+ * record as it was.
  */
 async function markUpdateInProgress(
   args: ThreePhaseArgs,
   preflight: PluginPreflight,
   handles: PrepHandles,
+  workflows: readonly string[],
 ): Promise<void> {
   const { plugin, marketplace, locations } = args;
   const { fromVersion } = preflight;
   await withStateGuard(
     locations,
-    (s) => {
+    async (s) => {
+      await assertCandidateWorkflowFolderFree(args, workflows);
+
       const sMp = ownValue(s.marketplaces, marketplace);
       if (sMp === undefined) {
         throw new PluginUpdateConcurrencyError("marketplace-removed", plugin, marketplace);
@@ -1607,10 +1615,11 @@ export async function swapPluginUpdate(
     // occupied target refuses before the intent mark and changes nothing. The
     // commit repeats them for a file that appears in between.
     await assertAgentCommitTargets(handles.agents, { force: policy.overwrite });
-    await markUpdateInProgress(args, preflight, handles);
+    await markUpdateInProgress(args, preflight, handles, generatedNames.workflows);
   } catch (err) {
     // A target refusal or an intent-mark failure (typically ST-9
-    // stale-version): abort all prep handles + rethrow.
+    // stale-version, or a refused workflow folder): abort all prep handles +
+    // rethrow.
     throw errorWithCleanupFailures(err, await abortHandles(removalOps, handles));
   }
 
