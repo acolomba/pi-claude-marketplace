@@ -1403,6 +1403,32 @@ describe("a typed start on a model", () => {
     assert.strictEqual(level.model(), FAUX);
   });
 
+  test("D-RG7-04: the end of a run whose last typed start switched to the model from before the run switches no model and gives the level back", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { levelAtSwitch: "medium" });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    record.expect("<skill>plan</skill>", { effort: undefined, limits: [] }, FAUX);
+    await record.messageStarted(REVIEW, FAUX);
+    await record.messageStarted("<skill>plan</skill>", level.model());
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        model: level.model(),
+        switches: level.calls.filter((call) => call.startsWith("model ")),
+        tail: level.calls.slice(-2),
+      },
+      {
+        model: FAUX,
+        switches: ["model claude-haiku-5-5", "model faux-1"],
+        tail: ["set low", `entry ${JSON.stringify({ state: "closed" })}`],
+      },
+    );
+  });
+
   test("D-RG7-04: a typed start after the user picked a model in the run gives back the model from before the run", async () => {
     // arrange
     const level = sessionLevel("low");

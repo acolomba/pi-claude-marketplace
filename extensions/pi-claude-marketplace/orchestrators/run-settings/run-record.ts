@@ -428,7 +428,8 @@ export function createRunRecord(
   const pickWatches = new Set<{ pick?: PiModel }>();
 
   // D-RG7-04: switches the session from `current` back to `restoreModel`,
-  // then gives the level back: the one to restore while the level `level`
+  // with no switch when the session is already on it (R3), then gives the
+  // level back: the one to restore while the level `level`
   // that the end read is still the one the record set, else `level`. Pi does
   // not serialize two switches, so a pick of the user can land while the
   // switch back runs. The pick wins: the record switches to it again, as an
@@ -443,7 +444,7 @@ export function createRunRecord(
   ): Promise<PiModel | undefined> {
     const watch: { pick?: PiModel } = {};
     pickWatches.add(watch);
-    const back = await switchModel(restoreModel);
+    const back = sameModel(current, restoreModel) || (await switchModel(restoreModel));
     pickWatches.delete(watch);
     let model = back ? restoreModel : current;
     if (watch.pick === undefined) {
