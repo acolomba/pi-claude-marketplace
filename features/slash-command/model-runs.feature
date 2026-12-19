@@ -141,3 +141,72 @@ Feature: Slash command model runs
       | call | role | text        |
       | 2    | user | hello again |
     Then the model call 2 is not offered the tool "run_plugin_command"
+
+  Scenario: A command that the user may not type is refused when typed and runs through run_plugin_command
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "hidden" with this command file:
+      """
+      ---
+      description: Runs the hidden check.
+      user-invocable: false
+      ---
+
+      Run the hidden check.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool               | arguments                 |
+      |       | run_plugin_command | {"command":"demo:hidden"} |
+      | Done. |                    |                           |
+    When the user prompts "/demo:hidden"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /demo:hidden
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you.
+      """
+    When the user prompts "Run the hidden check for me."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                |
+      | 1    | user        | /demo:hidden\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you. |
+      | 1    | user        | Run the hidden check for me.                                                                                                        |
+      | 2    | user        | /demo:hidden\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you. |
+      | 2    | user        | Run the hidden check for me.                                                                                                        |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:hidden"}                                                                              |
+      | 2    | tool result | run_plugin_command returned: Run the hidden check.                                                                                  |
+
+  Scenario: A command that neither the user nor the model may start is refused when typed and refused by run_plugin_command
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "locked" with this command file:
+      """
+      ---
+      description: Runs for nobody.
+      user-invocable: false
+      disable-model-invocation: true
+      ---
+
+      Locked body.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool               | arguments                 |
+      |          | run_plugin_command | {"command":"demo:locked"} |
+      | Refused. |                    |                           |
+    When the user prompts "/demo:locked"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /demo:locked
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:locked" skill for you.
+      """
+    When the user prompts "Run the locked command."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                   |
+      | 1    | user        | /demo:locked\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:locked" skill for you.                                                                                                                                                                                    |
+      | 1    | user        | Run the locked command.                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | /demo:locked\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:locked" skill for you.                                                                                                                                                                                    |
+      | 2    | user        | Run the locked command.                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:locked"}                                                                                                                                                                                                                                                                 |
+      | 2    | tool result | run_plugin_command failed: Command demo:locked cannot be used with run_plugin_command due to disable-model-invocation. Ask the user to run /demo:locked themselves; it cannot be invoked via run_plugin_command. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation. |
