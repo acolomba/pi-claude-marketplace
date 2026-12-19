@@ -31,8 +31,8 @@ import { isUserInvocable } from "../domain/user-invocable.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
+import { isPathInside } from "../shared/path-containment.ts";
 
-import { liesUnder } from "./plugin/dependency-declaration-read.ts";
 import { aliasPiName, stagedResourcesDir } from "./skill-alias-state.ts";
 
 import type { TypedExpansion, TypedExpansionResolver } from "../bridges/hooks/index.ts";
@@ -280,9 +280,10 @@ function startedCommand(named: NamedItem, commands: readonly Command[]): ListedC
 /**
  * D-RG8-02 / D-RG8-03: whether the staged file of `listed` refuses the user,
  * read now. Only a file under the staged directory of its kind in one of the
- * scope roots `roots` is a plugin's; the user's own skill or template is never
- * refused. A file that cannot be read or parsed refuses nothing: the start's
- * own read of it follows, and the start aborts when that read fails too.
+ * scope roots `roots` is a plugin's, and a file on another Windows drive is not
+ * under it; the user's own skill or template is never refused. A file that
+ * cannot be read or parsed refuses nothing: the start's own read of it
+ * follows, and the start aborts when that read fails too.
  */
 async function stagedFileRefuses(
   listed: ListedCommand,
@@ -290,7 +291,7 @@ async function stagedFileRefuses(
   read: SkillAliasDependencies["readFile"],
 ): Promise<boolean> {
   const file = path.resolve(listed.command.sourceInfo.path);
-  if (!roots.some((root) => liesUnder(stagedResourcesDir(root, listed.source), file))) {
+  if (!roots.some((root) => isPathInside(stagedResourcesDir(root, listed.source), file))) {
     return false;
   }
 

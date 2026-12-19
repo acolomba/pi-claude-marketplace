@@ -8,6 +8,7 @@ import {
   PathContainmentError,
   SymlinkRefusedError,
   createPathSafetyGuard,
+  isPathInside,
 } from "../../extensions/pi-claude-marketplace/shared/path-containment.ts";
 
 import type { PathSafetyInspector } from "../../extensions/pi-claude-marketplace/shared/path-containment.ts";
@@ -77,6 +78,38 @@ test("SymlinkRefusedError exposes its complete symlink failure", () => {
     },
     expectedError,
   );
+});
+
+test("isPathInside counts the parent and a path below it as inside, and a climb or a prefix sibling as outside", () => {
+  // act
+  const verdicts = {
+    parent: isPathInside("/root/dir", "/root/dir"),
+    child: isPathInside("/root/dir", "/root/dir/a/b.md"),
+    climb: isPathInside("/root/dir", "/root/dir/../other/b.md"),
+    parentOfParent: isPathInside("/root/dir", "/root"),
+    prefixSibling: isPathInside("/root/dir", "/root/dir-old/b.md"),
+  };
+
+  // assert
+  assert.deepStrictEqual(verdicts, {
+    parent: true,
+    child: true,
+    climb: false,
+    parentOfParent: false,
+    prefixSibling: false,
+  });
+});
+
+test("isPathInside counts a child whose relative path is absolute, as on another Windows drive, as outside", (t) => {
+  // arrange
+  // Windows' path.relative from a parent on one drive to a child on another returns the child itself.
+  t.mock.method(path, "relative", (_from: string, to: string) => to);
+
+  // act
+  const inside = isPathInside("/root/dir", "/other/b.md");
+
+  // assert
+  assert.strictEqual(inside, false);
 });
 
 test("accepts a parent as its own child boundary", async (t) => {

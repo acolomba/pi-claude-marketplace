@@ -598,6 +598,29 @@ for (const { title, file } of [
   });
 }
 
+test("D-RG8-02: a skill whose path from the staged directory is absolute, as on another Windows drive, is not refused and its file is not read", async (t) => {
+  // arrange
+  // Windows' path.relative from a root on one drive to a file on another returns the file itself.
+  t.mock.method(path, "relative", (_from: string, to: string) => to);
+  const file = "/work/.pi/skills/notes/SKILL.md";
+  const pi = piWith([loaded("skill:notes", "skill", file)]);
+  const ctx = refusalContext(2);
+  const reads: string[] = [];
+  const resolve = createTypedRefusalResolver(
+    pi,
+    cacheOf(pi, NAMES),
+    stagedReads(new Map([[file, NOT_USER_INVOCABLE]]), reads),
+  );
+
+  // act
+  const refusal = await resolve("/skill:notes", ctx);
+
+  // assert
+  assert.deepStrictEqual({ refusal, reads }, { refusal: undefined, reads: [] });
+  verify(pi);
+  verify(ctx);
+});
+
 test("D-RG8-02: a staged file that cannot be read refuses nothing and writes one debug line", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
