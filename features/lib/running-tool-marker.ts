@@ -21,8 +21,8 @@ const MARKER_DEADLINE_MS = 10_000;
 
 const MARKER_POLL_MS = 50;
 
-// Polls until `file` exists, and fails once the deadline passes.
-async function awaitMarker(file: string): Promise<void> {
+/** Polls until `file` exists, and fails once the deadline passes. */
+export async function awaitMarker(file: string): Promise<void> {
   const deadline = Date.now() + MARKER_DEADLINE_MS;
   while (!existsSync(file)) {
     if (Date.now() > deadline) {
