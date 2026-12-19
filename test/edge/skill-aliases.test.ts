@@ -2111,3 +2111,21 @@ test("D-RG8-04: the menu leaves out the alias of a skill the user may not type a
     prefix: "/demo:qu",
   });
 });
+
+test("D-RG8-04: the menu keeps Pi's own row of a command the user may not type and adds no alias of it", async () => {
+  // arrange
+  const nativeItems = [
+    { value: "demo:hidden", label: "demo:hidden", description: "Runs the hidden check." },
+  ];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/demo:h",
+    nativeItems,
+    new Map([["demo:hush", { kind: "command", name: "demo:hidden", menu: NO_MENU }]]),
+    new Set(["demo:hidden"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/demo:h" });
+});

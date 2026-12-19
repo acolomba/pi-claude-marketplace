@@ -306,7 +306,7 @@ Feature: Skill frontmatter
       | demo-greet | Greets a person by name. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md |
       | demo-skill | A skill of demo 1.0.0.   | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
 
-  Scenario: A skill that is not user-invocable stays listed, because pi cannot hide a skill's slash command
+  Scenario: A skill that is not user-invocable stays in pi's own list of skills, because pi cannot hide a skill's slash command
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
       """
       ---

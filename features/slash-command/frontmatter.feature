@@ -113,7 +113,7 @@ Feature: Slash command frontmatter
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
-  Scenario: A command that is not user-invocable is still listed, because pi cannot hide a template
+  Scenario: A command that is not user-invocable stays in pi's own list of commands, because pi lists every template it loads
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
