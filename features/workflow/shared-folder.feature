@@ -165,3 +165,120 @@ Feature: Workflow shared folder
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | false   |
+
+  Scenario: Applying a project config at home refuses the workflow plugin and installs the others
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | fixtures    | other  |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | error    | true         | A plugin operation has failed. | Reconcile   | 1              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures  | demo  | failed    | workflow folder shared | project |         | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |             |                 |       |                  |
+    Then the saved workflows directory of the project holds no files
+    Then the installation record of the project scope holds these plugins:
+      | id             | version | enabled |
+      | other@fixtures | 1.0.0   | true    |
+
+  Scenario: A load with autoapply on refuses the workflow plugin at home
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": true }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | fixtures    | other  |         |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | error    | true         | A plugin operation has failed. | Reconcile   | 1              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures  | demo  | failed    | workflow folder shared | project |         | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |             |                 |       |                  |
+    Then the saved workflows directory of the project holds no files
+    Then the installation record of the project scope holds these plugins:
+      | id             | version | enabled |
+      | other@fixtures | 1.0.0   | true    |
+
+  Scenario: Re-enabling a plugin with a project config at home is refused when the config is applied
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project", which warned
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   | true    |
+    Given the files of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   |
+      | fixtures         | project           | demo@fixtures | demo | will enable |         | project |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | error    | false        | A plugin operation has failed. | Reconcile   | 1              | 0              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+    Then the files of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |
+
+  Scenario: A project install at home whose dependency has a workflow is refused before another dependency moves
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.0.0   |              |
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install lib@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies    |
+      | app  | 1.0.0   | lib@^2.0.0,demo |
+      | lib  | 2.0.0   |                 |
+      | demo | 1.0.0   |                 |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | error    | false        | Some plugin operations have failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name          | status | reasons                | scope   | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | app@fixtures  | app           | failed | dependency failed      | project |                                                                                                                                                                                                                  |                 |       |                  |
+      | fixtures         | project           | demo@fixtures | demo@fixtures | failed | workflow folder shared | project | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+    Then the files of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | lib@fixtures | 1.0.0   | true    |

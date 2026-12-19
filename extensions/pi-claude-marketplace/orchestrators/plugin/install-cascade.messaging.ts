@@ -4,6 +4,7 @@ import {
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
   InstallMarketplaceAddError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import { printable } from "../../shared/notification-mcp.ts";
@@ -581,7 +582,8 @@ function memberCause(
 
 /**
  * The member arm's brace: a rollback partial, else the reason a direct install
- * reads -- a failed marketplace add's own reason, or the git host's refusal.
+ * reads -- a failed marketplace add's or a refused workflow placement's own
+ * reason (D-SI-02), or the git host's refusal.
  */
 function memberReasons(
   subject: Extract<CascadeFailureSubject, { readonly kind: "member" }>,
@@ -590,7 +592,10 @@ function memberReasons(
     return ["rollback partial"];
   }
 
-  if (subject.error instanceof InstallMarketplaceAddError) {
+  if (
+    subject.error instanceof InstallMarketplaceAddError ||
+    subject.error instanceof WorkflowPlacementRefusedError
+  ) {
     return [subject.error.reason];
   }
 
@@ -616,9 +621,9 @@ function failureFacts(subject: CascadeFailureSubject, rootKey: string): CascadeF
   // The member resolved cleanly and its own six-phase ledger then failed, so
   // there is no cascade reason to add -- the ledger's error IS the fact. A
   // rollback that could not finish is named on the same terms the
-  // single-plugin failure row names it; otherwise a git host that refused the
-  // member's clone reads the reason a direct install reads (INR-01), and any
-  // other throw leaves the empty brace the renderer suppresses.
+  // single-plugin failure row names it; otherwise the member reads the reason
+  // a direct install reads (INR-01, `memberReasons`), and any other throw
+  // leaves the empty brace the renderer suppresses.
   return {
     key: subject.key,
     reasons: memberReasons(subject),

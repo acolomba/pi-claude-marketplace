@@ -100,7 +100,7 @@ import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
 import {
   notify,
   notifyDiagnostic,
@@ -1002,7 +1002,9 @@ function installedRowDegradation(
  * rollback partials carries its redacted chain and the redacted phases
  * (MIM-03, D-PL6-12). Otherwise an enable whose re-clone failed on a git
  * command carries the git failure's redacted chain, so the row shows the
- * remedy and git's output (D-SG-31), and any other failure carries neither.
+ * remedy and git's output (D-SG-31), a refused workflow placement carries the
+ * refusal, which names the way out (D-SI-02), and any other failure carries
+ * neither.
  */
 function enableFailureFields(result: {
   readonly error: Error;
@@ -1018,7 +1020,10 @@ function enableFailureFields(result: {
     };
   }
 
-  const cause = redactedGitFailure(result.error);
+  const cause =
+    result.error instanceof WorkflowPlacementRefusedError
+      ? result.error
+      : redactedGitFailure(result.error);
   return cause === undefined ? {} : { cause };
 }
 

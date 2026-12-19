@@ -966,7 +966,8 @@ async function assertDirectoryPinSatisfied(
 /**
  * UPD-DEP-D1: whether the ledger would install one plugin, decided with no
  * write: the PI-15 / PI-3 / PI-4 preflight behind the same installability
- * gate, then the PI-6 name check, then the D-PL4-04 refusal of an agent
+ * gate, then the PI-6 name check, then the D-SI-02 refusal of a project
+ * workflow folder that is the user's, then the D-PL4-04 refusal of an agent
  * target that holds a file the agents commit would not replace. It runs over
  * a copy of `state`, and a marketplace only the user scope records is read
  * from the user record rather than added (D-MF-04), so a refused plan adds
@@ -1004,6 +1005,15 @@ export async function previewInstall(
     opts.scope,
     generatedNames,
     removePluginRecord(preview, opts.marketplace, opts.plugin),
+  );
+  await assertWorkflowFolderFree(
+    {
+      cwd: opts.cwd,
+      scope: opts.scope,
+      plugin: `${opts.plugin}@${opts.marketplace}`,
+      workflows: generatedNames.workflows,
+    },
+    opts.relateWorkflowDirs,
   );
   await assertAgentTargetsFree(
     locations,

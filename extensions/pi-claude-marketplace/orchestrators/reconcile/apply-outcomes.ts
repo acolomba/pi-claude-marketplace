@@ -34,6 +34,7 @@ import {
   PluginShapeError,
   StateLockHeldError,
   withoutCleanupLeaks,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
@@ -354,7 +355,8 @@ export interface PluginEnableFailedOutcome extends PluginOutcomeBase, CloneNoted
   /**
    * The redacted failure chain when an enable leaves work to recover manually,
    * or when its re-clone failed on a git command, so the row shows the remedy
-   * and git's output (D-SG-31).
+   * and git's output (D-SG-31), or a refused workflow placement, which names
+   * the way out (D-SI-02).
    */
   readonly cause?: Error;
   /** Failed undo steps, with every cause redacted at the apply boundary. */
@@ -821,7 +823,8 @@ export type PerEntryOutcome =
  *
  * INR-01: a git host that refused a clone reads the reason a direct install
  * reads (`classifyGitHostFailure`) before the probe fallback, which would call
- * it `{unreadable}`, and a failed marketplace add reads the reason it carries.
+ * it `{unreadable}`, and a failed marketplace add or a refused workflow
+ * placement (D-SI-02) reads the reason it carries.
  * The probe fallback classifies the error behind a cleanup leak (INR-02).
  *
  * Exported for direct unit-test exercise of the closed-set mapping
@@ -840,7 +843,7 @@ export function classifyOrchestratorThrow(err: unknown): ContentReason {
     return "version conflict";
   }
 
-  if (err instanceof InstallMarketplaceAddError) {
+  if (err instanceof InstallMarketplaceAddError || err instanceof WorkflowPlacementRefusedError) {
     return err.reason;
   }
 
@@ -942,7 +945,8 @@ function redactedDependencyCascadeError(error: DependencyCascadeError): Dependen
 /**
  * The cause the row of a failed install with no rollback partials carries:
  * a dependency-cascade failure's redacted rebuild (RESV-06), a directory pin's
- * refusal, built from names and ranges alone (GV-01), the install's own failed
+ * refusal, built from names and ranges alone (GV-01), a refused workflow
+ * placement, built from names alone (D-SI-02), the install's own failed
  * marketplace add's redacted chain (D-MF-04, D-SG-31), and otherwise a git
  * failure's redacted chain (D-SG-31). Any other failure has none.
  *
@@ -954,7 +958,10 @@ function installFailureCause(error: Error): Error | undefined {
     return redactedDependencyCascadeError(error);
   }
 
-  if (error instanceof DirectoryPinUnsatisfiedError) {
+  if (
+    error instanceof DirectoryPinUnsatisfiedError ||
+    error instanceof WorkflowPlacementRefusedError
+  ) {
     return error;
   }
 
@@ -1030,8 +1037,9 @@ function showsFailedDependency(
  *
  * RESV-06 / D-SG-31: otherwise the row carries the cause
  * `installFailureCause` gives: a dependency-cascade failure's, a directory
- * pin's refusal (GV-01), the install's own failed marketplace add's (D-MF-04),
- * or a git failure's, and no other. Redact defensively (T-55-02-02 /
+ * pin's refusal (GV-01), a refused workflow placement's (D-SI-02), the
+ * install's own failed marketplace add's (D-MF-04), or a git failure's, and no
+ * other. Redact defensively (T-55-02-02 /
  * T-53-02-02) -- the closure/constraint arms build their message from keys and
  * version constraints alone, but a dependency's own ledger failure or a git
  * failure can carry a path anywhere in its cause chain. `causeChainTrailer`

@@ -15,6 +15,7 @@ import {
   DirectoryPinUnsatisfiedError,
   GitCommandError,
   InstallMarketplaceAddError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { notifyWithContext } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
@@ -1557,6 +1558,32 @@ describe("composeCascadeFailureMessage", () => {
         "● official [user]",
         "  ⊘ formatter@tools (failed) {version conflict}",
         '    cause: "formatter" from the Anthropic Directory is pinned to its listed commit (version 1.0.0), which does not satisfy ^2.0.0 required by "helper".',
+        "  ⊘ helper (failed) {dependency failed}",
+      ].join("\n"),
+    });
+  });
+
+  test("WISO-01: a member whose workflow folder is refused reads the refusal's reason", () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "member",
+      key: "formatter@tools",
+      error: new WorkflowFolderSharedError("formatter@tools", "shared"),
+      rollbackPartials: [],
+    };
+
+    // act
+    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
+
+    // assert
+    assert.deepStrictEqual(emitted, {
+      severity: "error",
+      message: [
+        "Some plugin operations have failed.",
+        "",
+        "● official [user]",
+        "  ⊘ formatter@tools (failed) {workflow folder shared}",
+        "    cause: formatter@tools has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
         "  ⊘ helper (failed) {dependency failed}",
       ].join("\n"),
     });

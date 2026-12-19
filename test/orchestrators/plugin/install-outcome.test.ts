@@ -68,6 +68,7 @@ import type {
   ExtensionState,
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { DirectoryRelation } from "../../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Phase } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
@@ -4347,6 +4348,47 @@ test("D-PL4-04: previewInstall refuses an agent target a user's file holds and w
   assert.strictEqual(await readFile(target, "utf8"), "User's own agent.\n");
   await assert.rejects(readFile(locations.agentsIndexPath), { code: "ENOENT" });
   assert.deepStrictEqual(seeded.state, stateBefore);
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] satisfies DirectoryRelation[]) {
+  test(`WISO-01: previewInstall refuses a project plugin with a workflow while the workflow folders are ${relation.kind}, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-preview-workflow-");
+    const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
+    const filesBefore = await readdir(environment.root, { recursive: true });
+
+    // act
+    const preview = previewInstall(seeded.state, locationsFor("project", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      relateWorkflowDirs: () => Promise.resolve(relation),
+    });
+
+    // assert
+    await assert.rejects(preview, (error: unknown) => {
+      assert.ok(error instanceof WorkflowFolderSharedError);
+      assert.strictEqual(error.plugin, "empty@marketplace");
+      assert.strictEqual(error.relation, relation.kind);
+      return true;
+    });
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), filesBefore);
+  });
+}
+
+test("WISO-01: previewInstall admits a project plugin with no workflows while the workflow folders are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-no-workflow-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["alpha"] } });
+
+  // act & assert
+  await assert.doesNotReject(
+    previewInstall(seeded.state, locationsFor("project", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    }),
+  );
 });
 
 test("UPD-DEP-D1: previewInstall throws the PI-6 conflict with a name another plugin owns", async (t) => {

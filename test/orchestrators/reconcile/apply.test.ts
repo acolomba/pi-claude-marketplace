@@ -3891,6 +3891,45 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
+  test("WISO-01: an enable whose workflow folder is shared names the way out and leaves the plugin disabled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedCommentedAdapterScope(t, "enable-workflow-shared", {
+      trees: { flow: { workflow: true } },
+      declared: { "flow@mp": {} },
+      recorded: { flow: { enabled: false } },
+      owners: [],
+    });
+    const projectWorkflows = path.dirname(project.workflowsSavedDir);
+    const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+    await mkdir(projectWorkflows, { recursive: true });
+    await mkdir(path.dirname(userWorkflows), { recursive: true });
+    await symlink(projectWorkflows, userWorkflows);
+    const stateBefore = await loadState(project.extensionRoot);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n" +
+          "\n" +
+          "● mp [project]\n" +
+          "  ⊘ flow (failed) {workflow folder shared}\n" +
+          "    cause: flow@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.\n" +
+          "\n" +
+          "Reconcile: 1 failure",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await loadState(project.extensionRoot), stateBefore);
+    assert.deepStrictEqual(await readdir(projectWorkflows), []);
+    verifyBoundary();
+  });
+
   test("ENBL-18: a plugin declared disabled is unstaged while a sibling whose unstage is refused reports its own row", async (t) => {
     // arrange
     const { cwd, denyWrites, project } = await createHermeticScopes(t, "disable-mixed");
