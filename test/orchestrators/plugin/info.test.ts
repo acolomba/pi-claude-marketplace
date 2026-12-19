@@ -12141,6 +12141,68 @@ test("HEVT-02 / D-RG3-02: info shows one note for a matcher that two hooks sourc
   });
 });
 
+function idleMismatchNote(matcher: string): string {
+  return (
+    `    note: hook on Notification (matcher "${matcher}") does not match idle_prompt, ` +
+    "the one notification type that Pi raises: it never runs"
+  );
+}
+
+test("D-RG9-03: info shows one note for a Notification matcher whose group holds two hooks", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      Notification: [{ matcher: "permission_prompt", hooks: [SWITCH_HANDLER, SWITCH_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      Notification",
+          idleMismatchNote("permission_prompt"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG9-03: info shows one note for each event that holds the same matcher, PostModelSwitch first", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      Notification: [{ matcher: "x", hooks: [SWITCH_HANDLER] }],
+      PostModelSwitch: [{ matcher: "x", hooks: [SWITCH_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      Notification",
+          "      PostModelSwitch",
+          matcherMismatchNote("x"),
+          idleMismatchNote("x"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("HTYP-01: hook notes follow the skills path and workflow notes, in declaration order", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

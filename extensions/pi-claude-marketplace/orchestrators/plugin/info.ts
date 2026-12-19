@@ -1183,16 +1183,19 @@ async function previewFileAdvisories(
 }
 
 /**
- * HEVT-02 / D-RG3-02: the first hook of each distinct matcher, in declaration
- * order, so a matcher gets one note however many hooks it holds.
+ * HEVT-02 / D-RG3-02 / D-RG9-03: the first hook of each distinct event and
+ * matcher, in the order of the mismatches, so a matcher gets one note per event
+ * however many hooks it holds. The key is a JSON pair, so no matcher text can
+ * collide with another pair.
  */
 function distinctMatchers(
   hooks: MaterializablePlugin["hookMatcherMismatches"],
 ): NonNullable<MaterializablePlugin["hookMatcherMismatches"]> {
   const seen = new Set<string>();
   return (hooks ?? []).filter((hook) => {
-    const first = !seen.has(hook.matcher);
-    seen.add(hook.matcher);
+    const key = JSON.stringify([hook.event, hook.matcher]);
+    const first = !seen.has(key);
+    seen.add(key);
     return first;
   });
 }
