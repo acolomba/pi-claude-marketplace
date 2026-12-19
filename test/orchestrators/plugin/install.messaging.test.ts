@@ -13,6 +13,7 @@ import {
   PROMOTED_ROW_REASONS,
   withCloneNote,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   appendLeakToError,
   GitCommandError,
@@ -914,6 +915,38 @@ describe("composeInstallFailureMessage", () => {
       severity: "error",
       needsReload: false,
     });
+  });
+
+  test("WISO-02: a taken workflow name fails the row with its reason and a cause that names the holder and no path", () => {
+    // arrange
+    const refusal = new WorkflowTargetOccupiedError("helper:scan", "project");
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: refusal,
+      plugin: "helper",
+      scope: "user",
+      version: "1.0.0",
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "failed",
+      name: "helper",
+      reasons: ["workflow name taken"],
+      scope: "user",
+      version: "1.0.0",
+      cause: refusal,
+      severity: "error",
+      needsReload: false,
+    });
+    assert.strictEqual(
+      refusal.message,
+      'workflow "helper:scan" is already installed by the project scope',
+    );
   });
 });
 
