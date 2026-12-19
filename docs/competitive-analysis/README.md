@@ -61,7 +61,8 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 - Plugin option values and a `configure` command: USRCFG-01.
 - `http`, `prompt`, and `agent` hook handlers: HOOK-20 covers `prompt` and `mcp_tool` only.
 - `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block do not reach a foreground child of pi-subagents: SAGAP-01.
-- `Setup`, `Notification`, and `InstructionsLoaded`: no item. We read these as Pi capability gaps.
+- `Notification`: runs for `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). Pi has no source for the other notification types.
+- `Setup` and `InstructionsLoaded`: no item. We read these as Pi capability gaps.
 - Output styles: OUTSTYLE-01.
 - Plugin `settings.json` `agent`: no item.
 - MCP `headersHelper`: MCP-04, for pi-mcp-adapter only.
@@ -73,7 +74,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: HOOK-20 covers two of them.
-- `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We cannot do that for a foreground child of pi-subagents: SAGAP-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: no item.
+- `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We cannot do that for a foreground child of pi-subagents: SAGAP-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: runs since runtime-gaps (D-RG9-01 to D-RG9-04).
 - Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`. The `hooks` field of `plugin.json` is closed in runtime-gaps by D-RG2-01 to D-RG2-03, and the matchers `Agent` and `Task` by D-RG4-01.
 - Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`. `model` is closed in runtime-gaps by D-RG7-01 to D-RG7-07.
@@ -175,7 +176,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **`headersHelper` under Pi's built-in MCP:** Pi sends only static headers. `@anthara/pi-claude` reports a way around this with stated limits. Nobody here has verified it.
 - **LSP servers:** the PRD lists the kind as not bridged. Nobody has checked whether Pi has an LSP client.
 - **Channels:** this means a rebuild of the allowlist, the opt-in, and the permission relay. The PRD puts it out of scope.
-- **`Notification`, `CwdChanged`, `Setup`:** Pi has no matching event or mode. Two projects bridge parts of these with their own timers and flags.
+- **`Notification`, `CwdChanged`, `Setup`:** Pi has no matching event or mode. Pi raises no notification of its own, so we run `idle_prompt` from our own clock since runtime-gaps (D-RG9-01 to D-RG9-04). Two other projects bridge parts of these events with their own timers and flags.
 - **`ConfigChange`, `InstructionsLoaded`:** their matchers name Claude settings paths and Claude context files.
 - **`subagentStatusLine`:** nobody has checked Pi for an equivalent.
 - **Process exit codes:** `claude plugin` is a shell command that exits 0 or 1. Ours runs inside a session, so there is no process to exit.

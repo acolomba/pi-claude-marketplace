@@ -84,7 +84,7 @@ Ordered by how directly each one bears on a Claude plugin that a user installs t
 04. Output styles, with `force-for-plugin`. `[S]`
 05. Skill and command frontmatter: `effort`, `context: fork`, `disallowed-tools`, `hooks`, and a working `user-invocable: false`. `[S]` `[D]`
 06. Expansion of a skill on the model's path, through the `plugin_skill` tool. `[S]`
-07. `Notification` with `idle_prompt`. `[S]`
+07. `Notification` with `idle_prompt`. `[S]` We run it too since runtime-gaps (D-RG9-01 to D-RG9-04).
 08. Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`. `[D]` We map `Agent` and `Task` to pi-subagents' tool since runtime-gaps (D-RG4-01).
 09. MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension. `[S]`
 10. Plugin option values that the user saved in Claude Code. `[S]`
@@ -153,7 +153,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | A way to call a tool of a server that Pi or the adapter connects                                                                                                 | M    |
 | PC-05 | `SubagentStart` and `SubagentStop`                               | SAGAP-01 to SAGAP-07       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-05. Start context for a foreground child stays a pi-subagents gap (SAGAP-01)                                   | L    |
 | PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | None. Closed in runtime-gaps by D-RG3-01 to D-RG3-05                                                                                                             | S    |
-| PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | The upstream timing rule, read from the documents or the binary                                                                                                  | S    |
+| PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | None. Closed in runtime-gaps by D-RG9-01 to D-RG9-04                                                                                                             | S    |
 | PC-08 | `PreToolUse` for a typed `!` line                                | None                       | `[N]`                      | Research: does Claude Code run hooks for a typed shell line                                                                                                      | S    |
 | PC-09 | Map the pi-subagents tool to `Agent` and `Task` in hook matchers | None                       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-03                                                                                                             | S    |
 | PC-10 | `model` and `effort` on a typed skill or command                 | None                       | Yes                        | None. Closed in runtime-gaps by D-RG5-01 to D-RG5-07 for `effort` and D-RG7-01 to D-RG7-07 for `model`                                                           | M    |
@@ -185,7 +185,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-06, `PostModelSwitch`.** HKMS-01 already holds the design. pi-code adds one data point: it matches the matcher against the Pi model id, and sends `requested_model: null`. We closed it in runtime-gaps: the matcher reads Claude Code's name of the model (D-RG3-01), and `requested_model` is the Pi model id.
 
-**PC-07, `idle_prompt`.** A timer after the end of a turn, cancelled by input, by the next turn, and by a session switch. The other `Notification` types stay unsupported. The cost is one more ⚠ row: an event that we support for one type only.
+**PC-07, `idle_prompt`.** Closed in runtime-gaps by D-RG9-01 to D-RG9-04, with Claude Code's rule. The hook runs 60 seconds after a run ends in Pi's terminal. The first key, a submitted line, a new run, a `/reload`, or a session switch cancels it, and the clock waits while a background run of pi-subagents runs. The other `Notification` types stay unsupported, so the event is a ⚠ row: one that we support for one type only.
 
 **PC-09, the `Agent` matcher.** Closed in runtime-gaps by D-RG4-01 to D-RG4-03. A matcher or an `if` of `Agent` or `Task` runs on a call of pi-subagents' tool that starts one child, with Claude Code's `tool_input` form.
 

@@ -63,9 +63,9 @@ Dependencies resolve, including `allowCrossMarketplaceDependenciesOn` (from the 
 | Settings `env`         | User settings always. Project settings after the project is trusted                                                   |
 | Workflows              | Not mentioned                                                                                                         |
 
-The hook events it lists and we do not run: `Setup`, `FileChanged`, `Notification`, `InstructionsLoaded`, `PostToolBatch`, `WorktreeCreate`, and `WorktreeRemove`. It bridges `Setup` from its own `--init` and `--maintenance` flags, and `FileChanged` from its own file watcher.
+The hook events it lists and we do not run: `Setup`, `FileChanged`, `InstructionsLoaded`, `PostToolBatch`, `WorktreeCreate`, and `WorktreeRemove`. It bridges `Setup` from its own `--init` and `--maintenance` flags, and `FileChanged` from its own file watcher.
 
-It also lists `PostModelSwitch`, which we run on Pi's `model_select` event since runtime-gaps (D-RG3-01 to D-RG3-05), and `SubagentStart` and `SubagentStop`, which we run for the children of pi-subagents since runtime-gaps (D-RG4-01 to D-RG4-05). It runs its own subagents through its own `Agent` tool. Our start context and blocks do not reach a foreground child of pi-subagents (SAGAP-01).
+It also lists `PostModelSwitch`, which we run on Pi's `model_select` event since runtime-gaps (D-RG3-01 to D-RG3-05), and `SubagentStart` and `SubagentStop`, which we run for the children of pi-subagents since runtime-gaps (D-RG4-01 to D-RG4-05), and `Notification`, which we run for `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). It runs its own subagents through its own `Agent` tool. Our start context and blocks do not reach a foreground child of pi-subagents (SAGAP-01).
 
 ## Trust
 
@@ -83,7 +83,8 @@ Each row names where we track the item. "Out of scope" refers to the scope decis
 | `http`, `prompt`, and `agent` hook handlers               | Yes                | HOOK-20 covers `prompt` and `mcp_tool` only                                                        |
 | `FileChanged`                                             | Yes                | HOOK-18                                                                                            |
 | Start context and a block for every subagent              | Yes                | SAGAP-01, a pi-subagents gap. We run `SubagentStart` and `SubagentStop` since D-RG4-01 to D-RG4-05 |
-| `Setup`, `Notification`, `InstructionsLoaded`             | Yes                | None. We read these as Pi capability gaps                                                          |
+| `Notification`                                            | Yes                | None. We run `idle_prompt` since D-RG9-01 to D-RG9-04. Pi has no source for the other types        |
+| `Setup`, `InstructionsLoaded`                             | Yes                | None. We read these as Pi capability gaps                                                          |
 | Output styles                                             | Yes                | None                                                                                               |
 | Plugin `settings.json` `agent`                            | Yes                | None. CORE-04 covers an inert file only                                                            |
 | MCP `headersHelper`                                       | Yes                | MCP-04, for pi-mcp-adapter only                                                                    |
