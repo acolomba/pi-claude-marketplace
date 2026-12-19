@@ -577,6 +577,33 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
   verify(keepFor);
 });
 
+test("D-SI-02: cascadeUnstagePlugin removes no workflow of a disabled record and does not ask which to keep", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-disabled");
+  const otherPath = await seedWorkflowEnvelope(locations, "sample:greet");
+  const otherBytes = await readFile(otherPath);
+  const record: PluginRecord = { ...pluginRecord({ workflows: ["sample:greet"] }), enabled: false };
+  const keepFor = mock<WorkflowKeepFor>({ exactParams: true, name: "keep" });
+
+  // act
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd, keepFor);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: true,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: ["sample"],
+      mcpServers: [],
+      workflows: [],
+    },
+  });
+  assert.deepStrictEqual(await readFile(otherPath), otherBytes);
+  verify(keepFor);
+});
+
 test("cascadeUnstagePlugin reports an empty workflows axis for an empty inventory", async (t) => {
   // arrange
   const { cwd, locations } = await createProjectScope(t, "cascade-workflows-empty");

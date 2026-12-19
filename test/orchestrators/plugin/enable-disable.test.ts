@@ -2517,6 +2517,41 @@ test("WISO-04: a disable in a shared workflow folder keeps the file the project 
   });
 });
 
+test("WISO-04: the undo of a failed enable keeps the file the project scope claimed meanwhile and removes the others", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: the claim lands after the enable placed its files, and before
+    // its last step fails
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir, statePath } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    const placed: string[] = [];
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async writeConfigEntries() {
+          placed.push(...(await workflowEntriesOf(savedDir)));
+          await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+          throw new Error("config write denied");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await enable({ ...args, ctx, enable: true });
+
+    // assert
+    assert.deepStrictEqual(placed, ["foo-plugin:greet.json", "foo-plugin:wave.json"]);
+    assert.match(soleRow(notifications).message, /\(failed\)[\s\S]*config write denied/);
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    const { plugins } = (await loadState(path.dirname(statePath))).marketplaces["acme-plugins"]!;
+    assert.strictEqual(plugins["foo-plugin"]!.enabled, false);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // WLIF-06: the reload remedy for a command whose envelope is gone
 // ---------------------------------------------------------------------------

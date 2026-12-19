@@ -510,3 +510,51 @@ Feature: Workflow shared folder ownership
       | marketplace name | marketplace scope | id            | name | status      | reasons                | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | uninstalled | stale workflow command | project | 1.0.0   |
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Uninstalling a disabled project plugin leaves the user's workflow alone
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello."};
+
+      return "Hello 1.";
+      """
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project", which warned
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | warning  | true         | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons                       | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | requires pi-dynamic-workflows | user  | 1.0.0   |
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:hello.json |
+    Then the saved workflow file "demo:hello.json" of the project holds this text:
+      """
+      {
+        "name": "demo:hello",
+        "description": "Says hello.",
+        "script": "export const meta = {name:\"hello\",description:\"Says hello.\"};\n\nreturn \"Hello 1.\";"
+      }
+      """
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the installation record of the project scope holds no plugins

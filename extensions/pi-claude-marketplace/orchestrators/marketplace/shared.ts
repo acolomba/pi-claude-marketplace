@@ -41,7 +41,7 @@ import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { loadState } from "../../persistence/state-io.ts";
+import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { WorkflowsUnstageRefusedError, type McpWrittenFile } from "../../shared/errors-bridges.ts";
@@ -62,7 +62,10 @@ import { createPluginTransportContext } from "../github-transport.ts";
 import { workflowKeepFor } from "../workflow-claims.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
-import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
+import type {
+  UnstageWorkflowFailure,
+  UnstageWorkflowsResult,
+} from "../../bridges/workflows/types.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -513,6 +516,30 @@ function droppedMcpServers(
 }
 
 /**
+ * D-SI-02: removes the workflow files a record claims, except the ones
+ * `keepFor` holds back. A disabled record keeps its names (ENBL-18) but holds
+ * no file, so a file at one of them belongs to another owner: nothing is
+ * removed, and `keepFor` is not asked.
+ */
+async function unstageRecordedWorkflows(
+  installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
+  locations: ScopedLocations,
+  cwd: string,
+  keepFor: typeof workflowKeepFor,
+): Promise<UnstageWorkflowsResult> {
+  if (isRecordedButDisabled(installedPlugin)) {
+    return unstagePluginWorkflows({ locations, previousWorkflowNames: [] });
+  }
+
+  const previousWorkflowNames = installedPlugin.resources.workflows;
+  return unstagePluginWorkflows({
+    locations,
+    previousWorkflowNames,
+    keep: await keepFor(cwd, locations.scope, previousWorkflowNames),
+  });
+}
+
+/**
  * D-02: hand-rolled per-plugin cascade. PU-1 order (skills → commands →
  * agents → hooks → MCP → workflows). D-03 fail-fast: the FIRST bridge throw halts THIS
  * plugin and the plugin lands in failedPlugins[] in the caller; already
@@ -530,7 +557,8 @@ function droppedMcpServers(
  * names it could not remove identify executable files left on disk.
  *
  * D-SI-02 / WISO-04: the two scopes of `cwd` can save their workflows in one
- * folder, so `keepFor` says which of the record's workflow files stay.
+ * folder, so `keepFor` says which of the record's workflow files stay. A
+ * disabled record removes none.
  */
 export async function cascadeUnstagePlugin(
   plugin: string,
@@ -612,12 +640,12 @@ export async function cascadeUnstagePlugin(
     // source: the source may have changed since the install, and the envelope
     // on disk is the one the record names. Envelopes live outside every scope
     // root, so nothing else will ever find them.
-    const previousWorkflowNames = installedPlugin.resources.workflows;
-    const workflowsResult = await unstagePluginWorkflows({
+    const workflowsResult = await unstageRecordedWorkflows(
+      installedPlugin,
       locations,
-      previousWorkflowNames,
-      keep: await keepFor(cwd, locations.scope, previousWorkflowNames),
-    });
+      cwd,
+      keepFor,
+    );
     dropped.workflows = [...workflowsResult.removedNames];
 
     if (workflowsResult.failed.length > 0) {
