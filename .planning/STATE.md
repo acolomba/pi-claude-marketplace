@@ -4,17 +4,17 @@ milestone: scope-isolation
 milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
-status: executing
-stopped_at: Completed 02-15-PLAN.md
-last_updated: "2026-12-19T13:49:54.955Z"
+status: verifying
+stopped_at: Completed 02-16-PLAN.md
+last_updated: "2026-12-19T14:32:28.495Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: 9148147d566b1c2d55ae7eadea4000ee67ad09dc
+state_head: c186da02c8682280365fb1c3469fd254b55a161e
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 23
+  completed_plans: 24
   percent: 0
 ---
 
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
 Plan: 16 of 16
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 02 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -709,6 +709,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P13 | 41min | 2 tasks | 20 files |
 | Phase 02 P14 | 62min | 2 tasks | 4 files |
 | Phase 02 P15 | 52min | 2 tasks | 15 files |
+| Phase 02 P16 | 42min | 3 tasks | 14 files |
 
 ## Decisions
 
@@ -752,6 +753,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: A folder that another process makes during the folder check is resolved again, and one path that is missing for one check and there for the other counts as shared (D-SI-02)
 - [Phase 02]: The load sends the workflow folder warning after the generation warnings and before autoapply, so it names the plugins that were there when the load started (WISO-05)
 - [Phase 02]: An autoapply load that itself places the first project workflow warns at the next load (WISO-05)
+- [Phase 02]: The docs state that an update whose new workflow name is taken is refused after its other components were replaced, and promise no change to that (D-SI-02)
+- [Phase 02]: The docs name only a user-scope install or a start from the project's own folder as the way out of a shared workflow folder (D-SI-02)
 
 ## Earlier Verification Checkpoint
 
@@ -1014,8 +1017,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T13:49:54.570Z
-Stopped at: Completed 02-15-PLAN.md
+Last session: 2026-12-19T14:32:28.033Z
+Stopped at: Completed 02-16-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

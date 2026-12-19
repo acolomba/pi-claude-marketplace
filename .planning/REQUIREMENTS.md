@@ -23,12 +23,12 @@ changing policy or paths.
 
 ### Shared workflow directories
 
-- [ ] **WISO-01**: A new project installation at home cannot silently publish a workflow to other projects, even when its generated name is unique.
-- [ ] **WISO-02**: Installing a workflow with an occupied name in either scope preserves the existing file and ownership, including with `--partial`.
-- [ ] **WISO-03**: Re-enabling a disabled plugin cannot replace or claim a workflow installed by the other scope during the disabled period.
-- [ ] **WISO-04**: Update, rollback, uninstall and reset preserve the other scope's workflow bytes and installation record, including when older records claim the same name.
-- [ ] **WISO-05**: Users can identify a shared workflow destination and recover safely without losing existing installations or silently changing the engine's search paths.
-- [ ] **WISO-06**: With distinct destinations, same-name user and project workflows retain independent lifecycles and the engine's usual discovery order.
+- [x] **WISO-01**: A new project installation at home cannot silently publish a workflow to other projects, even when its generated name is unique.
+- [x] **WISO-02**: Installing a workflow with an occupied name in either scope preserves the existing file and ownership, including with `--partial`.
+- [x] **WISO-03**: Re-enabling a disabled plugin cannot replace or claim a workflow installed by the other scope during the disabled period.
+- [x] **WISO-04**: Update, rollback, uninstall and reset preserve the other scope's workflow bytes and installation record, including when older records claim the same name.
+- [x] **WISO-05**: Users can identify a shared workflow destination and recover safely without losing existing installations or silently changing the engine's search paths.
+- [x] **WISO-06**: With distinct destinations, same-name user and project workflows retain independent lifecycles and the engine's usual discovery order.
 
 ## Verification
 
@@ -58,11 +58,11 @@ No additional features are proposed.
 | ISO-04 | Phase 1 | Complete |
 | ISO-05 | Phase 1 | Complete |
 | ISO-06 | Phase 1 | Complete |
-| WISO-01 | Phase 2 | Pending |
-| WISO-02 | Phase 2 | Pending |
-| WISO-03 | Phase 2 | Pending |
-| WISO-04 | Phase 2 | Pending |
-| WISO-05 | Phase 2 | Pending |
-| WISO-06 | Phase 2 | Pending |
+| WISO-01 | Phase 2 | Complete |
+| WISO-02 | Phase 2 | Complete |
+| WISO-03 | Phase 2 | Complete |
+| WISO-04 | Phase 2 | Complete |
+| WISO-05 | Phase 2 | Complete |
+| WISO-06 | Phase 2 | Complete |
 
 All 12 requirements map to exactly one phase each.
