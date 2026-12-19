@@ -1641,6 +1641,65 @@ describe("a typed start on a model", () => {
     );
   });
 
+  test("FMRUN-02: a run start after a close under way that fails still opens a start that no user message matched", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold"] });
+    const record = createRunRecord(
+      {
+        ...level.pi,
+        appendEntry: (customType, data) => {
+          if (JSON.stringify(data) === JSON.stringify({ state: "closed" })) {
+            throw new Error("session file");
+          }
+
+          level.pi.appendEntry(customType, data);
+        },
+      },
+      { env: {}, ownSwitches: createOwnModelSwitches() },
+    );
+    record.expect(REVIEW, { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    const settling = record.settle(level.model());
+    record.expect("<skill>plan</skill>", { effort: undefined, limits: ["Write"] });
+
+    // act
+    const starting = record.runStarting("Rewritten plan.", level.model());
+    level.release();
+    await assert.rejects(settling, { message: "session file" });
+    await starting;
+
+    // assert
+    assert.deepStrictEqual(record.limits(), ["Write"]);
+  });
+
+  test("D-RG5-01: a run start of a new session does not take the model that a close of the old session leaves", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold"] });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    const settling = record.settle(level.model());
+    await record.sessionStarted(branchOf(), OPUS, noLookup);
+    record.expect("<skill>plan</skill>", { effort: undefined, limits: [] }, HAIKU);
+
+    // act
+    const starting = record.runStarting("Rewritten plan.", OPUS);
+    level.release();
+    await settling;
+    await starting;
+
+    // assert
+    assert.strictEqual(
+      level.calls.filter((call) => call.includes("restoreModel")).at(-1),
+      `entry ${JSON.stringify({
+        state: "open",
+        restore: "low",
+        set: "low",
+        restoreModel: { provider: "faux", id: "claude-opus-5-5" },
+        model: { provider: "faux", id: "claude-haiku-5-5" },
+      })}`,
+    );
+  });
+
   test("D-RG7-04: a switch to the start's model that ends after a pick of the user gives the pick back at the end, with one debug line", async (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);

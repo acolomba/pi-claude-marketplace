@@ -123,8 +123,8 @@ export interface RunRecord {
    */
   readonly agentLimitLost: () => boolean;
   /**
-   * Drops the record and every pending start without touching the level,
-   * then heals the model and the level that the last run settings entry of
+   * Drops the record, every pending start, and every close under way
+   * without touching the level, then heals the model and the level that the last run settings entry of
    * `branch` left, for the session's model `model`. `lookup` gives the model
    * of Pi's registry that a provider and id name and that has a key.
    */
@@ -497,13 +497,15 @@ export function createRunRecord(
   // Closes the open record and gives the session's model that the close
   // leaves. The record is taken before the first await, so a later close finds
   // none and gives the model that the latest close still under way leaves
-  // (D-RG5-01).
+  // (D-RG5-01), or `current` when that close fails, because its own caller
+  // reports the failure.
   async function close(current: PiModel | undefined): Promise<PiModel | undefined> {
     const record = open;
     open = undefined;
     clearChild();
     if (record === undefined) {
-      return [...closing].at(-1) ?? current;
+      const latest = [...closing].at(-1);
+      return latest === undefined ? current : latest.catch(() => current);
     }
 
     const closed = closeRecord(record, current);
@@ -617,6 +619,9 @@ export function createRunRecord(
     sessionStarted: async (branch, model, lookup) => {
       open = undefined;
       pending.length = 0;
+      // A run start of the new session does not wait for the close of a run
+      // of the old one, nor read the model that it leaves.
+      closing.clear();
       clearChild();
       const entry = lastRunSettingsEntry(branch);
       if (entry?.state !== "open") {
