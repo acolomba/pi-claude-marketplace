@@ -459,8 +459,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload |
       | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | workflow kept | project | 1.0.0   |
     Then the installation record bytes of the user scope are unchanged
     Then the installation record of the project scope holds no plugins
 
@@ -485,8 +485,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload |
       | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
-      | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user    | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope   | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled | workflow kept | user    | 1.0.0   |
     Then the installation record bytes of the project scope are unchanged
     Then the installation record of the user scope holds no plugins
 

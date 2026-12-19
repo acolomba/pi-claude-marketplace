@@ -315,8 +315,8 @@ export type Reason =
   // D-SI-02 / WISO-02: a placement was refused because the target name holds
   // another installation's file or a file this extension did not install.
   | "workflow name taken"
-  // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope's
-  // records also claim.
+  // D-SI-02 / WISO-04: a removal kept a workflow file, because the other scope's
+  // records claim it too or could not be read.
   | "workflow kept";
 
 /** Reasons that describe a content row rather than marketplace absence. */
@@ -536,10 +536,9 @@ export interface PluginReinstalledMessage extends TransitionMessageBase, Revisio
 /**
  * Uninstalled plugin row.
  *
- * WR-06: `reasons` carries the data disposition (`data kept`) and nothing else
- * today. The field is optional, so every producer that has nothing to report --
- * `marketplace remove`'s per-plugin rows, the default uninstall -- composes the
- * brace-less row.
+ * WR-06: `reasons` carries what the removal left to say, such as the data
+ * disposition (`data kept`). The field is optional, so a producer that has
+ * nothing to report composes the brace-less row.
  */
 export interface PluginUninstalledMessage extends TransitionMessageBase {
   readonly status: "uninstalled";
@@ -553,8 +552,11 @@ export interface PluginUninstalledMessage extends TransitionMessageBase {
    * the removal took a workflow envelope off disk, and the command that envelope
    * registered stays live until a reload.
    *
-   * That is the only fact a realized removal has left to state. Absent `reasons`
-   * renders the brace-less row byte-for-byte: `composeReasons` returns
+   * D-SI-02 / WISO-04: it also admits the `workflow kept` token -- the removal
+   * left a workflow file in place, because the other scope claims it too or its
+   * claims could not be read. A removal of several workflows can state both
+   * facts, and the stale command comes first. Absent `reasons` renders the
+   * brace-less row byte-for-byte: `composeReasons` returns
    * `""` for an undefined list and `joinTokens` collapses the empty slot.
    *
    * MSG-SD-3: every marker policy maps `uninstalled` to off (D-12), so an

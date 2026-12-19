@@ -7642,6 +7642,199 @@ test("WISO-04: uninstall --prune hands its working folder to the removal of the 
   });
 });
 
+/** The real cascade, which also reports a kept workflow when it removes `plugin`. */
+function keepingWorkflowOf(plugin: string): typeof cascadeUnstagePlugin {
+  return async (name, marketplace, locations, installed, cwd) => {
+    const outcome = await cascadeUnstagePlugin(name, marketplace, locations, installed, cwd);
+    return name === plugin ? { ...outcome, keptWorkflows: [`${plugin}:greet`] } : outcome;
+  };
+}
+
+/**
+ * Seeds the plugin "hello" with one workflow in the project scope of the home
+ * folder, where the user scope saves its workflows too once
+ * PI_CODING_AGENT_DIR is unset (D-SI-02).
+ */
+async function seedHomeProjectPlugin(home: string): Promise<{
+  readonly userStatePath: string;
+  readonly workflowEnvelope: string;
+}> {
+  delete process.env.PI_CODING_AGENT_DIR;
+  const user = locationsFor("user", home);
+  await mkdir(user.extensionRoot, { recursive: true });
+  const { workflowEnvelope } = await seedFullPlugin(
+    locationsFor("project", home),
+    "mp",
+    "hello",
+    home,
+  );
+  return { userStatePath: user.stateJsonPath, workflowEnvelope };
+}
+
+const WORKFLOW_KEPT_REPORT: NotifyRecord = {
+  message:
+    "● mp [project]\n  ○ hello v0.0.1 (uninstalled) {workflow kept}\n\n/reload to pick up changes",
+};
+
+test("WISO-04: an uninstall names the workflow it kept because the user scope claims it", async () => {
+  await withHermeticEnvironment("uninstall-kept-claimed-", async ({ home }) => {
+    // arrange
+    const { workflowEnvelope } = await seedHomeProjectPlugin(home);
+    const projectState = await loadState(locationsFor("project", home).extensionRoot);
+    await seedState(locationsFor("user", home).extensionRoot, projectState);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [WORKFLOW_KEPT_REPORT]);
+    assert.equal(await pathExists(workflowEnvelope), true);
+  });
+});
+
+test("WISO-04: an uninstall names the workflow it kept because the user scope's records cannot be read", async () => {
+  await withHermeticEnvironment("uninstall-kept-unreadable-", async ({ home }) => {
+    // arrange
+    const { userStatePath, workflowEnvelope } = await seedHomeProjectPlugin(home);
+    await writeFile(userStatePath, "{ not json", "utf8");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [WORKFLOW_KEPT_REPORT]);
+    assert.equal(await pathExists(workflowEnvelope), true);
+  });
+});
+
+test("WISO-04: an orchestrated uninstall returns workflowKept and sends nothing", async () => {
+  await withHermeticEnvironment("uninstall-kept-orchestrated-", async ({ cwd }) => {
+    // arrange
+    await seedFullPlugin(locationsFor("project", cwd), "mp", "hello", cwd);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    const outcome = await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      cascade: keepingWorkflowOf("hello"),
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      status: "uninstalled",
+      name: "hello",
+      version: "0.0.1",
+      workflowKept: true,
+    });
+    assert.deepStrictEqual(notifications, []);
+  });
+});
+
+test("WISO-04: an uninstall that fails after its cascade kept a workflow does not name it", async () => {
+  await withHermeticEnvironment("uninstall-kept-unsaved-", async ({ cwd }) => {
+    // arrange
+    await seedFullPlugin(locationsFor("project", cwd), "mp", "hello", cwd);
+    const uninstall = createUninstallPlugin(
+      {
+        ...REAL_UNINSTALL_TRANSACTION,
+        commitPluginRemoval: () => {
+          throw new Error("the record is busy");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstall({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      cascade: () =>
+        Promise.resolve({
+          ok: true,
+          dropped: {
+            skills: [],
+            commands: [],
+            agents: [],
+            hooks: [],
+            mcpServers: [],
+            workflows: [],
+          },
+          keptWorkflows: ["hello:greet"],
+        }),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● mp [project]\n" +
+          "  ⊘ hello v0.0.1 (failed) {unreadable}\n    cause: the record is busy",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+for (const { keeper, primaryReasons, prunedReasons } of [
+  { keeper: "x", primaryReasons: " {workflow kept}", prunedReasons: "{dependency pruned}" },
+  { keeper: "d1", primaryReasons: "", prunedReasons: "{dependency pruned, workflow kept}" },
+]) {
+  test(`WISO-04: uninstall --prune names the kept workflow only on the row of ${keeper}, which kept it`, async () => {
+    await withHermeticEnvironment("uninstall-kept-prune-", async ({ cwd }) => {
+      // arrange
+      await seedPruneLayers(locationsFor("project", cwd), cwd, {});
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallXWithPrune(ctx, run, cwd, keepingWorkflowOf(keeper));
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "● mp [project]\n" +
+            `  ○ x v0.0.1 (uninstalled)${primaryReasons}\n` +
+            `  ○ d1 v0.0.1 (uninstalled) ${prunedReasons}\n` +
+            "\n" +
+            "● mp2 [project]\n" +
+            "  ○ o v0.0.1 (uninstalled) {dependency pruned}\n" +
+            "  ○ d2 v0.0.1 (uninstalled) {dependency pruned}\n" +
+            "\n" +
+            "/reload to pick up changes",
+        },
+      ]);
+    });
+  });
+}
+
 test("PRUNECFG-01: a dependency that fails to unstage keeps its enabled: false entry", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-prune-config-failed-member-"));

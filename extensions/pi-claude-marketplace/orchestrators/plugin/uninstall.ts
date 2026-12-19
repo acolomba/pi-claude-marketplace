@@ -176,12 +176,17 @@ export type UninstallPluginNotifications =
  * the caller to show, set only when non-empty. A failed uninstall can carry
  * them too, because the cascade can rewrite the MCP file before a later step
  * fails.
+ *
+ * D-SI-02 / WISO-04: `workflowKept` says that the removal left a workflow file
+ * in place, because the other scope claims it too or its claims could not be
+ * read. Present only when true (NREG-01).
  */
 export type UninstallPluginOutcome =
   | {
       readonly status: "uninstalled";
       readonly name: string;
       readonly version?: string;
+      readonly workflowKept?: true;
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     }
   | { readonly status: "converged"; readonly name: string }
@@ -933,6 +938,7 @@ async function removeDependencyMember(args: {
         plugin: member.plugin,
         version: member.record.version,
         keepData: args.keepData,
+        workflowKept: outcome.keptWorkflows !== undefined,
       }),
       removed: true,
       hooksDropped: true,
@@ -1415,6 +1421,11 @@ function emitKeptInstalled(args: {
   return { status: "converged", name: args.plugin };
 }
 
+/** D-SI-02 / NREG-01: the `workflowKept` member, omitted when nothing was kept. */
+function workflowKeptMember(workflowKept: boolean): { readonly workflowKept?: true } {
+  return workflowKept ? { workflowKept: true } : {};
+}
+
 /**
  * RECON-03: returns `UninstallPluginOutcome` in orchestrated mode and
  * `undefined` in standalone mode (after firing the standalone notify()).
@@ -1546,6 +1557,9 @@ async function runUninstallOutcome(
   // sentinel. Assigned the moment the cascade returns, ahead of the failure
   // split, so the failing arms see what was already dropped.
   let retiredWorkflowCommand = false;
+  // D-SI-02 / WISO-04: did this removal leave a workflow file in place? A
+  // failed cascade never reports one, so only the success row carries it.
+  let workflowKept = false;
   const routeEffect = { removeAfterSave: false };
   // LAYER-05 / LAYER-08: the skipped row of an uninstall that uninstalled
   // nothing.
@@ -1631,6 +1645,7 @@ async function runUninstallOutcome(
       // skills -> commands -> agents -> mcp).
       const localOutcome = await cascade(plugin, marketplace, locations, installed, cwd);
       retiredWorkflowCommand = localOutcome.dropped.workflows.length > 0;
+      workflowKept = localOutcome.keptWorkflows !== undefined;
       mcpConfigNotices.push(...(localOutcome.mcpConfigNotices ?? []));
 
       // TR-03: split the failure handling by cause type.
@@ -1811,6 +1826,7 @@ async function runUninstallOutcome(
     status: "uninstalled",
     name: plugin,
     ...(removedVersion !== undefined && { version: removedVersion }),
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
   if (orchestrated) {
@@ -1827,6 +1843,7 @@ async function runUninstallOutcome(
     keepData,
     dependents,
     staleWorkflowCommand: retiredWorkflowCommand,
+    workflowKept,
   });
   notifyWithContext(
     ctx,
