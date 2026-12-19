@@ -1,18 +1,20 @@
 /**
  * @fileoverview Steps about where an install saves a plugin's workflows: the
- * project's own saved workflows directory, and the user's workflow directory,
- * which a project install leaves alone (D-LOC-01).
+ * project's own saved workflows directory, the links that can redirect it
+ * (D-SI-02), and the user's workflow directory, which a project install leaves
+ * alone (D-LOC-01).
  *
  * The profile Pi runs with `PI_CODING_AGENT_DIR` set to the sandbox agent
  * directory, so the workflow engine's directory of the user is
- * `<agent dir>/workflows`.
+ * `<agent dir>/workflows`. A Pi that runs with the variable unset has the
+ * user's directory at `.pi/workflows` under the sandbox home.
  */
 
 import assert from "node:assert/strict";
-import { readdir } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -36,8 +38,47 @@ async function filesUnder(dir: string): Promise<string[]> {
 }
 
 function projectSavedDirectory(world: ScenarioWorld): string {
-  return path.join(world.tokens.projectDir, ".pi", "workflows", "saved");
+  return path.join(projectWorkflowsFolder(world), "saved");
 }
+
+function projectWorkflowsFolder(world: ScenarioWorld): string {
+  return path.join(world.tokens.projectDir, ".pi", "workflows");
+}
+
+function missingWorkflowsFolder(world: ScenarioWorld): string {
+  return path.join(world.tokens.home, "missing-workflows");
+}
+
+// A cloned repository can commit such a link (WISO-01).
+Given(
+  "this project's .pi\\/workflows folder is a symbolic link to the user's workflow folder",
+  async function (this: ScenarioWorld) {
+    const target = path.join(this.tokens.home, ".pi", "workflows");
+    const link = projectWorkflowsFolder(this);
+    await mkdir(target, { recursive: true });
+    await symlink(target, link);
+    assert.strictEqual(await realpath(link), await realpath(target));
+  },
+);
+
+// WISO-01: whether the two workflow folders are one cannot be told, so their
+// relation is uncertain.
+Given(
+  "this project's .pi\\/workflows folder is a symbolic link to a folder that does not exist",
+  async function (this: ScenarioWorld) {
+    const link = projectWorkflowsFolder(this);
+    await symlink(missingWorkflowsFolder(this), link);
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+    await assert.rejects(stat(link), { code: "ENOENT" });
+  },
+);
+
+Then(
+  "the folder that this project's .pi\\/workflows link names still does not exist",
+  async function (this: ScenarioWorld) {
+    await assert.rejects(lstat(missingWorkflowsFolder(this)), { code: "ENOENT" });
+  },
+);
 
 Then(
   "the saved workflows directory of the project holds these files:",

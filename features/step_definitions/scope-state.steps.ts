@@ -191,6 +191,17 @@ Given(
   },
 );
 
+// D-SI-02: the saved workflow folders of the two scopes are separate, until a
+// link makes them one.
+Given(
+  'pi runs in this project with the environment variable "PI_CODING_AGENT_DIR" unset',
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirVariableUnset("project");
+    assert.strictEqual(this.scopeRoot("user"), path.join(this.tokens.home, ".pi", "agent"));
+    assert.strictEqual(this.scopeRoot("project"), path.join(this.tokens.projectDir, ".pi"));
+  },
+);
+
 // D-SI-01: Pi takes a relative agent folder as spelled, and the two roots
 // stay distinct.
 Given(

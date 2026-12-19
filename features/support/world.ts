@@ -522,8 +522,8 @@ export class ScenarioWorld extends World {
   // scope root.
   private piAgentDirectory: string | undefined = undefined;
   // The working folder of the scenario's Pi when `usePiAtHome()` or
-  // `usePiWithAgentDirVariableUnset()` started it in the sandbox home; while
-  // set, its `.pi` folder is the project scope root.
+  // `usePiWithAgentDirVariableUnset()` chose it; while set, its `.pi` folder
+  // is the project scope root.
   private piWorkingDirectory: string | undefined = undefined;
 
   /**
@@ -1074,12 +1074,13 @@ export class ScenarioWorld extends World {
    * derives its agent folder, `.pi/agent` under the sandbox home, and its
    * workflow folder, `.pi/workflows` under that home, from HOME, as for a user
    * who never set the variable. At home, the user's saved workflow folder is
-   * then the home project's, one folder for both scopes (WISO-01, D-SI-02).
-   * The method returns the new session it reads.
+   * then the home project's, one folder for both scopes (WISO-01, D-SI-02);
+   * in the sandbox project, the two are separate folders. The method returns
+   * the new session it reads.
    */
-  async usePiWithAgentDirVariableUnset(where: "home"): Promise<SessionReport> {
+  async usePiWithAgentDirVariableUnset(where: "home" | "project"): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
-    const cwd = { home: sandbox.home }[where];
+    const cwd = { home: sandbox.home, project: sandbox.cwd }[where];
     const agentDir = path.join(sandbox.home, ".pi", "agent");
     await mkdir(agentDir, { recursive: true });
     await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, agentDirVariable: "unset" });

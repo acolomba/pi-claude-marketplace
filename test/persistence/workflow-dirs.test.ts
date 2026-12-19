@@ -7,7 +7,7 @@
 // restore.
 
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -54,6 +54,76 @@ test("WISO-01: at home with the variable set to the default agent folder, the wo
 
   // act
   const relation = await workflowDirsRelation(environment.home);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "distinct" });
+});
+
+test("WISO-01: a working folder that links to home shares the workflow folder", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-linked-cwd-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  const link = path.join(environment.root, "home-link");
+  await symlink(environment.home, link);
+
+  // act
+  const relation = await workflowDirsRelation(link);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+});
+
+for (const { linked, folder } of [
+  { linked: ".pi folder", folder: ".pi" },
+  { linked: ".pi/workflows folder", folder: path.join(".pi", "workflows") },
+]) {
+  test(`WISO-01: a project whose ${linked} links to the user's shares the workflow folder`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "workflow-dirs-linked-folder-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    const target = path.join(environment.home, folder);
+    const link = path.join(environment.cwd, folder);
+    await mkdir(target, { recursive: true });
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(target, link);
+
+    // act
+    const relation = await workflowDirsRelation(environment.cwd);
+
+    // assert
+    assert.deepStrictEqual(relation, { kind: "shared" });
+  });
+}
+
+test("WISO-01: a dangling link at the project's .pi/workflows folder makes the relation uncertain", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-dangling-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  await mkdir(path.join(environment.cwd, ".pi"), { recursive: true });
+  await symlink(
+    path.join(environment.root, "missing"),
+    path.join(environment.cwd, ".pi", "workflows"),
+  );
+
+  // act
+  const relation = await workflowDirsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, {
+    kind: "uncertain",
+    reason: "project workflow folder: dangling link",
+  });
+});
+
+test("WISO-01: two existing workflow folders that no link joins are distinct", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-two-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  await mkdir(path.join(environment.home, ".pi", "workflows", "saved"), { recursive: true });
+  await mkdir(path.join(environment.cwd, ".pi", "workflows", "saved"), { recursive: true });
+
+  // act
+  const relation = await workflowDirsRelation(environment.cwd);
 
   // assert
   assert.deepStrictEqual(relation, { kind: "distinct" });
