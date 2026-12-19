@@ -136,7 +136,7 @@ Feature: Slash command frontmatter
       | command      | description            |
       | /demo:hidden | Runs the hidden check. |
 
-  Scenario: A command that is not user-invocable runs when the user types it
+  Scenario: A command that is not user-invocable is refused when the user types it, and the next model call holds the refusal
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -158,9 +158,17 @@ Feature: Slash command frontmatter
       | reply             |
       | The check passed. |
     When the user prompts "/demo:hidden"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /demo:hidden
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you.
+      """
+    When the user prompts "And then?"
     Then the model receives these calls:
-      | call | role | text                  |
-      | 1    | user | Run the hidden check. |
+      | call | role | text                                                                                                                                |
+      | 1    | user | /demo:hidden\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you. |
+      | 1    | user | And then?                                                                                                                           |
 
   Scenario: The model's system prompt lists no bridged command
     Given pi runs with the scripted model

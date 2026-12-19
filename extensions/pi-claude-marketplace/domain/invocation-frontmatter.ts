@@ -65,7 +65,8 @@ function setValue(frontmatter: Readonly<Record<string, unknown>>, field: string)
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
  * and Pi runs every tool without asking. D-CF1-01 and D-CF1-02 honor
- * `arguments` and `shell`. `user-invocable` is its own divergence, D-CF1-09.
+ * `arguments` and `shell`. `user-invocable` is honored: a typed call is
+ * refused (D-RG8-01).
  */
 export function invocationFieldWarnings(
   sourceName: string,
