@@ -279,7 +279,7 @@ Two structural guarantees back that up rather than leaving it a claim in prose. 
 
 **The engine's storage contract is private, and this is a stated risk rather than a footnote.** The envelope shape, the working-directory key derivation, the saved-directory layout and the name validator are all internals, and the engine exports a contract for none of them -- although `createWorkflowStorage`, `workflowProjectPaths` and `workflowUserSavedDir` are on its public entry, which is how the storage canary reads envelopes back through the engine rather than through a copy of its layout. Its version number offers no cover either way: the package is well past 1.0, and it still publishes new versions often, new majors included (`npm view @quintinshaw/pi-dynamic-workflows versions time`). Semver binds what a package exports, so a release of any size can move an unexported layout without breaking its own promise. This bridge writes into that layout directly, so an engine release that changes it can strand already-installed workflows until they are reinstalled.
 
-`test/live-uat/workflow-storage-canary.mjs` installs a plugin through this extension and reads it back through the engine's own `list()`, `load()` and `parseWorkflowScript` in both scopes (runtime-measured). One storage behavior is on the engine's side of the line: its own `save()` keeps the previous version of a same-named envelope as `<name>.json.bak`, and its `load()` falls back to that sidecar when the primary is missing. The bridge renames envelopes into place and never writes a sidecar, and its uninstall removes only `<name>.json`, so a `.bak` exists beside a bridge-owned name only after the user has saved or renamed over it through the engine -- at which point the name is theirs, and what uninstall leaves is their previous version.
+`test/live-uat/workflow-storage-canary.mjs` installs a plugin through this extension and reads it back through the engine's own `list()`, `load()` and `parseWorkflowScript` in both scopes (runtime-measured). One storage behavior is on the engine's side of the line: its own `save()` keeps the previous version of a same-named envelope as `<name>.json.bak`, and its `load()` falls back to that sidecar when the primary is missing. The bridge links or renames envelopes into place and never writes a sidecar, and its uninstall removes only `<name>.json`, so a `.bak` exists beside a bridge-owned name only after the user has saved or renamed over it through the engine -- at which point the name is theirs, and what uninstall leaves is their previous version.
 
 This bridge depends on these details:
 
@@ -298,11 +298,34 @@ This extension does not move them either. It recomputes the root on every comman
 
 A user-scope install saves envelopes in `~/.pi/workflows/saved/` (or `$PI_CODING_AGENT_DIR/workflows/saved/`), and stages them in `.pi-claude-marketplace-staging/` beside it.
 
-A project-scope install saves envelopes in the project's `.pi/workflows/saved/`, and stages them in `.pi/pi-claude-marketplace/workflows-staging/`. Both sit in the project, on one filesystem, so the commit rename stays atomic (NFR-1). The staging sweep after a project operation reaches only that project's staging. This follows the project's locality rule, under which a project-scope operation writes only inside its project (D-LOC-01, which reverses WPTH-02).
+A project-scope install saves envelopes in the project's `.pi/workflows/saved/`, and stages them in `.pi/pi-claude-marketplace/workflows-staging/`. Both sit in the project, on one filesystem, so the commit can place each file in one atomic step (NFR-1). That step is a hard link, which never replaces a file that is already there, or a check and a rename where the filesystem has no hard links. The staging sweep after a project operation reaches only that project's staging. This follows the project's locality rule, under which a project-scope operation writes only inside its project (D-LOC-01, which reverses WPTH-02).
 
 The engine reads the in-project directory as a full source, but its own new saves go to `~/.pi/workflows/projects/<key>/saved/`, and its module header says so that projects do not collect `.pi/workflows` directories. **A later engine release that stops reading the in-project directory would hide the workflows of every project install until the engine reads it again.** This risk is tracked in `.planning/BACKLOG.md`.
 
 Earlier versions of this extension saved a project's envelopes in `~/.pi/workflows/projects/<key>/saved/`. A scope that those versions wrote needs `/claude:plugin reset` before any other command. `reset` removes the envelopes they recorded in that directory and keeps every other file there (RST-05). Nothing new is written there.
+
+## When the two scopes share a workflow folder
+
+The user scope and the project scope normally save workflows in two folders. They can also be one folder while the scopes themselves stay separate (D-SI-02). This happens in two cases:
+
+- Pi runs in your home folder and `PI_CODING_AGENT_DIR` is not set. The project's `.pi/workflows` folder is then your user workflow folder.
+- The project's `.pi/workflows` folder is a link to your user workflow folder.
+
+The engine reads the user folder in every project, so a project workflow in a shared folder shows in every other project too (scenario-measured, `features/workflow/shared-folder.feature`). Claude Code has no such case, because it loads a plugin's workflows from the plugin's own folder.
+
+The extension compares the two folders by what they are on disk, and not by how their paths are spelled. If it cannot tell whether they are one folder, for example because `.pi/workflows` is a link to a folder that does not exist, it treats them as one.
+
+**A project cannot place a workflow in a shared folder.** In the project scope, the install, enable, update, or reinstall of a plugin that has workflows fails with `{workflow folder shared}`, also when `import`, `apply`, or a load with `autoapply` starts it. No component of the plugin changes, and `--partial` does not lift the refusal. `apply` still handles the other plugins of the configuration. A plugin without workflows works as usual, and so does a removal.
+
+**A workflow name in a shared folder belongs to the scope that installed it.** Only an enabled plugin holds its names. When the user scope installs or enables a plugin whose workflow name the project scope holds, the command fails with `{workflow name taken}`. An update or reinstall of a plugin whose workflow name both scopes hold fails with the same reason, and nothing changes (scenario-measured, `features/workflow/shared-folder-ownership.feature`).
+
+**A removal keeps a file that the other scope also holds.** Uninstall, prune, disable, marketplace remove, `apply`, and `reset` then remove the plugin from their own scope, leave the workflow file and the other scope's record as they are, and show `{workflow kept}` on the plugin's row. After a `reset`, the rebuild follows the same rules as an install. So a project plugin with workflows does not come back while the folder is shared, and neither does a user plugin whose workflow name the project scope holds. The row of such a plugin reads `(failed)` with the reason of the refusal, and not `{workflow kept}`.
+
+**If the other scope's `state.json` cannot be read, the extension does not guess.** A user-scope install, enable, update, or reinstall of a plugin with workflows fails with `{unreadable}` and changes nothing. A removal keeps every workflow file of the plugin and shows `{workflow kept}`. When neither scope has a record of such a file, no later command removes it, so you must delete it yourself.
+
+**How to recognize and fix it.** Earlier versions of this extension could place project workflows in a shared folder. Each load then shows one warning that names the enabled project plugins with workflows, provided that Pi trusts the project and that the two scopes have separate extension folders. `/claude:plugin info` shows a note on each of those plugins. The extension does not move the workflows. To fix it, uninstall the plugin in the project scope and install it in the user scope. To keep a plugin in one project only, start Pi from that project's own folder and install it there.
+
+When the two folders are separate, each scope installs, updates, and removes its own copy, and the engine's order of the three sources stays as "Upstream stability" describes it (scenario-measured, `features/workflow/storage.feature`).
 
 ## Install-time disposition
 
@@ -341,6 +364,10 @@ The bridge picks one of five responses when it meets a workflow script, or a dec
 - two scripts in one plugin whose names generate the same command name; both file names are listed, because neither one reveals the clash on its own
 - an unsafe plugin name, which disqualifies every script in the plugin at once
 - a declared workflows path that resolves outside the plugin root, which is a defect of the manifest rather than of one file
+
+**A workflow name that is already taken also fails the whole plugin.** The bridge never replaces a saved workflow that another installation or the user placed at the same name. The row reads `{workflow name taken}`. Its text names the workflow and the scope that holds it, as in `workflow "demo:hello" is already installed by the project scope`, or says `workflow "demo:hello" is a file this extension did not install`. It shows no path. An install or enable that fails this way removes what it placed.
+
+An update to a version that adds a workflow finds a taken name late, after it replaced the plugin's skills, commands, agents, hooks, and MCP servers. It does not put those back. The record keeps the old version, and the row names the `reinstall` command to run.
 
 ## Further reading
 

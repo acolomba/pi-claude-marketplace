@@ -575,7 +575,7 @@ A read-only command or the load read the project scope as the user scope, or ski
 
 #### workflow-folder-shared
 
-The load found that this project's `.pi/workflows` folder is your user workflow folder, or may be, and that project plugins already keep workflows there, so those workflows show in every project. The text names the plugins and the folders in words, never a path, and says to uninstall the plugins at project scope and install them at user scope. It does not name `PI_CODING_AGENT_DIR`. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome.
+The load found that this project's `.pi/workflows` folder is your user workflow folder, or may be, and that project plugins already keep workflows there, so those workflows show in every project. The text names the plugins and the folders in words, never a path, and says to uninstall the plugins at project scope and install them at user scope. It does not name `PI_CODING_AGENT_DIR`. Each load sends it at most once, and only when Pi trusts the project and the project's and the user's scope folders are distinct. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome.
 
 <!-- fields: kind:workflow-folder-shared -->
 
@@ -584,7 +584,7 @@ The load found that this project's `.pi/workflows` folder is your user workflow 
 | Field path | Type     | Presence | Meaning                                                                                                                          |
 | ---------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `relation` | string   | required | `shared` when this project's `.pi/workflows` folder is your user workflow folder; `uncertain` when the extension could not tell. |
-| `plugins`  | string[] | required | The project plugins, as `<plugin>@<marketplace>`, whose workflows are in that folder.                                            |
+| `plugins`  | string[] | required | The enabled project plugins, as `<plugin>@<marketplace>`, that have workflows there.                                             |
 
 <!-- /fields -->
 
