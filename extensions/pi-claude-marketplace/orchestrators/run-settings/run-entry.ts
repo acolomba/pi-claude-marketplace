@@ -6,10 +6,17 @@
 // of its last `thinking_level_change` entry, which is the skill's level after
 // such a crash.
 //
-// The entry holds its state and two thinking levels, nothing else: JSON mode
-// prints every appended entry. Anyone who can write the session file can
-// forge an entry, so only the last entry of this type on the branch counts,
-// and one that does not parse counts as none.
+// FMRUN-05 / D-RG7-04: an open entry of a run that a typed start switched to
+// a model also holds the model to restore and the model the record switched
+// to, each as its provider and id, so a session that a killed Pi left on a
+// skill's model gets its own model back. Pi resumes a session on the model of
+// its last `model_change` entry. An open entry without them heals the level
+// only.
+//
+// The entry holds its state, two thinking levels, and those two models,
+// nothing else: JSON mode prints every appended entry. Anyone who can write
+// the session file can forge an entry, so only the last entry of this type on
+// the branch counts, and one that does not parse counts as none.
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -29,9 +36,20 @@ const LEVEL = Type.Union([
   Type.Literal("max"),
 ]);
 
+const MODEL = Type.Object(
+  { provider: Type.String(), id: Type.String() },
+  { additionalProperties: false },
+);
+
 const RUN_SETTINGS_ENTRY = Type.Union([
   Type.Object(
-    { state: Type.Literal("open"), restore: LEVEL, set: LEVEL },
+    {
+      state: Type.Literal("open"),
+      restore: LEVEL,
+      set: LEVEL,
+      restoreModel: Type.Optional(MODEL),
+      model: Type.Optional(MODEL),
+    },
     { additionalProperties: false },
   ),
   Type.Object({ state: Type.Literal("closed") }, { additionalProperties: false }),
@@ -41,7 +59,8 @@ const RUN_SETTINGS_ENTRY_VALIDATOR = Compile(RUN_SETTINGS_ENTRY);
 
 /**
  * The data of a run settings entry: an open record with the session's level
- * to restore and the level the record set, or a closed one.
+ * to restore and the level the record set, and for a run that switched the
+ * model the model to restore and the model it set, or a closed one.
  */
 export type RunSettingsEntry = Type.Static<typeof RUN_SETTINGS_ENTRY>;
 

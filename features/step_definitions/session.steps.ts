@@ -145,17 +145,34 @@ When("the user starts a new pi session in another project", async function (this
 // reads that file before the restart and checks that Pi is in it after. The
 // restart's report holds the payloads of the dead Pi's session too, so the
 // step keeps none of them.
+async function continueAfterCrash(
+  world: ScenarioWorld,
+  restart: "continue-after-crash" | "continue-after-crash-keeping-model",
+): Promise<void> {
+  const continued = await latestSessionFile(sessionsFolder(world.tokens));
+  await world.restartPi(restart);
+  const { response } = await world.pi.request({ type: "get_state" });
+  assert.deepStrictEqual(
+    { success: response.success, sessionFile: (response.data as SessionState).sessionFile },
+    { success: true, sessionFile: continued },
+  );
+}
+
 When(
   "the user starts pi again after the crash and continues the last session",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld) {
-    const continued = await latestSessionFile(sessionsFolder(this.tokens));
-    await this.restartPi("continue-after-crash");
-    const { response } = await this.pi.request({ type: "get_state" });
-    assert.deepStrictEqual(
-      { success: response.success, sessionFile: (response.data as SessionState).sessionFile },
-      { success: true, sessionFile: continued },
-    );
+    await continueAfterCrash(this, "continue-after-crash");
+  },
+);
+
+// D-RG7-04: the harness selects no model after the start, so Pi keeps the
+// model it restored for the session, as a user's Pi does.
+When(
+  "the user starts pi again after the crash and continues the last session on its model",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await continueAfterCrash(this, "continue-after-crash-keeping-model");
   },
 );
 

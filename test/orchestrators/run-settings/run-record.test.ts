@@ -43,6 +43,12 @@ const FAUX = piModel(true);
 const HAIKU: PiModel = { ...piModel(true, { high: null }), id: "claude-haiku-5-5" };
 const OPUS: PiModel = { ...piModel(false), id: "claude-opus-5-5" };
 
+/** The models of an open entry while a typed start's switch to HAIKU holds. */
+const ON_HAIKU = {
+  restoreModel: { provider: "faux", id: "faux-1" },
+  model: { provider: "faux", id: "claude-haiku-5-5" },
+};
+
 /**
  * A session level that the record reads and sets, with every level it set in
  * `set`, every entry it appended in `entries`, both in call order in `calls`,
@@ -141,6 +147,11 @@ function sessionLevel(
       release();
     },
   };
+}
+
+/** A lookup that a heal of no model may not call. */
+function noLookup(): PiModel | undefined {
+  return assert.fail("the heal looked up a model");
 }
 
 function runEntry(data: unknown): { readonly customType: string; readonly data: unknown } {
@@ -641,7 +652,7 @@ describe("sessionStarted", () => {
     record.start({ effort: "high", limits: [] }, undefined);
 
     // act
-    record.sessionStarted(branchOf());
+    await record.sessionStarted(branchOf(), FAUX, noLookup);
     await record.settle(undefined);
 
     // assert
@@ -658,33 +669,41 @@ describe("sessionStarted", () => {
     record.expect("<skill>review</skill>", { effort: "high", limits: [] });
 
     // act
-    record.sessionStarted(branchOf());
+    await record.sessionStarted(branchOf(), FAUX, noLookup);
     await record.messageStarted("<skill>review</skill>", undefined);
 
     // assert
     assert.deepStrictEqual(level.set, []);
   });
 
-  test("D-RG5-02: restores the level of an open last entry while the level it set is current, then closes it", () => {
+  test("D-RG5-02: restores the level of an open last entry while the level it set is current, then closes it", async () => {
     // arrange
     const level = sessionLevel("high");
     const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
     // act
-    record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
+    await record.sessionStarted(
+      branchOf({ state: "open", restore: "medium", set: "high" }),
+      FAUX,
+      noLookup,
+    );
 
     // assert
     assert.deepStrictEqual(level.calls, ["set medium", 'entry {"state":"closed"}']);
     assert.deepStrictEqual(level.entries, [runEntry({ state: "closed" })]);
   });
 
-  test("D-RG5-02: keeps a level other than the one an open last entry set, and closes the entry", () => {
+  test("D-RG5-02: keeps a level other than the one an open last entry set, and closes the entry", async () => {
     // arrange
     const level = sessionLevel("low");
     const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
     // act
-    record.sessionStarted(branchOf({ state: "open", restore: "medium", set: "high" }));
+    await record.sessionStarted(
+      branchOf({ state: "open", restore: "medium", set: "high" }),
+      FAUX,
+      noLookup,
+    );
 
     // assert
     assert.deepStrictEqual(level.calls, ['entry {"state":"closed"}']);
@@ -702,18 +721,202 @@ describe("sessionStarted", () => {
       branch: branchOf({ state: "open", restore: "medium", set: "high" }, { state: "open" }),
     },
   ]) {
-    test(`D-RG5-02: ${label} heals nothing`, () => {
+    test(`D-RG5-02: ${label} heals nothing`, async () => {
       // arrange
       const level = sessionLevel("high");
       const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
       // act
-      record.sessionStarted(branch);
+      await record.sessionStarted(branch, FAUX, noLookup);
 
       // assert
       assert.deepStrictEqual({ reads: level.reads(), calls: level.calls }, { reads: 0, calls: [] });
     });
   }
+
+  const OPEN_ON_HAIKU = { state: "open", restore: "medium", set: "high", ...ON_HAIKU };
+
+  /**
+   * A lookup over a registry that holds `models`, of which those in `keyed`
+   * have a key, that writes each lookup to `calls`.
+   */
+  function registryLookup(
+    calls: string[],
+    models: readonly PiModel[],
+    keyed: readonly PiModel[] = models,
+  ): (ref: { readonly provider: string; readonly id: string }) => PiModel | undefined {
+    return (ref) => {
+      calls.push(`lookup ${ref.provider}/${ref.id}`);
+      const found = models.find((model) => model.provider === ref.provider && model.id === ref.id);
+      return found !== undefined && keyed.includes(found) ? found : undefined;
+    };
+  }
+
+  test("D-RG7-04: switches back to the model to restore of an open last entry while the session is on its model, then heals the level", async () => {
+    // arrange
+    const mark = createOwnModelSwitches();
+    const level = sessionLevel("high", undefined, { model: HAIKU, levelAtSwitch: "minimal", mark });
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: mark });
+
+    // act
+    await record.sessionStarted(
+      branchOf(OPEN_ON_HAIKU),
+      HAIKU,
+      registryLookup(level.calls, [FAUX, HAIKU]),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), calls: level.calls },
+      {
+        model: FAUX,
+        calls: [
+          "lookup faux/faux-1",
+          "model faux-1 marked true",
+          "set medium",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+      },
+    );
+  });
+
+  test("D-RG7-04: the heal keeps a level the user chose after the run on the model it gives back", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { model: HAIKU, levelAtSwitch: "minimal" });
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+    // act
+    await record.sessionStarted(
+      branchOf(OPEN_ON_HAIKU),
+      HAIKU,
+      registryLookup(level.calls, [FAUX, HAIKU]),
+    );
+
+    // assert
+    assert.deepStrictEqual(level.calls, [
+      "lookup faux/faux-1",
+      "model faux-1",
+      "set low",
+      `entry ${JSON.stringify({ state: "closed" })}`,
+    ]);
+  });
+
+  test("D-RG7-04: an open last entry whose model is not the session's switches no model and heals the level", async () => {
+    // arrange
+    const level = sessionLevel("high", undefined, { model: OPUS });
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+    // act
+    await record.sessionStarted(branchOf(OPEN_ON_HAIKU), OPUS, noLookup);
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), calls: level.calls },
+      { model: OPUS, calls: ["set medium", `entry ${JSON.stringify({ state: "closed" })}`] },
+    );
+  });
+
+  for (const { label, registry, keyed } of [
+    { label: "that the registry does not hold", registry: [HAIKU], keyed: [HAIKU] },
+    { label: "without a key", registry: [FAUX, HAIKU], keyed: [HAIKU] },
+  ]) {
+    test(`T-07-07: a model to restore ${label} switches no model, with one debug line, and heals the level`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const level = sessionLevel("high", undefined, { model: HAIKU });
+      const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+      // act
+      await record.sessionStarted(
+        branchOf(OPEN_ON_HAIKU),
+        HAIKU,
+        registryLookup(level.calls, registry, keyed),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        { model: level.model(), calls: level.calls, diagnostics },
+        {
+          model: HAIKU,
+          calls: [
+            "lookup faux/faux-1",
+            "set medium",
+            `entry ${JSON.stringify({ state: "closed" })}`,
+          ],
+          diagnostics: ["[run-settings] model heal skipped: no model to restore with a key"],
+        },
+      );
+    });
+  }
+
+  for (const { label, entry } of [
+    { label: "an entry with no models", entry: { state: "open", restore: "medium", set: "high" } },
+    {
+      label: "an entry with a model to restore and no model",
+      entry: { state: "open", restore: "medium", set: "high", restoreModel: ON_HAIKU.restoreModel },
+    },
+  ]) {
+    test(`D-RG7-04: ${label} heals the level only`, async () => {
+      // arrange
+      const level = sessionLevel("high", undefined, { model: HAIKU });
+      const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+      // act
+      await record.sessionStarted(branchOf(entry), HAIKU, noLookup);
+
+      // assert
+      assert.deepStrictEqual(
+        { model: level.model(), calls: level.calls },
+        { model: HAIKU, calls: ["set medium", `entry ${JSON.stringify({ state: "closed" })}`] },
+      );
+    });
+  }
+
+  test("NFR-2: a heal whose switch Pi rejects still heals the level, with one debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const level = sessionLevel("low", undefined, { model: HAIKU, answers: ["reject"] });
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+    // act
+    await record.sessionStarted(
+      branchOf(OPEN_ON_HAIKU),
+      HAIKU,
+      registryLookup(level.calls, [FAUX, HAIKU]),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), calls: level.calls, diagnostics },
+      {
+        model: HAIKU,
+        calls: [
+          "lookup faux/faux-1",
+          "model faux-1",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+        diagnostics: ["[run-settings] model switch failed: RangeError"],
+      },
+    );
+  });
+
+  test("D-RG7-04: a run that a new session aborts gives the session's model back at its end, and the new session heals nothing", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted("<skill>review</skill>", FAUX);
+
+    // act
+    await record.settle(level.model());
+    await record.sessionStarted(branchOf(), level.model(), noLookup);
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), switches: level.calls.filter((call) => call.startsWith("model ")) },
+      { model: FAUX, switches: ["model claude-haiku-5-5", "model faux-1"] },
+    );
+  });
 });
 
 describe("inputArrived", () => {
@@ -886,9 +1089,9 @@ describe("a typed start on a model", () => {
 
     // assert
     assert.deepStrictEqual(level.calls, [
-      `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
       "model claude-haiku-5-5",
-      `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium" })}`,
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium", ...ON_HAIKU })}`,
     ]);
     assert.strictEqual(level.model(), HAIKU);
   });
@@ -903,9 +1106,9 @@ describe("a typed start on a model", () => {
 
     // assert
     assert.deepStrictEqual(level.calls, [
-      `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
       "model claude-haiku-5-5",
-      `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium" })}`,
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium", ...ON_HAIKU })}`,
       "set medium",
     ]);
   });
@@ -977,9 +1180,9 @@ describe("a typed start on a model", () => {
         { calls: level.calls, own: mark.isOwn(HAIKU), model: level.model(), diagnostics },
         {
           calls: [
-            `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
+            `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
             "model claude-haiku-5-5 marked true",
-            `entry ${JSON.stringify({ state: "open", restore: "low", set: "high" })}`,
+            `entry ${JSON.stringify({ state: "open", restore: "low", set: "high", ...ON_HAIKU })}`,
             "set high",
           ],
           own: false,
@@ -1085,9 +1288,9 @@ describe("a typed start on a model", () => {
         afterStart: HAIKU,
         model: FAUX,
         calls: [
-          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
           "model claude-haiku-5-5",
-          `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium" })}`,
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium", ...ON_HAIKU })}`,
           "model faux-1",
           "set low",
           `entry ${JSON.stringify({ state: "closed" })}`,
@@ -1187,7 +1390,14 @@ describe("a typed start on a model", () => {
     // assert
     assert.deepStrictEqual(
       { model: level.model(), tail: level.calls.slice(4) },
-      { model: HAIKU, tail: ["set low", `entry ${JSON.stringify({ state: "closed" })}`] },
+      {
+        model: HAIKU,
+        tail: [
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium" })}`,
+          "set low",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+      },
     );
   });
 
@@ -1320,6 +1530,24 @@ describe("modelSelected", () => {
     ]);
   });
 
+  test("D-RG7-04: a pick after a typed start appends an open entry that names no model", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { answers: ["refuse"] });
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted("<skill>review</skill>", FAUX);
+
+    // act
+    record.modelSelected(OPUS);
+    record.modelSelected(FAUX);
+
+    // assert
+    assert.deepStrictEqual(level.entries, [
+      runEntry({ state: "open", restore: "low", set: "low", ...ON_HAIKU }),
+      runEntry({ state: "open", restore: "low", set: "low" }),
+    ]);
+  });
+
   test("D-RG5-02: a switch while the open record set no level reads and changes nothing", () => {
     // arrange
     const level = sessionLevel("low");
@@ -1415,14 +1643,14 @@ describe("limits", () => {
     assert.deepStrictEqual(record.limits(), []);
   });
 
-  test("FMRUN-03: a session start drops the limits of the open record", () => {
+  test("FMRUN-03: a session start drops the limits of the open record", async () => {
     // arrange
     const level = sessionLevel("medium");
     const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
     record.start({ effort: undefined, limits: ["Write"] }, undefined);
 
     // act
-    record.sessionStarted([]);
+    await record.sessionStarted([], FAUX, noLookup);
 
     // assert
     assert.deepStrictEqual(record.limits(), []);
@@ -1498,8 +1726,7 @@ describe("the variable of a background child", () => {
     {
       label: "a session start",
       close: (record: RunRecord): Promise<void> => {
-        record.sessionStarted([]);
-        return Promise.resolve();
+        return record.sessionStarted([], FAUX, noLookup);
       },
     },
   ]) {
@@ -1518,14 +1745,14 @@ describe("the variable of a background child", () => {
     });
   }
 
-  test("D-RG5-07: a session start removes a variable that the record did not set", () => {
+  test("D-RG5-07: a session start removes a variable that the record did not set", async () => {
     // arrange
     const level = sessionLevel("medium");
     const env: NodeJS.ProcessEnv = { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: '["Write"]' };
     const record = createRunRecord(level.pi, { env, ownSwitches: createOwnModelSwitches() });
 
     // act
-    record.sessionStarted([]);
+    await record.sessionStarted([], FAUX, noLookup);
 
     // assert
     assert.deepStrictEqual(env, {});
@@ -1542,7 +1769,7 @@ describe("the variable of a background child", () => {
     });
 
     // act
-    record.sessionStarted([]);
+    await record.sessionStarted([], FAUX, noLookup);
     record.start({ effort: "high", limits: ["Write"] }, undefined);
     const during = record.limits();
     await record.runStarting("Thanks.", undefined);

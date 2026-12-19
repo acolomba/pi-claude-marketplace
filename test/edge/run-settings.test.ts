@@ -42,7 +42,8 @@ type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
  * A run record that writes each call it gets to `calls`, and runs `fault`
  * after each call when a case passes one. An async step of the record runs
  * `fault` as a rejection. Its limits are `limits`, and `agentLimitLost`
- * answers whether they were too large for the variable.
+ * answers whether they were too large for the variable. A session start keeps
+ * its lookup in `lookups`.
  */
 function recordingRecord(
   fault?: () => never,
@@ -51,8 +52,10 @@ function recordingRecord(
 ): {
   readonly record: RunRecord;
   readonly calls: string[];
+  readonly lookups: Parameters<RunRecord["sessionStarted"]>[2][];
 } {
   const calls: string[] = [];
+  const lookups: Parameters<RunRecord["sessionStarted"]>[2][] = [];
   const called = (call: string): void => {
     calls.push(call);
     fault?.();
@@ -79,8 +82,11 @@ function recordingRecord(
         called("start");
       },
       settle: (model) => calledAsync(`settle on ${model?.id ?? "no model"}`),
-      sessionStarted: (branch) => {
-        called(`session started with ${String(branch.length)} entries`);
+      sessionStarted: (branch, model, lookup) => {
+        lookups.push(lookup);
+        return calledAsync(
+          `session started with ${String(branch.length)} entries on ${model?.id ?? "no model"}`,
+        );
       },
       inputArrived: (queued) => {
         called(`input arrived, queued ${String(queued)}`);
@@ -94,6 +100,7 @@ function recordingRecord(
       agentLimitLost: () => agentLimitLost,
     },
     calls,
+    lookups,
   };
 }
 
@@ -190,12 +197,12 @@ function registerEarly(
   judge: ToolLimitJudge = quietJudge(),
 ): {
   readonly pi: ExtensionAPI;
-  readonly sessionStart: Listener<SessionStartEvent>;
+  readonly sessionStart: Listener<SessionStartEvent, Promise<void>>;
   readonly input: Listener<InputEvent, InputEventResult>;
   readonly toolCall: ToolCallListener;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
-  const sessionStart = It.willCapture<Listener<SessionStartEvent>>("session start");
+  const sessionStart = It.willCapture<Listener<SessionStartEvent, Promise<void>>>("session start");
   const input = It.willCapture<Listener<InputEvent, InputEventResult>>("input");
   const toolCall = It.willCapture<ToolCallListener>("early tool call");
   when(() => {
@@ -260,6 +267,9 @@ function input(streamingBehavior?: "steer" | "followUp"): InputEvent {
     : { type: "input", text: "go", source: "rpc", streamingBehavior };
 }
 
+const FAUX = piModel(true);
+const HAIKU: PiModel = { ...piModel(true), id: "claude-haiku-5-5" };
+
 const MODEL_SELECTED: ModelSelectEvent = {
   type: "model_select",
   model: piModel(true),
@@ -267,8 +277,8 @@ const MODEL_SELECTED: ModelSelectEvent = {
   source: "set",
 };
 
-/** A context whose session branch a session start reads once. */
-function branchContext(branch: SessionBranch): ExtensionContext {
+/** A context whose session branch and model a session start reads once. */
+function branchContext(branch: SessionBranch, model?: PiModel): ExtensionContext {
   const sessionManager = mock<ExtensionContext["sessionManager"]>({
     exactParams: true,
     name: "session manager",
@@ -279,6 +289,9 @@ function branchContext(branch: SessionBranch): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   when(() => ctx.sessionManager)
     .thenReturn(sessionManager)
+    .times(1);
+  when(() => ctx.model)
+    .thenReturn(model)
     .times(1);
   return ctx;
 }
@@ -443,22 +456,22 @@ test("NFR-2: an end of the run whose record rejects with a value that is no Erro
   assert.deepStrictEqual(diagnostics, ["[run-settings] agent_settled failed: string"]);
 });
 
-test("FMRUN-03: a session start passes the session branch to the record", () => {
+test("FMRUN-03 / D-RG7-04: a session start passes the session branch and model to the record and awaits it", async () => {
   // arrange
   const { record, calls } = recordingRecord();
-  const ctx = branchContext([OPEN_ENTRY]);
+  const ctx = branchContext([OPEN_ENTRY], HAIKU);
   const { pi, sessionStart } = registerEarly(record);
 
   // act
-  sessionStart(STARTED, ctx);
+  await sessionStart(STARTED, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["session started with 1 entries"]);
+  assert.deepStrictEqual(calls, ["session started with 1 entries on claude-haiku-5-5"]);
   verify(pi);
   verify(ctx);
 });
 
-test("NFR-2: a session start whose record throws returns with one debug line", (t) => {
+test("NFR-2: a session start whose record rejects resolves with one debug line", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
   const { record, calls } = recordingRecord(() => {
@@ -468,12 +481,63 @@ test("NFR-2: a session start whose record throws returns with one debug line", (
   const { sessionStart } = registerEarly(record);
 
   // act
-  sessionStart(STARTED, ctx);
+  await sessionStart(STARTED, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["session started with 0 entries"]);
+  assert.deepStrictEqual(calls, ["session started with 0 entries on no model"]);
   assert.deepStrictEqual(diagnostics, ["[run-settings] session_start failed: TypeError"]);
 });
+
+/**
+ * The lookup that a session start passes to the record, over a registry that
+ * finds `found` for the provider `faux` and the id `faux-1`, and that has a
+ * key for it when `keyed` holds. The registry is read only through the lookup.
+ */
+async function sessionLookup(
+  found: PiModel | undefined,
+  keyed?: boolean,
+): Promise<Parameters<RunRecord["sessionStarted"]>[2]> {
+  const { record, lookups } = recordingRecord();
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => registry.find("faux", "faux-1"))
+    .thenReturn(found)
+    .times(1);
+  if (found !== undefined && keyed !== undefined) {
+    when(() => registry.hasConfiguredAuth(It.matches((model) => model === found)))
+      .thenReturn(keyed)
+      .times(1);
+  }
+
+  const ctx = branchContext([OPEN_ENTRY], HAIKU);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .anyTimes();
+  const { sessionStart } = registerEarly(record);
+  await sessionStart(STARTED, ctx);
+  const [lookup] = lookups;
+  assert.ok(lookup !== undefined, "the record got no lookup");
+  return lookup;
+}
+
+for (const { label, found, keyed, model } of [
+  { label: "a model of the registry with a key", found: FAUX, keyed: true, model: FAUX },
+  { label: "no model for a model of the registry without a key", found: FAUX, keyed: false },
+  { label: "no model for a model that the registry does not hold", found: undefined },
+]) {
+  test(`D-RG7-04 / T-07-07: the lookup of a session start gives ${label}`, async () => {
+    // arrange
+    const lookup = await sessionLookup(found, keyed);
+
+    // act
+    const result = lookup({ provider: "faux", id: "faux-1" });
+
+    // assert
+    assert.strictEqual(result, model);
+  });
+}
 
 for (const { label, behavior, queued } of [
   { label: "an idle input", behavior: undefined, queued: false },

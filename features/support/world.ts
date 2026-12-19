@@ -312,7 +312,8 @@ export interface PiProfile {
  * newest session file of the sandbox's sessions folder (D-PG6-16);
  * `continue-session-keeping-model` continues as `continue-session` does and
  * keeps the model Pi restored for the session, where every other start
- * selects `faux-1` (D-RG3-04).
+ * selects `faux-1` (D-RG3-04); `continue-after-crash-keeping-model` continues
+ * as `continue-after-crash` does and keeps that model too (D-RG7-04).
  */
 export type PiRestart =
   | "without-adapter"
@@ -321,6 +322,7 @@ export type PiRestart =
   | "no-mcp"
   | "after-crash"
   | "continue-after-crash"
+  | "continue-after-crash-keeping-model"
   | "new-session"
   | "continue-session"
   | "continue-session-keeping-model"
@@ -341,6 +343,13 @@ export interface OneShotPiLaunch {
   /** Remembers the one-shot Pi's process id as one this scenario started. */
   readonly onPiStarted: (pid: number | undefined) => void;
 }
+
+// The restarts that follow `crashPi()`.
+const CRASH_RESTARTS: ReadonlySet<PiRestart> = new Set([
+  "after-crash",
+  "continue-after-crash",
+  "continue-after-crash-keeping-model",
+]);
 
 // The restarts whose new session holds the entries of the stopped Pi's session.
 const SESSION_KEEPING_RESTARTS: ReadonlySet<PiRestart> = new Set([
@@ -1230,15 +1239,15 @@ export class ScenarioWorld extends World {
    * between the two Pis, as a user does (P1-DC-08). Returns what the new Pi's
    * first session offers and reports. Fails when no profile Pi started, or
    * when the new Pi does not run the MCP implementation its launch implies
-   * (DUAL-02). An `after-crash` or `continue-after-crash` restart fails
-   * unless `crashPi()` ran, and it skips the onboarding wait and the stand-in
+   * (DUAL-02). A restart of `CRASH_RESTARTS` fails unless `crashPi()`
+   * ran, and it skips the onboarding wait and the stand-in
    * check: the dead Pi's hook processes may outlive it until the new Pi's
    * load stops them, and the first profile Pi's release still checks its
    * stand-ins when the scenario ends (ASYNC-04). A session that a restart
    * continues, opens, or forks still holds the payloads of the stopped Pi's
    * session, so the report keeps only the payloads that follow them
-   * (D-PG6-16). The dead Pi of a `continue-after-crash` restart cannot name
-   * its payloads, so that report keeps them all.
+   * (D-PG6-16). The dead Pi of a crash restart that continues the session
+   * cannot name its payloads, so that report keeps them all.
    */
   async restartPi(restart: PiRestart): Promise<SessionReport> {
     const launch = this.profileLaunch;
@@ -1249,7 +1258,7 @@ export class ScenarioWorld extends World {
     // The session file is read before the stop, while it is the newest.
     const restarted = await restartedLaunch(launch, restart, sessionsFolder(this.tokens));
     const earlier = SESSION_KEEPING_RESTARTS.has(restart) ? await savedPayloads(this.pi) : [];
-    if (restart === "after-crash" || restart === "continue-after-crash") {
+    if (CRASH_RESTARTS.has(restart)) {
       assert.strictEqual(this.profilePiCrashed, true, "no step crashed the profile Pi");
       this.profilePiCrashed = false;
     } else {
@@ -1787,6 +1796,7 @@ async function restartedLaunch(
     case "continue-after-crash":
       return { ...launch, session: { kind: "continue" } };
     case "continue-session-keeping-model":
+    case "continue-after-crash-keeping-model":
       return { ...launch, session: { kind: "continue" }, keepSessionModel: true };
     case "open-session":
       return { ...launch, session: { kind: "open", file: await latestSessionFile(sessions) } };

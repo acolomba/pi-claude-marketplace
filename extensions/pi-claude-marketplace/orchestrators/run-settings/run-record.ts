@@ -38,6 +38,14 @@
 // closes a record that appended one it appends a closed entry. A session that
 // starts again after a killed Pi heals from the last such entry.
 //
+// FMRUN-05 / D-RG7-04: while a typed start's switch holds, each open entry
+// also names the model to restore and the model the record switched to last,
+// and the first one comes before the switch. A session start whose last entry
+// is open switches back first when the session is still on that model and
+// Pi's registry holds the model to restore with a key, then heals the level.
+// A forged entry can only switch the session to another of the user's own
+// models with a key (T-07-07).
+//
 // FMRUN-05 / D-RG7-04: a typed start whose skill names a model that can run
 // switches the session to it at its user message, before the first model
 // call of the run, and the record keeps the model that the session had when
@@ -112,10 +120,24 @@ export interface RunRecord {
   readonly agentLimitLost: () => boolean;
   /**
    * Drops the record and every pending start without touching the level,
-   * then heals the level that the last run settings entry of `branch` left.
+   * then heals the model and the level that the last run settings entry of
+   * `branch` left, for the session's model `model`. `lookup` gives the model
+   * of Pi's registry that a provider and id name and that has a key.
    */
-  readonly sessionStarted: (branch: SessionBranch) => void;
+  readonly sessionStarted: (
+    branch: SessionBranch,
+    model: PiModel | undefined,
+    lookup: (ref: { readonly provider: string; readonly id: string }) => PiModel | undefined,
+  ) => Promise<void>;
 }
+
+/** A model as a session entry names it. */
+interface ModelRef {
+  readonly provider: string;
+  readonly id: string;
+}
+
+type OpenEntry = Extract<RunSettingsEntry, { readonly state: "open" }>;
 
 interface PendingStart {
   readonly text: string;
@@ -136,14 +158,38 @@ interface OpenRecord {
   agentLimitLost: boolean;
   /** The session's model when the record opened. */
   readonly opened: PiModel | undefined;
-  /** The session's model to give back, and each model a typed start switched to. */
-  switched: { readonly restoreModel: PiModel; readonly models: PiModel[] } | undefined;
+  /**
+   * The session's model to give back, and each model a typed start switched
+   * to, the last one first.
+   */
+  switched:
+    | { readonly restoreModel: PiModel; readonly models: readonly [PiModel, ...PiModel[]] }
+    | undefined;
   /** Whether the user picked a model since a typed start last switched one. */
   modelLeft: boolean;
 }
 
-function sameModel(a: PiModel | undefined, b: PiModel): boolean {
+function sameModel(a: PiModel | undefined, b: ModelRef): boolean {
   return a?.provider === b.provider && a.id === b.id;
+}
+
+function modelRef(model: PiModel): ModelRef {
+  return { provider: model.provider, id: model.id };
+}
+
+// An open entry with the level to restore and the level `set`, and the models
+// of a switch that still holds.
+function openEntry(record: OpenRecord, set: ThinkingLevel): RunSettingsEntry {
+  const entry = { state: "open", restore: record.restore, set } as const;
+  if (record.switched === undefined || record.modelLeft) {
+    return entry;
+  }
+
+  return {
+    ...entry,
+    restoreModel: modelRef(record.switched.restoreModel),
+    model: modelRef(record.switched.models[0]),
+  };
 }
 
 // Whether `current` is a model that the record switched the session to.
@@ -240,12 +286,12 @@ export function createRunRecord(
       return;
     }
 
-    append({ state: "open", restore: record.restore, set: level });
+    append(openEntry(record, level));
     record.entered = true;
     pi.setThinkingLevel(level);
     const kept = pi.getThinkingLevel();
     if (kept !== level) {
-      append({ state: "open", restore: record.restore, set: kept });
+      append(openEntry(record, kept));
     }
 
     record.set = kept;
@@ -272,6 +318,31 @@ export function createRunRecord(
     return false;
   }
 
+  // D-RG7-04: switches the session back to the model that an open `entry`
+  // names to restore, while the session's model `current` is still the model
+  // the entry names, and only to a model that `lookup` finds with a key.
+  async function healModel(
+    entry: OpenEntry,
+    current: PiModel | undefined,
+    lookup: (ref: ModelRef) => PiModel | undefined,
+  ): Promise<boolean> {
+    if (
+      entry.restoreModel === undefined ||
+      entry.model === undefined ||
+      !sameModel(current, entry.model)
+    ) {
+      return false;
+    }
+
+    const restoreModel = lookup(entry.restoreModel);
+    if (restoreModel === undefined) {
+      hookDebugLog("model heal skipped: no model to restore with a key", "run-settings");
+      return false;
+    }
+
+    return switchModel(restoreModel);
+  }
+
   // FMRUN-05 / D-RG7-04: a typed start on `target` from the session's model
   // `current`. The open entry before the switch holds the level that Pi
   // replaces, and the effort is clamped against the target. The model to give
@@ -291,17 +362,17 @@ export function createRunRecord(
 
     const before = pi.getThinkingLevel();
     const record = openRecord(before, current);
-    const restoreModel = record.opened ?? current;
-    record.switched ??= { restoreModel, models: [] };
-    record.switched.models.push(target);
+    record.switched = {
+      restoreModel: record.switched?.restoreModel ?? record.opened ?? current,
+      models: [target, ...(record.switched?.models ?? [])],
+    };
     record.modelLeft = false;
-
-    append({ state: "open", restore: record.restore, set: before });
+    append(openEntry(record, before));
     record.entered = true;
     const switched = await switchModel(target);
     const after = pi.getThinkingLevel();
     if (after !== before) {
-      append({ state: "open", restore: record.restore, set: after });
+      append(openEntry(record, after));
     }
 
     if (switched || after !== before) {
@@ -391,23 +462,27 @@ export function createRunRecord(
         return;
       }
 
-      if (record.switched !== undefined) {
+      // The entry after a pick no longer names the models, so a session
+      // start keeps the pick.
+      let changed = false;
+      if (record.switched !== undefined && !record.modelLeft) {
         record.modelLeft = true;
+        changed = true;
       }
 
-      if (record.set === undefined) {
-        return;
-      }
-
-      const level = pi.getThinkingLevel();
-      if (level !== record.set) {
-        append({ state: "open", restore: record.restore, set: level });
+      if (record.set !== undefined) {
+        const level = pi.getThinkingLevel();
+        changed ||= level !== record.set;
         record.set = level;
+      }
+
+      if (changed) {
+        append(openEntry(record, record.set ?? record.restore));
       }
     },
     limits: () => (open === undefined ? [] : [...open.limits]),
     agentLimitLost: () => open?.agentLimitLost === true,
-    sessionStarted: (branch) => {
+    sessionStarted: async (branch, model, lookup) => {
       open = undefined;
       pending.length = 0;
       clearChild();
@@ -416,8 +491,11 @@ export function createRunRecord(
         return;
       }
 
-      if (pi.getThinkingLevel() === entry.set) {
-        pi.setThinkingLevel(entry.restore);
+      const level = pi.getThinkingLevel();
+      const switched = await healModel(entry, model, lookup);
+      const healed = level === entry.set ? entry.restore : level;
+      if (switched || healed !== level) {
+        pi.setThinkingLevel(healed);
       }
 
       append({ state: "closed" });

@@ -120,3 +120,43 @@ for (const { label, data } of [
     assert.strictEqual(entry, undefined);
   });
 }
+
+const MODELS = {
+  restoreModel: { provider: "faux", id: "faux-1" },
+  model: { provider: "faux", id: "claude-haiku-5-5" },
+};
+
+test("D-RG7-04: reads an open entry with the model to restore and the model the record set", () => {
+  // arrange
+  const branch = [customEntry("e1", RUN_SETTINGS_ENTRY_TYPE, { ...OPEN, ...MODELS })];
+
+  // act
+  const entry = lastRunSettingsEntry(branch);
+
+  // assert
+  assert.deepStrictEqual(entry, { ...OPEN, ...MODELS });
+});
+
+for (const { label, data } of [
+  {
+    label: "a model with an extra key",
+    data: { ...OPEN, ...MODELS, model: { ...MODELS.model, api: "faux" } },
+  },
+  {
+    label: "a model to restore whose id is no string",
+    data: { ...OPEN, ...MODELS, restoreModel: { provider: "faux", id: 1 } },
+  },
+  { label: "a model that is a string", data: { ...OPEN, model: "faux/claude-haiku-5-5" } },
+  { label: "a model on a closed entry", data: { state: "closed", ...MODELS } },
+]) {
+  test(`D-RG7-04: ${label} does not parse`, () => {
+    // arrange
+    const branch = [customEntry("e1", RUN_SETTINGS_ENTRY_TYPE, data)];
+
+    // act
+    const entry = lastRunSettingsEntry(branch);
+
+    // assert
+    assert.strictEqual(entry, undefined);
+  });
+}

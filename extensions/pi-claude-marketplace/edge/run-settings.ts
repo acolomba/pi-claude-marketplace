@@ -8,6 +8,7 @@ import type {
   ExtensionContext,
   InputEventResult,
   MessageStartEvent,
+  PiModel,
   ToolCallEvent,
   ToolCallEventResult,
 } from "../platform/pi-api.ts";
@@ -30,6 +31,18 @@ const CONTINUE: InputEventResult = { action: "continue" };
 function logFailure(event: string, err: unknown): void {
   const kind = err instanceof Error ? err.name : typeof err;
   hookDebugLog(`${event} failed: ${kind}`, "run-settings");
+}
+
+/**
+ * D-RG7-04 / T-07-07: the model of Pi's registry that `ref` names, while Pi
+ * holds a key for it, so a session start heals only to a model that can run.
+ */
+function keyedModel(
+  ctx: Pick<ExtensionContext, "modelRegistry">,
+  ref: { readonly provider: string; readonly id: string },
+): PiModel | undefined {
+  const model = ctx.modelRegistry.find(ref.provider, ref.id);
+  return model !== undefined && ctx.modelRegistry.hasConfiguredAuth(model) ? model : undefined;
 }
 
 /** The debug line of a judge that threw: the tool name and the error class only. */
@@ -76,11 +89,14 @@ export function judgedToolCall(
 
 /**
  * D-RG5-02 / FMRUN-03: a session that starts heals the level that a run of a
- * killed Pi left, before any other handler of the start reads it, and an idle
- * input drops the pending starts of an earlier prompt before the skill and
- * command handlers keep this prompt's start. Register this before the hooks
- * bridge, so its SessionStart hooks read the healed level. Registering reads
- * nothing from Pi, and no throw leaves a handler (NFR-2).
+ * killed Pi left, before any other handler of the start reads it. FMRUN-05 /
+ * D-RG7-04: it heals the model before the level, and Pi awaits its
+ * `session_start` handlers while it binds the session, so the model is back
+ * before the first prompt. An idle input drops the pending starts of an
+ * earlier prompt before the skill and command handlers keep this prompt's
+ * start. Register this before the hooks bridge, so its SessionStart hooks
+ * read the healed level. Registering reads nothing from Pi, and no throw or
+ * rejection leaves a handler (NFR-2).
  *
  * FMRUN-02 / D-RG5-03: a call that an MCP limit of the open record names is
  * refused before the hooks bridge's PreToolUse handler, so no PreToolUse hook
@@ -93,9 +109,11 @@ export function registerRunSettingsEarly(
   record: RunRecord,
   judge: ToolLimitJudge,
 ): void {
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (_event, ctx) => {
     try {
-      record.sessionStarted(ctx.sessionManager.getBranch());
+      await record.sessionStarted(ctx.sessionManager.getBranch(), ctx.model, (ref) =>
+        keyedModel(ctx, ref),
+      );
     } catch (err) {
       logFailure("session_start", err);
     }
