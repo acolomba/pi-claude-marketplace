@@ -48,6 +48,12 @@ function assertHomeScopeRoots(world: ScenarioWorld): void {
   assert.strictEqual(world.scopeRoot("user"), path.join(world.scopeRoot("project"), "agent"));
 }
 
+// In another project folder, the project scope root is that folder's own.
+function assertSecondProjectScopeRoots(world: ScenarioWorld): void {
+  assert.strictEqual(world.scopeRoot("user"), path.join(world.tokens.home, ".pi", "agent"));
+  assert.notStrictEqual(world.scopeRoot("project"), path.join(world.tokens.home, ".pi"));
+}
+
 // Every entry under the scope's root, so a new empty directory, a new file,
 // and a changed byte each change the list.
 async function scopeFiles(world: ScenarioWorld, scope: string): Promise<ScopeFiles> {
@@ -278,8 +284,19 @@ When(
   },
 );
 
-// D-SI-02: the user's saved workflow folder is the home project's, and this
-// project has its own, so the workflow engine offers here what it found there.
+// D-SI-02: the user's saved workflow folder is the home project's, and the
+// second project has its own.
+When(
+  'the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset',
+  async function (this: ScenarioWorld) {
+    const report = await this.usePiWithAgentDirVariableUnset("a second project folder");
+    assertSecondProjectScopeRoots(this);
+    this.recordResults(report.payloads, "session");
+    this.skills = report.skills;
+  },
+);
+
+// D-SI-02: as above, so the workflow engine offers here what it found there.
 When(
   'the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset and the companion {string}',
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -287,8 +304,7 @@ When(
     const report = await this.usePiWithAgentDirVariableUnset("a second project folder", {
       companions: [parseCompanionName(companion)],
     });
-    assert.strictEqual(this.scopeRoot("user"), path.join(this.tokens.home, ".pi", "agent"));
-    assert.notStrictEqual(this.scopeRoot("project"), path.join(this.tokens.home, ".pi"));
+    assertSecondProjectScopeRoots(this);
     this.recordResults(report.payloads, "session");
     this.skills = report.skills;
   },

@@ -3381,7 +3381,7 @@ test("WISO-02: a user update to a version with a workflow is refused while the w
   // assert
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof WorkflowClaimsUnreadableError);
-    assert.strictEqual(error.scope, "project");
+    assert.strictEqual(error.claimant, "project");
     return true;
   });
   assert.deepStrictEqual(await readdir(root, { recursive: true }), filesBefore);
@@ -3521,7 +3521,7 @@ test("WISO-04: the folder check of a user update reads the injected claims and r
   // assert
   await assert.rejects(operation, (error: unknown) => {
     assert.ok(error instanceof WorkflowClaimsUnreadableError);
-    assert.strictEqual(error.scope, "project");
+    assert.strictEqual(error.claimant, "project");
     return true;
   });
   verify(readWorkflowClaims);

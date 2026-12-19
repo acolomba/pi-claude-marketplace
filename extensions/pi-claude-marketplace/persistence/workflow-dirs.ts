@@ -12,6 +12,7 @@
 import path from "node:path";
 
 import { directoryIdentity, directoryRelation } from "../platform/directory-identity.ts";
+import { workflowHomeDir } from "../platform/workflow-home.ts";
 
 import { locationsFor } from "./locations.ts";
 
@@ -35,4 +36,35 @@ export async function workflowDirsRelation(
     { user: "user workflow folder", project: "project workflow folder" },
     identify,
   );
+}
+
+/**
+ * The working folder of the project whose `.pi` folder holds the user's
+ * workflow folder, or `undefined` when no project but the one at `cwd` owns it
+ * (D-SI-02). Such a project is in the home folder while `PI_CODING_AGENT_DIR`
+ * is unset. The records of that project claim files there, whatever folder Pi
+ * runs in. A `.pi` folder that is the user scope root is no project's.
+ *
+ * Never throws. A folder that cannot be told from another counts as a project
+ * of its own, so its claims are read.
+ */
+export async function userWorkflowFolderProject(cwd: string): Promise<string | undefined> {
+  const root = path.dirname(workflowHomeDir());
+  if (path.basename(root) !== path.basename(locationsFor("project", cwd).scopeRoot)) {
+    return undefined;
+  }
+
+  const [isUserRoot, isCurrentProject] = await Promise.all([
+    isOneFolder(root, locationsFor("user", cwd).scopeRoot),
+    isOneFolder(root, locationsFor("project", cwd).scopeRoot),
+  ]);
+  return isUserRoot || isCurrentProject ? undefined : path.dirname(root);
+}
+
+async function isOneFolder(root: string, scopeRoot: string): Promise<boolean> {
+  const relation = await directoryRelation(
+    () => ({ user: path.resolve(root), project: path.resolve(scopeRoot) }),
+    { user: "workflow folder's parent", project: "scope root" },
+  );
+  return relation.kind === "shared";
 }

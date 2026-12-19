@@ -1879,20 +1879,32 @@ export class WorkflowFolderSharedError extends WorkflowPlacementRefusedError {
 }
 
 /**
- * WISO-02 / D-SI-02: a placement would save workflows in a folder that both
- * scopes use, or may use, and the installation record of `scope`, the other
- * scope, cannot be read. Without it nobody can tell which names that scope
- * claims, so the placement is refused.
+ * D-SI-02: whose enabled records can claim a workflow name: a scope of the
+ * working folder, or, for the user scope in another project, the project in the
+ * home folder, whose workflow folder is the user's.
+ */
+export type WorkflowClaimant = "user" | "project" | "home project";
+
+/** Names a claimant in a message, with no path. */
+export function workflowClaimantWords(claimant: WorkflowClaimant): string {
+  return claimant === "home project" ? "the project in your home folder" : `the ${claimant} scope`;
+}
+
+/**
+ * WISO-02 / D-SI-02: a placement would save workflows in a folder that
+ * `claimant` uses too, or may use, and the installation record of `claimant`
+ * cannot be read. Without it nobody can tell which names it claims, so the
+ * placement is refused.
  */
 export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError {
   readonly reason = "unreadable";
-  readonly scope: "user" | "project";
-  constructor(scope: "user" | "project") {
+  readonly claimant: WorkflowClaimant;
+  constructor(claimant: WorkflowClaimant) {
     super(
-      `the ${scope} scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed`,
+      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and nothing was changed`,
     );
     this.name = "WorkflowClaimsUnreadableError";
-    this.scope = scope;
+    this.claimant = claimant;
   }
 }
 

@@ -3617,31 +3617,41 @@ describe("WorkflowFolderSharedError", () => {
 });
 
 describe("WorkflowClaimsUnreadableError", () => {
-  for (const { scope, expectedMessage } of [
+  for (const { claimant, expectedMessage } of [
     {
-      scope: "project",
+      claimant: "project",
       expectedMessage:
-        "the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed",
     },
     {
-      scope: "user",
+      claimant: "user",
       expectedMessage:
-        "the user scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+    },
+    {
+      claimant: "home project",
+      expectedMessage:
+        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and nothing was changed",
     },
   ] as const) {
-    test(`WISO-02: names the ${scope} scope whose records cannot be read, with no path`, () => {
+    test(`WISO-02: names the claimant ${claimant} whose records cannot be read, with no path`, () => {
       // act
-      const error = new WorkflowClaimsUnreadableError(scope);
+      const error = new WorkflowClaimsUnreadableError(claimant);
 
       // assert
       assert.ok(error instanceof WorkflowPlacementRefusedError);
       assert.deepStrictEqual(
-        { name: error.name, message: error.message, reason: error.reason, scope: error.scope },
+        {
+          name: error.name,
+          message: error.message,
+          reason: error.reason,
+          claimant: error.claimant,
+        },
         {
           name: "WorkflowClaimsUnreadableError",
           message: expectedMessage,
           reason: "unreadable",
-          scope,
+          claimant,
         },
       );
       assert.doesNotMatch(error.message, /[/\\]/u);

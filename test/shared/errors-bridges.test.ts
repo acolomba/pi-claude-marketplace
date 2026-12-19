@@ -687,6 +687,10 @@ describe("WorkflowTargetOccupiedError", () => {
       message: 'workflow "p:wf" is already installed by the project scope',
     },
     { holder: "user", message: 'workflow "p:wf" is already installed by the user scope' },
+    {
+      holder: "home project",
+      message: 'workflow "p:wf" is already installed by the project in your home folder',
+    },
     { holder: "unknown", message: 'workflow "p:wf" is a file this extension did not install' },
   ] as const) {
     test(`WISO-02: names the workflow and the holder ${holder}, and no path`, () => {

@@ -2452,7 +2452,7 @@ for (const { caller, run } of [
     // assert
     await assert.rejects(operation, (error: unknown) => {
       assert.ok(error instanceof WorkflowClaimsUnreadableError);
-      assert.strictEqual(error.scope, "project");
+      assert.strictEqual(error.claimant, "project");
       return true;
     });
     assert.deepStrictEqual(readRequests, [{ cwd: environment.cwd, scope: "user" }]);

@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about where an install saves a plugin's workflows: the
  * project's own saved workflows directory, the files there that an operation
- * must leave alone (WISO-02), the links that can redirect it (D-SI-02), and the
+ * must leave alone (WISO-02), there and in the home folder's project while Pi
+ * runs in another project (WISO-03), the links that can redirect it (D-SI-02), and the
  * user's workflow directory, which a project install leaves alone (D-LOC-01)
  * and which keeps its own copy of a workflow both scopes install (WISO-06).
  *
@@ -47,6 +48,12 @@ async function filesUnder(dir: string): Promise<string[]> {
   }
 }
 
+// The saved workflows directory of the project in the sandbox home, whatever
+// folder Pi runs in. It is the user's too while PI_CODING_AGENT_DIR is unset.
+function homeSavedDirectory(world: ScenarioWorld): string {
+  return path.join(world.tokens.home, ".pi", "workflows", "saved");
+}
+
 function projectSavedDirectory(world: ScenarioWorld): string {
   return path.join(projectWorkflowsFolder(world), "saved");
 }
@@ -55,9 +62,8 @@ function projectWorkflowsFolder(world: ScenarioWorld): string {
   return path.join(world.tokens.projectDir, ".pi", "workflows");
 }
 
-// Every file in the project's saved workflows directory, with its bytes.
-async function savedWorkflows(world: ScenarioWorld): Promise<ReadonlyMap<string, Buffer>> {
-  const dir = projectSavedDirectory(world);
+// Every file in the saved workflows directory `dir`, with its bytes.
+async function savedWorkflows(dir: string): Promise<ReadonlyMap<string, Buffer>> {
   const files = await filesUnder(dir);
   return new Map(
     await Promise.all(
@@ -107,7 +113,7 @@ Given(
 Given(
   "the saved workflow files of the project are remembered",
   async function (this: ScenarioWorld) {
-    const files = await savedWorkflows(this);
+    const files = await savedWorkflows(projectSavedDirectory(this));
     assert.notStrictEqual(files.size, 0);
     this.rememberedSavedWorkflows = files;
   },
@@ -157,8 +163,24 @@ Then(
 
 Then("the saved workflow files of the project are unchanged", async function (this: ScenarioWorld) {
   assert.ok(this.rememberedSavedWorkflows !== undefined, "no saved workflows were remembered");
-  assert.deepStrictEqual(await savedWorkflows(this), this.rememberedSavedWorkflows);
+  assert.deepStrictEqual(
+    await savedWorkflows(projectSavedDirectory(this)),
+    this.rememberedSavedWorkflows,
+  );
 });
+
+// WISO-03: the files were remembered while Pi ran in the home folder, and Pi
+// runs in another project now.
+Then(
+  "the saved workflow files of the project in the home folder are unchanged",
+  async function (this: ScenarioWorld) {
+    assert.ok(this.rememberedSavedWorkflows !== undefined, "no saved workflows were remembered");
+    assert.deepStrictEqual(
+      await savedWorkflows(homeSavedDirectory(this)),
+      this.rememberedSavedWorkflows,
+    );
+  },
+);
 
 // A saved workflow sits under a `saved` directory, the user's own or one of a
 // project, and a staged one under this extension's staging directory.

@@ -13,7 +13,10 @@ import { test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
-import { workflowDirsRelation } from "../../extensions/pi-claude-marketplace/persistence/workflow-dirs.ts";
+import {
+  userWorkflowFolderProject,
+  workflowDirsRelation,
+} from "../../extensions/pi-claude-marketplace/persistence/workflow-dirs.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { DirectoryIdentity } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
@@ -179,4 +182,60 @@ test("WISO-01: a relative agent folder with no working folder to resolve it make
 
   // assert
   assert.deepStrictEqual(relation, { kind: "uncertain", reason: "the working folder is gone" });
+});
+
+test("WISO-03: with the variable unset, the project in the home folder owns the user's workflow folder, seen from another project", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-owner-project-");
+  delete process.env.PI_CODING_AGENT_DIR;
+
+  // act
+  const owner = await userWorkflowFolderProject(environment.cwd);
+
+  // assert
+  assert.strictEqual(owner, environment.home);
+});
+
+test("WISO-03: a working folder that links to home leaves no other project that owns the user's workflow folder", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-owner-linked-cwd-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  const link = path.join(environment.root, "home-link");
+  await symlink(environment.home, link);
+
+  // act
+  const owner = await userWorkflowFolderProject(link);
+
+  // assert
+  assert.strictEqual(owner, undefined);
+});
+
+for (const { agentFolder, name } of [
+  { agentFolder: "the default agent folder", name: path.join(".pi", "agent") },
+  { agentFolder: "a .pi folder", name: path.join("elsewhere", ".pi") },
+]) {
+  test(`WISO-03: no project owns the user's workflow folder while the variable names ${agentFolder}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "workflow-owner-set-");
+    process.env.PI_CODING_AGENT_DIR = path.join(environment.home, name);
+
+    // act
+    const owner = await userWorkflowFolderProject(environment.cwd);
+
+    // assert
+    assert.strictEqual(owner, undefined);
+  });
+}
+
+test("WISO-03: a home .pi folder that cannot be told from the current project's still counts as another project's", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-owner-uncertain-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  await symlink(path.join(environment.root, "missing"), path.join(environment.cwd, ".pi"));
+
+  // act
+  const owner = await userWorkflowFolderProject(environment.cwd);
+
+  // assert
+  assert.strictEqual(owner, environment.home);
 });

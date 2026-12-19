@@ -7,11 +7,22 @@
  * may save a workflow only while the two folders are known to be distinct. In
  * one folder, a name belongs to the scope whose enabled record claims it. A
  * disabled record keeps its names (ENBL-18) but has no file, so it claims none.
+ *
+ * While `PI_CODING_AGENT_DIR` is unset, the user's folder is also the folder of
+ * the project in the home folder. So every user-scope check reads that
+ * project's claims, whatever folder Pi runs in (WISO-03).
+ *
+ * Two cases stay unseen. Another project's `.pi/workflows` can link to the
+ * user's folder, and no record says which projects do. And a command in the
+ * home project while the variable is set cannot tell whether the user's records
+ * name files in the home project's folder, because a record does not say where
+ * its files went; with two distinct folders, neither scope refuses the other
+ * (WISO-06).
  */
 
 import { locationsFor } from "../persistence/locations.ts";
 import { loadState } from "../persistence/state-io.ts";
-import { workflowDirsRelation } from "../persistence/workflow-dirs.ts";
+import { userWorkflowFolderProject, workflowDirsRelation } from "../persistence/workflow-dirs.ts";
 import { compareNames } from "../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { WorkflowTargetOccupiedError } from "../shared/errors-bridges.ts";
@@ -23,6 +34,7 @@ import {
 
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { WorkflowHolder } from "../shared/errors-bridges.ts";
+import type { WorkflowClaimant } from "../shared/errors.ts";
 import type { Scope } from "../shared/types.ts";
 
 /**
@@ -43,15 +55,21 @@ export type PlacingPlugins =
 type OtherScopeRecords =
   { readonly kind: "read"; readonly state: ExtensionState } | { readonly kind: "unreadable" };
 
+/** Who claims each name beside the scope that asks, and whose record could not be read. */
+interface OtherClaims {
+  readonly claimants: ReadonlyMap<string, WorkflowClaimant>;
+  readonly unreadable: WorkflowClaimant | undefined;
+}
+
 /**
  * Refuses to save `workflows`, the generated names of `plugin`
- * (`<plugin>@<marketplace>`), in a folder that both scopes use, or may use.
- * Reads only. A plugin with no workflows always passes, and so does every
- * plugin while the two folders are distinct: then the other scope is not read.
+ * (`<plugin>@<marketplace>`), in a folder that another claimant uses, or may
+ * use. Reads only. A plugin with no workflows always passes.
  *
- * For the project scope of `cwd`, throws `WorkflowFolderSharedError`. The user
- * scope may save there, but only while the names that the project claims can be
- * read. If they cannot, throws `WorkflowClaimsUnreadableError` (D-SI-02).
+ * For the project scope of `cwd`, throws `WorkflowFolderSharedError` unless the
+ * two folders are distinct. The user scope may save in a shared folder, but
+ * only while the names that the project there claims can be read. If they
+ * cannot, throws `WorkflowClaimsUnreadableError` (D-SI-02).
  */
 export async function assertWorkflowFolderFree(
   input: {
@@ -68,28 +86,25 @@ export async function assertWorkflowFolderFree(
     return;
   }
 
-  const relation = await relate(cwd);
-  if (relation.kind === "distinct") {
+  if (scope === "user") {
+    await readableClaimants(cwd, scope, relate, readClaims);
     return;
   }
 
-  if (scope === "project") {
+  const relation = await relate(cwd);
+  if (relation.kind !== "distinct") {
     throw new WorkflowFolderSharedError(plugin, relation.kind);
   }
-
-  await readableClaims(cwd, scope, readClaims);
 }
 
 /**
  * Refuses an operation of `scope` that would replace the files of `workflows`,
- * the names its record claims now, while the other scope claims one of them too
- * (WISO-04). Reads only. A record that claims nothing always passes, and so
- * does every record while the two folders are distinct: then the other scope is
- * not read.
+ * the names its record claims now, while another claimant claims one of them too
+ * (WISO-04). Reads only. A record that claims nothing always passes.
  *
  * Throws `WorkflowTargetOccupiedError` for the first such name in sorted order,
- * and `WorkflowClaimsUnreadableError` when the other scope's claims cannot be
- * read (D-SI-02).
+ * and `WorkflowClaimsUnreadableError` when the other claims cannot be read
+ * (D-SI-02).
  */
 export async function assertSoleWorkflowClaimant(
   input: {
@@ -105,15 +120,12 @@ export async function assertSoleWorkflowClaimant(
     return;
   }
 
-  const relation = await relate(cwd);
-  if (relation.kind === "distinct") {
-    return;
-  }
-
-  const names = await readableClaims(cwd, scope, readClaims);
-  const taken = workflows.filter((name) => names.has(name)).sort(compareNames)[0];
-  if (taken !== undefined) {
-    throw new WorkflowTargetOccupiedError(taken, otherScope(scope));
+  const claimants = await readableClaimants(cwd, scope, relate, readClaims);
+  for (const name of [...workflows].sort(compareNames)) {
+    const claimant = claimants.get(name);
+    if (claimant !== undefined) {
+      throw new WorkflowTargetOccupiedError(name, claimant);
+    }
   }
 }
 
@@ -153,11 +165,11 @@ export async function otherScopePlacingPlugins(
 }
 
 /**
- * Says which scope holds the generated name `workflow`, for a placement in
- * `scope` that found the name occupied. `state` is the snapshot of `scope`
- * without the record of the plugin that is placing. The other scope is asked
- * only when the two folders are not distinct, because only then can its file be
- * there. Never throws: `unknown` also means that the answer could not be read.
+ * Says who holds the generated name `workflow`, for a placement in `scope` that
+ * found the name occupied. `state` is the snapshot of `scope` without the
+ * record of the plugin that is placing. Only a claimant whose file can be in
+ * the folder is asked. Never throws: `unknown` also means that the answer could
+ * not be read.
  */
 export async function workflowHolderOf(
   workflow: string,
@@ -176,13 +188,8 @@ export async function workflowHolderOf(
   }
 
   try {
-    const relation = await relate(cwd);
-    if (relation.kind === "distinct") {
-      return "unknown";
-    }
-
-    const claims = await readClaims(cwd, scope);
-    return claims.kind === "read" && claims.names.has(workflow) ? otherScope(scope) : "unknown";
+    const { claimants } = await otherClaims(cwd, scope, relate, readClaims);
+    return claimants.get(workflow) ?? "unknown";
   } catch (err) {
     hookDebugLog(`holder of the workflow ${workflow}: ${errorMessage(err)}`, "workflows");
     return "unknown";
@@ -190,11 +197,10 @@ export async function workflowHolderOf(
 }
 
 /**
- * Says which of `names`, the workflows a record of `scope` keeps, the other
- * scope may hold, so `scope` must not move or remove their files (WISO-03).
- * That is the names the other scope claims, and none while the two folders are
- * distinct: then the other scope is not read. Never throws: when the folders
- * or the claims cannot be read, it answers every name (D-SI-02).
+ * Says which of `names`, the workflows a record of `scope` keeps, another
+ * claimant may hold, so `scope` must not move or remove their files (WISO-03).
+ * Never throws: when the folders or the claims cannot be read, it answers every
+ * name (D-SI-02).
  */
 export async function workflowKeepFor(
   cwd: string,
@@ -208,34 +214,70 @@ export async function workflowKeepFor(
   }
 
   try {
-    const relation = await relate(cwd);
-    if (relation.kind === "distinct") {
-      return new Set();
-    }
-
-    const claims = await readClaims(cwd, scope);
-    return new Set(claims.kind === "read" ? names.filter((name) => claims.names.has(name)) : names);
+    const { claimants, unreadable } = await otherClaims(cwd, scope, relate, readClaims);
+    return new Set(names.filter((name) => unreadable !== undefined || claimants.has(name)));
   } catch (err) {
-    hookDebugLog(
-      `workflows the ${otherScope(scope)} scope holds: ${errorMessage(err)}`,
-      "workflows",
-    );
+    hookDebugLog(`workflows held beside the ${scope} scope: ${errorMessage(err)}`, "workflows");
     return new Set(names);
   }
 }
 
-/** The names the other scope claims; throws `WorkflowClaimsUnreadableError` when they cannot be read. */
-async function readableClaims(
+/**
+ * Who claims each name beside `scope`. Throws `WorkflowClaimsUnreadableError`
+ * when one of those records cannot be read.
+ */
+async function readableClaimants(
   cwd: string,
   scope: Scope,
+  relate: typeof workflowDirsRelation,
   readClaims: typeof otherScopeWorkflowClaims,
-): Promise<ReadonlySet<string>> {
-  const claims = await readClaims(cwd, scope);
-  if (claims.kind === "unreadable") {
-    throw new WorkflowClaimsUnreadableError(otherScope(scope));
+): Promise<ReadonlyMap<string, WorkflowClaimant>> {
+  const { claimants, unreadable } = await otherClaims(cwd, scope, relate, readClaims);
+  if (unreadable !== undefined) {
+    throw new WorkflowClaimsUnreadableError(unreadable);
   }
 
-  return claims.names;
+  return claimants;
+}
+
+/**
+ * Reads what may claim a file in the workflow folder of `scope` beside `scope`
+ * itself: the other scope of `cwd`, unless the two folders are distinct, and,
+ * for the user scope, the project that owns the user's folder (D-SI-02).
+ */
+async function otherClaims(
+  cwd: string,
+  scope: Scope,
+  relate: typeof workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims,
+): Promise<OtherClaims> {
+  const [relation, owner] = await Promise.all([
+    relate(cwd),
+    scope === "user" ? userWorkflowFolderProject(cwd) : undefined,
+  ]);
+  const sources: { readonly claimant: WorkflowClaimant; readonly cwd: string }[] = [];
+  if (relation.kind !== "distinct") {
+    sources.push({ claimant: otherScope(scope), cwd });
+  }
+
+  if (owner !== undefined) {
+    sources.push({ claimant: "home project", cwd: owner });
+  }
+
+  const answers = await Promise.all(
+    sources.map(async ({ claimant, cwd: from }) => ({
+      claimant,
+      claims: await readClaims(from, scope),
+    })),
+  );
+  return {
+    claimants: new Map(
+      answers.flatMap(({ claimant, claims }) =>
+        claims.kind === "read" ? [...claims.names].map((name) => [name, claimant] as const) : [],
+      ),
+    ),
+    unreadable: answers.find(({ claims }) => claims.kind === "unreadable")?.claimant,
+  };
 }
 
 /** The installation record of the scope other than `scope`; any failure is `unreadable`. */

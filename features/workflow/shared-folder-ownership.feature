@@ -1,8 +1,8 @@
 Feature: Workflow shared folder ownership
 
-  When pi runs in the home folder with PI_CODING_AGENT_DIR unset, both scopes save their workflows
-  in one folder, and these scenarios protect a workflow there that another scope or the user's own
-  hand put there (D-SI-02). A temporary sandbox stands in for the home folder, and a local
+  While PI_CODING_AGENT_DIR is unset, the user scope and the project of the home folder save their
+  workflows in one folder, also when pi runs in another project. These scenarios protect a workflow
+  there that another scope or the user's own hand put there (D-SI-02). A temporary sandbox stands in for the home folder, and a local
   marketplace for a real one.
 
   Scenario: A user install cannot take a workflow name the project placed
@@ -124,7 +124,7 @@ Feature: Workflow shared folder ownership
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflows directory of the project holds no files
     Then the user scope has no installed plugins
@@ -156,7 +156,7 @@ Feature: Workflow shared folder ownership
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflow files of the project are unchanged
     Then the installation record bytes of the user scope are unchanged
@@ -724,3 +724,106 @@ Feature: Workflow shared folder ownership
     Then the command result contains no absolute sandbox path
     Then the installation record bytes of the project scope are unchanged
     Then the installation record of the user scope holds no plugins
+
+  Scenario: A user uninstall in another project keeps a workflow the home project claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the project scope are remembered
+    When the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the saved workflow files of the project in the home folder are unchanged
+    Then the installation record bytes of the project in the home folder are unchanged
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled | workflow kept | user  | 1.0.0   |
+    Then the installation record of the user scope holds no plugins
+
+  Scenario: A user enable in another project cannot take a workflow the home project claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello again."};
+
+      return "Hello 2.";
+      """
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the project scope are remembered
+    Given the installation record bytes of the user scope are remembered
+    When the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin enable demo@fixtures --scope user"
+    Then the saved workflow files of the project in the home folder are unchanged
+    Then the installation record bytes of the project in the home folder are unchanged
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | cause chain                                                                   | cause truncated | leaks | rollback partial | version |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" is already installed by the project in your home folder | false           |       |                  | 1.0.0   |
+    Then the command result contains no absolute sandbox path
+    Then the installation record bytes of the user scope are unchanged
+
+  Scenario: A user update in another project of a workflow the home project claims is refused
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello again."};
+
+      return "Hello 2.";
+      """
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the project scope are remembered
+    Given the installation record bytes of the user scope are remembered
+    When the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | from  | to    |
+      | fixtures         | user              | demo@fixtures | demo | will update |         | user  | 1.0.0 | 1.1.0 |
+    When the user runs "/claude:plugin update demo@fixtures --scope user"
+    Then the saved workflow files of the project in the home folder are unchanged
+    Then the installation record bytes of the project in the home folder are unchanged
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | cause chain                                                                   | cause truncated | leaks | rollback partial | from  | version |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" is already installed by the project in your home folder | false           |       |                  | 1.0.0 | 1.1.0   |
+    Then the command result contains no absolute sandbox path
+    Then the installation record bytes of the user scope are unchanged

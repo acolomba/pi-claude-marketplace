@@ -38,6 +38,7 @@ import type {
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { DirectoryRelation } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
+import type { TestContext } from "node:test";
 
 type Relate = (cwd: string) => Promise<DirectoryRelation>;
 type ReadClaims = (cwd: string, scope: Scope) => Promise<WorkflowClaims>;
@@ -170,7 +171,7 @@ describe("assertWorkflowFolderFree", () => {
       // assert
       await assert.rejects(placement, (error: unknown) => {
         assert.ok(error instanceof WorkflowClaimsUnreadableError);
-        assert.strictEqual(error.scope, "project");
+        assert.strictEqual(error.claimant, "project");
         return true;
       });
       verify(relate);
@@ -210,7 +211,7 @@ describe("assertWorkflowFolderFree", () => {
     // assert
     await assert.rejects(placement, (error: unknown) => {
       assert.ok(error instanceof WorkflowClaimsUnreadableError);
-      assert.strictEqual(error.scope, "project");
+      assert.strictEqual(error.claimant, "project");
       return true;
     });
   });
@@ -315,7 +316,7 @@ describe("assertSoleWorkflowClaimant", () => {
     // assert
     await assert.rejects(replacement, (error: unknown) => {
       assert.ok(error instanceof WorkflowClaimsUnreadableError);
-      assert.strictEqual(error.scope, "project");
+      assert.strictEqual(error.claimant, "project");
       return true;
     });
     verify(relate);
@@ -341,6 +342,121 @@ describe("assertSoleWorkflowClaimant", () => {
       assert.strictEqual(error.holder, "project");
       return true;
     });
+  });
+});
+
+describe("the project in the home folder, seen from another project with the variable unset", () => {
+  /** A home folder whose project records `state`, and the working folder of another project. */
+  async function homeProjectWith(
+    t: TestContext,
+    state: ExtensionState,
+  ): Promise<{ readonly home: string; readonly cwd: string }> {
+    const { home, cwd } = await createHermeticEnvironment(t, "workflow-home-project-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(locationsFor("project", home).extensionRoot, state);
+    return { home, cwd };
+  }
+
+  const CLAIMED = stateWith({
+    demo: { enabled: true, workflows: ["demo:hello"] },
+    paused: { enabled: false, workflows: ["demo:bye"] },
+  });
+
+  test("WISO-04: refuses a user replacement of a workflow that project claims", async (t) => {
+    // arrange
+    const { cwd } = await homeProjectWith(t, CLAIMED);
+
+    // act
+    const replacement = assertSoleWorkflowClaimant({ ...REPLACEMENT, cwd });
+
+    // assert
+    await assert.rejects(replacement, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.strictEqual(error.workflow, "demo:hello");
+      assert.strictEqual(error.holder, "home project");
+      return true;
+    });
+  });
+
+  test("WISO-02: names that project as the holder of its workflow", async (t) => {
+    // arrange
+    const { cwd } = await homeProjectWith(t, CLAIMED);
+
+    // act
+    const holder = await workflowHolderOf("demo:hello", {
+      cwd,
+      scope: "user",
+      state: stateWith({}),
+    });
+
+    // assert
+    assert.strictEqual(holder, "home project");
+  });
+
+  test("WISO-03: a user removal keeps only the workflows that project claims", async (t) => {
+    // arrange
+    const { cwd } = await homeProjectWith(t, CLAIMED);
+
+    // act
+    const kept = await workflowKeepFor(cwd, "user", ["demo:hello", "demo:bye"]);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set(["demo:hello"]));
+  });
+
+  test("WISO-02: refuses a user placement while the records of that project cannot be read", async (t) => {
+    // arrange
+    const { home, cwd } = await homeProjectWith(t, CLAIMED);
+    await writeFile(locationsFor("project", home).stateJsonPath, "{");
+
+    // act
+    const placement = assertWorkflowFolderFree({ ...PLACEMENT, cwd, scope: "user" });
+
+    // assert
+    await assert.rejects(placement, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.claimant, "home project");
+      return true;
+    });
+  });
+
+  test("WISO-06: does not ask that project for a placement of this project", async (t) => {
+    // arrange
+    const { cwd } = await homeProjectWith(t, CLAIMED);
+
+    // act
+    const holder = await workflowHolderOf("demo:hello", {
+      cwd,
+      scope: "project",
+      state: stateWith({}),
+    });
+
+    // assert
+    assert.strictEqual(holder, "unknown");
+  });
+
+  test("WISO-03: reads the claims of this project too when its workflow folder is the user's", async (t) => {
+    // arrange
+    const { home, cwd } = await homeProjectWith(t, CLAIMED);
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate(cwd)).thenResolve({ kind: "shared" });
+    when(() => readClaims(cwd, "user")).thenResolve({ kind: "read", names: new Set(["a:one"]) });
+    when(() => readClaims(home, "user")).thenResolve({ kind: "read", names: new Set(["b:two"]) });
+
+    // act
+    const kept = await workflowKeepFor(
+      cwd,
+      "user",
+      ["a:one", "b:two", "c:three"],
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(kept, new Set(["a:one", "b:two"]));
+    verify(relate);
+    verify(readClaims);
   });
 });
 

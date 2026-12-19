@@ -5,12 +5,12 @@
 // refusal categories via instanceof and so user-visible error messages are
 // uniform.
 
-import { WorkflowPlacementRefusedError } from "./errors.ts";
+import { workflowClaimantWords, WorkflowPlacementRefusedError } from "./errors.ts";
 import { printable } from "./notification-mcp.ts";
 import { redactAbsolutePaths } from "./redact-absolute-paths.ts";
 
+import type { WorkflowClaimant } from "./errors.ts";
 import type { PathContainmentError } from "./path-containment.ts";
-import type { Scope } from "./types.ts";
 
 /**
  * The (marketplace, plugin) tuple an agent name belongs to. Declared once so
@@ -246,10 +246,10 @@ export class CommandNameError extends Error {
 }
 
 /**
- * D-SI-02: who holds a saved workflow name: the scope whose enabled record
- * claims it, or `unknown` when no record that can be read does.
+ * D-SI-02: who holds a saved workflow name: the scope or the project whose
+ * enabled record claims it, or `unknown` when no record that can be read does.
  */
-export type WorkflowHolder = Scope | "unknown";
+export type WorkflowHolder = WorkflowClaimant | "unknown";
 
 /**
  * WR-06 / D-SI-02: a workflow commit found content under a generated name this
@@ -270,7 +270,7 @@ export class WorkflowTargetOccupiedError extends WorkflowPlacementRefusedError {
     super(
       holder === "unknown"
         ? `workflow "${workflow}" is a file this extension did not install`
-        : `workflow "${workflow}" is already installed by the ${holder} scope`,
+        : `workflow "${workflow}" is already installed by ${workflowClaimantWords(holder)}`,
     );
     this.name = "WorkflowTargetOccupiedError";
     this.workflow = workflow;
