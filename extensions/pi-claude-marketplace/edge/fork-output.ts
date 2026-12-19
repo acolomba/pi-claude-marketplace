@@ -10,6 +10,9 @@
 // run in the same message; pi-subagents' own notice brings the child's
 // result when the run ends.
 //
+// D-RG8-01: the refusal of a typed line that the user may not type takes the
+// same message path and renderer, under its own custom type.
+//
 // IL-2: the message goes through Pi's message path and the notice through the
 // notify chokepoint. NFR-2: nothing here throws past a Pi handler.
 
@@ -50,15 +53,20 @@ const INLINE_LINES: Readonly<Record<InlineReason, string>> = {
   child: "This session is a pi-subagents child, and a child starts no child of its own.",
 };
 
-// Puts a fork's result into the conversation, under the typed line.
-function postForkMessage(
+/**
+ * Puts the message of a typed line into the conversation, under the typed
+ * line, in a message of `customType` that starts no turn: a fork's result
+ * (D-RG6-02) or a refusal (D-RG8-01). A post that throws gives one debug line.
+ */
+export function postTypedMessage(
   pi: ExtensionAPI,
+  customType: string,
   message: { readonly typed: string; readonly text: string; readonly status: string },
 ): void {
   try {
     pi.sendMessage(
       {
-        customType: FORK_RESULT_CUSTOM_TYPE,
+        customType,
         content: `${message.typed}\n\n${message.text}`,
         display: true,
         details: { status: message.status },
@@ -66,7 +74,7 @@ function postForkMessage(
       { triggerTurn: false },
     );
   } catch (error) {
-    hookDebugLog(`fork result not posted: ${errorMessage(error)}`, "fork");
+    hookDebugLog(`${customType} message not posted: ${errorMessage(error)}`, "skills");
   }
 }
 
@@ -152,7 +160,11 @@ export async function runTypedFork(
 
   switch (end.kind) {
     case "result":
-      postForkMessage(pi, { typed: subject.shown, text: end.text, status: end.status });
+      postTypedMessage(pi, FORK_RESULT_CUSTOM_TYPE, {
+        typed: subject.shown,
+        text: end.text,
+        status: end.status,
+      });
       if (start.mode === "print") {
         notifyPrintResult(pi, ctx, subject, end.text, createInvocationId);
       }
@@ -160,7 +172,11 @@ export async function runTypedFork(
       return { action: "handled" };
     case "launched": {
       const text = forkBackgroundLine(end.asyncId);
-      postForkMessage(pi, { typed: subject.shown, text, status: "launched" });
+      postTypedMessage(pi, FORK_RESULT_CUSTOM_TYPE, {
+        typed: subject.shown,
+        text,
+        status: "launched",
+      });
       return { action: "handled" };
     }
 
@@ -180,8 +196,8 @@ export async function runTypedFork(
   }
 }
 
-// T-06-05 / T-06-07: the text of a fork result as the terminal may show it,
-// or none for a message of another shape, a throwing getter included.
+// T-06-05 / T-06-07: the text of a typed line's message as the terminal may
+// show it, or none for a message of another shape, a throwing getter included.
 function shownResult(message: unknown): string {
   if (typeof message !== "object" || message === null) {
     return "";
@@ -199,13 +215,19 @@ function shownResult(message: unknown): string {
 }
 
 /**
+ * Draws the message of a typed line, a fork's result (D-RG6-02) or a refusal
+ * (D-RG8-01), as the terminal may show it (T-06-05).
+ */
+export function typedMessageRenderer(message: unknown): Text {
+  return new Text(shownResult(message));
+}
+
+/**
  * Shows a fork's result as the terminal may show it (T-06-05), and ends every
  * open fork when the session shuts down (D-RG6-02).
  */
 export function registerForkOutput(pi: ExtensionAPI, forks: ForkRunner): void {
-  pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, (message: unknown) => {
-    return new Text(shownResult(message));
-  });
+  pi.registerMessageRenderer(FORK_RESULT_CUSTOM_TYPE, typedMessageRenderer);
   pi.on("session_shutdown", () => {
     forks.endAll();
   });

@@ -14,6 +14,7 @@ import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./e
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillReadFill } from "./edge/skill-read.ts";
+import { registerTypedRefusal } from "./edge/typed-refusal.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   markForkBindingJudged,
@@ -55,7 +56,10 @@ import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
-import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
+import {
+  createTypedExpansionResolver,
+  createTypedRefusalResolver,
+} from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
 import { loadState } from "./persistence/state-io.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
@@ -193,9 +197,14 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     binding,
   });
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
-  // line, the skill alias handler, and the tool limit judge share, so all
-  // see the same table. Creating it calls nothing on Pi.
+  // line, the typed refusal, the skill alias handler, and the tool limit
+  // judge share, so all see the same table. Creating it calls nothing on Pi.
   const pluginNames = createPluginNamesCache(pi, loadPluginNames);
+  // D-RG8-01: the typed refusal registers before the run settings and the
+  // hooks bridge, so Pi runs it before every other `input` handler of the
+  // extension and stops at its `handled`: a refused line reaches no run
+  // setting, hook, alias, command, or model call.
+  registerTypedRefusal(pi, createTypedRefusalResolver(pi, pluginNames));
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.

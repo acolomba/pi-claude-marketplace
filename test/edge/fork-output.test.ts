@@ -180,7 +180,7 @@ test("NFR-2: a post that throws gives one debug line and still handles the line"
 
   // assert
   assert.deepStrictEqual(result, { action: "handled" });
-  assert.deepStrictEqual(logged, ["[fork] fork result not posted: session gone"]);
+  assert.deepStrictEqual(logged, ["[skills] claude-fork-result message not posted: session gone"]);
   verify(pi);
 });
 

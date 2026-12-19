@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isUserInvocable } from "../../extensions/pi-claude-marketplace/domain/user-invocable.ts";
+import {
+  isUserInvocable,
+  userInvocableRefusal,
+} from "../../extensions/pi-claude-marketplace/domain/user-invocable.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 /** The frontmatter Pi parses from a skill file whose only key is `user-invocable: <written>`. */
@@ -90,5 +93,29 @@ for (const { label, text } of [
 
     // assert
     assert.strictEqual(invocable, true);
+  });
+}
+
+for (const { typedName, expected } of [
+  {
+    typedName: "skill:demo-quiet",
+    expected:
+      'This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.',
+  },
+  {
+    typedName: "hush",
+    expected:
+      'This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "hush" skill for you.',
+  },
+]) {
+  test(`D-RG8-01: the refusal of the typed ${typedName} names it as typed in Claude Code's text`, () => {
+    // arrange
+    const name = typedName;
+
+    // act
+    const refusal = userInvocableRefusal(name);
+
+    // assert
+    assert.strictEqual(refusal, expected);
   });
 }

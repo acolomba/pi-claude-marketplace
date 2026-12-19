@@ -325,7 +325,7 @@ Feature: Skill frontmatter
       | /skill:demo-quiet | Works in the background. |
       | /skill:demo-skill | A skill of demo 1.0.0.   |
 
-  Scenario: A skill that is not user-invocable runs on its slash command, because pi cannot hide a skill's slash command
+  Scenario: A skill that is not user-invocable is refused when the user types it, and the next model call holds the refusal
     Given pi runs with the scripted model
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
       """
@@ -344,9 +344,17 @@ Feature: Skill frontmatter
       | reply             |
       | The work is done. |
     When the user prompts "/skill:demo-quiet"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /skill:demo-quiet
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
+      """
+    When the user prompts "And then?"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                               |
-      | 1    | user | <skill name="demo-quiet" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet.\n\nDo the quiet work.\n</skill> |
+      | call | role | text                                                                                                                                          |
+      | 1    | user | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you. |
+      | 1    | user | And then?                                                                                                                                     |
 
   Scenario: A skill is listed under the name of its frontmatter, not under the name of its folder
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:

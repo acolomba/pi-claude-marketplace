@@ -18,7 +18,7 @@
 // hand these cases the bridge's callback and fail them.
 //
 // The same holds for the background update's two listeners: its `input`
-// listener is the THIRD `input` expectation and its `session_shutdown` listener
+// listener is the SIXTH `input` expectation and its `session_shutdown` listener
 // is the SECOND `session_shutdown` one, both declared where `index.ts`
 // registers them, after the session-environment listener.
 //
@@ -441,6 +441,21 @@ async function loadExtension(
   when(() => pi.events)
     .thenReturn(events)
     .times(3);
+  when(() => {
+    pi.registerMessageRenderer(
+      "claude-typed-refusal",
+      It.willCapture<Parameters<ExtensionAPI["registerMessageRenderer"]>[1]>(
+        "typed refusal renderer",
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("input", It.willCapture<EventListener<InputEvent>>("typed refusal input"));
+  })
+    .thenReturn()
+    .times(1);
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);

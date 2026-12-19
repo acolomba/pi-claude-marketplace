@@ -1,0 +1,56 @@
+/**
+ * @fileoverview Steps about the refusal of a typed skill or command that the
+ * user may not type: the turn that calls no model and posts the refusal
+ * message under the typed line (FMRUN-07, D-RG8-01).
+ */
+
+import assert from "node:assert/strict";
+
+import { Then } from "@cucumber/cucumber";
+import { Type } from "typebox";
+import { Compile } from "typebox/compile";
+
+import { modelCallsOf } from "../../lib/scripted-model/script.ts";
+
+import type { ScenarioWorld } from "../../support/world.ts";
+
+// Every custom message that a turn ends, whatever its custom type.
+const CUSTOM_MESSAGE_RECORD = Compile(
+  Type.Object({
+    type: Type.Literal("message_end"),
+    message: Type.Object({
+      role: Type.Literal("custom"),
+      customType: Type.String(),
+      content: Type.Optional(Type.Unknown()),
+      details: Type.Optional(Type.Unknown()),
+    }),
+  }),
+);
+
+// D-RG8-01: the turn of a refused line calls no model and posts one message,
+// the refusal; a fork result or a hook's message in the turn fails the step.
+Then(
+  "the turn calls no model and posts one refusal message with this content:",
+  function (this: ScenarioWorld, content: string) {
+    const turn = this.requireTurn();
+    const messages = turn.records.flatMap((record) =>
+      CUSTOM_MESSAGE_RECORD.Check(record)
+        ? [
+            {
+              customType: record.message.customType,
+              content: record.message.content,
+              details: record.message.details,
+            },
+          ]
+        : [],
+    );
+    assert.deepStrictEqual(
+      { calls: modelCallsOf(turn.logs).length, messages },
+      {
+        calls: 0,
+        messages: [{ customType: "claude-typed-refusal", content, details: { status: "refused" } }],
+      },
+    );
+    this.markTurnCompared();
+  },
+);

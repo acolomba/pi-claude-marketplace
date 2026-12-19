@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import { createPluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
-import { createTypedExpansionResolver } from "../../extensions/pi-claude-marketplace/orchestrators/typed-expansion.ts";
+import {
+  createTypedExpansionResolver,
+  createTypedRefusalResolver,
+} from "../../extensions/pi-claude-marketplace/orchestrators/typed-expansion.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
 import type { TypedExpansion } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
@@ -12,6 +15,7 @@ import type {
   PluginNames,
   PluginNamesCache,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
+import type { TypedRefusal } from "../../extensions/pi-claude-marketplace/orchestrators/typed-expansion.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -268,6 +272,160 @@ test("D-PG6-18: creating the resolver calls nothing on Pi", () => {
 
   // act
   const resolve = createTypedExpansionResolver(pi, UNREAD_CACHE);
+
+  // assert
+  assert.equal(typeof resolve, "function");
+  verify(pi);
+});
+
+const REFUSED_COMMANDS: readonly Command[] = [
+  ...BRIDGED_COMMANDS,
+  command("demo:hidden", "prompt", "temporary"),
+  command("skill:demo-quiet", "skill", "temporary"),
+];
+
+/** D-RG8-02: a table that lists one skill and one command the user may not type. */
+const REFUSING_NAMES: PluginNames = {
+  ...NAMES,
+  aliases: new Map([
+    ...NAMES.aliases,
+    ["demo:quiet", { kind: "skill", generatedName: "demo-quiet", menu: NO_MENU }],
+    ["quiet", { kind: "skill", generatedName: "demo-quiet", menu: NO_MENU }],
+    ["demo:hush", { kind: "command", name: "demo:hidden", menu: NO_MENU }],
+  ]),
+  commands: new Set(["demo:cmd", "demo:hidden"]),
+  notUserInvocable: new Set(["skill:demo-quiet", "demo:hidden", "skill:demo-gone"]),
+};
+
+for (const { title, text, expected } of [
+  {
+    title: "a template typed with arguments, under its own name",
+    text: "/demo:hidden x",
+    expected: { typedName: "demo:hidden" },
+  },
+  {
+    title: "a skill typed as /skill:<generated name> with arguments",
+    text: "/skill:demo-quiet a b",
+    expected: { typedName: "skill:demo-quiet" },
+  },
+  {
+    title: "a skill typed by its plugin-qualified alias, under the alias",
+    text: "/demo:quiet",
+    expected: { typedName: "demo:quiet" },
+  },
+  {
+    title: "a skill typed by its bare alias, under the alias",
+    text: "/quiet",
+    expected: { typedName: "quiet" },
+  },
+  {
+    title: "a command typed by its alias, under the alias",
+    text: "/demo:hush",
+    expected: { typedName: "demo:hush" },
+  },
+  {
+    title: "nothing for a listed template the user may type",
+    text: "/demo:cmd a",
+    expected: undefined,
+  },
+  {
+    title: "nothing for a listed skill the user may type",
+    text: "/skill:demo-status",
+    expected: undefined,
+  },
+  {
+    title: "nothing for an alias of a skill the user may type",
+    text: "/demo:status",
+    expected: undefined,
+  },
+  {
+    title: "nothing for a /skill: name that Pi does not list, even one the table names",
+    text: "/skill:demo-gone",
+    expected: undefined,
+  },
+  {
+    title: "nothing for a token that differs from a refused name in case only",
+    text: "/DEMO:HIDDEN",
+    expected: undefined,
+  },
+] satisfies { title: string; text: string; expected: TypedRefusal | undefined }[]) {
+  test(`D-RG8-02: the refusal resolver names ${title}`, async () => {
+    // arrange
+    const pi = piWith(REFUSED_COMMANDS);
+    const ctx = contextReading();
+    const resolve = createTypedRefusalResolver(pi, cacheOf(pi, REFUSING_NAMES));
+
+    // act
+    const refusal = await resolve(text, ctx);
+
+    // assert
+    assert.deepStrictEqual(refusal, expected);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+for (const text of ["hello /demo:hidden", "/", " /demo:hidden", ""]) {
+  test(`D-RG8-02: the line ${JSON.stringify(text)} refuses nothing and reads no table`, async () => {
+    // arrange
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+    const resolve = createTypedRefusalResolver(pi, UNREAD_CACHE);
+
+    // act
+    const refusal = await resolve(text, ctx);
+
+    // assert
+    assert.equal(refusal, undefined);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+test("D-RG8-02 / SK-6: a token that a Pi command of another source has refuses nothing and reads no table", async () => {
+  // arrange
+  const pi = piWith([...REFUSED_COMMANDS, command("demo:hidden", "extension")]);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const resolve = createTypedRefusalResolver(pi, UNREAD_CACHE);
+
+  // act
+  const refusal = await resolve("/demo:hidden x", ctx);
+
+  // assert
+  assert.equal(refusal, undefined);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG8-02: when the table cannot be loaded, a listed template refuses nothing and the debug line names the refusal", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const pi = piWith(REFUSED_COMMANDS);
+  const ctx = contextReading();
+  const cache = createPluginNamesCache(pi, () => Promise.reject(new Error("state unreadable")));
+  const resolve = createTypedRefusalResolver(pi, cache);
+
+  // act
+  const refusal = await resolve("/demo:hidden x", ctx);
+
+  // assert
+  assert.deepStrictEqual(
+    { refusal, diagnostics },
+    {
+      refusal: undefined,
+      diagnostics: ["[skills] typed refusal without the plugin names: state unreadable"],
+    },
+  );
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG8-02: creating the refusal resolver calls nothing on Pi", () => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+
+  // act
+  const resolve = createTypedRefusalResolver(pi, UNREAD_CACHE);
 
   // assert
   assert.equal(typeof resolve, "function");
