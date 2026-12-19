@@ -6,7 +6,7 @@ These criteria came from hands-on Claude/Pi TUI work. The Pi choices below are a
 
 Use the existing command vocabulary. Browse is the browser entry, Info is the complete information view, and Autoapply and Autoupdate keep their command names. Use Update marketplace for `marketplace update` and Fetch for eligible `fetch` actions. Bootstrap remains available when the official marketplace is absent. Keep a short explanation of what an unfamiliar command does beside its options. Do not silently rename it to another operation.
 
-An observed Claude label can be intentional. For example, Claude 2.1.348 showed Disable plugin and Update now. Keep the versioned evidence rather than assuming that every longer label is invented. Ordinary navigation names such as Filters, Actions, Back, and Cancel do not need corresponding CLI verbs.
+An observed Claude label can be intentional. Check [the observation log](upstream-observations.md) before you treat a longer label as invented, and keep the evidence with its version. Ordinary navigation names such as Filters, Actions, Back, and Cancel do not need corresponding CLI verbs.
 
 Map all commands and flags, including bulk targets, alternate scopes, configuration layers, import, pending/apply, reset, prune, and reload. The current command catalog is authoritative; this list is not a frozen substitute for it. Distinguish available UI routes from command help and from fixture-only simulations.
 
@@ -31,7 +31,7 @@ Show one inverse action for a known boolean state. Mixed bulk states can offer t
 
 Use round `(x)` / `( )` markers for exclusive choices and square `[x]` / `[ ]` for independent toggles. A potentially long marketplace selection belongs in a searchable multiple-selection list, not an expanding row of radio buttons. The selected row, selected checkboxes, search focus, and viewport are separate. Keep checkbox clicks from unexpectedly opening details. Recheck mouse hit regions after wrapping or resizing.
 
-Preserve verified Escape behavior for the current Claude version. The recorded 2.1.348 behavior clears a nonempty focused search first, returns from empty search to results next, and closes the root from result-list focus. Test both matching and empty results, plus details/back. Do not infer this from the Escape help label.
+Preserve the Escape behavior that the installed Claude Code shows. The observation log has the last recorded sequence for search, results, and the root view. Test both matching and empty results, plus details/back. Do not infer this from the Escape help label.
 
 Read-only text has no selection chevron, action hitbox, or Enter-select hint. Arrows visibly scroll long documents immediately. In views with text and actions, make both the text and the actions reachable without invisible cursor stops. Short messages must not require one Down press per line of inert prose.
 
@@ -43,7 +43,7 @@ Use consistent margins, spacing around search and controls, and alignment betwee
 
 Preserve the established Pi logo and status glyphs. Read their current definitions rather than drawing replacements or using checkboxes as status icons. The current status set is `●` installed, `○` available, `◍` disabled, `◌` remote, `◉` partially installed, `⊖` partially available, and `⊘` unavailable/error. The bitmap logo occupies the top three header rows. Body content cannot obscure it; the top menu can overlap it when columns are tight, as the user allowed. Check every tab explicitly. A passing generic layout review is insufficient.
 
-Use a thin terminal scrollbar. Compare glyph weight, color, position, track and thumb proportions to an actual rendered Claude capture. Account for item count and viewport size before judging thumb length. Test hover, arrows, track clicks, and thumb dragging separately. Scrollbar arrows advance one row; Page Up and Page Down handle paging. Do not infer that the scrollbar is absent from an idle reference capture, since Claude can reveal it only on hover.
+Use a thin terminal scrollbar. Compare glyph weight, color, position, track and thumb proportions to an actual rendered Claude capture. Account for item count and viewport size before judging thumb length. Test hover, arrows, track clicks, and thumb dragging separately. Scrollbar arrows advance one list entry, which can take more than one screen row; Page Up and Page Down handle paging. Do not infer that the scrollbar is absent from an idle reference capture, since Claude can reveal it only on hover.
 
 ## Pagination, messages, and feedback
 
