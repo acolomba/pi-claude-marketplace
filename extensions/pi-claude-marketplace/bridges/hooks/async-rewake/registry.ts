@@ -654,6 +654,19 @@ function finalizeChild(
     return;
   }
 
+  // D-RG9-02: Claude Code ignores every output of a Notification hook, so a
+  // background one gives no answer and its exit 2 wakes nothing. A wake would
+  // start a run whose end arms the idle clock again. The two exit handlers are
+  // the only paths that deliver a background hook's result, so this return
+  // drops them all; the child is already retired above.
+  if (entry.claudeEvent === "Notification") {
+    hookDebugLog(
+      `async-hook: answer and wake of a background Notification hook dropped ` +
+        `(${entry.pluginId}/${entry.claudeEvent})`,
+    );
+    return;
+  }
+
   EXIT_HANDLERS[exit.lane](entry, exit, outcome);
 }
 

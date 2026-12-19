@@ -547,6 +547,119 @@ test("contains a send failure of a plain async hook's answer", async () => {
   }
 });
 
+const IDLE_NOTICE = {
+  message: "Claude is waiting for your input",
+  notification_type: "idle_prompt",
+};
+
+const NOTIFICATION_DROP_LINE =
+  "[hooks] async-hook: answer and wake of a background Notification hook dropped " +
+  "(plugin-lifecycle/Notification)";
+
+for (const ending of [
+  { name: "exit 0", code: 0 },
+  { name: "exit 2", code: 2 },
+] as const) {
+  test(`D-RG9-02: a plain async Notification hook's answer after ${ending.name} reaches no call`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const root = await mkdtemp(path.join(tmpdir(), "async-registry-notification-"));
+    const locations = locationsFor("project", root);
+    const context = createContext(root, "session-notification", true);
+    const pi = createPi();
+    const child = createChild(24_703);
+
+    try {
+      await spawnAndRegister(
+        runtime,
+        createEntry(root, {
+          claudeEvent: "Notification",
+          handlerDecl: { type: "command", command: "/opt/hooks/note", async: true },
+        }),
+        IDLE_NOTICE,
+        context.context,
+        pi.pi,
+        locations,
+        { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-notification" },
+      );
+      child.stdout.end(PLAIN_ANSWER);
+      await once(child.stdout, "end");
+
+      // act
+      child.emitExit(ending.code);
+      child.emitClose(ending.code);
+      await waitForPidTable(locations, []);
+
+      // assert
+      assert.deepStrictEqual(pi.messages, []);
+      assert.deepStrictEqual(context.notifications, []);
+      assert.deepStrictEqual(
+        logged.filter((line) => line.includes("Notification hook")),
+        [NOTIFICATION_DROP_LINE],
+      );
+    } finally {
+      shutdownInMemoryChildren(runtime);
+      destroyChild(child);
+      await reapOrphans(runtime, locations, deadOrphanProbes());
+      await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+}
+
+test("D-RG9-02: an asyncRewake Notification hook that exits 2 shows nothing and wakes nothing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = createHooksRuntime();
+  runtime.openStopBoundary();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-notification-rewake-"));
+  const locations = locationsFor("project", root);
+  const context = createContext(root, "session-notification-rewake", true);
+  const pi = createPi();
+  const child = createChild(24_704);
+
+  try {
+    await spawnAndRegister(
+      runtime,
+      createEntry(root, {
+        claudeEvent: "Notification",
+        handlerDecl: {
+          type: "command",
+          command: "/opt/hooks/wake",
+          asyncRewake: true,
+          rewakeMessage: "Wake:",
+          rewakeSummary: "idle seen",
+        },
+      }),
+      IDLE_NOTICE,
+      context.context,
+      pi.pi,
+      locations,
+      { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-notification-rewake" },
+    );
+    child.stderr.write("still idle");
+
+    // act
+    child.emitExit(2);
+    child.emitClose(2);
+    await waitForPidTable(locations, []);
+
+    // assert
+    assert.deepStrictEqual(pi.messages, []);
+    assert.deepStrictEqual(context.notifications, []);
+    assert.strictEqual(runtime.isStopHookActive(), false);
+    assert.deepStrictEqual(
+      logged.filter((line) => line.includes("Notification hook")),
+      [NOTIFICATION_DROP_LINE],
+    );
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    destroyChild(child);
+    await reapOrphans(runtime, locations, deadOrphanProbes());
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
 interface ChildHarness {
   readonly child: ChildProcess;
   readonly stdin: PassThrough | null;
