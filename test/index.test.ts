@@ -143,6 +143,12 @@ type CommandInvocationListener = (
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
 
+/** The typed refusal's input listener, which Pi awaits. */
+type TypedRefusalInputListener = (
+  event: InputEvent,
+  ctx: ExtensionContext,
+) => Promise<InputEventResult>;
+
 /** The background update's shutdown listener, which may wait for a step in flight. */
 type BackgroundShutdownListener = (event: SessionShutdownEvent) => Promise<void>;
 
@@ -170,6 +176,8 @@ interface LoadedExtension {
   readonly backgroundInput: BackgroundInputListener;
   readonly backgroundShutdown: BackgroundShutdownListener;
   readonly toolCall: ToolCallListener;
+  /** The capture of the `input` listener registered first, the typed refusal's. */
+  readonly typedRefusalInput: { readonly value: TypedRefusalInputListener | undefined };
   /** The run settings' early and late `tool_call` listeners, in that order. */
   readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
@@ -451,8 +459,10 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const typedRefusalInputListener =
+    It.willCapture<TypedRefusalInputListener>("typed refusal input");
   when(() => {
-    pi.on("input", It.willCapture<EventListener<InputEvent>>("typed refusal input"));
+    pi.on("input", typedRefusalInputListener);
   })
     .thenReturn()
     .times(1);
@@ -754,6 +764,7 @@ async function loadExtension(
     backgroundInput,
     backgroundShutdown,
     toolCall,
+    typedRefusalInput: typedRefusalInputListener,
     runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
@@ -3105,6 +3116,30 @@ function backgroundContext(
     },
   };
 }
+
+test("D-RG8-01: the first input listener is the typed refusal's, which reads Pi's commands for a slash line", async (t) => {
+  // arrange
+  await createHermeticScope(t, "typed-refusal-order");
+  const { pi, typedRefusalInput, ctx, verifyBoundary } = await loadExtension(0, 0);
+  const listener = typedRefusalInput.value;
+  assert.ok(listener !== undefined, "the factory registered no first input listener");
+  when(() => pi.getCommands())
+    .thenReturn([
+      {
+        name: "x",
+        source: "extension",
+        sourceInfo: { path: "/x.ts", source: "local", scope: "temporary", origin: "top-level" },
+      },
+    ])
+    .times(1);
+
+  // act
+  const outcome = await listener({ type: "input", text: "/x", source: "interactive" }, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "continue" });
+  verifyBoundary();
+});
 
 test("D-CF1-01: the command invocation handler registered after the skill aliases passes a bridged command through", async (t) => {
   // arrange
