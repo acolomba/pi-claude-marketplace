@@ -17,6 +17,7 @@ import {
   otherScopeWorkflowClaims,
   workflowHolderOf,
   workflowKeepFor,
+  workflowKeepForRemoval,
 } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -879,5 +880,72 @@ describe("workflowKeepFor", () => {
 
     // assert
     assert.deepStrictEqual(kept, new Set(["demo:hello"]));
+  });
+});
+
+describe("workflowKeepForRemoval", () => {
+  test("WISO-04: keeps nothing for a record with no workflows, and asks nothing", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const kept = await workflowKeepForRemoval("/work/project", "user", [], relate, readClaims);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set());
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-04: keeps the names the other scope claims in a shared folder", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+    when(() => readClaims("/work/project", "project")).thenResolve({
+      kind: "read",
+      names: new Set(["demo:hello", "other:name"]),
+    });
+
+    // act
+    const kept = await workflowKeepForRemoval(
+      "/work/project",
+      "project",
+      ["demo:hello", "demo:bye"],
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(kept, new Set(["demo:hello"]));
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("D-SI-02: refuses a removal while the claims of the other scope cannot be read", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+    when(() => readClaims("/work/project", "project")).thenResolve({ kind: "unreadable" });
+
+    // act
+    const removal = workflowKeepForRemoval(
+      "/work/project",
+      "project",
+      ["demo:hello"],
+      relate,
+      readClaims,
+    );
+
+    // assert
+    await assert.rejects(removal, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.claimant, "user");
+      return true;
+    });
+    verify(relate);
+    verify(readClaims);
   });
 });

@@ -78,7 +78,12 @@ import { deleteMarketplaceConfigEntryWithCascade } from "../../persistence/confi
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage, MarketplaceNotFoundError, StateLockHeldError } from "../../shared/errors.ts";
+import {
+  errorMessage,
+  MarketplaceNotFoundError,
+  StateLockHeldError,
+  WorkflowPlacementRefusedError,
+} from "../../shared/errors.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
@@ -168,8 +173,10 @@ export type RemoveMarketplaceNotifications =
  * non-empty.
  *
  * D-SI-02 / WISO-04: the same arms name in `workflowKept` the unstaged plugins
- * whose removal left a workflow file in place, because the other scope claims
- * it too or its claims could not be read. Set only when non-empty.
+ * whose removal left a workflow file in place, because another scope claims it
+ * too. Set only when non-empty. A `failed` entry carries its `refusal` when the
+ * plugin's workflows could not be removed safely, so nothing of it changed; the
+ * refusal's text names no path.
  */
 export type RemoveMarketplaceOutcome =
   | {
@@ -195,7 +202,11 @@ export type RemoveMarketplaceOutcome =
       readonly status: "partial";
       readonly name: string;
       readonly unstaged: readonly string[];
-      readonly failed: readonly { readonly name: string; readonly reason: ContentReason }[];
+      readonly failed: readonly {
+        readonly name: string;
+        readonly reason: ContentReason;
+        readonly refusal?: WorkflowPlacementRefusedError;
+      }[];
       readonly workflowKept?: readonly string[];
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     };
@@ -395,6 +406,7 @@ function emitPartialFailure(args: {
     failed: failedPlugins.map((f) => ({
       name: f.name,
       reason: narrowCascadeFailure(f.cause),
+      ...(f.cause instanceof WorkflowPlacementRefusedError && { refusal: f.cause }),
     })),
     ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),

@@ -130,7 +130,7 @@ const UPDATE_PHASE_FAILURE = {
  * shape is driven end to end in `test/orchestrators/plugin/update-flow.test.ts`.
  */
 const UPDATE_PHASE_FAILURE_WORKFLOWS = {
-  msg: 'workflow "alpha:deploy" is a file this extension did not install',
+  msg: 'workflow "alpha:deploy" already exists, and no installation record this command could read claims it',
   phase: "workflows",
 } satisfies UpdatePhaseFailure;
 

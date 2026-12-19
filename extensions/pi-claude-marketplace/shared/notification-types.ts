@@ -313,10 +313,10 @@ export type Reason =
   // saved workflow folder is, or may be, the user's.
   | "workflow folder shared"
   // D-SI-02 / WISO-02: a placement was refused because the target name holds
-  // another installation's file or a file this extension did not install.
+  // another installation's file or a file that no record claims.
   | "workflow name taken"
-  // D-SI-02 / WISO-04: a removal kept a workflow file, because the other scope's
-  // records claim it too or could not be read.
+  // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
+  // records claim it too, or, on a reset, because they could not be read.
   | "workflow kept";
 
 /** Reasons that describe a content row rather than marketplace absence. */
@@ -553,8 +553,8 @@ export interface PluginUninstalledMessage extends TransitionMessageBase {
    * registered stays live until a reload.
    *
    * D-SI-02 / WISO-04: it also admits the `workflow kept` token -- the removal
-   * left a workflow file in place, because the other scope claims it too or its
-   * claims could not be read. A removal of several workflows can state both
+   * left a workflow file in place, because another scope claims it too, or, on a
+   * reset, because the claims could not be read. A removal of several workflows can state both
    * facts, and the stale command comes first. Absent `reasons` renders the
    * brace-less row byte-for-byte: `composeReasons` returns
    * `""` for an undefined list and `joinTokens` collapses the empty slot.

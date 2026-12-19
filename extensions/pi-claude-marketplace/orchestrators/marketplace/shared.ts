@@ -53,19 +53,17 @@ import {
   MarketplaceInLocalLayerOnlyError,
   MarketplaceNotFoundError,
   PluginShapeError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import { type MarketplaceRows, type Single } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { createPluginTransportContext } from "../github-transport.ts";
-import { workflowKeepFor } from "../workflow-claims.ts";
+import { workflowKeepForRemoval } from "../workflow-claims.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
-import type {
-  UnstageWorkflowFailure,
-  UnstageWorkflowsResult,
-} from "../../bridges/workflows/types.ts";
+import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -416,10 +414,10 @@ export interface UnstageOutcome {
    */
   readonly writtenMcpFiles?: readonly McpWrittenFile[];
   /**
-   * D-SI-02: the plugin's workflows whose files stay, because the other scope
-   * saves in the same folder and claims them too, or its claims could not be
-   * read. Never in `dropped.workflows`. Set only when non-empty, and only on
-   * success.
+   * D-SI-02: the plugin's workflows whose files stay, because another scope or
+   * project saves in the same folder and claims them too. An undo also keeps
+   * them when the claims could not be read. Never in `dropped.workflows`. Set
+   * only when non-empty, and only on success.
    */
   readonly keptWorkflows?: readonly string[];
 }
@@ -515,28 +513,30 @@ function droppedMcpServers(
   );
 }
 
+/** What the workflow slot of a cascade removes: the recorded names, less the kept ones. */
+type WorkflowRemoval = Pick<
+  Parameters<typeof unstagePluginWorkflows>[0],
+  "previousWorkflowNames" | "keep"
+>;
+
 /**
- * D-SI-02: removes the workflow files a record claims, except the ones
- * `keepFor` holds back. A disabled record keeps its names (ENBL-18) but holds
- * no file, so a file at one of them belongs to another owner: nothing is
+ * D-SI-02: plans the removal of the workflow files a record claims, except the
+ * ones `keepFor` holds back. A disabled record keeps its names (ENBL-18) but
+ * holds no file, so a file at one of them belongs to another owner: nothing is
  * removed, and `keepFor` is not asked.
  */
-async function unstageRecordedWorkflows(
+async function planWorkflowRemoval(
   installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
-  locations: ScopedLocations,
+  scope: Scope,
   cwd: string,
-  keepFor: typeof workflowKeepFor,
-): Promise<UnstageWorkflowsResult> {
+  keepFor: typeof workflowKeepForRemoval,
+): Promise<WorkflowRemoval> {
   if (isRecordedButDisabled(installedPlugin)) {
-    return unstagePluginWorkflows({ locations, previousWorkflowNames: [] });
+    return { previousWorkflowNames: [] };
   }
 
   const previousWorkflowNames = installedPlugin.resources.workflows;
-  return unstagePluginWorkflows({
-    locations,
-    previousWorkflowNames,
-    keep: await keepFor(cwd, locations.scope, previousWorkflowNames),
-  });
+  return { previousWorkflowNames, keep: await keepFor(cwd, scope, previousWorkflowNames) };
 }
 
 /**
@@ -556,8 +556,10 @@ async function unstageRecordedWorkflows(
  * reason -- it accumulates per-name failures rather than throwing, and the
  * names it could not remove identify executable files left on disk.
  *
- * D-SI-02 / WISO-04: the two scopes of `cwd` can save their workflows in one
- * folder, so `keepFor` says which of the record's workflow files stay. A
+ * D-SI-02 / WISO-04: another scope or project can save its workflows in the
+ * same folder, so `keepFor` says which of the record's workflow files stay. It
+ * is asked before the first removal: when it refuses, the plugin fails with
+ * everything in place. An undo passes `workflowKeepFor`, which never refuses. A
  * disabled record removes none.
  */
 export async function cascadeUnstagePlugin(
@@ -566,7 +568,7 @@ export async function cascadeUnstagePlugin(
   locations: ScopedLocations,
   installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
   cwd: string,
-  keepFor: typeof workflowKeepFor = workflowKeepFor,
+  keepFor: typeof workflowKeepForRemoval = workflowKeepForRemoval,
 ): Promise<UnstageOutcome> {
   const dropped = {
     skills: [] as string[],
@@ -580,6 +582,12 @@ export async function cascadeUnstagePlugin(
   let writtenMcpFiles: readonly McpWrittenFile[] = [];
 
   try {
+    const workflowRemoval = await planWorkflowRemoval(
+      installedPlugin,
+      locations.scope,
+      cwd,
+      keepFor,
+    );
     const skillsResult = await unstagePluginSkills({
       locations,
       previousSkillNames: installedPlugin.resources.skills,
@@ -640,12 +648,7 @@ export async function cascadeUnstagePlugin(
     // source: the source may have changed since the install, and the envelope
     // on disk is the one the record names. Envelopes live outside every scope
     // root, so nothing else will ever find them.
-    const workflowsResult = await unstageRecordedWorkflows(
-      installedPlugin,
-      locations,
-      cwd,
-      keepFor,
-    );
+    const workflowsResult = await unstagePluginWorkflows({ locations, ...workflowRemoval });
     dropped.workflows = [...workflowsResult.removedNames];
 
     if (workflowsResult.failed.length > 0) {
@@ -860,6 +863,10 @@ export function narrowCascadeFailure(cause: Error): ContentReason {
     // uninstall.ts's mapping (`AgentsUnstageFailureError` -> "source mismatch")
     // so the two cascade-failure narrowers do not drift.
     return "source mismatch";
+  }
+
+  if (cause instanceof WorkflowPlacementRefusedError) {
+    return cause.reason;
   }
 
   if (cause instanceof InvalidMarketplaceManifestError) {

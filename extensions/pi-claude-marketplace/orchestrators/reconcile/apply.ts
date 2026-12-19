@@ -350,6 +350,7 @@ function foldRemoveOutcome(
         marketplace,
         plugin: f.name,
         reason: f.reason,
+        ...(f.refusal !== undefined && { cause: f.refusal }),
       });
     }
 
@@ -476,10 +477,11 @@ async function applyOnePluginUninstall(
       marketplace: op.marketplace,
       plugin: op.plugin,
       reason: result.reason,
-      // D-05-16: only a refusal carries its cause onto the reconcile row.
-      // Every other failed uninstall keeps the cause-less row, so no errno
+      // D-05-16 / D-SI-02: only a refusal carries its cause onto the reconcile
+      // row. Every other failed uninstall keeps the cause-less row, so no errno
       // message ever reaches this surface.
-      ...(result.error instanceof UninstallRefusedError && { cause: result.error }),
+      ...((result.error instanceof UninstallRefusedError ||
+        result.error instanceof WorkflowPlacementRefusedError) && { cause: result.error }),
       // AFILE-04: a failed uninstall can still have rewritten the MCP config.
       ...carriedMcpConfigNotices(result),
     };
@@ -1027,15 +1029,15 @@ function installedRowDegradation(
 }
 
 /**
- * The cause and undo steps of a failed enable's row. An enable that left
+ * The cause and undo steps of a failed enable or disable row. An enable that left
  * rollback partials carries its redacted chain and the redacted phases
  * (MIM-03, D-PL6-12). Otherwise an enable whose re-clone failed on a git
  * command carries the git failure's redacted chain, so the row shows the
  * remedy and git's output (D-SG-31), a refused workflow placement carries the
  * refusal, which names the way out (D-SI-02), and any other failure carries
- * neither.
+ * neither. A failed disable carries only a refusal.
  */
-function enableFailureFields(result: {
+function toggleFailureFields(result: {
   readonly error: Error;
   readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
 }): {
@@ -1139,7 +1141,7 @@ async function applyPluginToggles(
           plugin: op.plugin,
           reason: result.reason,
         }),
-        ...(axes.enable && enableFailureFields(result)),
+        ...toggleFailureFields(result),
         // AFILE-04: a toggle that failed after its cascade rewrote the MCP
         // config still reports the rewrite.
         ...carriedMcpConfigNotices(result),
@@ -1263,6 +1265,7 @@ async function applyDependencyDisables(
         marketplace: op.marketplace,
         plugin: op.plugin,
         reason: result.reason,
+        ...toggleFailureFields(result),
         ...carriedMcpConfigNotices(result),
       });
     }

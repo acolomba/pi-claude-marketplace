@@ -2822,7 +2822,7 @@ for (const { title, workflows, claimed, reasons, severity } of [
   });
 }
 
-test("WISO-04: a disable names the workflow it kept because the project scope's records cannot be read", async () => {
+test("D-SI-02: a disable is refused, and saves nothing, while the project scope's records cannot be read", async () => {
   await withHermeticHome(async ({ home }) => {
     // arrange: with the default agent folder at home, both scopes save here
     delete process.env.PI_CODING_AGENT_DIR;
@@ -2831,6 +2831,9 @@ test("WISO-04: a disable names the workflow it kept because the project scope's 
     const project = locationsFor("project", home);
     await mkdir(project.extensionRoot, { recursive: true });
     await writeFile(project.stateJsonPath, "{ not json", "utf8");
+    const { stateJsonPath } = locationsFor("user", home);
+    const record = await readFile(stateJsonPath);
+    const { mtimeNs } = await stat(stateJsonPath, { bigint: true });
     const { ctx, notifications } = makeCtx(home);
 
     // act
@@ -2839,11 +2842,50 @@ test("WISO-04: a disable names the workflow it kept because the project scope's 
     // assert
     assert.deepStrictEqual(soleRow(notifications), {
       message:
+        "A plugin operation has failed.\n\n" +
         "● acme-plugins [user]\n" +
-        "  ◍ foo-plugin v1.2.3 (disabled) {workflow kept}\n\n" +
-        "/reload to pick up changes",
+        "  ⊘ foo-plugin v1.2.3 (failed) {unreadable}\n" +
+        "    cause: the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it.",
+      severity: "error",
     });
     assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    assert.deepStrictEqual(await readFile(stateJsonPath), record);
+    assert.equal((await stat(stateJsonPath, { bigint: true })).mtimeNs, mtimeNs);
+  });
+});
+
+test("D-SI-02: the undo of a failed enable never refuses: it keeps every file while the project scope's records cannot be read", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: the record breaks after the enable placed its file, and before
+    // its last step fails
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir, statePath } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+    ]);
+    const project = locationsFor("project", home);
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async writeConfigEntries() {
+          await mkdir(project.extensionRoot, { recursive: true });
+          await writeFile(project.stateJsonPath, "{ not json", "utf8");
+          throw new Error("config write denied");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await enable({ ...args, ctx, enable: true });
+
+    // assert
+    const { message } = soleRow(notifications);
+    assert.match(message, /\(failed\)[\s\S]*config write denied/);
+    assert.doesNotMatch(message, /rollback partial|cannot be read/);
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    const { plugins } = (await loadState(path.dirname(statePath))).marketplaces["acme-plugins"]!;
+    assert.strictEqual(plugins["foo-plugin"]!.enabled, false);
   });
 });
 

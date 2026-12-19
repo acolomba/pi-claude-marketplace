@@ -1847,8 +1847,8 @@ export class ScopeRootsChangedError extends Error {
 }
 
 /**
- * D-SI-02: an operation that would save a workflow was refused before it wrote
- * anything. Only its subclasses are built, one per refusal. Each message is the
+ * D-SI-02: an operation that would save or remove a workflow was refused
+ * before it changed anything. Only its subclasses are built, one per refusal. Each message is the
  * whole cause and names no path, and `reason` is the reason of the failed row.
  */
 export abstract class WorkflowPlacementRefusedError extends Error {
@@ -1891,21 +1891,28 @@ export function workflowClaimantWords(claimant: WorkflowClaimant): string {
 }
 
 /**
- * WISO-02 / D-SI-02: a placement would save workflows in a folder that
- * `claimant` uses too, or may use, and the installation record of `claimant`
- * cannot be read. Without it nobody can tell which names it claims, so the
- * placement is refused.
+ * WISO-02 / D-SI-02: an operation would save or remove workflows in a folder
+ * that `claimant` uses too, or may use, and the installation record of
+ * `claimant` cannot be read. Without it nobody can tell which names it claims,
+ * so the operation is refused. A reset reads a record of an earlier release and
+ * rebuilds it, and for one it cannot read it names the next step.
  */
 export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError {
   readonly reason = "unreadable";
   readonly claimant: WorkflowClaimant;
   constructor(claimant: WorkflowClaimant) {
     super(
-      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and nothing was changed`,
+      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. ${claimantResetAdvice(claimant)}, which repairs it or says what stops it.`,
     );
     this.name = "WorkflowClaimsUnreadableError";
     this.claimant = claimant;
   }
+}
+
+function claimantResetAdvice(claimant: WorkflowClaimant): string {
+  return claimant === "home project"
+    ? "In your home folder, run /claude:plugin reset --scope project"
+    : `Run /claude:plugin reset --scope ${claimant}`;
 }
 
 function sharedFolderFact(relation: "shared" | "uncertain"): string {

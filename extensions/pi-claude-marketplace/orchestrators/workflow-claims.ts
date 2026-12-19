@@ -223,6 +223,28 @@ export async function workflowKeepFor(
 }
 
 /**
+ * Says which of `names`, the workflows that the enabled record of a plugin
+ * keeps in `scope`, another claimant claims, so a removal of that plugin leaves
+ * their files in place (WISO-04). Throws `WorkflowClaimsUnreadableError` when
+ * the claims cannot be read, so ask before the first change (D-SI-02). An undo
+ * may not refuse, so it asks `workflowKeepFor`.
+ */
+export async function workflowKeepForRemoval(
+  cwd: string,
+  scope: Scope,
+  names: readonly string[],
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<ReadonlySet<string>> {
+  if (names.length === 0) {
+    return new Set();
+  }
+
+  const claimants = await readableClaimants(cwd, scope, relate, readClaims);
+  return new Set(names.filter((name) => claimants.has(name)));
+}
+
+/**
  * Who claims each name beside `scope`. Throws `WorkflowClaimsUnreadableError`
  * when one of those records cannot be read.
  */

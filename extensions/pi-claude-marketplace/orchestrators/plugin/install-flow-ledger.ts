@@ -22,6 +22,7 @@ import { companionSeverity, malformedReasonsForKinds } from "../../shared/notify
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../marketplace/shared.ts";
+import { workflowKeepFor } from "../workflow-claims.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { filledCommitCopy } from "./clone-cache.ts";
@@ -665,7 +666,7 @@ async function installPluginWithTransaction(
     hooksRouting,
     now: () => new Date().toISOString(),
     unstagePlugin: (name, owner, pluginLocations, record) =>
-      cascadeUnstagePlugin(name, owner, pluginLocations, record, cwd),
+      cascadeUnstagePlugin(name, owner, pluginLocations, record, cwd, workflowKeepFor),
   });
 
   // Captured-on-throw context for the catch block (populated by

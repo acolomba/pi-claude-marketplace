@@ -60,8 +60,8 @@ export function composePrunedRow(args: {
   readonly version: string;
   readonly keepData: boolean;
   /**
-   * D-SI-02 / WISO-04: the removal left a workflow file in place, because the
-   * other scope claims it too or its claims could not be read.
+   * D-SI-02 / WISO-04: the removal left a workflow file in place, because
+   * another scope claims it too.
    */
   readonly workflowKept: boolean;
 }): PluginUninstalledMessage {
@@ -192,8 +192,8 @@ export function composeUninstalledRow(args: {
    */
   readonly staleWorkflowCommand: boolean;
   /**
-   * D-SI-02 / WISO-04: the removal left a workflow file in place, because the
-   * other scope claims it too or its claims could not be read.
+   * D-SI-02 / WISO-04: the removal left a workflow file in place, because
+   * another scope claims it too.
    */
   readonly workflowKept: boolean;
 }): PluginUninstalledMessage {

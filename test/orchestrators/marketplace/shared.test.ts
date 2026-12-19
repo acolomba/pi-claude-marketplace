@@ -40,6 +40,7 @@ import {
   MarketplaceInLocalLayerOnlyError,
   MarketplaceNotFoundError,
   PluginShapeError,
+  WorkflowClaimsUnreadableError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -574,6 +575,40 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
   });
   assert.deepStrictEqual(await readFile(keptPath), keptBytes);
   await assert.rejects(() => stat(removedPath), { code: "ENOENT" });
+  verify(keepFor);
+});
+
+test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflows may not be removed", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-refused");
+  const skillFile = path.join(locations.skillsTargetDir, "sample-skill", "SKILL.md");
+  await mkdir(path.dirname(skillFile), { recursive: true });
+  await writeFile(skillFile, "skill bytes\n");
+  const workflowPath = await seedWorkflowEnvelope(locations, "sample:greet");
+  const workflowBytes = await readFile(workflowPath);
+  const record = pluginRecord({ skills: ["sample-skill"], workflows: ["sample:greet"] });
+  const refusal = new WorkflowClaimsUnreadableError("user");
+  const keepFor = mock<WorkflowKeepFor>({ exactParams: true, name: "keep" });
+  when(() => keepFor(cwd, "project", ["sample:greet"])).thenReject(refusal);
+
+  // act
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd, keepFor);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: false,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: [],
+      mcpServers: [],
+      workflows: [],
+    },
+    cause: refusal,
+  });
+  assert.equal(await readFile(skillFile, "utf8"), "skill bytes\n");
+  assert.deepStrictEqual(await readFile(workflowPath), workflowBytes);
   verify(keepFor);
 });
 
@@ -1786,6 +1821,11 @@ for (const { title, cause, expected } of [
       message: "opaque typed manifest failure",
     }),
     expected: "unparseable",
+  },
+  {
+    title: "D-SI-02: unreadable workflow claims",
+    cause: new WorkflowClaimsUnreadableError("project"),
+    expected: "unreadable",
   },
   {
     title: "typed plugin absence with varied text",

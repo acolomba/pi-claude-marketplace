@@ -85,6 +85,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   LayerConfigUnreadableError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
   errorMessage,
   isErrnoException,
 } from "../../shared/errors.ts";
@@ -178,8 +179,8 @@ export type UninstallPluginNotifications =
  * fails.
  *
  * D-SI-02 / WISO-04: `workflowKept` says that the removal left a workflow file
- * in place, because the other scope claims it too or its claims could not be
- * read. Present only when true (NREG-01).
+ * in place, because another scope claims it too. Present only when true
+ * (NREG-01).
  */
 export type UninstallPluginOutcome =
   | {
@@ -819,7 +820,9 @@ async function deletePluginFromLayer(
  *   - AG-5 (`AgentsUnstageFailureError`): foreign content owned by another
  *     process. RETHROWN so the save aborts and the row stays intact for
  *     manual recovery or retry (preserves PU-3 + PU-7).
- *   - Non-AG-5 partial failure: the cascade dropped some artifacts before
+ *   - D-SI-02 (`WorkflowPlacementRefusedError`): the cascade refused before its
+ *     first removal. RETHROWN too, so nothing is saved.
+ *   - Any other partial failure: the cascade dropped some artifacts before
  *     throwing, so `resources.*` is filtered by `dropped.*` IN PLACE and the
  *     shrunken row persists. The caller surfaces the returned cause AFTER the
  *     save commits, so state.json never claims artifacts already gone from
@@ -831,7 +834,10 @@ function foldPartialCascadeFailure(
   localOutcome: UnstageOutcome,
 ): Error {
   const cause = cascadeFailureCause(plugin, localOutcome);
-  if (cause instanceof AgentsUnstageFailureError) {
+  if (
+    cause instanceof AgentsUnstageFailureError ||
+    cause instanceof WorkflowPlacementRefusedError
+  ) {
     throw cause;
   }
 
@@ -1666,7 +1672,7 @@ async function runUninstallOutcome(
       // the filter MUST wire dropped.commands -> resources.prompts. The
       // other three axes are name-identical (skills, agents, mcpServers).
       if (!localOutcome.ok) {
-        // Rethrows on the AG-5 carve-out; otherwise folds the partial drop
+        // Rethrows on AG-5 and on a refusal (D-SI-02); otherwise folds the partial drop
         // into the record in place and returns the cause for the sentinel.
         cascadeFailure = foldPartialCascadeFailure(plugin, installed, localOutcome);
         await tx.save();

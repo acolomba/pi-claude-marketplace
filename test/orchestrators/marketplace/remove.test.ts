@@ -48,6 +48,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import {
   MarketplaceNotFoundError,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -2626,6 +2627,37 @@ for (const { status, failing, rest } of [
     notification.verifyInteractions();
   });
 }
+
+test("D-SI-02: an orchestrated remove carries the refusal of the plugin whose workflows could not be removed", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: TOOLS_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord() },
+  );
+  const refusal = new WorkflowClaimsUnreadableError("user");
+  const unstage = recordingCascade([]);
+  const notification = notificationBoundary(0);
+
+  // act
+  const outcome = await removeToolsWith(cwd, notification, {
+    cascade: (plugin, ...rest) =>
+      plugin === "beta"
+        ? Promise.resolve({ ok: false, dropped: emptyDropped(), cause: refusal })
+        : unstage(plugin, ...rest),
+    declarationIndex: unbuildableIndex,
+    orchestrated: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "partial",
+    name: "tools",
+    unstaged: ["alpha"],
+    failed: [{ name: "beta", reason: "unreadable", refusal }],
+  });
+  notification.verifyInteractions();
+});
 
 for (const { holder, title } of [
   { holder: "beta@tools", title: "a plugin the other file declares" },

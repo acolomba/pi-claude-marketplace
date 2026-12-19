@@ -269,7 +269,7 @@ export class WorkflowTargetOccupiedError extends WorkflowPlacementRefusedError {
   constructor(workflow: string, holder: WorkflowHolder) {
     super(
       holder === "unknown"
-        ? `workflow "${workflow}" is a file this extension did not install`
+        ? `workflow "${workflow}" already exists, and no installation record this command could read claims it`
         : `workflow "${workflow}" is already installed by ${workflowClaimantWords(holder)}`,
     );
     this.name = "WorkflowTargetOccupiedError";

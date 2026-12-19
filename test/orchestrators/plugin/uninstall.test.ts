@@ -7700,11 +7700,14 @@ test("WISO-04: an uninstall names the workflow it kept because the user scope cl
   });
 });
 
-test("WISO-04: an uninstall names the workflow it kept because the user scope's records cannot be read", async () => {
-  await withHermeticEnvironment("uninstall-kept-unreadable-", async ({ home }) => {
+test("D-SI-02: an uninstall is refused, and saves nothing, while the user scope's records cannot be read", async () => {
+  await withHermeticEnvironment("uninstall-claims-unreadable-", async ({ home }) => {
     // arrange
     const { userStatePath, workflowEnvelope } = await seedHomeProjectPlugin(home);
     await writeFile(userStatePath, "{ not json", "utf8");
+    const { stateJsonPath } = locationsFor("project", home);
+    const record = await readFile(stateJsonPath);
+    const { mtimeNs } = await stat(stateJsonPath, { bigint: true });
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -7718,7 +7721,17 @@ test("WISO-04: an uninstall names the workflow it kept because the user scope's 
     });
 
     // assert
-    assert.deepStrictEqual(notifications, [WORKFLOW_KEPT_REPORT]);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● mp [project]\n" +
+          "  ⊘ hello v0.0.1 (failed) {unreadable}\n" +
+          "    cause: the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await readFile(stateJsonPath), record);
+    assert.equal((await stat(stateJsonPath, { bigint: true })).mtimeNs, mtimeNs);
     assert.equal(await pathExists(workflowEnvelope), true);
   });
 });

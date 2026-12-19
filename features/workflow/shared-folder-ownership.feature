@@ -2,8 +2,8 @@ Feature: Workflow shared folder ownership
 
   While PI_CODING_AGENT_DIR is unset, the user scope and the project of the home folder save their
   workflows in one folder, also when pi runs in another project. These scenarios protect a workflow
-  there that another scope or the user's own hand put there (D-SI-02). A temporary sandbox stands in for the home folder, and a local
-  marketplace for a real one.
+  that another scope or the user's own hand put there (D-SI-02). A temporary sandbox stands in for
+  the home folder, and a local marketplace for a real one.
 
   Scenario: A user install cannot take a workflow name the project placed
     Given the marketplace "fixtures" is published as a dir source
@@ -61,7 +61,7 @@ Feature: Workflow shared folder ownership
     Then the installation record bytes of the project scope are unchanged
     Then the user scope has no installed plugins
 
-  Scenario: A file this extension did not install keeps its name
+  Scenario: A file that no installation record claims keeps its name
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -79,8 +79,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | cause chain                                                    | cause truncated | leaks | rollback partial | version |
-      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" is a file this extension did not install | false           |       |                  | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | cause chain                                                                                        | cause truncated | leaks | rollback partial | version |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" already exists, and no installation record this command could read claims it | false           |       |                  | 1.0.0   |
     Then the command result contains no absolute sandbox path
     Then the saved workflow files of the project are unchanged
     Then the user scope has no installed plugins
@@ -123,8 +123,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflows directory of the project holds no files
     Then the user scope has no installed plugins
@@ -155,8 +155,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                                                                                                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflow files of the project are unchanged
     Then the installation record bytes of the user scope are unchanged
@@ -354,7 +354,7 @@ Feature: Workflow shared folder ownership
       | cascade | warning  | true         | A plugin operation needs attention. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons                       | scope | from  | to    |
-      | fixtures         | user              | demo@fixtures | demo | updated | requires pi-dynamic-workflows | user  | 1.0.0 | 1.1.0   |
+      | fixtures         | user              | demo@fixtures | demo | updated | requires pi-dynamic-workflows | user  | 1.0.0 | 1.1.0 |
     Then the saved workflows directory of the project holds these files:
       | file            |
       | demo:hello.json |
@@ -418,7 +418,7 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain | cause truncated | leaks | rollback partial |
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain                                                                                                                                                           | cause truncated | leaks | rollback partial |
       | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | 1.0.0 | 2.0.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures to repair it., workflow "demo:bye" is already installed by the project scope | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflows directory of the project holds these files:
@@ -499,8 +499,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload |
       | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope   | version |
-      | fixtures         | user              | demo@fixtures | demo | uninstalled | workflow kept | user    | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled | workflow kept | user  | 1.0.0   |
     Then the installation record bytes of the project scope are unchanged
     Then the installation record of the user scope holds no plugins
 

@@ -67,6 +67,7 @@ import {
   errorMessage,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -83,6 +84,7 @@ import {
   foldUnstageNotices,
   mcpConfigNoticesMember,
 } from "../marketplace/shared.ts";
+import { workflowKeepFor } from "../workflow-claims.ts";
 
 import {
   buildScopeDeclarationIndex,
@@ -225,8 +227,7 @@ export type EnableDisablePluginOutcome =
       readonly version?: string;
       /**
        * D-SI-02 / WISO-04: the disable left a workflow file in place, because
-       * the other scope claims it too or its claims could not be read. Omitted
-       * when it kept none (NREG-01).
+       * another scope claims it too. Omitted when it kept none (NREG-01).
        */
       readonly workflowKept?: true;
     } & EnableDisableSubject &
@@ -376,8 +377,7 @@ type SetEnabledOutcome =
       staleWorkflowCommand?: boolean;
       /**
        * D-SI-02 / WISO-04: the disable left a workflow file in place, because
-       * the other scope claims it too or its claims could not be read. The
-       * enable branch never sets it.
+       * another scope claims it too. The enable branch never sets it.
        */
       workflowKept?: true;
     } & EnableDegradationSignals)
@@ -999,6 +999,7 @@ async function unstageBackToDisabled(
     locations,
     installedNow,
     cwd,
+    workflowKeepFor,
   );
   // AFILE-04: kept even when a later slot fails, because the MCP slot already
   // rewrote the file. AVAR-04: the variable notices of the removed servers go.
@@ -1857,6 +1858,17 @@ async function runDisableBranch(
   // fail after the MCP slot rewrote the file.
   const mcpConfigNotices = cascade.mcpConfigNotices ?? [];
   if (isFailedUnstageOutcome(cascade)) {
+    // D-SI-02: a refused removal changed nothing on disk, so the record stays
+    // as it is and nothing is saved.
+    if (cascade.cause instanceof WorkflowPlacementRefusedError) {
+      return {
+        outcome: { kind: "disable-failed", cause: cascade.cause, recordedVersion },
+        saveShrunken: false,
+        removeRoutesAfterSave: false,
+        mcpConfigNotices,
+      };
+    }
+
     // I3: cascade.dropped lists artifacts already unstaged before the throw.
     // Fold them into the record so state.json never claims artifacts gone
     // from disk (NFR-3 fail-clean). Uses the shared applyPartialCascadeFold

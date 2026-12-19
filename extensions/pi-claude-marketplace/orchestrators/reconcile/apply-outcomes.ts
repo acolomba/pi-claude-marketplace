@@ -93,8 +93,8 @@ export interface PluginOutcomeBase extends OutcomeBase {
   /**
    * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
    * disable, and by reset, when the removal left a workflow file of this plugin
-   * in place, because the other scope claims it too or its claims could not be
-   * read. The row then says `workflow kept` last. Present only when true
+   * in place, because another scope claims it too, or, on a reset, because the
+   * claims could not be read. The row then says `workflow kept` last. Present only when true
    * (NREG-01).
    */
   readonly workflowKept?: true;
@@ -304,9 +304,9 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-uninstall-failed";
   readonly reason: Reason;
   /**
-   * D-05-16: set ONLY for a REFUSED uninstall, which since D-06-06 means
-   * exactly one thing -- some other record's declarations could not be
-   * established (D-05-07). The projection surfaces it as the row's cause-chain
+   * D-05-16: set ONLY for a REFUSED uninstall: some other record's
+   * declarations could not be established (D-05-07), or the claims on the
+   * plugin's workflows could not be read (D-SI-02). The projection surfaces it as the row's cause-chain
    * trailer, so a config-driven uninstall reports the same `cause:` line the
    * typed command does, naming which record could not be read. Every other
    * failed uninstall leaves it unset.
@@ -319,9 +319,10 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
    * No `redactAbsolutePaths` pass is applied here, on purpose: the refusal's
    * message is composed from `name@marketplace` keys, field paths and fixed
    * phrases, and it chains no `cause` behind it, so there is no path left for
-   * the depth-5 cause-chain walker to print.
+   * the depth-5 cause-chain walker to print. The message of a refused workflow
+   * removal names no path either.
    */
-  readonly cause?: UninstallRefusedError;
+  readonly cause?: UninstallRefusedError | WorkflowPlacementRefusedError;
 }
 
 /**
@@ -583,6 +584,11 @@ export function cascadeDisabledOutcome(
 export interface PluginDisableFailedOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-disable-failed";
   readonly reason: Reason;
+  /**
+   * D-SI-02: set only when the disable was refused because the claims on the
+   * plugin's workflows could not be read. The message names no path.
+   */
+  readonly cause?: Error;
 }
 
 /**

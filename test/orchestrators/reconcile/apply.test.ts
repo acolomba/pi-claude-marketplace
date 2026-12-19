@@ -841,6 +841,10 @@ async function seedCommentedAdapterScope(
   return { cwd, project, adapter, denyWrites };
 }
 
+const CLAIMS_UNREADABLE =
+  "the state.json of the user scope cannot be read, so it is not clear which workflows it installed," +
+  " and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.";
+
 /**
  * D-SI-02: makes the user's saved workflow folder a link to the project's,
  * places the file of each `placed` workflow there, and records a user plugin
@@ -8351,6 +8355,91 @@ describe("applyReconcile", () => {
       // assert
       assert.deepStrictEqual(notifications, [{ message }]);
       assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["hello:greet.json"]);
+      verifyBoundary();
+    });
+  }
+
+  for (const { change, declared, plugins, message } of [
+    {
+      change: "uninstall",
+      declared: {},
+      plugins: { hello: {} },
+      message:
+        "A plugin operation has failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 1 failure",
+    },
+    {
+      change: "disable",
+      declared: { "hello@mp": { enabled: false } },
+      plugins: { hello: {} },
+      message:
+        "A plugin operation has failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 1 failure",
+    },
+    {
+      change: "marketplace removal",
+      declared: undefined,
+      plugins: { hello: {} },
+      message:
+        "Some operations have failed.\n" +
+        "\n" +
+        "⊘ mp [project] (failed)\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 2 failures",
+    },
+    {
+      change: "disable for an unsatisfied dependency",
+      declared: { "hello@mp": {} },
+      plugins: { hello: { dependencies: ["secrets-vault"] } },
+      message:
+        "Some plugin operations have failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ secrets-vault (failed) {unreadable}\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 2 failures",
+    },
+  ] satisfies readonly {
+    readonly change: string;
+    readonly declared: CommentedAdapterSeed["declared"];
+    readonly plugins: CommentedAdapterSeed["trees"];
+    readonly message: string;
+  }[]) {
+    test(`D-SI-02: an applied ${change} is refused with its cause, and changes nothing, while the user scope's records cannot be read`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedCommentedAdapterScope(t, "claims-unreadable", {
+        trees: plugins,
+        declared,
+        recorded: { hello: { workflows: ["hello:greet"] } },
+        owners: [],
+      });
+      await shareWorkflowFolder(cwd, ["hello:greet"], []);
+      await writeFile(locationsFor("user", cwd).stateJsonPath, "{ not json", "utf8");
+      const record = await readFile(project.stateJsonPath);
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const { gitOps } = createOfflineGitOps();
+
+      // act
+      await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+      // assert
+      assert.deepStrictEqual(notifications, [{ message, severity: "error" }]);
+      assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["hello:greet.json"]);
+      assert.deepStrictEqual(await readFile(project.stateJsonPath), record);
       verifyBoundary();
     });
   }

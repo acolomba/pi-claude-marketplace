@@ -3621,17 +3621,17 @@ describe("WorkflowClaimsUnreadableError", () => {
     {
       claimant: "project",
       expectedMessage:
-        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it.",
     },
     {
       claimant: "user",
       expectedMessage:
-        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.",
     },
     {
       claimant: "home project",
       expectedMessage:
-        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. In your home folder, run /claude:plugin reset --scope project, which repairs it or says what stops it.",
     },
   ] as const) {
     test(`WISO-02: names the claimant ${claimant} whose records cannot be read, with no path`, () => {
@@ -3654,7 +3654,7 @@ describe("WorkflowClaimsUnreadableError", () => {
           claimant,
         },
       );
-      assert.doesNotMatch(error.message, /[/\\]/u);
+      assert.doesNotMatch(error.message.replace("/claude:plugin", ""), /[/\\]/u);
     });
   }
 });

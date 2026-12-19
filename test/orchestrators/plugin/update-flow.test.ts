@@ -14580,7 +14580,8 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
       const foreignPath = path.join(locations.workflowsSavedDir, "hello:greet.json");
       await mkdir(locations.workflowsSavedDir, { recursive: true });
       await writeFile(foreignPath, "{}");
-      const refusal = 'workflow "hello:greet" is a file this extension did not install';
+      const refusal =
+        'workflow "hello:greet" already exists, and no installation record this command could read claims it';
       const { ctx, run, notifications } = makeCtx();
 
       // act
