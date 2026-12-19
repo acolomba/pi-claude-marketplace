@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 07
 current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Completed 07-05-PLAN.md
-last_updated: "2026-12-19T04:43:00.643Z"
+stopped_at: Completed 07-06-PLAN.md
+last_updated: "2026-12-19T05:22:20.412Z"
 last_activity: 2026-12-19
-last_activity_desc: 07-05 executed; a fork runs its child on the skill's model at every start point, and a typed fork that ends in the session runs there on it
-state_head: 7bacd36e8de548dead932645de64512067b0ba03
+last_activity_desc: 07-06 executed; a scenario with a real pi-subagents background child proves that a fork's child runs on the skill's model
+state_head: 5ee304d4332db12f586778327604250fa987bce1
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 65
-  completed_plans: 63
+  completed_plans: 64
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 07 (Skill and Command Model) — EXECUTING
-Plan: 5 of 7
-Status: Executing — 07-01 to 07-05 done; 07-06 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 07-05 executed: a skill or command that forks runs its child on its model at all four start points (the definition names `<provider>/<id>`), a typed fork that ends in the session runs there on the model and gives it back, and a fork that the model starts never moves the session's model
+Plan: 6 of 7
+Status: Executing — 07-01 to 07-06 done; 07-07 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 07-06 executed: the real child proof of a background fork took the `scenario` path; the real child fixture declares `claude-haiku-5-5`, and a typed skill with `model: haiku` that forks in the background runs its real child on that model while the main Pi stays on its own
 
 Progress: [███░░░░░░░] 29%
 
@@ -882,6 +882,7 @@ archived milestone artifacts.
 | Phase 07 P03 | 25min | 2 tasks | 8 files |
 | Phase 07 P04 | 30min | 2 tasks | 13 files |
 | Phase 07 P05 | 48min | 2 tasks | 16 files |
+| Phase 07 P06 | 15min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -1267,6 +1268,7 @@ archived milestone artifacts.
 - [Phase 07]: D-RG7-03 / NFR-2: a registry read that throws at a typed start gives no warning, only the debug line
 - [Phase 07]: D-RG7-06: a fork's child definition names the start's resolved model as <provider>/<id>, over the plugin agent's own model, in the waiting and the background lane; a value that cannot run sets nothing
 - [Phase 07]: D-RG7-06 / R9 / R12: each start resolves its model once, before the fork branch; a typed fork that ends in the session starts on that model through record.expect, and a fork that the model starts never switches the session's model
+- [Phase 07]: D-RG7-06: the background lane of a fork is proven by a real pi-subagents child (proof path scenario); pi-subagents 0.89.2 runs a background child on its definition's model, and the real child fixture declares claude-haiku-5-5 beside scripted
 
 ### mcp-4 decisions
 
@@ -1682,8 +1684,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T04:42:58.636Z
-Stopped at: Completed 07-05-PLAN.md
+Last session: 2026-12-19T05:22:18.597Z
+Stopped at: Completed 07-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
