@@ -160,7 +160,7 @@ import {
   settleAddedMarketplace,
 } from "../marketplace/add.ts";
 import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
-import { assertWorkflowFolderFree } from "../workflow-claims.ts";
+import { assertWorkflowFolderFree, workflowHolderOf } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
@@ -207,6 +207,7 @@ import type {
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { InstallPluginOutcome } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 
 /** Controls how install orchestration surfaces notifications. */
 export type InstallPluginNotifications =
@@ -291,6 +292,12 @@ export interface InstallLedgerOptions {
    * replaces.
    */
   readonly relateWorkflowDirs?: typeof workflowDirsRelation;
+  /**
+   * D-SI-02 / WISO-02: reads the workflow names the other scope claims. Mirrors
+   * `relateWorkflowDirs`: a real default (`otherScopeWorkflowClaims`), which a
+   * test replaces.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
   /**
    * D-08-12: removal operations the three bridge phases perform their staging
    * cleanup through. Required with no default, and deliberately NOT constructed
@@ -1613,6 +1620,20 @@ async function runInstallLedgerBody(
         onPlaced: (placedNames) => {
           installCtx.stagedWorkflowNames = placedNames;
         },
+        // D-SI-02: this plugin's own record is left out, because a plugin does
+        // not hold a name against itself.
+        holderOf: (workflow) =>
+          workflowHolderOf(workflow, {
+            cwd: opts.cwd,
+            scope: opts.scope,
+            state: removePluginRecord(
+              installCtx.stateSnapshot,
+              installCtx.marketplace,
+              installCtx.plugin,
+            ),
+            relate: opts.relateWorkflowDirs,
+            readClaims: opts.readWorkflowClaims,
+          }),
       });
       if (leak !== undefined) {
         installCtx.bridgeWarnings.push(hygieneWarning(leak));

@@ -453,6 +453,8 @@ export class ScenarioWorld extends World {
   readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
+  // The bytes of the files in the project's saved workflows directory, by file.
+  rememberedSavedWorkflows: ReadonlyMap<string, Buffer> | undefined = undefined;
   // What each scope held before a reset, which the reset must rebuild, by scope.
   readonly rememberedScopeInventories = new Map<string, ScopeInventory>();
   private readonly completionSets = new Map<string, readonly PluginCompletion[]>();

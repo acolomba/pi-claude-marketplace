@@ -13,6 +13,7 @@ import type {
   WorkflowDiscoveryTarget,
   WorkflowEnvelope,
 } from "../../../extensions/pi-claude-marketplace/bridges/workflows/types.ts";
+import type { WorkflowHolder } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 const discoveredWorkflow: DiscoveredWorkflow = {
   verdict: {
@@ -114,8 +115,15 @@ const commitWorkflowsOptions: CommitWorkflowsOptions = {
   onPlaced: (placedNames: readonly string[]): void => {
     void placedNames;
   },
+  holderOf: (workflow: string): Promise<WorkflowHolder> =>
+    Promise.resolve(workflow === "acme:greet" ? "project" : "unknown"),
 } satisfies CommitWorkflowsOptions;
 void commitWorkflowsOptions;
+
+void ({
+  // @ts-expect-error a holder is a scope or unknown
+  holderOf: () => Promise.resolve("workspace"),
+} satisfies CommitWorkflowsOptions);
 
 const commitWorkflowsOptionsWithoutCallback: CommitWorkflowsOptions =
   {} satisfies CommitWorkflowsOptions;

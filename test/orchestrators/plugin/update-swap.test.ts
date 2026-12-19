@@ -1633,12 +1633,9 @@ test("D-PL1-14: a phase-3 failure puts every handle's warnings on its failed out
   // arrange
   const { cwd, skillsDir } = await seedBothHalvesUpdate(t, "update-swap-phase3-warnings-");
   const args = cascadeSwapArgs(cwd);
-  const foreignPath = await seedRefusedWorkflowTarget(
-    args.locations,
-    path.join(cwd, "mp-src", "plugins", "hello"),
-  );
+  await seedRefusedWorkflowTarget(args.locations, path.join(cwd, "mp-src", "plugins", "hello"));
   const preflight = await preflightOf(args);
-  const refusal = `Cannot replace workflow target with non-previous content at ${foreignPath}`;
+  const refusal = 'workflow "hello:greet" is a file this extension did not install';
 
   // act
   const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
@@ -2601,9 +2598,9 @@ test("AFILE-04: a swap whose workflows commit fails after the MCP commit carries
     const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-afile04-failed-"));
     try {
       const { locations, pluginRoot, args } = await prepareMcpUpdate(cwd, COMMENTED_ADAPTER_TEXT);
-      const foreignPath = await seedRefusedWorkflowTarget(locations, pluginRoot);
+      await seedRefusedWorkflowTarget(locations, pluginRoot);
       const preflight = await preflightOf(args);
-      const refusal = `Cannot replace workflow target with non-previous content at ${foreignPath}`;
+      const refusal = 'workflow "hello:greet" is a file this extension did not install';
 
       // act
       const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
@@ -3143,7 +3140,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
   const fixture = await seedEarlierOrdinaryAgentUpdate(t, "update-swap-delegated-retry-");
   const { args, pluginRoot, oldRecord } = fixture;
   const foreignPath = await seedRefusedWorkflowTarget(args.locations, pluginRoot);
-  const refusal = `Cannot replace workflow target with non-previous content at ${foreignPath}`;
+  const refusal = 'workflow "hello:greet" is a file this extension did not install';
 
   // act
   const failed = await swapPluginUpdate(args, await preflightOf(args), UPDATE_POLICY);

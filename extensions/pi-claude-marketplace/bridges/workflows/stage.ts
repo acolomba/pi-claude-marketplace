@@ -354,11 +354,14 @@ async function displacePreviousTargets(
  */
 async function assertTargetsUnoccupied(
   pairs: PreparedWorkflowsStaged["_renamePairs"],
+  opts: CommitWorkflowsOptions | undefined,
 ): Promise<void> {
   for (const pair of pairs) {
     // eslint-disable-next-line no-await-in-loop -- the first occupied target throws before any rename
     if (await pathExists(pair.to)) {
-      throw new WorkflowTargetOccupiedError(pair.to);
+      // eslint-disable-next-line no-await-in-loop -- asked once, for the name the refusal reports
+      const holder = (await opts?.holderOf?.(pair.name)) ?? "unknown";
+      throw new WorkflowTargetOccupiedError(pair.name, holder);
     }
   }
 }
@@ -438,7 +441,7 @@ export async function commitPreparedWorkflows(
 
     await displacePreviousTargets(prepared, displaced);
 
-    await assertTargetsUnoccupied(prepared._renamePairs);
+    await assertTargetsUnoccupied(prepared._renamePairs, opts);
 
     for (const pair of prepared._renamePairs) {
       // eslint-disable-next-line no-await-in-loop -- TR-01: one rename at a time so rollback knows which landed

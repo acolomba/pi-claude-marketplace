@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps about where an install saves a plugin's workflows: the
- * project's own saved workflows directory, the links that can redirect it
- * (D-SI-02), and the user's workflow directory, which a project install leaves
- * alone (D-LOC-01).
+ * project's own saved workflows directory, the files there that an operation
+ * must leave alone (WISO-02), the links that can redirect it (D-SI-02), and the
+ * user's workflow directory, which a project install leaves alone (D-LOC-01).
  *
  * The profile Pi runs with `PI_CODING_AGENT_DIR` set to the sandbox agent
  * directory, so the workflow engine's directory of the user is
@@ -11,7 +11,16 @@
  */
 
 import assert from "node:assert/strict";
-import { lstat, mkdir, readdir, realpath, stat, symlink } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -45,6 +54,17 @@ function projectWorkflowsFolder(world: ScenarioWorld): string {
   return path.join(world.tokens.projectDir, ".pi", "workflows");
 }
 
+// Every file in the project's saved workflows directory, with its bytes.
+async function savedWorkflows(world: ScenarioWorld): Promise<ReadonlyMap<string, Buffer>> {
+  const dir = projectSavedDirectory(world);
+  const files = await filesUnder(dir);
+  return new Map(
+    await Promise.all(
+      files.map(async (file) => [file, await readFile(path.join(dir, file))] as const),
+    ),
+  );
+}
+
 function missingWorkflowsFolder(world: ScenarioWorld): string {
   return path.join(world.tokens.home, "missing-workflows");
 }
@@ -73,6 +93,25 @@ Given(
   },
 );
 
+// WISO-02: no record names the file, so it is the user's own.
+Given(
+  "the user has saved the workflow file {string} in the project by hand, with this text:",
+  async function (this: ScenarioWorld, file: string, text: string) {
+    const dir = projectSavedDirectory(this);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, file), text, { flag: "wx" });
+  },
+);
+
+Given(
+  "the saved workflow files of the project are remembered",
+  async function (this: ScenarioWorld) {
+    const files = await savedWorkflows(this);
+    assert.notStrictEqual(files.size, 0);
+    this.rememberedSavedWorkflows = files;
+  },
+);
+
 Then(
   "the folder that this project's .pi\\/workflows link names still does not exist",
   async function (this: ScenarioWorld) {
@@ -94,6 +133,11 @@ Then(
     assert.deepStrictEqual(await filesUnder(projectSavedDirectory(this)), []);
   },
 );
+
+Then("the saved workflow files of the project are unchanged", async function (this: ScenarioWorld) {
+  assert.ok(this.rememberedSavedWorkflows !== undefined, "no saved workflows were remembered");
+  assert.deepStrictEqual(await savedWorkflows(this), this.rememberedSavedWorkflows);
+});
 
 // A saved workflow sits under a `saved` directory, the user's own or one of a
 // project, and a staged one under this extension's staging directory.

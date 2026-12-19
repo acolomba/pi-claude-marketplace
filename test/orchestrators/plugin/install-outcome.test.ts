@@ -24,6 +24,7 @@ import {
   AgentTargetOccupiedError,
   McpConfigFileError,
   McpServerKeyCollisionError,
+  WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CrossPluginConflictError,
@@ -2225,6 +2226,81 @@ for (const relation of [
     assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), expectedFiles);
     assert.deepStrictEqual(seeded.state, expectedState);
     assert.deepStrictEqual(capture.rollbackPartials, []);
+  });
+}
+
+for (const { claim, claimed, otherRecord, holder, askedFor } of [
+  {
+    claim: "the project scope claims",
+    claimed: ["empty:delta"],
+    otherRecord: ["neighbor:hello"],
+    holder: "project",
+    askedFor: ["user"],
+  },
+  {
+    claim: "another plugin of the user scope claims",
+    claimed: [],
+    otherRecord: ["empty:delta"],
+    holder: "user",
+    askedFor: [],
+  },
+  {
+    claim: "no scope claims",
+    claimed: [],
+    otherRecord: ["neighbor:hello"],
+    holder: "unknown",
+    askedFor: ["user"],
+  },
+] as const) {
+  test(`WISO-02: a user install whose workflow name is occupied by a file ${claim} is refused with the holder ${holder}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-holder-");
+    const seeded = await seedPlugin(environment.cwd, {
+      preinstalled: true,
+      components: { workflows: ["delta"] },
+    });
+    const marketplace = seeded.state.marketplaces.marketplace;
+    const recorded = marketplace?.plugins.empty;
+    assert.ok(marketplace !== undefined && recorded !== undefined);
+    marketplace.plugins = {
+      neighbor: {
+        ...recorded,
+        enabled: true,
+        resources: { ...recorded.resources, workflows: [...otherRecord] },
+      },
+    };
+    const locations = locationsFor("user", environment.cwd);
+    const occupied = await locations.workflowArtifactPath("empty:delta");
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    await writeFile(occupied, "OCCUPIED\n");
+    const readRequests: unknown[] = [];
+
+    // act
+    const operation = runInstallLedger(seeded.state, locations, {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: (cwd, scope) => {
+        readRequests.push({ cwd, scope });
+        return Promise.resolve({ kind: "read", names: new Set(claimed) });
+      },
+    });
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.deepStrictEqual(
+        { workflow: error.workflow, holder: error.holder },
+        { workflow: "empty:delta", holder },
+      );
+      return true;
+    });
+    assert.deepStrictEqual(
+      readRequests,
+      askedFor.map((scope) => ({ cwd: environment.cwd, scope })),
+    );
+    assert.strictEqual(await readFile(occupied, "utf8"), "OCCUPIED\n");
+    assert.deepStrictEqual(Object.keys(marketplace.plugins), ["neighbor"]);
   });
 }
 

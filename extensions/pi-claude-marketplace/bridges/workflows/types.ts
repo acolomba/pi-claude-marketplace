@@ -16,6 +16,7 @@
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { WorkflowVerdict } from "../../domain/workflow-script.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 
 /**
@@ -197,6 +198,13 @@ export interface CommitWorkflowsOptions {
    * restored.
    */
   readonly onPlaced?: (placedNames: readonly string[]) => void;
+  /**
+   * D-SI-02: answers which scope's records claim the generated name
+   * `workflow`. The bridge reads no record, so the commit asks this for the
+   * first occupied name, and the refusal names the answer. It must not throw.
+   * Without it, the holder is `unknown`.
+   */
+  readonly holderOf?: (workflow: string) => Promise<WorkflowHolder>;
 }
 
 /** Input bundle for `unstagePluginWorkflows`. */

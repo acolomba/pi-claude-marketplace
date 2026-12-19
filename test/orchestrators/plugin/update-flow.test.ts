@@ -14481,7 +14481,7 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
       const foreignPath = path.join(locations.workflowsSavedDir, "hello:greet.json");
       await mkdir(locations.workflowsSavedDir, { recursive: true });
       await writeFile(foreignPath, "{}");
-      const refusal = `Cannot replace workflow target with non-previous content at ${foreignPath}`;
+      const refusal = 'workflow "hello:greet" is a file this extension did not install';
       const { ctx, run, notifications } = makeCtx();
 
       // act

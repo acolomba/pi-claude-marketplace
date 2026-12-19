@@ -1,19 +1,89 @@
 // Owner for orchestrators/workflow-claims.ts.
 //
-// D-SI-02, WISO-01: the relation of the two workflow folders is a strict mock,
-// so a case also proves whether the gate asked for it. No case reads a folder.
+// D-SI-02, WISO-01, WISO-02: the relation of the two workflow folders and the
+// claims of the other scope are strict mocks, so a case also proves whether the
+// module asked for them. The cases of the default reader use a hermetic scope.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { readdir, readFile } from "node:fs/promises";
+import { describe, test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
-import { assertWorkflowFolderFree } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
+import {
+  assertWorkflowFolderFree,
+  otherScopeWorkflowClaims,
+  workflowHolderOf,
+} from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
+import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { WorkflowFolderSharedError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { withExistingScopeLock } from "../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
+import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
+import type { WorkflowClaims } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
+import type {
+  ExtensionState,
+  PluginInstallRecord,
+} from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { DirectoryRelation } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
+import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 
 type Relate = (cwd: string) => Promise<DirectoryRelation>;
+type ReadClaims = (cwd: string, scope: Scope) => Promise<WorkflowClaims>;
+
+type LoadState = (extensionRoot: string) => Promise<ExtensionState>;
+
+/** A state with one marketplace, whose plugins have these workflows. */
+function stateWith(
+  plugins: Readonly<Record<string, Pick<PluginInstallRecord, "enabled"> & { workflows: string[] }>>,
+): ExtensionState {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      fixtures: {
+        name: "fixtures",
+        scope: "user",
+        source: { kind: "path", raw: "./fixtures" },
+        addedFromCwd: "/work/project",
+        manifestPath: "/fixtures/.claude-plugin/marketplace.json",
+        marketplaceRoot: "/fixtures",
+        lastSuccessfulManifest: "",
+        plugins: Object.fromEntries(
+          Object.entries(plugins).map(([name, { enabled, workflows }]) => [
+            name,
+            {
+              version: "1.0.0",
+              resolvedSource: `/fixtures/plugins/${name}`,
+              mcpServerConfigs: [],
+              mcpBundle: false,
+              dependencyDisabled: false,
+              userConfig: null,
+              compatibilityBasis: "neutral",
+              hookEntries: [],
+              compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+              resources: {
+                skills: [],
+                prompts: [],
+                agents: [],
+                mcpServers: [],
+                hooks: [],
+                workflows,
+              },
+              enabled,
+              provenance: "explicit",
+              installedAt: "2026-06-17T00:00:00.000Z",
+              updatedAt: "2026-06-17T00:00:00.000Z",
+            },
+          ]),
+        ),
+      },
+    },
+  };
+}
 
 const PLACEMENT = {
   cwd: "/work/project",
@@ -22,55 +92,300 @@ const PLACEMENT = {
   workflows: ["demo:hello"],
 } as const;
 
-for (const { placement, input } of [
-  { placement: "a user workflow", input: { ...PLACEMENT, scope: "user" } },
-  {
-    placement: "a project plugin with no workflows",
-    input: { ...PLACEMENT, workflows: [] },
-  },
-] satisfies {
-  placement: string;
-  input: Parameters<typeof assertWorkflowFolderFree>[0];
-}[]) {
-  test(`WISO-01: allows ${placement} and does not ask how the folders relate`, async () => {
+describe("assertWorkflowFolderFree", () => {
+  for (const { placement, input } of [
+    { placement: "a user workflow", input: { ...PLACEMENT, scope: "user" } },
+    {
+      placement: "a project plugin with no workflows",
+      input: { ...PLACEMENT, workflows: [] },
+    },
+  ] satisfies {
+    placement: string;
+    input: Parameters<typeof assertWorkflowFolderFree>[0];
+  }[]) {
+    test(`WISO-01: allows ${placement} and does not ask how the folders relate`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+
+      // act & assert
+      await assert.doesNotReject(() => assertWorkflowFolderFree(input, relate));
+      verify(relate);
+    });
+  }
+
+  test("WISO-01: allows a project workflow when the folders are distinct", async () => {
     // arrange
     const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
 
     // act & assert
-    await assert.doesNotReject(() => assertWorkflowFolderFree(input, relate));
+    await assert.doesNotReject(() => assertWorkflowFolderFree(PLACEMENT, relate));
     verify(relate);
   });
-}
 
-test("WISO-01: allows a project workflow when the folders are distinct", async () => {
-  // arrange
-  const relate = mock<Relate>({ exactParams: true, name: "relate" });
-  when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
+  for (const relation of [
+    { kind: "shared" },
+    { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+  ] satisfies DirectoryRelation[]) {
+    test(`WISO-01: refuses a project workflow when the relation of the folders is ${relation.kind}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      when(() => relate("/work/project")).thenResolve(relation);
 
-  // act & assert
-  await assert.doesNotReject(() => assertWorkflowFolderFree(PLACEMENT, relate));
-  verify(relate);
+      // act
+      const placement = assertWorkflowFolderFree(PLACEMENT, relate);
+
+      // assert
+      await assert.rejects(placement, (error: unknown) => {
+        assert.ok(error instanceof WorkflowFolderSharedError);
+        assert.strictEqual(error.plugin, "demo@fixtures");
+        assert.strictEqual(error.relation, relation.kind);
+        return true;
+      });
+      verify(relate);
+    });
+  }
 });
 
-for (const relation of [
-  { kind: "shared" },
-  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
-] satisfies DirectoryRelation[]) {
-  test(`WISO-01: refuses a project workflow when the relation of the folders is ${relation.kind}`, async () => {
+describe("otherScopeWorkflowClaims", () => {
+  for (const { scope, other } of [
+    { scope: "user", other: "project" },
+    { scope: "project", other: "user" },
+  ] as const) {
+    test(`WISO-02: for the ${scope} scope, answers the names of the enabled records of the ${other} scope`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "workflow-claims-read-");
+      await saveState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith({ own: { enabled: true, workflows: ["own:hello"] } }),
+      );
+      await saveState(
+        locationsFor(other, cwd).extensionRoot,
+        stateWith({
+          demo: { enabled: true, workflows: ["demo:hello", "demo:bye"] },
+          tools: { enabled: true, workflows: ["tools:scan"] },
+          paused: { enabled: false, workflows: ["paused:wait"] },
+        }),
+      );
+
+      // act
+      const claims = await otherScopeWorkflowClaims(cwd, scope);
+
+      // assert
+      assert.deepStrictEqual(claims, {
+        kind: "read",
+        names: new Set(["demo:hello", "demo:bye", "tools:scan"]),
+      });
+    });
+  }
+
+  test("WISO-02: answers no names for a scope with no installation record, and creates nothing", async (t) => {
     // arrange
-    const relate = mock<Relate>({ exactParams: true, name: "relate" });
-    when(() => relate("/work/project")).thenResolve(relation);
+    const { cwd, root } = await createHermeticEnvironment(t, "workflow-claims-missing-");
+    const expectedEntries = await readdir(root, { recursive: true });
 
     // act
-    const placement = assertWorkflowFolderFree(PLACEMENT, relate);
+    const claims = await otherScopeWorkflowClaims(cwd, "user");
 
     // assert
-    await assert.rejects(placement, (error: unknown) => {
-      assert.ok(error instanceof WorkflowFolderSharedError);
-      assert.strictEqual(error.plugin, "demo@fixtures");
-      assert.strictEqual(error.relation, relation.kind);
-      return true;
-    });
-    verify(relate);
+    assert.deepStrictEqual(claims, { kind: "read", names: new Set() });
+    assert.deepStrictEqual(await readdir(root, { recursive: true }), expectedEntries);
   });
-}
+
+  test("WISO-02: reads the claims while another operation holds the lock of that scope, and writes nothing", async (t) => {
+    // arrange
+    const { cwd, root } = await createHermeticEnvironment(t, "workflow-claims-locked-");
+    const locations = locationsFor("project", cwd);
+    await saveState(
+      locations.extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } }),
+    );
+    const expectedBytes = await readFile(locations.stateJsonPath);
+
+    // act
+    const { claims, before, after } = await withExistingScopeLock(locations, async () => ({
+      before: await readdir(root, { recursive: true }),
+      claims: await otherScopeWorkflowClaims(cwd, "user"),
+      after: await readdir(root, { recursive: true }),
+    }));
+
+    // assert
+    assert.deepStrictEqual(claims, { kind: "read", names: new Set(["demo:hello"]) });
+    assert.deepStrictEqual(after, before);
+    assert.deepStrictEqual(await readFile(locations.stateJsonPath), expectedBytes);
+  });
+
+  test("WISO-02: answers unreadable when the installation record does not load", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "workflow-claims-unreadable-");
+    const load = mock<LoadState>({ exactParams: true, name: "load" });
+    when(() => load(locationsFor("project", cwd).extensionRoot)).thenReject(
+      new Error("state.json is not valid JSON"),
+    );
+
+    // act
+    const claims = await otherScopeWorkflowClaims(cwd, "user", load);
+
+    // assert
+    assert.deepStrictEqual(claims, { kind: "unreadable" });
+    verify(load);
+  });
+});
+
+describe("workflowHolderOf", () => {
+  const EMPTY = stateWith({});
+
+  test("WISO-02: names this scope when one of its enabled records has the workflow, and asks nothing else", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    const state = stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } });
+
+    // act
+    const holder = await workflowHolderOf("demo:hello", {
+      cwd: "/work/project",
+      scope: "user",
+      state,
+      relate,
+      readClaims,
+    });
+
+    // assert
+    assert.strictEqual(holder, "user");
+    verify(relate);
+    verify(readClaims);
+  });
+
+  for (const { scope, relation, expectedHolder } of [
+    { scope: "user", relation: { kind: "shared" }, expectedHolder: "project" },
+    {
+      scope: "user",
+      relation: { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+      expectedHolder: "project",
+    },
+    { scope: "project", relation: { kind: "shared" }, expectedHolder: "user" },
+  ] satisfies { scope: Scope; relation: DirectoryRelation; expectedHolder: Scope }[]) {
+    test(`WISO-02: for the ${scope} scope, names the ${expectedHolder} scope that claims the workflow when the relation of the folders is ${relation.kind}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+      when(() => readClaims("/work/project", scope)).thenResolve({
+        kind: "read",
+        names: new Set(["demo:hello"]),
+      });
+
+      // act
+      const holder = await workflowHolderOf("demo:hello", {
+        cwd: "/work/project",
+        scope,
+        state: EMPTY,
+        relate,
+        readClaims,
+      });
+
+      // assert
+      assert.strictEqual(holder, expectedHolder);
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  for (const { condition, claims } of [
+    {
+      condition: "the other scope claims another workflow only",
+      claims: { kind: "read", names: new Set(["demo:bye"]) },
+    },
+    { condition: "the claims of the other scope are unreadable", claims: { kind: "unreadable" } },
+  ] satisfies { condition: string; claims: WorkflowClaims }[]) {
+    test(`WISO-02: answers unknown when ${condition}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+      when(() => readClaims("/work/project", "user")).thenResolve(claims);
+
+      // act
+      const holder = await workflowHolderOf("demo:hello", {
+        cwd: "/work/project",
+        scope: "user",
+        state: stateWith({ demo: { enabled: false, workflows: ["demo:hello"] } }),
+        relate,
+        readClaims,
+      });
+
+      // assert
+      assert.strictEqual(holder, "unknown");
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  test("WISO-06: answers unknown for distinct folders and does not read the other scope", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
+
+    // act
+    const holder = await workflowHolderOf("demo:hello", {
+      cwd: "/work/project",
+      scope: "user",
+      state: EMPTY,
+      relate,
+      readClaims,
+    });
+
+    // assert
+    assert.strictEqual(holder, "unknown");
+    verify(relate);
+    verify(readClaims);
+  });
+
+  for (const { failing, relate, readClaims } of [
+    {
+      failing: "the relation of the folders",
+      relate: () => Promise.reject(new Error("relation failed")),
+      readClaims: () => Promise.resolve({ kind: "read", names: new Set(["demo:hello"]) } as const),
+    },
+    {
+      failing: "the claims of the other scope",
+      relate: () => Promise.resolve({ kind: "shared" } as const),
+      readClaims: () => Promise.reject(new Error("claims failed")),
+    },
+  ] satisfies { failing: string; relate: Relate; readClaims: ReadClaims }[]) {
+    test(`NFR-3: answers unknown when a read of ${failing} throws`, async () => {
+      // act
+      const holder = await workflowHolderOf("demo:hello", {
+        cwd: "/work/project",
+        scope: "user",
+        state: EMPTY,
+        relate,
+        readClaims,
+      });
+
+      // assert
+      assert.strictEqual(holder, "unknown");
+    });
+  }
+
+  test("WISO-02: reads the folders and the records of the other scope by default", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-holder-default-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(
+      locationsFor("project", home).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } }),
+    );
+
+    // act
+    const holder = await workflowHolderOf("demo:hello", {
+      cwd: home,
+      scope: "user",
+      state: EMPTY,
+    });
+
+    // assert
+    assert.strictEqual(holder, "project");
+  });
+});

@@ -25,11 +25,13 @@ import { ManualRecoveryError } from "../../../extensions/pi-claude-marketplace/s
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 
 import type {
+  CommitWorkflowsOptions,
   PreparedWorkflowsStaged,
   PreparedWorkflowsStaging,
 } from "../../../extensions/pi-claude-marketplace/bridges/workflows/types.ts";
 import type { ResolvedPluginInstallable } from "../../../extensions/pi-claude-marketplace/domain/resolver-types.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { WorkflowHolder } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 const PLUGIN_NAME = "acme";
 
@@ -657,45 +659,60 @@ describe("commitPreparedWorkflows", () => {
     assert.strictEqual(stagingParentDevice, savedDevice);
   });
 
-  test("refuses a target holding foreign content before its first rename", async (t) => {
-    // arrange
-    const { locations } = await createWorkflowScope(t, "workflows-commit-occupied-");
-    const pluginRoot = await createPluginRoot(t, "workflows-commit-occupied-source-");
-    const workflowsDir = await createWorkflowsDir(pluginRoot);
-    await writeWorkflowScript(workflowsDir, "greet.js", GREET_SOURCE);
-    await writeWorkflowScript(workflowsDir, "shout.js", SHOUT_SOURCE);
-    const stageInput = {
-      locations,
-      pluginName: PLUGIN_NAME,
-      resolved: resolvedPlugin(pluginRoot, ["workflows"]),
-    };
-    await commitPreparedWorkflows(await prepareStageWorkflows(stageInput));
-    const foreignTarget = await locations.workflowArtifactPath("acme:greet");
-    await writeFile(foreignTarget, "FOREIGN\n", "utf8");
-    const placed: (readonly string[])[] = [];
-    const prepared = await prepareStageWorkflows(stageInput);
+  for (const { answer, options, holder } of [
+    { answer: "no holder lookup", options: {}, holder: "unknown" },
+    {
+      answer: "a holder lookup",
+      options: {
+        holderOf: (workflow) => Promise.resolve(workflow === "acme:greet" ? "project" : "user"),
+      },
+      holder: "project",
+    },
+  ] satisfies { answer: string; options: CommitWorkflowsOptions; holder: WorkflowHolder }[]) {
+    test(`WISO-02: refuses a target holding foreign content before its first rename, with ${answer}`, async (t) => {
+      // arrange
+      const { locations } = await createWorkflowScope(t, "workflows-commit-occupied-");
+      const pluginRoot = await createPluginRoot(t, "workflows-commit-occupied-source-");
+      const workflowsDir = await createWorkflowsDir(pluginRoot);
+      await writeWorkflowScript(workflowsDir, "greet.js", GREET_SOURCE);
+      await writeWorkflowScript(workflowsDir, "shout.js", SHOUT_SOURCE);
+      const stageInput = {
+        locations,
+        pluginName: PLUGIN_NAME,
+        resolved: resolvedPlugin(pluginRoot, ["workflows"]),
+      };
+      await commitPreparedWorkflows(await prepareStageWorkflows(stageInput));
+      const foreignTarget = await locations.workflowArtifactPath("acme:greet");
+      await writeFile(foreignTarget, "FOREIGN\n", "utf8");
+      const placed: (readonly string[])[] = [];
+      const prepared = await prepareStageWorkflows(stageInput);
 
-    // act
-    const error = await commitPreparedWorkflows(prepared, {
-      onPlaced: (names) => placed.push(names),
-    }).then(
-      () => undefined,
-      (reason: unknown) => reason,
-    );
-    const savedEntries = (await readdir(locations.workflowsSavedDir)).sort();
-    const foreignBytes = await readFile(foreignTarget, "utf8");
+      // act
+      const error = await commitPreparedWorkflows(prepared, {
+        ...options,
+        onPlaced: (names) => placed.push(names),
+      }).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      const savedEntries = (await readdir(locations.workflowsSavedDir)).sort();
+      const foreignBytes = await readFile(foreignTarget, "utf8");
 
-    // assert
-    assert.ok(error instanceof WorkflowTargetOccupiedError);
-    assert.strictEqual(error.targetPath, foreignTarget);
-    // Comparing the whole array of calls, not its last element: the caller's
-    // removal payload comes from this callback and never from the error type, so
-    // a call that never happened must be distinguishable from a call carrying an
-    // empty argument.
-    assert.deepStrictEqual(placed, [[]]);
-    assert.deepStrictEqual(savedEntries, ["acme:greet.json", "acme:shout.json"]);
-    assert.strictEqual(foreignBytes, "FOREIGN\n");
-  });
+      // assert
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.deepStrictEqual(
+        { workflow: error.workflow, holder: error.holder },
+        { workflow: "acme:greet", holder },
+      );
+      // Comparing the whole array of calls, not its last element: the caller's
+      // removal payload comes from this callback and never from the error type, so
+      // a call that never happened must be distinguishable from a call carrying an
+      // empty argument.
+      assert.deepStrictEqual(placed, [[]]);
+      assert.deepStrictEqual(savedEntries, ["acme:greet.json", "acme:shout.json"]);
+      assert.strictEqual(foreignBytes, "FOREIGN\n");
+    });
+  }
 
   test("replaces previously recorded envelopes and discards the displaced copies", async (t) => {
     // arrange
