@@ -13,6 +13,7 @@ import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/br
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createOwnModelSwitches } from "../../../extensions/pi-claude-marketplace/shared/own-model-switch.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
@@ -26,6 +27,7 @@ import type {
   ExtensionMode,
   ModelSelectEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { OwnModelSwitches } from "../../../extensions/pi-claude-marketplace/shared/own-model-switch.ts";
 
 const pi = {} as ExtensionAPI;
 
@@ -753,6 +755,90 @@ test("D-RG3-05: a restored model keeps the slot of an earlier switch", async () 
 
   // assert
   assert.strictEqual(runtime.peekModelSwitchSlot(), earlier);
+});
+
+// Switches with the mark `ownSwitches` in the handler's options and waits a
+// turn, so a hook run that the switch started has called the executor.
+async function switchWithMark(
+  runtime: HooksRuntime,
+  executor: HookExecutor,
+  event: ModelSelectEvent,
+  ownSwitches: OwnModelSwitches,
+): Promise<void> {
+  modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+    env: NO_RETENTION,
+    ownSwitches,
+  })(event, contextOf("rpc"));
+  await setImmediate();
+}
+
+// A mark that holds the faux model `id`.
+function markHolding(id: string): OwnModelSwitches {
+  const ownSwitches = createOwnModelSwitches();
+  ownSwitches.begin({ provider: "faux", id });
+  return ownSwitches;
+}
+
+test("D-RG7-05: a switch to the model that the mark holds starts no hook run", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchWithMark(
+    runtime,
+    executor,
+    switchTo("claude-haiku-5-5"),
+    markHolding("claude-haiku-5-5"),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { calls, slot: runtime.peekModelSwitchSlot() },
+    { calls: [], slot: undefined },
+  );
+});
+
+test("D-RG7-05: a switch after the mark ended starts the hooks", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+  const ownSwitches = markHolding("claude-haiku-5-5");
+  ownSwitches.end();
+
+  // act
+  await switchWithMark(runtime, executor, switchTo("claude-haiku-5-5"), ownSwitches);
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map(({ pluginId }) => pluginId),
+    ["watcher"],
+  );
+});
+
+test("D-RG7-05: an own switch after a user's switch keeps the slot of the user's switch", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", additionalContext: "user switch" }),
+  );
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+  const users = runtime.peekModelSwitchSlot();
+
+  // act
+  await switchWithMark(
+    runtime,
+    executor,
+    switchTo("claude-haiku-5-5"),
+    markHolding("claude-haiku-5-5"),
+  );
+
+  // assert
+  const slot = runtime.peekModelSwitchSlot();
+  assert.deepStrictEqual(
+    { kept: slot !== undefined && slot === users, values: await slot?.run },
+    { kept: true, values: ["user switch"] },
+  );
 });
 
 // An RPC context and a Pi API that capture the hook notices a switch shows.

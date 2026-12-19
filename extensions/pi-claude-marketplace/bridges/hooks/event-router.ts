@@ -145,6 +145,7 @@ import type {
   SessionShutdownEvent,
   ToolCallEvent,
 } from "../../platform/pi-api.ts";
+import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type {
@@ -978,6 +979,13 @@ export interface RegisterHooksBridgeOptions {
    * `performance.timeOrigin`.
    */
   readonly processStartedAt?: number;
+  /**
+   * D-RG7-05: the mark of the extension's own model switches. The extension
+   * factory passes the one mark that it gives the run record, so a switch to
+   * a skill's or a command's model, and the switch back, runs no
+   * PostModelSwitch hook. A registration without one skips no switch.
+   */
+  readonly ownModelSwitches?: OwnModelSwitches;
 }
 
 /** Hooks hydration operations bound to one required state reader. */
@@ -2078,7 +2086,9 @@ async function registerHooksBridgeWith(
   pi.on(
     "model_select",
     bindWithMode((generation) => {
-      const handler = modelSelectHandlerFor(pi, runtime, generation, opts.executor);
+      const handler = modelSelectHandlerFor(pi, runtime, generation, opts.executor, {
+        ownSwitches: opts.ownModelSwitches,
+      });
       return (event: ModelSelectEvent, ctx: ExtensionContext) => {
         if (dispatchesInCurrentSession("PostModelSwitch")) {
           handler(event, ctx);

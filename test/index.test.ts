@@ -54,7 +54,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { It, mock, verify, when } from "strong-mock";
+import { It, mock, UnexpectedProperty, verify, when } from "strong-mock";
 
 import claudeMarketplaceExtension from "../extensions/pi-claude-marketplace/index.ts";
 import * as entryModule from "../extensions/pi-claude-marketplace/index.ts";
@@ -107,6 +107,9 @@ import type { TurnEndEvent, TurnStartEvent } from "@earendil-works/pi-coding-age
  */
 type EventListener<TEvent> = (event: TEvent, ctx: ExtensionContext) => void;
 
+/** The run settings' `session_start` listener, which Pi awaits. */
+type RunSettingsHealListener = (event: SessionStartEvent, ctx: ExtensionContext) => Promise<void>;
+
 /** The bridge's project-hydrating session-start listener is asynchronous. */
 type BridgeSessionStartListener = (
   event: SessionStartEvent,
@@ -157,6 +160,10 @@ interface HermeticScope {
 
 interface LoadedExtension {
   readonly pi: ExtensionAPI;
+  /** The run settings' `session_start` listener, which heals a crashed run. */
+  readonly runSettingsHeal: RunSettingsHealListener;
+  /** The hooks bridge's `model_select` listener. */
+  readonly bridgeModelSelect: EventListener<ModelSelectEvent>;
   readonly bridgeSessionStart: BridgeSessionStartListener;
   readonly discover: DiscoverListener;
   readonly sessionEnv: SessionStartListener;
@@ -434,8 +441,9 @@ async function loadExtension(
   when(() => pi.events)
     .thenReturn(events)
     .times(3);
+  const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
-    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("run settings heal"));
+    pi.on("session_start", runSettingsHealListener);
   })
     .thenReturn()
     .times(1);
@@ -545,8 +553,9 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const bridgeModelSelectListener = It.willCapture<EventListener<ModelSelectEvent>>("model select");
   when(() => {
-    pi.on("model_select", It.willCapture<EventListener<ModelSelectEvent>>("model select"));
+    pi.on("model_select", bridgeModelSelectListener);
   })
     .thenReturn()
     .times(1);
@@ -700,7 +709,11 @@ async function loadExtension(
   const command = commandRegistration.value;
   const commandInvocation = commandInvocationListener.value;
   const publishStatus = statusListener.value;
+  const runSettingsHeal = runSettingsHealListener.value;
+  const bridgeModelSelect = bridgeModelSelectListener.value;
   if (
+    runSettingsHeal === undefined ||
+    bridgeModelSelect === undefined ||
     publishStatus === undefined ||
     bridgeSessionStart === undefined ||
     discover === undefined ||
@@ -718,6 +731,8 @@ async function loadExtension(
 
   return {
     pi,
+    runSettingsHeal,
+    bridgeModelSelect,
     bridgeSessionStart,
     discover,
     sessionEnv,
@@ -3271,3 +3286,87 @@ for (const { label, child, judged } of [
     verifyBoundary();
   });
 }
+
+// A faux model with no prompt cache.
+function fauxModel(id: string): NonNullable<ExtensionContext["model"]> {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
+test("D-RG7-05: the factory gives the hooks bridge the run record's mark, so the heal's model switch starts no PostModelSwitch hook", async (t) => {
+  // arrange
+  await createHermeticScope(t, "own-model-switch");
+  const { pi, runSettingsHeal, bridgeModelSelect, verifyBoundary } = await loadExtension(0, 0);
+  const skillModel = fauxModel("claude-haiku-5-5");
+  const sessionModel = fauxModel("faux-1");
+  const sessionManager = SessionManager.inMemory("/sessions");
+  sessionManager.appendCustomEntry("claude-run-settings", {
+    state: "open",
+    restore: "low",
+    set: "high",
+    restoreModel: { provider: "faux", id: "faux-1" },
+    model: { provider: "faux", id: "claude-haiku-5-5" },
+  });
+  const healContext = {
+    sessionManager,
+    model: skillModel,
+    modelRegistry: {
+      find: (provider: string, id: string) =>
+        provider === "faux" && id === "faux-1" ? sessionModel : undefined,
+      hasConfiguredAuth: () => true,
+    },
+  } as unknown as ExtensionContext;
+  // The bridge reads the mode once before it asks the mark; a switch that it
+  // does not skip reads it again to name the source.
+  const switchContext = mock<ExtensionContext>({
+    exactParams: true,
+    name: "switch context",
+    unexpectedProperty: UnexpectedProperty.THROW,
+  });
+  when(() => switchContext.mode)
+    .thenReturn("rpc")
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("high")
+    .times(1);
+  let answerSwitch: (answer: boolean) => void = () => undefined;
+  const switched = new Promise<boolean>((resolve) => {
+    answerSwitch = resolve;
+  });
+  when(() => pi.setModel(sessionModel))
+    .thenReturn(switched)
+    .times(1);
+  when(() => {
+    pi.setThinkingLevel("low");
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.appendEntry("claude-run-settings", { state: "closed" });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act: Pi emits model_select inside the switch, before setModel returns.
+  const healed = runSettingsHeal({ type: "session_start", reason: "resume" }, healContext);
+  bridgeModelSelect(
+    { type: "model_select", model: sessionModel, previousModel: skillModel, source: "set" },
+    switchContext,
+  );
+  answerSwitch(true);
+  await healed;
+
+  // assert
+  verifyBoundary();
+  verify(switchContext);
+});

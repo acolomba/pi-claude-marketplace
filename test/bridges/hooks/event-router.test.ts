@@ -52,6 +52,7 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createOwnModelSwitches } from "../../../extensions/pi-claude-marketplace/shared/own-model-switch.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -7587,6 +7588,55 @@ for (const child of [false, true]) {
     );
   }
 }
+
+test(
+  "D-RG7-05: a switch to the model that the bridge's ownModelSwitches mark holds runs no PostModelSwitch hook",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-own-switch-");
+    const previous = process.env.PI_SUBAGENT_CHILD;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.PI_SUBAGENT_CHILD;
+      } else {
+        process.env.PI_SUBAGENT_CHILD = previous;
+      }
+    });
+    process.env.PI_SUBAGENT_CHILD = "0";
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeRecordingPi();
+    const dispatched: BucketAEvent[] = [];
+    const ownModelSwitches = createOwnModelSwitches();
+    ownModelSwitches.begin({ provider: "faux", id: "claude-opus-4-6" });
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd: root,
+      executor: (entry) => {
+        dispatched.push(entry.claudeEvent);
+        return Promise.resolve({ kind: "noop" });
+      },
+      ownModelSwitches,
+    });
+    runtime.setRoutingBucket("PostModelSwitch", [
+      {
+        ...preToolUseEntry("switch-plugin", root),
+        scope: "user",
+        claudeEvent: "PostModelSwitch",
+        matcher: parseMatcher(""),
+        rawMatcher: "",
+      },
+    ]);
+
+    // act
+    await fireModelSelect({ registrations, context: makeContext(root, root), dispatched });
+
+    // assert
+    assert.deepStrictEqual(
+      { dispatched, slot: runtime.peekModelSwitchSlot() },
+      { dispatched: [], slot: undefined },
+    );
+  },
+);
 
 test(
   "child hydrates user tool hooks without executing untrusted project hooks",

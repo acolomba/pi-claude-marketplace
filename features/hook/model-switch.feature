@@ -1,7 +1,7 @@
 Feature: Hook model switch
 
   A PostModelSwitch hook runs after the user switches the model: with source sdk in RPC mode, and with
-  source command or picker in the terminal. A continued session whose model is not the one a new session
+  source command or picker in the terminal. The switch to a typed skill's model and the switch back run none. A continued session whose model is not the one a new session
   starts on runs it with source resume, after its SessionStart hooks. Its matcher is tested against Claude Code's canonical name of
   the target model, and a model with no such name runs every hook. The input carries the cache lifetime, the
   estimated cache write cost, and whether the prompt cache of the model before is warm, from Pi's model data. The context of the last switch's hooks reaches the model with the next request. A scripted
@@ -249,6 +249,39 @@ Feature: Hook model switch
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | bash-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A typed skill with a model runs no PostModelSwitch hook for its switch or for the return
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event           | matcher | form   | output     |
+      | ctx  | PostModelSwitch |         | script | ctx-switch |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+      | Done.     |
+    Given the user has prompted "/skill:demo-review"
+    When the user prompts "Thanks."
+    Then no model call holds a user message containing "PostModelSwitch hook additional context"
+    Then the model calls run on these models:
+      | call | model       |
+      | 2    | faux/faux-1 |
 
   Scenario: The PostModelSwitch hook context reaches the next request once
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"

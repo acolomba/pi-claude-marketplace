@@ -268,11 +268,13 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // are guaranteed to complete BEFORE the first Pi event fires.
   //
   // HOOKLATESS-D1: the registration returns the late SessionStart run that the
-  // load calls.
+  // load calls. D-RG7-05: the bridge reads the run record's mark, so the
+  // record's own model switches run no PostModelSwitch hook.
   const hooksBridge = await hooksHydration.registerHooksBridge(pi, {
     cwd: homedir(),
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
     isBackgroundRun: subagentBus.isBackgroundRun,
+    ownModelSwitches,
   });
 
   async function prepareResources(

@@ -23,6 +23,12 @@
 // `PI_CACHE_RETENTION` names when the switch happens (D-RG3-03). A switch
 // reads the branch once, and only when a PostModelSwitch hook is routed.
 //
+// A switch that the extension makes itself, for a skill's or a command's
+// model, runs no hook, as in Claude Code (D-RG7-05). The factory passes the
+// mark that holds the target of such a switch while Pi runs it, and the
+// handler skips a switch to the model that the mark holds at that moment. So
+// a switch by the user to another model still runs its hooks.
+//
 // Each dispatched switch puts its hook run in the runtime's model-switch
 // slot, which the next run start waits for, so the context of the last
 // switch's hooks reaches the next request (D-RG3-05).
@@ -48,6 +54,7 @@ import {
 } from "./model-switch-cost.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
+import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
 import type { PostModelSwitchEvent } from "./payloads/post-model-switch.ts";
 import type { HooksRuntime } from "./runtime.ts";
@@ -74,15 +81,17 @@ interface SwitchView {
 
 /**
  * The clock and the environment of a switch, each defaulted to the process's
- * own. `clock` gives the time in milliseconds since the epoch, and `env` names
- * the cache retention.
+ * own, and the mark of the extension's own switches. `clock` gives the time in
+ * milliseconds since the epoch, and `env` names the cache retention. With no
+ * `ownSwitches`, every switch runs the hooks.
  */
 export interface ModelSwitchOptions {
   readonly clock?: () => number;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly ownSwitches?: OwnModelSwitches | undefined;
 }
 
-type SwitchSurroundings = Required<ModelSwitchOptions>;
+type SwitchSurroundings = Required<Pick<ModelSwitchOptions, "clock" | "env">>;
 
 // The surroundings that `options` names, defaulted to the process's own.
 function surroundingsOf(options: ModelSwitchOptions): SwitchSurroundings {
@@ -249,7 +258,8 @@ function startModelSwitchHooks(
 
 /**
  * The `model_select` handler of one bridge generation: it starts the
- * PostModelSwitch hooks of a switch and returns before they finish.
+ * PostModelSwitch hooks of a switch that is not the extension's own and
+ * returns before they finish.
  */
 export function modelSelectHandlerFor(
   pi: ExtensionAPI,
@@ -260,6 +270,12 @@ export function modelSelectHandlerFor(
 ): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
   return (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
+      return;
+    }
+
+    // D-RG7-05: an own switch returns before the slot is emptied, so it keeps
+    // the hook run of a user's earlier switch.
+    if (options.ownSwitches?.isOwn(event.model) === true) {
       return;
     }
 
