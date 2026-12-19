@@ -1,15 +1,83 @@
 ---
 phase: 02-shared-workflow-directories
-fixed_at: 2026-12-19T18:51:30Z
+fixed_at: 2026-12-19T20:05:14Z
 review_path: .planning/phases/02-shared-workflow-directories/02-REVIEW.md
-iteration: 2
-findings_in_scope: 3
-fixed: 3
+iteration: 3
+findings_in_scope: 1
+fixed: 1
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 02: Code Review Fix Report
+
+## Iteration 3
+
+**Fixed at:** 2026-12-19T20:05:14Z
+**Source review:** .planning/phases/02-shared-workflow-directories/02-REVIEW.md
+**Iteration:** 3
+
+**Summary:**
+
+- Findings in scope: 1 (WR-09)
+- Fixed: 1
+- Skipped: 0
+- Also done: the older reset advice that did not name `--keep-data`, the documentation part of IN-10, and one missing reason on an import row
+- Not in scope, still open: IN-04, IN-05, IN-06, IN-08, IN-09, and the code part of IN-10
+
+### WR-09: An install refused for a taken workflow name still moves the plugin's dependencies
+
+**Status:** fixed: requires human verification
+**Commit:** e1d35bb4
+**Files modified:** `orchestrators/plugin/install-outcome.ts` and its test, a comment in `bridges/workflows/stage.ts`, `features/plugin/{install,update}-dependencies.feature`, `.planning/PROJECT.md`, `.planning/codebase/ARCHITECTURE.md`, `docs/workflows-compatibility.md`
+**Applied fix:** `previewInstall` checks the generated workflow names after the agent files, through the bridge's `unownedWorkflowNames`. A taken name fails with the reason and the holder that the install gives, before any dependency moves. The preview and the ledger share two helpers: `previousWorkflowNamesOf` says which names the plugin's own record still owns, and `takenWorkflowHolderOf` names the holder. The check at commit stays.
+
+### Advice text: the second reset keeps the data
+
+**Status:** fixed
+**Commit:** 68495726
+**Files modified:** `orchestrators/reset/legacy/earlier-state.ts`, its test, `test/orchestrators/reset/sweep.test.ts`, the catalog fixture and contract test, `features/plugin/reset-recovery.feature`, `features/workflow/shared-folder-reset.feature`, `features/step_definitions/plugin/installation.steps.ts`, `docs/output-catalog.md`
+**Applied fix:** the advice now ends with "then run /claude:plugin reset again with --keep-data". A new scenario follows it: the user moves the file aside and runs that reset, the plugin is installed again, and its data file is still there.
+
+### Import row: the reason of a refused placement
+
+**Status:** fixed
+**Commit:** 0da14468
+**Files modified:** `orchestrators/import/execute.ts`, its test, `features/plugin/import.feature`
+**Applied fix:** the row takes the reason of a `WorkflowPlacementRefusedError`. Not a review finding: the check of the callers of `previewInstall` found it. `docs/output-catalog.md` already lists these reasons for import rows, and the rows of `install` and `apply` already had them. Import showed the cause and no reason, also before WR-09 was fixed.
+
+### IN-10, documentation only
+
+**Status:** documentation fixed, code unchanged
+**Commit:** 08234144
+**Files modified:** `docs/workflows-compatibility.md`
+**Applied fix:** the two sentences now speak only of the check of the workflow names. A new paragraph says that a project reset also needs the user scope's `state.json`, what happens while that file cannot be used, and how to get the plugins back. Throwaway scenarios measured each statement, for a record of release 0.23.0 and for broken JSON, and for the way out.
+
+### Decisions
+
+- The install scenario is in `features/plugin/install-dependencies.feature`, beside the same case for an agent file, because `update-dependencies.feature` covers updates only. The update scenario is in `update-dependencies.feature`.
+- With `import`, when the workflow name of a new dependency is taken, the report now has one row: the plugin that needs it, `{dependency failed}`, with the dependency named in the cause. Before, the dependency had its own row with `{workflow name taken}`, because the failure came after the moves. Every other refusal before a move already reads this way in `import` and `apply`.
+- With `apply`, a refused install moves nothing. A later step of the same `apply` can still move the dependency to the catalog's version, as it does for any installed plugin.
+
+### Known limits
+
+- A disabled dependency that the plan would enable again is not checked before the moves. The preview never covered those.
+- A name that is taken after the check and before the commit still fails late, with the dependencies moved.
+
+### Changed existing scenarios and tests
+
+- WR-09: none. No scenario or test stated the late result.
+- Advice text: the `cause:` text changed in two scenarios of `reset-recovery.feature` and one of `shared-folder-reset.feature`, in `earlier-state.test.ts`, `sweep.test.ts`, and the catalog fixture. The pinned byte total in `catalog-contract.test.ts` grew by 17, the length of the added words.
+
+### Verification
+
+Everything ran in this checkout, `/home/acolomba/src/pi-claude-marketplace-scope-isolation`. No isolated worktree was created, as the dispatch said.
+
+- WR-09: with the new call taken out, both new scenarios and two of the three new unit tests failed. The third guards against a false refusal. It failed when the check ignored the names of the plugin's own record.
+- Advice text: with the old text, the four scenarios that hold it and the unit tests of the refusal failed.
+- Import row: without the fix, the new scenario and the new unit test failed.
+- The commit hook passed on all three code commits. The first two attempts at the advice commit failed it: the new scenario had taken the tag of the next one, and the catalog's byte total was not yet updated.
+- The full `npm run check` ran once, on 68495726, the last commit: npm exit code 0. `adapter` profile 2779 of 2779 scenarios passed, `builtin` profile 249 of 249.
 
 ## Iteration 2
 
