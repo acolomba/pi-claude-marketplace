@@ -100,6 +100,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as InfoOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/info.ts";
+import type { DirectoryRelation } from "../../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { McpStatusReaders } from "../../../extensions/pi-claude-marketplace/platform/mcp-status.ts";
 import type {
   CommandInventoryItem,
@@ -8142,6 +8143,195 @@ test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset var
           "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
           "    requires: mcp (missing)",
           '    note: required option "token" has no default, so it is not set',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+/** WISO-05: the read of whether the project's and the user's workflow folders are one. */
+type RelateWorkflowDirs = (cwd: string) => Promise<DirectoryRelation>;
+
+/** WISO-05: the info command whose workflow folders relate as `relate` answers. */
+function infoRelatingWorkflowDirs(
+  relate: RelateWorkflowDirs,
+): (opts: InfoCommandOptions) => Promise<void> {
+  return withDefaultMcpStatus(createGetPluginInfo(NODE_READER, process.env, undefined, relate));
+}
+
+/**
+ * WISO-05: seeds the path-source plugin `p` installed in `scope` with
+ * `workflows`, or recorded but disabled, and declared by its marketplace
+ * unless `declared` is false.
+ */
+async function seedWorkflowRecord(
+  home: string,
+  cwd: string,
+  opts: {
+    readonly scope: Scope;
+    readonly workflows: readonly string[];
+    readonly disabled?: boolean;
+    readonly declared?: boolean;
+  },
+): Promise<void> {
+  await seedPathMarketplace({
+    scope: opts.scope,
+    scopeRoot: opts.scope === "user" ? path.join(home, ".pi", "agent") : path.join(cwd, ".pi"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: opts.declared === false ? [] : [{ name: "p", source: "./p", version: "1.0.0" }],
+    },
+    installed: {
+      p: {
+        version: "1.0.0",
+        resources: { skills: ["p-skill"], workflows: opts.workflows },
+        ...(opts.disabled === true && { disabled: true }),
+      },
+    },
+    installablePluginDirs: ["p"],
+  });
+}
+
+for (const { relation, note } of [
+  {
+    relation: { kind: "shared" },
+    note:
+      "workflows show in every project: this project's .pi/workflows folder is your user workflow folder. " +
+      "To fix it, uninstall the plugin at project scope and install it at user scope.",
+  },
+  {
+    relation: { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+    note:
+      "workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder. " +
+      "To fix it, uninstall the plugin at project scope and install it at user scope.",
+  },
+] satisfies ReadonlyArray<{ readonly relation: DirectoryRelation; readonly note: string }>) {
+  for (const { declared, reasons } of [
+    { declared: true, reasons: "" },
+    { declared: false, reasons: " {not in manifest}" },
+  ]) {
+    test(`WISO-05 / D-SI-02: a project row with workflows${declared ? "" : " that the marketplace no longer lists"} names the fix when the relation of the workflow folders is ${relation.kind}`, async () => {
+      await withHermeticHome(async ({ home, cwd }) => {
+        // arrange
+        await seedWorkflowRecord(home, cwd, {
+          scope: "project",
+          workflows: ["p:hello"],
+          declared,
+        });
+        const relate = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+        when(() => relate(cwd)).thenResolve(relation);
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await infoRelatingWorkflowDirs(relate)({
+          ctx,
+          run,
+          marketplace: "mp",
+          plugin: "p",
+          scope: "project",
+          cwd,
+        });
+
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message: [
+              "● mp [project] <no autoupdate>",
+              `  ● p v1.0.0 (installed)${reasons}`,
+              "    skills: p-skill",
+              "    workflows: p:hello",
+              "    requires: pi-dynamic-workflows (missing)",
+              `    note: ${note}`,
+            ].join("\n"),
+          },
+        ]);
+        verify(relate);
+      });
+    });
+  }
+}
+
+for (const { title, scope, record, row } of [
+  {
+    title: "a user row with workflows",
+    scope: "user",
+    record: { workflows: ["p:hello"] },
+    row: [
+      "  ● p v1.0.0 (installed)",
+      "    skills: p-skill",
+      "    workflows: p:hello",
+      "    requires: pi-dynamic-workflows (missing)",
+    ],
+  },
+  {
+    title: "a disabled project row",
+    scope: "project",
+    record: { workflows: ["p:hello"], disabled: true },
+    row: [
+      "  ◍ p v1.0.0 (disabled)",
+      "    skills: p-skill",
+      "    workflows: p:hello",
+      "    requires: pi-dynamic-workflows (missing)",
+    ],
+  },
+  {
+    title: "a project row with no workflows",
+    scope: "project",
+    record: { workflows: [] },
+    row: ["  ● p v1.0.0 (installed)", "    skills: p-skill"],
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly scope: Scope;
+  readonly record: { readonly workflows: readonly string[]; readonly disabled?: boolean };
+  readonly row: readonly string[];
+}>) {
+  test(`WISO-05: ${title} has no workflow folder note and compares no folders`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedWorkflowRecord(home, cwd, { scope, ...record });
+      const relate = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await infoRelatingWorkflowDirs(relate)({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "p",
+        scope,
+        cwd,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: [`● mp [${scope}] <no autoupdate>`, ...row].join("\n") },
+      ]);
+      verify(relate);
+    });
+  });
+}
+
+test("WISO-06: a project row with workflows has no note while its workflow folder is not the user's", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedWorkflowRecord(home, cwd, { scope: "project", workflows: ["p:hello"] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "project", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: p-skill",
+          "    workflows: p:hello",
+          "    requires: pi-dynamic-workflows (missing)",
         ].join("\n"),
       },
     ]);

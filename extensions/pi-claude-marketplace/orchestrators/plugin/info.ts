@@ -82,6 +82,7 @@ import {
   type ExtensionState,
   type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
+import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { mcpStatusLookup } from "../../platform/mcp-status.ts";
 import { companionRequirements, type McpDependency } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -1375,6 +1376,8 @@ async function buildBlock(args: {
    */
   declaredEnabled: boolean | undefined;
   cwd: string;
+  /** WISO-05: compares the project's and the user's saved workflow folders. */
+  readonly relateWorkflowDirs: typeof workflowDirsRelation;
   /** MREC-04 / D-P3-05: the run's MCP implementation, whose view every row reads. */
   readonly mcpImplementation: ActiveMcpImplementation;
   fetchCtx?: InfoFetchContext;
@@ -1389,6 +1392,7 @@ async function buildBlock(args: {
     autoupdate,
     declaredEnabled,
     cwd,
+    relateWorkflowDirs,
     mcpImplementation,
     fetchCtx,
   } = args;
@@ -1450,6 +1454,8 @@ async function buildBlock(args: {
     mpRecord,
     pluginName,
     mcpImplementation,
+    cwd,
+    relateWorkflowDirs,
   });
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
@@ -1618,6 +1624,8 @@ async function readInstalledRecord(args: {
   readonly mpRecord: MarketplaceRecord;
   readonly pluginName: string;
   readonly mcpImplementation: ActiveMcpImplementation;
+  readonly cwd: string;
+  readonly relateWorkflowDirs: typeof workflowDirsRelation;
 }): Promise<InstalledRecordView | undefined> {
   const { locations, mpRecord, pluginName, mcpImplementation } = args;
   const record = ownValue(mpRecord.plugins, pluginName);
@@ -1630,7 +1638,45 @@ async function readInstalledRecord(args: {
     mcpImplementation,
   );
   const view = { record, verdict, mcpImplementation };
-  return { ...view, inventory: composeRecordComponents(args, view) };
+  const inventory = composeRecordComponents(args, view);
+  const folderNotes = await workflowFolderNotes(args, record);
+  return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
+}
+
+/**
+ * WISO-05 / D-SI-02: the line that says an enabled project record's workflows
+ * show, or may show, in every project, because the project's saved workflow
+ * folder is, or may be, the user's, and how to fix it. The folders are compared
+ * only for such a record. The comparison reads only the local disk (NFR-5).
+ */
+async function workflowFolderNotes(
+  args: {
+    readonly locations: ScopedLocations;
+    readonly cwd: string;
+    readonly relateWorkflowDirs: typeof workflowDirsRelation;
+  },
+  record: PluginInstallRecord,
+): Promise<readonly string[]> {
+  if (
+    args.locations.scope !== "project" ||
+    isRecordedButDisabled(record) ||
+    record.resources.workflows.length === 0
+  ) {
+    return [];
+  }
+
+  const relation = await args.relateWorkflowDirs(args.cwd);
+  if (relation.kind === "distinct") {
+    return [];
+  }
+
+  const problem =
+    relation.kind === "shared"
+      ? "workflows show in every project: this project's .pi/workflows folder is your user workflow folder."
+      : "workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.";
+  return [
+    `${problem} To fix it, uninstall the plugin at project scope and install it at user scope.`,
+  ];
 }
 
 /** Recognizes the stub used for an invalid marketplace entry. */
@@ -1977,9 +2023,9 @@ interface InstalledCatalogFacts {
 
 /**
  * RMV-04 / INFO-11 / D-96-01: the row of an installed plugin. Its component
- * lines, its option note, and the MCP dependency of its `requires:` line come
- * from the record; the rest comes from `facts`. The record's option note
- * follows the catalog's advisories. `componentsResolved: true` is load-bearing --
+ * lines, its own notes, and the MCP dependency of its `requires:` line come
+ * from the record; the rest comes from `facts`. The record's notes follow the
+ * catalog's advisories. `componentsResolved: true` is load-bearing --
  * `false` emits the `components: not resolved` marker, which would deny
  * components the record holds.
  */
@@ -2031,7 +2077,10 @@ interface RecordInventory {
    * adapter alone over the staged servers when they cannot be read.
    */
   readonly mcpDependency: McpDependency | false;
-  /** D-PG10-06: the line that names the record's unset required options. */
+  /**
+   * D-PG10-06: the line that names the record's unset required options, then
+   * the WISO-05 line about a shared workflow folder.
+   */
   readonly notes: readonly string[];
 }
 
@@ -3690,12 +3739,13 @@ async function readProjectInstallRecord(
 async function buildScopeBlock(args: {
   readonly reader: PluginInfoReader;
   readonly env: ClaudeEnv;
+  readonly relateWorkflowDirs: typeof workflowDirsRelation;
   readonly opts: GetPluginInfoOptions;
   readonly scoped: ScopedMarketplaceRecord;
   readonly fetchCtx: InfoFetchContext | undefined;
   readonly projectRecord: PluginInstallRecord | undefined;
 }): Promise<InfoBlock> {
-  const { reader, env, opts, scoped, fetchCtx, projectRecord } = args;
+  const { reader, env, relateWorkflowDirs, opts, scoped, fetchCtx, projectRecord } = args;
   const scopeFetch =
     fetchCtx === undefined
       ? undefined
@@ -3710,6 +3760,7 @@ async function buildScopeBlock(args: {
     autoupdate: scoped.autoupdate,
     declaredEnabled: scoped.declaredEnabled,
     cwd: opts.cwd,
+    relateWorkflowDirs,
     mcpImplementation: opts.run.softDeps.mcpImplementation,
     ...(scopeFetch !== undefined && { fetchCtx: scopeFetch }),
   });
@@ -3733,6 +3784,7 @@ async function getPluginInfoWithReader(
   reader: PluginInfoReader,
   env: ClaudeEnv,
   newTransportContext: () => PluginTransportContext,
+  relateWorkflowDirs: typeof workflowDirsRelation,
   opts: GetPluginInfoOptions,
 ): Promise<void> {
   // INFO-03 iteration order: project-first per MSG-GR-3 when both
@@ -3797,7 +3849,15 @@ async function getPluginInfoWithReader(
   // silent fall-through hazard `if (found.length === 1) / if (sole !==
   // undefined)` has under `noUncheckedIndexedAccess`.
   const buildScope = (scoped: ScopedMarketplaceRecord): Promise<InfoBlock> =>
-    buildScopeBlock({ reader, env, opts, scoped, fetchCtx, projectRecord });
+    buildScopeBlock({
+      reader,
+      env,
+      relateWorkflowDirs,
+      opts,
+      scoped,
+      fetchCtx,
+      projectRecord,
+    });
   const [sole, ...rest] = found;
   if (sole !== undefined && rest.length === 0) {
     const built = await buildScope(sole);
@@ -3858,11 +3918,15 @@ async function getPluginInfoWithReader(
  * computed from (AVAR-04, AVAR-05); production passes Pi's process
  * environment. `newTransportContext` makes the one transport context of an
  * `info --fetch` command whose caller gives none (D-SG-19).
+ * `relateWorkflowDirs` compares the project's and the user's saved workflow
+ * folders (WISO-05).
  */
 export function createGetPluginInfo(
   reader: PluginInfoReader,
   env: ClaudeEnv = process.env,
   newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
+  relateWorkflowDirs: typeof workflowDirsRelation = workflowDirsRelation,
 ): (opts: GetPluginInfoOptions) => Promise<void> {
-  return (opts) => getPluginInfoWithReader(reader, env, newTransportContext, opts);
+  return (opts) =>
+    getPluginInfoWithReader(reader, env, newTransportContext, relateWorkflowDirs, opts);
 }

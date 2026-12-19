@@ -393,3 +393,38 @@ Feature: Workflow shared folder
     Then the saved workflows directory of the project holds these files:
       | file            |
       | demo:hello.json |
+
+  Scenario: Info of a project plugin at home names the shared workflow folder
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the files of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind                   | severity | needs reload | relation | plugins       |
+      | workflow-folder-shared | warning  | false        | shared   | demo@fixtures |
+    When the user runs "/claude:plugin info demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                       |
+      | marketplace details autoupdate | false                                                                                                                                                                             |
+      | marketplace name               | fixtures                                                                                                                                                                          |
+      | marketplace scope              | project                                                                                                                                                                           |
+      | needs reload                   | false                                                                                                                                                                             |
+      | plugin components resolved     | true                                                                                                                                                                              |
+      | plugin components skills       | demo-skill                                                                                                                                                                        |
+      | plugin components workflows    | demo:hello                                                                                                                                                                        |
+      | plugin id                      | demo@fixtures                                                                                                                                                                     |
+      | plugin name                    | demo                                                                                                                                                                              |
+      | plugin notes                   | workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope. |
+      | plugin reasons                 |                                                                                                                                                                                   |
+      | plugin requires                | [{"companion":"pi-dynamic-workflows","missing":true}]                                                                                                                             |
+      | plugin scope                   | project                                                                                                                                                                           |
+      | plugin status                  | installed                                                                                                                                                                         |
+      | plugin version                 | 1.0.0                                                                                                                                                                             |
+      | severity                       | info                                                                                                                                                                              |
+    Then the files of the project scope are unchanged
