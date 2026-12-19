@@ -4641,6 +4641,8 @@ Deferred by component-features Phase 2 (D-CF2-02, DC-25). Upstream's order for a
 
 Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: Pi adds an extension hook on the model's skill path (the D-CF2-10 report asks for one).
 
+**Note 2026-12-19** (runtime-gaps, D-RG7-01). Claude Code keeps the session's model when the model starts a skill with its `Skill` tool and ignores the skill's `model` (`docs/research/claude-skill-model.md`, section 1). So a skill tool on the model's path, such as the one this item may add, must not switch the model. Only a typed start switches it (D-RG7-01 to D-RG7-04).
+
 ## WFLNOTE-01: the workflow install note says the engine will refuse to load the script
 
 Reported by component-features Phase 7 (07-02, P7-DC-10). The workflow install note `workflow script "<file>" in "workflows" was installed but the engine will refuse to load it: ...` is inaccurate: the engine registers (loads) the command and refuses the script only when it runs. The text lives in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts`; rewording it also touches `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow,info}.test.ts`, `docs/output-catalog.md` (and its closed-set counters), and `features/workflow/refusals.feature` (the scenario "Installing a plugin installs a script the engine will refuse with a note, where Claude Code skips it at load").
