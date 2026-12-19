@@ -338,3 +338,30 @@ Feature: Skill run model
       | call | model                 |
       | 1    | faux/claude-haiku-5-5 |
     Then pi's model is "faux/faux-1"
+
+  Scenario: A typed skill whose line another extension rewrites still runs its model calls on the skill's model
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and an extension that rewrites each prompt
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |

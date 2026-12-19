@@ -21,9 +21,10 @@
 // FMRUN-03: a run can also end with no `agent_settled`, when its
 // `before_agent_start` fails, so the next run closes a record still open when
 // it starts. A typed start whose text no user message matched, because a
-// later `input` handler rewrote it, opens the record when its run starts. An
-// idle prompt drops the pending starts of an earlier prompt whose run never
-// started; a prompt queued during a run keeps them.
+// later `input` handler rewrote it, opens the record when its run starts, on
+// its model too (D-RG7-04). An idle prompt drops the pending starts of an
+// earlier prompt whose run never started; a prompt queued during a run keeps
+// them.
 //
 // D-RG5-02: a model switch during the run makes Pi set the level for the new
 // model, so the record takes that level as the one it set, and the session's
@@ -102,7 +103,8 @@ export interface RunRecord {
   /**
    * Closes a record that is still open when a run starts. For a user prompt,
    * a pending start that `prompt` equals or starts with waits for its
-   * message, and any other one opens the record for `model`.
+   * message, and any other one opens the record for `model`, a typed one on
+   * its target (D-RG7-04).
    */
   readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => Promise<void>;
   /**
@@ -347,17 +349,18 @@ export function createRunRecord(
   // `current`. The open entry before the switch holds the level that Pi
   // replaces, and the effort is clamped against the target. The model to give
   // back stays the one the session had when the record opened, and the start
-  // clears a pick of the user since the last switch. A failed switch
-  // keeps the target and any level Pi set in the record, so the end of the run
-  // gives the session's model and level back if Pi took the target anyway.
+  // clears a pick of the user since the last switch. A failed switch keeps the
+  // target and any level Pi set in the record, so the end of the run gives the
+  // session's model and level back if Pi took the target anyway. Gives the
+  // model that the session is on after the start.
   async function typedStart(
     settings: RunSettings,
     target: PiModel,
     current: PiModel | undefined,
-  ): Promise<void> {
+  ): Promise<PiModel | undefined> {
     if (current === undefined || sameModel(current, target)) {
       start(settings, current);
-      return;
+      return current;
     }
 
     const before = pi.getThinkingLevel();
@@ -379,15 +382,31 @@ export function createRunRecord(
       record.set = after;
     }
 
-    start(settings, switched ? target : current);
+    const model = switched ? target : current;
+    start(settings, model);
+    return model;
+  }
+
+  // Starts `entry` on the session's model `model`, and gives the model that
+  // the session is on after the start.
+  async function startPending(
+    entry: PendingStart,
+    model: PiModel | undefined,
+  ): Promise<PiModel | undefined> {
+    if (entry.target === undefined) {
+      start(entry.settings, model);
+      return model;
+    }
+
+    return typedStart(entry.settings, entry.target, model);
   }
 
   // Closes the open record and gives the session's model that the close
   // leaves. The record is taken before the first await, so a later close finds
   // none. While the current model is one that the record switched to and the
-  // user picked no model since, the session's model comes back, then the level: the one to restore while the
-  // level is still the one the record set, else the level the user chose
-  // (D-RG7-04). Otherwise the level comes back while the level the record set
+  // user picked no model since, the session's model comes back, then the
+  // level: the one to restore while the level is still the one the record set,
+  // else the level the user chose (D-RG7-04). Otherwise the level comes back while the level the record set
   // is still current. A closed entry follows an open one.
   async function close(current: PiModel | undefined): Promise<PiModel | undefined> {
     const record = open;
@@ -423,10 +442,8 @@ export function createRunRecord(
     messageStarted: async (text, model) => {
       const index = pending.findIndex((entry) => text.startsWith(entry.text));
       const [matched] = index === -1 ? [] : pending.splice(index, 1);
-      if (matched?.target !== undefined) {
-        await typedStart(matched.settings, matched.target, model);
-      } else if (matched !== undefined) {
-        start(matched.settings, model);
+      if (matched !== undefined) {
+        await startPending(matched, model);
       }
     },
     start,
@@ -440,7 +457,7 @@ export function createRunRecord(
       }
     },
     runStarting: async (prompt, model) => {
-      const current = await close(model);
+      let current = await close(model);
       if (prompt === undefined) {
         return;
       }
@@ -453,7 +470,8 @@ export function createRunRecord(
           "before_agent_start opened a start that no user message matched",
           "run-settings",
         );
-        start(entry.settings, current);
+        // eslint-disable-next-line no-await-in-loop -- D-RG5-01: each start reads the model and level that the start before it left
+        current = await startPending(entry, current);
       }
     },
     modelSelected: (model) => {

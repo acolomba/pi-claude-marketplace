@@ -8,6 +8,7 @@ import { reloadCommandFor } from "../shared/session-host.ts";
 
 import { runTypedFork } from "./fork-output.ts";
 import { finishedTransform } from "./input-transform.ts";
+import { resolveRunModel } from "./run-model.ts";
 
 import type {
   CommandInvocationOutcome,
@@ -20,6 +21,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  PiModel,
 } from "../platform/pi-api.ts";
 
 const PASS_THROUGH: InputEventResult = { action: "continue" };
@@ -129,17 +131,18 @@ export function registerCommandInvocation(
     }
 
     const { text, settings, fork } = outcome;
-    const inline = (): InputEventResult => {
+    const inline = (target?: PiModel): InputEventResult => {
       const result = finishedTransform(text, event);
       if (settings !== undefined) {
-        record.expect(result.text, settings);
+        record.expect(result.text, settings, target);
       }
 
       return result;
     };
 
+    // FMRUN-05 / D-RG7-01: a typed command that does not fork runs on its model.
     if (fork === undefined) {
-      return inline();
+      return inline(resolveRunModel(ctx, settings?.model));
     }
 
     try {

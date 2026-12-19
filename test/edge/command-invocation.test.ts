@@ -351,7 +351,7 @@ test("FMRUN-01: keeps the run settings of a command as a pending start keyed on 
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
-    record.expect("\u200B/demo:other Ada", { effort: "high", limits: [] });
+    record.expect("\u200B/demo:other Ada", { effort: "high", limits: [] }, undefined);
   })
     .thenReturn()
     .times(1);
@@ -376,6 +376,82 @@ test("FMRUN-01: keeps the run settings of a command as a pending start keyed on 
   verify(pi);
   verify(ctx);
   verify(invoke);
+  verify(record);
+});
+
+type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];
+
+/** A model of the scripted provider with the id `id`, as Pi's registry lists it. */
+function registryModel(id: string): RegistryModel {
+  return {
+    id,
+    name: id,
+    api: "faux",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    reasoning: false,
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 200000,
+    maxTokens: 8192,
+  };
+}
+
+test("FMRUN-05 / D-RG7-01: a typed command with a model keeps the model it resolves as the target of its start", async () => {
+  // arrange
+  const session = registryModel("faux-1");
+  const haiku = registryModel("claude-haiku-5-5");
+  const settings = { effort: undefined, limits: [], model: "haiku" };
+  const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+  when(() => invoke(greetRequest("Ada")))
+    .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: undefined })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(
+      "Greet Ada.",
+      settings,
+      It.matches((target) => target === haiku),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext();
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([session, haiku])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([session, haiku])
+    .times(1);
+  const { pi, input } = register(
+    invoke,
+    () => {
+      throw new Error("a sent command must not open a notification run");
+    },
+    record,
+  );
+  expectInvocationReads(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  verify(ctx);
+  verify(registry);
   verify(record);
 });
 
@@ -642,7 +718,7 @@ test("D-RG6-05: a command whose fork pi-subagents does not take sends its filled
   const forks = forksEnding(ctx, { kind: "inline", reason: "not-loaded" });
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
   when(() => {
-    record.expect("Greet Ada.", { effort: "high", limits: [] });
+    record.expect("Greet Ada.", { effort: "high", limits: [] }, undefined);
   })
     .thenReturn()
     .times(1);

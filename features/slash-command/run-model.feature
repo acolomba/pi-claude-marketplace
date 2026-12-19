@@ -31,3 +31,31 @@ Feature: Slash command run model
       | call | model       |
       | 1    | faux/faux-1 |
       | 2    | faux/faux-1 |
+
+  Scenario: A typed command with a model runs each model call of its run on that model
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      model: haiku
+      ---
+
+      Deploy the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Deployed. |      |                         |
+    When the user prompts "/demo:deploy"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-haiku-5-5 |

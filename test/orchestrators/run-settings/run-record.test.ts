@@ -1044,6 +1044,60 @@ describe("runStarting", () => {
     ]);
   });
 
+  test("D-RG7-04: a typed start whose text a later handler rewrote switches the session to its model at the start of its run", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: [] }, HAIKU);
+
+    // act
+    await record.runStarting("Rewritten review.", FAUX);
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), calls: level.calls },
+      {
+        model: HAIKU,
+        calls: [
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
+          "model claude-haiku-5-5",
+        ],
+      },
+    );
+  });
+
+  test("D-RG7-04: a typed start that the prompt matches switches no model before its user message", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: [] }, HAIKU);
+
+    // act
+    await record.runStarting("<skill>review</skill>", FAUX);
+    const atRunStart = level.model();
+    await record.messageStarted("<skill>review</skill>", FAUX);
+
+    // assert
+    assert.deepStrictEqual(
+      { atRunStart, model: level.model() },
+      { atRunStart: FAUX, model: HAIKU },
+    );
+  });
+
+  test("D-RG7-04: a start that the run start opens after a typed one starts on the typed start's model", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: [] }, HAIKU);
+    record.expect("<skill>audit</skill>", { effort: "high", limits: [] });
+
+    // act
+    await record.runStarting("Rewritten review and audit.", FAUX);
+
+    // assert
+    assert.deepStrictEqual(level.set, ["medium"]);
+  });
+
   test("FMRUN-03: a run that a custom message starts only closes the record", async () => {
     // arrange
     const level = sessionLevel("medium");

@@ -37,6 +37,7 @@ import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { isInPeerCache } from "../lib/companions.ts";
 import { HOOK_RUNS_LOG, waitForHookLifecycle } from "../lib/hook-recorder.ts";
+import { INPUT_REWRITER_EXTENSION } from "../lib/input-rewriter.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
   readAppliedLaunchEnvironments,
@@ -175,6 +176,21 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, model: string) {
     await this.usePiWithProfile({ companions: [], models: [model] });
+  },
+);
+
+// D-RG5-01 / D-RG7-04: the rewriter loads after the extension under test, so
+// its `input` handler rewrites the line that the extension finished, and no
+// user message holds the text of a typed start.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and an extension that rewrites each prompt",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      models: [model],
+      extraExtensions: [INPUT_REWRITER_EXTENSION],
+    });
   },
 );
 
