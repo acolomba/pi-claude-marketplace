@@ -76,7 +76,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **FMRUN-02**: While a skill or command whose frontmatter sets `disallowed-tools` runs, the model cannot call the named tools, under either MCP implementation. The tools are available again when the run ends.
 - [x] **FMRUN-03**: A per-run setting is restored on every way a run can end (done, aborted, failed, or a session switch; a compaction continues the run). Nested skills follow Claude Code: the last effort wins, the tool limits add up, and all of it ends with the run (D-RG5-01). A session that a user resumes after a crash does not keep a skill's setting.
 - [x] **FMRUN-04**: With pi-subagents loaded, a skill with `context: fork` runs its body as the task of a child of the type that `agent` names. The child runs in the background by default, and `background: false` waits for its result in the same run. The built-in type names (`Explore`, `Plan`, `general-purpose`) follow a recorded mapping, per discuss. Without pi-subagents, the body runs in the main session and a notice says so.
-- [ ] **FMRUN-05**: A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model, as in Claude Code. Whether the extension's own switch fires `PostModelSwitch` is per discuss. **[decision]**
+- [x] **FMRUN-05**: A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model, as in Claude Code. Whether the extension's own switch fires `PostModelSwitch` is per discuss. **[decision]**
 - [ ] **FMRUN-06**: The `hooks` of a skill's frontmatter become active when the skill is invoked on a path the extension owns (typed, and the `run_plugin_command` tool) and stay active until the session ends or is replaced. `once: true` removes a hook after its first successful run. Claude Code's limits apply. **[decision]**
 - [ ] **FMRUN-07**: A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it (reopens D-CF3-02 and D-CF1-09). **[decision]**
 - [ ] **FMRUN-08**: Install no longer warns that a field is dropped when this milestone makes the extension honor it, and still warns for each field it does not honor (amends D-CF1-05). What cannot apply when the model reads a skill file itself (Pi gives an extension no event there) closes as a named Pi gap that extends SKILLMODEL-01.
@@ -157,7 +157,7 @@ Filled by the roadmap.
 | FMRUN-02 | Phase 5 | Complete |
 | FMRUN-03 | Phase 5 | Complete |
 | FMRUN-04 | Phase 6 | Complete |
-| FMRUN-05 | Phase 7 | Pending |
+| FMRUN-05 | Phase 7 | Complete |
 | FMRUN-06 | Phase 10 | Pending |
 | FMRUN-07 | Phase 8 | Pending |
 | FMRUN-08 | Phase 17 | Pending |
