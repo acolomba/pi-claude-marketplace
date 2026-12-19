@@ -333,6 +333,16 @@ These Claude Code settings have no Pi meaning, or the extension keeps its own be
 - `CLAUDE_CODE_AUTOUPDATER_DISABLED_BY_HOST`. A host that runs Claude Code sets it, and it also turns the background update off. Pi has no such host setting.
 - The hidden toggle. Claude Code hides the auto-update toggle of `/plugin` when the background update is off. Here, `marketplace autoupdate` and `marketplace noautoupdate` stay available, because the value also selects the plugins that a manual `marketplace update` updates.
 
+## Variable that sets the idle notification delay
+
+The extension reads this variable itself, once, when it loads. It sets the delay of the `idle_prompt` notification, after which the `Notification` hooks run (see [Notification](hooks-compatibility.md#notification)).
+
+| Variable                                                     | Claude Code | Pi rule                                                                                                                                                                                                               |
+| ------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS` (pi-only) | --          | A whole number of milliseconds from `1` to `2147483647` replaces the 60-second delay of the `idle_prompt` notification. The extension ignores any other value, an empty value and `0` included, and waits 60 seconds. |
+
+Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its global configuration file, which Pi does not have. A new value takes effect at the next start or `/reload`. A Pi-only delay variable exists so that a test or an operator does not have to wait 60 seconds, as `PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS` does for the background update (D-RG9-04).
+
 ## Variables that choose the GitHub transport
 
 The extension reads this variable itself. It decides whether a GitHub clone or tag read uses SSH or HTTPS. A truthy value is `1`, `true`, `yes`, or `on`, in any case, with the spaces around it removed, as for the opt-out variables above. The Claude Code ground truth is the Claude Code binary.

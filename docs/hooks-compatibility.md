@@ -104,7 +104,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `StopFailure`                           | ✓           | ✓   | fires on `error` / `length` endings; observation-only (output/exit code ignored)                                                                                                                  |
 | `UserPromptExpansion`                   | ✓           | ✓   | runs for a typed template or skill; the matcher selects on `command_name`. See [UserPromptExpansion](#userpromptexpansion) (D-PG6-18, D-PG6-21)                                                   |
 | `SubagentStart`, `SubagentStop`         | ✓           | ⚠   | a background child runs its own with full effect, and the main session observes a foreground child. See [Subagent hooks](#subagent-hooks) (D-RG4-04, D-RG4-05)                                    |
-| `Notification`                          | ✓           | ✗   | Pi has no subscriber bus for user notifications                                                                                                                                                   |
+| `Notification`                          | ✓           | ⚠   | runs for `idle_prompt` only, 60 seconds after a run ends in Pi's terminal. See [Notification](#notification) (D-RG9-01 to D-RG9-04)                                                               |
 | `PermissionRequest`, `PermissionDenied` | ✓           | ✗   | Pi has no event for the permission dialog                                                                                                                                                         |
 | `MessageDisplay`                        | ✓           | ✗   | Pi has no render-time hook on assistant messages                                                                                                                                                  |
 | `PostToolBatch`                         | ✓           | ✗   | Pi per-turn boundary differs from Claude's parallel-batch boundary                                                                                                                                |
@@ -124,6 +124,8 @@ A later load of a main session reaps a child's journal only when the child's pro
 A hook on an event that the bridge does not support is never dropped silently. If the plugin has at least one supported component (a supported hook, a skill, a command, an agent, a workflow, or an MCP server that an MCP implementation runs), it reports `(partially-available)` with the reason `{unsupported hooks}`, and `plugin info` lists the hook as `<event> (unsupported)`. You install such a plugin with `--partial`, and its supported hooks then run (D-CF5-19). A plugin with no supported component reports `(unavailable)` with the same reason, and `--partial` does not install it (D-NSC-01).
 
 `UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
+
+`Notification` groups install with no `--partial` too. A plugin that you installed with an earlier release dropped those groups at install, so its `Notification` hooks do not run. Run `/claude:plugin reinstall` for the plugin to stage them. `/claude:plugin update` stages them too, when the marketplace has a new version of the plugin: an update to the same version changes nothing (D-RG9-03).
 
 ### Session events
 
@@ -467,6 +469,91 @@ Each gap below has a drafted request for pi-subagents in the backlog. The drafts
 
 The scenarios in [`features/hook/agent-tool.feature`](../features/hook/agent-tool.feature) prove the `Agent` call, its input and response, the `Task` matcher, `if`, the tool allowlist, the foreign tool, and the guards of workflow, `tasks`, and `chain` children. The real-child scenarios in [`features/plugin/subagent-child.feature`](../features/plugin/subagent-child.feature) prove each lane: a background child's `SubagentStart` context and `SubagentStop` block, a failed background and foreground child, a foreground child, an in-process chain, and the runner children of a foreground workflow. [`features/hook/configuration.feature`](../features/hook/configuration.feature), [`features/plugin/enable.feature`](../features/plugin/enable.feature), and [`features/plugin/reinstall.feature`](../features/plugin/reinstall.feature) prove the companion marker.
 
+### Notification
+
+`Notification` hooks run for one notification type, `idle_prompt`. Claude Code sends it when a turn ended about 60 seconds ago and you have not typed since. Pi raises no idle event, so the extension times the idle itself (D-RG9-01). The upstream contract and the probe are in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
+
+When the hooks run (D-RG9-01):
+
+- 60 seconds after a run ends in Pi's terminal, when you have not typed since. A run that ends in an error counts, as upstream.
+- Not after a run that you stopped with Escape, and not before the first prompt, as upstream.
+- Once for each run. After the hooks run, only the end of the next run starts the clock again.
+
+The clock starts when Pi reports the end of the run (`agent_settled`), before the `StopFailure` hooks of a failed run, as upstream's clock starts at the end of the turn. So a long `StopFailure` hook counts toward the delay.
+
+These cancel the wait for the run:
+
+- the first key that you type after the run ends
+- a line that you submit, also a typed skill or command that the extension refuses
+- a new run
+- `/reload`, a session switch (`/new`, `/resume`, or `/fork`), and quitting
+
+A key typed while the run is still open does not cancel, because the extension listens for keys only after the run ends. A focus report, a mouse report, a terminal's reply, and a key release are not keys, so a switch to another window does not cancel. A paste is a key, and so is a terminal sequence that the extension does not know. The listener never consumes or changes a key, and it keeps nothing of what you type. A key that another extension's terminal listener consumes does not reach it, so that key does not cancel. Reason: Pi gap. Pi stops a key at the first listener that consumes it.
+
+While a background run of pi-subagents runs, the clock waits, as upstream waits for a background agent. When the last background run ends, the delay starts again from that end. When its result starts a new run, the clock starts after that run instead. When the delay ends while a background run runs, no hook runs, and the clock waits for the end of that run and then for a full delay. A run that a workflow launches does not hold the clock on its own, because the workflow's own run or tool call holds it. Without pi-subagents, nothing holds the clock.
+
+These limits apply to background runs:
+
+- A background run that never reports its end holds the clock for the rest of the load. No hook runs until `/reload`.
+- The extension follows at most 256 background runs at a time. When more than 256 run at once, it holds the clock until `/reload`.
+- A background run that started before a `/reload` or a session switch is not seen by the new load, so the clock does not wait for it.
+
+Only Pi's terminal (`tui`) runs the hooks. RPC, print, and JSON modes run none, and a pi-subagents child runs none, as Claude Code runs none in print mode and none in a subagent. The clock never keeps Pi running, so a print run exits after its reply.
+
+The delay is 60 seconds. The Pi-only variable [`PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS`](env-vars.md#variable-that-sets-the-idle-notification-delay) replaces it, and the extension reads it once, when it loads (D-RG9-04).
+
+The stdin holds `session_id`, `transcript_path`, `cwd`, `hook_event_name`, and these fields (D-RG9-02):
+
+| Field               | Value                              |
+| ------------------- | ---------------------------------- |
+| `message`           | `Claude is waiting for your input` |
+| `notification_type` | `idle_prompt`                      |
+
+The stdin holds no `title`, `permission_mode`, `effort`, or `model`, as upstream.
+
+The extension ignores every output of the hook, as upstream: plain stdout, `systemMessage`, `additionalContext`, `continue: false`, a block, and exit 2. Nothing shows, and nothing reaches the model. A synchronous `command` hook's default timeout is 600 seconds, as on Claude Code's hooks page, and nothing waits for it. A hook with an `if` field does not run, as on every event with no tool (D-CF5-23).
+
+The matcher selects on `notification_type` by the rules of a tool matcher (D-RG9-03). No matcher, an empty matcher, and `*` select every notification. A matcher made only of letters, digits, `_`, `-`, spaces, `,`, and `|` is a list of exact, case-sensitive names, so `idle_prompt` and `idle_prompt|permission_prompt` select it, and `Idle_Prompt` does not. Any other matcher is an unanchored, case-sensitive regular expression, such as `idle_.*`.
+
+A matcher that cannot match `idle_prompt`, such as `permission_prompt`, gives the install row the reason `{hook matcher mismatch}` at severity info (D-RG9-03). The plugin installs without `--partial`, and the hook is staged, but it never runs. A regular expression that does not compile gets the same reason. `plugin info` shows one `note:` line for each such event and matcher: `hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one notification type that Pi raises: it never runs`. For a regular expression that does not compile, the note says `is not a valid regular expression and does not match idle_prompt`. A group with no matcher and a list such as `idle_prompt|permission_prompt` get no reason, because the hook runs for `idle_prompt`. The bridge tests these matchers in the same run as the `PostModelSwitch` matchers of the plugin, within the same 500 ms (see [PostModelSwitch](#postmodelswitch)). The reason reaches the same rows as `{hook type mismatch}` (see [Handler types](#handler-types)).
+
+`command` hooks run. `http` and `mcp_tool` hooks are admitted and not run yet, so they give `{unsupported hooks}`. A `prompt` or `agent` hook gets `{hook type mismatch}`, because Claude Code does not run those types on `Notification` (D-RG1-02).
+
+Claude Code also raises these notification types: `permission_prompt`, `auth_success`, `auth_storage_failure`, `elicitation_dialog`, `elicitation_url_dialog`, `elicitation_complete`, `elicitation_response`, `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_stale`, `quota_auto_resume_disabled`, and `plugin_notification`. Their hooks never run here. Reason: Pi gap. Pi has no source for them: no permission prompt, no elicitation, no event when a sign-in completes, no agent view, no wait for a usage limit, and no mods.
+
+These behaviors stay different from Claude Code:
+
+- The bridge does not emit a hook's `terminalSequence`, because the extension writes nothing to the terminal (IL-2). Claude Code's hooks page says that Claude Code still emits it for this event.
+- The stdin has no `prompt_id`, as on every event of this extension.
+- An `async` or `asyncRewake` `Notification` hook runs in the background, and the bridge drops its answer, its exit-2 wake, and its `rewakeSummary` line, after any exit code (D-RG9-02). So it never reaches the model and never starts a run. What Claude Code does with such a hook was not verified.
+- The delay comes from the Pi-only variable, in place of the key `messageIdleNotifThresholdMs` of Claude Code's global configuration file, which Pi does not have (D-RG9-04).
+- The limits of background runs above: a run started before a `/reload`, a run that never reports its end, and more than 256 runs at once.
+
+These points were not verified in Claude Code:
+
+- whether a key typed during a turn cancels the next notice
+- whether an open dialog or menu holds the notice
+- what Claude Code does with an `async` or `asyncRewake` `Notification` hook
+- whether a matcher that is not a valid regular expression ever fires
+- whether the notice repeats after a long wait. The probe waited up to 18 seconds after a 4-second delay
+- the default delay of 60 seconds, which rests on one run
+- a skill's own `Notification` hook. In one probe run, Claude Code registered it and did not run it for `idle_prompt`
+
+The scenarios in [`features/hook/idle-notification.feature`](../features/hook/idle-notification.feature) prove these rows:
+
+- `features/hook/idle-notification.feature:9`: a plugin whose `Notification` hook matches `idle_prompt` installs with no reason.
+- `features/hook/idle-notification.feature:53`: a matcher that cannot match `idle_prompt` installs with `{hook matcher mismatch}`.
+- `features/hook/idle-notification.feature:72`: `plugin info` shows one note for that matcher.
+- `features/hook/idle-notification.feature:109`: the hook runs once after a run ends and the terminal stays idle.
+- `features/hook/idle-notification.feature:131`: the hook runs once after a run that ends in an error.
+- `features/hook/idle-notification.feature:153`: a run that you stop with Escape runs no hook.
+- `features/hook/idle-notification.feature:173`: the first key after a run ends cancels the hook.
+- `features/hook/idle-notification.feature:193`: the hook waits while a background run runs, and runs once after it ends.
+- `features/hook/idle-notification.feature:219`: a run in RPC mode runs no hook.
+- `features/hook/idle-notification.feature:236`: a print run exits after its reply. Print mode ends the session after the reply, which stops the clock, so this scenario guards the exit only.
+
+The [clock tests](../test/bridges/hooks/idle-clock.test.ts), the [key tests](../test/bridges/hooks/terminal-key.test.ts), and the [idle tests](../test/bridges/hooks/idle-notification.test.ts) cover each state of the clock, each kind of terminal input, the modes, a pi-subagents child, and the delay variable.
+
 ### Event status classification
 
 The unsupported events fall into three buckets, each with a different forward path:
@@ -479,7 +566,7 @@ The unsupported events fall into three buckets, each with a different forward pa
 
 **Blocked on upstream Pi support** -- the bridge cannot expose these until Pi exposes the underlying primitive:
 
-- `Notification` -- the Pi runtime does not expose a subscriber bus for user notifications.
+- `Notification` -- runs for `idle_prompt` only (see [Notification](#notification)). Pi has no source for the other notification types.
 - `PermissionRequest` -- Pi has no event for the permission dialog.
 - `PermissionDenied` -- Pi has no auto-mode classifier corresponding to Claude's deny path.
 - `MessageDisplay` -- Pi does not expose a render-time hook on assistant messages.
@@ -589,7 +676,7 @@ A matcher that fires on a Pi tool does not change the data the hook receives. Th
 
 ## Handler types
 
-Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 14 events that this bridge admits, and Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event.
+Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 15 events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
 
 | Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes       |
 | ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | ----------- |
@@ -607,7 +694,7 @@ A handler has one of three results:
 
 A handler whose `type` is none of the five gets the second result, `{unsupported hooks}`. A newer Claude Code can run a type that this table does not know, so the plugin must not look fully installed.
 
-These rows carry `{hook type mismatch}`, and `{hook matcher mismatch}` of a `PostModelSwitch` matcher (see [PostModelSwitch](#postmodelswitch), D-RG3-02): install, a member of an install cascade, enable, update, import's enable row, and the install, enable, and backfill rows of `apply`. The reinstall row and import's install row do not carry them, as they do not carry `{orphan rewake}`. When `apply` installs a missing dependency, each plugin that it installs names the reasons on its own row.
+These rows carry `{hook type mismatch}`, and `{hook matcher mismatch}` of a `PostModelSwitch` matcher (see [PostModelSwitch](#postmodelswitch), D-RG3-02) or a `Notification` matcher (see [Notification](#notification), D-RG9-03): install, a member of an install cascade, enable, update, import's enable row, and the install, enable, and backfill rows of `apply`. The reinstall row and import's install row do not carry them, as they do not carry `{orphan rewake}`. When `apply` installs a missing dependency, each plugin that it installs names the reasons on its own row.
 
 If you installed a plugin with `--partial` before this release only because of such a hook, it stays `(partially-installed)` until you update or reinstall it. `apply` moves a plugin only when its supported set grows, and the set of this plugin did not grow.
 
@@ -890,7 +977,7 @@ The bridge picks one of six responses when a plugin declares a hook feature that
 
 **Type mismatch** -- a handler whose type Claude Code does not run on its event never runs here either, whatever the matcher of its group. The plugin installs without `--partial`, and its row carries `{hook type mismatch}`. A group under a matcher that the bridge cannot use is a partial-partition drop only when it also holds a handler of another type. See [Handler types](#handler-types) (D-RG1-02).
 
-**Matcher mismatch** -- a `PostModelSwitch` matcher that matches none of Claude Code's model names, or a regular expression that does not compile, stays staged. Its hook runs only for a model that Claude Code has no name for, as upstream. The plugin installs without `--partial`, and its row carries `{hook matcher mismatch}`. See [PostModelSwitch](#postmodelswitch) (D-RG3-02).
+**Matcher mismatch** -- a `PostModelSwitch` matcher that matches none of Claude Code's model names, or a regular expression that does not compile, stays staged. Its hook runs only for a model that Claude Code has no name for, as upstream. The plugin installs without `--partial`, and its row carries `{hook matcher mismatch}`. See [PostModelSwitch](#postmodelswitch) (D-RG3-02). A `Notification` matcher that cannot match `idle_prompt`, such as `permission_prompt`, or a regular expression that does not compile, also stays staged and gives the same reason. Its hook never runs, because Pi raises no other notification type. See [Notification](#notification) (D-RG9-03).
 
 **Silent fall-open** -- the hook fires on every matcher hit and a `hookDebugLog` warning records the cause. This matches Claude Code's documented best-effort contract for the `if` field. Applies to:
 
