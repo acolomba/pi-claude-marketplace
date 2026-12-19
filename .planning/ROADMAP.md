@@ -396,12 +396,12 @@ Plans:
   2. If accepted: a typed skill or command with `model` runs on the Pi model that the recorded rule gives, and the session's own model is back when the run ends, on every way the run can end.
   3. If accepted: a skill that the model starts keeps the session model, and the extension's own switch fires `PostModelSwitch` only as the decision says.
   4. If accepted: install no longer warns that `model` is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 1/7 plans executed
+**Plans**: 2/7 plans executed
 
 Plans:
 
 - [x] 07-01-PLAN.md — A typed skill with `model` runs on that model, and the session gets its model and level back (wave 1)
-- [ ] 07-02-PLAN.md — A second typed start, the user's own pick, a crash, a failed run, and a typed command (wave 2)
+- [x] 07-02-PLAN.md — A second typed start, the user's own pick, a crash, a failed run, and a typed command (wave 2)
 - [ ] 07-03-PLAN.md — The extension's own switches run no `PostModelSwitch` hook (wave 3)
 - [ ] 07-04-PLAN.md — A model that cannot run keeps the session's model and gives one warning (wave 4)
 - [ ] 07-05-PLAN.md — A fork runs on the skill's model at every start point (wave 5)
@@ -684,7 +684,7 @@ Plans:
 | 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
 | 6. Forked Skills | 10/10 | In Progress | - |
-| 7. Skill and Command Model | 1/7 | In Progress | - |
+| 7. Skill and Command Model | 2/7 | In Progress | - |
 | 8. Typed Command Refusal | 0/0 | Not started | - |
 | 9. Idle Notification Hook | 0/0 | Not started | - |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |

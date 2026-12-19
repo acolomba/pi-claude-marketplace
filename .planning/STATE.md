@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 07
 current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-12-19T00:36:01.070Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 7 planned in 7 plans; Phase 6 human verification deferred
-state_head: 5b2823ed8e66d1688e65bd3cc6b27b90c6da78cd
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-12-19T01:45:39.270Z"
+last_activity: 2026-12-19
+last_activity_desc: 07-02 executed; a crash, an Escape, a failed run, and a user's pick give the right model after a run with a model
+state_head: 077f64456451fe42b0653313b84eed2513a1e5b7
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 65
-  completed_plans: 59
+  completed_plans: 60
   percent: 29
 ---
 
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 07 (Skill and Command Model) — READY TO EXECUTE
-Plan: 1 of 7
-Status: Planned — ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-18 — Phase 7 planned in 7 plans; the two human checks of Phase 6 wait in `06-UAT.md`
+Phase: 07 (Skill and Command Model) — EXECUTING
+Plan: 2 of 7
+Status: Executing — 07-01 and 07-02 done; 07-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 07-02 executed: the session gets its model back after a crash, an Escape, and a failed run, keeps a model the user picks, and a typed command and a rewritten typed skill run on their model
 
 Progress: [███░░░░░░░] 29%
 
@@ -878,6 +878,7 @@ archived milestone artifacts.
 | Phase 06 P08 | 40m | 2 tasks | 36 files |
 | Phase 06 P09 | 39m | 3 tasks | 14 files |
 | Phase 07 P01 | 62min | 3 tasks | 21 files |
+| Phase 07 P02 | 47min | 3 tasks | 14 files |
 
 ## Decisions
 
@@ -1252,6 +1253,11 @@ archived milestone artifacts.
 - [Phase 07]: A failed model switch keeps its target and any level Pi set in the run record, so the end of the run gives the session's model and level back if Pi took the target before it failed
 - [Phase 07]: The run record keeps every model that typed starts of one run switched to, and gives back the model from before the first switch
 - [Phase 07]: The run record's start returns early for settings with no effort and no limit, so a model-only frontmatter changes nothing on the model's start paths
+- [Phase 07]: D-RG7-04: a model switch that the own-switch mark does not hold, during a run whose typed start switched the model, is the user's pick (also a pick back to the skill's model); the end of the run then switches no model and gives the level back by the Phase 5 rule
+- [Phase 07]: D-RG7-04: the model to restore is the model the session had when the run's record opened, so a later typed start after a user's pick returns to the model from before the run
+- [Phase 07]: D-RG7-04: the open claude-run-settings entry names the model to restore and the last switched model while the switch holds; an entry after a user's pick names neither, so a crash heal keeps the pick
+- [Phase 07]: D-RG7-04 / T-07-07: the session_start heal switches back only while the entry's model is the session's and Pi's registry holds the model to restore with a key, then heals the level
+- [Phase 07]: D-RG5-01 / D-RG7-04: a pending typed start that runStarting opens switches the model at before_agent_start, and Pi applies it to the run's first request (A2 holds)
 
 ### mcp-4 decisions
 
@@ -1667,8 +1673,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T00:35:59.245Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-12-19T01:45:37.349Z
+Stopped at: Completed 07-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
