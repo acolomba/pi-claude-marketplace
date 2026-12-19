@@ -17,13 +17,13 @@ import type { ClaudeHookEvent } from "../../../extensions/pi-claude-marketplace/
 
 void ("SessionStart" satisfies BucketAEvent);
 // @ts-expect-error Events outside bucket A are not admitted.
-void ("Notification" satisfies BucketAEvent);
+void ("PermissionRequest" satisfies BucketAEvent);
 void ("PreToolUse" satisfies ToolEvent);
 // @ts-expect-error A non-tool event is not a ToolEvent.
 void ("SessionStart" satisfies ToolEvent);
 void ("StopFailure" satisfies DispatchableEvent);
 // @ts-expect-error Events outside bucket A are not dispatchable.
-void ("Notification" satisfies DispatchableEvent);
+void ("PermissionRequest" satisfies DispatchableEvent);
 void ("rate_limit" satisfies StopFailureErrorType);
 // @ts-expect-error Error types use the closed vocabulary.
 void ("timeout" satisfies StopFailureErrorType);

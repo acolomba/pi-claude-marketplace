@@ -35,7 +35,7 @@
 //     whose composed hooks had one or more unsupportable events / matcher
 //     groups / handlers partitioned out.
 //     Carries an arbitrary `event: string` (may be `Stop`,
-//     `Notification`, or any other token the plugin author wrote), a
+//     `PermissionRequest`, or any other token the plugin author wrote), a
 //     `supported: boolean` bucket-A / supportability flag, and an
 //     optional `matcher`. Rendered as `<event>` (or `<event>(<matcher>)`
 //     when `matcher` is present) with a ` (unsupported)` suffix iff

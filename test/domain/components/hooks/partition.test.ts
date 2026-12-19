@@ -177,7 +177,7 @@ describe("partitionHooks", () => {
   test("drops an unknown event", () => {
     // arrange
     const config = {
-      Notification: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
     };
 
     // act
@@ -186,7 +186,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "event", event: "Notification" }],
+      dropped: [{ kind: "event", event: "PermissionRequest" }],
       mismatched: [],
     });
   });
@@ -533,7 +533,7 @@ describe("partitionHooks", () => {
   test("orders rejected events, handlers, and groups by their input positions", () => {
     // arrange
     const config = {
-      Notification: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
       PreToolUse: [
         {
           matcher: "Edit",
@@ -562,7 +562,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [
-        { kind: "event", event: "Notification" },
+        { kind: "event", event: "PermissionRequest" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },

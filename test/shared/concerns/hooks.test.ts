@@ -32,11 +32,11 @@ void ([
 void ([
   { event: "PreToolUse", matcher: "Bash" },
   { event: "SessionStart" },
-  { kind: "lenient", event: "Notification", supported: false },
+  { kind: "lenient", event: "Elicitation", supported: false },
 ] as const satisfies readonly HookSummaryEntry[]);
 
-// @ts-expect-error Notification is not a closed Claude hook event
-void ("Notification" satisfies ClaudeHookEvent);
+// @ts-expect-error Elicitation is not a closed Claude hook event
+void ("Elicitation" satisfies ClaudeHookEvent);
 
 // @ts-expect-error HEVT-04: PreModelSwitch is not admitted, as Pi has no event before a model change
 void ("PreModelSwitch" satisfies ClaudeHookEvent);
@@ -54,10 +54,10 @@ void ({ event: "PostToolUse" } satisfies HookSummaryEntry);
 void ({ event: "PostToolUseFailure" } satisfies HookSummaryEntry);
 
 // @ts-expect-error an unknown strict event requires the lenient discriminator
-void ({ event: "Notification" } satisfies HookSummaryEntry);
+void ({ event: "Elicitation" } satisfies HookSummaryEntry);
 
 // @ts-expect-error a lenient entry requires its supportability flag
-void ({ kind: "lenient", event: "Notification" } satisfies HookSummaryEntry);
+void ({ kind: "lenient", event: "Elicitation" } satisfies HookSummaryEntry);
 
 test("leaves existing lines unchanged when entries are undefined", () => {
   // arrange
@@ -128,9 +128,9 @@ test("appends an unsupported lenient event with its suffix", () => {
   // arrange
   const lines: string[] = [];
   const entries = [
-    { kind: "lenient", event: "Notification", supported: false },
+    { kind: "lenient", event: "Elicitation", supported: false },
   ] satisfies HookSummaryEntry[];
-  const expectedLines = ["    hooks:", "      Notification (unsupported)"];
+  const expectedLines = ["    hooks:", "      Elicitation (unsupported)"];
 
   // act
   appendHooksBlock(lines, entries);

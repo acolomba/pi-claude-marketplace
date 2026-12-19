@@ -244,10 +244,10 @@ Feature: Hook configuration
       | severity                       | info                                                                                                  |
 
     Examples:
-      | hook event     |
-      | Notification   |
-      | DirectoryAdded |
-      | PreModelSwitch |
+      | hook event        |
+      | PermissionRequest |
+      | DirectoryAdded    |
+      | PreModelSwitch    |
 
   Scenario: Info on a plugin with a UserPromptExpansion hook names the plugin available
     Given the marketplace "fixtures" is published as a dir source
@@ -506,9 +506,9 @@ Feature: Hook configuration
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event        | matcher |
-      | guard  | PreToolUse   | Bash    |
-      | notice | Notification |         |
+      | name   | event             | matcher |
+      | guard  | PreToolUse        | Bash    |
+      | notice | PermissionRequest |         |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
     Given the user has reloaded pi

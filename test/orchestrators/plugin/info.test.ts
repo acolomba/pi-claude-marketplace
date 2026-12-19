@@ -5416,7 +5416,7 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
 // token).
 // ---------------------------------------------------------------------------
 
-test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resolvable `(partially-available) {unsupported hooks}` row", async () => {
+test("INFO-05: lenient reader lists `PermissionRequest (unsupported)` on a path-resolvable `(partially-available) {unsupported hooks}` row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5433,17 +5433,19 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
       componentDirs: { ralph: ["skills"] },
     });
 
-    // A single top-level `Notification` event, which is not in
+    // A single top-level `PermissionRequest` event, which is not in
     // BUCKET_A_EVENTS. The partition filters it to the EMPTY subset,
     // so the plugin resolves `partially-available` WITHOUT recording
     // `hooksValue` -- info therefore routes to the lenient reader, which
-    // still enumerates `Notification (unsupported)` from the source file.
+    // still enumerates `PermissionRequest (unsupported)` from the source file.
     const pluginDir = path.join(mpRoot, "ralph");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
       path.join(pluginDir, "hooks", "hooks.json"),
       JSON.stringify({
-        hooks: { Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }] },
+        hooks: {
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+        },
       }),
       "utf8",
     );
@@ -5455,12 +5457,12 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /\(partially-available\) \{unsupported hooks\}/);
-    // The hooks: block lists Notification with the (unsupported) suffix.
-    assert.match(msg, /\n {4}hooks:\n {6}Notification \(unsupported\)/);
+    // The hooks: block lists PermissionRequest with the (unsupported) suffix.
+    assert.match(msg, /\n {4}hooks:\n {6}PermissionRequest \(unsupported\)/);
   });
 });
 
-test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the dropped `Notification (unsupported)` on a mixed partially-available row", async () => {
+test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the dropped `PermissionRequest (unsupported)` on a mixed partially-available row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5476,12 +5478,12 @@ test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the
       installablePluginDirs: ["mixed"],
     });
 
-    // Mixed shape: PostToolUse (bucket-A, with a matcher) + Notification
+    // Mixed shape: PostToolUse (bucket-A, with a matcher) + PermissionRequest
     // (non-bucket-A). The partition keeps the supportable PostToolUse(Bash)
-    // group and drops the Notification event, so the plugin resolves
+    // group and drops the PermissionRequest event, so the plugin resolves
     // `partially-available` and records `hooksValue`. Info therefore projects
     // the composed value, with the matcher (`PostToolUse(Bash)`), and then
-    // the dropped Notification event (FSTAT-07 dropped-component detail).
+    // the dropped PermissionRequest event (FSTAT-07 dropped-component detail).
     const pluginDir = path.join(mpRoot, "mixed");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
@@ -5489,7 +5491,7 @@ test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the
       JSON.stringify({
         hooks: {
           PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo p" }] }],
-          Notification: [{ hooks: [{ type: "command", command: "echo s" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo s" }] }],
         },
       }),
       "utf8",
@@ -5503,8 +5505,11 @@ test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the
     const msg = notifications[0]!.message;
     assert.match(msg, /\(partially-available\) \{unsupported hooks\}/);
     // Kept group first (with its matcher, from the composed value), then the
-    // dropped Notification event carrying the (unsupported) suffix.
-    assert.match(msg, /\n {4}hooks:\n {6}PostToolUse\(Bash\)\n {6}Notification \(unsupported\)/);
+    // dropped PermissionRequest event carrying the (unsupported) suffix.
+    assert.match(
+      msg,
+      /\n {4}hooks:\n {6}PostToolUse\(Bash\)\n {6}PermissionRequest \(unsupported\)/,
+    );
   });
 });
 
@@ -5789,7 +5794,7 @@ test("HSRC-05: info lists the supported inline hooks of a partially-available pl
         name: "mixed",
         version: "1.0.0",
         hooks: {
-          Notification: [{ hooks: [{ type: "command", command: "echo notify" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notify" }] }],
           PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo post" }] }],
         },
       }),
@@ -5807,7 +5812,7 @@ test("HSRC-05: info lists the supported inline hooks of a partially-available pl
           "  ⊖ mixed v1.0.0 (partially-available) {unsupported hooks}",
           "    hooks:",
           "      PostToolUse(Bash)",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
         ].join("\n"),
       },
     ]);
@@ -5858,7 +5863,7 @@ test("HSRC-05: info lists the declared events of a plugin whose inline hooks sta
         version: "1.0.0",
         hooks: {
           SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }],
-          Notification: [{ hooks: [{ type: "command", command: "echo n" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
         },
       }),
       "utf8",
@@ -5883,7 +5888,7 @@ test("HSRC-05: info lists the declared events of a plugin whose inline hooks sta
           "  ⊖ events v1.0.0 (partially-available) {unsupported hooks}",
           "    hooks:",
           "      SessionStart",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
           '    note: hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart',
         ].join("\n"),
       },
@@ -5914,7 +5919,7 @@ test("HSRC-05 / D-NSC-01: info lists the declared events of a plugin that is una
       JSON.stringify({
         name: "dropped",
         version: "1.0.0",
-        hooks: { Notification: [{ hooks: [{ type: "command", command: "echo n" }] }] },
+        hooks: { PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }] },
       }),
       "utf8",
     );
@@ -5937,7 +5942,7 @@ test("HSRC-05 / D-NSC-01: info lists the declared events of a plugin that is una
           "● mp [user] <no autoupdate>",
           "  ⊘ dropped v1.0.0 (unavailable) {unsupported hooks}",
           "    hooks:",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
         ].join("\n"),
       },
     ]);
@@ -5969,7 +5974,7 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
       JSON.stringify({
         hooks: {
           PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
-          Notification: [{ hooks: [{ type: "command", command: "echo n" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
         },
       }),
       "utf8",
@@ -5986,7 +5991,7 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
           "  ⊘ broken v1.0.0 (unavailable) {unsupported source}",
           "    hooks:",
           "      PreToolUse",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
         ].join("\n"),
       },
     ]);
@@ -8305,7 +8310,7 @@ test("lenient hook inventory ignores empty event groups exactly", async () => {
       JSON.stringify({
         hooks: {
           Stop: [],
-          Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
         },
       }),
       "utf8",
@@ -8322,7 +8327,7 @@ test("lenient hook inventory ignores empty event groups exactly", async () => {
           "● mp [user] <no autoupdate>",
           "  ⊖ alpha v1.0.0 (partially-available) {unsupported hooks}",
           "    hooks:",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
         ].join("\n"),
       },
     ]);
@@ -9761,7 +9766,7 @@ test("a nonarray lenient event group is ignored beside an unsupported event", as
       JSON.stringify({
         hooks: {
           Stop: {},
-          Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
         },
       }),
       "utf8",
@@ -9778,7 +9783,7 @@ test("a nonarray lenient event group is ignored beside an unsupported event", as
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    hooks:",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
           "    note: hooks.json failed schema validation: Stop: must be array",
         ].join("\n"),
       },

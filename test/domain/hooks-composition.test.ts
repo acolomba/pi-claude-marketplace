@@ -967,7 +967,7 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
       entry: {},
       manifest: {
         hooks: {
-          Notification: [commandGroup("echo ignored")],
+          PermissionRequest: [commandGroup("echo ignored")],
           SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }],
         },
       },
@@ -979,10 +979,10 @@ test("partitions the composed map once, so an inline drop and a mismatch are rep
   assert.deepStrictEqual(composed, {
     ok: true,
     value: { UserPromptSubmit: [commandGroup("echo f")] },
-    dropped: [{ kind: "event", event: "Notification" }],
+    dropped: [{ kind: "event", event: "PermissionRequest" }],
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     matcherMismatched: [],
-    declaredEvents: ["UserPromptSubmit", "Notification", "SessionStart"],
+    declaredEvents: ["UserPromptSubmit", "PermissionRequest", "SessionStart"],
     declaresModule: false,
     namedFiles: [],
   });
@@ -1094,7 +1094,7 @@ test("T-02-01: keeps an author __proto__ event an own key that drops as an unkno
 test("HSRC-05: lists the declared events in composed order, without a blank key or an empty group list", async () => {
   // arrange
   const files = fileTree({
-    [STANDARD_FILE]: JSON.stringify({ Notification: [commandGroup("echo n")], Stop: [] }),
+    [STANDARD_FILE]: JSON.stringify({ PermissionRequest: [commandGroup("echo n")], Stop: [] }),
   });
 
   // act
@@ -1118,12 +1118,12 @@ test("HSRC-05: lists the declared events in composed order, without a blank key 
     ok: true,
     value: {},
     dropped: [
-      { kind: "event", event: "Notification" },
+      { kind: "event", event: "PermissionRequest" },
       { kind: "event", event: " " },
     ],
     mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     matcherMismatched: [],
-    declaredEvents: ["Notification", "SessionStart"],
+    declaredEvents: ["PermissionRequest", "SessionStart"],
     declaresModule: false,
     namedFiles: [],
   });

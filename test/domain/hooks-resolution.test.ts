@@ -233,7 +233,7 @@ test("omits materialization when every hook is dropped", async () => {
   // arrange
   const resolution = emptyResolution();
   const contents = JSON.stringify({
-    Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
@@ -248,8 +248,8 @@ test("omits materialization when every hook is dropped", async () => {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
-    hooksDeclaredEvents: ["Notification"],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
   });
 });
 
@@ -454,7 +454,7 @@ test("parallel resolutions keep independent deterministic state", async () => {
     SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }],
   });
   const droppedContents = JSON.stringify({
-    Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
@@ -491,8 +491,8 @@ test("parallel resolutions keep independent deterministic state", async () => {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
-    hooksDeclaredEvents: ["Notification"],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
   });
 });
 
@@ -1065,7 +1065,7 @@ test("D-CF5-20: reports unsupported hooks once for a refused entry form beside a
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
-      Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
     }),
   });
 
@@ -1086,8 +1086,8 @@ test("D-CF5-20: reports unsupported hooks once for a refused entry form beside a
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
-    hooksDeclaredEvents: ["Notification"],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
     hooksEntryFormRefused: true,
   });
 });
@@ -1097,7 +1097,7 @@ test("reports unsupported hooks once, for the event the standard file drops, bes
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
-      Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
     }),
     [NAMED_HOOKS_PATH]: NAMED_HOOKS,
   });
@@ -1119,7 +1119,7 @@ test("reports unsupported hooks once, for the event the standard file drops, bes
     supported: ["hooks"],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
     hooksValue: { PreToolUse: [NAMED_GROUP] },
     hooksNamedFiles: [path.join("extra", "hooks.json")],
   });
