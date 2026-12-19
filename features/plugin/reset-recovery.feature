@@ -30,9 +30,30 @@ Feature: Plugin reset recovery
       | tally failures | 2                            |
       | tally warnings | 0                            |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                            | cause truncated | leaks | rollback partial |
-      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again | false           |       |                  |
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                             | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
     Then the files of the project scope are unchanged
+
+  Scenario: The reset that a refused reset advises installs the plugin again and keeps its data
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the reset." to its data directory in the project scope
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user runs "/claude:plugin reset --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                             | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
+    When the user moves the installation record of the project scope aside
+    When the user runs "/claude:plugin reset --scope project --keep-data"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons   | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | installed | data kept | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text               |
+      | notes.txt | Kept by the reset. |
 
   @mcp
   Scenario: Reset refuses a scope whose mcp-adapter.json does not parse, and changes nothing
@@ -123,8 +144,8 @@ Feature: Plugin reset recovery
       | tally failures | 2                            |
       | tally warnings | 0                            |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                            | cause truncated | leaks | rollback partial |
-      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again | false           |       |                  |
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                             | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
     Then the files of the project scope are unchanged
     Then the "claude-plugins.json" file of the project scope does not exist
 

@@ -46,7 +46,7 @@ export interface EarlierStateView {
 
 // D-NBC-05: every refusal names the file and how to get past it. Each message
 // keeps one of the frames `redactAbsolutePaths` reduces to `state.json`.
-const REMEDY = "move state.json aside, then run /claude:plugin reset again";
+const REMEDY = "move state.json aside, then run /claude:plugin reset again with --keep-data";
 
 // The current generation and the ones an earlier release wrote, the earliest
 // files having none, so a reset still reads a scope this build wrote and

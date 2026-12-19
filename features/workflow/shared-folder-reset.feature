@@ -86,8 +86,8 @@ Feature: Workflow shared folder reset
       | state.json       | user              | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. Then reset this scope again. | false           |       |                  |
     When the user runs "/claude:plugin reset --scope project --keep-data"
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                            | cause truncated | leaks | rollback partial |
-      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again | false           |       |                  |
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons    | scope   | cause chain                                                                                                                             | cause truncated | leaks | rollback partial |
+      | state.json       | project           | failed             | unreadable          | state.json@state.json | state.json | failed | unreadable | project | state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
     When the user moves the installation record of the project in the home folder aside
     When the user runs "/claude:plugin reset --scope user"
     Then the results list these marketplaces and plugins:

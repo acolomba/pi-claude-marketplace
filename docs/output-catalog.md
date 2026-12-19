@@ -4835,7 +4835,7 @@ Some operations have failed.
 
 ⊘ state.json [project] (failed) {unreadable}
   ⊘ state.json (failed) {unreadable}
-    cause: state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again
+    cause: state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data
 
 Reset: 2 failures
 ```

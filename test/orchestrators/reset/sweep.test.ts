@@ -491,7 +491,7 @@ test("RST-06 / D-NBC-05: a state.json the reader refuses names the remedy, write
     { kind: "invalid-block", scope: "project", basename: "state.json", reason: "unreadable" },
   ]);
   const [row] = options.outcomes as readonly (PerEntryOutcome & { readonly cause?: Error })[];
-  assert.ok(row?.cause?.message.endsWith("then run /claude:plugin reset again"));
+  assert.ok(row?.cause?.message.endsWith("then run /claude:plugin reset again with --keep-data"));
 });
 
 test("an invalid claude-plugins.local.json with no base config writes no config and removes nothing", async (t) => {

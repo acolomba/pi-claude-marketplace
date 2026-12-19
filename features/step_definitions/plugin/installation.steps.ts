@@ -509,6 +509,14 @@ When(
   },
 );
 
+When(
+  "the user moves the installation record of the {word} scope aside",
+  async function (this: ScenarioWorld, scope: string) {
+    const file = path.join(extensionRoot(this, scope), "state.json");
+    await rename(file, `${file}.aside`);
+  },
+);
+
 Then(
   "the {word} scope has no installed plugins",
   async function (this: ScenarioWorld, scope: string) {
