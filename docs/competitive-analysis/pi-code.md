@@ -82,7 +82,7 @@ Ordered by how directly each one bears on a Claude plugin that a user installs t
 02. `SubagentStart` context for each subagent it runs. `[S]` We run `SubagentStart` and `SubagentStop` since runtime-gaps (D-RG4-01 to D-RG4-05), but start context does not reach a foreground child of pi-subagents (SAGAP-01).
 03. The `hooks` field of `plugin.json`, as paths and inline objects. `[S]` We merge it too since runtime-gaps (D-RG2-01).
 04. Output styles, with `force-for-plugin`. `[S]`
-05. Skill and command frontmatter: `model`, `effort`, `context: fork`, `disallowed-tools`, `hooks`, and a working `user-invocable: false`. `[S]` `[D]`
+05. Skill and command frontmatter: `effort`, `context: fork`, `disallowed-tools`, `hooks`, and a working `user-invocable: false`. `[S]` `[D]`
 06. Expansion of a skill on the model's path, through the `plugin_skill` tool. `[S]`
 07. `Notification` with `idle_prompt`. `[S]`
 08. Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`. `[D]` We map `Agent` and `Task` to pi-subagents' tool since runtime-gaps (D-RG4-01).
@@ -156,7 +156,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | The upstream timing rule, read from the documents or the binary                                                                | S    |
 | PC-08 | `PreToolUse` for a typed `!` line                                | None                       | `[N]`                      | Research: does Claude Code run hooks for a typed shell line                                                                    | S    |
 | PC-09 | Map the pi-subagents tool to `Agent` and `Task` in hook matchers | None                       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-03                                                                           | S    |
-| PC-10 | `model` and `effort` on a typed skill or command                 | None                       | Yes                        | A rule from a Claude model name to a Pi model, and a restore point                                                             | M    |
+| PC-10 | `model` and `effort` on a typed skill or command                 | None                       | Yes                        | None. Closed in runtime-gaps by D-RG5-01 to D-RG5-07 for `effort` and D-RG7-01 to D-RG7-07 for `model`                         | M    |
 | PC-11 | `context: fork` for a skill                                      | None                       | Yes                        | pi-subagents as the runner, and delivery of the result                                                                         | M    |
 | PC-12 | A refusal for `user-invocable: false`                            | D-CF1-09, D-CF3-02         | Yes                        | Pi cannot hide a skill command. A refusal at expansion needs no hiding                                                         | S    |
 | PC-13 | Skill frontmatter `hooks`                                        | None                       | Yes                        | A signal that a skill started, on both the typed and the model path                                                            | M    |
@@ -189,7 +189,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-09, the `Agent` matcher.** Closed in runtime-gaps by D-RG4-01 to D-RG4-03. A matcher or an `if` of `Agent` or `Task` runs on a call of pi-subagents' tool that starts one child, with Claude Code's `tool_input` form.
 
-**PC-10, `model` and `effort`.** pi-code sets the model with `pi.setModel` when the command starts, and restores it when the run settles. Its fuzzy name match is the part to think about: we refused fuzzy matching for agents and built a fixed table.
+**PC-10, `model` and `effort`.** pi-code sets the model with `pi.setModel` when the command starts, and restores it when the run settles. Its fuzzy name match is the part to think about: we refused fuzzy matching for agents and built a fixed table. We closed it in runtime-gaps: a typed skill or command sets the model the same way, with the same fixed table and no fuzzy match (D-RG7-02), and the session's model also comes back after a crash (D-RG7-04). The effort part closed earlier in runtime-gaps (D-RG5-01, D-RG5-02).
 
 **PC-12, `user-invocable: false`.** We cannot hide the command. We can refuse it when the user types it, in the expansion handler, with a notice. pi-code does exactly that for the typed form.
 

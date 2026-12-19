@@ -76,7 +76,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 - `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We cannot do that for a foreground child of pi-subagents: SAGAP-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: no item.
 - Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`. The `hooks` field of `plugin.json` is closed in runtime-gaps by D-RG2-01 to D-RG2-03, and the matchers `Agent` and `Task` by D-RG4-01.
 - Output styles: OUTSTYLE-01.
-- Skill and command frontmatter `model`, `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`.
+- Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`. `model` is closed in runtime-gaps by D-RG7-01 to D-RG7-07.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
 - Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension: AGTMEM-01 for `memory`.
 - Plugin option values that the user saved in Claude Code: USRCFG-01 covers values set through us.
