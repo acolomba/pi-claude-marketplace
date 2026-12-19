@@ -177,8 +177,8 @@ None.
 
 **2. [Rule 3 - Blocking] Existing tests that stated the old behavior changed**
 - **Found during:** Tasks 1 and 2
-- **Issue:** A WISO-01 case stated that an update to a version with no workflows never asks how the folders relate. It must ask now, because the old record can claim names. Another WISO-01 case counted two reads of the folders, and there are three now. Five cases expected `{rollback partial}` for a taken name that the commit had restored.
-- **Fix:** The first case now proves that such an update lands while the folders are shared. The second expects three reads. Four of the five expect the new reason, and the rendered-row case for `{rollback partial}` now fails its commit with a folder that refuses writes.
+- **Issue:** A WISO-01 case stated that an update to a version with no workflows never asks how the folders relate. It must ask now, because the old record can claim names. Another WISO-01 case counted two reads of the folders, and there are three now. Six cases expected `{rollback partial}` for a taken name that the commit had restored.
+- **Fix:** The first case now proves that such an update lands while the folders are shared. The second expects three reads. Five of the six expect the new reason. The sixth, the rendered-row case for `{rollback partial}`, now fails its commit with a folder that refuses writes.
 - **Commits:** 61d2e125, 09ad06b1
 
 **Total deviations:** 2 auto-fixed. **Impact:** none beyond the planned behavior.
