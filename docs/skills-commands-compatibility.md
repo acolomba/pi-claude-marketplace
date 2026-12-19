@@ -465,7 +465,7 @@ No scenario proves these behaviors. Unit tests cover some of them:
   - A skill whose model is the session's model makes no switch, so Pi does not set the level again.
   - A switch that Pi refuses or that throws, at the start or at the return. A failed switch at the start runs the run on the session's model, and a failed return leaves the session on the skill's model.
   - The order of the candidates across providers, Bedrock regions, dated ids, and batch or fast ids.
-  - A pick of the skill's own model by you while the bridge's own switch runs still runs the `PostModelSwitch` hooks.
+  - A pick of another model by you while the bridge's own switch runs still runs the `PostModelSwitch` hooks. A pick of the model that the bridge's switch goes to, while that switch runs, runs no hook, because the bridge cannot tell it from its own switch. Reason: Pi gap (D-RG7-05).
   - A switch away from the skill's model and back during the run.
   - The start after a crash when the model to give back is gone or has no key, a session entry that someone changed, and an entry of the earlier form, which holds no model.
   - A new session that you start during the run.

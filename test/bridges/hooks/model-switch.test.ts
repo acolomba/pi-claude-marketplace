@@ -799,6 +799,26 @@ test("D-RG7-05: a switch to the model that the mark holds starts no hook run", a
   );
 });
 
+test("D-RG7-05: while the mark holds a skill's model, a user's pick of that model from another model starts no hook run", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("watcher")]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await switchWithMark(
+    runtime,
+    executor,
+    switchTo("claude-haiku-5-5", { previousModel: model("claude-opus-5-5"), source: "cycle" }),
+    markHolding("claude-haiku-5-5"),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { calls, slot: runtime.peekModelSwitchSlot() },
+    { calls: [], slot: undefined },
+  );
+});
+
 test("D-RG7-05: a switch after the mark ended starts the hooks", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);
