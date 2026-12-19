@@ -72,7 +72,8 @@ export type ModelChoice<M> =
   | { readonly kind: "model"; readonly model: M }
   | { readonly kind: "unavailable"; readonly reason: "unknown" | "no-key" };
 
-interface ModelKey {
+/** A Pi model as its provider and id name it. */
+export interface ModelRef {
   readonly provider: string;
   readonly id: string;
 }
@@ -87,7 +88,7 @@ const NO_MODEL = { kind: "none" } as const;
 const UNKNOWN = { kind: "unavailable", reason: "unknown" } as const;
 const NO_KEY = { kind: "unavailable", reason: "no-key" } as const;
 
-function isModel(model: ModelKey, provider: string, id: string): boolean {
+function isModel(model: ModelRef, provider: string, id: string): boolean {
   return model.provider === provider && model.id === id;
 }
 
@@ -100,7 +101,7 @@ function foldedId(id: string): string {
  * The choice for a value that names a Pi model exactly as `provider/id`, or
  * `undefined` when the value names none, so the value is read as a name.
  */
-function exactChoice<M extends ModelKey>(
+function exactChoice<M extends ModelRef>(
   value: string,
   snapshot: ModelSnapshot<M>,
 ): ModelChoice<M> | undefined {
@@ -136,7 +137,7 @@ function namesModel(id: string, { mapped, name }: MappedName): boolean {
  * The part of the session model's id before its canonical name, such as a
  * Bedrock region, or `undefined` when the session model has no such name.
  */
-function sessionPrefix(session: ModelKey | undefined): string | undefined {
+function sessionPrefix(session: ModelRef | undefined): string | undefined {
   if (session === undefined || canonicalModelName(session.id) === undefined) {
     return undefined;
   }
@@ -152,9 +153,9 @@ function sessionPrefix(session: ModelKey | undefined): string | undefined {
  * model's id prefix.
  */
 function rankKeys(
-  model: ModelKey,
+  model: ModelRef,
   name: MappedName,
-  session: ModelKey | undefined,
+  session: ModelRef | undefined,
   prefix: string | undefined,
 ): readonly boolean[] {
   const id = foldedId(model.id);
@@ -178,7 +179,7 @@ function compareRanked<M>(a: RankedModel<M>, b: RankedModel<M>): number {
   return key === -1 ? a.order - b.order : Number(b.keys[key]) - Number(a.keys[key]);
 }
 
-function bestCandidate<M extends ModelKey>(
+function bestCandidate<M extends ModelRef>(
   candidates: readonly M[],
   name: MappedName,
   snapshot: ModelSnapshot<M>,
@@ -198,7 +199,7 @@ function bestCandidate<M extends ModelKey>(
  * names. A value that is not a string, is empty, or is `inherit` gives no
  * model. The model returned is the object of `snapshot.available`.
  */
-export function resolveClaudeModel<M extends { readonly provider: string; readonly id: string }>(
+export function resolveClaudeModel<M extends ModelRef>(
   raw: unknown,
   snapshot: ModelSnapshot<M>,
 ): ModelChoice<M> {

@@ -9,6 +9,7 @@ import { registerSkillAliases } from "../../extensions/pi-claude-marketplace/edg
 import { createPluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type {
   ForkEnd,
   ForkRunner,
@@ -520,23 +521,24 @@ const FORK_START: ForkStart = {
   cwd: "/workspace",
   projectTrusted: true,
   mode: "rpc",
+  model: undefined,
 };
 
 /** An invoker that answers the RPC request for `/skill:demo-greet Ada` with a fork. */
-function forkingInvoker(): SkillInvoker {
+function forkingInvoker(outcome: SkillInvocationOutcome = FORK_OUTCOME): SkillInvoker {
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
   when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
-    .thenResolve(FORK_OUTCOME)
+    .thenResolve(outcome)
     .times(1);
   return invokeSkill;
 }
 
-function forksEnding(end: ForkEnd, ctx: ExtensionContext): ForkRunner {
+function forksEnding(end: ForkEnd, ctx: ExtensionContext, start = FORK_START): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
       // The typed wait adds its own stop signal to the start.
-      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, FORK_START)),
+      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, start)),
       It.matches((value) => value === ctx),
     ),
   )
@@ -648,6 +650,241 @@ for (const { reason, line } of [
     verify(record);
   });
 }
+
+/** A registry that `ctx` gives once, listing `models` with a key, with `session` as its model. */
+function registryOnce(
+  ctx: ExtensionContext,
+  session: RegistryModel,
+  models: readonly RegistryModel[],
+): ExtensionContext["modelRegistry"] {
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([...models])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([...models])
+    .times(1);
+  return registry;
+}
+
+/** The fork outcome and start of `/skill:demo-greet Ada` with the `model` value `model`. */
+function modelFork(model: string): {
+  readonly outcome: SkillInvocationOutcome;
+  readonly settings: RunSettings;
+} {
+  const settings: RunSettings = { effort: "high", limits: [], model };
+  return {
+    outcome: {
+      kind: "ok",
+      text: GREET_BLOCK,
+      settings,
+      fork: { frontmatter: { agent: undefined, waits: true }, task: FORK_TASK },
+    },
+    settings,
+  };
+}
+
+test("D-RG7-06: a typed skill that forks with a model resolves it once and gives its fork that model", async () => {
+  // arrange
+  const session = fauxModel("faux-1");
+  const haiku = fauxModel("claude-haiku-5-5");
+  const { outcome, settings } = modelFork("haiku");
+  const ctx = invocationContext(1, true, "rpc");
+  const registry = registryOnce(ctx, session, [session, haiku]);
+  const forks = forksEnding({ kind: "result", status: "completed", text: "Hello, Ada." }, ctx, {
+    ...FORK_START,
+    settings,
+    model: haiku,
+  });
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const { pi, input } = registerWithInvoker(forkingInvoker(outcome), { forks });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  when(() => {
+    pi.sendMessage(
+      {
+        customType: "claude-fork-result",
+        content: "/skill:demo-greet\n\nHello, Ada.",
+        display: true,
+        details: { status: "completed" },
+      },
+      { triggerTurn: false },
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "handled" });
+  verify(pi);
+  verify(ctx);
+  verify(registry);
+  verify(forks);
+});
+
+test("D-RG7-06: a typed skill with a model whose fork ends in the session starts on that model", async () => {
+  // arrange
+  const session = fauxModel("faux-1");
+  const haiku = fauxModel("claude-haiku-5-5");
+  const { outcome, settings } = modelFork("haiku");
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(
+      GREET_BLOCK,
+      settings,
+      It.matches((target) => target === haiku),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  const registry = registryOnce(ctx, session, [session, haiku]);
+  const forks = forksEnding({ kind: "inline", reason: "not-loaded" }, ctx, {
+    ...FORK_START,
+    settings,
+    model: haiku,
+  });
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(2);
+  const { pi, input } = registerWithInvoker(forkingInvoker(outcome), {
+    forks,
+    record,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+  when(() => {
+    pi.appendEntry("claude-plugin", {
+      schemaVersion: 1,
+      kind: "diagnostic",
+      origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+      severity: "warning",
+      needsReload: false,
+      header: "The skill /skill:demo-greet ran in this session, not in a child.",
+      lines: ["pi-subagents did not answer."],
+    });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(registry);
+  verify(record);
+});
+
+test("D-RG7-03 / D-RG7-06: a typed fork with a model pi does not have warns once, gives its fork no model, and ends in the session on the session's model", async () => {
+  // arrange
+  const session = fauxModel("faux-1");
+  const { outcome, settings } = modelFork("banana");
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(GREET_BLOCK, settings, undefined);
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  const registry = registryOnce(ctx, session, [session]);
+  const forks = forksEnding({ kind: "inline", reason: "not-loaded" }, ctx, {
+    ...FORK_START,
+    settings,
+  });
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(3);
+  const { pi, input } = registerWithInvoker(forkingInvoker(outcome), {
+    forks,
+    record,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(3);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+  expectNotificationRun(pi);
+  const entry = (header: string, line: string): unknown => ({
+    schemaVersion: 1,
+    kind: "diagnostic",
+    origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+    severity: "warning",
+    needsReload: false,
+    header,
+    lines: [line],
+  });
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      entry(
+        "The skill /skill:demo-greet runs on this session's model.",
+        'pi has no model named "banana".',
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      entry(
+        "The skill /skill:demo-greet ran in this session, not in a child.",
+        "pi-subagents did not answer.",
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(registry);
+  verify(record);
+});
 
 test("NFR-2: a fork that throws is reported as a usage error and the line is handled", async () => {
   // arrange

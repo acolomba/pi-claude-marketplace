@@ -46,6 +46,7 @@ async function startWithCompanions(
     readonly workingSubdirectory?: string;
     readonly toolAllowlist?: readonly string[];
     readonly reasoningModel?: true;
+    readonly models?: readonly string[];
   } = {},
 ): Promise<void> {
   const [header, ...rows] = table.raw();
@@ -91,6 +92,15 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
     await startWithCompanions(this, table, "trusted", { reasoningModel: true });
+  },
+);
+
+// D-RG7-06: a fork's child runs on a model of the scripted model's own.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string, table: DataTable) {
+    await startWithCompanions(this, table, "trusted", { models: [model] });
   },
 );
 

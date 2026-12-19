@@ -429,3 +429,67 @@ Feature: Skill run model
     Then the model calls run on these models:
       | call | model       |
       | 1    | faux/faux-1 |
+
+  Scenario: A typed skill that forks with a model runs its child on that model and keeps the session's model
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      model: haiku
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+    Then pi's model is "faux/faux-1"
+
+  Scenario: A typed skill with a model that forks without pi-subagents runs in the session on that model and gives the session its model back
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      model: haiku
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the turn reports this warning diagnostic:
+      | header | The skill /skill:demo-fork ran in this session, not in a child. |
+      | line   | pi-subagents did not answer.                                    |
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+    Then pi's model is "faux/faux-1"

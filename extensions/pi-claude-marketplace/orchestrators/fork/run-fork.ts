@@ -50,6 +50,11 @@
 // D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
 // the skill's effort wins over that agent's own thinking level.
 //
+// D-RG7-06: the start's model, which the edge resolved from Pi's registry,
+// wins over that agent's own model in both lanes. The definition names it as
+// `<provider>/<id>`, never as the author wrote it, and a start with no model
+// keeps the agent's own.
+//
 // D-RG6-03 / HEVT-06: the main session runs SubagentStart once pi-subagents
 // answers the delegation, then SubagentStop for a completed fork or
 // StopFailure for a failed one, with Claude Code's name of the fork's agent.
@@ -87,6 +92,7 @@ import {
 } from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
 
+import type { ModelRef } from "../../domain/claude-model.ts";
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
 import type { ForkFrontmatter, ForkToolEnd } from "../../domain/fork-plan.ts";
 import type { RunSettings } from "../../domain/run-settings.ts";
@@ -117,6 +123,12 @@ export interface ForkStart {
   readonly mode: ExtensionMode;
   /** The signal that stops the wait, such as the abort signal of the tool call that started it. */
   readonly stop?: AbortSignal | undefined;
+  /**
+   * D-RG7-06: the model of Pi's registry, with a key, that the start's
+   * `model` value names; none for no value, `inherit`, or a value that
+   * cannot run.
+   */
+  readonly model?: ModelRef | undefined;
 }
 
 /** How a fork ended: in the session instead, with the child's result, or at shutdown. */
@@ -250,13 +262,16 @@ function launchRules(start: ForkStart, openLimits: () => readonly string[]): rea
 
 // D-RG6-04: the skill's effort replaces the agent's own thinking level, and
 // the child loads the entry that judges its tool calls when its file is there.
+// D-RG7-06: the start's model replaces the agent's own model.
 function childDefinition(
   definition: ForkAgentDefinition,
+  start: ForkStart,
   thinking: string | undefined,
   withEntry: boolean,
 ): ForkAgentDefinition {
   return {
     ...definition,
+    ...(start.model === undefined ? {} : { model: `${start.model.provider}/${start.model.id}` }),
     ...(thinking === undefined ? {} : { thinking }),
     ...(withEntry ? { subagentOnlyExtensions: [FORK_CHILD_ENTRY] } : {}),
   };
@@ -603,7 +618,7 @@ export function createForkRunner(
     const thinking = forkThinking(start.settings?.effort);
     if (!waits) {
       const forkBinding = { claudeAgent: claudeName, skill: start.name, rules };
-      const childAgent = childDefinition(definition, thinking, rules.length > 0);
+      const childAgent = childDefinition(definition, start, thinking, rules.length > 0);
       return launched(start, requestId, agent, childAgent, forkBinding);
     }
 
@@ -624,7 +639,7 @@ export function createForkRunner(
         requestId,
         agent,
         claudeName,
-        childDefinition(definition, thinking, withEntry),
+        childDefinition(definition, start, thinking, withEntry),
         markWatch(agent, slot, withEntry ? check : "none"),
       );
     } finally {

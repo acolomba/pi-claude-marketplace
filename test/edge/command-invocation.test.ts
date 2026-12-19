@@ -6,6 +6,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { registerCommandInvocation } from "../../extensions/pi-claude-marketplace/edge/command-invocation.ts";
 
+import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
@@ -658,31 +659,34 @@ const REVIEW_START: ForkStart = {
   cwd: "/workspace",
   projectTrusted: true,
   mode: "tui",
+  model: undefined,
 };
 
 /**
  * An invocation whose command forks, a context that also gives the fork its
- * mode, and the terminal UI that shows the fork's wait.
+ * mode, the terminal UI that shows the warnings with the headers
+ * `startWarnings` before the fork, and the terminal UI that shows the fork's
+ * wait.
  */
-function forkingInvocation(): {
+function forkingInvocation(
+  settings: RunSettings = { effort: "high", limits: [] },
+  startWarnings: readonly string[] = [],
+): {
   invoke: CommandInvoker;
   ctx: ExtensionContext;
+  startUi: ExtensionContext["ui"];
   waitUi: ExtensionContext["ui"];
 } {
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({
-      kind: "send",
-      text: "Greet Ada.",
-      settings: { effort: "high", limits: [] },
-      fork: REVIEW_FORK,
-    })
+    .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: REVIEW_FORK })
     .times(1);
   const ctx = invocationContext();
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(1);
-  return { invoke, ctx, waitUi: expectWaitUi(ctx) };
+  const startUi = warningUi(ctx, startWarnings);
+  return { invoke, ctx, startUi, waitUi: expectWaitUi(ctx) };
 }
 
 /** The terminal wait UI of the typed fork `/demo:greet`, opened and closed once. */
@@ -715,13 +719,13 @@ function expectWaitUi(ctx: ExtensionContext): ExtensionContext["ui"] {
   return ui;
 }
 
-/** A runner whose one fork of `REVIEW_START` from `ctx` ends with `end`. */
-function forksEnding(ctx: ExtensionContext, end: ForkEnd): ForkRunner {
+/** A runner whose one fork of `start` from `ctx` ends with `end`. */
+function forksEnding(ctx: ExtensionContext, end: ForkEnd, start = REVIEW_START): ForkRunner {
   const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
   when(() =>
     forks.run(
       // The typed wait adds its own stop signal to the start.
-      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, REVIEW_START)),
+      It.matches(({ stop: _stop, ...rest }: ForkStart) => isDeepStrictEqual(rest, start)),
       It.matches((value) => value === ctx),
     ),
   )
@@ -816,6 +820,189 @@ test("D-RG6-05: a command whose fork pi-subagents does not take sends its filled
   assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
   verify(record);
   verify(forks);
+  verify(ui);
+  verify(waitUi);
+});
+
+/** A registry that `ctx` gives once, listing `models` with a key, with `session` as its model. */
+function registryOnce(
+  ctx: ExtensionContext,
+  session: RegistryModel,
+  models: readonly RegistryModel[],
+): ExtensionContext["modelRegistry"] {
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([...models])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([...models])
+    .times(1);
+  return registry;
+}
+
+test("D-RG7-06: a typed command that forks with a model resolves it once and gives its fork that model", async () => {
+  // arrange
+  const session = registryModel("faux-1");
+  const haiku = registryModel("claude-haiku-5-5");
+  const settings: RunSettings = { effort: "high", limits: [], model: "haiku" };
+  const { invoke, ctx, waitUi } = forkingInvocation(settings);
+  const registry = registryOnce(ctx, session, [session, haiku]);
+  const forks = forksEnding(
+    ctx,
+    { kind: "result", status: "completed", text: "Greeted." },
+    { ...REVIEW_START, settings, model: haiku },
+  );
+  const { pi, input } = register(
+    invoke,
+    () => {
+      throw new Error("a fork with a result must not open a notification run");
+    },
+    mock<PendingStarts>({ exactParams: true, name: "run record" }),
+    forks,
+  );
+  expectInvocationReads(pi);
+  when(() => {
+    pi.sendMessage(
+      {
+        customType: "claude-fork-result",
+        content: "/demo:greet\n\nGreeted.",
+        display: true,
+        details: { status: "completed" },
+      },
+      { triggerTurn: false },
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "handled" });
+  verify(pi);
+  verify(forks);
+  verify(ctx);
+  verify(registry);
+  verify(waitUi);
+});
+
+/** A terminal UI on `ctx` that shows exactly the warnings whose headers are `headers`. */
+function warningUi(ctx: ExtensionContext, headers: readonly string[]): ExtensionContext["ui"] {
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  for (const header of headers) {
+    when(() => ctx.mode)
+      .thenReturn("tui")
+      .times(1);
+    when(() => ctx.ui)
+      .thenReturn(ui)
+      .times(1);
+    when(() => {
+      ui.notify(
+        It.matches((text: string) => text.includes(header)),
+        "warning",
+      );
+    })
+      .thenReturn()
+      .times(1);
+  }
+
+  return ui;
+}
+
+const INLINE_HEADER = "The command /demo:greet ran in this session, not in a child.";
+
+test("D-RG7-06: a typed command with a model whose fork ends in the session starts on that model", async () => {
+  // arrange
+  const session = registryModel("faux-1");
+  const haiku = registryModel("claude-haiku-5-5");
+  const settings: RunSettings = { effort: "high", limits: [], model: "haiku" };
+  const { invoke, ctx, waitUi } = forkingInvocation(settings);
+  const registry = registryOnce(ctx, session, [session, haiku]);
+  const forks = forksEnding(
+    ctx,
+    { kind: "inline", reason: "not-loaded" },
+    { ...REVIEW_START, settings, model: haiku },
+  );
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(
+      "Greet Ada.",
+      settings,
+      It.matches((target) => target === haiku),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const ui = warningUi(ctx, [INLINE_HEADER]);
+  const { pi, input } = register(invoke, () => "invocation-1", record, forks);
+  expectInvocationReads(pi, 2);
+  expectNotificationRun(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  verify(record);
+  verify(forks);
+  verify(registry);
+  verify(ui);
+  verify(waitUi);
+});
+
+test("D-RG7-03 / D-RG7-06: a typed command fork with a model pi does not have warns once, gives its fork no model, and ends in the session on the session's model", async () => {
+  // arrange
+  const session = registryModel("faux-1");
+  const settings: RunSettings = { effort: "high", limits: [], model: "banana" };
+  const { invoke, ctx, startUi, waitUi } = forkingInvocation(settings, [
+    "The command /demo:greet runs on this session's model.",
+  ]);
+  const registry = registryOnce(ctx, session, [session]);
+  const forks = forksEnding(
+    ctx,
+    { kind: "inline", reason: "not-loaded" },
+    { ...REVIEW_START, settings },
+  );
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect("Greet Ada.", settings, undefined);
+  })
+    .thenReturn()
+    .times(1);
+  const ui = warningUi(ctx, [INLINE_HEADER]);
+  const { pi, input } = register(invoke, () => "invocation-1", record, forks);
+  expectInvocationReads(pi, 3);
+  expectNotificationRun(pi);
+  expectNotificationRun(pi);
+
+  // act
+  const outcome = await input(
+    { type: "input", text: "/demo:greet Ada", source: "interactive" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  verify(record);
+  verify(forks);
+  verify(registry);
+  verify(startUi);
   verify(ui);
   verify(waitUi);
 });

@@ -246,14 +246,16 @@ export function registerSkillAliases(
       return inline();
     }
 
-    // FMRUN-05 / D-RG7-01: a typed skill that does not fork runs on its
-    // model; D-RG7-03: one that cannot run warns once.
+    // FMRUN-05 / D-RG7-01: a typed skill runs on its model, resolved once per
+    // start; D-RG7-03: one that cannot run warns once. D-RG7-06: a fork's
+    // child runs on it, and a fork that ends in the session runs there on it.
     const subject: ForkSubject = { kind: "skill", shown: typed, commandId: "skill" };
-    if (outcome.fork === undefined) {
-      return inline(resolveRunModel(pi, ctx, outcome.settings?.model, subject, createInvocationId));
+    const { fork, settings } = outcome;
+    const model = resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId);
+    if (fork === undefined) {
+      return inline(model);
     }
 
-    const { fork, settings } = outcome;
     try {
       return await runTypedFork(
         pi,
@@ -268,9 +270,10 @@ export function registerSkillAliases(
           cwd,
           projectTrusted,
           mode,
+          model,
         },
         subject,
-        inline,
+        () => inline(model),
         createInvocationId,
       );
     } catch (error) {

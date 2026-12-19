@@ -889,8 +889,9 @@ test("D-RG6-03: a fork that names an unknown agent registers the general-purpose
 });
 
 // A plugin agent `demo:reviewer` in the user scope of a temporary agent
-// directory, whose generated file sets the thinking level `low`.
-async function reviewerScope(t: TestContext): Promise<string> {
+// directory, whose generated file sets the thinking level `low` and the
+// frontmatter lines `extra`.
+async function reviewerScope(t: TestContext, extra = ""): Promise<string> {
   const environment = await createHermeticEnvironment(t, "fork-run-");
   const root = environment.agentDir;
   const file = path.join(root, "agents", "pi-claude-marketplace-demo-reviewer.md");
@@ -920,7 +921,7 @@ async function reviewerScope(t: TestContext): Promise<string> {
   );
   await writeFile(
     file,
-    "---\nname: demo:reviewer\ndescription: Reviews.\nthinking: low\n---\n\nYou review.\n",
+    `---\nname: demo:reviewer\ndescription: Reviews.\nthinking: low\n${extra}---\n\nYou review.\n`,
   );
   return environment.cwd;
 }
@@ -968,6 +969,73 @@ test("D-RG6-04: a skill with no effort keeps the plugin agent's own thinking lev
   assert.deepStrictEqual(registeredAgent(bus), {
     name: "demo:reviewer-fork-1a2b3c4d",
     definition: { ...REVIEWER, thinking: "low", ...CHILD_ENTRY },
+  });
+});
+
+const HAIKU = { provider: "faux", id: "claude-haiku-5-5" };
+
+test("D-RG7-06: a waiting fork with a model registers its agent on that model as provider and id", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  const end = await runner.run({ ...START, model: HAIKU }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: AGENT,
+    definition: { ...generalPurposeAgent(), model: "faux/claude-haiku-5-5", ...CHILD_ENTRY },
+  });
+});
+
+test("D-RG7-06: a background fork with a model registers its agent on that model as provider and id", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });
+
+  // act
+  const end = await runner.run({ ...BACKGROUND_START, model: HAIKU }, CTX);
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  assert.deepStrictEqual(registeredAgent(bus).definition, {
+    ...generalPurposeAgent(),
+    model: "faux/claude-haiku-5-5",
+    thinking: "high",
+    ...CHILD_ENTRY,
+  });
+});
+
+test("D-RG7-06: the skill's model replaces the model of the plugin agent's own file", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t, "model: claude-opus-5-5\n");
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run(
+    { ...START, cwd, fork: { agent: "demo:reviewer", waits: true }, model: HAIKU },
+    CTX,
+  );
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: "demo:reviewer-fork-1a2b3c4d",
+    definition: { ...REVIEWER, model: "faux/claude-haiku-5-5", thinking: "low", ...CHILD_ENTRY },
+  });
+});
+
+test("D-RG7-06: a start with no model keeps the model of the plugin agent's own file", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t, "model: claude-opus-5-5\n");
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  await runner.run({ ...START, cwd, fork: { agent: "demo:reviewer", waits: true } }, CTX);
+
+  // assert
+  assert.deepStrictEqual(registeredAgent(bus), {
+    name: "demo:reviewer-fork-1a2b3c4d",
+    definition: { ...REVIEWER, model: "claude-opus-5-5", thinking: "low", ...CHILD_ENTRY },
   });
 });
 

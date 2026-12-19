@@ -141,11 +141,13 @@ export function registerCommandInvocation(
       return result;
     };
 
-    // FMRUN-05 / D-RG7-01: a typed command that does not fork runs on its
-    // model; D-RG7-03: one that cannot run warns once.
+    // FMRUN-05 / D-RG7-01: a typed command runs on its model, resolved once
+    // per start; D-RG7-03: one that cannot run warns once. D-RG7-06: a fork's
+    // child runs on it, and a fork that ends in the session runs there on it.
     const subject: ForkSubject = { kind: "command", shown: request.typed, commandId: request.name };
+    const model = resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId);
     if (fork === undefined) {
-      return inline(resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId));
+      return inline(model);
     }
 
     try {
@@ -162,9 +164,10 @@ export function registerCommandInvocation(
           cwd: request.cwd,
           projectTrusted: request.projectTrusted,
           mode: ctx.mode,
+          model,
         },
         subject,
-        inline,
+        () => inline(model),
         createInvocationId,
       );
     } catch (error) {
