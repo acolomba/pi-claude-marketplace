@@ -468,6 +468,7 @@ Feature: Skill run model
       | call | model                 |
       | 1    | faux/claude-haiku-5-5 |
     Then pi's model is "faux/faux-1"
+    Then the session holds no entry of the type "claude-run-settings"
 
   Scenario: A typed skill with a model that forks without pi-subagents runs in the session on that model and gives the session its model back
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"

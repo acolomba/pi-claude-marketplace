@@ -119,6 +119,7 @@ Feature: Slash command run model
       | call | model                 |
       | 1    | faux/claude-haiku-5-5 |
     Then pi's model is "faux/faux-1"
+    Then the session holds no entry of the type "claude-run-settings"
 
   Scenario: The model's run_plugin_command call for a command that forks with a model pi does not have runs its child on the session's model and warns once
     Given pi runs with the scripted model and these companions:
