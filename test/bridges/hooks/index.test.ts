@@ -17,9 +17,15 @@ import { describe, test } from "node:test";
 
 import { createHooksHydration as definingCreateHooksHydration } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
+  idleNotificationDelayMs as definingIdleNotificationDelayMs,
+  startUnrefIdleTimer as definingStartUnrefIdleTimer,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts";
+import {
   createHooksHydration,
+  idleNotificationDelayMs,
   readHooksJson,
   removeHookConfig,
+  startUnrefIdleTimer,
   writeHookConfig,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { createHooksRuntime as definingCreateHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
@@ -58,6 +64,8 @@ void ("accumulateStream" satisfies Public<"accumulateStream">);
 void ("assertNoSymlinkEscapeInHooksSubtree" satisfies Public<"assertNoSymlinkEscapeInHooksSubtree">);
 // @ts-expect-error the barrel keeps assertSymlinkEntryContained internal
 void ("assertSymlinkEntryContained" satisfies Public<"assertSymlinkEntryContained">);
+// @ts-expect-error the barrel keeps createIdleClock internal
+void ("createIdleClock" satisfies Public<"createIdleClock">);
 // @ts-expect-error the barrel keeps compileIfPredicate internal
 void ("compileIfPredicate" satisfies Public<"compileIfPredicate">);
 // @ts-expect-error the barrel keeps currentEpoch internal
@@ -76,6 +84,8 @@ void ("normalizeSeconds" satisfies Public<"normalizeSeconds">);
 void ("parsedConfigCache" satisfies Public<"parsedConfigCache">);
 // @ts-expect-error the barrel keeps parsedConfigEntries internal
 void ("parsedConfigEntries" satisfies Public<"parsedConfigEntries">);
+// @ts-expect-error the barrel keeps registerIdleNotification internal
+void ("registerIdleNotification" satisfies Public<"registerIdleNotification">);
 // @ts-expect-error the barrel keeps readEntriesOrSkip internal
 void ("readEntriesOrSkip" satisfies Public<"readEntriesOrSkip">);
 // @ts-expect-error the barrel keeps readSymlinkTargetSafe internal
@@ -118,6 +128,32 @@ describe("createHooksRuntime", () => {
 
     // assert
     assert.strictEqual(hooksCreateHooksRuntime, expectedCreateHooksRuntime);
+  });
+});
+
+describe("idleNotificationDelayMs", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedIdleNotificationDelayMs = definingIdleNotificationDelayMs;
+
+    // act
+    const hooksIdleNotificationDelayMs = idleNotificationDelayMs;
+
+    // assert
+    assert.strictEqual(hooksIdleNotificationDelayMs, expectedIdleNotificationDelayMs);
+  });
+});
+
+describe("startUnrefIdleTimer", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedStartUnrefIdleTimer = definingStartUnrefIdleTimer;
+
+    // act
+    const hooksStartUnrefIdleTimer = startUnrefIdleTimer;
+
+    // assert
+    assert.strictEqual(hooksStartUnrefIdleTimer, expectedStartUnrefIdleTimer);
   });
 });
 

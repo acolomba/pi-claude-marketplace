@@ -7410,11 +7410,7 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
       : [];
   }
 
-  if (
-    claudeEvent === "SubagentStart" ||
-    claudeEvent === "SubagentStop" ||
-    claudeEvent === "Notification"
-  ) {
+  if (claudeEvent === "SubagentStart" || claudeEvent === "SubagentStop") {
     return [];
   }
 
@@ -7422,10 +7418,14 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
 }
 
 // The Pi events one test of the event policy fires, and what it reads back.
+// The bridge registers with the idle clock, whose timer keeps its callbacks in
+// `idleTimers`; its sites come first among the bridge's `input`,
+// `session_shutdown`, and `agent_settled` sites (D-RG9-01).
 interface PolicyRun {
   readonly registrations: readonly RecordedRegistration[];
   readonly context: ExtensionContext;
   readonly dispatched: readonly BucketAEvent[];
+  readonly idleTimers: ReadonlyArray<() => void>;
 }
 
 async function fireSettle(run: PolicyRun, stopReason: "stop" | "error"): Promise<void> {
@@ -7438,7 +7438,7 @@ async function fireSettle(run: PolicyRun, stopReason: "stop" | "error"): Promise
     { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
     context,
   );
-  await registeredHandler(registrations, "agent_settled")({ type: "agent_settled" }, context);
+  await registeredHandler(registrations, "agent_settled", 1)({ type: "agent_settled" }, context);
 }
 
 async function fireToolResult(run: PolicyRun, isError: boolean): Promise<void> {
@@ -7476,6 +7476,23 @@ async function fireModelSelect(run: PolicyRun): Promise<void> {
   }
 }
 
+// A run that ends in the terminal arms the idle clock, and its timer fires.
+async function fireIdle(run: PolicyRun): Promise<void> {
+  await registeredHandler(run.registrations, "agent_settled")(
+    { type: "agent_settled", aborted: false },
+    // A spread would read the context's guarded getters.
+    Object.assign(Object.create(run.context) as ExtensionContext, { mode: "tui" }),
+  );
+  for (const fire of run.idleTimers) {
+    fire();
+  }
+
+  // The fire returns before the hook runs, so the test yields until it starts.
+  for (let turn = 0; turn < 50 && run.dispatched.length === 0; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 // The Pi events that would run each admitted event's hooks.
 const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   SessionStart: async ({ registrations, context }) => {
@@ -7485,16 +7502,17 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
     );
   },
   UserPromptSubmit: async ({ registrations, context }) => {
-    await registeredHandler(registrations, "input")(
-      { type: "input", text: "hello", source: "interactive" },
-      context,
-    );
+    await registeredHandler(
+      registrations,
+      "input",
+      1,
+    )({ type: "input", text: "hello", source: "interactive" }, context);
   },
   UserPromptExpansion: async ({ registrations, context }) => {
     await registeredHandler(
       registrations,
       "input",
-      1,
+      2,
     )({ type: "input", text: "/demo:deploy staging", source: "interactive" }, context);
   },
   PreToolUse: async ({ registrations, context }) => {
@@ -7518,10 +7536,11 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
     );
   },
   SessionEnd: async ({ registrations, context }) => {
-    await registeredHandler(registrations, "session_shutdown")(
-      { type: "session_shutdown", reason: "quit" },
-      context,
-    );
+    await registeredHandler(
+      registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, context);
   },
   Stop: (run) => fireSettle(run, "stop"),
   StopFailure: (run) => fireSettle(run, "error"),
@@ -7529,8 +7548,8 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   // HEVT-05, HEVT-06: no event the router registers runs either one.
   SubagentStart: (run) => fireSettle(run, "stop"),
   SubagentStop: (run) => fireSettle(run, "stop"),
-  // D-RG9-01: no event the router registers runs it.
-  Notification: (run) => fireSettle(run, "stop"),
+  // D-RG9-01: the idle clock runs it in the main terminal session only.
+  Notification: fireIdle,
 };
 
 for (const child of [false, true]) {
@@ -7551,6 +7570,7 @@ for (const child of [false, true]) {
         const runtime = createHooksRuntime();
         const { pi, registrations, messages } = makeRecordingPi();
         const dispatched: BucketAEvent[] = [];
+        const idleTimers: Array<() => void> = [];
         await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
           cwd: root,
           executor: (entry) => {
@@ -7559,6 +7579,17 @@ for (const child of [false, true]) {
           },
           resolveTypedExpansion: () =>
             Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
+          idleNotification: {
+            delayMs: 60_000,
+            timer: (fire) => {
+              idleTimers.push(fire);
+              return () => undefined;
+            },
+            backgroundRuns: {
+              backgroundRunning: () => false,
+              onBackgroundIdle: () => () => undefined,
+            },
+          },
         });
         const entry: RoutingEntry = {
           ...preToolUseEntry("policy-plugin", root),
@@ -7589,6 +7620,7 @@ for (const child of [false, true]) {
           registrations,
           context: makeContext(root, root),
           dispatched,
+          idleTimers,
         });
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
@@ -7597,6 +7629,51 @@ for (const child of [false, true]) {
     );
   }
 }
+
+test("D-RG9-01: with the idle clock the bridge registers its four sites right after session_start", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-idle-sites-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd: root,
+    idleNotification: {
+      delayMs: 60_000,
+      timer: () => () => undefined,
+      backgroundRuns: { backgroundRunning: () => false, onBackgroundIdle: () => () => undefined },
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    registrations.map(({ event }) => event),
+    [
+      "session_start",
+      "agent_settled",
+      "agent_start",
+      "input",
+      "session_shutdown",
+      "session_shutdown",
+      "session_before_compact",
+      "session_compact",
+      "input",
+      "input",
+      "tool_call",
+      "tool_execution_update",
+      "tool_result",
+      "before_agent_start",
+      "turn_start",
+      "turn_end",
+      "agent_end",
+      "agent_before_settle",
+      "agent_settled",
+      "model_select",
+      "input",
+    ],
+  );
+});
 
 test(
   "D-RG7-05: a switch to the model that the bridge's ownModelSwitches mark holds runs no PostModelSwitch hook",
@@ -7637,7 +7714,12 @@ test(
     ]);
 
     // act
-    await fireModelSelect({ registrations, context: makeContext(root, root), dispatched });
+    await fireModelSelect({
+      registrations,
+      context: makeContext(root, root),
+      dispatched,
+      idleTimers: [],
+    });
 
     // assert
     assert.deepStrictEqual(

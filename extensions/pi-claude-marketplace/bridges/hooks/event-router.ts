@@ -95,6 +95,7 @@ import {
   userMessageText,
 } from "./event-adapters.ts";
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
+import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
 import { createLateSessionStartLedger, type LateSessionStartLedger } from "./late-session-start.ts";
 import {
@@ -155,6 +156,7 @@ import type {
   HookExecutor,
 } from "./dispatch.ts";
 import type { FollowUpTurnEnd } from "./event-adapters.ts";
+import type { IdleNotificationOptions } from "./idle-notification.ts";
 import type { ClaudeSessionStartEvent, SessionLaunchFacts } from "./payloads/session-start.ts";
 import type { HooksRuntime } from "./runtime.ts";
 import type { SubagentStart } from "./subagent-start.ts";
@@ -990,6 +992,13 @@ export interface RegisterHooksBridgeOptions {
    * PostModelSwitch hook. A registration without one skips no switch.
    */
   readonly ownModelSwitches?: OwnModelSwitches;
+  /**
+   * D-RG9-01: the idle clock's delay, timer, and background runs. The
+   * extension factory passes them, so a run that ends in the terminal runs the
+   * idle Notification hooks after the delay. A registration without them
+   * registers no idle site.
+   */
+  readonly idleNotification?: IdleNotificationOptions;
 }
 
 /** Hooks hydration operations bound to one required state reader. */
@@ -1724,7 +1733,10 @@ function sessionCompactCallback(
  *      UserPromptExpansion dispatch for a line `opts.resolveTypedExpansion`
  *      names, D-PG6-18) plus a THIRD `input` subscription (the STOP-07
  *      loop-protection reset, distinct from both dispatch handlers, which
- *      also tells the run phase of a queued steer or follow-up). The eight
+ *      also tells the run phase of a queued steer or follow-up). With
+ *      `opts.idleNotification`, the idle clock's four sites (`agent_settled`,
+ *      `agent_start`, `input`, `session_shutdown`, D-RG9-01) register right
+ *      after `session_start`, through `registerIdleNotification`. The eight
  *      per-Pi-event Claude buckets fan out from 7 Pi event surfaces because
  *      `tool_result` splits on `event.isError` between the PostToolUse and
  *      PostToolUseFailure buckets (D-59-01); the Stop / StopFailure buckets
@@ -1909,6 +1921,18 @@ async function registerHooksBridgeWith(
         }
       };
     }),
+  );
+  // D-RG9-01: the idle arm registers before the settle handler below, so the
+  // clock starts at the run's end, before the StopFailure hooks.
+  registerIdleNotification(
+    pi,
+    {
+      runtime,
+      isCurrent: generationIsCurrent,
+      inCurrentSession: () => dispatchesInCurrentSession("Notification"),
+      executor: opts.executor,
+    },
+    opts.idleNotification,
   );
   pi.on(
     "session_shutdown",

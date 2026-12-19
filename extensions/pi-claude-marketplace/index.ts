@@ -5,7 +5,9 @@ import {
   createForkHookObserver,
   createHooksRouting,
   createHooksRuntime,
+  idleNotificationDelayMs,
   readHooksJson,
+  startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
@@ -278,12 +280,19 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   //
   // HOOKLATESS-D1: the registration returns the late SessionStart run that the
   // load calls. D-RG7-05: the bridge reads the run record's mark, so the
-  // record's own model switches run no PostModelSwitch hook.
+  // record's own model switches run no PostModelSwitch hook. D-RG9-01,
+  // D-RG9-04: the idle clock reads its delay once here and holds while the
+  // bus reports a running background child.
   const hooksBridge = await hooksHydration.registerHooksBridge(pi, {
     cwd: homedir(),
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
+    idleNotification: {
+      delayMs: idleNotificationDelayMs(process.env),
+      timer: startUnrefIdleTimer,
+      backgroundRuns: subagentBus,
+    },
   });
 
   async function prepareResources(

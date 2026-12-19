@@ -18,9 +18,11 @@
 // hand these cases the bridge's callback and fail them.
 //
 // The same holds for the background update's two listeners: its `input`
-// listener is the SIXTH `input` expectation and its `session_shutdown` listener
-// is the SECOND `session_shutdown` one, both declared where `index.ts`
-// registers them, after the session-environment listener.
+// listener is the SEVENTH `input` expectation and its `session_shutdown`
+// listener is the THIRD `session_shutdown` one, both declared where `index.ts`
+// registers them, after the session-environment listener. The idle clock's
+// four listeners come right after the bridge's `session_start` one, because
+// the bridge registers them there (D-RG9-01).
 //
 // This suite reads `createNotificationBoundary` from `test/edge/`, so it is a
 // cross-tier consumer of that helper alongside the four already recorded ones.
@@ -97,7 +99,11 @@ import type {
   ToolResultEvent,
 } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Notification } from "./edge/notification-boundary.ts";
-import type { TurnEndEvent, TurnStartEvent } from "@earendil-works/pi-coding-agent";
+import type {
+  AgentStartEvent,
+  TurnEndEvent,
+  TurnStartEvent,
+} from "@earendil-works/pi-coding-agent";
 
 /**
  * The listener shape every `on` overload accepts. Each overload declares
@@ -497,6 +503,29 @@ async function loadExtension(
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {
     pi.on("session_start", bridgeSessionStartListener);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("idle clock arm"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("agent_start", It.willCapture<EventListener<AgentStartEvent>>("idle clock new run"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("input", It.willCapture<EventListener<InputEvent>>("idle clock input"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on(
+      "session_shutdown",
+      It.willCapture<EventListener<SessionShutdownEvent>>("idle clock shutdown"),
+    );
   })
     .thenReturn()
     .times(1);
