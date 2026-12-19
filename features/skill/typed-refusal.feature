@@ -60,3 +60,31 @@ Feature: Skill typed refusal
       This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for
       you.
       """
+
+  Scenario: A skill that the user may not type, typed while a run is open, adds nothing to the run, and the run's next model call holds the refusal
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
+      """
+      ---
+      name: quiet
+      description: Works in the background.
+      user-invocable: false
+      ---
+
+      Do the quiet work.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                           |
+      |       | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Done. |      |                                                                                                                     |
+    When the user prompts "Wait for the tool." and types "/skill:demo-quiet" once the running tool has created "tool-running", which pi handles at once
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                          |
+      | 1    | user        | Wait for the tool.                                                                                                                            |
+      | 2    | user        | Wait for the tool.                                                                                                                            |
+      | 2    | assistant   | tool call bash {"command":"touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"}             |
+      | 2    | tool result | bash returned: (no output)                                                                                                                    |
+      | 2    | user        | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you. |

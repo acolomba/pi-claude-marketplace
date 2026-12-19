@@ -524,23 +524,42 @@ When(
   },
 );
 
+async function promptAndSteerWhileToolRuns(
+  world: ScenarioWorld,
+  text: string,
+  steerText: string,
+  marker: string,
+  disposition: string,
+): Promise<void> {
+  await promptAndActWhileToolRuns(world, text, marker, async () => {
+    const steered = await world.pi.request({
+      type: "prompt",
+      message: expandTokens(steerText, world.tokens),
+      streamingBehavior: "steer",
+    });
+    assert.strictEqual(
+      promptDisposition(steered.response),
+      disposition,
+      JSON.stringify(steered.response),
+    );
+  });
+}
+
 // D-RG5-01: the steer is queued while the tool still runs, so it joins the
 // run instead of starting one, however slow the machine is.
 When(
   "the user prompts {string} and steers with {string} once the running tool has created {string}",
   async function (this: ScenarioWorld, text: string, steerText: string, marker: string) {
-    await promptAndActWhileToolRuns(this, text, marker, async () => {
-      const queued = await this.pi.request({
-        type: "prompt",
-        message: expandTokens(steerText, this.tokens),
-        streamingBehavior: "steer",
-      });
-      assert.strictEqual(
-        promptDisposition(queued.response),
-        "queued",
-        JSON.stringify(queued.response),
-      );
-    });
+    await promptAndSteerWhileToolRuns(this, text, steerText, marker, "queued");
+  },
+);
+
+// D-RG8-01: Pi runs the `input` handlers before it queues a line typed during
+// a run, so a refused line is handled at once and joins nothing.
+When(
+  "the user prompts {string} and types {string} once the running tool has created {string}, which pi handles at once",
+  async function (this: ScenarioWorld, text: string, typed: string, marker: string) {
+    await promptAndSteerWhileToolRuns(this, text, typed, marker, "handled");
   },
 );
 
