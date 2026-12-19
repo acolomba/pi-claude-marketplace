@@ -166,12 +166,17 @@ export type RemoveMarketplaceNotifications =
  * AFILE-04: the `removed` and `partial` arms carry the plugin cascades' MCP
  * config notices in `mcpConfigNotices` for the caller to show, set only when
  * non-empty.
+ *
+ * D-SI-02 / WISO-04: the same arms name in `workflowKept` the unstaged plugins
+ * whose removal left a workflow file in place, because the other scope claims
+ * it too or its claims could not be read. Set only when non-empty.
  */
 export type RemoveMarketplaceOutcome =
   | {
       readonly status: "removed";
       readonly name: string;
       readonly unstaged: readonly string[];
+      readonly workflowKept?: readonly string[];
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     }
   | {
@@ -191,6 +196,7 @@ export type RemoveMarketplaceOutcome =
       readonly name: string;
       readonly unstaged: readonly string[];
       readonly failed: readonly { readonly name: string; readonly reason: ContentReason }[];
+      readonly workflowKept?: readonly string[];
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     };
 
@@ -324,6 +330,33 @@ interface FailedPluginCascade {
   readonly cause: Error;
 }
 
+/** D-SI-02: the outcome's `workflowKept` member, omitted when no plugin kept one. */
+function workflowKeptMember(plugins: readonly string[]): {
+  readonly workflowKept?: readonly string[];
+} {
+  return plugins.length === 0 ? {} : { workflowKept: plugins };
+}
+
+/**
+ * The standalone `(uninstalled)` child row of one unstaged plugin. D-SI-02 /
+ * WISO-04: a plugin listed in `workflowKept` left a workflow file in place, so
+ * its row says so. The row stays `info`, because the uninstall was carried out
+ * in full.
+ */
+function unstagedPluginRow(
+  name: string,
+  workflowKept: readonly string[],
+): PluginUninstalledMessage {
+  return {
+    status: "uninstalled",
+    name,
+    ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
+}
+
 /**
  * RECON-03: route the partial-failure (≥1 plugin cascade failure) arm to
  * either a typed orchestrated outcome OR the standalone notify() row.
@@ -336,6 +369,7 @@ function emitPartialFailure(args: {
   orchestrated: boolean;
   resolvedScope: Scope;
   successfullyUnstaged: readonly string[];
+  workflowKept: readonly string[];
   failedPlugins: readonly FailedPluginCascade[];
   mcpConfigNotices: readonly McpConfigNotice[];
 }): RemoveMarketplaceOutcome {
@@ -344,6 +378,7 @@ function emitPartialFailure(args: {
     orchestrated,
     resolvedScope,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
   } = args;
@@ -361,6 +396,7 @@ function emitPartialFailure(args: {
       name: f.name,
       reason: narrowCascadeFailure(f.cause),
     })),
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
   if (!orchestrated) {
@@ -379,13 +415,7 @@ function emitPartialFailure(args: {
         // carry the granular reasons).
         severity: "error",
         plugins: [
-          ...successfullyUnstaged.map((name): PluginUninstalledMessage => ({
-            status: "uninstalled",
-            name,
-            // D-03/D-06: realized uninstall transition -> info, reloads.
-            severity: "info",
-            needsReload: true,
-          })),
+          ...successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
           ...failedPlugins.map(({ name, cause }): PluginFailedMessage => ({
             status: "failed",
             name,
@@ -408,7 +438,7 @@ function emitPartialFailure(args: {
 /**
  * D-02: hand-rolled per-plugin cascade loop over `entries`, the plugin records
  * the remove takes away. Mutates `record.plugins`, `successfullyUnstaged`,
- * `failedPlugins` and `mcpConfigNotices` in place.
+ * `workflowKept`, `failedPlugins` and `mcpConfigNotices` in place.
  * AFILE-04: every cascade's MCP config notices are kept, from a failed
  * cascade too, because its MCP slot may have rewritten the file before a
  * later slot failed. Extracted from `removeMarketplace` to keep its
@@ -422,6 +452,8 @@ async function cascadePluginsInPlace(args: {
   readonly locations: ScopedLocations;
   readonly cascade: typeof cascadeUnstagePlugin;
   readonly successfullyUnstaged: string[];
+  /** D-SI-02: the unstaged plugins whose cascade left a workflow file in place. */
+  readonly workflowKept: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
 }): Promise<void> {
@@ -432,6 +464,10 @@ async function cascadePluginsInPlace(args: {
     args.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
     if (outcome.ok) {
       successfullyUnstaged.push(pluginName);
+      if (outcome.keptWorkflows !== undefined) {
+        args.workflowKept.push(pluginName);
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- record.plugins is a dynamic-key Record<string, ...>.
       delete record.plugins[pluginName];
       continue;
@@ -840,6 +876,8 @@ async function runRemoveLockBody(args: {
   readonly orchestrated: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
   readonly successfullyUnstaged: string[];
+  /** D-SI-02: the unstaged plugins whose cascade left a workflow file in place. */
+  readonly workflowKept: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly cfgInvalidSentinel: Error;
@@ -852,6 +890,7 @@ async function runRemoveLockBody(args: {
     orchestrated,
     cascade,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
     cfgInvalidSentinel,
@@ -916,6 +955,7 @@ async function runRemoveLockBody(args: {
     locations,
     cascade,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
   };
@@ -1319,6 +1359,7 @@ async function runRemoveOutcome(
   // Per-plugin tracking accumulators captured by the guard closure.
   const failedPlugins: FailedPluginCascade[] = [];
   const successfullyUnstaged: string[] = []; // plugins whose cascade returned ok:true
+  const workflowKept: string[] = []; // the ones among them that left a workflow file in place
   const mcpConfigNotices: McpConfigNotice[] = [];
   let removal: RemoveLockResult = { sourceKind: undefined, recordDeleted: false };
 
@@ -1340,6 +1381,7 @@ async function runRemoveOutcome(
           orchestrated,
           cascade,
           successfullyUnstaged,
+          workflowKept,
           failedPlugins,
           mcpConfigNotices,
           cfgInvalidSentinel,
@@ -1385,13 +1427,14 @@ async function runRemoveOutcome(
       orchestrated,
       resolvedScope: resolved.scope,
       successfullyUnstaged,
+      workflowKept,
       failedPlugins,
       mcpConfigNotices,
     });
   }
 
   if (!orchestrated) {
-    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged);
+    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1399,6 +1442,7 @@ async function runRemoveOutcome(
     status: "removed",
     name: opts.name,
     unstaged: successfullyUnstaged,
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
 }
@@ -1444,19 +1488,14 @@ function emitCleanRemoval(
   opts: RemoveMarketplaceOptions,
   scope: Scope,
   successfullyUnstaged: readonly string[],
+  workflowKept: readonly string[],
 ): void {
   const removedRows: Single<MarketplaceRows<RemoveRowMsg>> = [
     {
       name: opts.name,
       scope,
       status: "removed",
-      plugins: successfullyUnstaged.map((name): PluginUninstalledMessage => ({
-        status: "uninstalled",
-        name,
-        // D-03/D-06: realized uninstall transition -> info, reloads.
-        severity: "info",
-        needsReload: true,
-      })),
+      plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
     },
   ];
   notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, removedRows, undefined, "single");
