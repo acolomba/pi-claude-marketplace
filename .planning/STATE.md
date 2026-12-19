@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-02-PLAN.md
-last_updated: "2026-12-19T19:45:35.973Z"
+stopped_at: Completed 09-03-PLAN.md
+last_updated: "2026-12-19T20:56:34.573Z"
 last_activity: 2026-12-19
-last_activity_desc: Plan 09-02 executed (the subagent bus lists the running background runs; nothing reads it until 09-04); the human verification of Phase 6 is still open
-state_head: 762bcf5413bd037e94279fee2467dd086263aa19
+last_activity_desc: Plan 09-03 executed (the Notification matcher mismatch, one info note per event and matcher, and the background Notification drop); the human verification of Phase 6 is still open
+state_head: 4d6effc7016b6713e9abd38adb46219c9a3c3112
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 71
+  completed_plans: 72
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 2 of 7
-Status: Executing. Plans 09-01 and 09-02 are complete; 09-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-02 executed: the subagent bus lists the background runs that have not ended (`backgroundRunning`, `onBackgroundIdle`), and no production code reads them until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 3 of 7
+Status: Executing. Plans 09-01 to 09-03 are complete; 09-04 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-03 executed: a Notification matcher that cannot match `idle_prompt` gets `{hook matcher mismatch}` and one info note, info keeps one note per event and matcher, and a background Notification hook neither answers nor wakes; no idle hook runs until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -890,6 +890,7 @@ archived milestone artifacts.
 | Phase 08 P04 | 9min | 3 tasks | 10 files |
 | Phase 09 P01 | 17min | 3 tasks | 37 files |
 | Phase 09 P02 | 13min | 2 tasks | 4 files |
+| Phase 09 P03 | 62min | 3 tasks | 16 files |
 
 ## Decisions
 
@@ -1291,6 +1292,9 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-01: CHILD_EVENT_POLICY.Notification is suppress; until the idle clock lands, an idle_prompt hook installs and no Pi event runs it
 - [Phase 09]: D-RG9-01: the subagent bus keeps a running list from subagent:async-started and subagent:async-complete (backgroundRunning, onBackgroundIdle); a workflow's child (parentWorkflowRunId) stays out of it; isBackgroundRun is unchanged
 - [Phase 09]: D-RG9-01: the running list keeps at most 256 ids, oldest first out, so at the cap an idle hook can run while a dropped run still runs (the plan's must-have; questionable decision 9.17); an end reads runId when it is a string, else id
+- [Phase 09]: D-RG9-03 info: plugin info keeps one matcher mismatch note per event and matcher (a JSON pair key), PostModelSwitch notes first (questionable decision 9.20; waits for the maintainer)
+- [Phase 09]: D-RG9-02 applied: the async-rewake registry drops the answer, the rewakeSummary line, and the exit 2 wake of a background Notification hook on every exit code, with one debug line (questionable decision 9.21; not verified in Claude Code, research A3)
+- [Phase 09]: D-RG9-03 applied: a Notification matcher that cannot match idle_prompt (such as permission_prompt) gets the existing hook matcher mismatch reason and one info note, and installs without --partial; name-verdicts.ts tests the patterns of both events in one vm run under 500 ms (D-RG3-02 kept; wording is questionable decision 9.19)
 
 ### mcp-4 decisions
 
@@ -1706,8 +1710,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T19:45:32.761Z
-Stopped at: Completed 09-02-PLAN.md
+Last session: 2026-12-19T20:56:17.997Z
+Stopped at: Completed 09-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

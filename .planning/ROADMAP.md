@@ -445,13 +445,13 @@ Plans:
   2. If accepted: after a run ends and the session stays idle for Claude Code's delay, a hook whose matcher admits `idle_prompt` runs exactly once.
   3. If accepted: new input, a new run, a session switch, or a running background child cancels the pending hook, and a print run exits on time.
   4. Every other notification type stays reported as unsupported. If accepted, each behavior has a cucumber scenario that fails without the change.
-**Plans**: 2/7 plans executed
+**Plans**: 3/7 plans executed
 
 Plans:
 
 - [x] 09-01-PLAN.md — `Notification` joins the admitted hook events with its matcher rule and payload, and a plugin whose hook matches `idle_prompt` installs with no reason (wave 1)
 - [x] 09-02-PLAN.md — The subagent bus lists the running background runs and reports when the last one ends (wave 1)
-- [ ] 09-03-PLAN.md — A matcher that cannot match `idle_prompt` gets `{hook matcher mismatch}` and a note, and an async hook's answer and wake are dropped (wave 2)
+- [x] 09-03-PLAN.md — A matcher that cannot match `idle_prompt` gets `{hook matcher mismatch}` and a note, and an async hook's answer and wake are dropped (wave 2)
 - [ ] 09-04-PLAN.md — The idle clock, its key filter, the delay variable, and the wiring that runs the hook once after a run ends (wave 3)
 - [ ] 09-05-PLAN.md — The terminal scenarios: the hook runs once, after a failed run too, and not after a stop, a key, or in RPC or print mode, and it waits for a background run (wave 4)
 - [ ] 09-06-PLAN.md — The evidence page, the compatibility page, the variable's row, the output catalog, and the comparison pages (wave 5)
@@ -703,7 +703,7 @@ Plans:
 | 6. Forked Skills | 10/10 | In Progress | - |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
-| 9. Idle Notification Hook | 2/7 | In Progress | - |
+| 9. Idle Notification Hook | 3/7 | In Progress | - |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
