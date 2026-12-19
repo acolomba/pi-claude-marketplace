@@ -27,11 +27,13 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import {
   loadState,
   saveState,
+  STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   PluginUpdateConcurrencyError,
+  WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -3278,19 +3280,51 @@ for (const relation of [
   }
 }
 
-for (const { update, scope, scripts } of [
-  { update: "a project update to a version without workflows", scope: "project", scripts: [] },
-  { update: "a user update to a version with a workflow", scope: "user", scripts: ["greet"] },
+test("WISO-01: a project update to a version without workflows lands and does not ask how the workflow folders relate", async (t) => {
+  // arrange
+  const { args } = await seedWorkflowUpdate(t, { scope: "project", scripts: [] });
+  const preflight = await preflightOf(args);
+  const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+
+  // act
+  const outcome = await swapPluginUpdate({ ...args, relateWorkflowDirs }, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.strictEqual(record?.version, "2.0.0");
+  assert.deepStrictEqual(record.resources.workflows, []);
+  verify(relateWorkflowDirs);
+});
+
+/** Leaves the project scope of `cwd` with an installation record that does not parse. */
+async function breakProjectRecord(cwd: string): Promise<void> {
+  const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(stateJsonPath, "{");
+}
+
+for (const { relation, projectRecords, seedProject } of [
+  {
+    relation: "shared",
+    projectRecords: "can be read",
+    seedProject: (cwd: string) =>
+      saveState(locationsFor("project", cwd).extensionRoot, {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: {},
+      }),
+  },
+  { relation: "distinct", projectRecords: "cannot be read", seedProject: breakProjectRecord },
 ] as const) {
-  test(`WISO-01: ${update} lands and does not ask how the workflow folders relate`, async (t) => {
+  test(`WISO-02: a user update to a version with a workflow lands while the workflow folders are ${relation} and the project's records ${projectRecords}`, async (t) => {
     // arrange
-    const { args } = await seedWorkflowUpdate(t, { scope, scripts });
+    const { args } = await seedWorkflowUpdate(t, { scope: "user", scripts: ["greet"] });
+    await seedProject(args.cwd);
     const preflight = await preflightOf(args);
-    const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
 
     // act
     const outcome = await swapPluginUpdate(
-      { ...args, relateWorkflowDirs },
+      { ...args, relateWorkflowDirs: () => Promise.resolve({ kind: relation }) },
       preflight,
       UPDATE_POLICY,
     );
@@ -3299,13 +3333,38 @@ for (const { update, scope, scripts } of [
     assert.strictEqual(outcome.partition, "updated");
     const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
     assert.strictEqual(record?.version, "2.0.0");
-    assert.deepStrictEqual(
-      record.resources.workflows,
-      scripts.map((name) => `hello:${name}`),
-    );
-    verify(relateWorkflowDirs);
+    assert.deepStrictEqual(record.resources.workflows, ["hello:greet"]);
   });
 }
+
+test("WISO-02: a user update to a version with a workflow is refused while the workflow folders are shared and the project's records cannot be read, and writes nothing", async (t) => {
+  // arrange
+  const { args, greetPath, root } = await seedWorkflowUpdate(t, {
+    scope: "user",
+    scripts: ["greet"],
+  });
+  await breakProjectRecord(args.cwd);
+  const preflight = await preflightOf(args);
+  const stateBefore = await readFile(args.locations.stateJsonPath, "utf8");
+  const filesBefore = await readdir(root, { recursive: true });
+
+  // act
+  const operation = swapPluginUpdate(
+    { ...args, relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }) },
+    preflight,
+    UPDATE_POLICY,
+  );
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowClaimsUnreadableError);
+    assert.strictEqual(error.scope, "project");
+    return true;
+  });
+  assert.deepStrictEqual(await readdir(root, { recursive: true }), filesBefore);
+  assert.strictEqual(await readFile(args.locations.stateJsonPath, "utf8"), stateBefore);
+  assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+});
 
 test("WISO-01: a project update refuses when the workflow folders become shared after its first check, before its intent mark, and its retry lands", async (t) => {
   // arrange

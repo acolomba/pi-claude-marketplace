@@ -5,7 +5,7 @@
 // module asked for them. The cases of the default reader use a hermetic scope.
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
@@ -20,7 +20,10 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { WorkflowFolderSharedError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
+} from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { withExistingScopeLock } from "../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -93,35 +96,34 @@ const PLACEMENT = {
 } as const;
 
 describe("assertWorkflowFolderFree", () => {
-  for (const { placement, input } of [
-    { placement: "a user workflow", input: { ...PLACEMENT, scope: "user" } },
-    {
-      placement: "a project plugin with no workflows",
-      input: { ...PLACEMENT, workflows: [] },
-    },
-  ] satisfies {
-    placement: string;
-    input: Parameters<typeof assertWorkflowFolderFree>[0];
-  }[]) {
-    test(`WISO-01: allows ${placement} and does not ask how the folders relate`, async () => {
+  for (const scope of ["user", "project"] as const) {
+    test(`WISO-01: allows a ${scope} plugin with no workflows and asks nothing`, async () => {
       // arrange
       const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
 
       // act & assert
-      await assert.doesNotReject(() => assertWorkflowFolderFree(input, relate));
+      await assert.doesNotReject(() =>
+        assertWorkflowFolderFree({ ...PLACEMENT, scope, workflows: [] }, relate, readClaims),
+      );
       verify(relate);
+      verify(readClaims);
+    });
+
+    test(`WISO-06: allows a ${scope} workflow when the folders are distinct and does not read the other scope`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
+
+      // act & assert
+      await assert.doesNotReject(() =>
+        assertWorkflowFolderFree({ ...PLACEMENT, scope }, relate, readClaims),
+      );
+      verify(relate);
+      verify(readClaims);
     });
   }
-
-  test("WISO-01: allows a project workflow when the folders are distinct", async () => {
-    // arrange
-    const relate = mock<Relate>({ exactParams: true, name: "relate" });
-    when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
-
-    // act & assert
-    await assert.doesNotReject(() => assertWorkflowFolderFree(PLACEMENT, relate));
-    verify(relate);
-  });
 
   for (const relation of [
     { kind: "shared" },
@@ -130,10 +132,11 @@ describe("assertWorkflowFolderFree", () => {
     test(`WISO-01: refuses a project workflow when the relation of the folders is ${relation.kind}`, async () => {
       // arrange
       const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
       when(() => relate("/work/project")).thenResolve(relation);
 
       // act
-      const placement = assertWorkflowFolderFree(PLACEMENT, relate);
+      const placement = assertWorkflowFolderFree(PLACEMENT, relate, readClaims);
 
       // assert
       await assert.rejects(placement, (error: unknown) => {
@@ -143,8 +146,70 @@ describe("assertWorkflowFolderFree", () => {
         return true;
       });
       verify(relate);
+      verify(readClaims);
+    });
+
+    test(`WISO-02: refuses a user workflow when the relation of the folders is ${relation.kind} and the claims of the project are unreadable`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+      when(() => readClaims("/work/project", "user")).thenResolve({ kind: "unreadable" });
+
+      // act
+      const placement = assertWorkflowFolderFree(
+        { ...PLACEMENT, scope: "user" },
+        relate,
+        readClaims,
+      );
+
+      // assert
+      await assert.rejects(placement, (error: unknown) => {
+        assert.ok(error instanceof WorkflowClaimsUnreadableError);
+        assert.strictEqual(error.scope, "project");
+        return true;
+      });
+      verify(relate);
+      verify(readClaims);
+    });
+
+    test(`WISO-02: allows a user workflow when the relation of the folders is ${relation.kind} and the claims of the project can be read`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+      when(() => readClaims("/work/project", "user")).thenResolve({
+        kind: "read",
+        names: new Set(["tools:scan"]),
+      });
+
+      // act & assert
+      await assert.doesNotReject(() =>
+        assertWorkflowFolderFree({ ...PLACEMENT, scope: "user" }, relate, readClaims),
+      );
+      verify(relate);
+      verify(readClaims);
     });
   }
+
+  test("WISO-02: reads the folders and the records of the project by default", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-folder-default-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { extensionRoot, stateJsonPath } = locationsFor("project", home);
+    await mkdir(extensionRoot, { recursive: true });
+    await writeFile(stateJsonPath, "{");
+
+    // act
+    const placement = assertWorkflowFolderFree({ ...PLACEMENT, cwd: home, scope: "user" });
+
+    // assert
+    await assert.rejects(placement, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.scope, "project");
+      return true;
+    });
+  });
 });
 
 describe("otherScopeWorkflowClaims", () => {

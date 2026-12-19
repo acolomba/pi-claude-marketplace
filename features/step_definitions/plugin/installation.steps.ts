@@ -20,6 +20,7 @@
  * a marketplace's record names, as a hand edit of the installation record can.
  * One leaves the installation record readable but not saveable, by holding it
  * in a read-only directory, so a command fails at its save.
+ * Another leaves it as text that is not valid JSON, so no command can read it.
  * One also writes a file as a plugin does at run time, creating the data
  * directory that a dependency install does not create. Others rewrite the whole installation record
  * as an earlier release wrote it, or with a schema version newer than this
@@ -465,6 +466,19 @@ Given(
     const schemaVersion = await rewriteStateWithNewerSchema(this.scopeRoot(scope));
     const state = await readRecordFile(this, scope);
     assert.strictEqual(Reflect.get(state, "schemaVersion"), schemaVersion);
+  },
+);
+
+// The folder of a scope that has no record yet is made first, so a scope that
+// never installed anything can hold the broken record too.
+Given(
+  "the installation record of the {word} scope is not valid json",
+  async function (this: ScenarioWorld, scope: string) {
+    const root = extensionRoot(this, scope);
+    const file = path.join(root, "state.json");
+    await mkdir(root, { recursive: true });
+    await writeFile(file, "{");
+    assert.strictEqual(await readFile(file, "utf8"), "{");
   },
 );
 

@@ -1878,6 +1878,24 @@ export class WorkflowFolderSharedError extends WorkflowPlacementRefusedError {
   }
 }
 
+/**
+ * WISO-02 / D-SI-02: a placement would save workflows in a folder that both
+ * scopes use, or may use, and the installation record of `scope`, the other
+ * scope, cannot be read. Without it nobody can tell which names that scope
+ * claims, so the placement is refused.
+ */
+export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError {
+  readonly reason = "unreadable";
+  readonly scope: "user" | "project";
+  constructor(scope: "user" | "project") {
+    super(
+      `the ${scope} scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed`,
+    );
+    this.name = "WorkflowClaimsUnreadableError";
+    this.scope = scope;
+  }
+}
+
 function sharedFolderFact(relation: "shared" | "uncertain"): string {
   switch (relation) {
     case "shared":

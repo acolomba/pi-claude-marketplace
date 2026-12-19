@@ -67,6 +67,7 @@ import {
   UnsupportedModeError,
   UnsafeGeneratedNameError,
   withoutCleanupLeaks,
+  WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
   WorkflowPlacementRefusedError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -3611,6 +3612,39 @@ describe("WorkflowFolderSharedError", () => {
         },
       );
       assert.doesNotMatch(error.message, /(?:^|\s)\/|PI_CODING_AGENT_DIR/u);
+    });
+  }
+});
+
+describe("WorkflowClaimsUnreadableError", () => {
+  for (const { scope, expectedMessage } of [
+    {
+      scope: "project",
+      expectedMessage:
+        "the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+    },
+    {
+      scope: "user",
+      expectedMessage:
+        "the user scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed",
+    },
+  ] as const) {
+    test(`WISO-02: names the ${scope} scope whose records cannot be read, with no path`, () => {
+      // act
+      const error = new WorkflowClaimsUnreadableError(scope);
+
+      // assert
+      assert.ok(error instanceof WorkflowPlacementRefusedError);
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, reason: error.reason, scope: error.scope },
+        {
+          name: "WorkflowClaimsUnreadableError",
+          message: expectedMessage,
+          reason: "unreadable",
+          scope,
+        },
+      );
+      assert.doesNotMatch(error.message, /[/\\]/u);
     });
   }
 });

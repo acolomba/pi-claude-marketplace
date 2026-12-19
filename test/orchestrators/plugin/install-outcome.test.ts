@@ -38,6 +38,7 @@ import {
   serializeCauseChain,
   StaleSourceCloneError,
   UnsupportedSourceError,
+  WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -2229,27 +2230,29 @@ for (const relation of [
   });
 }
 
-for (const { claim, claimed, otherRecord, holder, askedFor } of [
+// WISO-02: the check before the first write reads the claims once, and the
+// refusal reads them again unless the user scope's own records name the holder.
+for (const { claim, claimed, otherRecord, holder, readCount } of [
   {
     claim: "the project scope claims",
     claimed: ["empty:delta"],
     otherRecord: ["neighbor:hello"],
     holder: "project",
-    askedFor: ["user"],
+    readCount: 2,
   },
   {
     claim: "another plugin of the user scope claims",
     claimed: [],
     otherRecord: ["empty:delta"],
     holder: "user",
-    askedFor: [],
+    readCount: 1,
   },
   {
     claim: "no scope claims",
     claimed: [],
     otherRecord: ["neighbor:hello"],
     holder: "unknown",
-    askedFor: ["user"],
+    readCount: 2,
   },
 ] as const) {
   test(`WISO-02: a user install whose workflow name is occupied by a file ${claim} is refused with the holder ${holder}`, async (t) => {
@@ -2297,10 +2300,47 @@ for (const { claim, claimed, otherRecord, holder, askedFor } of [
     });
     assert.deepStrictEqual(
       readRequests,
-      askedFor.map((scope) => ({ cwd: environment.cwd, scope })),
+      Array.from({ length: readCount }, () => ({ cwd: environment.cwd, scope: "user" })),
     );
     assert.strictEqual(await readFile(occupied, "utf8"), "OCCUPIED\n");
     assert.deepStrictEqual(Object.keys(marketplace.plugins), ["neighbor"]);
+  });
+}
+
+for (const { caller, run } of [
+  { caller: "a user install", run: runInstallLedger },
+  { caller: "previewInstall", run: previewInstall },
+] as const) {
+  test(`WISO-02: ${caller} refuses a plugin with a workflow while the workflow folders are shared and the project's claims are unreadable, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-claims-");
+    const seeded = await seedPlugin(environment.cwd, {
+      components: { skills: ["alpha"], workflows: ["delta"] },
+    });
+    const expectedState = structuredClone(seeded.state);
+    const expectedFiles = await readdir(environment.root, { recursive: true });
+    const readRequests: unknown[] = [];
+
+    // act
+    const operation = run(seeded.state, locationsFor("user", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: (cwd, scope) => {
+        readRequests.push({ cwd, scope });
+        return Promise.resolve({ kind: "unreadable" });
+      },
+    });
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.scope, "project");
+      return true;
+    });
+    assert.deepStrictEqual(readRequests, [{ cwd: environment.cwd, scope: "user" }]);
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), expectedFiles);
+    assert.deepStrictEqual(seeded.state, expectedState);
   });
 }
 

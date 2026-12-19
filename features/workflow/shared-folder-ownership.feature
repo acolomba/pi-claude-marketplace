@@ -104,3 +104,55 @@ Feature: Workflow shared folder ownership
     Then the saved workflow files of the project are unchanged
     Then the installation record bytes of the user scope are unchanged
     Then the project scope has no installed plugins
+
+  Scenario: A user install is refused while the project scope's records cannot be read
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the installation record of the project scope is not valid json
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the saved workflows directory of the project holds no files
+    Then the user scope has no installed plugins
+
+  Scenario: A user update is refused while the project scope's records cannot be read
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello again."};
+
+      return "Hello 2.";
+      """
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the user scope are remembered
+    Given the installation record of the project scope is not valid json
+    When the user runs "/claude:plugin update demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the project scope's state.json cannot be read, so it is not clear which workflows it installed, and nothing was changed | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the saved workflow files of the project are unchanged
+    Then the installation record bytes of the user scope are unchanged

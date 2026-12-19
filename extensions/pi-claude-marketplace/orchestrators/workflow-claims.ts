@@ -13,7 +13,11 @@ import { locationsFor } from "../persistence/locations.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { workflowDirsRelation } from "../persistence/workflow-dirs.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage, WorkflowFolderSharedError } from "../shared/errors.ts";
+import {
+  errorMessage,
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
+} from "../shared/errors.ts";
 
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { WorkflowHolder } from "../shared/errors-bridges.ts";
@@ -27,11 +31,14 @@ export type WorkflowClaims =
   { readonly kind: "read"; readonly names: ReadonlySet<string> } | { readonly kind: "unreadable" };
 
 /**
- * Throws `WorkflowFolderSharedError` when the project scope of `cwd` would save
- * `workflows`, the generated names of `plugin` (`<plugin>@<marketplace>`), in
- * the user's workflow folder, or in a folder that may be the user's. Reads
- * only. The user scope and a plugin with no workflows always pass, and neither
- * asks how the folders relate.
+ * Refuses to save `workflows`, the generated names of `plugin`
+ * (`<plugin>@<marketplace>`), in a folder that both scopes use, or may use.
+ * Reads only. A plugin with no workflows always passes, and so does every
+ * plugin while the two folders are distinct: then the other scope is not read.
+ *
+ * For the project scope of `cwd`, throws `WorkflowFolderSharedError`. The user
+ * scope may save there, but only while the names that the project claims can be
+ * read. If they cannot, throws `WorkflowClaimsUnreadableError` (D-SI-02).
  */
 export async function assertWorkflowFolderFree(
   input: {
@@ -41,14 +48,25 @@ export async function assertWorkflowFolderFree(
     readonly workflows: readonly string[];
   },
   relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
 ): Promise<void> {
-  if (input.scope === "user" || input.workflows.length === 0) {
+  const { cwd, scope, plugin, workflows } = input;
+  if (workflows.length === 0) {
     return;
   }
 
-  const relation = await relate(input.cwd);
-  if (relation.kind !== "distinct") {
-    throw new WorkflowFolderSharedError(input.plugin, relation.kind);
+  const relation = await relate(cwd);
+  if (relation.kind === "distinct") {
+    return;
+  }
+
+  if (scope === "project") {
+    throw new WorkflowFolderSharedError(plugin, relation.kind);
+  }
+
+  const claims = await readClaims(cwd, scope);
+  if (claims.kind === "unreadable") {
+    throw new WorkflowClaimsUnreadableError(otherScope(scope));
   }
 }
 

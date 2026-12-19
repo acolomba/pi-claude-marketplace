@@ -1021,6 +1021,7 @@ export async function previewInstall(
       workflows: generatedNames.workflows,
     },
     opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
   );
   await assertAgentTargetsFree(
     locations,
@@ -1245,6 +1246,7 @@ async function runInstallLedgerBody(
       workflows: generatedNames.workflows,
     },
     opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
   );
 
   // PI-7 version precedence. D-54-01 / ENBL-02: `pinVersionOverride` (the
