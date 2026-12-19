@@ -117,7 +117,8 @@ So neither you nor the model can start it.
 - In print mode, Pi shows nothing for the refusal. Reason: Pi gap. Print mode draws no custom message.
 - The model's context holds the typed name and the text, without Claude Code's `<local-command-caveat>` and `<local-command-stdout>` tags (D-RG8-01).
 - Pi's own `/skill:` row of a skill and its template row of a command stay in the menu. Reason: Pi gap. Pi lists every skill command and every template that it loads (D-RG8-04).
-- The refusal reads a table of the loaded plugin skills and commands. In three states, a refused line still runs until `/reload` or until the table can be read: a staged file that Pi loaded but that no state record lists, a staged file that `update` rewrote before `/reload`, and a table that cannot be read. The refusal cannot fail closed there, because without the table a plugin's line cannot be told from any other slash line (D-RG8-02).
+- The refusal reads the staged file of the item when the line is typed, so it judges the file as it is on disk then. A refused line still runs in one state that we know of: the refusal cannot read the file, and the start reads it a moment later without a problem (D-RG8-02).
+- The alias rows of the terminal menu follow the session's table of the loaded plugin skills and commands. So the alias of an item that the user may no longer type can show in the menu until `/reload`. When the user types it, it is refused (D-RG8-02, D-RG8-04).
 
 ## Not verified
 

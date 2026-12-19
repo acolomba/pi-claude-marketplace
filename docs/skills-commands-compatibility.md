@@ -382,13 +382,11 @@ A refused line that you type during a run is refused at once, and it joins nothi
 
 In print mode, Pi shows nothing for the refusal. Reason: Pi gap. Print mode draws no extension message. The model's context holds the typed name and the text without Claude Code's `<local-command-caveat>` and `<local-command-stdout>` tags (D-RG8-01).
 
-The refusal reads the table of the plugin skills and commands that Pi loaded. In three states, a refused line still runs until `/reload` or until the table can be read:
+The refusal reads the staged file of the skill or command when you type the line, so it judges the file as it is on disk at that moment (D-RG8-02). This holds when `update` rewrote the file before `/reload`, when no state record lists the file, and when the scope's `state.json` cannot be read or is of another generation (`features/skill/typed-refusal.feature:228`). Only a file in a scope's staged skills or templates folder of this extension is judged. Your own skill or template is never refused, whatever its frontmatter says.
 
-- A staged file that Pi loaded but that no state record lists.
-- A staged file that `update` rewrote before `/reload`.
-- A table that cannot be read.
+A refused line still runs in one state that we know of: the refusal cannot read the file, and the start reads it a moment later without a problem. When both reads fail, the start stops with the message that it cannot read the skill or command.
 
-The refusal cannot fail closed in these states. Without the table, a plugin's line cannot be told from any other slash line (D-RG8-02).
+An alias still needs the table of the plugin skills and commands that Pi loaded, to know which item it names. When the table cannot be read, the bridge expands no alias, so nothing starts. The alias rows of the terminal menu follow the same table, so the alias of an item that you may no longer type can show in the menu until `/reload`. When you type it, it is refused.
 
 ## The model's command tool
 
