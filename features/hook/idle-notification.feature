@@ -2,7 +2,9 @@ Feature: Hook idle notification
 
   A Notification hook installs and stays staged, as Claude Code stages it: with no reason when its matcher admits
   idle_prompt, the one notification type that Pi raises, and with the reason hook matcher mismatch when it cannot.
-  A script hook that records each run stands in for a plugin's hook.
+  The idle notification runs in Pi's terminal after a run ends, a delay later, unless the user acts first. The
+  scenarios set the delay to 1000 ms through its variable, and the idle witness, a harness extension, gives each
+  scenario its end. A script hook that records each run stands in for a plugin's hook.
 
   Scenario: A plugin whose Notification hook matches idle_prompt installs with no reason
     Given the marketplace "fixtures" is published as a dir source
@@ -103,3 +105,25 @@ Feature: Hook idle notification
       | plugin status                  | available                                                                                                                              |
       | plugin version                 | 1.0.0                                                                                                                                  |
       | severity                       | info                                                                                                                                   |
+
+  Scenario: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event        | matcher     |
+      | notice | Notification | idle_prompt |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+    Given the idle witness watches pi's terminal
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "hello" in pi's terminal and waits for 1 hook run and the idle witness
+    Then the hooks record these runs:
+      | event        | session | message                          | notification type | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | Notification | first   | Claude is waiting for your input | idle_prompt       | {project dir} |                 | notice    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

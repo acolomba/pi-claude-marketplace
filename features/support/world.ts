@@ -522,6 +522,9 @@ export class ScenarioWorld extends World {
   // `extraExtensions` of a profile Pi that runs without the GitHub base
   // override, so the terminal session keeps its requests local too (D-BG-01).
   private tuiExtensions: readonly string[] = [];
+  // The harness extensions that a step added to the TUI session, which it
+  // loads after `tuiExtensions` and before the scripted model's.
+  private readonly addedTuiExtensions: string[] = [];
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
   private readonly startedPiPids = new Set<number>();
@@ -1401,6 +1404,19 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Adds a harness Pi extension that the TUI session this scenario starts
+   * loads after the real extension, so its handlers run after the real
+   * extension's.
+   */
+  addTuiExtension(file: string): void {
+    if (this.tuiSession !== undefined) {
+      throw new Error("the TUI session already started in this scenario");
+    }
+
+    this.addedTuiExtensions.push(file);
+  }
+
+  /**
    * Starts one contained production TUI and registers its release before
    * waiting for readiness. With `model` set to `scripted`, the TUI also loads
    * and selects the scripted model beside this scenario's profile Pi: it plays
@@ -1429,7 +1445,11 @@ export class ScenarioWorld extends World {
         ...(scripted.variables ?? this.tuiVariables),
         ...this.profileHookGate?.environment,
       },
-      extensions: [...this.tuiExtensions, ...(scripted.extensions ?? [])],
+      extensions: [
+        ...this.tuiExtensions,
+        ...this.addedTuiExtensions,
+        ...(scripted.extensions ?? []),
+      ],
       ...(columns === undefined ? {} : { columns }),
     });
     this.onRelease(() => tui.stop());
