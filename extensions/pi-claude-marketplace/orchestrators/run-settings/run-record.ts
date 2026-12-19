@@ -446,18 +446,42 @@ export function createRunRecord(
   // the user picked while Pi ran it.
   const pickWatches = new Set<PickWatch>();
 
+  // D-RG7-04: the pick wins over the model to restore. The record switches
+  // to the pick that `watch` holds, as an own switch, so its hooks do not run
+  // twice, and the watch stays while it does, so a newer pick during that
+  // switch wins in turn. The record cannot tell whether Pi already holds the
+  // pick, so it always switches. Gives the model that the session is on after
+  // the picks, from `model`, and whether the watch held a pick.
+  async function followPicks(
+    watch: PickWatch,
+    model: PiModel | undefined,
+  ): Promise<{ readonly model: PiModel | undefined; readonly picked: boolean }> {
+    let current = model;
+    let target = takePick(watch);
+    const picked = target !== undefined;
+    let line = "a model pick during the switch back wins over the model to restore";
+    while (target !== undefined) {
+      hookDebugLog(line, "run-settings");
+      line = "a newer model pick during the switch to a pick wins over it";
+      // eslint-disable-next-line no-await-in-loop -- D-RG7-04: a switch to a pick ends before the record reads the next pick
+      if (await switchModel(target)) {
+        current = target;
+      }
+
+      target = takePick(watch);
+    }
+
+    return { model: current, picked };
+  }
+
   // D-RG7-04: switches the session from `current` back to `restoreModel`,
   // with no switch when the session is already on it (R3), then gives the
   // level back: the one to restore while the level `level`
   // that the end read is still the one the record set, else `level`. Pi does
   // not serialize two switches, so a pick of the user can land while the
-  // switch back runs. The pick wins: the record switches to it again, as an
-  // own switch, so its hooks do not run twice, and Pi's level for the pick
+  // switch back runs, and the record follows it. Pi's level for the pick
   // counts as the level the record set (D-RG5-02), so the level to restore
-  // comes back. The watch stays while the record switches to the pick, so a
-  // newer pick during that switch wins in turn. The record cannot tell
-  // whether Pi already holds the pick, so it always switches. Gives the model
-  // that the session is on after it.
+  // comes back. Gives the model that the session is on after it.
   async function switchBack(
     record: OpenRecord,
     restoreModel: PiModel,
@@ -467,24 +491,10 @@ export function createRunRecord(
     const watch: PickWatch = { pick: undefined };
     pickWatches.add(watch);
     const back = sameModel(current, restoreModel) || (await switchModel(restoreModel));
-    let model = back ? restoreModel : current;
-    let target = takePick(watch);
-    const picked = target !== undefined;
-    let line = "a model pick during the switch back wins over the model to restore";
-    while (target !== undefined) {
-      hookDebugLog(line, "run-settings");
-      line = "a newer model pick during the switch to a pick wins over it";
-      // eslint-disable-next-line no-await-in-loop -- D-RG7-04: a switch to a pick ends before the record reads the next pick
-      if (await switchModel(target)) {
-        model = target;
-      }
-
-      target = takePick(watch);
-    }
-
+    const after = await followPicks(watch, back ? restoreModel : current);
     pickWatches.delete(watch);
-    pi.setThinkingLevel(picked || level === record.set ? record.restore : level);
-    return model;
+    pi.setThinkingLevel(after.picked || level === record.set ? record.restore : level);
+    return after.model;
   }
 
   // The closes that have not ended yet, the latest last.
