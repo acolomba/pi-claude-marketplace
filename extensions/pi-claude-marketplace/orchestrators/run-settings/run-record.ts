@@ -123,7 +123,7 @@ export interface RunRecord {
    */
   readonly agentLimitLost: () => boolean;
   /**
-   * Drops the record, every pending start, and every close under way
+   * Drops the record and every pending start
    * without touching the level, then heals the model and the level that the last run settings entry of
    * `branch` left, for the session's model `model`. `lookup` gives the model
    * of Pi's registry that a provider and id name and that has a key.
@@ -628,9 +628,6 @@ export function createRunRecord(
     sessionStarted: async (branch, model, lookup) => {
       open = undefined;
       pending.length = 0;
-      // A run start of the new session does not wait for the close of a run
-      // of the old one, nor read the model that it leaves.
-      closing.clear();
       clearChild();
       const entry = lastRunSettingsEntry(branch);
       if (entry?.state !== "open") {
