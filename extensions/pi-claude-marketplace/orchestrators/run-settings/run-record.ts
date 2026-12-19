@@ -202,7 +202,13 @@ export function createRunRecord(
     return open;
   }
 
+  // D-RG7-01: settings that hold only a model change nothing here, because
+  // only a typed start switches the model.
   function start(settings: RunSettings, model: PiModel | undefined): void {
+    if (settings.effort === undefined && settings.limits.length === 0) {
+      return;
+    }
+
     const current = pi.getThinkingLevel();
     const record = openRecord(current);
     const known = record.limits.size;

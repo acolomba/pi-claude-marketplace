@@ -95,3 +95,32 @@ Feature: Skill run model
       | call | thinking level |
       | 1    | medium         |
     Then pi's thinking level is "low"
+
+  Scenario: A skill that the model reads runs on the session's model whatever model its frontmatter names
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                |
+      |           | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
+      | Reviewed. |      |                                                                                          |
+    When the user prompts "Review the change."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |

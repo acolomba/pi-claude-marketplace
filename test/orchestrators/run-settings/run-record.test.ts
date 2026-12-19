@@ -367,13 +367,98 @@ describe("start", () => {
     level.choose("low");
 
     // act
-    record.start({ effort: undefined, limits: [] }, undefined);
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
     level.choose("high");
     await record.settle(undefined);
 
     // assert
     assert.deepStrictEqual(level.set, ["high"]);
     assert.strictEqual(level.pi.getThinkingLevel(), "high");
+  });
+
+  test("D-RG7-01: a start with a model and an effort sets the effort and switches no model", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+    // act
+    record.start({ effort: "high", limits: [], model: "haiku" }, FAUX);
+
+    // assert
+    assert.deepStrictEqual(level.calls, [
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "high" })}`,
+      "set high",
+    ]);
+    assert.strictEqual(level.model(), FAUX);
+  });
+
+  test("D-RG7-01: a start with only a model reads, sets, appends, and writes nothing", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env, ownSwitches: createOwnModelSwitches() });
+
+    // act
+    record.start({ effort: undefined, limits: [], model: "haiku" }, FAUX);
+
+    // assert
+    assert.deepStrictEqual(
+      { reads: level.reads(), calls: level.calls, env, limits: record.limits() },
+      { reads: 0, calls: [], env: {}, limits: [] },
+    );
+  });
+
+  test("D-RG7-01: a start with only a model leaves an open record unchanged", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const env: NodeJS.ProcessEnv = {};
+    const record = createRunRecord(level.pi, { env, ownSwitches: createOwnModelSwitches() });
+    record.start({ effort: "high", limits: ["Write"] }, FAUX);
+    level.choose("minimal");
+    const calls = [...level.calls];
+    const reads = level.reads();
+
+    // act
+    record.start({ effort: undefined, limits: [], model: "haiku" }, FAUX);
+    const envAfterStart = { ...env };
+    const limitsAfterStart = record.limits();
+    await record.settle(FAUX);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        reads: level.reads() - reads,
+        calls: level.calls.slice(calls.length),
+        envAfterStart,
+        limitsAfterStart,
+      },
+      {
+        reads: 1,
+        calls: [`entry ${JSON.stringify({ state: "closed" })}`],
+        envAfterStart: { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: JSON.stringify(["Write"]) },
+        limitsAfterStart: ["Write"],
+      },
+    );
+  });
+
+  test("D-RG7-01: a typed start of settings with only a model still switches the model", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect(
+      "<skill>review</skill>",
+      { effort: undefined, limits: [], model: "haiku" },
+      HAIKU,
+    );
+
+    // act
+    await record.messageStarted("<skill>review</skill>", FAUX);
+
+    // assert
+    assert.deepStrictEqual(
+      { switches: level.calls.filter((call) => call.startsWith("model ")), model: level.model() },
+      { switches: ["model claude-haiku-5-5"], model: HAIKU },
+    );
   });
 });
 
