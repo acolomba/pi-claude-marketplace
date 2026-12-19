@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-19T03:47:06.209Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-19T04:17:23.918Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: 465a561b80440a117922bdc2a99b780a74bc313d
+state_head: 07e75ee4824127d37952e0ef2291c998e6fbeee9
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 11
+  completed_plans: 12
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 4 of 16
+Plan: 5 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -697,6 +697,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P01 | 26min | 2 tasks | 13 files |
 | Phase 02 P02 | 33 min | 1 tasks | 24 files |
 | Phase 02 P03 | 25 min | 1 tasks | 5 files |
+| Phase 02 P04 | 28min | 1 tasks | 15 files |
 
 ## Decisions
 
@@ -718,6 +719,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: notifyWorkflowFolderShared is bridged by an ignoreExports entry only, not by making notification-dispatch.ts an entry, which would exempt all its exports; 02-15 removes it
 - [Phase 02]: Harness: the Given quotes the variable name, with the environment variable "PI_CODING_AGENT_DIR" unset, because check:features refuses upper-case step text outside quotes; later plans must use the quoted step
 - [Phase 02]: Harness: the two home steps share the private helper assertHomeScopeRoots, because fallow dupes fails on the repeated assertions
+- [Phase 02]: directoryRelation takes its two folders as a function, so scopeRootsRelation still never throws when a folder path cannot be worked out
+- [Phase 02]: sameDirectory is private to platform/directory-identity.ts, because no other production module uses it
 
 ## Earlier Verification Checkpoint
 
@@ -980,8 +983,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T03:47:05.785Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-19T04:17:23.556Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
