@@ -9,8 +9,10 @@
  * folder reaches that folder through a symbolic link, a project `.pi` folder
  * that is a symbolic link to pi's agent folder or to a folder that does not
  * exist (ISO-02), a Pi started in the home folder, whose project scope root
- * holds its user scope root (ISO-06), a Pi whose agent folder is a relative
- * path (D-SI-01), and its restart with its own agent folder (ISO-05).
+ * holds its user scope root (ISO-06), a Pi started in the home folder with
+ * PI_CODING_AGENT_DIR unset, whose user and project saved workflow folders
+ * are one folder (D-SI-02), a Pi whose agent folder is a relative path
+ * (D-SI-01), and its restart with its own agent folder (ISO-05).
  */
 
 import assert from "node:assert/strict";
@@ -33,6 +35,13 @@ import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 import { holdStateLock, isStateLockHeld, leaveStaleStateLock } from "../lib/state-lock-holder.ts";
 
 import type { ScenarioWorld, ScopeFiles } from "../support/world.ts";
+
+// In the home folder, the project scope root is the home's `.pi` folder, which
+// holds the user scope root, Pi's agent folder there (ISO-06).
+function assertHomeScopeRoots(world: ScenarioWorld): void {
+  assert.strictEqual(world.scopeRoot("project"), path.join(world.tokens.home, ".pi"));
+  assert.strictEqual(world.scopeRoot("user"), path.join(world.scopeRoot("project"), "agent"));
+}
 
 // Every entry under the scope's root, so a new empty directory, a new file,
 // and a changed byte each change the list.
@@ -167,8 +176,17 @@ Given(
   "pi runs in the home folder with the default agent folder",
   async function (this: ScenarioWorld) {
     await this.usePiAtHome();
-    assert.strictEqual(this.scopeRoot("project"), path.join(this.tokens.home, ".pi"));
-    assert.strictEqual(this.scopeRoot("user"), path.join(this.scopeRoot("project"), "agent"));
+    assertHomeScopeRoots(this);
+  },
+);
+
+// D-SI-02: the scope roots stay distinct, but Pi derives its workflow folder
+// from HOME, so the user's saved workflow folder is the home project's.
+Given(
+  'pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset',
+  async function (this: ScenarioWorld) {
+    await this.usePiWithAgentDirVariableUnset("home");
+    assertHomeScopeRoots(this);
   },
 );
 

@@ -7,6 +7,8 @@
  * yet, so the scope-roots check sees that spelling (ISO-02), or a path
  * relative to the folder Pi runs in (D-SI-01). The kept spelling passes only
  * when the realpath of its nearest existing folder meets the same rules.
+ * A scenario can also leave PI_CODING_AGENT_DIR out of Pi's environment, so Pi
+ * derives its agent folder from HOME, which stays the sandbox home (WISO-01).
  */
 
 import assert from "node:assert/strict";
@@ -16,7 +18,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resolveRpcSandbox } from "../../features/lib/pi-rpc.ts";
+import { resolveRpcSandbox, rpcChildEnvironment } from "../../features/lib/pi-rpc.ts";
 
 import type { RpcSandbox } from "../../features/lib/pi-rpc.ts";
 import type { TestContext } from "node:test";
@@ -138,5 +140,39 @@ describe("resolveRpcSandbox", () => {
       await resolveRpcSandbox({ home: folders.home, agentDir: link, cwd: folders.cwd }),
       { home: folders.home, agentDir: folders.agentDir, cwd: folders.cwd },
     );
+  });
+});
+
+describe("rpcChildEnvironment", () => {
+  test("WISO-01: leaves PI_CODING_AGENT_DIR out and keeps HOME at the sandbox home when the variable is unset", async (t) => {
+    const folders = await sandboxFolders(t);
+    const agentDir = path.join(folders.home, ".pi", "agent");
+    await mkdir(agentDir, { recursive: true });
+    const sandbox = await resolveRpcSandbox({
+      home: folders.home,
+      agentDir,
+      cwd: folders.home,
+      agentDirVariable: "unset",
+    });
+
+    const environment = rpcChildEnvironment(sandbox);
+
+    assert.strictEqual(sandbox.agentDirVariable, "unset");
+    assert.strictEqual(Object.hasOwn(environment, "PI_CODING_AGENT_DIR"), false);
+    assert.strictEqual(environment.HOME, folders.home);
+  });
+
+  test("sets PI_CODING_AGENT_DIR to the sandbox agent folder when the variable is not unset", async (t) => {
+    const folders = await sandboxFolders(t);
+    const sandbox = await resolveRpcSandbox({
+      home: folders.home,
+      agentDir: folders.agentDir,
+      cwd: folders.cwd,
+    });
+
+    const environment = rpcChildEnvironment(sandbox);
+
+    assert.strictEqual(environment.PI_CODING_AGENT_DIR, folders.agentDir);
+    assert.strictEqual(environment.HOME, folders.home);
   });
 });

@@ -48,6 +48,14 @@ export interface RpcSandbox {
    * may be relative to `cwd`, where Pi runs (D-SI-01).
    */
   readonly keepAgentDirSpelling?: true;
+  /**
+   * Leaves PI_CODING_AGENT_DIR out of Pi's environment, so Pi derives its
+   * agent folder and its workflow folder from HOME, the sandbox home, as for
+   * a user who never set the variable. At home, the user's saved workflow
+   * folder is then the home project's (WISO-01, D-SI-02). `agentDir` names the
+   * folder Pi derives, for the scope steps and the run tokens.
+   */
+  readonly agentDirVariable?: "unset";
 }
 
 /**
@@ -293,6 +301,8 @@ async function nearestExistingPath(location: string): Promise<string> {
 // reaches from the child's working folder, as it does for Pi (D-SI-01), and
 // the realpath of its nearest existing folder gets the same checks, so it
 // still lands inside the temp directory, among the run's own folders.
+// `agentDirVariable` passes through, and the checked HOME keeps the folder Pi
+// derives without the variable in the temp directory too.
 export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox> {
   const repoRoot = await realpath(REPO_ROOT);
   const tmpRoot = await realpath(tmpdir());
@@ -332,6 +342,9 @@ export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox
         ? await keepSpelling(sandbox.agentDir)
         : await resolve(sandbox.agentDir),
     cwd,
+    ...(sandbox.agentDirVariable === undefined
+      ? {}
+      : { agentDirVariable: sandbox.agentDirVariable }),
   };
 }
 
@@ -357,7 +370,8 @@ const OPTIONAL_GIT_VARIABLES = [
  * Returns the allowlist environment of every Pi child, plus `git` and the
  * profile's `TMPDIR`, background-child marker, hook gate, and adapter
  * credential store when given. The `PATH` of a given `git` replaces the
- * worker's.
+ * worker's. A sandbox with `agentDirVariable: "unset"` gets no
+ * PI_CODING_AGENT_DIR, so the worker's value never reaches Pi either.
  */
 export function rpcChildEnvironment(
   sandbox: RpcSandbox,
@@ -367,7 +381,7 @@ export function rpcChildEnvironment(
   const environment: NodeJS.ProcessEnv = {
     ...hostVariables(["PATH"]),
     HOME: sandbox.home,
-    PI_CODING_AGENT_DIR: sandbox.agentDir,
+    ...(sandbox.agentDirVariable === "unset" ? {} : { PI_CODING_AGENT_DIR: sandbox.agentDir }),
     PI_OFFLINE: "1",
   };
   if (git !== undefined) {

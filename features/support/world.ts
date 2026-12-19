@@ -517,11 +517,13 @@ export class ScenarioWorld extends World {
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
   // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`,
-  // `usePiAtHome()`, or a profile's `agentFolder` gave it one other than the
-  // run's; while set, it is the user scope root.
+  // `usePiAtHome()`, `usePiWithAgentDirVariableUnset()`, or a profile's
+  // `agentFolder` gave it one other than the run's; while set, it is the user
+  // scope root.
   private piAgentDirectory: string | undefined = undefined;
-  // The working folder of the scenario's Pi when `usePiAtHome()` started it
-  // in the sandbox home; while set, its `.pi` folder is the project scope root.
+  // The working folder of the scenario's Pi when `usePiAtHome()` or
+  // `usePiWithAgentDirVariableUnset()` started it in the sandbox home; while
+  // set, its `.pi` folder is the project scope root.
   private piWorkingDirectory: string | undefined = undefined;
 
   /**
@@ -1067,6 +1069,25 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Starts a second Pi as `usePiAtHome()` does, in the folder `where` names,
+   * except that its environment leaves out PI_CODING_AGENT_DIR. Pi then
+   * derives its agent folder, `.pi/agent` under the sandbox home, and its
+   * workflow folder, `.pi/workflows` under that home, from HOME, as for a user
+   * who never set the variable. At home, the user's saved workflow folder is
+   * then the home project's, one folder for both scopes (WISO-01, D-SI-02).
+   */
+  async usePiWithAgentDirVariableUnset(where: "home"): Promise<void> {
+    const { sandbox, piEnvironment } = currentRun();
+    const cwd = { home: sandbox.home }[where];
+    const agentDir = path.join(sandbox.home, ".pi", "agent");
+    await mkdir(agentDir, { recursive: true });
+    await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, agentDirVariable: "unset" });
+    this.piAgentDirectory = agentDir;
+    this.piWorkingDirectory = cwd;
+    await readSession(this.pi);
+  }
+
+  /**
    * Starts a second Pi as `usePiWithGitHubBaseUrl()` does, except that the
    * maximum delay of the background update is `value` (D-PL8-09) instead of
    * the GitHub base override. A Pi's environment is fixed when it starts, and
@@ -1524,8 +1545,9 @@ export class ScenarioWorld extends World {
   }
 
   // The run's sandbox, with the agent folder and the working folder of the
-  // scenario's Pi when `usePiWithAgentDirectory()` or `usePiAtHome()` gave it
-  // others.
+  // scenario's Pi when `usePiWithAgentDirectory()`, `usePiAtHome()`, or
+  // `usePiWithAgentDirVariableUnset()` gave it others. It never leaves out
+  // PI_CODING_AGENT_DIR, so a terminal or one-shot Pi gets the variable.
   private get sandbox(): RpcSandbox {
     const { sandbox } = currentRun();
     return {
