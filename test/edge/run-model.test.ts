@@ -277,3 +277,48 @@ test("NFR-2: a registry read that throws a value that is no Error gives no model
   verify(pi);
   verify(inner);
 });
+
+test("NFR-2: a warning that throws gives no model and one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const pi = strictPi();
+  const session = registryModel("faux-1");
+  const { ctx: inner } = registryContext(session, [session], [session]);
+  expectNoticeRun(pi);
+  const ctx = new Proxy(inner, {
+    get(target, property, receiver): unknown {
+      return property === "mode" ? "web" : Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  const target = resolveRunModel(pi, ctx, "banana", SKILL, invocationId);
+
+  // assert
+  assert.strictEqual(target, undefined);
+  assert.deepStrictEqual(diagnostics, [
+    "[run-settings] model warning not shown: UnsupportedModeError",
+  ]);
+  verify(pi);
+  verify(inner);
+});
+
+test("NFR-2: a warning that throws a value that is no Error gives no model and one debug line", (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const pi = strictPi();
+  const session = registryModel("faux-1");
+  const { ctx } = registryContext(session, [session], [session]);
+
+  // act
+  const target = resolveRunModel(pi, ctx, "banana", SKILL, () => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- NFR-2: a thrown value that is no Error
+    throw "lost";
+  });
+
+  // assert
+  assert.strictEqual(target, undefined);
+  assert.deepStrictEqual(diagnostics, ["[run-settings] model warning not shown: string"]);
+  verify(pi);
+  verify(ctx);
+});

@@ -34,10 +34,11 @@ function unavailableLine(reason: UnavailableReason, raw: string): string {
 /**
  * D-RG7-02: the model of Pi's registry that `raw` names and that has a key,
  * or `undefined` for no value, for a value that names no model this user can
- * run, and for a registry read that throws, which writes one debug line
- * (NFR-2). No value reads nothing of the registry. D-RG7-03: a value that
- * names no model this user can run also sends one warning diagnostic about
- * `subject`.
+ * run, and for a registry read that throws. No value reads nothing of the
+ * registry. D-RG7-03: a value that names no model this user can run also
+ * sends one warning diagnostic about `subject`. NFR-2: the function never
+ * throws, because its callers have already run the body's `!` commands; a
+ * registry read or a warning that throws writes one debug line.
  */
 export function resolveRunModel(
   pi: ExtensionAPI,
@@ -66,12 +67,17 @@ export function resolveRunModel(
 
   if (choice.kind === "unavailable") {
     const what = subject.kind === "skill" ? "The skill" : "The command";
-    notifyDiagnostic(
-      ctx,
-      noticeRunOf(pi, subject, createInvocationId),
-      `${what} ${subject.shown} runs on this session's model.`,
-      [unavailableLine(choice.reason, raw)],
-    );
+    try {
+      notifyDiagnostic(
+        ctx,
+        noticeRunOf(pi, subject, createInvocationId),
+        `${what} ${subject.shown} runs on this session's model.`,
+        [unavailableLine(choice.reason, raw)],
+      );
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`model warning not shown: ${kind}`, "run-settings");
+    }
   }
 
   return choice.kind === "model" ? choice.model : undefined;

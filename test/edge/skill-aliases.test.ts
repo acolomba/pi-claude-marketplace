@@ -503,6 +503,67 @@ test("D-RG7-03: a typed skill with a model pi does not have warns about the type
   verify(record);
 });
 
+test("NFR-2: a typed skill whose model warning throws still starts on the session's model, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const session = fauxModel("faux-1");
+  const settings = { effort: "high", limits: [], model: "banana" } as const;
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings, fork: undefined })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(GREET_BLOCK, settings, undefined);
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([session])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([session])
+    .times(1);
+  when(() => ctx.mode)
+    .thenThrow(new TypeError("no mode"))
+    .times(1);
+  const { pi, input } = registerWithInvoker(invokeSkill, {
+    record,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  assert.deepStrictEqual(diagnostics, ["[run-settings] model warning not shown: TypeError"]);
+  verify(pi);
+  verify(ctx);
+  verify(record);
+});
+
 const FORK_TASK = "Base directory for this skill: /workspace/demo-greet\n\nGreet Ada.";
 
 const FORK_OUTCOME: SkillInvocationOutcome = {

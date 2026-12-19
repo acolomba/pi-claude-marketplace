@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { It, mock, verify, when } from "strong-mock";
 
 import { registerCommandInvocation } from "../../extensions/pi-claude-marketplace/edge/command-invocation.ts";
+import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type {
@@ -512,6 +513,56 @@ test("D-RG7-03: a typed command with a model pi does not have warns about the ty
 
   // assert
   assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  verify(pi);
+  verify(ctx);
+  verify(record);
+});
+
+test("NFR-2: a typed command whose model warning throws still starts on the session's model, with one debug line", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const session = registryModel("faux-1");
+  const settings = { effort: undefined, limits: [], model: "banana" };
+  const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+    .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: undefined })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect("Greet Ada.", settings, undefined);
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext("rpc");
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([session])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([session])
+    .times(1);
+  when(() => ctx.mode)
+    .thenThrow(new TypeError("no mode"))
+    .times(1);
+  const { pi, input } = register(invoke, () => "invocation-1", record);
+  expectInvocationReads(pi, 2);
+  expectNotificationRun(pi);
+
+  // act
+  const outcome = await input({ type: "input", text: "/demo:greet Ada", source: "rpc" }, ctx);
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+  assert.deepStrictEqual(diagnostics, ["[run-settings] model warning not shown: TypeError"]);
   verify(pi);
   verify(ctx);
   verify(record);
