@@ -1,129 +1,148 @@
 ---
 phase: 07-skill-and-command-model
-fixed_at: 2026-12-19T07:50:48Z
+fixed_at: 2026-12-19T08:32:09Z
 review_path: /home/acolomba/src/pi-claude-marketplace-runtime-gaps/.planning/phases/07-skill-and-command-model/07-REVIEW.md
-iteration: 2
-findings_in_scope: 6
-fixed: 6
+iteration: 3
+findings_in_scope: 9
+fixed: 9
 skipped: 0
 status: all_fixed
 ---
 
-# Phase 7: Code Review Fix Report (iteration 2)
+# Phase 7: Code Review Fix Report (iteration 3)
 
-**Fixed at:** 2026-12-19T07:50:48Z
-**Source review:** `.planning/phases/07-skill-and-command-model/07-REVIEW.md` (iteration 2)
-**Iteration:** 2
+**Fixed at:** 2026-12-19T08:32:09Z
+**Source review:** `.planning/phases/07-skill-and-command-model/07-REVIEW.md` (iteration 3)
+**Iteration:** 3
 
 **Summary:**
 
-- Findings in scope: 6 (1 Warning, 5 Info)
-- Fixed: 6
+- Findings in scope: 9 (1 Warning, 8 Info, 2 of them necessity), plus one note of the security audit
+- Fixed: 9 (IN-16 in its small part only, as ruled; its other part is recorded below as not done)
 - Skipped: 0
 
-All work ran in the main checkout of the worktree `/home/acolomba/src/pi-claude-marketplace-runtime-gaps` on `features/runtime-gaps`, with no extra worktree. Each commit passed the pre-commit hooks and, for build inputs, `npm run check:commit` on its first try. Nothing was amended. The full `npm run check` was not run; the orchestrator runs it.
+All work ran in the main checkout of the worktree `/home/acolomba/src/pi-claude-marketplace-runtime-gaps` on `features/runtime-gaps`, with no extra worktree. Six commits, one per group, in the order of the rulings. Each commit passed the pre-commit hooks on its first try, and each code commit passed `npm run check:commit` (direct coverage of the changed pairs included). Nothing was amended. The full `npm run check` was not run; the orchestrator runs it.
 
-## First pass (iteration 1)
+## Earlier passes
 
 | ID | Commit | Disposition |
 |----|--------|-------------|
-| CR-01 | cff8f723 | fixed, by the orchestrator's ruling (the level follows D-RG5-02); pending the maintainer's review |
-| WR-02 | d5e1764e | fixed (requires human verification) |
-| WR-01 | c437b0d0 | fixed (requires human verification); its start side is changed again by WR-06 below |
-| WR-03 | 7a493a93 | fixed |
-| WR-04 | e775158a | fixed |
-| WR-05 | 35d4db11 | fixed |
-| IN-01 | 70c0ab48 | fixed |
-| IN-02 | 1a67d03d | fixed |
-| IN-03 | 02c527b0 | fixed (requires human verification) |
-| IN-05 | 9bc5e15e | fixed |
-| IN-04 | none | skipped then; fixed in this pass (0ab315e1) |
+| CR-01 | cff8f723 | iteration 1: fixed, by the orchestrator's ruling (the level follows D-RG5-02); pending the maintainer's review |
+| WR-02 | d5e1764e | iteration 1: fixed (requires human verification) |
+| WR-01 | c437b0d0 | iteration 1: fixed (requires human verification); its start side changed again by WR-06 |
+| WR-03 | 7a493a93 | iteration 1: fixed |
+| WR-04 | e775158a | iteration 1: fixed |
+| WR-05 | 35d4db11 | iteration 1: fixed |
+| IN-01 | 70c0ab48 | iteration 1: fixed |
+| IN-02 | 1a67d03d | iteration 1: fixed |
+| IN-03 | 02c527b0 | iteration 1: fixed (requires human verification) |
+| IN-05 | 9bc5e15e | iteration 1: fixed |
+| IN-04 | 0ab315e1 | iteration 1: skipped; iteration 2: fixed |
+| WR-06 | 27985d40 | iteration 2: fixed (requires human verification); the rule is the orchestrator's ruling, pending the maintainer's review |
+| IN-07 | 09d769d9 | iteration 2: fixed (requires human verification) |
+| IN-06 | f95ea7c9 | iteration 2: fixed (requires human verification); its `closing.clear()` half is removed in this pass (IN-11) |
+| IN-08 | 34c00ac2 | iteration 2: fixed |
+| IN-09 | 5c382f81 | iteration 2: fixed |
 
-## Fixed Issues
+## This pass
 
-### WR-06: A user's pick during the switch at the start of the run is lost, against amended R4
+### WR-07: Two unit cases check a model change that Pi cannot produce
 
-**Disposition:** fixed (requires human verification: logic change). The rule is the orchestrator's ruling, settled autonomously, pending the maintainer's review.
-**Commit:** 27985d40
-**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`, `test/orchestrators/run-settings/run-record.test.ts`, `.planning/phases/07-skill-and-command-model/07-CONTEXT.md`, `.planning/PROJECT.md`, `docs/skills-commands-compatibility.md`
-**Applied fix:**
+**Disposition:** fixed
+**Commit:** 43d2a983 (group 1, with IN-15)
+**Files:** `test/orchestrators/run-settings/run-record.test.ts`, `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`
+**Applied fix:** both cases removed. "a typed start in a run that an effort opened gives back the model the run opened on" moved the session with no `modelSelected`; the state that Pi produces (a pick with its `model_select`) is the existing case "a typed start after the user picked a model in a run that an effort opened gives back the picked model". "a user who picks the start's own model keeps it at the end" sent a `modelSelected` for the model the session was already on, which Pi does not send; a pick away and back is the existing case "a user who picks another model and then the start's model again keeps the start's model at the end".
+**Proof:** the remaining 115 cases pass unchanged. No red record applies: the change removes cases.
 
-- The rule: the model that the end of the run gives back is the session's model as the user last set it, the model from before the run or the model that the user last picked during the run.
-- `modelSelected` keeps each pick that the mark does not hold on the open record (`lastPick`), whether or not a typed start switched a model yet.
-- A typed start takes `lastPick` as the model to give back when there is one, else as before (`record.switched?.restoreModel ?? record.opened ?? current`). A second typed start with no pick still gives back the model from before the run.
-- The start window: when a pick arrived while the start's own switch was under way and the switch then succeeded, the pick becomes the model to give back, `modelLeft` is cleared, one debug line is written ("a model pick during the switch to the start's model becomes the model to give back"; the old wording "overwrote" was wrong for the second path), and the open entry is appended again with the models, so the end of the run and a crash heal go to the pick.
-- The second path of the review (Pi runs the user's pick after it set the start's model but before the record's own `model_select` handlers finish): the rule above already gives the right end there, so it is fixed in the same commit and is not an open end. The session is on the pick U. If U is not a model that the record switched to, the end switches nothing. If it is, the end finds the session already on the model to give back (U) and skips the switch (R3). A crash heal finds the session on U, not on the entry's `model`, and switches nothing. A unit case proves the second case.
-- Texts: 07-CONTEXT D-RG7-04 bullet amended as ruled; PROJECT.md D-RG7-04 states the new rule and D-RG7-05 names the switch to the user's pick at the end among the switches that run no hook (both keep "settled autonomously, pending the maintainer's review"); the compatibility page (`:218`, `:274`, `:277`) says that the session ends on your pick.
-- No scenario of `features/skill/run-model.feature` states the old rule, and none covers "pick, then a later typed start". No scenario was added; unit cases prove it.
+### IN-15: `record.opened` in the restore chain (necessity)
 
-**Proof and red record:** four unit cases, all red against the source of 41fe488a (the review's HEAD), with that file swapped in and restored from a saved copy (`cmp`):
+**Disposition:** fixed (requires human verification: logic change in a path Pi 1.9.1 cannot reach)
+**Commit:** 43d2a983
+**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`
+**Applied fix:** `OpenRecord.opened` and the model parameter of `openRecord` are gone. A typed start gives back `record.lastPick ?? record.switched?.restoreModel ?? current`. The comment of `typedStart` says "else the one that the first typed start of the run switched from".
+**Proof:** the only case that told `opened` apart from `current` was the first WR-07 case, which expected the model the run opened on and would now fail. Every other unit case passed with no change to its expectation (115 of 115), direct coverage of the `run-record.ts` pair stayed at 100%, and the 59 scenarios of `features/skill/run-model.feature`, `features/slash-command/run-model.feature`, and `features/hook/model-switch.feature` passed under the adapter profile (see Verification).
 
-- "a typed start after the user picked a model in the run gives back the picked model" (the renamed case of 07-02, now expecting the pick, `model claude-opus-5-5` at the end).
-- "a typed start after the user picked a model in a run that an effort opened gives back the picked model" (new).
-- "a switch to the start's model that ends after a pick of the user gives the pick back at the end, with one debug line" (the first pass's case, now expecting the pick and the re-written entry with `restoreModel` opus).
-- "a pick of the user that Pi runs after it took the start's model stays after the run, with one debug line" (new, the second path; at 41fe488a the session ended on `faux-1`).
-
-Mutations on the fixed source: dropping `record.lastPick ??` from the typed start fails the first two; forcing the start-window pick to `undefined` fails the last two.
-
-### IN-07: The record's second switch in `switchBack`, to the user's pick, is not watched
+### IN-12: A run start whose own close fails drops the starts that no user message matched
 
 **Disposition:** fixed (requires human verification: logic change)
-**Commit:** 09d769d9
-**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`, `test/orchestrators/run-settings/run-record.test.ts`, `docs/skills-commands-compatibility.md`
-**Applied fix:** the watch stays registered while the record switches to the pick, and `switchBack` loops while a newer pick arrives (`takePick` reads and clears the watch). The first pick writes the old debug line; each newer one writes "a newer model pick during the switch to a pick wins over it". The level step is unchanged: the level to restore after any pick. The record does not skip the switch when Pi may already hold the pick, because it cannot know that without a new port that reads Pi's model (see the questionable decisions). The compatibility page line (`:277`) now says the bridge switches to your pick, and again to a newer pick that you make while it does so, and what a failed switch leaves.
-**Proof and red record:** "a newer pick of the user while the record switches to an earlier pick at the end of the run wins, with one more debug line" fails against the source of 27985d40 (the session ended on opus, the earlier pick).
-
-### IN-06: `runStarting` takes on the failure and the session of a close that is still under way
-
-**Disposition:** fixed (requires human verification: logic change)
-**Commit:** f95ea7c9
+**Commit:** c545e530 (group 2)
 **Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`, `test/orchestrators/run-settings/run-record.test.ts`
-**Applied fix:** in `close` with no record, a latest close under way that rejects gives `current` (`latest.catch(() => current)`); its own caller (`settle`) still rejects and the edge logs it. `sessionStarted` clears `closing`, so a run start of a new session neither waits for an old session's close nor reads the model it leaves.
-**Proof and red record:** two unit cases, both red against the source of 09d769d9: "a run start after a close under way that fails still opens a start that no user message matched" (the run start rejected, so the start's `Write` limit never applied) and "a run start of a new session does not take the model that a close of the old session leaves" (it expects the typed start's entry to name opus, the new session's model, as the model to restore). Reverting only the `catch` fails only the first; removing only `closing.clear()` fails only the second.
+**Applied fix:** `runStarting` closes through a new `closeAtRunStart`, which catches the failure of the close, writes one debug line (`the close at the run start failed: <kind>`), and gives the model that `runStarting` got. The unmatched starts then open, so their `disallowed-tools` limits and effort apply. The failure is not rethrown, as ruled, so the edge's `before_agent_start failed` line no longer follows it.
+**Proof and red record:** "FMRUN-02: a close of the old record that throws an error at the run start still opens a start that no user message matched, with one debug line", and the same case for a thrown text (it covers the `typeof err` branch, for 100% branch coverage). Both fail against the source of 43d2a983, the commit before the fix (swapped in from `git show`, restored from a saved copy and checked with `cmp`): the run start rejects with `session file`. Every Phase 5 case of `runStarting` and of the background child variable still passes.
 
-### IN-04: The waiting-fork scenarios check that the session keeps its model only after the run
+### IN-11: `closing.clear()` at session start (necessity)
+
+**Disposition:** fixed: the guard and its case are removed; the `catch` of IN-06 and its case stay, as ruled.
+**Commit:** 1379d8d4 (group 3)
+**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`, `test/orchestrators/run-settings/run-record.test.ts`
+**Check in Pi 1.9.1** (`node_modules/@earendil-works/pi-coding-agent/dist`): `session_start` is emitted only by `AgentSession.bindExtensions` (`core/agent-session.js:2828`, the startup, new, resume, and fork events that `AgentSessionRuntime` passes to a newly built runtime, `core/agent-session-runtime.js:160-319`) and by `AgentSession.reload` (`:3183`). Each path builds a new `ExtensionRunner` from a fresh load: `reload` calls `this._resourceLoader.reload()`, which clears the module cache (`core/resource-loader.js:372-375`), and `initializeExtension` calls the factory for every load (`core/extensions/loader.js:541-545`; the cache holds only the module's factory). `bindExtensions` runs once per session object (interactive mode at startup and through `setRebindSession` after a replacement; print and RPC mode once). So a run record sees one `session_start`, and no close of an earlier session can be under way in it.
+**Applied fix:** `closing.clear()` and its comment removed from `sessionStarted`; the doc of `sessionStarted` no longer says it drops every close under way; the case "a run start of a new session does not take the model that a close of the old session leaves" removed. The case "a run start after a close under way that fails still opens a start that no user message matched" stays: it covers `latest.catch(() => current)`, which the ruling keeps, and without it that arrow is uncovered.
+**Proof:** 116 of 116 cases pass; direct coverage 100%.
+
+### IN-16: The model to give back is spread over three fields, and `switchBack` is hard to follow
+
+**Disposition:** fixed in its small part. Not done: folding `lastPick`, `switched.restoreModel`, and (before this pass) `opened` into one `giveBack` field. Reason: no review follows this pass.
+**Commit:** e9f63894 (group 4)
+**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`
+**Applied fix:** the loop that follows newer picks moved from `switchBack` into `followPicks(watch, model)`, which gives `{ model, picked }`. `switchBack` now reads: register the watch, switch back, follow picks, drop the watch, set the level. The loop's comment moved with it. No behavior change: `followPicks` takes the first pick in the same tick as before; a pick that lands after the last take is not followed, as before.
+**Proof:** no test expectation changed; 116 of 116 cases pass; direct coverage 100%; the scenario run below.
+
+### IN-13: A JSDoc line is over 100 characters again
 
 **Disposition:** fixed
-**Commit:** 0ab315e1
-**Files:** `features/skill/run-model.feature`, `features/slash-command/run-model.feature`, `docs/skills-commands-compatibility.md`
-**Applied fix:** both waiting-fork scenarios end with the existing step `Then the session holds no entry of the type "claude-run-settings"`. No new step was needed. The page's citations after the two scenarios moved by one line (`features/skill/run-model.feature:473`, `:505`, `:535`, `:552`; `features/slash-command/run-model.feature:124`); every `run-model.feature` citation in `docs/skills-commands-compatibility.md` and `docs/hooks-compatibility.md` was checked to point at a `Scenario` line.
-**Proof and red record:** a mutation in both fork branches (`edge/skill-aliases.ts` and `edge/command-invocation.ts`) opened a typed start with the skill's model through the run record before `runTypedFork` (`inline(model)` then `record.messageStarted`) and settled it after, so the main session switched to haiku and back. Under the adapter profile both scenarios failed only at the new step, with an open entry `{restoreModel: faux-1, model: claude-haiku-5-5}` and a closed entry (28 of 30 steps passed; the model-call and `pi's model is "faux/faux-1"` steps still passed). Both sources were restored from saved copies and checked with `git diff --quiet`; then both scenarios passed (30 of 30 steps). The builtin profile runs neither scenario (0 scenarios).
+**Commit:** e4ef21dc (group 5)
+**Files:** `extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts`, `extensions/pi-claude-marketplace/bridges/commands/staged-command.ts`, `extensions/pi-claude-marketplace/bridges/hooks/event-router.ts`
+**Applied fix:** the doc of `sessionStarted` is rewrapped. The grep over the files of `git diff --name-only c5469dc9..HEAD -- extensions` found three more comment lines over 100 characters, in `staged-command.ts` (`:64`, `:96`) and `event-router.ts` (`:1734`); they are rewrapped as the ruling asks. None of the three came from this phase. The lines that hold an `eslint-disable-next-line` directive with its reason stay as they are (the directive and its reason share one line).
+**Proof:** the same grep, with `eslint-disable` lines left out, now prints nothing.
 
-### IN-08: `07-RESEARCH.md` still says that neither the model nor the level comes back after a pick
+### IN-10: The docs lists of own switches leave out the switch to the user's pick at the end
 
 **Disposition:** fixed
-**Commit:** 34c00ac2
+**Commit:** c4dd73bc (group 6)
+**Files:** `docs/skills-commands-compatibility.md`, `docs/hooks-compatibility.md`
+**Applied fix:** both lists name "the switch to a model that you pick while the return at the end runs". mdformat realigned the table of `docs/hooks-compatibility.md`; no line was added, so no citation moved.
+
+### IN-14: `07-RESEARCH.md` still states the return model that WR-06 replaced
+
+**Disposition:** fixed
+**Commit:** c4dd73bc
 **Files:** `.planning/phases/07-skill-and-command-model/07-RESEARCH.md`
-**Applied fix:** each of the three places (R4 near `:123`, the `settle` row near `:259`, the "User's `/model` during the run" row near `:436`) gets the pointer "superseded by the amended R4 in 07-CONTEXT.md (CR-01): the level follows D-RG5-02". No other text of the research changed.
+**Applied fix:** `:94`, `:426`, and `:855` each carry "(superseded by the amended D-RG7-04 in 07-CONTEXT.md (WR-06): the model to give back is the user's last pick during the run)". No other text of the research changed.
 
-### IN-09: The compatibility page's list of behaviors that only unit tests prove leaves out the two switch races
+### IN-17: A crash in the start window ends on the skill's model
 
-**Disposition:** fixed
-**Commit:** 5c382f81
-**Files:** `docs/skills-commands-compatibility.md`, `.planning/codebase/ARCHITECTURE.md`
-**Applied fix:** the list "The skill's model, which only unit tests prove" names a pick while the bridge's switch at the start or at the end of the run is still under way, and a newer pick while the bridge switches to your pick at the end. In the same commit, the ARCHITECTURE.md entry for `own-model-switch.ts` says that the mark holds the target of every own model switch that has not ended.
+**Disposition:** fixed in the docs, as ruled (no code change)
+**Commit:** c4dd73bc
+**Files:** `docs/skills-commands-compatibility.md`
+**Applied fix:** the list of ends on which the session can stay on the skill's model names the case: you pick a model while the bridge's switch at the start is still under way, and Pi crashes after it took the skill's model and before the bridge writes its session entry again. The D-RG7-04 row of PROJECT.md is not changed; the ruling names only the docs list.
+
+### Security audit note: a heal whose own switch fails
+
+**Disposition:** fixed in the docs
+**Commit:** c4dd73bc
+**Files:** `docs/skills-commands-compatibility.md`
+**Applied fix:** the same list now says that when the switch back at a start after a crash fails, because Pi refuses it or throws, the session stays on the skill's model, the bridge closes the session entry so no later start tries again, and you pick your model yourself.
 
 ## Verification
 
 - All runs were in the main checkout of the worktree; no isolated worktree.
-- Unit tests: `node --import "$PWD/scripts/isolated-pi-home.mjs" --test` on `run-record.test.ts` after each change (117 cases at the end), and once at the end on every test that uses the run record (`test/edge/command-invocation.test.ts`, `command-tool.test.ts`, `skill-aliases.test.ts`, `skill-read.test.ts`, `run-settings.test.ts`, `run-record.test.ts`, `test/index.test.ts`): 356 of 356 passed.
-- `npx eslint --max-warnings 0` on the changed TypeScript files and `npm run fallow` passed before each code commit; the hook's `check:commit` (direct coverage of the `run-record.ts` pair included) passed on each commit.
-- Scenarios, adapter profile, on HEAD 5c382f81: `features/skill/run-model.feature`, `features/slash-command/run-model.feature`, and `features/hook/model-switch.feature` passed 59 of 59 scenarios (799 steps).
-- One slip: a `node --test` call whose file list a zsh glob error left empty ran the whole `node:test` tree once, under `scripts/isolated-pi-home.mjs` (25,520 tests, 18 failed; not looked into, as it is not a gate and not the full `npm run check`). It changed no tracked file.
+- Unit tests: `node --import "$PWD/scripts/isolated-pi-home.mjs" --test` on `run-record.test.ts` after each change (116 cases at the end), and once at the end on every test that uses the run record (`test/edge/command-invocation.test.ts`, `command-tool.test.ts`, `skill-aliases.test.ts`, `skill-read.test.ts`, `run-settings.test.ts`, `test/orchestrators/run-settings/run-record.test.ts`, `test/index.test.ts`): 355 of 355 passed.
+- Before each code commit: `npm run test:coverage:direct` for the `run-record.ts` pair (100%), `npm run lint`, and `npm run fallow` passed; the commit hook's `check:commit` passed on each code commit.
+- Scenarios, adapter profile, on HEAD e9f63894 (after group 4), with no source edit during the run: `features/skill/run-model.feature`, `features/slash-command/run-model.feature`, and `features/hook/model-switch.feature` passed 59 of 59 scenarios (799 steps). Groups 5 and 6 change only comments and documents.
 
 ## Questionable decisions
 
-- WR-06: the rule "the session ends on the user's last pick" is the orchestrator's ruling, settled autonomously; it reverses the 07-02 choice for a pick before a later typed start.
-- WR-06: `modelSelected` keeps `lastPick` also while no typed start has switched a model (a run that an effort opened), so a later typed start gives that pick back. The ruling says "record open", which reads this way.
-- WR-06: the debug line of the start window changed wording, because "overwrote a model pick" is false on the second path.
-- WR-06: the existing case "a typed start in a run that an effort opened gives back the model the run opened on" still expects the model the run opened on. It moves the session to opus with no `modelSelected`, which Pi does not do; it was left as is.
-- IN-07: the record always switches to the pick, also when Pi may already hold it (a redundant `model_change` and a level reset that the level step then overrides). Knowing it would need a new port that reads Pi's model.
-- IN-07: a failed switch to a newer pick leaves the session on the model of the last successful switch; the level to restore still comes back.
-- IN-06: a run start now swallows the failure of the close it waits for. The failure is still reported once, by the caller of that close.
-- IN-04: the new Then catches a fork path that switches through the run record. A direct `pi.setModel` in a fork path would not append that entry, so it would still pass; the `model_change` step that the review offered would catch it, but the ruling preferred the existing step once the mutation proved it.
+- IN-12: the run start swallows the failure of its own close with one debug line and does not rethrow, as ruled; the edge no longer logs `before_agent_start failed` for it.
+- IN-12: the debug line is new wording (`the close at the run start failed: <kind>`), and a second case with a thrown text exists only to cover the `typeof err` branch.
+- IN-11: the case of the `catch` (a run start while `settle` still closes) stays, although the review reads it as a state that Pi 1.9.1 does not build either; the ruling keeps that half of IN-06, and the case is its only coverage. No comment about Pi 1.9.1 was added to it.
+- IN-11: the check rests on Pi 1.9.1's runtime shape; a later Pi that sends a second `session_start` to one load would need the guard again.
+- IN-15: removing `opened` changes the result only in a state that Pi 1.9.1 cannot produce (the session moved with no `model_select`); there the end now gives back the model the session was on at the first typed start.
+- IN-13: three pre-existing comment lines in files the phase changed were rewrapped, because the ruling names "any other comment line of the files this phase changed"; none of them was written in this phase.
+- IN-16: the one-field `giveBack` refactor was not done (no review follows this pass).
+- IN-17: documented only; the code alternative (an entry with models while a typed start's switch is under way) was not taken, and the D-RG7-04 row of PROJECT.md was not extended.
 
 ---
 
-_Fixed: 2026-12-19T07:50:48Z_
+_Fixed: 2026-12-19T08:32:09Z_
 _Fixer: Claude (gsd-code-fixer)_
-_Iteration: 2_
+_Iteration: 3_
