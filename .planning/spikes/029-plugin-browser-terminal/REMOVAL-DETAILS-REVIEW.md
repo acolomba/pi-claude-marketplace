@@ -1,6 +1,6 @@
 # Independent removal, details, and search review
 
-Reviewed on 2026-12-16 in the isolated `features/tui-terminal-prototype` worktree. This review covers the requested changes, not every plugin-browser flow or the production command integration.
+Reviewed on 2026-12-16 in the isolated `features/tui` worktree. This review covers the requested changes, not every plugin-browser flow or the production command integration.
 
 ## Evidence and method
 

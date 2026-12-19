@@ -4,7 +4,7 @@ Keep the record with the task's normal planning artifacts or in an ignored local
 
 ## Study identity
 
-Record the repository, branch, worktree path, base and candidate SHAs, uncommitted input diff if any, date, OS, Node/Pi/Claude versions, renderer, theme, terminal sizes, fixture setup, and artifact directory. Record how the processes were isolated. Distinguish a passing fixture setup from a passing isolation probe.
+Record the repository, branch, base and candidate SHAs, uncommitted input diff if any, date, OS, Node/Pi/Claude versions, renderer, theme, terminal sizes, fixture setup, and artifact directory. Record how the processes were isolated. Distinguish a passing fixture setup from a passing isolation probe.
 
 Use the actual output of `--version` and the live renderer command. Do not hardcode an onboarding version as evidence. If a version or renderer cannot be determined, write unknown and the reason. A key being accepted by the input endpoint is not proof that the intended screen appeared; wait for its decisive output.
 

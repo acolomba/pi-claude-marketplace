@@ -9,7 +9,7 @@ Make the Pi plugin browser familiar to a Claude Code user while preserving Pi's 
 
 ## Establish the work
 
-Read repository instructions and the user's current decisions. Use the active planning workflow when required. Check the branch, worktree, and uncommitted files before editing. Work in an isolated worktree; never switch a shared checkout out from under another session. Reuse a correctly isolated branch when the user asks. Record its path and base SHA and use explicit working directories.
+Read repository instructions and the user's current decisions. Use the active planning workflow when required. Check the branch, worktree, and uncommitted files before editing. Work in an isolated worktree; never switch a shared checkout out from under another session. Reuse a correctly isolated branch when the user asks. Record its base SHA and use explicit working directories.
 
 If the work is tools-only, keep the skill and generic tools separable from the candidate design. At extraction, start a new branch from a freshly fetched base and transfer an explicit file allowlist. Do not merge the prototype branch or copy its planning artifacts, screenshots, fixtures, or UI implementation.
 

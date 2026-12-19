@@ -12,8 +12,8 @@ remain outside this review; see Remaining prototype limits.
 
 ## Identity and evidence
 
-- Worktree: `/Users/acolomba/.codex/worktrees/tui-terminal/pi-claude-marketplace`
-- Branch: `features/tui-terminal-prototype`
+- Worktree: `pi-claude-marketplace-tui`
+- Branch: `features/tui`
 - Initial candidate HEAD: `3bb36d59bff5a0489841f49e44cca36104d7b875`
 - Initial working diff: only untracked decision scratchpad; parent edits continue.
 - Candidate: `terminal.mjs`; existing verification: `verify.mjs`.

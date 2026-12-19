@@ -1,7 +1,7 @@
 ---
 quick: 261217-7gs
 status: complete
-branch: features/tui-terminal-prototype
+branch: features/tui
 implementation_commit: f84ebeda9
 ---
 

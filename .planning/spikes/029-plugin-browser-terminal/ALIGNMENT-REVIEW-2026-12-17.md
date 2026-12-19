@@ -4,7 +4,7 @@ Reviewer: separate `tui_alignment_review` agent. Applied `claude-tui-alignment/S
 
 ## Study identity
 
-- Worktree: `/Users/acolomba/.codex/worktrees/tui-terminal/pi-claude-marketplace`; branch `features/tui-terminal-prototype`.
+- Worktree: `pi-claude-marketplace-tui`; branch `features/tui`.
 - Starting candidate: `3bb36d59bff5a0489841f49e44cca36104d7b875`; merge base with main: `59fdfaca047170570741fefdc2b55276d73438d1`.
 - Initial tree had only the existing untracked decision scratchpad. Rechecks include the parent's concurrent changes to `terminal.mjs`, `verify.mjs`, and new `support.mjs`; they are identified below as revised candidate, not as the starting SHA.
 - Darwin 27.3.0; Node v26.15.0; installed Pi 1.9.1; isolated Claude **2.1.348**. Claude `/tui` returned **fullscreen** (saved `claude-renderer.json`).
