@@ -18793,8 +18793,10 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-rp-row-"));
     const originalLink = filesystemPromises.link.bind(filesystemPromises);
+    const originalRename = filesystemPromises.rename.bind(filesystemPromises);
     const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
     let linkMock: ReturnType<typeof t.mock.method> | undefined;
+    let renameMock: ReturnType<typeof t.mock.method> | undefined;
     let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange -- the workflows phase is the LAST bridge slot, so the only
@@ -18812,9 +18814,9 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
       });
       const alphaPath = path.join(locations.workflowsSavedDir, "hello:alpha.json");
       const betaPath = path.join(locations.workflowsSavedDir, "hello:beta.json");
-      // The second placement fails, and so does taking the first one back, so
-      // the first envelope is stranded at its target and is what `onPlaced`
-      // reports as this commit's removal payload.
+      // The second placement fails as a link and as a rename (D-SI-02), and so
+      // does taking the first one back, so the first envelope is stranded at its
+      // target and is what `onPlaced` reports as this commit's removal payload.
       linkMock = t.mock.method(
         filesystemPromises,
         "link",
@@ -18824,6 +18826,17 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
           }
 
           return originalLink(...args);
+        },
+      );
+      renameMock = t.mock.method(
+        filesystemPromises,
+        "rename",
+        async (...args: Parameters<typeof filesystemPromises.rename>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow rename denied");
+          }
+
+          return originalRename(...args);
         },
       );
       unlinkMock = t.mock.method(
@@ -18861,6 +18874,7 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
       assert.strictEqual(await pathExists(alphaPath), true);
     } finally {
       linkMock?.mock.restore();
+      renameMock?.mock.restore();
       unlinkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
@@ -18872,8 +18886,10 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-containment-"));
     const originalLink = filesystemPromises.link.bind(filesystemPromises);
+    const originalRename = filesystemPromises.rename.bind(filesystemPromises);
     const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
     let linkMock: ReturnType<typeof t.mock.method> | undefined;
+    let renameMock: ReturnType<typeof t.mock.method> | undefined;
     let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange -- same mid-sequence-commit vehicle, but the stranded target is
@@ -18900,6 +18916,17 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
           }
 
           return originalLink(...args);
+        },
+      );
+      renameMock = t.mock.method(
+        filesystemPromises,
+        "rename",
+        async (...args: Parameters<typeof filesystemPromises.rename>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow rename denied");
+          }
+
+          return originalRename(...args);
         },
       );
       unlinkMock = t.mock.method(
@@ -18942,6 +18969,7 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
       assert.ok(rendered.includes("\u2298 hello (failed)\n"), rendered);
     } finally {
       linkMock?.mock.restore();
+      renameMock?.mock.restore();
       unlinkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
