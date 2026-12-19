@@ -248,3 +248,34 @@ Feature: Skill typed refusal
 
       This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
       """
+
+  Scenario Outline: A skill whose user-invocable value is <what> still runs when the user types it
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
+      """
+      ---
+      name: quiet
+      description: Works in the background.
+      user-invocable: <value>
+      ---
+
+      Do the quiet work.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             |
+      | The work is done. |
+    When the user prompts "/skill:demo-quiet"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                 |
+      | 1    | user | <skill name="demo-quiet" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet.\n\nDo the quiet work.\n</skill> |
+
+    Examples:
+      | what     | value |
+      | true     | true  |
+      | yes      | yes   |
+      | on       | on    |
+      | 1        | 1     |
+      | TRUE     | TRUE  |
