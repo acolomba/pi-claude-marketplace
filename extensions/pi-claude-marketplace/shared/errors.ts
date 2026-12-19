@@ -1845,3 +1845,44 @@ export class ScopeRootsChangedError extends Error {
     this.relation = relation;
   }
 }
+
+/**
+ * D-SI-02: an operation that would save a workflow was refused before it wrote
+ * anything. Only its subclasses are built, one per refusal. Each message is the
+ * whole cause and names no path, and `reason` is the reason of the failed row.
+ */
+export abstract class WorkflowPlacementRefusedError extends Error {
+  abstract readonly reason: "workflow folder shared" | "workflow name taken" | "unreadable";
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkflowPlacementRefusedError";
+  }
+}
+
+/**
+ * WISO-01 / D-SI-02: a project operation would save the workflows of `plugin`,
+ * a `<plugin>@<marketplace>` id, in a folder that is the user's workflow folder
+ * too, or that may be. The workflow engine reads that folder in every project.
+ */
+export class WorkflowFolderSharedError extends WorkflowPlacementRefusedError {
+  readonly reason = "workflow folder shared";
+  readonly plugin: string;
+  readonly relation: "shared" | "uncertain";
+  constructor(plugin: string, relation: "shared" | "uncertain") {
+    super(
+      `${plugin} has workflows, and ${sharedFolderFact(relation)}. Install it with --scope user, or start Pi from the project's own folder.`,
+    );
+    this.name = "WorkflowFolderSharedError";
+    this.plugin = plugin;
+    this.relation = relation;
+  }
+}
+
+function sharedFolderFact(relation: "shared" | "uncertain"): string {
+  switch (relation) {
+    case "shared":
+      return "this project's .pi/workflows folder is your user workflow folder, so they would show in every project";
+    case "uncertain":
+      return "it is not clear whether this project's .pi/workflows folder is your user workflow folder, so they could show in every project";
+  }
+}

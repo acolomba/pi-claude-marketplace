@@ -1,0 +1,112 @@
+// Owner for persistence/workflow-dirs.ts.
+//
+// D-SI-02, WISO-01: each case runs in its own hermetic environment, which
+// points `HOME` and `PI_CODING_AGENT_DIR` at temporary folders and restores
+// them after the case, so no case reads the developer's `~/.pi`. A case that
+// unsets or moves the variable does so after the environment registered its
+// restore.
+
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+
+import { mock, verify, when } from "strong-mock";
+
+import { workflowDirsRelation } from "../../extensions/pi-claude-marketplace/persistence/workflow-dirs.ts";
+import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
+
+import type { DirectoryIdentity } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
+
+type Identify = (dir: string) => Promise<DirectoryIdentity>;
+
+const EXISTING = { kind: "exists", real: "/work/saved", dev: 1n, ino: 2n } as const;
+
+test("WISO-01: at home with the variable unset, the workflow folders are shared before either exists", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-missing-");
+  delete process.env.PI_CODING_AGENT_DIR;
+
+  // act
+  const relation = await workflowDirsRelation(environment.home);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+});
+
+test("WISO-01: at home with the variable unset, the existing workflow folder is shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-exists-");
+  delete process.env.PI_CODING_AGENT_DIR;
+  await mkdir(path.join(environment.home, ".pi", "workflows", "saved"), { recursive: true });
+
+  // act
+  const relation = await workflowDirsRelation(environment.home);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+});
+
+test("WISO-01: at home with the variable set to the default agent folder, the workflow folders are distinct", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-home-");
+  process.env.PI_CODING_AGENT_DIR = path.join(environment.home, ".pi", "agent");
+
+  // act
+  const relation = await workflowDirsRelation(environment.home);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "distinct" });
+});
+
+test("WISO-01: with the variable unset, the workflow folder of a project outside home is distinct", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-project-");
+  delete process.env.PI_CODING_AGENT_DIR;
+
+  // act
+  const relation = await workflowDirsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "distinct" });
+});
+
+for (const { side, user, project } of [
+  { side: "user", user: { kind: "uncertain", reason: "ELOOP" }, project: EXISTING },
+  { side: "project", user: EXISTING, project: { kind: "uncertain", reason: "ELOOP" } },
+] satisfies { side: string; user: DirectoryIdentity; project: DirectoryIdentity }[]) {
+  test(`WISO-01: an uncertain ${side} workflow folder makes the relation uncertain and is named in its reason`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, `workflow-dirs-uncertain-${side}-`);
+    const identify = mock<Identify>({ exactParams: true, name: "identify" });
+    when(() => identify(path.join(environment.agentDir, "workflows", "saved"))).thenResolve(user);
+    when(() => identify(path.join(environment.cwd, ".pi", "workflows", "saved"))).thenResolve(
+      project,
+    );
+
+    // act
+    const relation = await workflowDirsRelation(environment.cwd, identify);
+
+    // assert
+    assert.deepStrictEqual(relation, {
+      kind: "uncertain",
+      reason: `${side} workflow folder: ELOOP`,
+    });
+    verify(identify);
+  });
+}
+
+test("WISO-01: a relative agent folder with no working folder to resolve it makes the relation uncertain", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-no-cwd-");
+  process.env.PI_CODING_AGENT_DIR = "agent";
+  t.mock.method(process, "cwd", () => {
+    throw new Error("the working folder is gone");
+  });
+
+  // act
+  const relation = await workflowDirsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "uncertain", reason: "the working folder is gone" });
+});

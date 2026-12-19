@@ -20,6 +20,7 @@ import {
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { resolveRows } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
@@ -883,6 +884,33 @@ describe("composeInstallFailureMessage", () => {
       reasons: ["lock held"],
       scope: "project",
       cause: failure,
+      severity: "error",
+      needsReload: false,
+    });
+  });
+
+  test("WISO-01: a refused workflow placement fails the row with the reason the error holds", () => {
+    // arrange
+    const refusal = new WorkflowFolderSharedError("helper@fixtures", "shared");
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: refusal,
+      plugin: "helper",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "failed",
+      name: "helper",
+      reasons: ["workflow folder shared"],
+      scope: "project",
+      cause: refusal,
       severity: "error",
       needsReload: false,
     });

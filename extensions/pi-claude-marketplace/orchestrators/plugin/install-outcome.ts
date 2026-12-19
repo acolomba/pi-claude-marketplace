@@ -160,6 +160,7 @@ import {
   settleAddedMarketplace,
 } from "../marketplace/add.ts";
 import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
+import { assertWorkflowFolderFree } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
@@ -193,6 +194,7 @@ import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -283,6 +285,12 @@ export interface InstallLedgerOptions {
    * (`materializeMarketplaceTagClone`), not test-only surface.
    */
   readonly pathPinProbe?: typeof materializeMarketplaceTagClone;
+  /**
+   * D-SI-02 / WISO-01: how the saved workflow folders of the two scopes relate.
+   * Mirrors `cloneProbe`: a real default (`workflowDirsRelation`), which a test
+   * replaces.
+   */
+  readonly relateWorkflowDirs?: typeof workflowDirsRelation;
   /**
    * D-08-12: removal operations the three bridge phases perform their staging
    * cleanup through. Required with no default, and deliberately NOT constructed
@@ -1208,6 +1216,18 @@ async function runInstallLedgerBody(
     scope,
     generatedNames,
     removePluginRecord(state, marketplace, plugin),
+  );
+
+  // D-SI-02 / WISO-01: the caller holds the scope's state lock, and no bridge
+  // has written yet, so a refusal here leaves every file as it was (NFR-3).
+  await assertWorkflowFolderFree(
+    {
+      cwd,
+      scope,
+      plugin: `${plugin}@${marketplace}`,
+      workflows: generatedNames.workflows,
+    },
+    opts.relateWorkflowDirs,
   );
 
   // PI-7 version precedence. D-54-01 / ENBL-02: `pinVersionOverride` (the

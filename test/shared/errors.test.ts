@@ -67,6 +67,8 @@ import {
   UnsupportedModeError,
   UnsafeGeneratedNameError,
   withoutCleanupLeaks,
+  WorkflowFolderSharedError,
+  WorkflowPlacementRefusedError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 describe("UnsupportedModeError", () => {
@@ -3566,6 +3568,49 @@ describe("ScopeRootsChangedError", () => {
           relation,
         },
       );
+    });
+  }
+});
+
+describe("WorkflowFolderSharedError", () => {
+  for (const { relation, expectedMessage } of [
+    {
+      relation: "shared",
+      expectedMessage:
+        "demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+    },
+    {
+      relation: "uncertain",
+      expectedMessage:
+        "demo@fixtures has workflows, and it is not clear whether this project's .pi/workflows folder is your user workflow folder, so they could show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+    },
+  ] as const) {
+    test(`WISO-01: names the plugin and the way out for the ${relation} relation, with no path from the root and no PI_CODING_AGENT_DIR`, () => {
+      // arrange
+      const plugin = "demo@fixtures";
+
+      // act
+      const error = new WorkflowFolderSharedError(plugin, relation);
+
+      // assert
+      assert.ok(error instanceof WorkflowPlacementRefusedError);
+      assert.deepStrictEqual(
+        {
+          name: error.name,
+          message: error.message,
+          reason: error.reason,
+          plugin: error.plugin,
+          relation: error.relation,
+        },
+        {
+          name: "WorkflowFolderSharedError",
+          message: expectedMessage,
+          reason: "workflow folder shared",
+          plugin: "demo@fixtures",
+          relation,
+        },
+      );
+      assert.doesNotMatch(error.message, /(?:^|\s)\/|PI_CODING_AGENT_DIR/u);
     });
   }
 });

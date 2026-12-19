@@ -15,7 +15,7 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { isErrnoException } from "../shared/errors.ts";
+import { errorMessage, isErrnoException } from "../shared/errors.ts";
 
 /** What a folder path names: a folder, a folder still to be made, or nothing that can be told. */
 export type DirectoryIdentity =
@@ -89,26 +89,51 @@ export async function directoryIdentity(dir: string): Promise<DirectoryIdentity>
   return resolveFrom(dir, []);
 }
 
-/**
- * Whether two identities name one folder: `same` for equal device and inode
- * numbers, or for two missing folders with one canonical path; `unknown` when
- * either side is `uncertain`; else `different`.
- */
-export function sameDirectory(
-  a: DirectoryIdentity,
-  b: DirectoryIdentity,
-): "same" | "different" | "unknown" {
-  if (a.kind === "uncertain" || b.kind === "uncertain") {
-    return "unknown";
-  }
+type ToldIdentity = Exclude<DirectoryIdentity, { kind: "uncertain" }>;
 
+// Two identities name one folder when their device and inode numbers are equal,
+// or when both folders are missing and have one canonical path.
+function sameDirectory(a: ToldIdentity, b: ToldIdentity): boolean {
   if (a.kind === "exists" && b.kind === "exists") {
-    return a.dev === b.dev && a.ino === b.ino ? "same" : "different";
+    return a.dev === b.dev && a.ino === b.ino;
   }
 
-  if (a.kind === "missing" && b.kind === "missing") {
-    return a.canonical === b.canonical ? "same" : "different";
-  }
+  return a.kind === "missing" && b.kind === "missing" && a.canonical === b.canonical;
+}
 
-  return "different";
+/**
+ * How a user folder and a project folder relate: two folders, one folder, or
+ * a relation that cannot be told, with the reason why.
+ */
+export type DirectoryRelation =
+  | { readonly kind: "distinct" }
+  | { readonly kind: "shared" }
+  | { readonly kind: "uncertain"; readonly reason: string };
+
+/**
+ * Compares the two folders that `dirs` names. A side that cannot be told makes
+ * the relation `uncertain`, with that side's label before its reason. Never
+ * throws: `dirs` is a function, so a folder path that cannot be worked out is
+ * `uncertain` too.
+ */
+export async function directoryRelation(
+  dirs: () => { readonly user: string; readonly project: string },
+  labels: { readonly user: string; readonly project: string },
+  identify: (dir: string) => Promise<DirectoryIdentity> = directoryIdentity,
+): Promise<DirectoryRelation> {
+  try {
+    const paths = dirs();
+    const [user, project] = await Promise.all([identify(paths.user), identify(paths.project)]);
+    if (user.kind === "uncertain") {
+      return { kind: "uncertain", reason: `${labels.user}: ${user.reason}` };
+    }
+
+    if (project.kind === "uncertain") {
+      return { kind: "uncertain", reason: `${labels.project}: ${project.reason}` };
+    }
+
+    return { kind: sameDirectory(user, project) ? "shared" : "distinct" };
+  } catch (error: unknown) {
+    return { kind: "uncertain", reason: errorMessage(error) };
+  }
 }

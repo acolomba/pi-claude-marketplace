@@ -140,3 +140,18 @@ test("ISO-03: an identity check that throws makes the relation uncertain with it
   assert.deepStrictEqual(relation, { kind: "uncertain", reason: "identity failed" });
   verify(identify);
 });
+
+test("ISO-03: a relative agent folder with no working folder to resolve it makes the relation uncertain", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "scope-roots-no-cwd-");
+  process.env.PI_CODING_AGENT_DIR = "agent";
+  t.mock.method(process, "cwd", () => {
+    throw new Error("the working folder is gone");
+  });
+
+  // act
+  const relation = await scopeRootsRelation(environment.cwd);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "uncertain", reason: "the working folder is gone" });
+});

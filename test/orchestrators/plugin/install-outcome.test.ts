@@ -37,6 +37,7 @@ import {
   serializeCauseChain,
   StaleSourceCloneError,
   UnsupportedSourceError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import {
@@ -2180,6 +2181,70 @@ test("a workflows prepare that refuses leaves the workflows phase with nothing t
     targetDir: (locations) => locations.workflowsSavedDir,
     generatedName: "empty:delta.json",
   });
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] as const) {
+  test(`WISO-01: a project install of a plugin with a workflow is refused while the workflow folders are ${relation.kind}, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-folder-");
+    const seeded = await seedPlugin(environment.cwd, {
+      components: {
+        skills: ["alpha"],
+        commands: ["beta"],
+        agents: ["gamma"],
+        workflows: ["delta"],
+      },
+    });
+    const locations = locationsFor("project", environment.cwd);
+    const expectedState = structuredClone(seeded.state);
+    const expectedFiles = await readdir(environment.root, { recursive: true });
+    const capture: InstallFailureCapture = { rollbackPartials: [], version: undefined };
+
+    // act
+    const operation = runInstallLedger(
+      seeded.state,
+      locations,
+      {
+        ...projectInstallOptions(environment.cwd),
+        relateWorkflowDirs: () => Promise.resolve(relation),
+      },
+      capture,
+    );
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowFolderSharedError);
+      assert.strictEqual(error.plugin, "empty@marketplace");
+      assert.strictEqual(error.relation, relation.kind);
+      return true;
+    });
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), expectedFiles);
+    assert.deepStrictEqual(seeded.state, expectedState);
+    assert.deepStrictEqual(capture.rollbackPartials, []);
+  });
+}
+
+test("WISO-01: a project install of a plugin with no workflows lands while the workflow folders are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-no-workflow-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["alpha"] } });
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(await readdir(locations.skillsTargetDir), ["empty-alpha"]);
+  assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.resources.skills, [
+    "empty-alpha",
+  ]);
 });
 
 test("stages the declared mcp servers and records their generated names", async (t) => {

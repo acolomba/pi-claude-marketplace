@@ -11,12 +11,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { mock, verify, when } from "strong-mock";
+
 import {
   directoryIdentity,
-  sameDirectory,
+  directoryRelation,
 } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 
-import type { DirectoryIdentity } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
+import type {
+  DirectoryIdentity,
+  DirectoryRelation,
+} from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 
 async function createRoot(t: TestContext, label: string): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), `directory-identity-${label}-`));
@@ -167,76 +172,131 @@ describe("directoryIdentity", () => {
   }
 });
 
-describe("sameDirectory", () => {
+describe("directoryRelation", () => {
+  type Identify = (dir: string) => Promise<DirectoryIdentity>;
+
+  const dirs = { user: "/link/user", project: "/link/project" } as const;
+  const labels = { user: "user folder", project: "project folder" } as const;
   const agent = { kind: "exists", real: "/home/u/.pi/agent", dev: 7n, ino: 11n } as const;
   const piFolder = { kind: "exists", real: "/home/u/.pi", dev: 7n, ino: 10n } as const;
   const missingPi = { kind: "missing", canonical: "/x/.pi" } as const;
-  const unknown = { kind: "uncertain", reason: "ELOOP" } as const;
+  const loop = { kind: "uncertain", reason: "ELOOP" } as const;
 
-  for (const { pair, a, b, expectedRelation } of [
+  for (const { pair, user, project, expectedRelation } of [
     {
       pair: "two spellings with one device and inode",
-      a: agent,
-      b: { ...agent, real: "/link/agent" },
-      expectedRelation: "same",
+      user: agent,
+      project: { ...agent, real: "/link/agent" },
+      expectedRelation: { kind: "shared" },
     },
     {
       pair: "a folder and the folder inside it, ~/.pi and ~/.pi/agent (ISO-06)",
-      a: piFolder,
-      b: agent,
-      expectedRelation: "different",
+      user: agent,
+      project: piFolder,
+      expectedRelation: { kind: "distinct" },
     },
     {
       pair: "two folders with one inode on two devices",
-      a: agent,
-      b: { ...agent, dev: 8n },
-      expectedRelation: "different",
+      user: agent,
+      project: { ...agent, dev: 8n },
+      expectedRelation: { kind: "distinct" },
     },
     {
       pair: "two missing folders with one canonical path",
-      a: missingPi,
-      b: { kind: "missing", canonical: "/x/.pi" },
-      expectedRelation: "same",
+      user: missingPi,
+      project: { kind: "missing", canonical: "/x/.pi" },
+      expectedRelation: { kind: "shared" },
     },
     {
       pair: "two missing folders whose paths share a prefix, /x/.pi and /x/.pi-other",
-      a: missingPi,
-      b: { kind: "missing", canonical: "/x/.pi-other" },
-      expectedRelation: "different",
+      user: missingPi,
+      project: { kind: "missing", canonical: "/x/.pi-other" },
+      expectedRelation: { kind: "distinct" },
     },
     {
       pair: "an existing folder and a missing one",
-      a: agent,
-      b: missingPi,
-      expectedRelation: "different",
+      user: agent,
+      project: missingPi,
+      expectedRelation: { kind: "distinct" },
     },
     {
-      pair: "an uncertain first side",
-      a: unknown,
-      b: agent,
-      expectedRelation: "unknown",
+      pair: "a missing folder and an existing one",
+      user: missingPi,
+      project: agent,
+      expectedRelation: { kind: "distinct" },
     },
     {
-      pair: "an uncertain second side",
-      a: missingPi,
-      b: unknown,
-      expectedRelation: "unknown",
+      pair: "a user folder that cannot be told",
+      user: loop,
+      project: agent,
+      expectedRelation: { kind: "uncertain", reason: "user folder: ELOOP" },
+    },
+    {
+      pair: "a project folder that cannot be told",
+      user: missingPi,
+      project: loop,
+      expectedRelation: { kind: "uncertain", reason: "project folder: ELOOP" },
     },
   ] satisfies {
     pair: string;
-    a: DirectoryIdentity;
-    b: DirectoryIdentity;
-    expectedRelation: ReturnType<typeof sameDirectory>;
+    user: DirectoryIdentity;
+    project: DirectoryIdentity;
+    expectedRelation: DirectoryRelation;
   }[]) {
-    test(`says ${expectedRelation} for ${pair}`, () => {
+    test(`is ${expectedRelation.kind} for ${pair}`, async () => {
       // arrange
-      const identities = [a, b] as const;
+      const identify = mock<Identify>({ exactParams: true, name: "identify" });
+      when(() => identify("/link/user")).thenResolve(user);
+      when(() => identify("/link/project")).thenResolve(project);
 
       // act
-      const relation = sameDirectory(...identities);
+      const relation = await directoryRelation(() => dirs, labels, identify);
 
       // assert
-      assert.strictEqual(relation, expectedRelation);
+      assert.deepStrictEqual(relation, expectedRelation);
+      verify(identify);
     });
   }
+
+  test("is uncertain with the error's message when an identity check throws", async () => {
+    // arrange
+    const identify = mock<Identify>({ exactParams: true, name: "identify" });
+    when(() => identify("/link/user")).thenReject(new Error("identity failed"));
+    when(() => identify("/link/project")).thenResolve(agent);
+
+    // act
+    const relation = await directoryRelation(() => dirs, labels, identify);
+
+    // assert
+    assert.deepStrictEqual(relation, { kind: "uncertain", reason: "identity failed" });
+    verify(identify);
+  });
+
+  test("is uncertain with the error's message when the folder paths cannot be worked out", async () => {
+    // arrange
+    const failingDirs = (): typeof dirs => {
+      throw new Error("no home folder");
+    };
+
+    // act
+    const relation = await directoryRelation(failingDirs, labels);
+
+    // assert
+    assert.deepStrictEqual(relation, { kind: "uncertain", reason: "no home folder" });
+  });
+
+  test("reads the folders themselves when no identity check is given", async (t) => {
+    // arrange
+    const root = await createRoot(t, "relation");
+    await symlink(root, path.join(root, "alias"));
+
+    // act
+    const relation = await directoryRelation(
+      () => ({ user: path.join(root, "saved"), project: path.join(root, "alias", "saved") }),
+      labels,
+    );
+
+    // assert
+    assert.deepStrictEqual(relation, { kind: "shared" });
+  });
 });
