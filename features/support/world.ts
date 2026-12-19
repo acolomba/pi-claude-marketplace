@@ -68,7 +68,11 @@ import { listedCommands } from "../lib/pi-rpc.ts";
 import { PiTuiSession } from "../lib/pi-tui.ts";
 import { rowArrays } from "../lib/result-rows.ts";
 import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
-import { extraModelsPath, reasoningModelPath } from "../lib/scripted-model/extension.ts";
+import {
+  extraModelsPath,
+  keylessProviderPath,
+  reasoningModelPath,
+} from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
@@ -94,7 +98,7 @@ import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
-import type { ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
+import type { KeylessProvider, ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
 import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
 import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
@@ -282,6 +286,15 @@ export interface PiProfile {
    * scenario's release removes it.
    */
   readonly models?: readonly ScriptedExtraModel[];
+  /**
+   * A provider that the scripted model registers beside `faux` with a key
+   * that names a variable the sandbox never sets, and the one model it
+   * offers, so Pi lists that model and counts its provider as one without a
+   * key (D-RG7-03). The profile writes the scripted model's file into the
+   * harness directory before Pi starts, and the scenario's release removes
+   * it.
+   */
+  readonly keylessProvider?: KeylessProvider;
   /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path
@@ -1122,6 +1135,12 @@ export class ScenarioWorld extends World {
     if (profile.models !== undefined) {
       const file = extraModelsPath(harness);
       await writeFile(file, JSON.stringify(profile.models));
+      this.onRelease(() => rm(file, { force: true }));
+    }
+
+    if (profile.keylessProvider !== undefined) {
+      const file = keylessProviderPath(harness);
+      await writeFile(file, JSON.stringify(profile.keylessProvider));
       this.onRelease(() => rm(file, { force: true }));
     }
 

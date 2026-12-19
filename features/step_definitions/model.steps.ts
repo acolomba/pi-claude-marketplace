@@ -179,6 +179,17 @@ Given(
   },
 );
 
+// D-RG7-03: the scripted model also registers a provider whose key names a
+// variable that no scenario sets, so Pi lists its model and counts it as a
+// provider without a key.
+Given(
+  "pi runs with the scripted model and a provider {string} without a key that offers the model {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, provider: string, model: string) {
+    await this.usePiWithProfile({ companions: [], keylessProvider: { provider, model } });
+  },
+);
+
 // D-RG5-01 / D-RG7-04: the rewriter loads after the extension under test, so
 // its `input` handler rewrites the line that the extension finished, and no
 // user message holds the text of a typed start.

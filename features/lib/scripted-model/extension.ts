@@ -47,6 +47,12 @@
  * a prompt cache lifetime in seconds for each retention and its prices in US
  * dollars per million tokens, so a scenario can show the cost fields of a
  * switch (D-RG3-03). `faux-1` keeps no prompt cache and a zero cost.
+ *
+ * When the harness directory holds the keyless-provider file at registration,
+ * the extension also registers a provider of the named name that offers the
+ * one named model, with a key that names a variable the sandbox never sets,
+ * so Pi lists the model in its registry and counts its provider as one
+ * without a key (D-RG7-03). No request reaches that provider.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -295,6 +301,40 @@ const EXTRA_MODELS_SCHEMA = Type.Array(
 
 const EXTRA_MODELS_VALIDATOR = Compile(EXTRA_MODELS_SCHEMA);
 
+/** The file that names a provider without a key and the one model it offers (D-RG7-03). */
+export function keylessProviderPath(harness: string): string {
+  return path.join(harness, "keyless-provider.json");
+}
+
+const KEYLESS_PROVIDER_SCHEMA = Type.Object(
+  { provider: Type.String(), model: Type.String() },
+  { additionalProperties: false },
+);
+
+const KEYLESS_PROVIDER_VALIDATOR = Compile(KEYLESS_PROVIDER_SCHEMA);
+
+/** A provider without a key and the id of the one model it offers. */
+export type KeylessProvider = Type.Static<typeof KEYLESS_PROVIDER_SCHEMA>;
+
+// Pi reads `${NAME}` in a provider's key as the variable NAME, and a variable
+// that is not set leaves the provider without a key. No scenario sets it.
+const UNSET_KEY_VARIABLE = "PI_CLAUDE_MARKETPLACE_SCENARIO_UNSET_KEY";
+
+// The provider without a key that the harness names, or none.
+function keylessProvider(harness: string): KeylessProvider | undefined {
+  const file = keylessProviderPath(harness);
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const keyless: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!KEYLESS_PROVIDER_VALIDATOR.Check(keyless)) {
+    throw new TypeError(`scripted model: ${file} does not name a provider and a model`);
+  }
+
+  return keyless;
+}
+
 /**
  * A model the scripted model registers after `faux-1`: its id, its id with
  * its prompt cache lifetimes in seconds and its prices in US dollars per
@@ -446,6 +486,11 @@ export default function scriptedModel(pi: ExtensionAPI): void {
 
   faux.setResponses([player]);
   const reasoning = existsSync(reasoningModelPath(harness));
+  const streamSimple: Parameters<ExtensionAPI["registerProvider"]>[1]["streamSimple"] = (
+    model,
+    context,
+    options,
+  ) => withContextUsage(faux.streamSimple(model, context, options));
   // A new session keeps the selected model only when Pi already counts its
   // provider as configured. A provider registered with a literal key counts
   // at once; one whose key only resolves at request time counts only after an
@@ -455,8 +500,7 @@ export default function scriptedModel(pi: ExtensionAPI): void {
     baseUrl: "http://localhost:0",
     apiKey: "scripted-model",
     api: faux.api,
-    streamSimple: (model, context, options) =>
-      withContextUsage(faux.streamSimple(model, context, options)),
+    streamSimple,
     models: faux.models.map((model) => {
       const promptCache = models?.promptCaches.get(model.id);
       const thinkingLevelMap = models?.thinkingLevelMaps.get(model.id);
@@ -473,4 +517,24 @@ export default function scriptedModel(pi: ExtensionAPI): void {
       };
     }),
   });
+  const keyless = keylessProvider(harness);
+  if (keyless !== undefined) {
+    pi.registerProvider(keyless.provider, {
+      baseUrl: "http://localhost:0",
+      apiKey: `\${${UNSET_KEY_VARIABLE}}`,
+      api: faux.api,
+      streamSimple,
+      models: [
+        {
+          id: keyless.model,
+          name: keyless.model,
+          input: ["text", "image"],
+          reasoning,
+          cost: ZERO_COST,
+          contextWindow: 128000,
+          maxTokens: 16384,
+        },
+      ],
+    });
+  }
 }

@@ -399,3 +399,33 @@ Feature: Skill run model
     Then the model calls run at these thinking levels:
       | call | thinking level |
       | 1    | high           |
+
+  Scenario: A typed skill whose model only a provider without a key offers runs on the session's model and warns that the key is missing
+    Given pi runs with the scripted model and a provider "keyless" without a key that offers the model "claude-opus-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: opus
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the turn reports this warning diagnostic:
+      | header | The skill /skill:demo-review runs on this session's model. |
+      | line   | No provider with a key offers the model "opus".            |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
