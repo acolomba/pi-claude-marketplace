@@ -1921,10 +1921,12 @@ export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError
   }
 }
 
+// D-NBC-02: a reset without `--keep-data` deletes the data of every plugin in
+// the claimant's scope, so the advice names the flag.
 function claimantResetAdvice(claimant: WorkflowClaimant): string {
   return claimant === "home project"
-    ? "In your home folder, run /claude:plugin reset --scope project"
-    : `Run /claude:plugin reset --scope ${claimant}`;
+    ? "In your home folder, run /claude:plugin reset --scope project --keep-data"
+    : `Run /claude:plugin reset --scope ${claimant} --keep-data`;
 }
 
 function sharedFolderFact(relation: "shared" | "uncertain"): string {

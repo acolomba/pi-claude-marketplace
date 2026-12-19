@@ -2846,7 +2846,7 @@ test("D-SI-02: a disable is refused, and saves nothing, while the project scope'
         "A plugin operation has failed.\n\n" +
         "● acme-plugins [user]\n" +
         "  ⊘ foo-plugin v1.2.3 (failed) {unreadable}\n" +
-        "    cause: the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it.",
+        "    cause: the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
       severity: "error",
     });
     assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);

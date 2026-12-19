@@ -845,7 +845,7 @@ async function seedCommentedAdapterScope(
 
 const CLAIMS_UNREADABLE =
   "the state.json of the user scope cannot be read, so it is not clear which workflows it installed," +
-  " and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.";
+  " and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.";
 
 /**
  * D-SI-02: makes the user's saved workflow folder a link to the project's,

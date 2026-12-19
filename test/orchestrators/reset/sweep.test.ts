@@ -1215,8 +1215,8 @@ for (const { other, text, kept } of [
 }
 
 for (const { scope, other, again } of [
-  { scope: "project", other: "user", again: "reset --scope user" },
-  { scope: "user", other: "project", again: "reset --scope project" },
+  { scope: "project", other: "user", again: "reset --scope user --keep-data" },
+  { scope: "user", other: "project", again: "reset --scope project --keep-data" },
 ] as const) {
   test(`D-SI-02 / RST-06: in one workflow folder, a ${scope} sweep of an enabled workflow refuses with one row and changes no byte while the ${other} scope's state.json cannot be read`, async (t) => {
     // arrange

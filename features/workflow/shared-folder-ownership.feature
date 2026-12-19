@@ -123,8 +123,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                         | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflows directory of the project holds no files
     Then the user scope has no installed plugins
@@ -155,8 +155,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | from  | version | cause chain                                                                                                                                                                                                                         | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | 1.0.0 | 1.1.0   | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflow files of the project are unchanged
     Then the installation record bytes of the user scope are unchanged

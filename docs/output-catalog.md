@@ -4826,7 +4826,7 @@ Reset: 3 successes
 
 ### Refused scope -- a `state.json` this release cannot read
 
-A reset of the project scope whose `state.json` names a schema version that reset's reader refuses. The scope gets one failed block, named by the file, with its reason and a cause that holds the file name only. Reset changes nothing in that scope, and the next scope still runs (D-NBC-05, RST-08). The same block reports a scope that shares its workflow folder and has an enabled plugin with workflows, when the `state.json` of the other scope, or of the project in the home folder, cannot be read. Its cause then names that record and the `reset` to run for it, and asks to reset this scope again after that (D-SI-02). Severity `error`; the summary line comes first. The tally counts the block header and its row as two failures. No row stamps a reload, so no reload trailer follows.
+A reset of the project scope whose `state.json` names a schema version that reset's reader refuses. The scope gets one failed block, named by the file, with its reason and a cause that holds the file name only. Reset changes nothing in that scope, and the next scope still runs (D-NBC-05, RST-08). The same block reports a scope that shares its workflow folder and has an enabled plugin with workflows, when the `state.json` of the other scope, or of the project in the home folder, cannot be read. Its cause then names that record and the `reset --keep-data` to run for it, and asks to reset this scope again after that (D-SI-02). Severity `error`; the summary line comes first. The tally counts the block header and its row as two failures. No row stamps a reload, so no reload trailer follows.
 
 <!-- catalog-state: refused-unreadable-state -->
 

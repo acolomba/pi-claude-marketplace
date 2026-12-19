@@ -7726,7 +7726,7 @@ test("D-SI-02: an uninstall is refused, and saves nothing, while the user scope'
         message:
           "A plugin operation has failed.\n\n● mp [project]\n" +
           "  ⊘ hello v0.0.1 (failed) {unreadable}\n" +
-          "    cause: the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.",
+          "    cause: the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.",
         severity: "error",
       },
     ]);

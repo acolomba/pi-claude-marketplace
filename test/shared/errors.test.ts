@@ -3628,7 +3628,7 @@ describe("WorkflowClaimsUnreadableError", () => {
   test("D-SI-02: for a whole scope, says that the scope was not changed and to reset it again", () => {
     // arrange
     const expectedMessage =
-      "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. Then reset this scope again.";
+      "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. Then reset this scope again.";
 
     // act
     const error = new WorkflowClaimsUnreadableError("project", "scope");
@@ -3641,17 +3641,17 @@ describe("WorkflowClaimsUnreadableError", () => {
     {
       claimant: "project",
       expectedMessage:
-        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it.",
+        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
     },
     {
       claimant: "user",
       expectedMessage:
-        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user, which repairs it or says what stops it.",
+        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.",
     },
     {
       claimant: "home project",
       expectedMessage:
-        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. In your home folder, run /claude:plugin reset --scope project, which repairs it or says what stops it.",
+        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. In your home folder, run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
     },
   ] as const) {
     test(`WISO-02: names the claimant ${claimant} whose records cannot be read, with no path`, () => {
