@@ -382,9 +382,12 @@ A refused line that you type during a run is refused at once, and it joins nothi
 
 In print mode, Pi shows nothing for the refusal. Reason: Pi gap. Print mode draws no extension message. The model's context holds the typed name and the text without Claude Code's `<local-command-caveat>` and `<local-command-stdout>` tags (D-RG8-01).
 
-The refusal reads the staged file of the skill or command when you type the line, so it judges the file as it is on disk at that moment (D-RG8-02). This holds when `update` rewrote the file before `/reload`, when no state record lists the file, and when the scope's `state.json` cannot be read or is of another generation (`features/skill/typed-refusal.feature:228`). Only a file in a scope's staged skills or templates folder of this extension is judged. Your own skill or template is never refused, whatever its frontmatter says.
+The refusal reads the staged file of the skill or command when you type the line, so it judges the file as it is on disk at that moment (D-RG8-02). This holds when `update` rewrote the file before `/reload`, when no state record lists the file, and when the scope's `state.json` cannot be read or is of another generation (`features/skill/typed-refusal.feature:228`). Only a file inside a scope's staged skills or templates folder of this extension is judged. On Windows, a file on another drive is not inside the folder. So your own skill or template is never refused, whatever its frontmatter says.
 
-A refused line still runs in one state that we know of: the refusal cannot read the file, and the start reads it a moment later without a problem. When both reads fail, the start stops with the message that it cannot read the skill or command.
+A refused line still runs in two states. Both are narrow races between two reads of one file. The refusal reads the file when you type the line. The start reads it again later, after the `UserPromptSubmit` and `UserPromptExpansion` hooks run.
+
+- The refusal cannot read the file, and the start reads it without a problem. When both reads fail, the start stops with the message that it cannot read the skill or command.
+- The file changes between the two reads, and the new file says that you may not type the item. For example, `/claude:plugin update` in another Pi process or a hook rewrites the file. The start runs the item as the new file says. This window lasts as long as the hooks run.
 
 An alias still needs the table of the plugin skills and commands that Pi loaded, to know which item it names. When the table cannot be read, the bridge expands no alias, so nothing starts. The alias rows of the terminal menu follow the same table, so the alias of an item that you may no longer type can show in the menu until `/reload`. When you type it, it is refused.
 
