@@ -9,8 +9,9 @@
  * reply channel, inside the emit after the listeners, or later through
  * `replySpawn`, or never. Then it calls the listeners of the channel, and
  * last it throws when the case configured a throw for that channel. A later
- * answer comes through `respond`, the end of a background run through
- * `complete`, and a forged, late, or doubled one through `emitRaw`.
+ * answer comes through `respond`, the start of a background run through
+ * `started`, its end through `complete`, and a forged, late, or doubled one
+ * through `emitRaw`.
  */
 
 import type { PiEventBus } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -21,6 +22,7 @@ const STARTED_CHANNEL = "prompt-template:subagent:started";
 const RESPONSE_CHANNEL = "prompt-template:subagent:response";
 const SPAWN_CHANNEL = "subagents:rpc:v1:request";
 const SPAWN_REPLY_PREFIX = "subagents:rpc:v1:reply:";
+const STARTED_RUN_CHANNEL = "subagent:async-started";
 const COMPLETE_CHANNEL = "subagent:async-complete";
 
 /** How the fake bus answers. */
@@ -64,6 +66,8 @@ export interface SubagentBusFake extends PiEventBus {
   readonly emitRaw: (channel: string, data: unknown) => void;
   /** Sends the launch reply of the spawn `requestId`, with the configured async id. */
   readonly replySpawn: (requestId: string) => void;
+  /** Sends pi-subagents' announcement of the background run `id`. */
+  readonly started: (id: string) => void;
   /** Sends pi-subagents' completion of the background run `runId` of `agent`. */
   readonly complete: (runId: string, agent: string) => void;
 }
@@ -192,6 +196,9 @@ export function createSubagentBusFake(options: SubagentBusFakeOptions = {}): Sub
       }
 
       emitRaw(`${SPAWN_REPLY_PREFIX}${requestId}`, launchReply(requestId));
+    },
+    started(id) {
+      emitRaw(STARTED_RUN_CHANNEL, { id });
     },
     complete: (runId, agent) => {
       emitRaw(COMPLETE_CHANNEL, { id: runId, runId, agent, state: "complete" });

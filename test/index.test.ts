@@ -429,10 +429,10 @@ async function loadExtension(
       .times(output.attempts);
   }
 
-  // ASTAT-01, HEVT-07: the bus mock states the two subscriptions the factory
-  // makes, so any other bus call -- a publish included -- fails where it
-  // happens. FMRUN-04: the fork runner takes the bus and neither subscribes
-  // nor emits until a fork runs.
+  // ASTAT-01, HEVT-07, D-RG9-01: the bus mock states the three subscriptions
+  // the factory makes, so any other bus call -- a publish included -- fails
+  // where it happens. FMRUN-04: the fork runner takes the bus and neither
+  // subscribes nor emits until a fork runs.
   const events = mock<ExtensionAPI["events"]>({ exactParams: true, name: "event bus" });
   const statusListener = It.willCapture<(data: unknown) => void>("mcp status listener");
   when(() => events.on("pi-mcp-adapter/status/v1", statusListener))
@@ -442,6 +442,14 @@ async function loadExtension(
     events.on(
       "subagent:async-started",
       It.willCapture<(data: unknown) => void>("subagent bus listener"),
+    ),
+  )
+    .thenReturn(() => undefined)
+    .times(1);
+  when(() =>
+    events.on(
+      "subagent:async-complete",
+      It.willCapture<(data: unknown) => void>("subagent bus end listener"),
     ),
   )
     .thenReturn(() => undefined)

@@ -40,11 +40,15 @@ function busWithPublisher(): {
   };
 }
 
-test("HEVT-07: subscribes once to subagent:async-started and knows no run before a payload", () => {
+test("HEVT-07: subscribes once each to subagent:async-started and subagent:async-complete and knows no run before a payload", () => {
   // arrange
   const events = mock<PiEventSource>({ exactParams: true, name: "event source" });
   const handler = It.willCapture<(data: unknown) => void>("async-started handler");
   when(() => events.on("subagent:async-started", handler))
+    .thenReturn(() => undefined)
+    .times(1);
+  const endHandler = It.willCapture<(data: unknown) => void>("async-complete handler");
+  when(() => events.on("subagent:async-complete", endHandler))
     .thenReturn(() => undefined)
     .times(1);
 
@@ -140,6 +144,74 @@ test("D-RG4-04: a run id announced again takes no second place", () => {
     ["run-0", "run-5", "run-255"].map((id) => bus.isBackgroundRun(id)),
     [true, true, true],
   );
+});
+
+test("D-RG9-01: a background run that starts and ends runs each idle listener once", () => {
+  // arrange
+  const events = createSubagentBusFake();
+  const bus = createSubagentBus(events);
+  let idleCalls = 0;
+  bus.onBackgroundIdle(() => {
+    idleCalls += 1;
+  });
+  events.started("run-1");
+  const runningAtStart = { running: bus.backgroundRunning(), idleCalls };
+
+  // act
+  events.complete("run-1", "worker");
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      runningAtStart,
+      running: bus.backgroundRunning(),
+      idleCalls,
+      known: bus.isBackgroundRun("run-1"),
+    },
+    { runningAtStart: { running: true, idleCalls: 0 }, running: false, idleCalls: 1, known: true },
+  );
+});
+
+test("D-RG9-01: an idle listener that throws writes one debug line and the next listener still runs", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const events = createSubagentBusFake();
+  const bus = createSubagentBus(events);
+  let laterCalls = 0;
+  bus.onBackgroundIdle(() => {
+    throw new Error("listener failed");
+  });
+  bus.onBackgroundIdle(() => {
+    laterCalls += 1;
+  });
+  events.started("run-1");
+
+  // act
+  events.complete("run-1", "worker");
+
+  // assert
+  assert.deepStrictEqual(
+    { logged, laterCalls },
+    { logged: ["[hooks] background idle listener failed: listener failed"], laterCalls: 1 },
+  );
+});
+
+test("D-RG9-01: a removed idle listener does not run at the next idle", () => {
+  // arrange
+  const events = createSubagentBusFake();
+  const bus = createSubagentBus(events);
+  let idleCalls = 0;
+  const remove = bus.onBackgroundIdle(() => {
+    idleCalls += 1;
+  });
+  events.started("run-1");
+  remove();
+
+  // act
+  events.complete("run-1", "worker");
+
+  // assert
+  assert.strictEqual(idleCalls, 0);
 });
 
 const REGISTER = "pi-subagents:runtime-agent-register:v1";

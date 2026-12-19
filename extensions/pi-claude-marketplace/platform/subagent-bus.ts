@@ -12,6 +12,16 @@
 // for one extension load, as `mcp-status.ts` describes for its tracker.
 // The handler never throws: Pi's bus prints a handler throw to stderr (IL-2).
 //
+// D-RG9-01: the bus also keeps the runs that have not ended yet, which
+// pi-subagents reports on `subagent:async-complete`, so the idle clock waits
+// while one runs and starts when the last one ends. That list also keeps at
+// most `MAX_RUN_IDS` ids, oldest first out.
+//
+// A run announced with `parentWorkflowRunId` is a workflow's child. The
+// running list leaves it out, because the workflow's own run or tool call
+// covers it, and pi-subagents may report the child's end to the workflow
+// alone.
+//
 // FMRUN-04: the same module is the client of two services pi-subagents offers
 // on the bus. A runtime agent registration answers inside the emit, on the
 // request object itself. A structured delegation answers with `started`, or
@@ -71,10 +81,24 @@ const ASYNC_STARTED_VALIDATOR = Compile(
   }),
 );
 
+const RUN_END_VALIDATOR = Compile(
+  Type.Object({ runId: Type.Optional(Type.String()), id: Type.Optional(Type.String()) }),
+);
+
 /** What the parent knows of pi-subagents' background runs. */
 export interface SubagentBus {
   /** Whether pi-subagents announced `runId` as a run in a background runner. */
   readonly isBackgroundRun: (runId: string) => boolean;
+  /**
+   * D-RG9-01: whether a run that pi-subagents announced, and that is not a
+   * workflow's child, has not ended yet.
+   */
+  readonly backgroundRunning: () => boolean;
+  /**
+   * D-RG9-01: adds a listener that runs each time the last such run ends. The
+   * function it returns removes the listener.
+   */
+  readonly onBackgroundIdle: (listener: () => void) => () => void;
 }
 
 // The run id of a payload, or undefined; a throwing getter reads as none.
@@ -86,20 +110,77 @@ function runIdOf(payload: unknown): string | undefined {
   }
 }
 
-/** Subscribes once to `subagent:async-started` and records each run id. */
+// The run id of a start that the running list keeps: none for a workflow's
+// child, a malformed payload, or one whose getter throws.
+function heldRunIdOf(payload: unknown): string | undefined {
+  try {
+    return ASYNC_STARTED_VALIDATOR.Check(payload) && payload.parentWorkflowRunId === undefined
+      ? payload.id
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The run id of an end: its `runId`, else its `id`, as pi-subagents reads it;
+// none for a malformed payload or one whose getter throws.
+function endedRunIdOf(payload: unknown): string | undefined {
+  try {
+    return RUN_END_VALIDATOR.Check(payload) ? (payload.runId ?? payload.id) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Adds `runId` to `ids` once, keeping at most `MAX_RUN_IDS`, oldest first out.
+function remember(ids: string[], runId: string | undefined): void {
+  if (runId === undefined || ids.includes(runId)) {
+    return;
+  }
+
+  ids.push(runId);
+  ids.splice(0, ids.length - MAX_RUN_IDS);
+}
+
+/**
+ * Subscribes once to `subagent:async-started`, which records each run id, and
+ * once to `subagent:async-complete`, which ends a running one (D-RG9-01).
+ */
 export function createSubagentBus(events: PiEventSource): SubagentBus {
   const runIds: string[] = [];
+  const running: string[] = [];
+  const idleListeners = new Set<() => void>();
   events.on(ASYNC_STARTED_CHANNEL, (payload) => {
-    const runId = runIdOf(payload);
-    if (runId === undefined || runIds.includes(runId)) {
+    remember(runIds, runIdOf(payload));
+    remember(running, heldRunIdOf(payload));
+  });
+  events.on(ASYNC_COMPLETE_CHANNEL, (payload) => {
+    const runId = endedRunIdOf(payload);
+    const index = runId === undefined ? -1 : running.indexOf(runId);
+    if (index === -1) {
       return;
     }
 
-    runIds.push(runId);
-    runIds.splice(0, runIds.length - MAX_RUN_IDS);
+    running.splice(index, 1);
+    if (running.length === 0) {
+      for (const listener of [...idleListeners]) {
+        try {
+          listener();
+        } catch (error) {
+          hookDebugLog(`background idle listener failed: ${errorMessage(error)}`);
+        }
+      }
+    }
   });
   return {
     isBackgroundRun: (runId) => runIds.includes(runId),
+    backgroundRunning: () => running.length > 0,
+    onBackgroundIdle: (listener) => {
+      idleListeners.add(listener);
+      return () => {
+        idleListeners.delete(listener);
+      };
+    },
   };
 }
 
