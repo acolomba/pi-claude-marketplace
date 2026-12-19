@@ -7,13 +7,12 @@ import { parseSkillEffort } from "./run-settings.ts";
  * command. Pi reads only `name`, `description`, `argument-hint`, and
  * `disable-model-invocation`, so each field below asks for something Pi does
  * not do. `effort` and `disallowed-tools` apply while the skill or command
- * runs (D-RG5-06), and `context`, `agent`, and `background` apply where
+ * runs (D-RG5-06), `model` applies when the user types the skill or command
+ * (D-RG7-01, D-RG7-07), and `context`, `agent`, and `background` apply where
  * pi-subagents runs the fork (D-RG6-01 to D-RG6-03, D-RG6-07), so they are
  * not listed.
  */
 const UNHONORED_FIELDS: readonly string[] = Object.freeze([
-  // Runs the invocation on another model; Pi keeps the session's model.
-  "model",
   // Hooks scoped to one component; Pi installs hooks per plugin only.
   "hooks",
   // File globs that decide when a skill is offered; Pi offers every skill.

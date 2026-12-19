@@ -15,7 +15,7 @@ Feature: Skill frontmatter
       ---
       name: review
       description: Reviews a change.
-      model: opus
+      paths: src/**
       effort: high
       ---
 
@@ -26,7 +26,7 @@ Feature: Skill frontmatter
     Then the command reports these results:
       | kind       | severity | needs reload | header                                                              | lines                          |
       | cascade    | info     | true         |                                                                     |                                |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] dropped fields: model |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] dropped fields: paths |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -94,9 +94,9 @@ Feature: Skill frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | summary                             | header                                                              | lines                                     |
-      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                                           |
-      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks, model |
+      | kind       | severity | needs reload | summary                             | header                                                              | lines                                |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                                      |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |

@@ -15,15 +15,15 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     frontmatter: {
       name: "greet",
       description: "Greets.",
-      model: "x",
+      paths: "src/**",
       "allowed-tools": "Bash",
       hooks: {},
     },
-    warnings: ["[greet] dropped fields: model, hooks"],
+    warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
     behavior:
-      "lists the three unhonored fields in frontmatter key order, without effort and disallowed-tools",
+      "lists the two unhonored fields in frontmatter key order, without effort, disallowed-tools, and model",
     frontmatter: {
       paths: "src/**",
       background: true,
@@ -34,23 +34,23 @@ const DROPPED_ROWS: readonly WarningRow[] = [
       agent: "a",
       effort: "high",
     },
-    warnings: ["[greet] dropped fields: paths, hooks, model"],
+    warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
     behavior: "leaves out agent, context fork, and background, which apply in a fork (D-RG6-07)",
     frontmatter: {
-      model: "x",
+      hooks: {},
       agent: "a",
       context: "fork",
       background: false,
       paths: "src/**",
     },
-    warnings: ["[greet] dropped fields: model, paths"],
+    warnings: ["[greet] dropped fields: hooks, paths"],
   },
   {
-    behavior: "lists model alone beside effort and disallowed-tools",
+    behavior: "gives no warning for model, which applies when the user types the skill (D-RG7-07)",
     frontmatter: { model: "opus", effort: "high", "disallowed-tools": "Bash" },
-    warnings: ["[greet] dropped fields: model"],
+    warnings: [],
   },
   {
     behavior: "gives no warning for effort and disallowed-tools, which apply during the run",
@@ -91,7 +91,7 @@ for (const { behavior, frontmatter, warnings } of DROPPED_ROWS) {
 test("D-CF1-05: ignores an unhonored field that only the prototype carries", () => {
   // arrange
   const frontmatter: Record<string, unknown> = {};
-  Object.setPrototypeOf(frontmatter, { model: "x" });
+  Object.setPrototypeOf(frontmatter, { hooks: {} });
 
   // act
   const fieldWarnings = invocationFieldWarnings("greet", frontmatter);
@@ -164,11 +164,11 @@ for (const { label, frontmatter } of [
 
 test("D-RG5-06: gives the dropped-fields line first and the effort line second", () => {
   // act
-  const fieldWarnings = invocationFieldWarnings("review", { effort: "turbo", model: "opus" });
+  const fieldWarnings = invocationFieldWarnings("review", { effort: "turbo", paths: "src/**" });
 
   // assert
   assert.deepStrictEqual(fieldWarnings, [
-    "[review] dropped fields: model",
+    "[review] dropped fields: paths",
     `[review] unknown effort value "turbo" -- the session's thinking level applies`,
   ]);
 });
@@ -187,7 +187,7 @@ test("D-RG5-06: ignores an effort value that only the prototype carries", () => 
 
 test("D-RG5-06: gives the same lines on every call and leaves the frontmatter as it was", () => {
   // arrange
-  const frontmatter = { model: "opus", effort: ["high"] };
+  const frontmatter = { paths: "src/**", effort: ["high"] };
 
   // act
   const first = invocationFieldWarnings("review", frontmatter);
@@ -195,11 +195,11 @@ test("D-RG5-06: gives the same lines on every call and leaves the frontmatter as
 
   // assert
   assert.deepStrictEqual(first, [
-    "[review] dropped fields: model",
+    "[review] dropped fields: paths",
     "[review] unknown effort value a list -- the session's thinking level applies",
   ]);
   assert.deepStrictEqual(second, first);
-  assert.deepStrictEqual(frontmatter, { model: "opus", effort: ["high"] });
+  assert.deepStrictEqual(frontmatter, { paths: "src/**", effort: ["high"] });
 });
 
 for (const { label, context, shown } of [
@@ -247,12 +247,12 @@ test("D-RG6-07: gives the context line after the dropped-fields line and the eff
   const fieldWarnings = invocationFieldWarnings("s", {
     context: "inline",
     effort: "turbo",
-    model: "opus",
+    paths: "src/**",
   });
 
   // assert
   assert.deepStrictEqual(fieldWarnings, [
-    "[s] dropped fields: model",
+    "[s] dropped fields: paths",
     `[s] unknown effort value "turbo" -- the session's thinking level applies`,
     `[s] unknown context value "inline" -- the body runs in the main session`,
   ]);

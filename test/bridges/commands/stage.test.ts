@@ -256,10 +256,10 @@ test("stages a source led by a byte-order mark without the marker or a duplicate
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(
     path.join(commandsRoot, "deploy.md"),
-    "\uFEFF---\ndescription: Deploy the service\nmodel: sonnet\n---\nDeploy carefully.\n",
+    "\uFEFF---\ndescription: Deploy the service\npaths: src\n---\nDeploy carefully.\n",
   );
   const expectedDeploy =
-    '---\n"description": "Deploy the service"\n"model": "sonnet"\n' +
+    '---\n"description": "Deploy the service"\n"paths": "src"\n' +
     recordLine(pluginRoot, pluginDataDir, "acme:deploy") +
     "---\nDeploy carefully.\n";
 
@@ -290,7 +290,7 @@ test("stages a source led by a byte-order mark without the marker or a duplicate
         targetPath: path.join(locations.promptsTargetDir, "acme:deploy.md"),
       },
     ],
-    warnings: [{ kind: "discovery", message: "[deploy] dropped fields: model" }],
+    warnings: [{ kind: "discovery", message: "[deploy] dropped fields: paths" }],
     degraded: [],
   });
   assert.strictEqual(deployBytes, expectedDeploy);
@@ -842,7 +842,7 @@ test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install lin
   await mkdir(path.join(commandsRoot, "tools"), { recursive: true });
   await writeFile(
     path.join(commandsRoot, "acme-tools", "lint.md"),
-    "---\ndescription: Lints.\nmodel: opus\neffort: high\n---\nLint.\n",
+    "---\ndescription: Lints.\npaths: src\neffort: high\n---\nLint.\n",
   );
   await writeFile(path.join(commandsRoot, "tools", "lint.md"), "second prompt\n");
   await writeFile(
@@ -872,7 +872,7 @@ test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install lin
           kind: "discovery",
           message: `command source "tools/lint" in "${commandsRoot}" elides to generated name "acme:tools:lint", already produced by command source "acme-tools/lint"; ignoring duplicate.`,
         },
-        { kind: "discovery", message: "[acme-tools/lint] dropped fields: model" },
+        { kind: "discovery", message: "[acme-tools/lint] dropped fields: paths" },
         {
           kind: "discovery",
           message: `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,

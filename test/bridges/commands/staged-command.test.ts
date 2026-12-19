@@ -147,7 +147,7 @@ for (const { declared, frontmatter, text } of [
     const staged = await buildStagedCommand(command, context);
 
     // assert
-    assert.deepStrictEqual(staged, { text, fieldWarnings: ["[deploy] dropped fields: model"] });
+    assert.deepStrictEqual(staged, { text, fieldWarnings: [] });
   });
 }
 
@@ -383,7 +383,7 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ndescription: Deploys the branch.\nmodel: opus\neffort: high\npaths: src\n---\nDeploy the branch.\n",
+    "---\ndescription: Deploys the branch.\nhooks: {}\neffort: high\nmodel: opus\npaths: src\n---\nDeploy the branch.\n",
   );
 
   // act
@@ -392,10 +392,10 @@ test("D-CF3-09 names the fields pi cannot honor that a command sets, in frontmat
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Deploys the branch."\n"model": "opus"\n"effort": "high"\n"paths": "src"\n' +
+      '---\n"description": "Deploys the branch."\n"hooks": {}\n"effort": "high"\n"model": "opus"\n"paths": "src"\n' +
       RECORD_LINE +
       "---\nDeploy the branch.\n",
-    fieldWarnings: ["[deploy] dropped fields: model, paths"],
+    fieldWarnings: ["[deploy] dropped fields: hooks, paths"],
   });
 });
 
@@ -403,7 +403,7 @@ test("D-RG5-06 names an effort value that does not apply after the dropped field
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ndescription: Deploys the branch.\neffort: turbo\nmodel: opus\n---\nDeploy the branch.\n",
+    "---\ndescription: Deploys the branch.\neffort: turbo\npaths: src\n---\nDeploy the branch.\n",
   );
 
   // act
@@ -412,11 +412,11 @@ test("D-RG5-06 names an effort value that does not apply after the dropped field
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Deploys the branch."\n"effort": "turbo"\n"model": "opus"\n' +
+      '---\n"description": "Deploys the branch."\n"effort": "turbo"\n"paths": "src"\n' +
       RECORD_LINE +
       "---\nDeploy the branch.\n",
     fieldWarnings: [
-      "[deploy] dropped fields: model",
+      "[deploy] dropped fields: paths",
       `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,
     ],
   });
@@ -427,7 +427,7 @@ test("D-CF3-09 names a nested command by its source name", async (t) => {
   const command = {
     ...(await commandWithSource(
       t,
-      "---\ndescription: Builds the web app.\nmodel: haiku\n---\nBuild.\n",
+      "---\ndescription: Builds the web app.\npaths: src\n---\nBuild.\n",
     )),
     sourceName: "build/web",
     generatedName: "acme:build:web",
@@ -439,10 +439,10 @@ test("D-CF3-09 names a nested command by its source name", async (t) => {
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Builds the web app."\n"model": "haiku"\n' +
+      '---\n"description": "Builds the web app."\n"paths": "src"\n' +
       '"pi-claude-marketplace": {"pluginRoot":"/plugins/acme","pluginData":"/data/acme","claudeName":"acme:build:web"}\n' +
       "---\nBuild.\n",
-    fieldWarnings: ["[build/web] dropped fields: model"],
+    fieldWarnings: ["[build/web] dropped fields: paths"],
   });
 });
 
@@ -686,12 +686,12 @@ test("D-CF3-03 describes inline content without frontmatter by the manifest desc
   });
 });
 
-test("D-CF3-03 writes the manifest description and argument hint over the command's own, in place", async (t) => {
+test("D-CF3-03 writes the manifest description and argument hint over the command's own, in place, and keeps the command's model", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
     ...(await commandWithSource(
       t,
-      "---\nargument-hint: <file hint>\ndescription: From the file.\nshell: bash\n---\nBody.\n",
+      "---\nargument-hint: <file hint>\ndescription: From the file.\nmodel: sonnet\nshell: bash\n---\nBody.\n",
     )),
     overrides: { description: "From the manifest.", argumentHint: "<target>" },
   };
@@ -702,7 +702,7 @@ test("D-CF3-03 writes the manifest description and argument hint over the comman
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"argument-hint": "<target>"\n"description": "From the manifest."\n"shell": "bash"\n' +
+      '---\n"argument-hint": "<target>"\n"description": "From the manifest."\n"model": "sonnet"\n"shell": "bash"\n' +
       RECORD_LINE +
       "---\nBody.\n",
     fieldWarnings: [],
@@ -729,7 +729,7 @@ test("D-CF3-10 adds a manifest argument hint the command does not set after its 
   });
 });
 
-test("D-CF3-09 counts a manifest model as a set model field without staging it", async (t) => {
+test("D-RG7-07 stages a manifest model last when the command sets none, and names no dropped model", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
     ...(await commandWithSource(t, "---\ndescription: From the file.\npaths: src\n---\nBody.\n")),
@@ -741,12 +741,15 @@ test("D-CF3-09 counts a manifest model as a set model field without staging it",
 
   // assert
   assert.deepStrictEqual(staged, {
-    text: '---\n"description": "From the file."\n"paths": "src"\n' + RECORD_LINE + "---\nBody.\n",
-    fieldWarnings: ["[deploy] dropped fields: paths, model"],
+    text:
+      '---\n"description": "From the file."\n"paths": "src"\n"model": "opus"\n' +
+      RECORD_LINE +
+      "---\nBody.\n",
+    fieldWarnings: ["[deploy] dropped fields: paths"],
   });
 });
 
-test("D-CF3-09 names a model the command and the manifest both set once, in its place", async (t) => {
+test("D-RG7-07 writes a manifest model over the command's own model, in its place", async (t) => {
   // arrange
   const command: DiscoveredCommand = {
     ...(await commandWithSource(t, "---\nmodel: sonnet\npaths: src\n---\nBody.\n")),
@@ -759,14 +762,14 @@ test("D-CF3-09 names a model the command and the manifest both set once, in its 
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"model": "sonnet"\n"paths": "src"\n"description": "Body."\n' +
+      '---\n"model": "opus"\n"paths": "src"\n"description": "Body."\n' +
       RECORD_LINE +
       "---\nBody.\n",
-    fieldWarnings: ["[deploy] dropped fields: model, paths"],
+    fieldWarnings: ["[deploy] dropped fields: paths"],
   });
 });
 
-test("D-CF3-09 reports no dropped field for malformed inline content with a manifest model", async () => {
+test("D-RG7-07 stages the manifest model of malformed inline content and reports no dropped field", async () => {
   // arrange
   const command = inlineCommand("---\nkey: [unclosed\n---\nBody.", { model: "opus" });
 
@@ -775,7 +778,7 @@ test("D-CF3-09 reports no dropped field for malformed inline content with a mani
 
   // assert
   assert.deepStrictEqual(staged, {
-    text: '---\n"description": "Body."\n' + INLINE_RECORD_LINE + "---\nBody.",
+    text: '---\n"description": "Body."\n"model": "opus"\n' + INLINE_RECORD_LINE + "---\nBody.",
     parseError:
       "Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 15:\n\nkey: [unclosed\n              ^\n",
     fieldWarnings: [],

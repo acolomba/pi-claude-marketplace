@@ -185,9 +185,10 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
  * for the body Pi loads; a present key keeps its place, an absent one goes
  * last.
  *
- * D-CF3-03 and D-CF3-10: a map entry's `description` and `argumentHint` are
- * written over the frontmatter's `description` and `argument-hint`, in the
- * same places, as Claude Code merges them.
+ * D-CF3-03 and D-CF3-10: a map entry's `description`, `argumentHint`, and
+ * `model` are written over the frontmatter's `description`, `argument-hint`,
+ * and `model`, in the same places, as Claude Code merges them. A typed start
+ * reads the staged `model` as its run's model (D-RG7-07).
  */
 function stagedFrontmatter(
   parsed: unknown,
@@ -201,24 +202,13 @@ function stagedFrontmatter(
       ? declared
       : descriptionFallback(body, "Plugin command");
   const argumentHint = overrides?.argumentHint;
+  const model = overrides?.model;
   return {
     ...source,
     description,
     ...(argumentHint !== undefined && { "argument-hint": argumentHint }),
+    ...(model !== undefined && { model }),
   };
-}
-
-/**
- * D-CF3-09: the frontmatter the install lines read. A map entry's
- * `model` counts as a set `model` field, as Claude Code merges it
- * into the command's frontmatter.
- */
-function frontmatterWithManifestModel(
-  frontmatter: Frontmatter,
-  overrides: CommandOverrides | undefined,
-): Frontmatter {
-  const model = overrides?.model;
-  return model === undefined ? frontmatter : { ...frontmatter, model };
 }
 
 /**
@@ -314,10 +304,7 @@ export async function buildStagedCommand(
 
   return {
     text,
-    fieldWarnings: invocationFieldWarnings(
-      command.sourceName,
-      frontmatterWithManifestModel(source.frontmatter, command.overrides),
-    ),
+    fieldWarnings: invocationFieldWarnings(command.sourceName, source.frontmatter),
     ...(forkFrontmatterOf(frontmatter) !== undefined && { forks: true }),
   };
 }

@@ -1444,7 +1444,7 @@ describe("prepareStageSkills", () => {
     // arrange
     const sources = {
       "acme-tool": "---\nname: acme-tool\ndescription: Winning\npaths: src\n---\n",
-      review: "---\nname: review\nmodel: opus\ndescription: Reviews\neffort: high\n---\n",
+      review: "---\nname: review\npaths: src\ndescription: Reviews\neffort: high\n---\n",
       tool: "---\nname: tool\ndescription: Losing\nhooks: {}\n---\n",
     };
 
@@ -1462,7 +1462,7 @@ describe("prepareStageSkills", () => {
           '"acme-tool"; ignoring duplicate.',
       },
       { kind: "discovery", message: "[acme-tool] dropped fields: paths" },
-      { kind: "discovery", message: "[review] dropped fields: model" },
+      { kind: "discovery", message: "[review] dropped fields: paths" },
     ]);
   });
 
@@ -1492,12 +1492,12 @@ describe("prepareStageSkills", () => {
   test("D-RG5-06: reports each install line of a skill as one warning, the effort line after the dropped fields", async (t) => {
     // act
     const { warnings } = await stagedSkillWarnings(t, {
-      review: "---\nname: review\ndescription: Reviews\neffort: turbo\nmodel: opus\n---\n",
+      review: "---\nname: review\ndescription: Reviews\neffort: turbo\npaths: src\n---\n",
     });
 
     // assert
     assert.deepStrictEqual(warnings, [
-      { kind: "discovery", message: "[review] dropped fields: model" },
+      { kind: "discovery", message: "[review] dropped fields: paths" },
       {
         kind: "discovery",
         message: `[review] unknown effort value "turbo" -- the session's thinking level applies`,
@@ -1508,12 +1508,12 @@ describe("prepareStageSkills", () => {
   test("D-CF2-08: reports the dropped fields of a skill whose frontmatter was repaired", async (t) => {
     // act
     const { warnings } = await stagedSkillWarnings(t, {
-      helper: "---\nname: helper\ndescription: Use this: when reviewing\nmodel: opus\n---\n",
+      helper: "---\nname: helper\ndescription: Use this: when reviewing\npaths: src\n---\n",
     });
 
     // assert
     assert.deepStrictEqual(warnings, [
-      { kind: "discovery", message: "[helper] dropped fields: model" },
+      { kind: "discovery", message: "[helper] dropped fields: paths" },
     ]);
   });
 
@@ -1528,7 +1528,7 @@ describe("prepareStageSkills", () => {
     await mkdir(skillDirectory, { recursive: true });
     await writeFile(
       path.join(skillDirectory, "SKILL.md"),
-      "---\nname: [unterminated\nmodel: opus\n---\n\nBody.\n",
+      "---\nname: [unterminated\npaths: src\n---\n\nBody.\n",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
 
@@ -1561,7 +1561,7 @@ describe("prepareStageSkills", () => {
           generatedName: "acme-broken",
           parseError:
             "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\n" +
-            "name: [unterminated\nmodel: opus\n^\n",
+            "name: [unterminated\npaths: src\n^\n",
         },
       ],
     });
