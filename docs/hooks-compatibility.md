@@ -276,7 +276,7 @@ The `source` of a switch (D-RG3-04):
 
 The bridge never sends `auto`, because Pi has no automatic model switch. Pi's `restore` source runs nothing.
 
-A switch that you make during the run of a skill or command with a `model` still runs the hooks, with the source of the table. A switch of this extension does not drop the hook context of your earlier switch, which still waits for the next request. The scenarios `features/hook/model-switch.feature:253` and `features/hook/model-switch.feature:286` prove both cases. See [Model](skills-commands-compatibility.md#model).
+A switch that you make during the run of a skill or command with a `model` still runs the hooks, with the source of the table. A switch of this extension does not drop the hook context of your earlier switch, which still waits for the next request. The scenario `features/hook/model-switch.feature:286` proves the first case. The unit case "an own switch after a user's switch keeps the slot of the user's switch" in `test/bridges/hooks/model-switch.test.ts` proves the second. See [Model](skills-commands-compatibility.md#model).
 
 A resume runs the hooks after the `SessionStart` hooks of the resumed session, when the `SessionStart` source is `resume`. That is a launch with `--continue`, `--resume`, or `--session` on a saved session, or `/resume` inside Pi. Pi emits no `model_select` event on a resume, so the bridge compares three models:
 
