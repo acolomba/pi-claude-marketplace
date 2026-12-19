@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Phase 09 planned in seven plans, ready to execute
-last_updated: "2026-12-19T18:38:41.073Z"
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-12-19T19:09:53.331Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 09 planned in seven plans and plan-checked; the human verification of Phase 6 is still open
-state_head: c6719236a7b358111570d716ebbc09055cfd11d5
+last_activity_desc: Plan 09-01 executed (Notification admitted, no Pi event runs it yet); the human verification of Phase 6 is still open
+state_head: 8598db97580c8da4553402663796f51c477ff370
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 69
+  completed_plans: 70
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 0 of 7
-Status: Ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Phase 09 planned: seven plans for HEVT-09, two plan-check passes (two blockers found and fixed), and D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 1 of 7
+Status: Executing. Plan 09-01 is complete; 09-02 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-01 executed: `Notification` is admitted with its matcher rule and payload, and an `idle_prompt` hook installs with no reason but runs from no Pi event until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -888,6 +888,7 @@ archived milestone artifacts.
 | Phase 08 P02 | 47min | 3 tasks | 17 files |
 | Phase 08 P03 | 25min | 3 tasks | 5 files |
 | Phase 08 P04 | 9min | 3 tasks | 10 files |
+| Phase 09 P01 | 17min | 3 tasks | 37 files |
 
 ## Decisions
 
@@ -1284,6 +1285,9 @@ archived milestone artifacts.
 - [Phase 08]: No scenario proves the refusal's order against the run settings boundary: a refused line posts no user message, so the run settings change nothing either way; the hook scenario proves the order against the hooks bridge (T-08-05)
 - [Phase 08]: D-RG8-01 to D-RG8-05 recorded in PROJECT.md, each settled autonomously and pending the maintainer's review; D-CF1-09, D-CF2-09 (its user-invocable half), and D-CF3-02 end with an amendment that names D-RG8-01
 - [Phase 08]: The docs state a refusal typed during a run as observed on Pi 1.9.1: refused at once, and the run's later model calls read it; Pi's deliverAs nextTurn is named as the other option (D-RG8-01)
+- [Phase 09]: D-RG9-03: Notification is the fifteenth and last admitted hook event; its notification-type matcher rule is read by parseNameMatcher against notification_type, and no group drops for its matcher, an invalid pattern included
+- [Phase 09]: D-RG9-02: translateNotification sends only the common fields, message, and notification_type; the handler types are command, http, and mcp_tool; the blocking default is the handler type's own (600 seconds for a command hook, research A1)
+- [Phase 09]: D-RG9-01: CHILD_EVENT_POLICY.Notification is suppress; until the idle clock lands, an idle_prompt hook installs and no Pi event runs it
 
 ### mcp-4 decisions
 
@@ -1699,8 +1703,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T13:07:34.838Z
-Stopped at: Phase 09 planned in seven plans, ready to execute
+Last session: 2026-12-19T19:09:50.611Z
+Stopped at: Completed 09-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
