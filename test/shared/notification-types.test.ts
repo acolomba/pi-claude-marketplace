@@ -186,6 +186,9 @@ const EXPECTED_REASONS = [
   "requires builtin mcp",
   "options not set",
   "git missing",
+  "workflow folder shared",
+  "workflow name taken",
+  "workflow kept",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

@@ -308,7 +308,16 @@ export type Reason =
   // requirement text rides the row's cause line. Two words, as `network
   // unreachable` is, because `requires git` would read as a soft-dependency
   // marker.
-  | "git missing";
+  | "git missing"
+  // D-SI-02 / WISO-01: a placing command was refused because this project's
+  // saved workflow folder is, or may be, the user's.
+  | "workflow folder shared"
+  // D-SI-02 / WISO-02: a placement was refused because the target name holds
+  // another installation's file or a file this extension did not install.
+  | "workflow name taken"
+  // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope's
+  // records also claim.
+  | "workflow kept";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

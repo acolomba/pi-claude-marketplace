@@ -188,7 +188,12 @@ export type FailureReason =
   | "plugin in local layer only"
   | "plugin in base layer only"
   // D-SG-07: no usable git on PATH, so the git-source operation could not run.
-  | "git missing";
+  | "git missing"
+  // D-SI-02 / WISO-01 / WISO-02: a workflow placement was refused before any
+  // write. Install, enable, update, reinstall, and apply all refuse with them,
+  // so they live in the shared failure group, as FIX-03's member does.
+  | "workflow folder shared"
+  | "workflow name taken";
 
 /**
  * D-102-06: author-declared install-time state -- a fact the plugin's OWN
@@ -314,6 +319,10 @@ type CommandPrivateReason =
   // verb, so it is named here for the proof rather than promoted to a shared
   // topic group.
   | "data kept"
+  // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also
+  // claims. The removal verbs (uninstall, disable, reset) own it on their own
+  // rows, like `stale workflow command`, so it is named here for the proof.
+  | "workflow kept"
   // SCOPE-01 / D-01: the cross-scope qualifier the lifecycle verbs join to
   // `not installed` on an absent-target row. Owned by those verbs' own
   // absent-target composer alongside `not installed`, so it is named here for

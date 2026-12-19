@@ -1145,6 +1145,20 @@ test("D-PG10-06: accepts the options not set reason on a partially-available row
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+for (const reason of ["workflow folder shared", "workflow name taken", "workflow kept"]) {
+  test(`D-SI-02: accepts the ${reason} reason`, () => {
+    // arrange
+    const payload = cascadePayloadWith({ ...failedRow(), reasons: [reason] });
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(payload);
+
+    // assert
+    assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+  });
+}
+
 for (const status of ["will add", "will remove"]) {
   test(`D-20: accepts a pending cascade whose marketplace status is ${status}`, () => {
     // arrange

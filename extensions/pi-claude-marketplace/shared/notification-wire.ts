@@ -162,6 +162,9 @@ const REASONS = {
   "requires builtin mcp": true,
   "options not set": true,
   "git missing": true,
+  "workflow folder shared": true,
+  "workflow name taken": true,
+  "workflow kept": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

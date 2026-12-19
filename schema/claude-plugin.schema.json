@@ -184,7 +184,10 @@
                           "requires mcp",
                           "requires builtin mcp",
                           "options not set",
-                          "git missing"
+                          "git missing",
+                          "workflow folder shared",
+                          "workflow name taken",
+                          "workflow kept"
                         ]
                       }
                     },
@@ -359,7 +362,10 @@
                     "requires mcp",
                     "requires builtin mcp",
                     "options not set",
-                    "git missing"
+                    "git missing",
+                    "workflow folder shared",
+                    "workflow name taken",
+                    "workflow kept"
                   ]
                 }
               },
@@ -573,7 +579,10 @@
                           "requires mcp",
                           "requires builtin mcp",
                           "options not set",
-                          "git missing"
+                          "git missing",
+                          "workflow folder shared",
+                          "workflow name taken",
+                          "workflow kept"
                         ]
                       }
                     },
@@ -748,7 +757,10 @@
                     "requires mcp",
                     "requires builtin mcp",
                     "options not set",
-                    "git missing"
+                    "git missing",
+                    "workflow folder shared",
+                    "workflow name taken",
+                    "workflow kept"
                   ]
                 }
               },
@@ -1026,7 +1038,10 @@
                       "requires mcp",
                       "requires builtin mcp",
                       "options not set",
-                      "git missing"
+                      "git missing",
+                      "workflow folder shared",
+                      "workflow name taken",
+                      "workflow kept"
                     ]
                   }
                 },
@@ -1241,7 +1256,10 @@
                       "requires mcp",
                       "requires builtin mcp",
                       "options not set",
-                      "git missing"
+                      "git missing",
+                      "workflow folder shared",
+                      "workflow name taken",
+                      "workflow kept"
                     ]
                   }
                 },
@@ -1530,7 +1548,10 @@
                             "requires mcp",
                             "requires builtin mcp",
                             "options not set",
-                            "git missing"
+                            "git missing",
+                            "workflow folder shared",
+                            "workflow name taken",
+                            "workflow kept"
                           ]
                         }
                       },
@@ -1753,7 +1774,10 @@
                             "requires mcp",
                             "requires builtin mcp",
                             "options not set",
-                            "git missing"
+                            "git missing",
+                            "workflow folder shared",
+                            "workflow name taken",
+                            "workflow kept"
                           ]
                         }
                       },
@@ -1911,7 +1935,10 @@
               "requires mcp",
               "requires builtin mcp",
               "options not set",
-              "git missing"
+              "git missing",
+              "workflow folder shared",
+              "workflow name taken",
+              "workflow kept"
             ]
           }
         }
@@ -2236,7 +2263,10 @@
                     "requires mcp",
                     "requires builtin mcp",
                     "options not set",
-                    "git missing"
+                    "git missing",
+                    "workflow folder shared",
+                    "workflow name taken",
+                    "workflow kept"
                   ]
                 }
               },
@@ -2428,7 +2458,10 @@
                           "requires mcp",
                           "requires builtin mcp",
                           "options not set",
-                          "git missing"
+                          "git missing",
+                          "workflow folder shared",
+                          "workflow name taken",
+                          "workflow kept"
                         ]
                       }
                     },
@@ -2603,7 +2636,10 @@
                     "requires mcp",
                     "requires builtin mcp",
                     "options not set",
-                    "git missing"
+                    "git missing",
+                    "workflow folder shared",
+                    "workflow name taken",
+                    "workflow kept"
                   ]
                 }
               },
