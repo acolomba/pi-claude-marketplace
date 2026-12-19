@@ -172,3 +172,47 @@ Feature: Skill model reads
       | 2    | user        | Use the quiet skill.                                                                                                                                                                                                                                                                                                   |
       | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md"}                                                                                                                                                                                                                 |
       | 2    | tool result | read returned: ---\nname: demo-quiet\ndescription: Works in the background.\nuser-invocable: false\npi-claude-marketplace: {"names":["demo:quiet","quiet"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nSession {uuid}. |
+
+  Scenario: A skill that neither the user nor the model may start is refused when typed, and a model that reads its file gets the file as written and starts nothing
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
+      """
+      ---
+      name: quiet
+      description: Works in the background.
+      user-invocable: false
+      disable-model-invocation: true
+      disallowed-tools: Write
+      ---
+
+      Session ${CLAUDE_SESSION_ID}.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool  | arguments                                                                               |
+      |        | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md"} |
+      |        | write | {"path":"notes.txt","content":"changed"}                                                |
+      | Noted. |       |                                                                                         |
+    When the user prompts "/skill:demo-quiet"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /skill:demo-quiet
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
+      """
+    When the user prompts "Use the quiet skill."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                          |
+      | 1    | user        | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.                                                                                                                                                                                                                                                 |
+      | 1    | user        | Use the quiet skill.                                                                                                                                                                                                                                                                                                                                                                          |
+      | 2    | user        | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.                                                                                                                                                                                                                                                 |
+      | 2    | user        | Use the quiet skill.                                                                                                                                                                                                                                                                                                                                                                          |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md"}                                                                                                                                                                                                                                                                                        |
+      | 2    | tool result | read returned: ---\nname: demo-quiet\ndescription: Works in the background.\nuser-invocable: false\ndisable-model-invocation: true\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:quiet","quiet"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nSession ${CLAUDE_SESSION_ID}. |
+      | 3    | user        | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.                                                                                                                                                                                                                                                 |
+      | 3    | user        | Use the quiet skill.                                                                                                                                                                                                                                                                                                                                                                          |
+      | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md"}                                                                                                                                                                                                                                                                                        |
+      | 3    | tool result | read returned: ---\nname: demo-quiet\ndescription: Works in the background.\nuser-invocable: false\ndisable-model-invocation: true\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:quiet","quiet"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nSession ${CLAUDE_SESSION_ID}. |
+      | 3    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                      |
+      | 3    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                                                                                                                                                                                               |

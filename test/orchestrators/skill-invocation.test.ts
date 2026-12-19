@@ -194,6 +194,32 @@ describe("invokeBridgedSkill", () => {
     });
   }
 
+  test("D-RG8-06: a typed skill with disable-model-invocation: true still runs with its settings and its fork", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "disable-model-invocation: true",
+        "effort: high",
+        "context: fork",
+        "background: false",
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      settings: { effort: "high", limits: [] },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
   test("FMRUN-04: a skill that forks carries its fork, whose task is the same filled body", async () => {
     // arrange
     const files = {
@@ -961,6 +987,28 @@ describe("fillSkillRead", () => {
     );
   });
 
+  for (const { value, filled } of [
+    { value: "true", filled: false },
+    { value: '"true"', filled: true },
+  ]) {
+    test(`D-RG8-06: a read of a skill whose disable-model-invocation is ${value} is ${filled ? "filled" : "kept as the plain file"}`, async () => {
+      // arrange
+      const content = skillFile("Session ${CLAUDE_SESSION_ID}.", [
+        `disable-model-invocation: ${value}`,
+      ]);
+      const files = { [PROJECT_SKILL]: content };
+
+      // act
+      const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+
+      // assert
+      assert.strictEqual(
+        text,
+        filled ? content.replace("${CLAUDE_SESSION_ID}", "session-1") : undefined,
+      );
+    });
+  }
+
   test("FMRUN-01: fills the effort of the skill's own frontmatter in a read", async () => {
     // arrange
     const content = skillFile("Effort ${CLAUDE_EFFORT}.", ["effort: low"]);
@@ -1296,6 +1344,21 @@ describe("stagedSkillFork", () => {
     });
   }
 
+  test("D-RG8-06: a whole read of a skill that forks with disable-model-invocation: true starts no fork", async () => {
+    // arrange
+    const content = FORK_SKILL.replace(
+      "context: fork",
+      "context: fork\ndisable-model-invocation: true",
+    );
+    const files = { [PROJECT_SKILL]: content };
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: content }), dependencies(files));
+
+    // assert
+    assert.equal(read, undefined);
+  });
+
   test("D-CF1-03: the fork's task holds the body that the read fill gives, with no command run", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: FORK_SKILL };
@@ -1399,6 +1462,23 @@ describe("stagedSkillSettings", () => {
 
     // assert
     assert.deepStrictEqual(settings, { effort: "high", limits: ["Write", "Bash"] });
+  });
+
+  test("D-RG8-06: gives no settings for a skill with disable-model-invocation: true", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Guard.", [
+        "effort: High",
+        "disallowed-tools: Write, Bash",
+        "disable-model-invocation: true",
+      ]),
+    };
+
+    // act
+    const settings = await stagedSkillSettings(readRequest(), dependencies(files));
+
+    // assert
+    assert.equal(settings, undefined);
   });
 
   test("D-RG5-05: gives the settings of a user skill in a project Pi does not trust", async () => {

@@ -34,6 +34,12 @@
 //
 // D-RG6-01: a whole read of a skill whose frontmatter forks starts the fork (`stagedSkillFork`),
 // under the same file and trust rules.
+//
+// D-RG8-06: a skill whose staged frontmatter sets `disable-model-invocation: true` is not started
+// by the model's read, as Claude Code's model gets only the text of such a file through its Read
+// tool. The read keeps the plain file: no fill, no run settings, and no fork. The test reads the
+// file, so the fill, the settings, and the fork each apply it to the file they read
+// (`modelMayStart`); `stagedSkillName` tests only the path.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -401,8 +407,10 @@ function readSkill(
 
 /**
  * D-RG5-05: the generated name of the staged skill whose loaded `SKILL.md`
- * `file` is, or `undefined` for any other file. This is the one test of
- * whether a read starts a plugin skill.
+ * `file` is, or `undefined` for any other file. This is the one path test of
+ * whether a read names a plugin skill. It reads no file, so a skill with
+ * `disable-model-invocation: true` passes it, and the fill, the settings, and
+ * the fork leave that skill out after they read its file (D-RG8-06).
  */
 export function stagedSkillName(
   request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
@@ -421,6 +429,15 @@ function trustedReadSkill(
 ): BridgedSkill | undefined {
   const skill = readSkill(request, agentDir);
   return skill === undefined || (skill.projectScope && !request.projectTrusted) ? undefined : skill;
+}
+
+/**
+ * D-RG8-06: whether a model's read may start the skill of `frontmatter`. A
+ * skill with `disable-model-invocation: true` is not started by the model,
+ * with the strict test that Pi's own skill loader uses for the field.
+ */
+function modelMayStart(frontmatter: Readonly<Record<string, unknown>>): boolean {
+  return frontmatter["disable-model-invocation"] !== true;
 }
 
 /**
@@ -463,6 +480,10 @@ async function filledRead(
   try {
     content = await dependencies.readFile(skill.location);
     parsed = parseFrontmatter(content);
+    if (!modelMayStart(parsed.frontmatter)) {
+      return undefined;
+    }
+
     const call = { file: request.file, offset: request.offset, limit: request.limit };
     if (!(await readToolReturns(call, content, request.text))) {
       return undefined;
@@ -522,9 +543,10 @@ async function filledRead(
  * hook-replaced Read and never fills text a hook wrote.
  *
  * Returns `undefined`, and the model keeps the text it read, for any other
- * file, a project skill in a project Pi does not trust, a file that cannot be
- * read or parsed, a text that is not what Pi's read tool returns for the
- * file, and a fill past Claude Code's size limit.
+ * file, a project skill in a project Pi does not trust, a skill with
+ * `disable-model-invocation: true` (D-RG8-06), a file that cannot be read or
+ * parsed, a text that is not what Pi's read tool returns for the file, and a
+ * fill past Claude Code's size limit.
  */
 export async function fillSkillRead(
   request: SkillReadRequest,
@@ -576,7 +598,8 @@ export async function stagedSkillFork(
 /**
  * D-RG5-05: the run settings of the staged skill whose loaded `SKILL.md` the
  * read named, from that file's frontmatter. `undefined` for any other file, a
- * project skill in a project Pi does not trust, a skill whose frontmatter sets
+ * project skill in a project Pi does not trust, a skill with
+ * `disable-model-invocation: true` (D-RG8-06), a skill whose frontmatter sets
  * no setting, and a file that cannot be read or parsed.
  */
 export async function stagedSkillSettings(
@@ -592,7 +615,8 @@ export async function stagedSkillSettings(
   }
 
   try {
-    return runSettingsOf(parseFrontmatter(await dependencies.readFile(skill.location)).frontmatter);
+    const { frontmatter } = parseFrontmatter(await dependencies.readFile(skill.location));
+    return modelMayStart(frontmatter) ? runSettingsOf(frontmatter) : undefined;
   } catch (err) {
     const kind = err instanceof Error ? err.name : typeof err;
     hookDebugLog(`a skill read start could not read the skill: ${kind}`, "run-settings");
