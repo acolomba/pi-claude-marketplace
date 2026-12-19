@@ -1075,8 +1075,9 @@ export class ScenarioWorld extends World {
    * workflow folder, `.pi/workflows` under that home, from HOME, as for a user
    * who never set the variable. At home, the user's saved workflow folder is
    * then the home project's, one folder for both scopes (WISO-01, D-SI-02).
+   * The method returns the new session it reads.
    */
-  async usePiWithAgentDirVariableUnset(where: "home"): Promise<void> {
+  async usePiWithAgentDirVariableUnset(where: "home"): Promise<SessionReport> {
     const { sandbox, piEnvironment } = currentRun();
     const cwd = { home: sandbox.home }[where];
     const agentDir = path.join(sandbox.home, ".pi", "agent");
@@ -1084,7 +1085,7 @@ export class ScenarioWorld extends World {
     await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, agentDirVariable: "unset" });
     this.piAgentDirectory = agentDir;
     this.piWorkingDirectory = cwd;
-    await readSession(this.pi);
+    return readSession(this.pi);
   }
 
   /**

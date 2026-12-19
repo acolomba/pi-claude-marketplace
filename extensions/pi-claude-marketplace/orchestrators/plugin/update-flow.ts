@@ -87,6 +87,7 @@ import {
   rethrowInvalidGitHubBaseUrl,
   StateLockCompromisedError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
@@ -1112,9 +1113,11 @@ function cascadeFailureOutcome(
     }),
     // FLR-02: a held or lost state lock renders its cause chain, as on the
     // direct path; D-18-17: so does an unreadable dependency walk, whose
-    // message names the record it could not read.
+    // message names the record it could not read. WISO-01: a refused workflow
+    // folder's message says how to get past it.
     ...((err instanceof StateLockHeldError ||
       err instanceof StateLockCompromisedError ||
+      err instanceof WorkflowPlacementRefusedError ||
       err instanceof DependencyDeclarationsUnreadableError) && { cause: err }),
     // CMC-13: required booleans on every
     // PluginUpdateOutcome partition. `(failed)` rows do NOT render
@@ -1219,6 +1222,11 @@ function errnoFailReason(code: string | undefined): ContentReason {
  * same, as `fetch` reports it.
  */
 function typedUpdateFailReason(primary: unknown): ContentReason | undefined {
+  // D-SI-02: each refused placement carries its own reason.
+  if (primary instanceof WorkflowPlacementRefusedError) {
+    return primary.reason;
+  }
+
   if (primary instanceof StateLockHeldError || primary instanceof StateLockCompromisedError) {
     return "lock held";
   }

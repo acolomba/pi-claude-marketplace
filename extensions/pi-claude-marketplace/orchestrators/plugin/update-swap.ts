@@ -131,6 +131,7 @@ import {
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
+import { assertWorkflowFolderFree } from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -150,6 +151,7 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
@@ -293,6 +295,8 @@ export interface ThreePhaseArgsBase {
    * I/O; tests observe or reshape a save deterministically through it.
    */
   readonly stateTransaction?: LockedStateTransactionDeps;
+  /** D-SI-02: how the two saved workflow folders relate. Production omits it; tests answer for it. */
+  readonly relateWorkflowDirs?: typeof workflowDirsRelation;
 }
 
 /** Direct update replacement owns user notification context. */
@@ -1479,17 +1483,36 @@ function composePhase3FailureOutcome(
   };
 }
 
+/** What the name and workflow folder checks read of a replacement's arguments. */
+type NamesFreeArgs = Pick<
+  ThreePhaseArgsBase,
+  "cwd" | "marketplace" | "plugin" | "relateWorkflowDirs" | "scope"
+>;
+
+/** WISO-01: refuses `workflows`, the candidate's names, in the user's workflow folder. */
+async function assertCandidateWorkflowFolderFree(
+  args: NamesFreeArgs,
+  workflows: readonly string[],
+): Promise<void> {
+  const { cwd, scope, plugin, marketplace, relateWorkflowDirs } = args;
+  await assertWorkflowFolderFree(
+    { cwd, scope, plugin: `${plugin}@${marketplace}`, workflows },
+    relateWorkflowDirs,
+  );
+}
+
 /**
  * PI-6: discovers the candidate's generated names and refuses one another
  * plugin of the scope already owns, checked against `preflight.state` without
  * the plugin's own record, so an update never conflicts with itself (a plugin
  * moving its skill names from {a,b} to {a,c} would otherwise conflict on
- * "a"). Writes nothing. The swap runs it over the scope the moves left;
- * `assertUpdateNamesFree` runs it, with the agent-target check, before any
- * dependency moves.
+ * "a"). WISO-01: then refuses a project candidate with workflows while the
+ * project's workflow folder is the user's, or may be. Writes nothing. The swap
+ * runs it over the scope the moves left; `assertUpdateNamesFree` runs it, with
+ * the agent-target check, before any dependency moves.
  */
 async function assertNamesFree(
-  args: Pick<ThreePhaseArgsBase, "marketplace" | "plugin" | "scope">,
+  args: NamesFreeArgs,
   preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
 ): Promise<Awaited<ReturnType<typeof discoverGeneratedNames>>> {
   const generatedNames = await discoverGeneratedNames(args.plugin, preflight.installable);
@@ -1498,6 +1521,7 @@ async function assertNamesFree(
     generatedNames,
     removePluginRecord(preflight.state, args.marketplace, args.plugin),
   );
+  await assertCandidateWorkflowFolderFree(args, generatedNames.workflows);
   return generatedNames;
 }
 
@@ -1509,7 +1533,10 @@ async function assertNamesFree(
  * reads the names, through `assertNamesFree`.
  */
 export async function assertUpdateNamesFree(
-  args: Pick<ThreePhaseArgsBase, "marketplace" | "plugin" | "scope" | "locations">,
+  args: Pick<
+    ThreePhaseArgsBase,
+    "cwd" | "locations" | "marketplace" | "plugin" | "relateWorkflowDirs" | "scope"
+  >,
   preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
 ): Promise<void> {
   const names = await assertNamesFree(args, preflight);

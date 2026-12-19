@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -67,6 +68,7 @@ import {
   PluginUpdatePhase3Error,
   StateLockCompromisedError,
   StateLockHeldError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -13157,6 +13159,101 @@ test("WLIF-02: the same workflow warning rides the cascade outcome's stagingWarn
           message: `workflow script "broken.js" in "${path.join(marketplaceRoot, "plugins", "hello", "workflows")}" was not installed: broken.js declares no \`meta\`, so there is nothing to install`,
         },
       ]);
+    } finally {
+      process.chdir(previousCwd);
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * WISO-01: `hello` 1.0.0 with the workflow `greet`, installed in the project
+ * scope, then offered as 2.10.0, with the user's workflow folder turned into a
+ * link to the project's.
+ */
+async function seedSharedWorkflowFolderUpdate(cwd: string) {
+  const { manifestPath } = await seedInstalledWorkflowPlugin({
+    cwd,
+    version: "1.0.0",
+    workflows: [{ sourceName: "greet" }],
+  });
+  await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
+  const locations = locationsFor("project", cwd);
+  const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+  await mkdir(path.dirname(userWorkflows), { recursive: true });
+  await symlink(path.dirname(locations.workflowsSavedDir), userWorkflows);
+  return {
+    locations,
+    greetPath: path.join(locations.workflowsSavedDir, "hello:greet.json"),
+  };
+}
+
+test("WISO-01: a direct project update into the user's workflow folder fails as workflow folder shared and changes nothing", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-workflows-shared-direct-");
+    try {
+      // arrange
+      const { locations, greetPath } = await seedSharedWorkflowFolderUpdate(cwd);
+      const greetBefore = await readFile(greetPath, "utf8");
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      const { ctx, run, notifications } = makeCtx({ workflowEngineLoaded: true });
+
+      // act
+      await updatePlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+      });
+
+      // assert
+      assert.strictEqual(notifications.length, 1);
+      assert.strictEqual(notifications[0]?.severity, "error");
+      assert.match(notifications[0].message, /hello .*\(failed\) \{workflow folder shared\}/);
+      assert.match(notifications[0].message, /cause: hello@mp has workflows/);
+      assert.strictEqual(await readFile(greetPath, "utf8"), greetBefore);
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("WISO-01: a cascade project update into the user's workflow folder fails as workflow folder shared with the refusal as its cause", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-workflows-shared-cascade-");
+    const previousCwd = process.cwd();
+    try {
+      // arrange
+      const { locations, greetPath } = await seedSharedWorkflowFolderUpdate(cwd);
+      const greetBefore = await readFile(greetPath, "utf8");
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      process.chdir(cwd);
+
+      // act
+      const outcome = await updateSinglePlugin("hello", "mp", "project");
+
+      // assert
+      assert.ok(outcome.partition === "failed");
+      const { cause, ...failure } = outcome;
+      const refusal =
+        "hello@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.";
+      assert.deepStrictEqual(failure, {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.10.0",
+        notes: [`${refusal}\n\ncause: ${refusal}`],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        reasons: ["workflow folder shared"],
+      });
+      assert.ok(cause instanceof WorkflowFolderSharedError);
+      assert.strictEqual(cause.message, refusal);
+      assert.strictEqual(await readFile(greetPath, "utf8"), greetBefore);
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
     } finally {
       process.chdir(previousCwd);
       await rm(cwd, { recursive: true, force: true });

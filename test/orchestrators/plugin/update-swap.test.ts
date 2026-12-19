@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { mock, verify, when } from "strong-mock";
+
 import {
   needsAgentGrantRewrite,
   rewriteAgentGrantForms,
@@ -28,7 +30,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
-import { PluginUpdateConcurrencyError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  PluginUpdateConcurrencyError,
+  WorkflowFolderSharedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -47,6 +52,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { TestContext } from "node:test";
 
 /** `update`'s knobs on the shared runner (D-18-04). */
@@ -3186,3 +3192,117 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     ordinaryAgentRecord(fixture, "2026-01-02T00:00:00.003Z"),
   );
 });
+
+type RelateWorkflowDirs = NonNullable<ThreePhaseArgsBase["relateWorkflowDirs"]>;
+
+/**
+ * WISO-01: seeds `hello` 1.0.0 in `scope`, recorded with the saved workflow
+ * `hello:greet`, and a version 2.0.0 that has a skill and `scripts`, the names
+ * of its workflow scripts.
+ */
+async function seedWorkflowUpdate(
+  t: TestContext,
+  { scope, scripts }: { readonly scope: Scope; readonly scripts: readonly string[] },
+) {
+  const { cwd, root } = await createHermeticEnvironment(t, "update-swap-workflow-folder-");
+  const marketplaceRoot = path.join(cwd, "mp-src");
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot,
+    marketplaceName: "mp",
+    scope,
+    manifestPlugins: { hello: { version: "2.0.0", hasSkill: true } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const workflowsDir = path.join(marketplaceRoot, "plugins", "hello", "workflows");
+  await mkdir(workflowsDir, { recursive: true });
+  for (const name of scripts) {
+    await writeFile(
+      path.join(workflowsDir, `${name}.js`),
+      `export const meta = { name: "${name}", description: "does ${name}" };\n`,
+    );
+  }
+
+  const args = { ...cascadeSwapArgs(cwd), scope, locations: locationsFor(scope, cwd) };
+  const { extensionRoot, workflowsSavedDir } = args.locations;
+  const greetPath = path.join(workflowsSavedDir, "hello:greet.json");
+  await mkdir(workflowsSavedDir, { recursive: true });
+  await writeFile(greetPath, "installed by 1.0.0");
+  const state = await loadState(extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record);
+  record.resources.workflows = ["hello:greet"];
+  await saveState(extensionRoot, state);
+  return { args, greetPath, root };
+}
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] as const) {
+  for (const { check, run } of [
+    {
+      check: "swap",
+      run: (args: ThreePhaseArgs, preflight: Awaited<ReturnType<typeof preflightOf>>) =>
+        swapPluginUpdate(args, preflight, UPDATE_POLICY),
+    },
+    { check: "name check", run: assertUpdateNamesFree },
+  ]) {
+    test(`WISO-01: the ${check} of a project update whose new version has a workflow is refused while the workflow folders are ${relation.kind}, and writes nothing`, async (t) => {
+      // arrange
+      const { args, greetPath, root } = await seedWorkflowUpdate(t, {
+        scope: "project",
+        scripts: ["greet"],
+      });
+      const preflight = await preflightOf(args);
+      const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+      when(() => relateWorkflowDirs(args.cwd)).thenResolve(relation);
+      const stateBefore = await readFile(args.locations.stateJsonPath, "utf8");
+      const filesBefore = await readdir(root, { recursive: true });
+
+      // act
+      const operation = run({ ...args, relateWorkflowDirs }, preflight);
+
+      // assert
+      await assert.rejects(operation, (error: unknown) => {
+        assert.ok(error instanceof WorkflowFolderSharedError);
+        assert.strictEqual(error.plugin, "hello@mp");
+        assert.strictEqual(error.relation, relation.kind);
+        return true;
+      });
+      assert.deepStrictEqual(await readdir(root, { recursive: true }), filesBefore);
+      assert.strictEqual(await readFile(args.locations.stateJsonPath, "utf8"), stateBefore);
+      assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+      verify(relateWorkflowDirs);
+    });
+  }
+}
+
+for (const { update, scope, scripts } of [
+  { update: "a project update to a version without workflows", scope: "project", scripts: [] },
+  { update: "a user update to a version with a workflow", scope: "user", scripts: ["greet"] },
+] as const) {
+  test(`WISO-01: ${update} lands and does not ask how the workflow folders relate`, async (t) => {
+    // arrange
+    const { args } = await seedWorkflowUpdate(t, { scope, scripts });
+    const preflight = await preflightOf(args);
+    const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+
+    // act
+    const outcome = await swapPluginUpdate(
+      { ...args, relateWorkflowDirs },
+      preflight,
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.strictEqual(record?.version, "2.0.0");
+    assert.deepStrictEqual(
+      record.resources.workflows,
+      scripts.map((name) => `hello:${name}`),
+    );
+    verify(relateWorkflowDirs);
+  });
+}
