@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-11-PLAN.md
-last_updated: "2026-12-19T10:22:08.419Z"
+stopped_at: Completed 02-12-PLAN.md
+last_updated: "2026-12-19T11:12:41.271Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: 3690274189fad42faf1452406ff87a1d69ebb627
+state_head: dc9d1c8c3001bee10266bff75b84bbe7b2027fbb
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 19
+  completed_plans: 20
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 12 of 16
+Plan: 13 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -705,6 +705,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P09 | 36min | 2 tasks | 9 files |
 | Phase 02 P10 | 47min | 2 tasks | 10 files |
 | Phase 02 P11 | 50min | 2 tasks | 18 files |
+| Phase 02 P12 | 50min | 3 tasks | 11 files |
 
 ## Decisions
 
@@ -741,6 +742,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: A phase-3 update row reads {workflow name taken} only when the refusal is the one failure and its undo restored everything; otherwise it keeps {rollback partial}
 - [Phase 02]: A removal or a rollback keeps every workflow file the other scope claims, and every file when those claims cannot be read (D-SI-02, WISO-04)
 - [Phase 02]: The removal of a disabled record unlinks no workflow and reads no claims, because a disabled record holds no file (D-SI-02, ENBL-18)
+- [Phase 02]: A removal that leaves a workflow file in place says {workflow kept} last on its row, and the token changes no severity (D-SI-02, WISO-04)
+- [Phase 02]: An orchestrated disable returns workflowKept although it hides the lingering command, because a reload does not change a kept file (D-SI-02, WLIF-06)
 
 ## Earlier Verification Checkpoint
 
@@ -1003,8 +1006,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:22:08.031Z
-Stopped at: Completed 02-11-PLAN.md
+Last session: 2026-12-19T11:12:40.826Z
+Stopped at: Completed 02-12-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

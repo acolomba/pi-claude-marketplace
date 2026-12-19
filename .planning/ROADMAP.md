@@ -209,7 +209,7 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: 11/16 plans executed
+**Plans**: 12/16 plans executed
 
 Plans:
 **Wave 1**
@@ -246,7 +246,7 @@ Plans:
 - [x] 02-11-PLAN.md — uninstall, prune, disable, marketplace remove, and rollback keep a workflow the other scope claims; a disabled record unlinks nothing
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 02-12-PLAN.md — `{workflow kept}` on the uninstall, prune, disable, and marketplace remove rows
+- [x] 02-12-PLAN.md — `{workflow kept}` on the uninstall, prune, disable, and marketplace remove rows
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 02-13-PLAN.md — `{workflow kept}` on apply's rows, and reset keeps a workflow the other scope claims
@@ -265,7 +265,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 11/16 | In Progress | - |
+| 2. Shared Workflow Directories | 12/16 | In Progress | - |
 
 ## Carried Forward
 
