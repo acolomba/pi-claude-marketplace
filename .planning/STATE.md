@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-01-PLAN.md
-last_updated: "2026-12-19T19:09:53.331Z"
+stopped_at: Completed 09-02-PLAN.md
+last_updated: "2026-12-19T19:45:35.973Z"
 last_activity: 2026-12-19
-last_activity_desc: Plan 09-01 executed (Notification admitted, no Pi event runs it yet); the human verification of Phase 6 is still open
-state_head: 8598db97580c8da4553402663796f51c477ff370
+last_activity_desc: Plan 09-02 executed (the subagent bus lists the running background runs; nothing reads it until 09-04); the human verification of Phase 6 is still open
+state_head: 762bcf5413bd037e94279fee2467dd086263aa19
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 70
+  completed_plans: 71
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 1 of 7
-Status: Executing. Plan 09-01 is complete; 09-02 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-01 executed: `Notification` is admitted with its matcher rule and payload, and an `idle_prompt` hook installs with no reason but runs from no Pi event until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 2 of 7
+Status: Executing. Plans 09-01 and 09-02 are complete; 09-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-02 executed: the subagent bus lists the background runs that have not ended (`backgroundRunning`, `onBackgroundIdle`), and no production code reads them until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -889,6 +889,7 @@ archived milestone artifacts.
 | Phase 08 P03 | 25min | 3 tasks | 5 files |
 | Phase 08 P04 | 9min | 3 tasks | 10 files |
 | Phase 09 P01 | 17min | 3 tasks | 37 files |
+| Phase 09 P02 | 13min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -1288,6 +1289,8 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-03: Notification is the fifteenth and last admitted hook event; its notification-type matcher rule is read by parseNameMatcher against notification_type, and no group drops for its matcher, an invalid pattern included
 - [Phase 09]: D-RG9-02: translateNotification sends only the common fields, message, and notification_type; the handler types are command, http, and mcp_tool; the blocking default is the handler type's own (600 seconds for a command hook, research A1)
 - [Phase 09]: D-RG9-01: CHILD_EVENT_POLICY.Notification is suppress; until the idle clock lands, an idle_prompt hook installs and no Pi event runs it
+- [Phase 09]: D-RG9-01: the subagent bus keeps a running list from subagent:async-started and subagent:async-complete (backgroundRunning, onBackgroundIdle); a workflow's child (parentWorkflowRunId) stays out of it; isBackgroundRun is unchanged
+- [Phase 09]: D-RG9-01: the running list keeps at most 256 ids, oldest first out, so at the cap an idle hook can run while a dropped run still runs (the plan's must-have; questionable decision 9.17); an end reads runId when it is a string, else id
 
 ### mcp-4 decisions
 
@@ -1703,8 +1706,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T19:09:50.611Z
-Stopped at: Completed 09-01-PLAN.md
+Last session: 2026-12-19T19:45:32.761Z
+Stopped at: Completed 09-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
