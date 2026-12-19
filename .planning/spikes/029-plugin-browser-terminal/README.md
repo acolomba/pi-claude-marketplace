@@ -36,8 +36,8 @@ Reference: https://xtermjs.org/docs/api/terminal/classes/terminal/ (2026-12-16).
 
 `node .planning/spikes/029-plugin-browser-terminal/terminal.mjs`
 
-Or start the local browser viewer:
-`node .planning/spikes/029-plugin-browser-terminal/serve.mjs`
+Or run it in the terminal study of the TUI alignment skill, next to Claude Code.
+See Interactive use.
 
 All operations use disposable in-memory fixtures. No real plugins are changed.
 
@@ -53,10 +53,21 @@ Terminal input, layout, mouse controls and Pi-host integration verified. The ind
 
 ## Interactive use
 
-The viewer prints a loopback URL. Open it and choose Browser prototype,
-105 messages, Empty setup, Operation failure, or Claude Code. The outer controls
-resize the real PTY. Use Restart after Escape closes a session. All scripts run
-from the repository root and use its existing dependencies.
+Run the commands from the repository root. The prototype is one more session on
+the tmux server that `study.sh` uses:
+
+```sh
+study=.agents/skills/claude-tui-alignment/scripts/study.sh
+$study tmux new-session -d -s prototype -x 100 -y 32 \
+  node .planning/spikes/029-plugin-browser-terminal/terminal.mjs mixed
+$study tmux attach-session -t prototype
+$study shot prototype tmp/tui-study/prototype-browse-100x32.png
+$study stop
+```
+
+The last argument of `new-session` is the fixture: `mixed`, `messages`, `empty`, or
+`failure`. After Escape closes the prototype, `$study tmux respawn-pane -t prototype`
+starts it again. `$study stop` ends every session of the study, Claude Code included.
 
 To try the same component inside Pi:
 
@@ -68,12 +79,10 @@ Then run `/browser-prototype`. This command is a fixture and does not replace
 `/claude:plugin browse`. Its Reload action closes the fixture; it does not reload
 real plugins.
 
-Claude inspection uses the installed `/opt/homebrew/bin/claude` and macOS
-`sandbox-exec`. It creates a temporary home, configuration, cache, project and
-45-plugin local marketplace. Network and real Claude credentials are blocked.
-The first run can show trust and dummy-key prompts. These concern only the fixture.
-Stopping the server removes the Claude fixture and preserves session recordings
-in the temporary artifact directory printed at startup.
+`$study start claude` starts Claude Code beside it, sandboxed and with a
+45-plugin local marketplace. The skill's
+[study procedure](../../../.agents/skills/claude-tui-alignment/references/study-procedure.md)
+has the input, mouse, resize, and capture commands for every session.
 
 Computer became available after the app restarted, but it explicitly denied access
 to Ghostty. Follow-up observations use a separate isolated Claude PTY through
@@ -81,6 +90,9 @@ terminal tools. They establish fullscreen scrollbar hover, one-row arrows, thumb
 dragging, and keyboard behavior without accessing Ghostty. See `DESIGN-REVIEW.md`
 for evidence and the command coverage audit, and `ALIGNMENT-REVIEW.md` for the
 fresh independent comparison and follow-up checks.
+
+The raw `claude-*.events.json` recordings that the reviews cite are deleted, because
+only the former viewer could replay them.
 
 `FLOW-COVERAGE.md` expands that review into named local flows and explicit
 unverified branches. `VISUAL-REVIEW.md` records the separate image review and
@@ -92,13 +104,13 @@ readiness verdict.
 ```sh
 node --test .planning/spikes/029-plugin-browser-terminal/verify.mjs .planning/spikes/029-plugin-browser-terminal/alignment-verify.mjs .planning/spikes/029-plugin-browser-terminal/support-verify.mjs
 node .planning/spikes/029-plugin-browser-terminal/verify-pi.mjs
-node .planning/spikes/029-plugin-browser-terminal/verify-browser.mjs <viewer-url>
+node .planning/spikes/029-plugin-browser-terminal/verify-terminal.mjs
 ```
 
-The browser check uses Playwright's installed Chromium. Set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE` when the browser binary is elsewhere.
+The terminal check needs tmux. It drives the prototype on a tmux server of its
+own and stops that server at the end.
 
-Verified on 2026-12-16:
+Verified on 2026-12-16, with the xterm.js viewer that the tmux study replaced:
 
 - 20 focused checks: adaptive pagination, all 105 messages reachable, row/page
   movement, drag bounds, resize focus, 10-second/next-interaction feedback,
@@ -168,11 +180,8 @@ differences inventory. Two separate reviewers inspect the current prototype:
 - [Pi differences review](PI-DIFFERENCES-REVIEW-2026-12-17.md) traces command routes
   and flags to current handlers, then reproduces and rechecks fixture defects.
 
-Use the maintained study tool for new comparisons:
-
-```sh
-node scripts/tui-study/cli.mjs --port 0 --candidate "$PWD/.planning/spikes/029-plugin-browser-terminal/terminal.mjs"
-```
+For a new comparison, run the prototype in the terminal study as Interactive use
+describes.
 
 The updated fixture covers all nine status categories. Info explains unsupported
 components, malformed content, unset options and runtime requirements separately.
