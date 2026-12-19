@@ -3574,24 +3574,32 @@ describe("ScopeRootsChangedError", () => {
 });
 
 describe("WorkflowFolderSharedError", () => {
-  for (const { relation, expectedMessage } of [
+  for (const { relation, state, expectedMessage } of [
     {
       relation: "shared",
+      state: "new",
       expectedMessage:
         "demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
     },
     {
       relation: "uncertain",
+      state: "new",
       expectedMessage:
         "demo@fixtures has workflows, and it is not clear whether this project's .pi/workflows folder is your user workflow folder, so they could show in every project. Install it with --scope user, or start Pi from the project's own folder.",
     },
+    {
+      relation: "shared",
+      state: "installed",
+      expectedMessage:
+        "demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope.",
+    },
   ] as const) {
-    test(`WISO-01: names the plugin and the way out for the ${relation} relation, with no path from the root and no PI_CODING_AGENT_DIR`, () => {
+    test(`WISO-01: names the way out of ${state === "new" ? "a new" : "an installed"} plugin for the ${relation} relation, with no path from the root and no PI_CODING_AGENT_DIR`, () => {
       // arrange
       const plugin = "demo@fixtures";
 
       // act
-      const error = new WorkflowFolderSharedError(plugin, relation);
+      const error = new WorkflowFolderSharedError(plugin, relation, state);
 
       // assert
       assert.ok(error instanceof WorkflowPlacementRefusedError);

@@ -100,6 +100,7 @@ const PLACEMENT = {
   cwd: "/work/project",
   scope: "project",
   plugin: "demo@fixtures",
+  state: "new",
   workflows: ["demo:hello"],
 } as const;
 
@@ -137,25 +138,39 @@ describe("assertWorkflowFolderFree", () => {
     { kind: "shared" },
     { kind: "uncertain", reason: "project workflow folder: ELOOP" },
   ] satisfies DirectoryRelation[]) {
-    test(`WISO-01: refuses a project workflow when the relation of the folders is ${relation.kind}`, async () => {
-      // arrange
-      const relate = mock<Relate>({ exactParams: true, name: "relate" });
-      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
-      when(() => relate("/work/project")).thenResolve(relation);
+    for (const { plugin, state, advice } of [
+      {
+        plugin: "a new plugin",
+        state: "new",
+        advice: "Install it with --scope user, or start Pi from the project's own folder.",
+      },
+      {
+        plugin: "an installed plugin",
+        state: "installed",
+        advice: "Uninstall it at project scope, then install it at user scope.",
+      },
+    ] as const) {
+      test(`WISO-01: refuses a project workflow of ${plugin} when the relation of the folders is ${relation.kind}`, async () => {
+        // arrange
+        const relate = mock<Relate>({ exactParams: true, name: "relate" });
+        const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+        when(() => relate("/work/project")).thenResolve(relation);
 
-      // act
-      const placement = assertWorkflowFolderFree(PLACEMENT, relate, readClaims);
+        // act
+        const placement = assertWorkflowFolderFree({ ...PLACEMENT, state }, relate, readClaims);
 
-      // assert
-      await assert.rejects(placement, (error: unknown) => {
-        assert.ok(error instanceof WorkflowFolderSharedError);
-        assert.strictEqual(error.plugin, "demo@fixtures");
-        assert.strictEqual(error.relation, relation.kind);
-        return true;
+        // assert
+        await assert.rejects(placement, (error: unknown) => {
+          assert.ok(error instanceof WorkflowFolderSharedError);
+          assert.strictEqual(error.plugin, "demo@fixtures");
+          assert.strictEqual(error.relation, relation.kind);
+          assert.ok(error.message.endsWith(advice));
+          return true;
+        });
+        verify(relate);
+        verify(readClaims);
       });
-      verify(relate);
-      verify(readClaims);
-    });
+    }
 
     test(`WISO-02: refuses a user workflow when the relation of the folders is ${relation.kind} and the claims of the project are unreadable`, async () => {
       // arrange

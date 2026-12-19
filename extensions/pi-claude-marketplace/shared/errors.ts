@@ -1848,8 +1848,9 @@ export class ScopeRootsChangedError extends Error {
 
 /**
  * D-SI-02: an operation that would save or remove a workflow was refused
- * before it changed anything. Only its subclasses are built, one per refusal. Each message is the
- * whole cause and names no path, and `reason` is the reason of the failed row.
+ * before it changed anything. Only its subclasses are built, one per refusal.
+ * Each message is the whole cause and names no path, and `reason` is the reason
+ * of the failed row.
  */
 export abstract class WorkflowPlacementRefusedError extends Error {
   abstract readonly reason: "workflow folder shared" | "workflow name taken" | "unreadable";
@@ -1863,15 +1864,23 @@ export abstract class WorkflowPlacementRefusedError extends Error {
  * WISO-01 / D-SI-02: a project operation would save the workflows of `plugin`,
  * a `<plugin>@<marketplace>` id, in a folder that is the user's workflow folder
  * too, or that may be. The workflow engine reads that folder in every project.
+ * An `installed` plugin must leave the project scope first, because its enabled
+ * record holds the workflow names that a user install needs (WISO-02).
  */
 export class WorkflowFolderSharedError extends WorkflowPlacementRefusedError {
   readonly reason = "workflow folder shared";
   readonly plugin: string;
   readonly relation: "shared" | "uncertain";
-  constructor(plugin: string, relation: "shared" | "uncertain") {
-    super(
-      `${plugin} has workflows, and ${sharedFolderFact(relation)}. Install it with --scope user, or start Pi from the project's own folder.`,
-    );
+  constructor(
+    plugin: string,
+    relation: "shared" | "uncertain",
+    state: "new" | "installed" = "new",
+  ) {
+    const advice =
+      state === "new"
+        ? "Install it with --scope user, or start Pi from the project's own folder."
+        : "Uninstall it at project scope, then install it at user scope.";
+    super(`${plugin} has workflows, and ${sharedFolderFact(relation)}. ${advice}`);
     this.name = "WorkflowFolderSharedError";
     this.plugin = plugin;
     this.relation = relation;

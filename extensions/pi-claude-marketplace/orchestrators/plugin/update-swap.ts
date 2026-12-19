@@ -1565,7 +1565,7 @@ async function assertCandidateWorkflowFolderFree(
 ): Promise<void> {
   const { cwd, scope, plugin, marketplace, relateWorkflowDirs, readWorkflowClaims } = args;
   await assertWorkflowFolderFree(
-    { cwd, scope, plugin: `${plugin}@${marketplace}`, workflows },
+    { cwd, scope, plugin: `${plugin}@${marketplace}`, state: "installed", workflows },
     relateWorkflowDirs,
     readWorkflowClaims,
   );

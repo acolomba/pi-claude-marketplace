@@ -1018,6 +1018,7 @@ export async function previewInstall(
       cwd: opts.cwd,
       scope: opts.scope,
       plugin: `${opts.plugin}@${opts.marketplace}`,
+      state: "new",
       workflows: generatedNames.workflows,
     },
     opts.relateWorkflowDirs,
@@ -1269,12 +1270,15 @@ async function runInstallLedgerBody(
   );
 
   // D-SI-02 / WISO-01: the caller holds the scope's state lock, and no bridge
-  // has written yet, so a refusal here leaves every file as it was (NFR-3).
+  // has written yet, so a refusal here leaves every file as it was (NFR-3). An
+  // enable counts as new too: its disabled record holds no workflow name, so the
+  // plugin can go to the user scope at once.
   await assertWorkflowFolderFree(
     {
       cwd,
       scope,
       plugin: `${plugin}@${marketplace}`,
+      state: "new",
       workflows: generatedNames.workflows,
     },
     opts.relateWorkflowDirs,

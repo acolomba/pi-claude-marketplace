@@ -13240,7 +13240,7 @@ test("WISO-01: a cascade project update into the user's workflow folder fails as
       assert.ok(outcome.partition === "failed");
       const { cause, ...failure } = outcome;
       const refusal =
-        "hello@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.";
+        "hello@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope.";
       assert.deepStrictEqual(failure, {
         partition: "failed",
         name: "hello",

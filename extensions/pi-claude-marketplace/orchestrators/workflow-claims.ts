@@ -89,7 +89,9 @@ interface OtherClaims {
 /**
  * Refuses to save `workflows`, the generated names of `plugin`
  * (`<plugin>@<marketplace>`), in a folder that another claimant uses, or may
- * use. Reads only. A plugin with no workflows always passes.
+ * use. Reads only. A plugin with no workflows always passes. `state` is
+ * `installed` when `plugin` has an enabled record in `scope`, which decides the
+ * advice of the refusal.
  *
  * For the project scope of `cwd`, throws `WorkflowFolderSharedError` unless the
  * two folders are distinct. The user scope may save in a shared folder, but
@@ -101,12 +103,13 @@ export async function assertWorkflowFolderFree(
     readonly cwd: string;
     readonly scope: Scope;
     readonly plugin: string;
+    readonly state: "new" | "installed";
     readonly workflows: readonly string[];
   },
   relate: typeof workflowDirsRelation = workflowDirsRelation,
   readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
 ): Promise<void> {
-  const { cwd, scope, plugin, workflows } = input;
+  const { cwd, scope, plugin, state, workflows } = input;
   if (workflows.length === 0) {
     return;
   }
@@ -118,7 +121,7 @@ export async function assertWorkflowFolderFree(
 
   const relation = await relate(cwd);
   if (relation.kind !== "distinct") {
-    throw new WorkflowFolderSharedError(plugin, relation.kind);
+    throw new WorkflowFolderSharedError(plugin, relation.kind, state);
   }
 }
 

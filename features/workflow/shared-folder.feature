@@ -75,8 +75,8 @@ Feature: Workflow shared folder
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | from  | version | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | 1.0.0 | 1.1.0   | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | from  | version | cause chain                                                                                                                                                                                           | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | 1.0.0 | 1.1.0   | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the files of the project scope are unchanged
     Then the saved workflows directory of the project holds these files:
@@ -109,7 +109,7 @@ Feature: Workflow shared folder
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
 
-  Scenario: A project reinstall at home is refused
+  Scenario: A project reinstall at home is refused, and its advice moves the plugin to the user scope
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -117,6 +117,7 @@ Feature: Workflow shared folder
     Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
     Given pi runs in the home folder with the default agent folder
     Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
       """
@@ -134,13 +135,21 @@ Feature: Workflow shared folder
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | version | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | 1.0.0   | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons                | scope   | version | cause chain                                                                                                                                                                                           | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | workflow folder shared | project | 1.0.0   | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope. | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the files of the project scope are unchanged
     Then the saved workflows directory of the project holds these files:
       | file            |
       | demo:hello.json |
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons                | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | stale workflow command | project | 1.0.0   |
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons                       | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | requires pi-dynamic-workflows | user  | 1.0.0   |
 
   Scenario: Re-enabling a project plugin at home is refused
     Given the marketplace "fixtures" is published as a dir source
@@ -187,9 +196,9 @@ Feature: Workflow shared folder
       | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
       | reconcile-applied-cascade | error    | true         | A plugin operation has failed. | Reconcile   | 1              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures  | demo  | failed    | workflow folder shared | project |         | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
-      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |             |                 |       |                  |
+      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |                                                                                                                                                                                                                  |                 |       |                  |
     Then the saved workflows directory of the project holds no files
     Then the installation record of the project scope holds these plugins:
       | id             | version | enabled |
@@ -217,9 +226,9 @@ Feature: Workflow shared folder
       | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
       | reconcile-applied-cascade | error    | true         | A plugin operation has failed. | Reconcile   | 1              | 0              | 1                   |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                | scope   | version | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures  | demo  | failed    | workflow folder shared | project |         | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
-      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |             |                 |       |                  |
+      | fixtures         | project           | other@fixtures | other | installed |                        | project | 1.0.0   |                                                                                                                                                                                                                  |                 |       |                  |
     Then the saved workflows directory of the project holds no files
     Then the installation record of the project scope holds these plugins:
       | id             | version | enabled |
