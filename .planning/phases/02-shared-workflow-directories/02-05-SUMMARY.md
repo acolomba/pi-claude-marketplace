@@ -195,7 +195,7 @@ None.
 
 None -- no security-relevant surface outside the plan's `<threat_model>` was introduced.
 
-T-02-10 is mitigated by the check under the state lock, and T-02-11 by the `instanceof` arm in each classifier, with the tests listed above. A link that another process makes after the check under the lock and before the workflow commit is not caught; the plan accepts that window. T-02-SC: no package was installed or upgraded by this plan.
+T-02-10 is mitigated by the check under the state lock, and T-02-11 by the `instanceof` arm in each classifier, with the tests listed above. A link that another process makes after the check under the lock and before the workflow commit is not caught. The plan does not name this remaining window, and no test covers it. T-02-SC: no package was installed or upgraded by this plan.
 
 ## Next Phase Readiness
 
