@@ -1731,8 +1731,9 @@ function sessionCompactCallback(
  *
  * `opts.executor` is the hook-execution injection point, forwarded verbatim
  * to every `compositeHandlerFor` / `toolResultCompositeHandler` /
- * `beforeSettleHandlerFor` / `settleHandlerFor` closure registered in step 6. The sole production caller
- * -- the extension factory in `index.ts` -- does NOT pass it, so production
+ * `beforeSettleHandlerFor` / `settleHandlerFor` closure registered in step 6.
+ * The sole production caller -- the extension factory in `index.ts` -- does
+ * NOT pass it, so production
  * always runs on the `routeHookHandler` default; it exists so a test can
  * register the real bridge against a spy and assert on routing without
  * spawning a child process. Per CONVENTIONS.md, injecting the dependency is

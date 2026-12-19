@@ -61,7 +61,10 @@ export interface StagedCommandContext {
   readonly pluginName: string;
   readonly pluginRoot: string;
   readonly pluginDataDir: string;
-  /** The install cwd at project scope; `undefined` keeps `${CLAUDE_PROJECT_DIR}` literal (SUB-02). */
+  /**
+   * The install cwd at project scope; `undefined` keeps `${CLAUDE_PROJECT_DIR}`
+   * literal (SUB-02).
+   */
   readonly projectDir: string | undefined;
   readonly referenceNames: InstalledReferenceNames;
   /** The plugin's options; `undefined` for a plugin that declares no `userConfig` (D-PG10-21). */
@@ -93,7 +96,10 @@ type CommandSource =
   | { readonly content: string; readonly frontmatter: Frontmatter }
   | { readonly content: string; readonly parseError: string };
 
-/** A parsed frontmatter as keys; a list or a scalar holds no keys Pi reads, so it counts as empty. */
+/**
+ * A parsed frontmatter as keys; a list or a scalar holds no keys Pi reads, so
+ * it counts as empty.
+ */
 function frontmatterKeys(parsed: unknown): Frontmatter {
   return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
     ? (parsed as Frontmatter)
