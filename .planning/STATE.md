@@ -5,16 +5,16 @@ milestone_name: Scope Isolation
 current_phase: 02
 current_phase_name: Shared Workflow Directories
 status: executing
-stopped_at: Completed 02-06-PLAN.md
-last_updated: "2026-12-19T06:03:19.058Z"
+stopped_at: Completed 02-07-PLAN.md
+last_updated: "2026-12-19T06:48:43.452Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 02 execution started
-state_head: bd753c532851abdbd7cee1845a87fc196a6f5def
+state_head: 22827386c4b520a47207400772211ef45f0d2076
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 7 of 16
+Plan: 8 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 02 execution started
 
@@ -700,6 +700,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 02 P04 | 28min | 1 tasks | 15 files |
 | Phase 02 P05 | 40min | 2 tasks | 9 files |
 | Phase 02 P06 | 62min | 3 tasks | 17 files |
+| Phase 02 P07 | 43min | 2 tasks | 17 files |
 
 ## Decisions
 
@@ -726,6 +727,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 02]: Update and reinstall failure rows carry a refused workflow placement as their cause, so a WorkflowPlacementRefusedError message must hold no absolute path (WISO-01)
 - [Phase 02]: The enable row reads a refused workflow placement's reason in narrowEnableFailure of enable-disable.messaging.ts, because an enable's ledger failure never reaches classifyTransactionThrow
 - [Phase 02]: apply's refused install and enable rows carry the WorkflowPlacementRefusedError as their cause, so the user sees the way out
+- [Phase 02]: A taken workflow name is refused with its holder: this scope's enabled records are checked first, and the other scope's claims are read without its lock, only when the two workflow folders are not distinct (D-SI-02)
+- [Phase 02]: An unreadable other scope answers the holder unknown; the refusal of a placement for it comes with 02-08
 
 ## Earlier Verification Checkpoint
 
@@ -988,8 +991,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T06:03:18.676Z
-Stopped at: Completed 02-06-PLAN.md
+Last session: 2026-12-19T06:48:43.092Z
+Stopped at: Completed 02-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

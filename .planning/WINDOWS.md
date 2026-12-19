@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 38
+open_count: 39
 waived_count: 55
 fixed_count: 58
-total_count: 151
-last_updated: 2026-12-19T06:03:19.794Z
+total_count: 152
+last_updated: 2026-12-19T06:48:43.784Z
 ---
 
 # Broken Windows Ledger
@@ -166,6 +166,7 @@ last_updated: 2026-12-19T06:03:19.794Z
 | 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
 | 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-12-01T19:28:13.846Z | 2026-12-01T20:13:51.367Z |
 | 151 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say | open |  | 2026-12-19T06:03:19.794Z |  |
+| 152 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts |  | [scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase | open |  | 2026-12-19T06:48:43.784Z |  |
 
 ````json
 [
@@ -2073,6 +2074,19 @@ last_updated: 2026-12-19T06:03:19.794Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-19T06:03:19.794Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 152,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts",
+    "line": null,
+    "description": "[scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-19T06:48:43.784Z",
     "resolved_at": null,
     "milestone": null
   }
