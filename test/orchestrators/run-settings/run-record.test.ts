@@ -872,6 +872,34 @@ describe("sessionStarted", () => {
     });
   }
 
+  for (const { label, thrown, kind } of [
+    { label: "an error", thrown: new TypeError("no registry"), kind: "TypeError" },
+    { label: "a value that is no Error", thrown: "lost", kind: "string" },
+  ]) {
+    test(`NFR-2: a heal whose lookup throws ${label} switches no model, with one debug line, and heals the level`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const level = sessionLevel("high", undefined, { model: HAIKU });
+      const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+
+      // act
+      await record.sessionStarted(branchOf(OPEN_ON_HAIKU), HAIKU, () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- NFR-2: one row throws a value that is no Error
+        throw thrown;
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        { model: level.model(), calls: level.calls, diagnostics },
+        {
+          model: HAIKU,
+          calls: ["set medium", `entry ${JSON.stringify({ state: "closed" })}`],
+          diagnostics: [`[run-settings] model heal skipped: lookup failed: ${kind}`],
+        },
+      );
+    });
+  }
+
   test("NFR-2: a heal whose switch Pi rejects still heals the level, with one debug line", async (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);

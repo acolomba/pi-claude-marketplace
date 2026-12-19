@@ -329,7 +329,8 @@ export function createRunRecord(
 
   // D-RG7-04: switches the session back to the model that an open `entry`
   // names to restore, while the session's model `current` is still the model
-  // the entry names, and only to a model that `lookup` finds with a key.
+  // the entry names, and only to a model that `lookup` finds with a key. A
+  // lookup that throws writes one debug line and finds no model (NFR-2).
   async function healModel(
     entry: OpenEntry,
     current: PiModel | undefined,
@@ -343,7 +344,15 @@ export function createRunRecord(
       return false;
     }
 
-    const restoreModel = lookup(entry.restoreModel);
+    let restoreModel: PiModel | undefined;
+    try {
+      restoreModel = lookup(entry.restoreModel);
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`model heal skipped: lookup failed: ${kind}`, "run-settings");
+      return false;
+    }
+
     if (restoreModel === undefined) {
       hookDebugLog("model heal skipped: no model to restore with a key", "run-settings");
       return false;
