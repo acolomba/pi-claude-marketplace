@@ -110,7 +110,7 @@ No task installs a framework. Each item lands with the task that first needs it,
 
 None planned. R13 of `07-CONTEXT.md` (D-RG7-06) asks for a scenario with a real background child when the real-child fixture can take a second model through a change to the fixture alone. 07-06-T1 reads pi-subagents 0.89.2 and the fixture and sets the line below to the path it takes: `scenario`; `fallback-fixture`, when the fixture cannot take the second model that way; or `fallback-model`, when the child runs on another model than its definition names (assumption A4 is wrong). On either fallback, 07-06-T2 replaces the placeholder row with the row `The real child of a background fork runs on the model of its skill`, with the manual steps, and adds a Phase 17 success criterion to `.planning/ROADMAP.md`; on `fallback-model` it also adds the `FORKMODEL-01` entry to `.planning/BACKLOG.md` and names the difference in `docs/skills-commands-compatibility.md`. The verify of 07-06 fails while the line names no path or while a carrier of its path is missing, and 07-06-SUMMARY.md records the path with its evidence.
 
-**Real child proof:** pending
+**Real child proof:** scenario
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
