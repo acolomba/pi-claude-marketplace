@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 08
 current_phase_name: Typed Command Refusal
 status: executing
-stopped_at: Completed 08-01-PLAN.md
-last_updated: "2026-12-19T10:56:14.250Z"
+stopped_at: Completed 08-02-PLAN.md
+last_updated: "2026-12-19T11:47:23.875Z"
 last_activity: 2026-12-19
-last_activity_desc: 08-01 executed (the not-user-invocable table and the alias menu); the human verification of Phase 6 is still open
-state_head: 019e227685a832706946541411193d22eac03722
+last_activity_desc: 08-02 executed (the typed refusal of a skill or command the user may not type); the human verification of Phase 6 is still open
+state_head: baa90653c52463615fcf62d3dc95090324a9e039
 progress:
   total_phases: 17
   completed_phases: 6
   total_plans: 69
-  completed_plans: 66
+  completed_plans: 67
   percent: 35
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 08 — Typed Command Refusal
-Plan: 2 of 4
-Status: Executing; 08-02 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 08-01 executed: the `user-invocable` value rule, the plugin name table's not-user-invocable set, and the alias menu filter; D-RG8-01 to D-RG8-05 wait for the maintainer
+Plan: 3 of 4
+Status: Executing; 08-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 08-02 executed: a typed skill or command that the user may not type is refused with Claude Code's text under every typed form, before every other `input` handler; D-RG8-01 to D-RG8-05 wait for the maintainer
 
 Progress: [████░░░░░░] 35%
 
@@ -885,6 +885,7 @@ archived milestone artifacts.
 | Phase 07 P06 | 15min | 2 tasks | 4 files |
 | Phase 07 P07 | 45min | 3 tasks | 22 files |
 | Phase 08 P01 | 20min | 2 tasks | 13 files |
+| Phase 08 P02 | 47min | 3 tasks | 17 files |
 
 ## Decisions
 
@@ -1275,6 +1276,8 @@ archived milestone artifacts.
 - [Phase 07]: D-RG7-01 to D-RG7-07 are recorded in PROJECT.md as settled autonomously on 2026-12-18 and pending the maintainer's review
 - [Phase 08]: D-RG8-03: isUserInvocable runs a skill or command with no own user-invocable key, or whose value is true, 1, or a string that lowercases to true, yes, on, or 1; every other value refuses, an empty one too; a staged file that cannot be read is not listed (settled autonomously, pending the maintainer's review)
 - [Phase 08]: D-RG8-04: PluginNames.notUserInvocable lists the Pi names of the refused skills and commands and keeps their aliases in the table; the alias menu leaves those aliases out, and Pi's own /skill: and template rows stay (a Pi limit)
+- [Phase 08]: D-RG8-01: an input handler registered before every other input handler of the extension refuses a typed skill or command that the user may not type; it posts one claude-typed-refusal message, /<typed name>, an empty line, and Claude Code's text, with triggerTurn false, and returns handled; no hook, run setting, expansion, ! command, fork, or model call sees the line (settled autonomously, pending the maintainer's review)
+- [Phase 08]: D-RG8-02: the refusal names the token as typed, with no slash and no arguments; a template or skill: token is tested as itself and an alias under aliasPiName(target), through one lookup shared with the typed expansion; a line from another extension and an SK-6 name pass; a plugin name table that cannot be loaded refuses nothing (settled autonomously, pending the maintainer's review)
 
 ### mcp-4 decisions
 
@@ -1690,8 +1693,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:56:11.400Z
-Stopped at: Completed 08-01-PLAN.md
+Last session: 2026-12-19T11:47:20.969Z
+Stopped at: Completed 08-02-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
