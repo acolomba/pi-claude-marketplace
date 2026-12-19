@@ -261,6 +261,12 @@ export interface PiProfile {
    * decision, the built-in MCP check, and the run tokens use that folder.
    */
   readonly agentFolder?: "this project's .pi folder";
+  /**
+   * Leaves PI_CODING_AGENT_DIR out of the profile Pi's environment, so Pi
+   * derives its agent folder and its workflow folder from the sandbox home
+   * (D-SI-02).
+   */
+  readonly agentDirVariable?: "unset";
 }
 
 /**
@@ -1057,17 +1063,14 @@ export class ScenarioWorld extends World {
    * the steps talk to. So the project scope root, the home's `.pi` folder,
    * holds the user scope root, as for a user who starts Pi in the home
    * folder, and the two scopes stay distinct (ISO-06). While it runs, the
-   * scope steps and the run tokens follow its folders. The method returns the
+   * scope steps and the run tokens follow its folders. With `companions`, the
+   * Pi is this scenario's profile Pi and loads them. The method returns the
    * new session it reads, so Pi has written its own files when it returns.
    */
-  async usePiAtHome(): Promise<SessionReport> {
-    const { sandbox, piEnvironment } = currentRun();
-    const agentDir = path.join(sandbox.home, ".pi", "agent");
-    await mkdir(agentDir, { recursive: true });
-    await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd: sandbox.home });
-    this.piAgentDirectory = agentDir;
-    this.piWorkingDirectory = sandbox.home;
-    return readSession(this.pi);
+  async usePiAtHome(
+    options: { readonly companions?: readonly CompanionName[] } = {},
+  ): Promise<SessionReport> {
+    return this.usePiWithDefaultAgentFolder(currentRun().sandbox.home, options);
   }
 
   /**
@@ -1077,27 +1080,33 @@ export class ScenarioWorld extends World {
    * workflow folder, `.pi/workflows` under that home, from HOME, as for a user
    * who never set the variable. At home, the user's saved workflow folder is
    * then the home project's, one folder for both scopes (WISO-01, D-SI-02);
-   * in the sandbox project, the two are separate folders. With
-   * `trust: "refused"`, the agent folder records `false` for that folder, as
-   * Pi's "Do not trust" option does, so Pi does not trust the project. The
-   * method returns the new session it reads.
+   * in the sandbox project, the two are separate folders. `a second project
+   * folder` is a new, empty folder under the sandbox home, which the method
+   * makes and the next scenario's reset removes. With `trust: "refused"`, the
+   * agent folder records `false` for that folder, as Pi's "Do not trust"
+   * option does, so Pi does not trust the project. With `companions`, the Pi
+   * is this scenario's profile Pi and loads them. The method returns the new
+   * session it reads.
    */
   async usePiWithAgentDirVariableUnset(
-    where: "home" | "project",
-    options: { readonly trust?: "refused" } = {},
+    where: "home" | "project" | "a second project folder",
+    options: {
+      readonly trust?: "refused";
+      readonly companions?: readonly CompanionName[];
+    } = {},
   ): Promise<SessionReport> {
-    const { sandbox, piEnvironment } = currentRun();
-    const cwd = { home: sandbox.home, project: sandbox.cwd }[where];
-    const agentDir = path.join(sandbox.home, ".pi", "agent");
-    await mkdir(agentDir, { recursive: true });
-    if (options.trust === "refused") {
-      await this.saveTrust(agentDir, false, cwd);
+    const { sandbox } = currentRun();
+    const secondProject = path.join(sandbox.home, "second-project");
+    if (where === "a second project folder") {
+      await mkdir(secondProject);
     }
 
-    await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, agentDirVariable: "unset" });
-    this.piAgentDirectory = agentDir;
-    this.piWorkingDirectory = cwd;
-    return readSession(this.pi);
+    const cwd = {
+      home: sandbox.home,
+      project: sandbox.cwd,
+      "a second project folder": secondProject,
+    }[where];
+    return this.usePiWithDefaultAgentFolder(cwd, { ...options, agentDirVariable: "unset" });
   }
 
   /**
@@ -1206,7 +1215,8 @@ export class ScenarioWorld extends World {
     }
 
     if (profile.trust !== "untrusted") {
-      await this.saveTrust(this.profileSandbox(profile).agentDir, profile.trust !== "refused");
+      const { agentDir, cwd } = this.sandbox;
+      await this.saveTrust(agentDir, profile.trust !== "refused", cwd);
     }
 
     if (profile.reasoningModel === true) {
@@ -1556,12 +1566,6 @@ export class ScenarioWorld extends World {
     assert.strictEqual(await readFile(file, "utf8"), text);
   }
 
-  // The sandbox of a profile Pi: the run's, or with the agent folder its
-  // profile chose.
-  private profileSandbox(profile: Pick<PiProfile, "agentFolder">): RpcSandbox {
-    return profile.agentFolder === undefined ? currentRun().sandbox : this.sandbox;
-  }
-
   // The run's sandbox, with the agent folder and the working folder of the
   // scenario's Pi when `usePiWithAgentDirectory()`, `usePiAtHome()`, or
   // `usePiWithAgentDirVariableUnset()` gave it others. It never leaves out
@@ -1663,7 +1667,7 @@ export class ScenarioWorld extends World {
       assert.fail("no profile Pi of this scenario opened a hook gate");
     }
 
-    const { agentDir } = this.profileSandbox(launch);
+    const { agentDir } = this.sandbox;
     if (launch.companions.includes("pi-mcp-adapter")) {
       const { version } = await resolveCompanion("pi-mcp-adapter");
       await waitForAdapterOnboarding(agentDir, version, ADAPTER_ONBOARDING_TIMEOUT_MS);
@@ -1700,11 +1704,41 @@ export class ScenarioWorld extends World {
     this.scenarioPi = pi;
   }
 
+  // Starts a Pi in `cwd` whose agent folder is Pi's default, `.pi/agent` under
+  // the sandbox home, which it makes, and returns the new session. With
+  // `companions`, the Pi is a profile Pi that loads them.
+  private async usePiWithDefaultAgentFolder(
+    cwd: string,
+    options: Pick<PiProfile, "agentDirVariable"> & {
+      readonly trust?: "refused";
+      readonly companions?: readonly CompanionName[];
+    },
+  ): Promise<SessionReport> {
+    const { sandbox, piEnvironment } = currentRun();
+    const { companions, ...launch } = options;
+    const agentDir = path.join(sandbox.home, ".pi", "agent");
+    await mkdir(agentDir, { recursive: true });
+    this.piAgentDirectory = agentDir;
+    this.piWorkingDirectory = cwd;
+    if (companions !== undefined) {
+      await this.usePiWithProfile({ ...launch, companions });
+      return readSession(this.pi);
+    }
+
+    const { trust, ...variable } = launch;
+    if (trust === "refused") {
+      await this.saveTrust(agentDir, false, cwd);
+    }
+
+    await this.usePiWith(piEnvironment, { ...sandbox, agentDir, cwd, ...variable });
+    return readSession(this.pi);
+  }
+
   // Starts a profile Pi with `launch` in the sandbox that `usePiWithProfile()`
   // prepared, makes it the Pi the steps talk to, selects the scripted model,
   // and fails unless the Pi runs the MCP implementation that `launch` implies.
   private async startProfilePi(launch: ProfileLaunch): Promise<void> {
-    const sandbox = this.profileSandbox(launch);
+    const { sandbox } = this;
     const harness = harnessDirectory(sandbox.home);
     const adapterLoaded = launch.companions.includes("pi-mcp-adapter");
     if (adapterLoaded && this.ownImplementation) {
@@ -1722,10 +1756,15 @@ export class ScenarioWorld extends World {
       inLoadOrder(launch.companions).map((name) => resolveCompanion(name)),
     );
     const hookGate = await openHookGate(harness);
-    const piSandbox =
-      launch.workingSubdirectory === undefined
-        ? sandbox
-        : { ...sandbox, cwd: path.join(sandbox.cwd, launch.workingSubdirectory) };
+    const piSandbox = {
+      ...sandbox,
+      ...(launch.workingSubdirectory === undefined
+        ? {}
+        : { cwd: path.join(sandbox.cwd, launch.workingSubdirectory) }),
+      ...(launch.agentDirVariable === undefined
+        ? {}
+        : { agentDirVariable: launch.agentDirVariable }),
+    };
     const pi = await PiProcess.start(piSandbox, profileGitEnvironment(launch), {
       extensions: [
         SCRIPTED_MODEL_EXTENSION,

@@ -2,7 +2,8 @@
  * @fileoverview Steps about where an install saves a plugin's workflows: the
  * project's own saved workflows directory, the files there that an operation
  * must leave alone (WISO-02), the links that can redirect it (D-SI-02), and the
- * user's workflow directory, which a project install leaves alone (D-LOC-01).
+ * user's workflow directory, which a project install leaves alone (D-LOC-01)
+ * and which keeps its own copy of a workflow both scopes install (WISO-06).
  *
  * The profile Pi runs with `PI_CODING_AGENT_DIR` set to the sandbox agent
  * directory, so the workflow engine's directory of the user is
@@ -141,6 +142,16 @@ Then(
   async function (this: ScenarioWorld, file: string, text: string) {
     const saved = await readFile(path.join(projectSavedDirectory(this), file), "utf8");
     assert.strictEqual(saved, `${text}\n`);
+  },
+);
+
+// WISO-06: a Pi with PI_CODING_AGENT_DIR set keeps the user's workflows in its
+// agent folder.
+Then(
+  "the saved workflow file {string} of the user holds this text:",
+  async function (this: ScenarioWorld, file: string, text: string) {
+    const directory = path.join(this.tokens.agentDir, "workflows", "saved");
+    assert.strictEqual(await readFile(path.join(directory, file), "utf8"), `${text}\n`);
   },
 );
 

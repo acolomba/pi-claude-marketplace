@@ -428,3 +428,39 @@ Feature: Workflow shared folder
       | plugin version                 | 1.0.0                                                                                                                                                                             |
       | severity                       | info                                                                                                                                                                              |
     Then the files of the project scope are unchanged
+
+  Scenario: A project workflow placed from home shows in another project
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    When the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset and the companion "pi-dynamic-workflows"
+    Then the session reports no results
+    When the user lists the slash commands pi offers
+    Then pi offers these workflow commands:
+      | command     | description |
+      | /demo:hello | Says hello. |
+
+  Scenario: A refused project install at home shows nothing in another project
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | greet | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the published plugin "greet" of the marketplace "fixtures" has the workflow "hi" described as "Says hi." that returns "Hi from greet."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install greet@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which failed
+    When the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset and the companion "pi-dynamic-workflows"
+    Then the session reports no results
+    When the user lists the slash commands pi offers
+    Then pi offers these workflow commands:
+      | command   | description |
+      | /greet:hi | Says hi.    |

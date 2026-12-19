@@ -14,7 +14,8 @@
  * are one folder (D-SI-02), a Pi whose agent folder is a relative path
  * (D-SI-01), and a Pi restarted with its own agent folder (ISO-05), or in the
  * home folder with the default agent folder or with PI_CODING_AGENT_DIR unset,
- * whether or not the user trusts that folder (D-SI-02).
+ * whether or not the user trusts that folder, or in a second project folder
+ * with PI_CODING_AGENT_DIR unset (D-SI-02).
  */
 
 import assert from "node:assert/strict";
@@ -34,7 +35,9 @@ import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { parseCompanionName } from "../lib/companions.ts";
 import { holdStateLock, isStateLockHeld, leaveStaleStateLock } from "../lib/state-lock-holder.ts";
+import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
 import type { ScenarioWorld, ScopeFiles } from "../support/world.ts";
 
@@ -182,6 +185,17 @@ Given(
   },
 );
 
+// WISO-06: at home, the user's saved workflow folder is in pi's agent folder
+// and the home project's is in the home's `.pi` folder, so they are distinct.
+Given(
+  "pi runs in the home folder with the default agent folder and the companion {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, companion: string) {
+    await this.usePiAtHome({ companions: [parseCompanionName(companion)] });
+    assertHomeScopeRoots(this);
+  },
+);
+
 // D-SI-02: the scope roots stay distinct, but Pi derives its workflow folder
 // from HOME, so the user's saved workflow folder is the home project's.
 Given(
@@ -259,6 +273,22 @@ When(
     assert.deepStrictEqual(JSON.parse(await readFile(trustFile, "utf8")), {
       [await realpath(this.tokens.home)]: false,
     });
+    this.recordResults(report.payloads, "session");
+    this.skills = report.skills;
+  },
+);
+
+// D-SI-02: the user's saved workflow folder is the home project's, and this
+// project has its own, so the workflow engine offers here what it found there.
+When(
+  'the user restarts pi in a second project folder with the environment variable "PI_CODING_AGENT_DIR" unset and the companion {string}',
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, companion: string) {
+    const report = await this.usePiWithAgentDirVariableUnset("a second project folder", {
+      companions: [parseCompanionName(companion)],
+    });
+    assert.strictEqual(this.scopeRoot("user"), path.join(this.tokens.home, ".pi", "agent"));
+    assert.notStrictEqual(this.scopeRoot("project"), path.join(this.tokens.home, ".pi"));
     this.recordResults(report.payloads, "session");
     this.skills = report.skills;
   },
