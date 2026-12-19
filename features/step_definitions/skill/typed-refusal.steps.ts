@@ -29,8 +29,21 @@ const CUSTOM_MESSAGE_RECORD = Compile(
   }),
 );
 
-// D-RG8-01: the turn of a refused line calls no model and posts one message,
-// the refusal; a fork result or a hook's message in the turn fails the step.
+// Every entry of this extension's notices that a turn appends.
+const PLUGIN_NOTICE_RECORD = Compile(
+  Type.Object({
+    type: Type.Literal("entry_appended"),
+    entry: Type.Object({
+      type: Type.Literal("custom"),
+      customType: Type.Literal("claude-plugin"),
+      data: Type.Unknown(),
+    }),
+  }),
+);
+
+// D-RG8-01: the turn of a refused line calls no model, posts one message, the
+// refusal, and appends no notice; a fork result, a hook's message, a model
+// warning, or a usage error in the turn fails the step.
 Then(
   "the turn calls no model and posts one refusal message with this content:",
   function (this: ScenarioWorld, content: string) {
@@ -46,11 +59,15 @@ Then(
           ]
         : [],
     );
+    const notices = turn.records.flatMap((record) =>
+      PLUGIN_NOTICE_RECORD.Check(record) ? [record.entry.data] : [],
+    );
     assert.deepStrictEqual(
-      { calls: modelCallsOf(turn.logs).length, messages },
+      { calls: modelCallsOf(turn.logs).length, messages, notices },
       {
         calls: 0,
         messages: [{ customType: "claude-typed-refusal", content, details: { status: "refused" } }],
+        notices: [],
       },
     );
     this.markTurnCompared();
