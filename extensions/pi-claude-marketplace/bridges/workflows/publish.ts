@@ -21,25 +21,17 @@ import { pathExists } from "../../shared/fs-utils.ts";
  */
 export type PublishOutcome = "linked" | "renamed";
 
-// What link(2) fails with where the file system, or this file, cannot take
-// another hard link.
-const NO_HARD_LINK_CODES: ReadonlySet<string> = new Set([
-  "EPERM",
-  "ENOTSUP",
-  "EOPNOTSUPP",
-  "ENOSYS",
-  "EMLINK",
-]);
-
 /**
  * Places the staged file `from` at `to` and never replaces what is at `to`.
  * Throws an error with the code EEXIST when any entry is there, a dangling
  * symbolic link included (WR-06).
  *
- * Where hard links do not work, it looks for an entry at `to` and then renames.
- * Only there can a file that appears between the two steps still be replaced.
- * Every other failure of `link` is thrown as it is. That includes EXDEV,
- * because a rename would fail in the same way.
+ * When `link` fails in any other way, it looks for an entry at `to` and then
+ * renames, because the code of the failure does not tell whether a rename works.
+ * Android refuses a link with EACCES, and AFS refuses one between two folders
+ * with EXDEV; both accept the rename. Only there can a file that appears between
+ * the two steps still be replaced. A target that cannot be written fails the
+ * rename too, and that error is thrown.
  */
 export async function publishWithoutReplace(
   from: string,
@@ -50,7 +42,7 @@ export async function publishWithoutReplace(
     await link(from, to);
     return "linked";
   } catch (error: unknown) {
-    if (!isErrnoException(error) || !NO_HARD_LINK_CODES.has(error.code)) {
+    if (isErrnoException(error) && error.code === "EEXIST") {
       throw error;
     }
   }

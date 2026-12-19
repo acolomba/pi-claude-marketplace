@@ -25,8 +25,6 @@ import {
   unpublishLinked,
 } from "../../../extensions/pi-claude-marketplace/bridges/workflows/publish.ts";
 
-const NO_HARD_LINK_CODES = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EMLINK"] as const;
-
 /** A folder with the staged file `staged.json`, and the path of a target that is absent. */
 async function stagedFile(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "workflows-publish-"));
@@ -85,13 +83,21 @@ describe("publishWithoutReplace", () => {
     });
   }
 
-  for (const code of NO_HARD_LINK_CODES) {
-    test(`D-SI-02: renames the staged file when link fails with ${code}`, async (t) => {
+  for (const { failure, linkFile } of [
+    { failure: "EPERM, as on a file system without hard links", linkFile: failingLink("EPERM") },
+    { failure: "EACCES, as on Android", linkFile: failingLink("EACCES") },
+    { failure: "EXDEV, as between two AFS folders", linkFile: failingLink("EXDEV") },
+    {
+      failure: "an error with no code",
+      linkFile: () => Promise.reject(new Error("link failed")),
+    },
+  ]) {
+    test(`WISO-06: renames the staged file when link fails with ${failure}`, async (t) => {
       // arrange
       const { from, root, to } = await stagedFile(t);
 
       // act
-      const outcome = await publishWithoutReplace(from, to, failingLink(code));
+      const outcome = await publishWithoutReplace(from, to, linkFile);
 
       // assert
       assert.strictEqual(outcome, "renamed");
@@ -100,22 +106,18 @@ describe("publishWithoutReplace", () => {
     });
   }
 
-  for (const { failure, error } of [
-    { failure: "EXDEV", error: Object.assign(new Error("EXDEV: link"), { code: "EXDEV" }) },
-    { failure: "an error with no code", error: new Error("link failed") },
-  ]) {
-    test(`NFR-1: passes on ${failure} from link and moves nothing`, async (t) => {
-      // arrange
-      const { from, root, to } = await stagedFile(t);
+  test("NFR-1: passes on the rename's own error when link and rename both fail, and moves nothing", async (t) => {
+    // arrange
+    const { from, root } = await stagedFile(t);
+    const to = path.join(root, "missing-folder", "target.json");
 
-      // act & assert
-      await assert.rejects(
-        publishWithoutReplace(from, to, () => Promise.reject(error)),
-        (caught: unknown) => caught === error,
-      );
-      assert.deepStrictEqual(await readdir(root), ["staged.json"]);
+    // act & assert
+    await assert.rejects(publishWithoutReplace(from, to, failingLink("EACCES")), {
+      code: "ENOENT",
+      syscall: "rename",
     });
-  }
+    assert.deepStrictEqual(await readdir(root), ["staged.json"]);
+  });
 });
 
 describe("unpublishLinked", () => {

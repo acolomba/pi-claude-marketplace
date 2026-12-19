@@ -236,7 +236,7 @@ A load changes no installation state (APL-D1). It reads, reports, and reloads re
 
 **Bridge stage/commit/unstage triplet:**
 - Purpose: uniform per-component-kind lifecycle so install/enable orchestration can treat all bridges symmetrically
-- Examples: `bridges/skills/stage.ts` + `bridges/skills/unstage.ts`, mirrored in `commands/`, `agents/`, `mcp/`, `hooks/`, `workflows/` (`workflows/` stages beside its target under the engine's saved-workflow root via `platform/workflow-home.ts`, so the commit's link or rename stays on one filesystem, WPTH-05; `workflows/publish.ts` places each staged file with link(2), which never replaces an entry, falls back to a check and a rename where hard links do not work, and takes a link back only while it is still the same file, D-SI-02)
+- Examples: `bridges/skills/stage.ts` + `bridges/skills/unstage.ts`, mirrored in `commands/`, `agents/`, `mcp/`, `hooks/`, `workflows/` (`workflows/` stages beside its target under the engine's saved-workflow root via `platform/workflow-home.ts`, so the commit's link or rename stays on one filesystem, WPTH-05; `workflows/publish.ts` places each staged file with link(2), which never replaces an entry, falls back to a check and a rename when link(2) fails for any reason but an existing target, and takes a link back only while it is still the same file, D-SI-02)
 - Pattern: `prepareStage*` computes the target write (may stage into a tmp dir), `commitPrepared*` performs the atomic rename/write, `unstage*` removes by recorded name on rollback
 
 ## Entry Points
