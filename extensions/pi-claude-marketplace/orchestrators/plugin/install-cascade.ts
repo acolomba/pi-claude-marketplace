@@ -112,7 +112,7 @@ import { DependencyCascadeError } from "../../shared/errors.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
 import { cascadeUnstagePlugin, foldUnstageNotices } from "../marketplace/shared.ts";
-import { workflowKeepFor } from "../workflow-claims.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { probeDependencyTags } from "./dependency-tag-probe.ts";
 import { ledgerDegradationSignals, runInstallLedger } from "./install-outcome.ts";
@@ -1383,7 +1383,7 @@ async function unstageMaterializedMember(
     options.locations,
     installed,
     options.ledgerOptionsFor(member).cwd,
-    workflowKeepFor,
+    planWorkflowUndo,
   );
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,

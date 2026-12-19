@@ -2,9 +2,10 @@
  * @fileoverview Steps about where an install saves a plugin's workflows: the
  * project's own saved workflows directory, the files there that an operation
  * must leave alone (WISO-02), there and in the home folder's project while Pi
- * runs in another project (WISO-03), the links that can redirect it (D-SI-02), and the
- * user's workflow directory, which a project install leaves alone (D-LOC-01)
- * and which keeps its own copy of a workflow both scopes install (WISO-06).
+ * runs in another project (WISO-03), the file a stopped enable left there
+ * (WISO-06), the links that can redirect it (D-SI-02), and the user's workflow
+ * directory, which a project install leaves alone (D-LOC-01) and which keeps its
+ * own copy of a workflow both scopes install (WISO-06).
  *
  * The profile Pi runs with `PI_CODING_AGENT_DIR` set to the sandbox agent
  * directory, so the workflow engine's directory of the user is
@@ -107,6 +108,18 @@ Given(
     const dir = projectSavedDirectory(this);
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, file), text, { flag: "wx" });
+  },
+);
+
+// WISO-06: an enable places the workflow before it saves its record, so one that
+// stops in between leaves a file that only a disabled record names.
+Given(
+  "an enable that stopped early has left the workflow file {string} in the project",
+  async function (this: ScenarioWorld, file: string) {
+    const envelope = { name: path.basename(file, ".json"), description: "", script: "return 1;" };
+    const dir = projectSavedDirectory(this);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, file), JSON.stringify(envelope), { flag: "wx" });
   },
 );
 

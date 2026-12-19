@@ -84,7 +84,7 @@ import {
   foldUnstageNotices,
   mcpConfigNoticesMember,
 } from "../marketplace/shared.ts";
-import { workflowKeepFor } from "../workflow-claims.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import {
   buildScopeDeclarationIndex,
@@ -999,7 +999,7 @@ async function unstageBackToDisabled(
     locations,
     installedNow,
     cwd,
-    workflowKeepFor,
+    planWorkflowUndo,
   );
   // AFILE-04: kept even when a later slot fails, because the MCP slot already
   // rewrote the file. AVAR-04: the variable notices of the removed servers go.

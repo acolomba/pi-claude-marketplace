@@ -31,7 +31,7 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
-import { workflowKeepFor } from "../workflow-claims.ts";
+import { leftoverWorkflowsOf, workflowKeepFor } from "../workflow-claims.ts";
 
 import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
 import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
@@ -215,18 +215,34 @@ async function sweepLocked(
 
   // WISO-04 / D-SI-02: in a shared workflow folder, a name the other scope
   // claims is that scope's file too, so the sweep leaves it in place.
+  const relateDirs = options.relateWorkflowDirs ?? workflowDirsRelation;
   const keptWorkflows = await workflowKeepFor(
     options.cwd,
     locations.scope,
     view.workflowNames,
-    options.relateWorkflowDirs ?? workflowDirsRelation,
+    relateDirs,
+    readOtherScopeClaims,
+  );
+  // WISO-06: a disabled record has a file only when an enable stopped early.
+  const disabledWorkflows = disabledWorkflowsOf(view);
+  const leftoverWorkflows = await leftoverWorkflowsOf(
+    options.cwd,
+    locations.scope,
+    disabledWorkflows,
+    relateDirs,
     readOtherScopeClaims,
   );
   const swept = await runSteps(options.outcomes, locations.scope, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeMarkedMcpJsonEntries(locations, legacyMcp.document, options.mcpConfigNotices),
-    () => removeRecordedWorkflows(locations, view.workflowNames, keptWorkflows),
-    () => removeFormerWorkflows(locations, view.workflowNames),
+    () =>
+      removeRecordedWorkflows(
+        locations,
+        [...view.workflowNames, ...leftoverWorkflows],
+        keptWorkflows,
+      ),
+    // RST-05: no other scope ever saved in the former directory.
+    () => removeFormerWorkflows(locations, [...view.workflowNames, ...disabledWorkflows]),
     () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
     async () => {
@@ -236,6 +252,13 @@ async function sweepLocked(
     },
   ]);
   return swept ? { kind: "swept", view, keptWorkflows } : undefined;
+}
+
+/** The workflows that the disabled records of `view` keep by name (ENBL-18). */
+function disabledWorkflowsOf(view: EarlierStateView): readonly string[] {
+  return view.marketplaces.flatMap(({ plugins }) =>
+    plugins.filter(({ enabled }) => !enabled).flatMap(({ workflows }) => workflows),
+  );
 }
 
 /**

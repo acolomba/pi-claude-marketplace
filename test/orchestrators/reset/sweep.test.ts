@@ -1219,6 +1219,46 @@ for (const { other, text, kept } of [
   });
 }
 
+for (const { folders, relateWorkflowDirs, left } of [
+  { folders: "two workflow folders", relateWorkflowDirs: undefined, left: [] },
+  {
+    folders: "one workflow folder",
+    relateWorkflowDirs: sharedWorkflowDirs,
+    left: ["p:deploy.json"],
+  },
+]) {
+  test(`WISO-06 / RST-05: in ${folders}, a sweep leaves ${left.length} of 1 file at the name of a disabled record, and none in the former folder`, async (t) => {
+    // arrange
+    const { agentDir, cwd } = await createHermeticEnvironment(t, "reset-sweep-disabled-");
+    const locations = locationsFor("project", cwd);
+    const state = recordedState(cwd, { p: ["p:deploy"] });
+    state.marketplaces.mp!.plugins.p!.enabled = false;
+    await seedPopulatedScope(locations, state);
+    await writeUnder(locations.workflowsSavedDir, { "p:deploy.json": "deploy" });
+    const formerDirectory = path.join(
+      agentDir,
+      "workflows",
+      "projects",
+      workflowProjectKey(cwd),
+      "saved",
+    );
+    await writeUnder(formerDirectory, { "p:deploy.json": "deploy", "mine.json": "mine" });
+    const options = {
+      ...sweepOptions(locations),
+      ...(relateWorkflowDirs !== undefined && { relateWorkflowDirs }),
+    };
+
+    // act
+    const result = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(result?.kind, "swept");
+    assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), left);
+    assert.deepStrictEqual(await readdir(formerDirectory), ["mine.json"]);
+    assert.deepStrictEqual(options.outcomes, []);
+  });
+}
+
 test("WISO-04: in one workflow folder, a user sweep keeps the workflow the project scope claims", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "reset-sweep-user-claims-");

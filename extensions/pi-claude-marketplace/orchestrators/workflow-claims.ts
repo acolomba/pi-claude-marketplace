@@ -7,6 +7,8 @@
  * may save a workflow only while the two folders are known to be distinct. In
  * one folder, a name belongs to the scope whose enabled record claims it. A
  * disabled record keeps its names (ENBL-18) but has no file, so it claims none.
+ * An enable that stops before it saves its record can still leave a file there,
+ * which a removal takes only from a folder of the scope's own (WISO-06).
  *
  * While `PI_CODING_AGENT_DIR` is unset, the user's folder is also the folder of
  * the project in the home folder. So every user-scope check reads that
@@ -21,8 +23,12 @@
  */
 
 import { locationsFor } from "../persistence/locations.ts";
-import { loadState } from "../persistence/state-io.ts";
-import { userWorkflowFolderProject, workflowDirsRelation } from "../persistence/workflow-dirs.ts";
+import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
+import {
+  defaultWorkflowDirRelation,
+  userWorkflowFolderProject,
+  workflowDirsRelation,
+} from "../persistence/workflow-dirs.ts";
 import { compareNames } from "../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { WorkflowTargetOccupiedError } from "../shared/errors-bridges.ts";
@@ -32,7 +38,7 @@ import {
   WorkflowFolderSharedError,
 } from "../shared/errors.ts";
 
-import type { ExtensionState } from "../persistence/state-io.ts";
+import type { ExtensionState, PluginInstallRecord } from "../persistence/state-io.ts";
 import type { WorkflowHolder } from "../shared/errors-bridges.ts";
 import type { WorkflowClaimant } from "../shared/errors.ts";
 import type { Scope } from "../shared/types.ts";
@@ -50,6 +56,25 @@ export type WorkflowClaims =
  */
 export type PlacingPlugins =
   { readonly kind: "read"; readonly plugins: readonly string[] } | { readonly kind: "unreadable" };
+
+/**
+ * What a removal of one plugin does with its workflows: it removes the files of
+ * `previousWorkflowNames`, except the names in `keep`. Exported because the
+ * signatures of `planWorkflowRemoval` and `planWorkflowUndo` name it.
+ */
+export interface WorkflowRemoval {
+  readonly previousWorkflowNames: readonly string[];
+  readonly keep: ReadonlySet<string>;
+}
+
+/**
+ * The part of an installation record that says which workflows it holds.
+ * Exported because the signatures of `planWorkflowRemoval` and
+ * `planWorkflowUndo` name it.
+ */
+export type WorkflowRecord = Pick<PluginInstallRecord, "enabled"> & {
+  readonly resources: Pick<PluginInstallRecord["resources"], "workflows">;
+};
 
 /** What the other scope's installation record holds, or `unreadable`. */
 type OtherScopeRecords =
@@ -223,25 +248,107 @@ export async function workflowKeepFor(
 }
 
 /**
- * Says which of `names`, the workflows that the enabled record of a plugin
- * keeps in `scope`, another claimant claims, so a removal of that plugin leaves
- * their files in place (WISO-04). Throws `WorkflowClaimsUnreadableError` when
- * the claims cannot be read, so ask before the first change (D-SI-02). An undo
- * may not refuse, so it asks `workflowKeepFor`.
+ * Says what a removal of the plugin with `record` does with its workflows in
+ * `scope`. An enabled record gives its names, less the files another claimant
+ * claims too (WISO-04); a disabled one gives what `leftoverWorkflowsOf` answers.
+ *
+ * Throws `WorkflowClaimsUnreadableError` when the claims beside an enabled
+ * record cannot be read, so ask before the first change (D-SI-02). An undo may
+ * not refuse, so it asks `planWorkflowUndo`.
  */
-export async function workflowKeepForRemoval(
+export async function planWorkflowRemoval(
+  cwd: string,
+  scope: Scope,
+  record: WorkflowRecord,
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<WorkflowRemoval> {
+  const names = record.resources.workflows;
+  if (isRecordedButDisabled(record)) {
+    return {
+      previousWorkflowNames: await leftoverWorkflowsOf(cwd, scope, names, relate, readClaims),
+      keep: new Set(),
+    };
+  }
+
+  if (names.length === 0) {
+    return { previousWorkflowNames: names, keep: new Set() };
+  }
+
+  const claimants = await readableClaimants(cwd, scope, relate, readClaims);
+  return {
+    previousWorkflowNames: names,
+    keep: new Set(names.filter((name) => claimants.has(name))),
+  };
+}
+
+/**
+ * Says what an undo of the plugin with `record` does with its workflows in
+ * `scope`. Never throws: when the claims cannot be read, it keeps every file
+ * (D-SI-02). A disabled record placed nothing, so a file at one of its names is
+ * not the undone command's, and stays.
+ */
+export async function planWorkflowUndo(
+  cwd: string,
+  scope: Scope,
+  record: WorkflowRecord,
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<WorkflowRemoval> {
+  const names = isRecordedButDisabled(record) ? [] : record.resources.workflows;
+  return {
+    previousWorkflowNames: names,
+    keep: await workflowKeepFor(cwd, scope, names, relate, readClaims),
+  };
+}
+
+/**
+ * Says which of `names`, the workflows that disabled records of `scope` keep, a
+ * removal may delete. Such a record has no file (ENBL-18), unless an enable
+ * stopped after it placed the file and before it saved its record (WISO-06).
+ * Never throws: when an answer cannot be read, it answers no name.
+ *
+ * The file can be the leftover only in a folder the other scope does not use,
+ * and at a name that no enabled record of either scope or of the home project
+ * claims. The default user workflow folder counts as used: another Pi process
+ * that runs without `PI_CODING_AGENT_DIR` can be placing the user's file there
+ * now, before any record claims it.
+ */
+export async function leftoverWorkflowsOf(
   cwd: string,
   scope: Scope,
   names: readonly string[],
   relate: typeof workflowDirsRelation = workflowDirsRelation,
   readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
-): Promise<ReadonlySet<string>> {
+): Promise<readonly string[]> {
   if (names.length === 0) {
-    return new Set();
+    return [];
   }
 
-  const claimants = await readableClaimants(cwd, scope, relate, readClaims);
-  return new Set(names.filter((name) => claimants.has(name)));
+  try {
+    const relation = await relate(cwd);
+    if (relation.kind !== "distinct" || !(await outsideDefaultWorkflowDir(cwd, scope))) {
+      return [];
+    }
+
+    const [own, others] = await Promise.all([
+      readClaims(cwd, otherScope(scope)),
+      otherClaims(cwd, scope, () => Promise.resolve(relation), readClaims),
+    ]);
+    if (own.kind === "unreadable" || others.unreadable !== undefined) {
+      return [];
+    }
+
+    return names.filter((name) => !own.names.has(name) && !others.claimants.has(name));
+  } catch (err) {
+    hookDebugLog(`leftover workflows of the ${scope} scope: ${errorMessage(err)}`, "workflows");
+    return [];
+  }
+}
+
+/** Whether `scope` is the user scope, or a project outside the default user workflow folder. */
+async function outsideDefaultWorkflowDir(cwd: string, scope: Scope): Promise<boolean> {
+  return scope === "user" || (await defaultWorkflowDirRelation(cwd)).kind === "distinct";
 }
 
 /**

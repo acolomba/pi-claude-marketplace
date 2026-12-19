@@ -2,7 +2,8 @@ Feature: Workflow storage
 
   A plugin installed into a project saves its workflows inside the project, where the workflow engine
   reads them, and saves nothing under the user's workflow directory. Two scopes with their own
-  folders each keep a copy (D-SI-02). A scripted model and a local marketplace stand in for real ones.
+  folders each keep a copy, and a removal there also takes a file that a stopped enable left (D-SI-02).
+  A scripted model and a local marketplace stand in for real ones, and a step writes that file.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -106,3 +107,35 @@ Feature: Workflow storage
     Then pi offers these workflow commands:
       | command     | description       |
       | /demo:hello | Says hello again. |
+
+  Scenario: Uninstalling a disabled project plugin removes the workflow file a stopped enable left
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project", which warned
+    Given an enable that stopped early has left the workflow file "demo:hello.json" in the project
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | warning  | true         | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons                | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | stale workflow command | project | 1.0.0   |
+    Then the saved workflows directory of the project holds no files
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons                       | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-dynamic-workflows | project | 1.0.0   |
+
+  Scenario: Resetting a project removes the workflow file a stopped enable left
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project", which warned
+    Given an enable that stopped early has left the workflow file "demo:hello.json" in the project
+    When the user runs "/claude:plugin reset --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | info     | true         | Reset       | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status   | reasons | scope   | version |
+      | fixtures         | project           | added              | demo@fixtures | demo | disabled |         | project | 1.0.0   |
+    Then the saved workflows directory of the project holds no files

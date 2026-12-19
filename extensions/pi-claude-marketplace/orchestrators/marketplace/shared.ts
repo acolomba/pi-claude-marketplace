@@ -41,7 +41,7 @@ import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
+import { loadState } from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { WorkflowsUnstageRefusedError, type McpWrittenFile } from "../../shared/errors-bridges.ts";
@@ -60,7 +60,7 @@ import { type ContentReason } from "../../shared/notification-types.ts";
 import { type MarketplaceRows, type Single } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { createPluginTransportContext } from "../github-transport.ts";
-import { workflowKeepForRemoval } from "../workflow-claims.ts";
+import { planWorkflowRemoval } from "../workflow-claims.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
 import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
@@ -513,32 +513,6 @@ function droppedMcpServers(
   );
 }
 
-/** What the workflow slot of a cascade removes: the recorded names, less the kept ones. */
-type WorkflowRemoval = Pick<
-  Parameters<typeof unstagePluginWorkflows>[0],
-  "previousWorkflowNames" | "keep"
->;
-
-/**
- * D-SI-02: plans the removal of the workflow files a record claims, except the
- * ones `keepFor` holds back. A disabled record keeps its names (ENBL-18) but
- * holds no file, so a file at one of them belongs to another owner: nothing is
- * removed, and `keepFor` is not asked.
- */
-async function planWorkflowRemoval(
-  installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
-  scope: Scope,
-  cwd: string,
-  keepFor: typeof workflowKeepForRemoval,
-): Promise<WorkflowRemoval> {
-  if (isRecordedButDisabled(installedPlugin)) {
-    return { previousWorkflowNames: [] };
-  }
-
-  const previousWorkflowNames = installedPlugin.resources.workflows;
-  return { previousWorkflowNames, keep: await keepFor(cwd, scope, previousWorkflowNames) };
-}
-
 /**
  * D-02: hand-rolled per-plugin cascade. PU-1 order (skills → commands →
  * agents → hooks → MCP → workflows). D-03 fail-fast: the FIRST bridge throw halts THIS
@@ -557,10 +531,10 @@ async function planWorkflowRemoval(
  * names it could not remove identify executable files left on disk.
  *
  * D-SI-02 / WISO-04: another scope or project can save its workflows in the
- * same folder, so `keepFor` says which of the record's workflow files stay. It
- * is asked before the first removal: when it refuses, the plugin fails with
- * everything in place. An undo passes `workflowKeepFor`, which never refuses. A
- * disabled record removes none.
+ * same folder, so `planWorkflows` says which of the record's workflow files go
+ * and which stay. It is asked before the first removal: when it refuses, the
+ * plugin fails with everything in place. An undo passes `planWorkflowUndo`,
+ * which never refuses.
  */
 export async function cascadeUnstagePlugin(
   plugin: string,
@@ -568,7 +542,7 @@ export async function cascadeUnstagePlugin(
   locations: ScopedLocations,
   installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
   cwd: string,
-  keepFor: typeof workflowKeepForRemoval = workflowKeepForRemoval,
+  planWorkflows: typeof planWorkflowRemoval = planWorkflowRemoval,
 ): Promise<UnstageOutcome> {
   const dropped = {
     skills: [] as string[],
@@ -582,12 +556,7 @@ export async function cascadeUnstagePlugin(
   let writtenMcpFiles: readonly McpWrittenFile[] = [];
 
   try {
-    const workflowRemoval = await planWorkflowRemoval(
-      installedPlugin,
-      locations.scope,
-      cwd,
-      keepFor,
-    );
+    const workflowRemoval = await planWorkflows(cwd, locations.scope, installedPlugin);
     const skillsResult = await unstagePluginSkills({
       locations,
       previousSkillNames: installedPlugin.resources.skills,

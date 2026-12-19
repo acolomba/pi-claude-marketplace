@@ -13,11 +13,13 @@ import { mock, verify, when } from "strong-mock";
 import {
   assertSoleWorkflowClaimant,
   assertWorkflowFolderFree,
+  leftoverWorkflowsOf,
   otherScopePlacingPlugins,
   otherScopeWorkflowClaims,
+  planWorkflowRemoval,
+  planWorkflowUndo,
   workflowHolderOf,
   workflowKeepFor,
-  workflowKeepForRemoval,
 } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -883,20 +885,39 @@ describe("workflowKeepFor", () => {
   });
 });
 
-describe("workflowKeepForRemoval", () => {
-  test("WISO-04: keeps nothing for a record with no workflows, and asks nothing", async () => {
-    // arrange
-    const relate = mock<Relate>({ exactParams: true, name: "relate" });
-    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+/** The part of an installation record a removal reads. */
+function workflowRecord(
+  enabled: boolean,
+  workflows: string[],
+): Parameters<typeof planWorkflowRemoval>[2] {
+  return { enabled, resources: { workflows } };
+}
 
-    // act
-    const kept = await workflowKeepForRemoval("/work/project", "user", [], relate, readClaims);
+describe("planWorkflowRemoval", () => {
+  for (const { state, enabled } of [
+    { state: "an enabled", enabled: true },
+    { state: "a disabled", enabled: false },
+  ]) {
+    test(`WISO-04: removes and keeps nothing for ${state} record with no workflows, and asks nothing`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
 
-    // assert
-    assert.deepStrictEqual(kept, new Set());
-    verify(relate);
-    verify(readClaims);
-  });
+      // act
+      const removal = await planWorkflowRemoval(
+        "/work/project",
+        "user",
+        workflowRecord(enabled, []),
+        relate,
+        readClaims,
+      );
+
+      // assert
+      assert.deepStrictEqual(removal, { previousWorkflowNames: [], keep: new Set() });
+      verify(relate);
+      verify(readClaims);
+    });
+  }
 
   test("WISO-04: keeps the names the other scope claims in a shared folder", async () => {
     // arrange
@@ -909,16 +930,19 @@ describe("workflowKeepForRemoval", () => {
     });
 
     // act
-    const kept = await workflowKeepForRemoval(
+    const removal = await planWorkflowRemoval(
       "/work/project",
       "project",
-      ["demo:hello", "demo:bye"],
+      workflowRecord(true, ["demo:hello", "demo:bye"]),
       relate,
       readClaims,
     );
 
     // assert
-    assert.deepStrictEqual(kept, new Set(["demo:hello"]));
+    assert.deepStrictEqual(removal, {
+      previousWorkflowNames: ["demo:hello", "demo:bye"],
+      keep: new Set(["demo:hello"]),
+    });
     verify(relate);
     verify(readClaims);
   });
@@ -931,10 +955,10 @@ describe("workflowKeepForRemoval", () => {
     when(() => readClaims("/work/project", "project")).thenResolve({ kind: "unreadable" });
 
     // act
-    const removal = workflowKeepForRemoval(
+    const removal = planWorkflowRemoval(
       "/work/project",
       "project",
-      ["demo:hello"],
+      workflowRecord(true, ["demo:hello"]),
       relate,
       readClaims,
     );
@@ -946,6 +970,236 @@ describe("workflowKeepForRemoval", () => {
       return true;
     });
     verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-06: removes the leftover names of a disabled record and keeps nothing", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "workflow-removal-leftover-");
+    await saveState(
+      locationsFor("project", cwd).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:bye"] } }),
+    );
+
+    // act
+    const removal = await planWorkflowRemoval(
+      cwd,
+      "project",
+      workflowRecord(false, ["demo:hello", "demo:bye"]),
+    );
+
+    // assert
+    assert.deepStrictEqual(removal, { previousWorkflowNames: ["demo:hello"], keep: new Set() });
+  });
+});
+
+describe("planWorkflowUndo", () => {
+  test("WISO-06: removes nothing for a disabled record, and asks nothing", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const removal = await planWorkflowUndo(
+      "/work/project",
+      "user",
+      workflowRecord(false, ["demo:hello"]),
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(removal, { previousWorkflowNames: [], keep: new Set() });
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("D-SI-02: keeps every file while the claims of the other scope cannot be read", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+    when(() => readClaims("/work/project", "project")).thenResolve({ kind: "unreadable" });
+
+    // act
+    const removal = await planWorkflowUndo(
+      "/work/project",
+      "project",
+      workflowRecord(true, ["demo:hello"]),
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(removal, {
+      previousWorkflowNames: ["demo:hello"],
+      keep: new Set(["demo:hello"]),
+    });
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-04: reads the folders and the records by default", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-undo-default-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(
+      locationsFor("user", home).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } }),
+    );
+
+    // act
+    const removal = await planWorkflowUndo(
+      home,
+      "project",
+      workflowRecord(true, ["demo:hello", "demo:bye"]),
+    );
+
+    // assert
+    assert.deepStrictEqual(removal, {
+      previousWorkflowNames: ["demo:hello", "demo:bye"],
+      keep: new Set(["demo:hello"]),
+    });
+  });
+});
+
+describe("leftoverWorkflowsOf", () => {
+  test("WISO-06: answers the names that no enabled record of the same scope claims", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "workflow-leftover-own-");
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate(cwd)).thenResolve({ kind: "distinct" });
+    when(() => readClaims(cwd, "user")).thenResolve({ kind: "read", names: new Set(["demo:bye"]) });
+
+    // act
+    const leftover = await leftoverWorkflowsOf(
+      cwd,
+      "project",
+      ["demo:hello", "demo:bye"],
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(leftover, ["demo:hello"]);
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-03: leaves out a user name that the project in the home folder claims", async (t) => {
+    // arrange
+    const { cwd, home } = await createHermeticEnvironment(t, "workflow-leftover-home-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(
+      locationsFor("project", home).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:bye"] } }),
+    );
+
+    // act
+    const leftover = await leftoverWorkflowsOf(cwd, "user", ["demo:hello", "demo:bye"]);
+
+    // assert
+    assert.deepStrictEqual(leftover, ["demo:hello"]);
+  });
+
+  for (const relation of [
+    { kind: "shared" },
+    { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+  ] satisfies DirectoryRelation[]) {
+    test(`D-SI-02: answers no name when the relation of the folders is ${relation.kind}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+
+      // act
+      const leftover = await leftoverWorkflowsOf(
+        "/work/project",
+        "user",
+        ["demo:hello"],
+        relate,
+        readClaims,
+      );
+
+      // assert
+      assert.deepStrictEqual(leftover, []);
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  test("D-SI-02: answers no name for a project whose folder is the default user workflow folder", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-leftover-default-dir-");
+    process.env.PI_CODING_AGENT_DIR = locationsFor("user", home).scopeRoot;
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const leftover = await leftoverWorkflowsOf(
+      home,
+      "project",
+      ["demo:hello"],
+      undefined,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(leftover, []);
+    verify(readClaims);
+  });
+
+  test("D-SI-02: answers no name while the scope's own claims cannot be read", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "workflow-leftover-own-unreadable-");
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => readClaims(cwd, "user")).thenResolve({ kind: "unreadable" });
+
+    // act
+    const leftover = await leftoverWorkflowsOf(
+      cwd,
+      "project",
+      ["demo:hello"],
+      undefined,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(leftover, []);
+    verify(readClaims);
+  });
+
+  test("D-SI-02: answers no user name while the claims of the project in the home folder cannot be read", async (t) => {
+    // arrange
+    const { cwd, home } = await createHermeticEnvironment(t, "workflow-leftover-home-unreadable-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => readClaims(cwd, "project")).thenResolve({ kind: "read", names: new Set() });
+    when(() => readClaims(home, "user")).thenResolve({ kind: "unreadable" });
+
+    // act
+    const leftover = await leftoverWorkflowsOf(cwd, "user", ["demo:hello"], undefined, readClaims);
+
+    // assert
+    assert.deepStrictEqual(leftover, []);
+    verify(readClaims);
+  });
+
+  test("D-SI-02: answers no name when the folders cannot be compared", async () => {
+    // arrange
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const leftover = await leftoverWorkflowsOf(
+      "/work/project",
+      "user",
+      ["demo:hello"],
+      () => Promise.reject(new Error("the comparison failed")),
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(leftover, []);
     verify(readClaims);
   });
 });

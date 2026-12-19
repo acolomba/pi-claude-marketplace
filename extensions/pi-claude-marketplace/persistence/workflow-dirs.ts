@@ -12,7 +12,7 @@
 import path from "node:path";
 
 import { directoryIdentity, directoryRelation } from "../platform/directory-identity.ts";
-import { workflowHomeDir } from "../platform/workflow-home.ts";
+import { defaultWorkflowHomeDir, workflowHomeDir } from "../platform/workflow-home.ts";
 
 import { locationsFor } from "./locations.ts";
 
@@ -28,9 +28,35 @@ export async function workflowDirsRelation(
   cwd: string,
   identify: (dir: string) => Promise<DirectoryIdentity> = directoryIdentity,
 ): Promise<DirectoryRelation> {
+  return projectWorkflowDirRelation(
+    cwd,
+    () => locationsFor("user", cwd).workflowsSavedDir,
+    identify,
+  );
+}
+
+/**
+ * Compares the saved workflow folder of the project at `cwd` with the one the
+ * user scope has while `PI_CODING_AGENT_DIR` is unset, whatever the variable is
+ * in this process. Another Pi process can run without the variable and place
+ * the user's workflows there (D-SI-02). Never throws, as `workflowDirsRelation`.
+ */
+export async function defaultWorkflowDirRelation(cwd: string): Promise<DirectoryRelation> {
+  return projectWorkflowDirRelation(
+    cwd,
+    () => path.join(defaultWorkflowHomeDir(), "saved"),
+    directoryIdentity,
+  );
+}
+
+async function projectWorkflowDirRelation(
+  cwd: string,
+  userDir: () => string,
+  identify: (dir: string) => Promise<DirectoryIdentity>,
+): Promise<DirectoryRelation> {
   return directoryRelation(
     () => ({
-      user: path.resolve(locationsFor("user", cwd).workflowsSavedDir),
+      user: path.resolve(userDir()),
       project: path.resolve(locationsFor("project", cwd).workflowsSavedDir),
     }),
     { user: "user workflow folder", project: "project workflow folder" },

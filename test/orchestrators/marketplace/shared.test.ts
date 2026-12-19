@@ -66,7 +66,7 @@ import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/typ
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PluginRecord = MarketplaceRecord["plugins"][string];
-type WorkflowKeepFor = NonNullable<Parameters<typeof cascadeUnstagePlugin>[5]>;
+type PlanWorkflows = NonNullable<Parameters<typeof cascadeUnstagePlugin>[5]>;
 
 interface NotificationExpectation {
   readonly message: string;
@@ -552,13 +552,21 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
   const removedPath = await seedWorkflowEnvelope(locations, "sample:wave");
   const keptBytes = await readFile(keptPath);
   const record = pluginRecord({ workflows: ["sample:greet", "sample:wave"] });
-  const keepFor = mock<WorkflowKeepFor>({ exactParams: true, name: "keep" });
-  when(() => keepFor(cwd, "project", ["sample:greet", "sample:wave"])).thenResolve(
-    new Set(["sample:greet"]),
-  );
+  const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
+  when(() => planWorkflows(cwd, "project", record)).thenResolve({
+    previousWorkflowNames: ["sample:greet", "sample:wave"],
+    keep: new Set(["sample:greet"]),
+  });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd, keepFor);
+  const outcome = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+    planWorkflows,
+  );
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -575,7 +583,7 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
   });
   assert.deepStrictEqual(await readFile(keptPath), keptBytes);
   await assert.rejects(() => stat(removedPath), { code: "ENOENT" });
-  verify(keepFor);
+  verify(planWorkflows);
 });
 
 test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflows may not be removed", async (t) => {
@@ -588,11 +596,18 @@ test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflo
   const workflowBytes = await readFile(workflowPath);
   const record = pluginRecord({ skills: ["sample-skill"], workflows: ["sample:greet"] });
   const refusal = new WorkflowClaimsUnreadableError("user");
-  const keepFor = mock<WorkflowKeepFor>({ exactParams: true, name: "keep" });
-  when(() => keepFor(cwd, "project", ["sample:greet"])).thenReject(refusal);
+  const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
+  when(() => planWorkflows(cwd, "project", record)).thenReject(refusal);
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd, keepFor);
+  const outcome = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+    planWorkflows,
+  );
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -609,35 +624,45 @@ test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflo
   });
   assert.equal(await readFile(skillFile, "utf8"), "skill bytes\n");
   assert.deepStrictEqual(await readFile(workflowPath), workflowBytes);
-  verify(keepFor);
+  verify(planWorkflows);
 });
 
-test("D-SI-02: cascadeUnstagePlugin removes no workflow of a disabled record and does not ask which to keep", async (t) => {
-  // arrange
-  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-disabled");
-  const otherPath = await seedWorkflowEnvelope(locations, "sample:greet");
-  const otherBytes = await readFile(otherPath);
-  const record: PluginRecord = { ...pluginRecord({ workflows: ["sample:greet"] }), enabled: false };
-  const keepFor = mock<WorkflowKeepFor>({ exactParams: true, name: "keep" });
+for (const { left, present, dropped } of [
+  { left: "removes the file a stopped enable left", present: true, dropped: ["sample:greet"] },
+  { left: "reports nothing when no file was left", present: false, dropped: [] },
+]) {
+  test(`WISO-06: cascadeUnstagePlugin of a disabled record ${left}`, async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "cascade-workflows-disabled");
+    if (present) {
+      await seedWorkflowEnvelope(locations, "sample:greet");
+    }
 
-  // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd, keepFor);
+    const record: PluginRecord = {
+      ...pluginRecord({ workflows: ["sample:greet"] }),
+      enabled: false,
+    };
 
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: true,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: [],
-      workflows: [],
-    },
+    // act
+    const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      ok: true,
+      dropped: {
+        skills: [],
+        commands: [],
+        agents: [],
+        hooks: ["sample"],
+        mcpServers: [],
+        workflows: dropped,
+      },
+    });
+    await assert.rejects(() => stat(path.join(locations.workflowsSavedDir, "sample:greet.json")), {
+      code: "ENOENT",
+    });
   });
-  assert.deepStrictEqual(await readFile(otherPath), otherBytes);
-  verify(keepFor);
-});
+}
 
 test("cascadeUnstagePlugin reports an empty workflows axis for an empty inventory", async (t) => {
   // arrange

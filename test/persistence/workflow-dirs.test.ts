@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  defaultWorkflowDirRelation,
   userWorkflowFolderProject,
   workflowDirsRelation,
 } from "../../extensions/pi-claude-marketplace/persistence/workflow-dirs.ts";
@@ -239,3 +240,19 @@ test("WISO-03: a home .pi folder that cannot be told from the current project's 
   // assert
   assert.strictEqual(owner, environment.home);
 });
+
+for (const { place, folder, expected } of [
+  { place: "the home folder", folder: "home", expected: "shared" },
+  { place: "another folder", folder: "cwd", expected: "distinct" },
+] as const) {
+  test(`D-SI-02: the workflow folder of a project in ${place} is ${expected} with the default user folder while the variable is set`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "workflow-dirs-default-");
+
+    // act
+    const relation = await defaultWorkflowDirRelation(environment[folder]);
+
+    // assert
+    assert.deepStrictEqual(relation, { kind: expected });
+  });
+}
