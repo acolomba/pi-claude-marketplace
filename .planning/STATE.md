@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-04-PLAN.md
-last_updated: "2026-12-19T21:56:17.262Z"
+stopped_at: Completed 09-05-PLAN.md
+last_updated: "2026-12-19T23:18:33.858Z"
 last_activity: 2026-12-19
-last_activity_desc: Plan 09-04 executed (the idle clock, the first-key filter, the delay variable, and the wiring that runs the idle_prompt hooks once after a run ends); the human verification of Phase 6 is still open
-state_head: 2f075ec6445fc4d300b0a3c23155ce0ee5060911
+last_activity_desc: Plan 09-05 executed (seven idle notification scenarios in the terminal, RPC, and print modes, ended by the idle witness); the human verification of Phase 6 is still open
+state_head: 3c91a3a97ab916c8c58c52afb114d6a14e18c971
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 73
+  completed_plans: 74
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 4 of 7
-Status: Executing. Plans 09-01 to 09-04 are complete; 09-05 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-04 executed: a run that ends in the terminal runs the routed `idle_prompt` hooks once after the delay, and the first user key, a new run, a submitted line, or a shutdown cancels it; a background child holds the clock; the behavior is live, and its scenarios land in 09-05; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 5 of 7
+Status: Executing. Plans 09-01 to 09-05 are complete; 09-06 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-05 executed: seven scenarios prove that the `idle_prompt` hook runs once after a run ends in the terminal, also after an error and after a background run ends, and runs none after Escape, after the first key, or in RPC mode, and that a print run exits after its reply; each ends on the idle witness line, never a fixed wait; HEVT-09 stays open; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -892,6 +892,7 @@ archived milestone artifacts.
 | Phase 09 P02 | 13min | 2 tasks | 4 files |
 | Phase 09 P03 | 62min | 3 tasks | 16 files |
 | Phase 09 P04 | 35min | 2 tasks | 13 files |
+| Phase 09 P05 | 50min | 3 tasks | 8 files |
 
 ## Decisions
 
@@ -1298,6 +1299,9 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-03 applied: a Notification matcher that cannot match idle_prompt (such as permission_prompt) gets the existing hook matcher mismatch reason and one info note, and installs without --partial; name-verdicts.ts tests the patterns of both events in one vm run under 500 ms (D-RG3-02 kept; wording is questionable decision 9.19)
 - [Phase 09]: D-RG9-01, D-RG9-02, D-RG9-04 applied: a run that ends in the terminal (not stopped, main session, a routed Notification hook) arms the idle clock at agent_settled; after the delay (PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS, else 60000) the idle_prompt hooks run once and their outcomes are discarded; a background child holds the clock (questionable decisions 9.22 to 9.26; waits for the maintainer)
 - [Phase 09]: D-RG9-01 applied: the first user key after a run ends cancels the idle notice, also while a background child holds the clock; the key filter ignores focus, mouse, reply, and key-release reports and reads any byte it does not know as a key; the listener consumes and logs nothing (questionable decisions 9.27 to 9.29; waits for the maintainer)
+- [Phase 09]: D-RG9-01: the idle scenarios end on the idle witness line, a harness extension's log line four delays after the last chance for the idle_prompt hook to run; no scenario waits a fixed time (rule 15)
+- [Phase 09]: D-RG9-01: the background-run scenario's red run breaks the bus's backgroundRunning, because the clock's runEnded and fire each check it, so one clock check alone survives the scenario (questionable decision 9.32)
+- [Phase 09]: D-RG9-01: the RPC idle scenario loads the launch-environment extension through leadingExtensions, because the extension reads the delay at load (questionable decision 9.33)
 
 ### mcp-4 decisions
 
@@ -1713,8 +1717,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T21:56:14.017Z
-Stopped at: Completed 09-04-PLAN.md
+Last session: 2026-12-19T23:18:30.551Z
+Stopped at: Completed 09-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

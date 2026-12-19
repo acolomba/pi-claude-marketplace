@@ -445,7 +445,7 @@ Plans:
   2. If accepted: after a run ends and the session stays idle for Claude Code's delay, a hook whose matcher admits `idle_prompt` runs exactly once.
   3. If accepted: new input, a new run, a session switch, or a running background child cancels the pending hook, and a print run exits on time.
   4. Every other notification type stays reported as unsupported. If accepted, each behavior has a cucumber scenario that fails without the change.
-**Plans**: 4/7 plans executed
+**Plans**: 5/7 plans executed
 
 Plans:
 
@@ -453,7 +453,7 @@ Plans:
 - [x] 09-02-PLAN.md — The subagent bus lists the running background runs and reports when the last one ends (wave 1)
 - [x] 09-03-PLAN.md — A matcher that cannot match `idle_prompt` gets `{hook matcher mismatch}` and a note, and an async hook's answer and wake are dropped (wave 2)
 - [x] 09-04-PLAN.md — The idle clock, its key filter, the delay variable, and the wiring that runs the hook once after a run ends (wave 3)
-- [ ] 09-05-PLAN.md — The terminal scenarios: the hook runs once, after a failed run too, and not after a stop, a key, or in RPC or print mode, and it waits for a background run (wave 4)
+- [x] 09-05-PLAN.md — The terminal scenarios: the hook runs once, after a failed run too, and not after a stop, a key, or in RPC or print mode, and it waits for a background run (wave 4)
 - [ ] 09-06-PLAN.md — The evidence page, the compatibility page, the variable's row, the output catalog, and the comparison pages (wave 5)
 - [ ] 09-07-PLAN.md — Decision rows D-RG9-01 to D-RG9-04, the Phase 10 note, and the codebase maps (wave 6)
 
@@ -703,7 +703,7 @@ Plans:
 | 6. Forked Skills | 10/10 | In Progress | - |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
-| 9. Idle Notification Hook | 4/7 | In Progress | - |
+| 9. Idle Notification Hook | 5/7 | In Progress | - |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
