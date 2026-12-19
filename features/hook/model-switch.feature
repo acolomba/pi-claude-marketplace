@@ -283,6 +283,37 @@ Feature: Hook model switch
       | call | model       |
       | 2    | faux/faux-1 |
 
+  Scenario: A model switch by the user during the run of a skill with a model still runs the PostModelSwitch hooks
+    Given pi runs with the scripted model and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | switch | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           | context tokens |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} | 1500           |
+      | Reviewed. |      |                                                                                                                     |                |
+    When the user prompts "/skill:demo-review", switches the model to "claude-opus-5-5" once the running tool has created "tool-running", and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model       | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | claude-haiku-5-5 | claude-opus-5-5 | claude-opus-5-5 | sdk    | 1500           | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: The PostModelSwitch hook context reaches the next request once
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
     Given the marketplace "fixtures" is published as a dir source

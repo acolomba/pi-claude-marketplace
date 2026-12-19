@@ -816,6 +816,35 @@ test("D-RG7-05: a switch after the mark ended starts the hooks", async () => {
   );
 });
 
+for (const { label, target } of [
+  { label: "another provider and id", target: { ...model("claude-opus-5-5"), provider: "other" } },
+  { label: "the same provider and another id", target: model("claude-opus-5-5") },
+  {
+    label: "another provider and the same id",
+    target: { ...model("claude-haiku-5-5"), provider: "other" },
+  },
+]) {
+  test(`D-RG7-05: while the mark holds a skill's model, a switch to ${label} starts the hooks`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("watcher")]);
+    const { executor, calls } = recordingExecutor();
+
+    // act
+    await switchWithMark(
+      runtime,
+      executor,
+      { ...switchTo("claude-opus-5-5"), model: target },
+      markHolding("claude-haiku-5-5"),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ pluginId }) => pluginId),
+      ["watcher"],
+    );
+  });
+}
+
 test("D-RG7-05: an own switch after a user's switch keeps the slot of the user's switch", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);

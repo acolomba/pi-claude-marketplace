@@ -454,6 +454,19 @@ When(
   },
 );
 
+// D-RG7-05: the switch's hook runs finish before the tool's marker goes, so
+// the run's own switches cannot be taken for them.
+When(
+  "the user prompts {string}, switches the model to {string} once the running tool has created {string}, and waits for {int} hook run(s)",
+  async function (this: ScenarioWorld, text: string, model: string, marker: string, count: number) {
+    await promptAndActWhileToolRuns(this, text, marker, async () => {
+      const lengths = await readLogLengths(this.profileHarness());
+      await this.switchModel(model);
+      await waitForSwitchRuns(this, lengths, count);
+    });
+  },
+);
+
 // D-RG7-04: two picks during the run, so the last one can be the model that
 // the run already switched to, which Pi reports only as a switch from another
 // model.
