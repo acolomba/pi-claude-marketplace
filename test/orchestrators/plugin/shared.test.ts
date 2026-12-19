@@ -3944,6 +3944,42 @@ describe("hookMatcherMismatchText", () => {
         "model name: it runs only for a model that Claude Code has no name for",
     );
   });
+
+  test("D-RG9-03: says a Notification matcher does not match idle_prompt and never runs", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "Notification", matcher: "permission_prompt" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one ' +
+        "notification type that Pi raises: it never runs",
+    );
+  });
+
+  test("D-RG9-03: names a Notification matcher that is not a valid regular expression as such", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "Notification", matcher: "idle_(" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on Notification (matcher "idle_(") is not a valid regular expression and does not ' +
+        "match idle_prompt, the one notification type that Pi raises: it never runs",
+    );
+  });
+
+  test("D-RG3-02: words a PostModelSwitch matcher with the model-name text", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "opus" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: it runs ' +
+        "only for a model that Claude Code has no name for",
+    );
+  });
 });
 
 describe("hookTypeMismatchText", () => {

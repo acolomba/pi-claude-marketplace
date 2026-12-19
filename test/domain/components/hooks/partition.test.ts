@@ -869,6 +869,63 @@ describe("matcherMismatchedHooks", () => {
     ]);
   });
 
+  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that cannot match idle_prompt", () => {
+    // arrange
+    const config = {
+      Notification: [
+        {
+          matcher: "permission_prompt",
+          hooks: [
+            { type: "command", command: "first" },
+            { type: "command", command: "second" },
+          ],
+        },
+      ],
+      PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "model" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "Notification", matcher: "permission_prompt" },
+      { event: "Notification", matcher: "permission_prompt" },
+    ]);
+  });
+
+  test("D-RG9-03: a Notification matcher that selects idle_prompt is never a matcher mismatch", () => {
+    // arrange
+    const config = {
+      Notification: [{ matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, []);
+  });
+
+  test("D-RG9-03: a config with no Notification group lists only its PostModelSwitch handlers", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "idle_prompt", hooks: [{ type: "command", command: "model" }] },
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "named" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "idle_prompt" },
+    ]);
+  });
+
   test("HEVT-02: a name matcher on another event is never a matcher mismatch", () => {
     // arrange
     const config = {

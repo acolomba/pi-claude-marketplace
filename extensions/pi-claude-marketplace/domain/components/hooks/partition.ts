@@ -1,15 +1,17 @@
 import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
+  IDLE_NOTIFICATION_TYPE,
   MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
   type BucketAEvent,
   type ClosedSetEvent,
 } from "../hook-events.ts";
 
-import { matchersMatchingNoModelName } from "./claude-model-names.ts";
+import { CLAUDE_MODEL_NAME_LIST } from "./claude-model-names.ts";
 import { classifyHandler, type ClaudeHandlerType } from "./handler-types.ts";
 import { parseMatcher, parseNameMatcher } from "./matcher.ts";
+import { matchersMatchingNoName } from "./name-verdicts.ts";
 
 import type { HookHandlerEntry, HooksConfig } from "./schema.ts";
 
@@ -31,11 +33,14 @@ export interface MismatchedHook {
 }
 
 /**
- * A handler that runs under a matcher that matches no Claude Code model name,
- * so it runs only for a model that Claude Code has no name for (D-RG3-02).
+ * A handler that runs under a matcher that selects none of the names of its
+ * event: a PostModelSwitch matcher that matches no Claude Code model name, so
+ * it runs only for a model that Claude Code has no name for (D-RG3-02), or a
+ * Notification matcher that cannot match `idle_prompt`, so it never runs
+ * (D-RG9-03).
  */
 export interface MatcherMismatchedHook {
-  readonly event: "PostModelSwitch";
+  readonly event: "PostModelSwitch" | "Notification";
   readonly matcher: string;
 }
 
@@ -212,20 +217,36 @@ export function partitionHooks(config: HooksConfig): HooksPartition {
   return { supported, dropped, mismatched };
 }
 
+// The groups of `event` in `supported` and their matchers, tested against `names`.
+function eventMatchers(
+  supported: HooksConfig,
+  event: MatcherMismatchedHook["event"],
+  names: readonly string[],
+) {
+  const groups = supported[event] ?? [];
+  return { event, groups, names, matchers: groups.map((group) => group.matcher ?? "") };
+}
+
 /**
- * HEVT-02 / D-RG3-02: each handler of `supported`, the running hooks of a
- * partition, that runs under a PostModelSwitch matcher that matches no Claude
- * Code model name, in declaration order. A prompt handler under the same
- * matcher is not running, so it is not listed. The regular expressions of
- * `supported` share one time limit (`matchersMatchingNoModelName`).
+ * HEVT-02 / D-RG3-02 / D-RG9-03: each handler of `supported`, the running
+ * hooks of a partition, whose matcher selects none of the names of its event:
+ * a PostModelSwitch matcher that matches no Claude Code model name, then a
+ * Notification matcher that cannot match `idle_prompt`, each in declaration
+ * order. A prompt handler under the same matcher is not running, so it is not
+ * listed. The regular expressions of both events share one time limit
+ * (`matchersMatchingNoName`).
  */
 export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
-  const groups = supported.PostModelSwitch ?? [];
-  const mismatched = matchersMatchingNoModelName(groups.map((group) => group.matcher ?? ""));
-  return groups.flatMap((group) => {
-    const matcher = group.matcher ?? "";
-    return mismatched.has(matcher)
-      ? group.hooks.map((): MatcherMismatchedHook => ({ event: "PostModelSwitch", matcher }))
-      : [];
-  });
+  const lists = matchersMatchingNoName([
+    eventMatchers(supported, "PostModelSwitch", CLAUDE_MODEL_NAME_LIST),
+    eventMatchers(supported, "Notification", [IDLE_NOTIFICATION_TYPE]),
+  ]);
+  return lists.flatMap(({ event, groups, selectingNoName }) =>
+    groups.flatMap((group) => {
+      const matcher = group.matcher ?? "";
+      return selectingNoName.has(matcher)
+        ? group.hooks.map((): MatcherMismatchedHook => ({ event, matcher }))
+        : [];
+    }),
+  );
 }

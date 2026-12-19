@@ -209,6 +209,12 @@ export const MATCHER_RULES = {
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
+ * The one notification type that Pi raises, the idle clock's, which a
+ * Notification matcher is tested against (D-RG9-01, D-RG9-03).
+ */
+export const IDLE_NOTIFICATION_TYPE = "idle_prompt";
+
+/**
  * Compatibility name for the exact admitted event union and the key domain
  * for the dispatch/rewake/translator tables (D-87-04). Both dispatch owners
  * accept the admitted union directly and index exhaustive records without a

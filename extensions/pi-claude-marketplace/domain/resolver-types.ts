@@ -244,8 +244,9 @@ interface MaterializableFields {
         : never
     >
   >;
-  // HEVT-02 / D-RG3-02: the running hooks under a PostModelSwitch matcher that
-  // matches no Claude Code model name, present only when there is at least one.
+  // HEVT-02 / D-RG3-02 / D-RG9-03: the running hooks under a PostModelSwitch
+  // matcher that matches no Claude Code model name or a Notification matcher
+  // that cannot match idle_prompt, present only when there is at least one.
   hookMatcherMismatches: Type.TOptional<
     Type.TArray<
       [MatcherMismatchedHookDriftCheck, MatcherMismatchedHookKeysCheck] extends [true, true]

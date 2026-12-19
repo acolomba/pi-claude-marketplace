@@ -10,10 +10,8 @@
 // it is refused, so `claude-opus-4-60` has no name. When an id holds two
 // names, the first in the table's order wins, which is a family order and
 // not the order in the id.
-
-import { Script } from "node:vm";
-
-import { matcherFiresOnCommandName, parseNameMatcher } from "./matcher.ts";
+//
+// The verdicts of a matcher against these names live in `name-verdicts.ts`.
 
 /**
  * How a table name is refused when it occurs inside an id: a versioned name
@@ -74,6 +72,11 @@ const CLAUDE_MODEL_NAMES: readonly ClaudeModelName[] = [
   legacy("claude-3-haiku"),
 ];
 
+/** The names a PostModelSwitch matcher is tested against, in table order (D-RG3-01). */
+export const CLAUDE_MODEL_NAME_LIST: readonly string[] = CLAUDE_MODEL_NAMES.map(
+  (entry) => entry.name,
+);
+
 const REFUSED_BY: Readonly<Record<NameKind, RegExp>> = {
   versioned: /^\d/,
   bare: /^(?:\d|-\d{1,2}(?!\d))/,
@@ -128,67 +131,4 @@ export function canonicalModelName(modelId: string): string | undefined {
   }
 
   return winner.name;
-}
-
-// The time that the tests of all regular expressions of one plugin may take
-// together. A short limit would make a verdict depend on how busy the machine
-// is.
-const PATTERN_TESTS_LIMIT_MS = 500;
-
-// Tests each pattern of `sources` in order against `names` and pushes onto
-// `verdicts`, as it goes, whether the pattern selects none of them. A pattern
-// whose test throws, such as one too large for the engine, gets no verdict,
-// and the patterns after it are still tested.
-const SELECTS_NO_NAME = new Script(
-  "for (const source of sources) { let verdict; try { const pattern = new RegExp(source); verdict = !names.some((name) => pattern.test(name)); } catch {} verdicts.push(verdict); }",
-);
-
-// The verdict of each regular expression of `sources` that its test reached
-// within the time limit, in order: whether it selects no name of the table. A
-// pattern of a plugin can backtrack without end, so all of them run in one
-// context of their own under one time limit, which no `catch` in the script
-// can stop. A pattern the run did not reach has no verdict, and no verdict is
-// not a proved mismatch. No failure of the run fails the caller's resolve.
-function patternVerdicts(sources: readonly string[]): readonly unknown[] {
-  const verdicts: unknown[] = [];
-  if (sources.length === 0) {
-    return verdicts;
-  }
-
-  try {
-    SELECTS_NO_NAME.runInNewContext(
-      { sources, names: CLAUDE_MODEL_NAMES.map((entry) => entry.name), verdicts },
-      { timeout: PATTERN_TESTS_LIMIT_MS },
-    );
-  } catch {
-    // The time limit ended the run: the patterns not yet tested keep no verdict.
-  }
-
-  return verdicts;
-}
-
-/**
- * D-RG3-02: the matchers of `rawMatchers`, the PostModelSwitch matchers of
- * one plugin, that select no name of the table, so that their hooks run only
- * for a model that Claude Code has no name for. A pattern that does not
- * compile selects no name. The regular expressions are tested in order in one
- * run of at most 500 ms. A pattern that the run has not reached when the time
- * is up, or whose test throws, is not listed.
- */
-export function matchersMatchingNoModelName(rawMatchers: readonly string[]): ReadonlySet<string> {
-  const matchers = [...new Set(rawMatchers)].map((raw) => ({ raw, parsed: parseNameMatcher(raw) }));
-  const patterns = matchers.flatMap(({ raw, parsed }) =>
-    parsed.kind === "regex" ? [{ raw, source: parsed.pattern.source }] : [],
-  );
-  const verdicts = patternVerdicts(patterns.map(({ source }) => source));
-  return new Set([
-    ...patterns.filter((_, index) => verdicts[index] === true).map(({ raw }) => raw),
-    ...matchers
-      .filter(
-        ({ parsed }) =>
-          parsed.kind !== "regex" &&
-          !CLAUDE_MODEL_NAMES.some((entry) => matcherFiresOnCommandName(parsed, entry.name)),
-      )
-      .map(({ raw }) => raw),
-  ]);
 }

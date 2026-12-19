@@ -322,7 +322,8 @@ const EXPECTED_REASONS = [
   "git missing",
   // D-RG1-02: a hook whose type its event does not take in Claude Code.
   "hook type mismatch",
-  // D-RG3-02: a PostModelSwitch matcher that matches no Claude Code model name.
+  // D-RG3-02 / D-RG9-03: a PostModelSwitch matcher that matches no Claude Code
+  // model name, or a Notification matcher that cannot match idle_prompt.
   "hook matcher mismatch",
 ] as const;
 

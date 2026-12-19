@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   canonicalModelName,
-  matchersMatchingNoModelName,
+  CLAUDE_MODEL_NAME_LIST,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts";
 
 describe("canonicalModelName", () => {
@@ -353,93 +353,44 @@ describe("canonicalModelName against the names Claude Code reports", () => {
   }
 });
 
-// A pattern whose test of the names backtracks for longer than any time limit.
-const NEVER_ENDS = "(.*.*)*X";
-
-describe("matchersMatchingNoModelName", () => {
-  for (const [matcher, expected] of [
-    ["", false],
-    ["*", false],
-    ["claude-opus-4-6", false],
-    ["opus|claude-opus-4-6", false],
-    ["claude-opus-4-[0-9]", false],
-    ["claude-3-haiku", false],
-    ["claude-opus-4-0", false],
-    ["opus", true],
-    ["Claude-Opus-4-6", true],
-    ["us.anthropic.claude-opus-4-6-v1", true],
-    ["gpt-5.*", true],
-    ["claude-(opus", true],
-  ] as const) {
-    test(`D-RG3-02: ${expected ? "lists" : "leaves out"} the matcher "${matcher}"`, () => {
-      // arrange
-
-      // act
-      const matchesNone = matchersMatchingNoModelName([matcher]).has(matcher);
-
-      // assert
-      assert.strictEqual(matchesNone, expected);
-    });
-  }
-
-  test("D-RG3-02: a pattern after one that never ends has no verdict and is left out", () => {
+describe("CLAUDE_MODEL_NAME_LIST", () => {
+  test("D-RG3-01: holds each name of the table once", () => {
     // arrange
-    const matchers = [NEVER_ENDS, "gpt-5.*"];
+    const expectedNames = [
+      "claude-fable-5-2",
+      "claude-fable-5-1",
+      "claude-mythos-5-2",
+      "claude-mythos-5-1",
+      "claude-opus-5-5",
+      "claude-opus-4-8",
+      "claude-opus-4-7",
+      "claude-opus-4-6",
+      "claude-opus-4-5",
+      "claude-opus-4-1",
+      "claude-sonnet-5-5",
+      "claude-sonnet-4-6",
+      "claude-sonnet-4-5",
+      "claude-haiku-5-5",
+      "claude-haiku-4-5",
+      "claude-fable-5",
+      "claude-mythos-preview",
+      "claude-mythos-5",
+      "claude-opus-5",
+      "claude-opus-4-0",
+      "claude-sonnet-5",
+      "claude-sonnet-4-0",
+      "claude-3-7-sonnet",
+      "claude-3-5-sonnet",
+      "claude-3-5-haiku",
+      "claude-3-opus",
+      "claude-3-sonnet",
+      "claude-3-haiku",
+    ];
 
     // act
-    const matchesNone = matchersMatchingNoModelName(matchers);
+    const names = CLAUDE_MODEL_NAME_LIST;
 
     // assert
-    assert.deepStrictEqual([...matchesNone], []);
-  });
-
-  test("D-RG3-02: a pattern that matches no name before one that never ends is still listed", () => {
-    // arrange
-    const matchers = ["gpt-5.*", NEVER_ENDS];
-
-    // act
-    const matchesNone = matchersMatchingNoModelName(matchers);
-
-    // assert
-    assert.deepStrictEqual([...matchesNone], ["gpt-5.*"]);
-  });
-
-  test("D-RG3-02: an exact matcher and an invalid pattern after one that never ends are still listed", () => {
-    // arrange
-    const matchers = [NEVER_ENDS, "opus", "claude-(opus"];
-
-    // act
-    const matchesNone = matchersMatchingNoModelName(matchers);
-
-    // assert
-    assert.deepStrictEqual([...matchesNone].sort(), ["claude-(opus", "opus"]);
-  });
-
-  test("D-RG3-02: each of many ordinary patterns gets its own verdict", () => {
-    // arrange
-    const matchers = Array.from({ length: 200 }, (_, index) =>
-      index % 2 === 0 ? `gpt-${index}.*` : `^claude-(opus|sonnet)|x${index}`,
-    );
-
-    // act
-    const matchesNone = matchersMatchingNoModelName(matchers);
-
-    // assert
-    assert.deepStrictEqual(
-      [...matchesNone],
-      matchers.filter((_, index) => index % 2 === 0),
-    );
-  });
-
-  test("T-03-27: a pattern whose test throws has no verdict, and the patterns around it are still tested", () => {
-    // arrange
-    const tooLarge = `${"a".repeat(50_000)}.`;
-    const matchers = ["gpt-5.*", tooLarge, "claude-opus-4-[0-9]", "gemini-.*"];
-
-    // act
-    const matchesNone = matchersMatchingNoModelName(matchers);
-
-    // assert
-    assert.deepStrictEqual([...matchesNone], ["gpt-5.*", "gemini-.*"]);
+    assert.deepStrictEqual(names, expectedNames);
   });
 });

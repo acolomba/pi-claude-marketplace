@@ -224,10 +224,11 @@ export function logHookTypeMismatches(
 }
 
 /**
- * HEVT-02 / D-RG3-02: the one sentence for a hook under a PostModelSwitch
- * matcher that matches no Claude Code model name, so the debug line and the
- * `info` note never word it differently. A matcher that does not compile is
- * named as such.
+ * HEVT-02 / D-RG3-02 / D-RG9-03: the one sentence for a hook under a matcher
+ * that selects none of the names of its event, so the debug line and the
+ * `info` note never word it differently. A Notification matcher does not match
+ * `idle_prompt`; a PostModelSwitch matcher matches no Claude Code model name.
+ * A matcher that does not compile is named as such.
  */
 export function hookMatcherMismatchText(
   hook: NonNullable<MaterializablePlugin["hookMatcherMismatches"]>[number],
@@ -236,16 +237,19 @@ export function hookMatcherMismatchText(
     parseNameMatcher(hook.matcher).kind === "invalid-pattern"
       ? " is not a valid regular expression and"
       : "";
-  return (
-    `hook on ${hook.event}${matcherClause(hook.matcher)}${invalid} matches no ` +
-    "Claude Code model name: it runs only for a model that Claude Code has no name for"
-  );
+  const outcome =
+    hook.event === "Notification"
+      ? " does not match idle_prompt, the one notification type that Pi raises: it never runs"
+      : " matches no Claude Code model name: it runs only for a model that Claude Code has no name for";
+  return `hook on ${hook.event}${matcherClause(hook.matcher)}${invalid}${outcome}`;
 }
 
 /**
- * HEVT-02 / D-RG3-02: writes one debug line per hook under a PostModelSwitch
- * matcher that matches no Claude Code model name, in declaration order. The
- * line names the plugin, the event, and the matcher, never a path or a command.
+ * HEVT-02 / D-RG3-02 / D-RG9-03: writes one debug line per hook under a
+ * PostModelSwitch matcher that matches no Claude Code model name or a
+ * Notification matcher that cannot match `idle_prompt`, in declaration order.
+ * The line names the plugin, the event, and the matcher, never a path or a
+ * command.
  */
 export function logHookMatcherMismatches(
   pluginName: string,
