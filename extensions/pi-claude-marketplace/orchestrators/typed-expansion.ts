@@ -19,16 +19,30 @@
 //
 // D-RG8-01 / D-RG8-02: the same lookup names the item of a typed line that
 // the user may not type, so the refusal and the expansion agree on what a
-// token names. A table that cannot be loaded refuses nothing.
+// token names. The refusal reads the item's staged file when the line is
+// typed, so it judges the file as it is now, whatever the session's table
+// holds. An alias still needs the table; when the table cannot be loaded, the
+// alias handler expands no alias either.
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { isUserInvocable } from "../domain/user-invocable.ts";
+import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import { aliasPiName } from "./skill-alias-state.ts";
+import { liesUnder } from "./plugin/dependency-declaration-read.ts";
+import { aliasPiName, stagedResourcesDir } from "./skill-alias-state.ts";
 
 import type { TypedExpansion, TypedExpansionResolver } from "../bridges/hooks/index.ts";
 import type { ExtensionAPI, ExtensionContext } from "../platform/pi-api.ts";
-import type { PluginAliasTarget, PluginNames, PluginNamesCache } from "./skill-alias-state.ts";
+import type {
+  PluginAliasTarget,
+  PluginNames,
+  PluginNamesCache,
+  SkillAliasDependencies,
+} from "./skill-alias-state.ts";
 
 type Command = ReturnType<ExtensionAPI["getCommands"]>[number];
 
@@ -141,9 +155,15 @@ function typedToken(pi: ExtensionAPI, text: string): TypedToken | undefined {
     : { token, commands };
 }
 
+/** A template or skill that Pi lists, with the source that loads it. */
+interface ListedCommand {
+  readonly command: Command;
+  readonly source: "skill" | "prompt";
+}
+
 /** What a token names: a template or skill that Pi lists, or an alias of the table. */
 type NamedItem =
-  | { readonly kind: "listed"; readonly command: Command }
+  | ({ readonly kind: "listed" } & ListedCommand)
   | {
       readonly kind: "alias";
       readonly target: PluginAliasTarget;
@@ -164,7 +184,7 @@ function namedItem(
     (command) => command.source === "prompt" && command.name === token,
   );
   if (template !== undefined) {
-    return { kind: "listed", command: template };
+    return { kind: "listed", command: template, source: "prompt" };
   }
 
   if (!token.startsWith(SKILL_PREFIX)) {
@@ -175,7 +195,7 @@ function namedItem(
   }
 
   const skill = commands.find((command) => command.source === "skill" && command.name === token);
-  return skill === undefined ? undefined : { kind: "listed", command: skill };
+  return skill === undefined ? undefined : { kind: "listed", command: skill, source: "skill" };
 }
 
 /** The command a token names once the table is read: a template, a listed skill, or an alias. */
@@ -233,16 +253,70 @@ export type TypedRefusalResolver = (
   ctx: ExtensionContext,
 ) => Promise<TypedRefusal | undefined>;
 
+/** The reads of a typed refusal: the user scope root and the staged file of the item. */
+const DEFAULT_REFUSAL_DEPENDENCIES: Pick<SkillAliasDependencies, "getAgentDir" | "readFile"> = {
+  getAgentDir,
+  readFile: (file) => readFile(file, "utf8"),
+};
+
+/**
+ * The template or skill that Pi lists for a named item: the item itself, or
+ * for an alias the command Pi lists under the Pi name of its target. Nothing
+ * when Pi lists no such command, so nothing can start.
+ */
+function startedCommand(named: NamedItem, commands: readonly Command[]): ListedCommand | undefined {
+  if (named.kind === "listed") {
+    return named;
+  }
+
+  const piName = aliasPiName(named.target);
+  const source = named.target.kind === "skill" ? "skill" : "prompt";
+  const command = commands.find(
+    (candidate) => candidate.source === source && candidate.name === piName,
+  );
+  return command === undefined ? undefined : { command, source };
+}
+
+/**
+ * D-RG8-02 / D-RG8-03: whether the staged file of `listed` refuses the user,
+ * read now. Only a file under the staged directory of its kind in one of the
+ * scope roots `roots` is a plugin's; the user's own skill or template is never
+ * refused. A file that cannot be read or parsed refuses nothing: the start's
+ * own read of it follows, and the start aborts when that read fails too.
+ */
+async function stagedFileRefuses(
+  listed: ListedCommand,
+  roots: readonly string[],
+  read: SkillAliasDependencies["readFile"],
+): Promise<boolean> {
+  const file = path.resolve(listed.command.sourceInfo.path);
+  if (!roots.some((root) => liesUnder(stagedResourcesDir(root, listed.source), file))) {
+    return false;
+  }
+
+  try {
+    return !isUserInvocable(parseFrontmatter(await read(file)).frontmatter);
+  } catch (err) {
+    hookDebugLog(`typed refusal cannot read ${file}: ${errorMessage(err)}`, "skills");
+    return false;
+  }
+}
+
 /**
  * D-RG8-01 / D-RG8-02: the resolver of a typed line whose skill or command the
  * user may not type, over Pi's command list and the shared plugin name cache.
- * A listed template or skill is tested under its Pi name, an alias under the
- * Pi name of its target, and the refusal names the token as typed. A table
- * that cannot be loaded refuses nothing. Creating it calls nothing on `pi`.
+ * The item a token names is judged by its staged file, read when the line is
+ * typed (D-RG8-03), and the refusal names the token as typed. An alias needs
+ * the table; a listed template or skill does not. Creating it calls nothing on
+ * `pi`.
  */
 export function createTypedRefusalResolver(
   pi: ExtensionAPI,
   names: PluginNamesCache,
+  dependencies: Pick<
+    SkillAliasDependencies,
+    "getAgentDir" | "readFile"
+  > = DEFAULT_REFUSAL_DEPENDENCIES,
 ): TypedRefusalResolver {
   return async (text, ctx) => {
     const typed = typedToken(pi, text);
@@ -252,11 +326,14 @@ export function createTypedRefusalResolver(
 
     const table = await loadNames(names, ctx, "typed refusal");
     const named = namedItem(typed.token, typed.commands, table);
-    if (table === undefined || named === undefined) {
+    const listed = named === undefined ? undefined : startedCommand(named, typed.commands);
+    if (listed === undefined) {
       return undefined;
     }
 
-    const piName = named.kind === "alias" ? aliasPiName(named.target) : typed.token;
-    return table.notUserInvocable.has(piName) ? { typedName: typed.token } : undefined;
+    const roots = [dependencies.getAgentDir(), path.join(ctx.cwd, ".pi")];
+    return (await stagedFileRefuses(listed, roots, dependencies.readFile))
+      ? { typedName: typed.token }
+      : undefined;
   };
 }

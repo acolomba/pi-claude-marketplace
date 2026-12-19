@@ -224,3 +224,27 @@ Feature: Skill typed refusal
       | the string "false" | "false" |
       | 0                  | 0       |
       | an empty value     |         |
+
+  Scenario: A skill that the user may not type is refused when typed after its scope's installation record became one of another generation (GEN-02)
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
+      """
+      ---
+      name: quiet
+      description: Works in the background.
+      user-invocable: false
+      ---
+
+      Do the quiet work.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the installation record of the project scope is rewritten with a schema version this release does not read
+    When the user prompts "/skill:demo-quiet"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /skill:demo-quiet
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
+      """

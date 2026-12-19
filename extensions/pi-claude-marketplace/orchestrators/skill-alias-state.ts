@@ -42,8 +42,9 @@
 // and trust state for a session, and the alias handler and the resolver share it.
 //
 // D-RG8-04: the same read pass gives the items that the user may not type
-// (D-RG8-03). Their aliases stay in the table, so a typed refusal can name the
-// typed form, and the alias menu leaves them out.
+// (D-RG8-03), and the alias menu leaves them out. Their aliases stay in the
+// table, so a typed refusal finds the item of an alias; the refusal reads the
+// item's staged file itself when the line is typed (D-RG8-02).
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -141,11 +142,23 @@ function installedForms(pluginName: string, names: readonly string[]): readonly 
   return names.filter((name) => name.startsWith(prefix) || name === bare);
 }
 
+/**
+ * The directory under the scope root `root` where install stages the
+ * resources that Pi loads from `source`: the skills or the prompt templates.
+ */
+export function stagedResourcesDir(root: string, source: "skill" | "prompt"): string {
+  return path.join(
+    root,
+    "pi-claude-marketplace",
+    "resources",
+    source === "skill" ? "skills" : "prompts",
+  );
+}
+
 const SKILL_KIND: AliasKind = {
   source: "skill",
   resources: (record) => record.skills,
-  stagedFile: (root, name) =>
-    path.join(root, "pi-claude-marketplace", "resources", "skills", name, "SKILL.md"),
+  stagedFile: (root, name) => path.join(stagedResourcesDir(root, "skill"), name, "SKILL.md"),
   // RMV-04 / D-CF2-02: a staged file with no stored names claims no name.
   names: (entry, frontmatter) => {
     const record = readSkillRecord(frontmatter);
@@ -175,8 +188,7 @@ function storedClaudeName(
 const COMMAND_KIND: AliasKind = {
   source: "prompt",
   resources: (record) => record.prompts ?? [],
-  stagedFile: (root, name) =>
-    path.join(root, "pi-claude-marketplace", "resources", "prompts", `${name}.md`),
+  stagedFile: (root, name) => path.join(stagedResourcesDir(root, "prompt"), `${name}.md`),
   names: (entry, frontmatter) => [
     ...storedClaudeName(entry.pluginName, frontmatter),
     ...frontmatterNameAliases(entry.pluginName, frontmatter.name),
