@@ -209,7 +209,7 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: 2/16 plans executed
+**Plans**: 3/16 plans executed
 
 Plans:
 **Wave 1**
@@ -219,7 +219,7 @@ Plans:
 - [x] 02-02-PLAN.md — the `workflow-folder-shared` warning kind: text, severity, JSON and wire members, dispatch helper, and catalog entries
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — the harness flag that leaves `PI_CODING_AGENT_DIR` unset, proved by a user install at home whose workflow lands in the home project's saved folder
+- [x] 02-03-PLAN.md — the harness flag that leaves `PI_CODING_AGENT_DIR` unset, proved by a user install at home whose workflow lands in the home project's saved folder
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-04-PLAN.md — the workflow folder relation; a project install of a plugin with workflows is refused while the folders are one
@@ -265,7 +265,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 2/16 | In Progress | - |
+| 2. Shared Workflow Directories | 3/16 | In Progress | - |
 
 ## Carried Forward
 
