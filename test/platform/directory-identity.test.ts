@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -22,6 +23,24 @@ import type {
   DirectoryIdentity,
   DirectoryRelation,
 } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
+
+const filesystemPromises = createRequire(import.meta.url)(
+  "node:fs/promises",
+) as typeof import("node:fs/promises");
+
+/** Makes the first `method` call of the case `t` fail with `code`. Later calls are real. */
+function failFirstCall(t: TestContext, method: "lstat" | "realpath", code: string): void {
+  const failure = Object.assign(new Error(code), { code });
+  const methodMock = t.mock.method(filesystemPromises, method);
+  methodMock.mock.mockImplementationOnce(() => Promise.reject(failure));
+  // The module binds both functions through a static ESM import, which sees a
+  // mock on the CJS view only after a sync.
+  syncBuiltinESMExports();
+  t.after(() => {
+    methodMock.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
 
 async function createRoot(t: TestContext, label: string): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), `directory-identity-${label}-`));
@@ -130,6 +149,34 @@ describe("directoryIdentity", () => {
     assert.deepStrictEqual(identity, { kind: "uncertain", reason: "dangling link" });
   });
 
+  // D-SI-02: two Pi processes can make one workflow folder at the same moment.
+  test("resolves a folder that another process makes during the check", async (t) => {
+    // arrange
+    const root = await createRoot(t, "appeared");
+    const dir = path.join(root, "saved");
+    await mkdir(dir);
+    const { dev, ino } = await stat(dir, { bigint: true });
+    failFirstCall(t, "realpath", "ENOENT");
+
+    // act
+    const identity = await directoryIdentity(dir);
+
+    // assert
+    assert.deepStrictEqual(identity, { kind: "exists", real: dir, dev, ino });
+  });
+
+  test("cannot tell a missing folder that cannot be looked up", async (t) => {
+    // arrange
+    const root = await createRoot(t, "lookup");
+    failFirstCall(t, "lstat", "EACCES");
+
+    // act
+    const identity = await directoryIdentity(path.join(root, "saved"));
+
+    // assert
+    assert.deepStrictEqual(identity, { kind: "uncertain", reason: "EACCES" });
+  });
+
   test("cannot tell a folder under a link loop", async (t) => {
     // arrange
     const root = await createRoot(t, "loop");
@@ -224,6 +271,18 @@ describe("directoryRelation", () => {
       user: missingPi,
       project: agent,
       expectedRelation: { kind: "distinct" },
+    },
+    {
+      pair: "one path, missing for the user and then made before the project's check",
+      user: { kind: "missing", canonical: "/home/u/.pi/agent" },
+      project: agent,
+      expectedRelation: { kind: "shared" },
+    },
+    {
+      pair: "one path, missing for the project and then made before the user's check",
+      user: agent,
+      project: { kind: "missing", canonical: "/home/u/.pi/agent" },
+      expectedRelation: { kind: "shared" },
     },
     {
       pair: "a user folder that cannot be told",

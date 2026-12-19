@@ -40,22 +40,26 @@ function canWalkUp(error: unknown, current: string): boolean {
   return failureCode(error) === "ENOENT" && path.dirname(current) !== current;
 }
 
-// `current` did not resolve. An entry that `lstat` still sees there is a link
-// whose target is missing; otherwise the walk goes on to the parent, which
-// carries the missing tail.
+// `current` did not resolve. A link that `lstat` still sees there has a missing
+// target. Any other entry there is a folder that another process made in the
+// meantime, so it is resolved again (D-SI-02). With no entry there, the walk
+// goes on to the parent, which carries the missing tail.
 async function resolveMissing(
   current: string,
   tail: readonly string[],
 ): Promise<DirectoryIdentity> {
-  const present = await lstat(current).then(
-    () => true,
-    (error: unknown) => failureCode(error) !== "ENOENT",
-  );
-  if (present) {
-    return { kind: "uncertain", reason: DANGLING_LINK };
+  try {
+    const entry = await lstat(current);
+    if (entry.isSymbolicLink()) {
+      return { kind: "uncertain", reason: DANGLING_LINK };
+    }
+  } catch (error: unknown) {
+    return canWalkUp(error, current)
+      ? resolveFrom(path.dirname(current), [path.basename(current), ...tail])
+      : uncertain(error);
   }
 
-  return resolveFrom(path.dirname(current), [path.basename(current), ...tail]);
+  return resolveFrom(current, tail);
 }
 
 // Resolves `current`, the folder itself while `tail` is empty, else the
@@ -91,14 +95,20 @@ export async function directoryIdentity(dir: string): Promise<DirectoryIdentity>
 
 type ToldIdentity = Exclude<DirectoryIdentity, { kind: "uncertain" }>;
 
-// Two identities name one folder when their device and inode numbers are equal,
-// or when both folders are missing and have one canonical path.
+function pathOf(identity: ToldIdentity): string {
+  return identity.kind === "exists" ? identity.real : identity.canonical;
+}
+
+// Two identities name one folder when their device and inode numbers are
+// equal. While one of the folders is missing, they do when their paths are
+// equal. That includes one path that was missing for the first check and then
+// made before the second (D-SI-02).
 function sameDirectory(a: ToldIdentity, b: ToldIdentity): boolean {
   if (a.kind === "exists" && b.kind === "exists") {
     return a.dev === b.dev && a.ino === b.ino;
   }
 
-  return a.kind === "missing" && b.kind === "missing" && a.canonical === b.canonical;
+  return pathOf(a) === pathOf(b);
 }
 
 /**
