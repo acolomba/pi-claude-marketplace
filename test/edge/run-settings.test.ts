@@ -40,8 +40,9 @@ type Listener<E, R = void> = (event: E, ctx: ExtensionContext) => R;
 
 /**
  * A run record that writes each call it gets to `calls`, and runs `fault`
- * after each call when a case passes one. Its limits are `limits`, and
- * `agentLimitLost` answers whether they were too large for the variable.
+ * after each call when a case passes one. An async step of the record runs
+ * `fault` as a rejection. Its limits are `limits`, and `agentLimitLost`
+ * answers whether they were too large for the variable.
  */
 function recordingRecord(
   fault?: () => never,
@@ -57,31 +58,37 @@ function recordingRecord(
     fault?.();
   };
 
+  const calledAsync = (call: string): Promise<void> => {
+    try {
+      called(call);
+      return Promise.resolve();
+    } catch (err) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: the fault may be a value that is no Error
+      return Promise.reject(err);
+    }
+  };
+
   return {
     record: {
       expect: (text) => {
         called(`expect ${text}`);
       },
-      messageStarted: (text, model) => {
-        called(`message started ${text} on ${model?.id ?? "no model"}`);
-      },
+      messageStarted: (text, model) =>
+        calledAsync(`message started ${text} on ${model?.id ?? "no model"}`),
       start: () => {
         called("start");
       },
-      settle: () => {
-        called("settle");
-      },
+      settle: (model) => calledAsync(`settle on ${model?.id ?? "no model"}`),
       sessionStarted: (branch) => {
         called(`session started with ${String(branch.length)} entries`);
       },
       inputArrived: (queued) => {
         called(`input arrived, queued ${String(queued)}`);
       },
-      runStarting: (prompt, model) => {
-        called(`run starting ${prompt ?? "with no prompt"} on ${model?.id ?? "no model"}`);
-      },
-      modelSelected: () => {
-        called("model selected");
+      runStarting: (prompt, model) =>
+        calledAsync(`run starting ${prompt ?? "with no prompt"} on ${model?.id ?? "no model"}`),
+      modelSelected: (model) => {
+        called(`model selected ${model.id}`);
       },
       limits: () => limits,
       agentLimitLost: () => agentLimitLost,
@@ -128,16 +135,17 @@ function register(
   judge: ToolLimitJudge = quietJudge(),
 ): {
   readonly pi: ExtensionAPI;
-  readonly messageStart: Listener<MessageStartEvent>;
-  readonly settled: Listener<AgentSettledEvent>;
-  readonly runStart: Listener<BeforeAgentStartEvent>;
+  readonly messageStart: Listener<MessageStartEvent, Promise<void>>;
+  readonly settled: Listener<AgentSettledEvent, Promise<void>>;
+  readonly runStart: Listener<BeforeAgentStartEvent, Promise<void>>;
   readonly modelSelect: Listener<ModelSelectEvent>;
   readonly toolCall: ToolCallListener;
 } {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
-  const messageStart = It.willCapture<Listener<MessageStartEvent>>("message start");
-  const settled = It.willCapture<Listener<AgentSettledEvent>>("agent settled");
-  const runStart = It.willCapture<Listener<BeforeAgentStartEvent>>("before agent start");
+  const messageStart = It.willCapture<Listener<MessageStartEvent, Promise<void>>>("message start");
+  const settled = It.willCapture<Listener<AgentSettledEvent, Promise<void>>>("agent settled");
+  const runStart =
+    It.willCapture<Listener<BeforeAgentStartEvent, Promise<void>>>("before agent start");
   const modelSelect = It.willCapture<Listener<ModelSelectEvent>>("model select");
   const toolCall = It.willCapture<ToolCallListener>("tool call");
   when(() => {
@@ -311,14 +319,14 @@ for (const { label, content } of [
     ],
   },
 ]) {
-  test(`FMRUN-01: passes the ${label} of a user message to the record`, () => {
+  test(`FMRUN-01: passes the ${label} of a user message to the record`, async () => {
     // arrange
     const { record, calls } = recordingRecord();
     const ctx = modelContext(piModel(true));
     const { pi, messageStart } = register(record);
 
     // act
-    messageStart(userMessage(content), ctx);
+    await messageStart(userMessage(content), ctx);
 
     // assert
     assert.deepStrictEqual(calls, ["message started <skill>review</skill> on faux-1"]);
@@ -327,7 +335,7 @@ for (const { label, content } of [
   });
 }
 
-test("FMRUN-01: leaves out the image parts of a user message", () => {
+test("FMRUN-01: leaves out the image parts of a user message", async () => {
   // arrange
   const { record, calls } = recordingRecord();
   const ctx = modelContext(undefined);
@@ -345,14 +353,14 @@ test("FMRUN-01: leaves out the image parts of a user message", () => {
   };
 
   // act
-  messageStart(event, ctx);
+  await messageStart(event, ctx);
 
   // assert
   assert.deepStrictEqual(calls, ["message started look on no model"]);
   verify(ctx);
 });
 
-test("FMRUN-01: an assistant message start reaches no record", () => {
+test("FMRUN-01: an assistant message start reaches no record", async () => {
   // arrange
   const { record, calls } = recordingRecord();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -379,26 +387,27 @@ test("FMRUN-01: an assistant message start reaches no record", () => {
   };
 
   // act
-  messageStart(event, ctx);
+  await messageStart(event, ctx);
 
   // assert
   assert.deepStrictEqual(calls, []);
 });
 
-test("FMRUN-03: closes the record at the end of the run", () => {
+test("FMRUN-03: closes the record at the end of the run on the session's model", async () => {
   // arrange
   const { record, calls } = recordingRecord();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = modelContext(piModel(true));
   const { settled } = register(record);
 
   // act
-  settled(SETTLED, ctx);
+  await settled(SETTLED, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["settle"]);
+  assert.deepStrictEqual(calls, ["settle on faux-1"]);
+  verify(ctx);
 });
 
-test("NFR-2: a message start whose record throws returns with one debug line", (t) => {
+test("NFR-2: a message start whose record rejects returns with one debug line", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
   const { record, calls } = recordingRecord(() => {
@@ -408,7 +417,7 @@ test("NFR-2: a message start whose record throws returns with one debug line", (
   const { messageStart } = register(record);
 
   // act
-  messageStart(userMessage("go"), ctx);
+  await messageStart(userMessage("go"), ctx);
 
   // assert
   assert.deepStrictEqual(calls, ["message started go on no model"]);
@@ -416,21 +425,21 @@ test("NFR-2: a message start whose record throws returns with one debug line", (
   assert.deepStrictEqual(diagnostics, ["[run-settings] message_start failed: RangeError"]);
 });
 
-test("NFR-2: an end of the run whose record throws a value that is no Error returns with one debug line", (t) => {
+test("NFR-2: an end of the run whose record rejects with a value that is no Error returns with one debug line", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
   const { record, calls } = recordingRecord(() => {
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- NFR-2: a thrown value that is no Error
     throw "lost";
   });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ctx = modelContext(undefined);
   const { settled } = register(record);
 
   // act
-  settled(SETTLED, ctx);
+  await settled(SETTLED, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["settle"]);
+  assert.deepStrictEqual(calls, ["settle on no model"]);
   assert.deepStrictEqual(diagnostics, ["[run-settings] agent_settled failed: string"]);
 });
 
@@ -486,34 +495,34 @@ for (const { label, behavior, queued } of [
   });
 }
 
-test("FMRUN-03: a run that a user prompt starts passes the prompt and the model to the record", () => {
+test("FMRUN-03: a run that a user prompt starts passes the prompt and the model to the record", async () => {
   // arrange
   const { record, calls } = recordingRecord();
   const ctx = runContext(piModel(true));
   const { runStart } = register(record);
 
   // act
-  runStart(userRunStart("<skill>review</skill>"), ctx);
+  await runStart(userRunStart("<skill>review</skill>"), ctx);
 
   // assert
   assert.deepStrictEqual(calls, ["run starting <skill>review</skill> on faux-1"]);
   verify(ctx);
 });
 
-test("FMRUN-03: a run that a custom message starts passes no prompt to the record", () => {
+test("FMRUN-03: a run that a custom message starts passes no prompt to the record", async () => {
   // arrange
   const { record, calls } = recordingRecord();
   const ctx = runContext(undefined);
   const { runStart } = register(record);
 
   // act
-  runStart(CUSTOM_RUN_START, ctx);
+  await runStart(CUSTOM_RUN_START, ctx);
 
   // assert
   assert.deepStrictEqual(calls, ["run starting with no prompt on no model"]);
 });
 
-test("NFR-2: a run start whose record throws returns with one debug line", (t) => {
+test("NFR-2: a run start whose record rejects returns with one debug line", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
   const { record } = recordingRecord(() => {
@@ -523,7 +532,7 @@ test("NFR-2: a run start whose record throws returns with one debug line", (t) =
   const { runStart } = register(record);
 
   // act
-  runStart(userRunStart("go"), ctx);
+  await runStart(userRunStart("go"), ctx);
 
   // assert
   assert.deepStrictEqual(diagnostics, ["[run-settings] before_agent_start failed: TypeError"]);
@@ -539,7 +548,7 @@ test("D-RG5-02: a model switch reaches the record", () => {
   modelSelect(MODEL_SELECTED, ctx);
 
   // assert
-  assert.deepStrictEqual(calls, ["model selected"]);
+  assert.deepStrictEqual(calls, ["model selected faux-1"]);
 });
 
 test("NFR-2: a model switch whose record throws returns with one debug line", (t) => {

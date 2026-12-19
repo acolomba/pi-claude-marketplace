@@ -1,0 +1,97 @@
+Feature: Skill run model
+
+  Protects the model of a run that a typed skill starts: each model call of the run uses the model
+  that the skill's frontmatter names, and the next prompt uses the session's model and level again.
+  A local marketplace and a scripted model stand in for published and real ones.
+
+  Scenario: A typed skill with a model runs each model call of its run on that model
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Reviewed. |      |                         |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-haiku-5-5 |
+
+  Scenario: The prompt after a typed skill with a model runs on the session's model
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Reviewed. |      |                         |
+      | Done.     |      |                         |
+    Given the user has prompted "/skill:demo-review"
+    When the user prompts "Thanks."
+    Then the model calls run on these models:
+      | call | model       |
+      | 3    | faux/faux-1 |
+
+  Scenario: A typed skill with a model and an effort that the model lacks runs at the nearest lower level of that model and gives the session its level back
+    Given pi runs with a scripted model that reasons and the extra model "claude-haiku-5-5" that lacks the thinking level "high"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      effort: high
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "low"
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | medium         |
+    Then pi's thinking level is "low"

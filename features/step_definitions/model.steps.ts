@@ -616,6 +616,17 @@ Then(
   },
 );
 
+// FMRUN-05: one row per call of the last turn, numbered as the calls step
+// numbers them, with the `provider/id` of the model that Pi called.
+Then("the model calls run on these models:", function (this: ScenarioWorld, table: DataTable) {
+  const rows = modelCallsOf(this.requireTurn().logs).map(({ index, model }) => [
+    String(index + 1),
+    model,
+  ]);
+  assert.deepStrictEqual([["call", "model"], ...rows], table.raw());
+  this.markTurnCompared();
+});
+
 Then("pi's thinking level is {string}", async function (this: ScenarioWorld, level: string) {
   const { response } = await this.pi.request({ type: "get_state" });
   assert.deepStrictEqual(

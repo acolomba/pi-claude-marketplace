@@ -38,6 +38,17 @@
 // closes a record that appended one it appends a closed entry. A session that
 // starts again after a killed Pi heals from the last such entry.
 //
+// FMRUN-05 / D-RG7-04: a typed start whose skill names a model that can run
+// switches the session to it at its user message, before the first model
+// call of the run, and the record keeps the session's model to give back. It
+// reads the model and the level before it changes either, and a switch to the
+// session's own model is left out, because Pi resets the level at every
+// switch. At the end of the run the session's model comes back while the
+// current model is still one that the record set, then the level. A start that
+// the model makes never switches the model (D-RG7-01). D-RG7-05: each switch
+// of the record holds its target in the mark, so the record's own
+// `model_select` changes nothing.
+//
 // D-RG5-07: a main Pi's record puts its limits in the variable that a
 // pi-subagents background child reads at load, and removes it at every close
 // and at every session start. A child's record never touches it, because a
@@ -53,6 +64,7 @@ import { lastRunSettingsEntry, RUN_SETTINGS_ENTRY_TYPE } from "./run-entry.ts";
 
 import type { RunSettings } from "../../domain/run-settings.ts";
 import type { ExtensionAPI, PiModel, ThinkingLevel } from "../../platform/pi-api.ts";
+import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { RunSettingsEntry, SessionBranch } from "./run-entry.ts";
 
 /** The record's operations, declared as properties so callers pass them by reference. */
@@ -66,11 +78,14 @@ export interface RunRecord {
    * Starts the first pending start whose text is `text`, or that `text`
    * starts with, for the model that runs it.
    */
-  readonly messageStarted: (text: string, model: PiModel | undefined) => void;
+  readonly messageStarted: (text: string, model: PiModel | undefined) => Promise<void>;
   /** Opens the record, or updates the open one, for the model that runs it. */
   readonly start: (settings: RunSettings, model: PiModel | undefined) => void;
-  /** Closes the record at the end of the run and drops every pending start. */
-  readonly settle: () => void;
+  /**
+   * Closes the record at the end of the run and drops every pending start.
+   * `model` is the session's model at the end.
+   */
+  readonly settle: (model: PiModel | undefined) => Promise<void>;
   /** Drops every pending start when the user's input is idle, not queued into a run. */
   readonly inputArrived: (queued: boolean) => void;
   /**
@@ -78,9 +93,12 @@ export interface RunRecord {
    * a pending start that `prompt` equals or starts with waits for its
    * message, and any other one opens the record for `model`.
    */
-  readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => void;
-  /** Takes the level Pi set for a model switch as the level the record set. */
-  readonly modelSelected: () => void;
+  readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => Promise<void>;
+  /**
+   * Takes the level Pi set for a switch to `model` as the level the record
+   * set, unless the switch is the record's own.
+   */
+  readonly modelSelected: (model: PiModel) => void;
   /** The tool limits of every start of the open record, each once; none while closed. */
   readonly limits: () => readonly string[];
   /**
@@ -112,6 +130,17 @@ interface OpenRecord {
   readonly limits: Set<string>;
   /** Whether the last write of the limits to the variable was too large. */
   agentLimitLost: boolean;
+  /** The session's model to give back, and each model a typed start switched to. */
+  switched: { readonly restoreModel: PiModel; readonly models: PiModel[] } | undefined;
+}
+
+function sameModel(a: PiModel | undefined, b: PiModel): boolean {
+  return a?.provider === b.provider && a.id === b.id;
+}
+
+// Whether `current` is a model that the record switched the session to.
+function onSwitchedModel(record: OpenRecord, current: PiModel | undefined): boolean {
+  return record.switched?.models.some((model) => sameModel(current, model)) === true;
 }
 
 // D-RG5-02: Pi holds a model that cannot think at `off` whatever level it is
@@ -124,14 +153,20 @@ function cannotThink(model: PiModel | undefined): boolean {
  * Creates an empty record. Creating it calls nothing on `pi` and reads
  * nothing of `env`, the environment whose variable carries the limits to a
  * background child; `child` tells a record of such a child, which leaves the
- * variable alone.
+ * variable alone. `ownSwitches` is the load's one mark of the extension's own
+ * model switches (D-RG7-05).
  */
 export function createRunRecord(
-  pi: Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel">,
+  pi: Pick<ExtensionAPI, "appendEntry" | "getThinkingLevel" | "setThinkingLevel" | "setModel">,
   {
     env = process.env,
     child = false,
-  }: { readonly env?: NodeJS.ProcessEnv; readonly child?: boolean } = {},
+    ownSwitches,
+  }: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly child?: boolean;
+    readonly ownSwitches: OwnModelSwitches;
+  },
 ): RunRecord {
   let open: OpenRecord | undefined;
   const pending: PendingStart[] = [];
@@ -157,6 +192,7 @@ export function createRunRecord(
         entered: false,
         limits: new Set(),
         agentLimitLost: false,
+        switched: undefined,
       };
     } else if (current !== (open.set ?? open.restore)) {
       open.restore = current;
@@ -198,48 +234,125 @@ export function createRunRecord(
     record.set = kept;
   }
 
-  // Closes the open record: the session gets its level back while the level
-  // the record set is still current, and a closed entry follows an open one.
-  function close(): void {
+  // NFR-2 / D-RG7-05: the one switch of the record, with the target in the
+  // mark while Pi runs it. A switch that Pi refuses or that fails writes one
+  // debug line and counts as no switch.
+  async function switchModel(target: PiModel): Promise<boolean> {
+    ownSwitches.begin(target);
+    try {
+      if (await pi.setModel(target)) {
+        return true;
+      }
+
+      hookDebugLog("model switch failed: no configured key", "run-settings");
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`model switch failed: ${kind}`, "run-settings");
+    } finally {
+      ownSwitches.end();
+    }
+
+    return false;
+  }
+
+  // FMRUN-05 / D-RG7-04: a typed start on `target` from the session's model
+  // `current`. The open entry before the switch holds the level that Pi
+  // replaces, and the effort is clamped against the target. The model to give
+  // back stays the one before the first switch of the record. A failed switch
+  // keeps the target and any level Pi set in the record, so the end of the run
+  // gives the session's model and level back if Pi took the target anyway.
+  async function typedStart(
+    settings: RunSettings,
+    target: PiModel,
+    current: PiModel | undefined,
+  ): Promise<void> {
+    if (current === undefined || sameModel(current, target)) {
+      start(settings, current);
+      return;
+    }
+
+    const before = pi.getThinkingLevel();
+    const record = openRecord(before);
+    if (record.switched !== undefined && onSwitchedModel(record, current)) {
+      record.switched.models.push(target);
+    } else {
+      record.switched = { restoreModel: current, models: [target] };
+    }
+
+    append({ state: "open", restore: record.restore, set: before });
+    record.entered = true;
+    const switched = await switchModel(target);
+    const after = pi.getThinkingLevel();
+    if (after !== before) {
+      append({ state: "open", restore: record.restore, set: after });
+    }
+
+    if (switched || after !== before) {
+      record.set = after;
+    }
+
+    start(settings, switched ? target : current);
+  }
+
+  // Closes the open record and gives the session's model that the close
+  // leaves. The record is taken before the first await, so a later close finds
+  // none. While the current model is one that the record switched to, the
+  // session's model comes back, then the level: the one to restore while the
+  // level is still the one the record set, else the level the user chose
+  // (D-RG7-04). Otherwise the level comes back while the level the record set
+  // is still current. A closed entry follows an open one.
+  async function close(current: PiModel | undefined): Promise<PiModel | undefined> {
     const record = open;
     open = undefined;
     clearChild();
     if (record === undefined) {
-      return;
+      return current;
     }
 
-    if (record.set !== undefined && pi.getThinkingLevel() === record.set) {
+    const level = pi.getThinkingLevel();
+    let model = current;
+    if (record.switched !== undefined && onSwitchedModel(record, current)) {
+      if (await switchModel(record.switched.restoreModel)) {
+        model = record.switched.restoreModel;
+      }
+
+      pi.setThinkingLevel(level === record.set ? record.restore : level);
+    } else if (record.set !== undefined && level === record.set) {
       pi.setThinkingLevel(record.restore);
     }
 
     if (record.entered) {
       append({ state: "closed" });
     }
+
+    return model;
   }
 
   return {
     expect: (text, settings, target) => {
       pending.push({ text, settings, target });
     },
-    messageStarted: (text, model) => {
+    messageStarted: async (text, model) => {
       const index = pending.findIndex((entry) => text.startsWith(entry.text));
       const [matched] = index === -1 ? [] : pending.splice(index, 1);
-      if (matched !== undefined) {
+      if (matched?.target !== undefined) {
+        await typedStart(matched.settings, matched.target, model);
+      } else if (matched !== undefined) {
         start(matched.settings, model);
       }
     },
     start,
-    settle: () => {
+    settle: async (model) => {
       pending.length = 0;
-      close();
+      await close(model);
     },
     inputArrived: (queued) => {
       if (!queued) {
         pending.length = 0;
       }
     },
-    runStarting: (prompt, model) => {
-      close();
+    runStarting: async (prompt, model) => {
+      const current = await close(model);
       if (prompt === undefined) {
         return;
       }
@@ -252,12 +365,12 @@ export function createRunRecord(
           "before_agent_start opened a start that no user message matched",
           "run-settings",
         );
-        start(entry.settings, model);
+        start(entry.settings, current);
       }
     },
-    modelSelected: () => {
+    modelSelected: (model) => {
       const record = open;
-      if (record?.set === undefined) {
+      if (record?.set === undefined || ownSwitches.isOwn(model)) {
         return;
       }
 

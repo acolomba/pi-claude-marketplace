@@ -79,6 +79,8 @@ const CALL_SCHEMA = Type.Object({
     Type.Object({ name: Type.String(), description: Type.String(), parameters: Type.Unknown() }),
   ),
   thinkingLevel: Type.String(),
+  // The `provider/id` of the model that Pi called.
+  model: Type.String(),
   messages: Type.Array(Type.Unknown()),
 });
 

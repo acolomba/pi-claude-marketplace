@@ -381,6 +381,7 @@ function fauxModels(harness: string): FauxModels | undefined {
 async function playNextStep(
   messages: readonly Message[],
   thinkingLevel: string,
+  model: string,
 ): Promise<AssistantMessage> {
   const harness = harnessDirectory(process.env.HOME ?? "");
   const [script, calls] = await Promise.all([readModelScript(harness), readModelCalls(harness)]);
@@ -392,6 +393,7 @@ async function playNextStep(
     systemPrompt: systemPromptOf(messages),
     tools: toolsOf(messages),
     thinkingLevel,
+    model,
     messages: [...messages],
   };
   await appendFile(modelCallsPath(harness), `${JSON.stringify(call)}\n`);
@@ -431,10 +433,15 @@ export default function scriptedModel(pi: ExtensionAPI): void {
   // The faux provider takes one queued response per call. The player queues
   // itself again on every call, so the queue never runs dry and the script
   // alone decides what the model answers.
-  // Pi passes no reasoning option for the thinking level `off`.
-  const player: FauxResponseFactory = (context, options) => {
+  // Pi passes no reasoning option for the thinking level `off`. The call log
+  // names the model that Pi called (FMRUN-05).
+  const player: FauxResponseFactory = (context, options, _state, model) => {
     faux.appendResponses([player]);
-    return playNextStep(context.messages, options?.reasoning ?? "off");
+    return playNextStep(
+      context.messages,
+      options?.reasoning ?? "off",
+      `${model.provider}/${model.id}`,
+    );
   };
 
   faux.setResponses([player]);

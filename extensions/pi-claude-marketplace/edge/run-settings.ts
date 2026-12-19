@@ -118,8 +118,14 @@ export function registerRunSettingsEarly(
  * level, and the end of the run closes it (D-RG5-01). The start of a run
  * closes a record that a failed run left open, and a model switch updates the
  * level the record set (D-RG5-02). Register this after the hooks bridge, so a
- * StopFailure hook still reads the run's level. No throw leaves a handler
- * (NFR-2).
+ * StopFailure hook still reads the run's level. No throw or rejection leaves a
+ * handler (NFR-2).
+ *
+ * FMRUN-05 / D-RG7-04: the handlers await the record, so the model of a typed
+ * start is the session's before Pi's first model call of the run, and Pi
+ * awaits the end of the run's return before it reports the run settled.
+ * `agent_settled` passes the session's model, which Pi's API reads only from
+ * the context.
  *
  * FMRUN-02 / D-RG5-03: a tool call that the open record's limits name is
  * refused after the hooks bridge's PreToolUse handler, so `judge` reads the
@@ -133,29 +139,29 @@ export function registerRunSettings(
   record: RunRecord,
   judge: ToolLimitJudge,
 ): void {
-  pi.on("message_start", (event, ctx) => {
+  pi.on("message_start", async (event, ctx) => {
     if (event.message.role !== "user") {
       return;
     }
 
     try {
-      record.messageStarted(messageText(event.message.content), ctx.model);
+      await record.messageStarted(messageText(event.message.content), ctx.model);
     } catch (err) {
       logFailure("message_start", err);
     }
   });
 
-  pi.on("agent_settled", () => {
+  pi.on("agent_settled", async (_event, ctx) => {
     try {
-      record.settle();
+      await record.settle(ctx.model);
     } catch (err) {
       logFailure("agent_settled", err);
     }
   });
 
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     try {
-      record.runStarting(event.messageType === "user" ? event.prompt : undefined, ctx.model);
+      await record.runStarting(event.messageType === "user" ? event.prompt : undefined, ctx.model);
     } catch (err) {
       logFailure(event.type, err);
     }
@@ -163,7 +169,7 @@ export function registerRunSettings(
 
   pi.on("model_select", (event) => {
     try {
-      record.modelSelected();
+      record.modelSelected(event.model);
     } catch (err) {
       logFailure(event.type, err);
     }

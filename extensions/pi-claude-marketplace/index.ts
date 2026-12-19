@@ -67,6 +67,7 @@ import { hookDebugLog } from "./shared/debug-log.ts";
 import { errorMessage } from "./shared/errors.ts";
 import { notifyPluginPathSkipped, notifyReconcileAborted } from "./shared/notification-dispatch.ts";
 import { openNotificationRun, requireNotificationMode } from "./shared/notification-run.ts";
+import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
@@ -175,7 +176,11 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // from Pi. FMRUN-03: its session start heal registers before the hooks
   // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a
   // main Pi's record carries its limits to the background children it starts.
-  const runRecord = createRunRecord(pi, { env: process.env, child });
+  // D-RG7-05: one mark of the extension's own model switches per extension
+  // load, which the record holds while it switches the session's model, so
+  // its own model_select changes nothing.
+  const ownModelSwitches = createOwnModelSwitches();
+  const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
