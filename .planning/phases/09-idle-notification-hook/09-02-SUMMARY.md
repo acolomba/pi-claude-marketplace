@@ -26,7 +26,7 @@ key-files:
     - test/index.test.ts
 key-decisions:
   - "D-RG9-01 applied: the bus keeps a running list from `subagent:async-started` and `subagent:async-complete`; a run with a string `parentWorkflowRunId` stays out of it; `isBackgroundRun` is unchanged and never forgets an ended run"
-  - "D-RG9-01 cap: the running list keeps at most 256 ids, oldest first out, as the plan's must-have states; at the cap this is the open side (an idle hook can run while the dropped run still runs), recorded as questionable decision 9.17"
+  - "D-RG9-01 cap: the running list keeps at most 256 ids, oldest first out, as the plan's must-have states; the executor built the open side as the plan's first must-have stated, and the orchestrator changed it after the plan to the closed side: after a drop the bus reads as running for the rest of the load and wakes no idle listener (questionable decision 9.17)"
   - "D-RG9-01 end id: an end reads `runId` when it is a string, else `id` when it is a string, as pi-subagents reads it; `RUN_END_VALIDATOR` checks only that the payload is an object"
 requirements-completed: []
 duration: 13min
@@ -80,6 +80,8 @@ No user-visible change: no production code reads the two new members yet. The id
 
 ## At the cap: which side the code takes
 
+**Changed after this plan.** The orchestrator changed the cap to the closed side in a later commit, because a limit must fail closed: after the first drop, `backgroundRunning()` stays true and no idle listener runs for the rest of the load. The cap case now pins that, and a second case pins that exactly 256 runs drop none. The plan's must-have, its behavior item, and threat row T-09-06 say the same. The text below records what the executor built first.
+
 The running list keeps at most 256 ids and drops the oldest at the 257th start. The dropped run's later end is unknown to the list and changes nothing. If the dropped run still runs when the 256 newer ones end, the list empties and the idle listeners run. So at the cap the code takes the open side: an idle hook can run while a background child still runs.
 
 Why: the plan's must-have says so ("after 257 starts the completion of the 256 newest empties it and runs the listeners"), and the cap case pins it. This also keeps a run whose end never reaches the bus (a killed runner) from holding the clock until the next `/reload` once 256 more runs have started. The orchestrator note asked for the closed side. The two conflict, and the must-have was kept. The closed-side choice is recorded as questionable decision 9.17 with how to switch. In practice, more than 256 background runs at the same time means a flood on the bus. Any extension can already forge an end (T-09-05, accepted), so the open side adds no new forgery path.
@@ -119,12 +121,12 @@ T-09-06 (cap and dedupe) and T-09-07 (try/catch around each payload read and lis
 The decisions D-RG9-01 to D-RG9-04 were settled autonomously and wait for the maintainer's review. Appended to `tmp/runtime-gaps-questionable-decisions.md`:
 
 - **9.16:** a workflow's child (`parentWorkflowRunId`) does not hold the idle clock; its workflow's own run or tool call does. Other option: keep children in the list, with the risk of a clock that never starts again.
-- **9.17:** at the 256-run cap the oldest run is dropped, so an idle hook can run early (the open side). Other option: a flag that holds the clock until the next `/reload` after any drop.
+- **9.17:** at the 256-run cap the oldest run is dropped. The executor built the open side (an idle hook can run early). The orchestrator changed it to the closed side after the plan: a flag holds the clock until the next `/reload` after any drop.
 - **9.18:** an end whose `runId` is not a string ends the run named by its string `id`, as pi-subagents reads it, against the plan's named schema. Other option: refuse such an end.
 
 ## Paths on which an idle hook could run when it must not
 
-- At the cap, as above (9.17).
+- At the cap, as first built (9.17). Closed after the plan: a drop holds the clock for the rest of the load.
 - A forged `subagent:async-complete` from another extension ends a run early (T-09-05, accepted).
 - A background child started before a `/reload`, or in another session, is unknown to the new load's bus, so the clock may run while it runs (research Pattern 5, recorded limit).
 - None of these is a path for a hook while the user types, in a child, twice for one idle, or as a wake loop: those are the idle clock's guards (09-04). The bus wakes listeners once per transition from one or more runs to none, and a repeated end of an ended run changes nothing.
