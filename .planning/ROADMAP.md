@@ -209,11 +209,11 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: 16 plans
+**Plans**: 1/16 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — the D-SI-02 decision with its amended constraints and AGENTS.md mirror, then the `workflow folder shared`, `workflow name taken`, and `workflow kept` reasons through the wire schema and docs
+- [x] 02-01-PLAN.md — the D-SI-02 decision with its amended constraints and AGENTS.md mirror, then the `workflow folder shared`, `workflow name taken`, and `workflow kept` reasons through the wire schema and docs
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — the `workflow-folder-shared` warning kind: text, severity, JSON and wire members, dispatch helper, and catalog entries
@@ -265,7 +265,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 0/16 | Not started | - |
+| 2. Shared Workflow Directories | 1/16 | In Progress | - |
 
 ## Carried Forward
 

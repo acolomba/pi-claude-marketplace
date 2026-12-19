@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: scope-isolation
 milestone_name: Scope Isolation
-current_phase: 1
-current_phase_name: Identical Scope Roots
-status: verifying
-stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-19T02:11:52.813Z"
+current_phase: 02
+current_phase_name: Shared Workflow Directories
+status: executing
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-19T02:42:43.192Z"
 last_activity: 2026-12-18
-last_activity_desc: Phase 1 execution started
-state_head: b7a45647cf527ec69219eecc405cb7e7a54ceb74
+last_activity_desc: Phase 02 execution started
+state_head: 2df6b02de922bf408289ded78720b55bcccdb46d
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 24
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -27,14 +27,14 @@ See: .planning/PROJECT.md (updated 2026-12-17 for Scope Isolation)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 1 — Identical Scope Roots
+**Current focus:** Phase 02 — Shared Workflow Directories
 
 ## Current Position
 
-Phase: 1 (Identical Scope Roots) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-18 — Phase 1 execution started
+Phase: 02 (Shared Workflow Directories) — EXECUTING
+Plan: 2 of 16
+Status: Ready to execute
+Last activity: 2026-12-18 — Phase 02 execution started
 
 Progress: [░░░░░░░░░░] 0%
 Also planned: Phase 2 (Shared Workflow Directories) — 16 plans
@@ -694,6 +694,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P06 | 22min | 2 tasks | 6 files |
 | Phase 01 P07 | 41min | 3 tasks | 17 files |
 | Phase 01 P08 | 3min | 2 tasks | 8 files |
+| Phase 02 P01 | 26min | 2 tasks | 13 files |
 
 ## Decisions
 
@@ -710,6 +711,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 - [Phase 01]: Shared-store skills and commands are classified user-first; distinct roots never match both paths (ISO-01, D-SI-01)
 - [Phase 01]: Event-time readers (aliases, /skill:, typed command, command tool, skill read fill, typed expansion) ask projectScopeLoads instead of Pi's bare trust (ISO-04)
 - [Phase 01]: D-SI-01 recorded in PROJECT.md: two scope roots that reach one folder are one store, read once as the user scope, every write refused; amends NFR-2 and the Scope model, mirrored in AGENTS.md
+- [Phase 02]: D-SI-02 recorded: a project placement into a saved workflow folder shared with the user's is refused, and neither scope replaces or removes a workflow the other scope's records claim
 
 ## Earlier Verification Checkpoint
 
@@ -972,8 +974,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T21:21:39.492Z
-Stopped at: Completed 01-08-PLAN.md
+Last session: 2026-12-19T02:42:38.521Z
+Stopped at: Completed 02-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
