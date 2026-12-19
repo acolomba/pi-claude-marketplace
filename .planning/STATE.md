@@ -452,7 +452,7 @@ injected collaborator honoring a prose-only contract that nothing type-enforces.
 | 1 | verification_deferred_human | /gsd-verify-work 1 |
 | 2 | verification_deferred_human | /gsd-verify-work 2 |
 
-Phase 1 (scope-isolation) is `human_needed`: macOS/Windows case folding of the identity check, Pi started with a dangling agent folder, and the reset race between two sweeps. The autonomous run continued to phase 2 without stopping.
+Phase 1 (scope-isolation) is `human_needed`, 5/5 truths, no gaps, verified again after phase 2: only the letter-case check of the scope folders on macOS or Windows is left. The released Pi start with a dangling agent folder and the reset race were settled in that run.
 
 Phase 2 (scope-isolation) planning: the decision coverage gate (`check.decision-coverage-plan`) returned `could-not-parse` because 02-CONTEXT.md lists its decisions as untagged bullets. Override: proceeded; plan-checker iteration 3 confirmed every CONTEXT decision is covered by the 16 plans. verify-phase should re-check decision coverage by hand.
 
