@@ -160,8 +160,6 @@ interface OpenRecord {
   readonly limits: Set<string>;
   /** Whether the last write of the limits to the variable was too large. */
   agentLimitLost: boolean;
-  /** The session's model when the record opened. */
-  readonly opened: PiModel | undefined;
   /**
    * The session's model to give back, and each model a typed start switched
    * to, the last one first.
@@ -261,9 +259,8 @@ export function createRunRecord(
   }
 
   // The open record, with a level that the user chose since the record last
-  // set one as the level to restore. A record that opens keeps `model`, the
-  // session's model.
-  function openRecord(current: ThinkingLevel, model: PiModel | undefined): OpenRecord {
+  // set one as the level to restore.
+  function openRecord(current: ThinkingLevel): OpenRecord {
     if (open === undefined) {
       open = {
         restore: current,
@@ -271,7 +268,6 @@ export function createRunRecord(
         entered: false,
         limits: new Set(),
         agentLimitLost: false,
-        opened: model,
         switched: undefined,
         modelLeft: false,
         lastPick: undefined,
@@ -292,7 +288,7 @@ export function createRunRecord(
     }
 
     const current = pi.getThinkingLevel();
-    const record = openRecord(current, model);
+    const record = openRecord(current);
     const known = record.limits.size;
     for (const limit of settings.limits) {
       record.limits.add(limit);
@@ -380,9 +376,9 @@ export function createRunRecord(
   // FMRUN-05 / D-RG7-04: a typed start on `target` from the session's model
   // `current`. The open entry before the switch holds the level that Pi
   // replaces, and the effort is clamped against the target. The model to give
-  // back is the model that the user picked last in the run, else the one the
-  // session had when the record opened, and the start clears a pick of the
-  // user since the last switch. Pi does not serialize two switches, so a pick
+  // back is the model that the user picked last in the run, else the one that
+  // the first typed start of the run switched from, and the start clears a
+  // pick of the user since the last switch. Pi does not serialize two switches, so a pick
   // can land while the switch runs: when the switch then succeeds, the pick
   // becomes the model to give back, whichever of the two Pi ran last. A failed
   // switch keeps the target and any level Pi set in the record, so the end of
@@ -399,9 +395,9 @@ export function createRunRecord(
     }
 
     const before = pi.getThinkingLevel();
-    const record = openRecord(before, current);
+    const record = openRecord(before);
     record.switched = {
-      restoreModel: record.lastPick ?? record.switched?.restoreModel ?? record.opened ?? current,
+      restoreModel: record.lastPick ?? record.switched?.restoreModel ?? current,
       models: [target, ...(record.switched?.models ?? [])],
     };
     record.modelLeft = false;

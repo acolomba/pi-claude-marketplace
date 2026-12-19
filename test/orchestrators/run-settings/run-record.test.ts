@@ -1469,24 +1469,6 @@ describe("a typed start on a model", () => {
     );
   });
 
-  test("D-RG7-04: a typed start in a run that an effort opened gives back the model the run opened on", async () => {
-    // arrange
-    const level = sessionLevel("low");
-    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
-    record.start({ effort: "high", limits: [] }, FAUX);
-    level.pick(OPUS);
-    await record.messageStarted(REVIEW, level.model());
-
-    // act
-    await record.settle(level.model());
-
-    // assert
-    assert.deepStrictEqual(
-      level.calls.filter((call) => call.startsWith("model ")),
-      ["model claude-haiku-5-5", "model faux-1"],
-    );
-  });
-
   test("D-RG7-04: a typed start in a run that opened with no model gives back the model it switched from", async () => {
     // arrange
     const level = sessionLevel("low");
@@ -1528,23 +1510,6 @@ describe("a typed start on a model", () => {
           `entry ${JSON.stringify({ state: "closed" })}`,
         ],
       },
-    );
-  });
-
-  test("D-RG7-04: a user who picks the start's own model keeps it at the end", async () => {
-    // arrange
-    const level = sessionLevel("low");
-    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
-    await record.messageStarted(REVIEW, FAUX);
-    record.modelSelected(HAIKU);
-
-    // act
-    await record.settle(level.model());
-
-    // assert
-    assert.deepStrictEqual(
-      { model: level.model(), switches: level.calls.filter((call) => call.startsWith("model ")) },
-      { model: HAIKU, switches: ["model claude-haiku-5-5"] },
     );
   });
 
