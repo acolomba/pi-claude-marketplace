@@ -31,7 +31,7 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
-import { leftoverWorkflowsOf, workflowKeepFor } from "../workflow-claims.ts";
+import { leftoverWorkflowsOf, requireWorkflowKeep } from "../workflow-claims.ts";
 
 import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
 import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
@@ -201,6 +201,18 @@ async function sweepLocked(
     return undefined;
   }
 
+  // WISO-04 / D-SI-02: in a shared workflow folder, a name the other scope
+  // claims is that scope's file too, so the sweep leaves it in place. While a
+  // claimant's record cannot be read, this throws to `sweepScope` before the
+  // first write: a sweep would remove every plugin with workflows, and the
+  // rebuild could place none of them again.
+  const relateDirs = options.relateWorkflowDirs ?? workflowDirsRelation;
+  const keptWorkflows = await requireWorkflowKeep(
+    { cwd: options.cwd, scope: locations.scope, names: view.workflowNames, unchanged: "scope" },
+    relateDirs,
+    readOtherScopeClaims,
+  );
+
   if (projection !== undefined) {
     if (!(await writeConfigFromRecords(locations, projection, options.outcomes, assertLockHeld))) {
       return undefined;
@@ -213,16 +225,6 @@ async function sweepLocked(
     }
   }
 
-  // WISO-04 / D-SI-02: in a shared workflow folder, a name the other scope
-  // claims is that scope's file too, so the sweep leaves it in place.
-  const relateDirs = options.relateWorkflowDirs ?? workflowDirsRelation;
-  const keptWorkflows = await workflowKeepFor(
-    options.cwd,
-    locations.scope,
-    view.workflowNames,
-    relateDirs,
-    readOtherScopeClaims,
-  );
   // WISO-06: a disabled record has a file only when an enable stopped early.
   const disabledWorkflows = disabledWorkflowsOf(view);
   const leftoverWorkflows = await leftoverWorkflowsOf(
@@ -265,9 +267,10 @@ function disabledWorkflowsOf(view: EarlierStateView): readonly string[] {
  * WISO-04: the workflows the scope other than `scope` claims. It reads them
  * with reset's own reader, because that scope can be of another generation,
  * which `loadState` refuses. A missing `state.json` claims no names, and one
- * the reader refuses is `unreadable`.
+ * the reader refuses is `unreadable`. The sweep and the rebuild after it both
+ * ask it, so the rebuild refuses no plugin that the sweep could judge.
  */
-async function readOtherScopeClaims(cwd: string, scope: Scope): Promise<WorkflowClaims> {
+export async function readOtherScopeClaims(cwd: string, scope: Scope): Promise<WorkflowClaims> {
   const other = locationsFor(scope === "user" ? "project" : "user", cwd);
   try {
     const view = (await readEarlierState(other.stateJsonPath)) ?? EMPTY_VIEW;

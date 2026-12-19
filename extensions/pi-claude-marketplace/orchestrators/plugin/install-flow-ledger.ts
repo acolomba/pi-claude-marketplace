@@ -260,6 +260,8 @@ export interface InstallPluginOptions {
    * probes once. `createInstallPlugin` makes one when the caller gives none.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -666,7 +668,15 @@ async function installPluginWithTransaction(
     hooksRouting,
     now: () => new Date().toISOString(),
     unstagePlugin: (name, owner, pluginLocations, record) =>
-      cascadeUnstagePlugin(name, owner, pluginLocations, record, cwd, planWorkflowUndo),
+      cascadeUnstagePlugin(
+        name,
+        owner,
+        pluginLocations,
+        record,
+        cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
   });
 
   // Captured-on-throw context for the catch block (populated by

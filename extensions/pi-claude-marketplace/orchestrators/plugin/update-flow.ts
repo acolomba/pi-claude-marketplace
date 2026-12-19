@@ -1049,6 +1049,9 @@ function convergePluginWith(
     mcpImplementation: target.mcpImplementation,
     cleanupClones: target.cleanupClones ?? collectPluginClonesLocked,
     transportContext: target.transportContext ?? newTransportContext(),
+    ...(target.readWorkflowClaims !== undefined && {
+      readWorkflowClaims: target.readWorkflowClaims,
+    }),
   });
 }
 

@@ -128,9 +128,11 @@ import type {
   ScopeDependencyInstallFn,
   ScopeDependencyInstallResult,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
+import type { otherScopeWorkflowClaims } from "../../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "../../edge/notification-boundary.ts";
 import type { TestContext } from "node:test";
 
@@ -12063,8 +12065,9 @@ interface DeclaredScope {
 }
 
 /**
- * A project scope whose base config declares the path marketplace `mp` and
- * `declared`, and whose state records `mp` with the `recorded` plugins.
+ * A scope, the project's by default, whose base config declares the path
+ * marketplace `mp` and `declared`, and whose state records `mp` with the
+ * `recorded` plugins.
  */
 async function seedDeclaredScope(
   t: TestContext,
@@ -12072,8 +12075,10 @@ async function seedDeclaredScope(
   trees: Readonly<Record<string, PluginTree>>,
   declared: Readonly<Record<string, { readonly enabled?: boolean }>>,
   recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>> = {},
+  scope: Scope = "project",
 ): Promise<DeclaredScope> {
   const { cwd, project } = await createHermeticScopes(t, label);
+  const locations = locationsFor(scope, cwd);
   const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(
     cwd,
     "mp-src",
@@ -12084,13 +12089,13 @@ async function seedDeclaredScope(
     marketplaces: { mp: { source: marketplaceRoot } },
     plugins: declared,
   });
-  await writeUnder(project.baseConfigJsonPath, baseBytes);
-  await seedState(project, {
+  await writeUnder(locations.baseConfigJsonPath, baseBytes);
+  await seedState(locations, {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
-        scope: "project",
+        scope,
         marketplace: "mp",
         rawSource: marketplaceRoot,
         manifestPath,
@@ -12112,12 +12117,22 @@ function rebuildAccumulators(): ScopePassAccumulators {
   return { outcomes: [], mcpLoadStepNotices: [] };
 }
 
+/** Answers that no other claimant holds a workflow name (D-SI-02). */
+const claimsNothing: typeof otherScopeWorkflowClaims = () =>
+  Promise.resolve({ kind: "read", names: new Set() });
+
+/** Runs the rebuild pass over the project scope of `cwd`. */
+function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+  return rebuildOneScope(cwd, "project");
+}
+
 /**
- * Runs the rebuild pass over the project scope of `cwd` with an offline git
- * edge and a transport context whose probe refuses, and returns what it
- * collected. The boundary states no emission, so any notify fails the case.
+ * Runs the rebuild pass over `scope` with an offline git edge, a transport
+ * context whose probe refuses, and a claims reader that finds no names, and
+ * returns what it collected. The boundary states no emission, so any notify
+ * fails the case.
  */
-async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccumulators> {
   const accumulators = rebuildAccumulators();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
   const rebuildScope = createRebuildScopePass({ loadState });
@@ -12132,8 +12147,9 @@ async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> 
       transportContext: countingTransportContext({ count: 0 }, () =>
         Promise.reject(new Error(PROBE_REFUSED)),
       ),
+      readWorkflowClaims: claimsNothing,
     },
-    "project",
+    scope,
     accumulators,
   );
   verifyBoundary();
@@ -12298,6 +12314,84 @@ describe("createRebuildScopePass", () => {
       { deployKit: false, secretsVault: false },
     );
   });
+
+  for (const { step, trees, declared, recorded, expectedRows } of [
+    {
+      step: "an install",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: {},
+      expectedRows: ["plugin-installed demo"],
+    },
+    {
+      step: "the install of a missing dependency",
+      trees: { app: { dependencies: ["demo"] }, demo: { workflow: true } },
+      declared: { "app@mp": {} },
+      recorded: { app: {} },
+      expectedRows: ["plugin-installed demo"],
+    },
+    {
+      step: "an enable",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { enabled: false, workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-enabled demo"],
+    },
+    {
+      step: "a disable",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": { enabled: false } },
+      recorded: { demo: { workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-disabled demo"],
+    },
+    {
+      step: "a disable for an unsatisfied dependency",
+      trees: { demo: { dependencies: ["gone"], workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { supported: ["workflows"], workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-install-failed gone", "plugin-dependency-disabled demo"],
+    },
+    {
+      step: "a move to the catalog's plugin",
+      trees: { demo: { skill: "clean", workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-backfilled demo"],
+    },
+  ] satisfies {
+    step: string;
+    trees: Readonly<Record<string, PluginTree>>;
+    declared: Readonly<Record<string, { readonly enabled?: boolean }>>;
+    recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>>;
+    expectedRows: readonly string[];
+  }[]) {
+    test(`D-SI-02 / RST-06: ${step} of a rebuild reads the other claims with the reader of the reset, which an earlier release's record does not stop`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedDeclaredScope(
+        t,
+        "rebuild-claims",
+        trees,
+        declared,
+        recorded,
+        "user",
+      );
+      await writeUnder(project.stateJsonPath, '{ "schemaVersion": 3, "marketplaces": {} }');
+      const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+      await mkdir(userWorkflows, { recursive: true });
+      await symlink(userWorkflows, path.dirname(project.workflowsSavedDir));
+
+      // act
+      const accumulators = await rebuildOneScope(cwd, "user");
+
+      // assert
+      assert.deepStrictEqual(
+        accumulators.outcomes.map(
+          (outcome) => `${outcome.kind} ${"plugin" in outcome ? outcome.plugin : ""}`,
+        ),
+        expectedRows,
+      );
+    });
+  }
 
   test("RST-03: the apply command leaves an unrecorded plugin declared disabled uninstalled", async (t) => {
     // arrange

@@ -293,9 +293,10 @@ export interface InstallLedgerOptions {
    */
   readonly relateWorkflowDirs?: typeof workflowDirsRelation;
   /**
-   * D-SI-02 / WISO-02: reads the workflow names the other scope claims. Mirrors
-   * `relateWorkflowDirs`: a real default (`otherScopeWorkflowClaims`), which a
-   * test replaces.
+   * D-SI-02 / WISO-02: reads the workflow names the other scope claims. Omitted,
+   * it is `otherScopeWorkflowClaims`, which refuses a record of another
+   * generation. The rebuild of a reset passes reset's own reader, which reads
+   * what an earlier release wrote (RST-06).
    */
   readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
   /**

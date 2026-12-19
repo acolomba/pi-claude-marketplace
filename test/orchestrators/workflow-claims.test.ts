@@ -18,6 +18,7 @@ import {
   otherScopeWorkflowClaims,
   planWorkflowRemoval,
   planWorkflowUndo,
+  requireWorkflowKeep,
   workflowHolderOf,
   workflowKeepFor,
 } from "../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
@@ -1005,6 +1006,73 @@ describe("planWorkflowRemoval", () => {
 
     // assert
     assert.deepStrictEqual(removal, { previousWorkflowNames: ["demo:hello"], keep: new Set() });
+  });
+});
+
+describe("requireWorkflowKeep", () => {
+  test("WISO-04: keeps nothing for no names, and asks nothing", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act
+    const kept = await requireWorkflowKeep(
+      { cwd: "/work/project", scope: "user", names: [], unchanged: "scope" },
+      relate,
+      readClaims,
+    );
+
+    // assert
+    assert.deepStrictEqual(kept, new Set());
+    verify(relate);
+    verify(readClaims);
+  });
+
+  for (const unchanged of ["plugin", "scope"] as const) {
+    test(`D-SI-02: refuses with the words for a ${unchanged} while the other claims cannot be read`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+      when(() => readClaims("/work/project", "user")).thenResolve({ kind: "unreadable" });
+
+      // act
+      const keep = requireWorkflowKeep(
+        { cwd: "/work/project", scope: "user", names: ["demo:hello"], unchanged },
+        relate,
+        readClaims,
+      );
+
+      // assert
+      await assert.rejects(keep, (error: unknown) => {
+        assert.ok(error instanceof WorkflowClaimsUnreadableError);
+        assert.strictEqual(error.claimant, "project");
+        assert.match(error.message, new RegExp(`, and this ${unchanged} was not changed\\. `, "u"));
+        return true;
+      });
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  test("WISO-06: reads the folders by default, and keeps nothing while they are two", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "require-keep-default-");
+    await saveState(
+      locationsFor("user", cwd).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } }),
+    );
+
+    // act
+    const kept = await requireWorkflowKeep({
+      cwd,
+      scope: "project",
+      names: ["demo:hello"],
+      unchanged: "scope",
+    });
+
+    // assert
+    assert.deepStrictEqual(kept, new Set());
   });
 });
 

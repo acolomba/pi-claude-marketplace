@@ -2887,6 +2887,42 @@ test("DFEN-06 / CFG-02: the reload after an install with --local of a plugin the
 // this point at all.
 // ───────────────────────────────────────────────────────────────────────────
 
+test("WISO-04: an install that lands disabled keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const home = homedir();
+    await seedPathMarketplaceWithPlugin({
+      cwd: home,
+      marketplaceRoot: path.join(home, "mp-src"),
+      marketplaceName: "mp",
+      pluginName: "hello",
+      scope: "user",
+      workflows: [{ sourceName: "greet" }, { sourceName: "wave" }],
+      entryDefaultEnabled: false,
+    });
+    const { ctx, run } = makeCtx();
+
+    // act
+    await installPlugin({
+      ctx,
+      run,
+      scope: "user",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+      applyDefaultEnabled: true,
+      readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["hello:greet"]) }),
+    });
+
+    // assert
+    const { extensionRoot, workflowsSavedDir } = locationsFor("user", home);
+    const record = (await loadState(extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.strictEqual(record?.enabled, false);
+    assert.deepStrictEqual(await readdir(workflowsSavedDir), ["hello:greet.json"]);
+  });
+});
+
 test("D-102-03: an install that does not opt in ignores defaultEnabled and lands enabled", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-d10203-optout-"));

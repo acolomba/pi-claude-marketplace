@@ -21,6 +21,8 @@
  * One leaves the installation record readable but not saveable, by holding it
  * in a read-only directory, so a command fails at its save.
  * Another leaves it as text that is not valid JSON, so no command can read it.
+ * One action moves that record of the project in the home folder aside, as a
+ * refused reset asks the user to.
  * One also writes a file as a plugin does at run time, creating the data
  * directory that a dependency install does not create. Others rewrite the whole installation record
  * as an earlier release wrote it, or with a schema version newer than this
@@ -37,10 +39,10 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import {
   rewriteStateAsRelease,
@@ -493,6 +495,17 @@ Given(
     this.onRelease(held.release);
     assert.deepStrictEqual(await readRecordFile(this, scope), before);
     this.recordErrorMessage(INSTALLATION_RECORD_SAVE_ERROR_TOKEN, held.saveError);
+  },
+);
+
+// D-SI-02: what a reset asks of the user for a record it cannot read. Pi can run
+// in another project now, so the record is the home folder's and not the
+// project scope's.
+When(
+  "the user moves the installation record of the project in the home folder aside",
+  async function (this: ScenarioWorld) {
+    const file = path.join(this.tokens.home, ".pi", "pi-claude-marketplace", "state.json");
+    await rename(file, `${file}.aside`);
   },
 );
 

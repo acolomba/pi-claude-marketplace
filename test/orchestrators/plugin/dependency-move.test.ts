@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
@@ -26,7 +26,10 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { serializeCauseChain } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  serializeCauseChain,
+  WorkflowClaimsUnreadableError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -944,6 +947,69 @@ describe("failedMoveRow", () => {
 
     // assert
     assert.deepStrictEqual(row.status === "failed" && row.cause, new Error("undefined"));
+  });
+});
+
+describe("the operation's claims reader", () => {
+  /** A user-scope move of `zcore` to a version with the workflow `greet` (D-SI-02). */
+  async function seedWorkflowMove(t: TestContext): Promise<DependencyMoveContext> {
+    const { context, pluginRoot } = await seedDependency(t, {
+      recorded: "1.0.0",
+      offered: "2.0.0",
+    });
+    await mkdir(path.join(pluginRoot, "workflows"));
+    await writeFile(
+      path.join(pluginRoot, "workflows", "greet.js"),
+      'export const meta = { name: "greet", description: "Greets." };\n',
+    );
+    const { cwd } = context;
+    const user = locationsFor("user", cwd);
+    await mkdir(user.extensionRoot, { recursive: true });
+    await saveState(user.extensionRoot, await loadState(context.locations.extensionRoot));
+    await mkdir(path.dirname(user.workflowsSavedDir), { recursive: true });
+    await symlink(
+      path.dirname(user.workflowsSavedDir),
+      path.dirname(context.locations.workflowsSavedDir),
+    );
+    return { ...context, scope: "user", locations: user };
+  }
+
+  const unreadableClaims = () => Promise.resolve({ kind: "unreadable" as const });
+
+  test("D-SI-02: judging a move refuses it when the operation's reader cannot read the other claims", async (t) => {
+    // arrange
+    const context = await seedWorkflowMove(t);
+
+    // act
+    const judgement = await judgeDependencyMove(request(), {
+      ...context,
+      readWorkflowClaims: unreadableClaims,
+    });
+
+    // assert
+    assert.deepStrictEqual(judgement, {
+      ok: false,
+      cause: new WorkflowClaimsUnreadableError("project").message,
+      updateBlocked: true,
+    });
+  });
+
+  test("D-SI-02: making a move fails it when the operation's reader cannot read the other claims", async (t) => {
+    // arrange
+    const context = await seedWorkflowMove(t);
+
+    // act
+    const moved = runDependencyMove(move("2.0.0"), {
+      ...context,
+      readWorkflowClaims: unreadableClaims,
+    });
+
+    // assert
+    await assert.rejects(moved, new WorkflowClaimsUnreadableError("project"));
+    assert.strictEqual(
+      (await loadState(context.locations.extensionRoot)).marketplaces.mp?.plugins.zcore?.version,
+      "1.0.0",
+    );
   });
 });
 

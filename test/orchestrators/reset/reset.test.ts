@@ -7,7 +7,10 @@ import { mock } from "strong-mock";
 
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
-import { sweepScope } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
+import {
+  readOtherScopeClaims,
+  sweepScope,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
@@ -283,6 +286,7 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
         hooksRouting: harness.opts.hooksRouting,
         completionCache: harness.opts.completionCache,
         transportContext: harness.transportContext,
+        readWorkflowClaims: readOtherScopeClaims,
       },
       accumulators,
     },

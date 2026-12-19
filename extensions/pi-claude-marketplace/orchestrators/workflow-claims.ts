@@ -274,15 +274,37 @@ export async function planWorkflowRemoval(
     };
   }
 
-  if (names.length === 0) {
-    return { previousWorkflowNames: names, keep: new Set() };
-  }
-
-  const claimants = await readableClaimants(cwd, scope, relate, readClaims);
   return {
     previousWorkflowNames: names,
-    keep: new Set(names.filter((name) => claimants.has(name))),
+    keep: await requireWorkflowKeep({ cwd, scope, names, unchanged: "plugin" }, relate, readClaims),
   };
+}
+
+/**
+ * Says which of `names`, the workflows that enabled records of `scope` hold,
+ * another claimant holds too, so a removal must leave their files (WISO-04).
+ * `unchanged` is what a refusal leaves alone, for its text.
+ *
+ * Throws `WorkflowClaimsUnreadableError` when the other claims cannot be read,
+ * so ask before the first change (D-SI-02). With no names it reads nothing.
+ */
+export async function requireWorkflowKeep(
+  input: {
+    readonly cwd: string;
+    readonly scope: Scope;
+    readonly names: readonly string[];
+    readonly unchanged: "plugin" | "scope";
+  },
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<ReadonlySet<string>> {
+  const { cwd, scope, names, unchanged } = input;
+  if (names.length === 0) {
+    return new Set();
+  }
+
+  const claimants = await readableClaimants(cwd, scope, relate, readClaims, unchanged);
+  return new Set(names.filter((name) => claimants.has(name)));
 }
 
 /**
@@ -363,10 +385,11 @@ async function readableClaimants(
   scope: Scope,
   relate: typeof workflowDirsRelation,
   readClaims: typeof otherScopeWorkflowClaims,
+  unchanged?: "plugin" | "scope",
 ): Promise<ReadonlyMap<string, WorkflowClaimant>> {
   const { claimants, unreadable } = await otherClaims(cwd, scope, relate, readClaims);
   if (unreadable !== undefined) {
-    throw new WorkflowClaimsUnreadableError(unreadable);
+    throw new WorkflowClaimsUnreadableError(unreadable, unchanged);
   }
 
   return claimants;

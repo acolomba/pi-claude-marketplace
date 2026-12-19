@@ -320,8 +320,8 @@ type CommandPrivateReason =
   // topic group.
   | "data kept"
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope
-  // claims it too, or, on a reset, because the claims could not be read. The
-  // removal verbs own it on their own rows, like `stale workflow command`, so it is named here for the proof.
+  // claims it too. The removal verbs own it on their own rows, like
+  // `stale workflow command`, so it is named here for the proof.
   | "workflow kept"
   // SCOPE-01 / D-01: the cross-scope qualifier the lifecycle verbs join to
   // `not installed` on an absent-target row. Owned by those verbs' own

@@ -1377,13 +1377,15 @@ async function unstageMaterializedMember(
     return undefined;
   }
 
+  const { cwd, readWorkflowClaims } = options.ledgerOptionsFor(member);
   const outcome = await seam.cascadeUnstagePlugin(
     member.name,
     member.marketplace,
     options.locations,
     installed,
-    options.ledgerOptionsFor(member).cwd,
+    cwd,
     planWorkflowUndo,
+    readWorkflowClaims,
   );
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,

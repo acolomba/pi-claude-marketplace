@@ -1904,14 +1904,17 @@ export function workflowClaimantWords(claimant: WorkflowClaimant): string {
  * that `claimant` uses too, or may use, and the installation record of
  * `claimant` cannot be read. Without it nobody can tell which names it claims,
  * so the operation is refused. A reset reads a record of an earlier release and
- * rebuilds it, and for one it cannot read it names the next step.
+ * rebuilds it, and for one it cannot read it names the next step. `unchanged`
+ * is what the refusal left alone: one plugin, or the whole scope of a reset,
+ * which the user then resets again.
  */
 export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError {
   readonly reason = "unreadable";
   readonly claimant: WorkflowClaimant;
-  constructor(claimant: WorkflowClaimant) {
+  constructor(claimant: WorkflowClaimant, unchanged: "plugin" | "scope" = "plugin") {
+    const again = unchanged === "scope" ? " Then reset this scope again." : "";
     super(
-      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. ${claimantResetAdvice(claimant)}, which repairs it or says what stops it.`,
+      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and this ${unchanged} was not changed. ${claimantResetAdvice(claimant)}, which repairs it or says what stops it.${again}`,
     );
     this.name = "WorkflowClaimsUnreadableError";
     this.claimant = claimant;

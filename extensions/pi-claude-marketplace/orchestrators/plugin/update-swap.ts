@@ -306,8 +306,8 @@ export interface ThreePhaseArgsBase {
   /** D-SI-02: how the two saved workflow folders relate. Production omits it; tests answer for it. */
   readonly relateWorkflowDirs?: typeof workflowDirsRelation;
   /**
-   * D-SI-02: reads the workflow names the other scope claims. Production omits
-   * it; tests answer for it.
+   * D-SI-02: reads the workflow names the other scope claims, as on
+   * `InstallLedgerOptions`. The rebuild of a reset passes reset's own reader.
    */
   readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }

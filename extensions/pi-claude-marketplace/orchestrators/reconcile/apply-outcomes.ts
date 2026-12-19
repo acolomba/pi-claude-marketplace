@@ -93,9 +93,8 @@ export interface PluginOutcomeBase extends OutcomeBase {
   /**
    * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
    * disable, and by reset, when the removal left a workflow file of this plugin
-   * in place, because another scope claims it too, or, on a reset, because the
-   * claims could not be read. The row then says `workflow kept` last. Present only when true
-   * (NREG-01).
+   * in place, because another scope claims it too. The row then says
+   * `workflow kept` last. Present only when true (NREG-01).
    */
   readonly workflowKept?: true;
 }

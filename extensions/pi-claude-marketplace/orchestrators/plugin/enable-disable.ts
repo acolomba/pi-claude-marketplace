@@ -147,6 +147,7 @@ import type { withLockedStateTransaction } from "../../transaction/with-state-gu
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { cascadeUnstagePlugin } from "../marketplace/shared.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type { RecordDeclarations } from "./dependency-index.ts";
 import type {
   InstallFailureCapture,
@@ -314,6 +315,8 @@ export interface EnableDisablePluginOptions {
    * clones nothing and reads it nowhere.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }
 
 /**
@@ -496,6 +499,9 @@ async function materializeEnableRoot(
       env: opts.env,
       // D-SG-19: a clone that is gone re-clones over the command's context.
       transportContext: opts.transportContext,
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
     },
     capture,
   );
@@ -980,7 +986,7 @@ interface EnableCascadeHydratableMember {
  */
 async function unstageBackToDisabled(
   transaction: EnableDisableTransaction,
-  cwd: string,
+  opts: Pick<EnableDisablePluginOptions, "cwd" | "readWorkflowClaims">,
   locations: ScopedLocations,
   state: ExtensionState,
   marketplace: string,
@@ -998,8 +1004,9 @@ async function unstageBackToDisabled(
     marketplace,
     locations,
     installedNow,
-    cwd,
+    opts.cwd,
     planWorkflowUndo,
+    opts.readWorkflowClaims,
   );
   // AFILE-04: kept even when a later slot fails, because the MCP slot already
   // rewrote the file. AVAR-04: the variable notices of the removed servers go.
@@ -1093,6 +1100,9 @@ function buildEnableCascadeMemberPhase(
             env: opts.env,
             // D-SG-19: the member shares the root's transport context.
             transportContext: opts.transportContext,
+            ...(opts.readWorkflowClaims !== undefined && {
+              readWorkflowClaims: opts.readWorkflowClaims,
+            }),
           },
           capture,
         );
@@ -1138,7 +1148,7 @@ function buildEnableCascadeMemberPhase(
 
       await unstageBackToDisabled(
         transaction,
-        opts.cwd,
+        opts,
         locations,
         state,
         member.marketplace,
@@ -1208,7 +1218,7 @@ function buildEnableRootPhase(
 
       await unstageBackToDisabled(
         transaction,
-        opts.cwd,
+        opts,
         locations,
         state,
         opts.marketplace,
@@ -1853,6 +1863,8 @@ async function runDisableBranch(
     locations,
     installed,
     opts.cwd,
+    undefined,
+    opts.readWorkflowClaims,
   );
   // AFILE-04: both arms keep the cascade's notices, because a later slot can
   // fail after the MCP slot rewrote the file.

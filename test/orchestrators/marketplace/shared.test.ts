@@ -67,6 +67,7 @@ import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/typ
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PluginRecord = MarketplaceRecord["plugins"][string];
 type PlanWorkflows = NonNullable<Parameters<typeof cascadeUnstagePlugin>[5]>;
+type ReadClaims = NonNullable<Parameters<typeof cascadeUnstagePlugin>[6]>;
 
 interface NotificationExpectation {
   readonly message: string;
@@ -545,15 +546,16 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   assert.equal(await readFile(outsidePath, "utf8"), "outside bytes\n");
 });
 
-test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope claims and reports it as kept, not dropped", async (t) => {
+test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the given reader finds claimed and reports it as kept, not dropped", async (t) => {
   // arrange
   const { cwd, locations } = await createProjectScope(t, "cascade-workflows-kept");
   const keptPath = await seedWorkflowEnvelope(locations, "sample:greet");
   const removedPath = await seedWorkflowEnvelope(locations, "sample:wave");
   const keptBytes = await readFile(keptPath);
   const record = pluginRecord({ workflows: ["sample:greet", "sample:wave"] });
+  const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
   const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
-  when(() => planWorkflows(cwd, "project", record)).thenResolve({
+  when(() => planWorkflows(cwd, "project", record, undefined, readClaims)).thenResolve({
     previousWorkflowNames: ["sample:greet", "sample:wave"],
     keep: new Set(["sample:greet"]),
   });
@@ -566,6 +568,7 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
     record,
     cwd,
     planWorkflows,
+    readClaims,
   );
 
   // assert
@@ -584,6 +587,7 @@ test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the other scope
   assert.deepStrictEqual(await readFile(keptPath), keptBytes);
   await assert.rejects(() => stat(removedPath), { code: "ENOENT" });
   verify(planWorkflows);
+  verify(readClaims);
 });
 
 test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflows may not be removed", async (t) => {
@@ -597,7 +601,7 @@ test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflo
   const record = pluginRecord({ skills: ["sample-skill"], workflows: ["sample:greet"] });
   const refusal = new WorkflowClaimsUnreadableError("user");
   const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
-  when(() => planWorkflows(cwd, "project", record)).thenReject(refusal);
+  when(() => planWorkflows(cwd, "project", record, undefined, undefined)).thenReject(refusal);
 
   // act
   const outcome = await cascadeUnstagePlugin(

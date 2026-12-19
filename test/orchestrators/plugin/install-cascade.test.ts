@@ -1023,62 +1023,79 @@ test("AFILE-04 a member undo that unstages from a commented mcp-adapter.json rep
   );
 });
 
-test("WISO-04: a member undo keeps the workflow file the user scope claims and removes the others", async (t) => {
-  // arrange: with the default agent folder at home, both scopes save their
-  // workflows in one folder, and the user's record claims one of bar's names
-  const { home } = await createHermeticEnvironment(t, "install-cascade-undo-kept-");
-  delete process.env.PI_CODING_AGENT_DIR;
-  const state = await seedMarketplace(home, ["bar", "foo"]);
-  const locations = locationsFor("project", home);
-  await mkdir(locations.workflowsSavedDir, { recursive: true });
-  const greetPath = await locations.workflowArtifactPath("bar:greet");
-  await writeFile(greetPath, "greet bytes\n");
-  await writeFile(await locations.workflowArtifactPath("bar:wave"), "wave bytes\n");
-  const refusal = new Error("root ledger refused");
-  const seam: InstallCascadeLedgerSeam = {
-    runInstallLedger: async (memberState, memberLocations, options, capture, transaction) => {
-      if (options.plugin === "foo") {
-        throw refusal;
-      }
+/** Saves `state` as the record of the user scope whose agent folder is in `home`. */
+function saveUserRecord(home: string, state: ExtensionState): Promise<void> {
+  return saveState(locationsFor("user", home).extensionRoot, state);
+}
 
-      const ledgerResult = await runInstallLedger(
-        memberState,
-        memberLocations,
-        options,
-        capture,
-        transaction,
-      );
-      const record = memberState.marketplaces[MARKETPLACE]?.plugins.bar;
-      assert.ok(record !== undefined);
-      record.resources.workflows = ["bar:greet"];
-      await saveState(locationsFor("user", home).extensionRoot, memberState);
-      record.resources.workflows = ["bar:greet", "bar:wave"];
-      return ledgerResult;
+for (const { claim, saveClaim, reader } of [
+  { claim: "the user scope claims", saveClaim: saveUserRecord, reader: {} },
+  {
+    claim: "the caller's reader finds claimed",
+    saveClaim: () => Promise.resolve(),
+    reader: {
+      readWorkflowClaims: () =>
+        Promise.resolve({ kind: "read" as const, names: new Set(["bar:greet"]) }),
     },
-    cascadeUnstagePlugin,
-  };
+  },
+]) {
+  test(`WISO-04: a member undo keeps the workflow file ${claim} and removes the others`, async (t) => {
+    // arrange: with the default agent folder at home, both scopes save their
+    // workflows in one folder, and one of bar's names is claimed
+    const { home } = await createHermeticEnvironment(t, "install-cascade-undo-kept-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    const state = await seedMarketplace(home, ["bar", "foo"]);
+    const locations = locationsFor("project", home);
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    const greetPath = await locations.workflowArtifactPath("bar:greet");
+    await writeFile(greetPath, "greet bytes\n");
+    await writeFile(await locations.workflowArtifactPath("bar:wave"), "wave bytes\n");
+    const refusal = new Error("root ledger refused");
+    const seam: InstallCascadeLedgerSeam = {
+      runInstallLedger: async (memberState, memberLocations, options, capture, transaction) => {
+        if (options.plugin === "foo") {
+          throw refusal;
+        }
 
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
-    ledgerOptionsFor: ledgerOptionsFor(home),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
-    seam,
+        const ledgerResult = await runInstallLedger(
+          memberState,
+          memberLocations,
+          options,
+          capture,
+          transaction,
+        );
+        const record = memberState.marketplaces[MARKETPLACE]?.plugins.bar;
+        assert.ok(record !== undefined);
+        record.resources.workflows = ["bar:greet"];
+        await saveClaim(home, memberState);
+        record.resources.workflows = ["bar:greet", "bar:wave"];
+        return ledgerResult;
+      },
+      cascadeUnstagePlugin,
+    };
+
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
+      ledgerOptionsFor: (member) => ({ ...ledgerOptionsFor(home)(member), ...reader }),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+      seam,
+    });
+
+    // assert
+    assert.strictEqual(cascade.kind, "member-failed");
+    assert.strictEqual(cascade.error, refusal);
+    assert.deepStrictEqual(cascade.rollbackPartials, []);
+    assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), ["bar:greet.json"]);
+    assert.strictEqual(await readFile(greetPath, "utf8"), "greet bytes\n");
+    assert.deepStrictEqual(state.marketplaces[MARKETPLACE]?.plugins, {});
   });
-
-  // assert
-  assert.strictEqual(cascade.kind, "member-failed");
-  assert.strictEqual(cascade.error, refusal);
-  assert.deepStrictEqual(cascade.rollbackPartials, []);
-  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), ["bar:greet.json"]);
-  assert.strictEqual(await readFile(greetPath, "utf8"), "greet bytes\n");
-  assert.deepStrictEqual(state.marketplaces[MARKETPLACE]?.plugins, {});
-});
+}
 
 test("D-03-07 a member installed BEFORE the run survives a later member's failure", async (t) => {
   // arrange: `bar` predates the run and `baz` is declared but absent from the

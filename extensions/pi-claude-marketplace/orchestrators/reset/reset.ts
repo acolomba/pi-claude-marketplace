@@ -8,6 +8,7 @@ import { runScopeIsolated } from "../reconcile/read-pass.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
+import { readOtherScopeClaims } from "./sweep.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
@@ -228,7 +229,11 @@ async function dropCompletionCaches(
   }
 }
 
-/** D-NBC-03: runs apply's step code for the scope. */
+/**
+ * D-NBC-03: runs apply's step code for the scope. D-SI-02: its steps read the
+ * other claimants' workflow names with reset's own reader, as the sweep did, so
+ * a record of an earlier release refuses no plugin the sweep removed (RST-06).
+ */
 async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
   const { opts } = run;
   await run.composition.rebuildScope(
@@ -239,6 +244,7 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
       hooksRouting: opts.hooksRouting,
       completionCache: opts.completionCache,
       transportContext: run.transportContext,
+      readWorkflowClaims: readOtherScopeClaims,
     },
     scope,
     run.accumulators,
@@ -442,7 +448,10 @@ export function createResetScopes(composition: {
     },
   ) => Promise<SweepResult | undefined>;
   readonly rebuildScope: (
-    opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+    opts: ApplyReconcileOptions & {
+      readonly transportContext: PluginTransportContext;
+      readonly readWorkflowClaims: typeof readOtherScopeClaims;
+    },
     scope: Scope,
     accumulators: ScopePassAccumulators,
   ) => Promise<void>;

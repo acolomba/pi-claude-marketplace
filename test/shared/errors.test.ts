@@ -3625,6 +3625,18 @@ describe("WorkflowFolderSharedError", () => {
 });
 
 describe("WorkflowClaimsUnreadableError", () => {
+  test("D-SI-02: for a whole scope, says that the scope was not changed and to reset it again", () => {
+    // arrange
+    const expectedMessage =
+      "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin reset --scope project, which repairs it or says what stops it. Then reset this scope again.";
+
+    // act
+    const error = new WorkflowClaimsUnreadableError("project", "scope");
+
+    // assert
+    assert.strictEqual(error.message, expectedMessage);
+  });
+
   for (const { claimant, expectedMessage } of [
     {
       claimant: "project",

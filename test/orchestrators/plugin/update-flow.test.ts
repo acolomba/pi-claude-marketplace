@@ -15093,6 +15093,49 @@ test("D-26: convergePlugin moves a path-source plugin to the catalog version in 
   });
 });
 
+test("D-SI-02: convergePlugin reads the other claims with the target's reader", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-converge-claims-");
+    try {
+      // arrange
+      const { user } = await seedUserWorkflowUpdate(cwd);
+      const refusal = new WorkflowClaimsUnreadableError("project");
+
+      // act
+      const outcome = await convergeOperations().convergePlugin({
+        plugin: "hello",
+        marketplace: "mp",
+        scope: "user",
+        cwd,
+        partial: false,
+        mcpImplementation: "none",
+        rematerialize: false,
+        readWorkflowClaims: () => Promise.resolve({ kind: "unreadable" }),
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.0.0",
+        notes: [`${refusal.message}\n\ncause: ${refusal.message}`],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        reasons: ["unreadable"],
+        cause: refusal,
+      });
+      assert.strictEqual(
+        (await loadState(user.extensionRoot)).marketplaces.mp?.plugins.hello?.version,
+        "1.0.0",
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 test("APPLY1-01 / WR-3: convergePlugin collects clones through the target's collector when it names one", async () => {
   await withHermeticHome(async () => {
     // arrange -- the record names a commit the path-source candidate drops, so

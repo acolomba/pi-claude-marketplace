@@ -1189,11 +1189,6 @@ for (const { other, text, kept } of [
     kept: [],
   },
   { other: "has no state.json", text: undefined, kept: [] },
-  {
-    other: "has a state.json that cannot be read",
-    text: "{not json",
-    kept: ["p:deploy", "p:status"],
-  },
 ]) {
   test(`WISO-04: in one workflow folder, a sweep keeps ${kept.length} of 2 workflows when the other scope ${other}`, async (t) => {
     // arrange
@@ -1215,6 +1210,69 @@ for (const { other, text, kept } of [
       (await readdir(locations.workflowsSavedDir)).sort(),
       kept.map((name) => `${name}.json`),
     );
+    assert.deepStrictEqual(options.outcomes, []);
+  });
+}
+
+for (const { scope, other, again } of [
+  { scope: "project", other: "user", again: "reset --scope user" },
+  { scope: "user", other: "project", again: "reset --scope project" },
+] as const) {
+  test(`D-SI-02 / RST-06: in one workflow folder, a ${scope} sweep of an enabled workflow refuses with one row and changes no byte while the ${other} scope's state.json cannot be read`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "reset-sweep-claims-unreadable-");
+    const locations = locationsFor(scope, cwd);
+    await seedTwoWorkflows(locations);
+    await rm(locations.baseConfigJsonPath);
+    await writeUnder(locationsFor(other, cwd).extensionRoot, { "state.json": "{not json" });
+    const before = await treeOf(locations.scopeRoot);
+    const options = { ...sweepOptions(locations), cwd, relateWorkflowDirs: sharedWorkflowDirs };
+
+    // act
+    const result = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(result, undefined);
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+    assert.deepStrictEqual(options.outcomes, [
+      {
+        kind: "invalid-block",
+        scope,
+        basename: "state.json",
+        reason: "unreadable",
+        cause: new Error(
+          `the state.json of the ${other} scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin ${again}, which repairs it or says what stops it. Then reset this scope again.`,
+        ),
+      },
+    ]);
+  });
+}
+
+for (const { holding, seed } of [
+  { holding: "no workflow", seed: (cwd: string) => recordedState(cwd) },
+  {
+    holding: "a disabled workflow only",
+    seed: (cwd: string) => {
+      const state = recordedState(cwd, { p: ["p:deploy"] });
+      state.marketplaces.mp!.plugins.p!.enabled = false;
+      return state;
+    },
+  },
+]) {
+  test(`D-SI-02: in one workflow folder, a scope that holds ${holding} sweeps although the other scope's state.json cannot be read`, async (t) => {
+    // arrange
+    const locations = await createScope(t, "claims-unreadable-swept");
+    const cwd = path.dirname(locations.scopeRoot);
+    await seedPopulatedScope(locations, seed(cwd));
+    await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": "{not json" });
+    const options = { ...sweepOptions(locations), relateWorkflowDirs: sharedWorkflowDirs };
+
+    // act
+    const result = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(result?.kind, "swept");
+    assert.strictEqual(await pathExists(locations.stateJsonPath), false);
     assert.deepStrictEqual(options.outcomes, []);
   });
 }

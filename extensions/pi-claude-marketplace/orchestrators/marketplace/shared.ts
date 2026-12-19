@@ -60,7 +60,7 @@ import { type ContentReason } from "../../shared/notification-types.ts";
 import { type MarketplaceRows, type Single } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { createPluginTransportContext } from "../github-transport.ts";
-import { planWorkflowRemoval } from "../workflow-claims.ts";
+import { type otherScopeWorkflowClaims, planWorkflowRemoval } from "../workflow-claims.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
 import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
@@ -534,7 +534,8 @@ function droppedMcpServers(
  * same folder, so `planWorkflows` says which of the record's workflow files go
  * and which stay. It is asked before the first removal: when it refuses, the
  * plugin fails with everything in place. An undo passes `planWorkflowUndo`,
- * which never refuses.
+ * which never refuses. `readClaims` reads the other claimants' records, as on
+ * `InstallLedgerOptions`.
  */
 export async function cascadeUnstagePlugin(
   plugin: string,
@@ -543,6 +544,7 @@ export async function cascadeUnstagePlugin(
   installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
   cwd: string,
   planWorkflows: typeof planWorkflowRemoval = planWorkflowRemoval,
+  readClaims?: typeof otherScopeWorkflowClaims,
 ): Promise<UnstageOutcome> {
   const dropped = {
     skills: [] as string[],
@@ -556,7 +558,13 @@ export async function cascadeUnstagePlugin(
   let writtenMcpFiles: readonly McpWrittenFile[] = [];
 
   try {
-    const workflowRemoval = await planWorkflows(cwd, locations.scope, installedPlugin);
+    const workflowRemoval = await planWorkflows(
+      cwd,
+      locations.scope,
+      installedPlugin,
+      undefined,
+      readClaims,
+    );
     const skillsResult = await unstagePluginSkills({
       locations,
       previousSkillNames: installedPlugin.resources.skills,

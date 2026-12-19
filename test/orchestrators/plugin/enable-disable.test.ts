@@ -69,6 +69,7 @@ import type {
   EnableDisablePluginOptions,
   EnableDisablePluginOutcome,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts";
+import type { otherScopeWorkflowClaims } from "../../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
@@ -2886,6 +2887,109 @@ test("D-SI-02: the undo of a failed enable never refuses: it keeps every file wh
     assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
     const { plugins } = (await loadState(path.dirname(statePath))).marketplaces["acme-plugins"]!;
     assert.strictEqual(plugins["foo-plugin"]!.enabled, false);
+  });
+});
+
+/** A reader of the other claims that finds the workflow `greet` of `foo-plugin`. */
+const claimsGreet: typeof otherScopeWorkflowClaims = () =>
+  Promise.resolve({ kind: "read", names: new Set(["foo-plugin:greet"]) });
+
+test("D-SI-02: a disable keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+
+    // act
+    await setPluginEnabled({
+      ...args,
+      ctx: makeCtx(home).ctx,
+      enable: false,
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+  });
+});
+
+test("D-SI-02: the undo of a failed enable keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        writeConfigEntries: () => Promise.reject(new Error("config write denied")),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+
+    // act
+    await enable({
+      ...args,
+      ctx: makeCtx(home).ctx,
+      enable: true,
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+  });
+});
+
+test("D-SI-02: an enable gives the caller's reader of the other claims to the root's and every re-enabled member's ledger", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const received: { readonly plugin: string; readonly given: boolean }[] = [];
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger(state, locations, options, capture) {
+          received.push({
+            plugin: options.plugin,
+            given: options.readWorkflowClaims === claimsGreet,
+          });
+          return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(
+            state,
+            locations,
+            options,
+            capture,
+          );
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+
+    // act
+    await enable({
+      ctx: makeCtx(cwd).ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(received, [
+      { plugin: "b", given: true },
+      { plugin: "a", given: true },
+    ]);
   });
 });
 

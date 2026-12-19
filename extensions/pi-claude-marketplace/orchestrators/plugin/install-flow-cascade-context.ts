@@ -65,6 +65,8 @@ export interface CascadeInstallOptions {
   readonly cloneCacheSeam?: InstallCloneCacheSeam;
   /** D-SG-18: the command's GitHub transport context, shared by every member. */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   readonly tagProbe?: CascadeTagProbe;
   readonly marketplaceTagProbe?: CascadeMarketplaceTagProbe;
 }
@@ -81,7 +83,13 @@ export interface CascadeTransaction {
  */
 export type InstallLedgerCallerOptions = Pick<
   CascadeInstallOptions,
-  "ctx" | "run" | "mapModel" | "partial" | "cloneCacheSeam" | "transportContext"
+  | "ctx"
+  | "run"
+  | "mapModel"
+  | "partial"
+  | "cloneCacheSeam"
+  | "transportContext"
+  | "readWorkflowClaims"
 >;
 
 /**
@@ -94,7 +102,8 @@ export type InstallLedgerCallerOptions = Pick<
  * The entrypoint options divide in two, and the split is the contract.
  *
  * Cascade-wide, deliberately: `mapModel`, `partial`, `cloneCacheSeam` and the
- * transport context. `--map-model` states how the user wants generated
+ * transport context, and the reader of the other claimants' records (D-SI-02).
+ * `--map-model` states how the user wants generated
  * agents written and `--partial` states which resolver gate the user accepts,
  * and a cascade that applied either to the plugin the user typed but not to
  * the plugins installed with it would produce one install under two policies.
@@ -171,6 +180,9 @@ export function buildInstallLedgerOptions(
     removalOps,
     env,
     ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+    ...(opts.readWorkflowClaims !== undefined && {
+      readWorkflowClaims: opts.readWorkflowClaims,
+    }),
     marketplaceAdd: core.marketplaceAdd,
     addedMarketplaces: core.addedMarketplaces,
   };

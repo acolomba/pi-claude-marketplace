@@ -186,6 +186,7 @@ import type {
   PluginUpdateOutcome,
   ScopeDependencyInstallFn,
 } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type {
   PerEntryOutcome,
   PluginConvergedOutcome,
@@ -224,7 +225,21 @@ type ApplyRunOptions = ApplyReconcileOptions & {
    * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
    */
   readonly installAsDeclared?: boolean;
+  /**
+   * D-SI-02: how every placement and removal of the run reads the workflow
+   * names that the other claimants hold. The reset rebuild passes reset's own
+   * reader, because the other record can be of an earlier release. The `apply`
+   * command leaves it unset, so `otherScopeWorkflowClaims` reads them.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 };
+
+/** The run's reader of the other claimants' workflow names, spread only when set (D-SI-02). */
+function claimsReaderOf(opts: ApplyRunOptions): Pick<ApplyRunOptions, "readWorkflowClaims"> {
+  return opts.readWorkflowClaims === undefined
+    ? {}
+    : { readWorkflowClaims: opts.readWorkflowClaims };
+}
 
 /**
  * Apply one plan's marketplacesToRemove bucket. NO outer lock around the
@@ -654,6 +669,7 @@ async function applyPluginInstalls(
       // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
       ...(op.configSource === "local" && { local: true }),
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const landed = pushInstallOutcomes(opts, op, result, transportContext.notes, outcomes);
     installed ||= landed;
@@ -871,6 +887,7 @@ async function applyDependencyInstalls(
       declarers: op.declarers,
       ...(op.requirers !== undefined && { requirers: op.requirers }),
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const { notes } = transportContext;
 
@@ -1106,6 +1123,7 @@ async function applyPluginToggles(
       scope: op.scope,
       notifications: { mode: "orchestrated" },
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const clone = cloneNoteOf(transportContext.notes, `${op.plugin}@${op.marketplace}`);
 
@@ -1249,6 +1267,7 @@ async function applyDependencyDisables(
       enable: false,
       scope: op.scope,
       notifications: { mode: "orchestrated" },
+      ...claimsReaderOf(opts),
     });
 
     if (result.status === "disabled") {
@@ -1902,6 +1921,7 @@ async function runStep(
     // WR-3: a held-down record's clones are collected once its enable is known.
     ...(step.enable !== undefined && { cleanupClones: deferCollection(collect) }),
     transportContext,
+    ...claimsReaderOf(opts),
   });
   const clone = cloneNoteOf(transportContext.notes, pluginKey(move));
   const enable = step.enable;
@@ -2611,12 +2631,17 @@ export function createApplyReconcile(
  * notification: the caller reports through `reportApplyPasses`. Its installs
  * install as declared and write no config (RST-07). A throw reaches the
  * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
- * The caller passes the run's one transport context in `opts` (D-SG-18).
+ * The caller passes the run's one transport context in `opts` (D-SG-18), and the
+ * reader of the other claimants' workflow names (D-SI-02). That reader lies
+ * behind the reset boundary (RMV-07), so this module cannot import it.
  */
 export function createRebuildScopePass(
   composition: ReconcileStateReader & { readonly restoreDeferredPin?: DeferredPinRestore },
 ): (
-  opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+  opts: ApplyReconcileOptions & {
+    readonly transportContext: PluginTransportContext;
+    readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+  },
   scope: Scope,
   accumulators: ScopePassAccumulators,
 ) => Promise<void> {
