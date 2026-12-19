@@ -1289,12 +1289,15 @@ describe("a typed start on a model", () => {
     const record = typedRecord(level, { effort: "high", limits: [] }, HAIKU);
     await record.messageStarted(REVIEW, FAUX);
     level.pick(OPUS);
+    level.choose("medium");
+    record.modelSelected(OPUS);
 
     // act
     await record.settle(level.model());
 
     // assert
     assert.deepStrictEqual(level.calls.slice(4), [
+      `entry ${JSON.stringify({ state: "open", restore: "low", set: "medium" })}`,
       "set low",
       `entry ${JSON.stringify({ state: "closed" })}`,
     ]);
