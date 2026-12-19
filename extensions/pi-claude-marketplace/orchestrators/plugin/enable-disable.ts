@@ -965,11 +965,11 @@ interface EnableCascadeHydratableMember {
  */
 async function unstageBackToDisabled(
   transaction: EnableDisableTransaction,
+  cwd: string,
   locations: ScopedLocations,
   state: ExtensionState,
   marketplace: string,
   plugin: string,
-  key: string,
   mcpConfigNotices: McpConfigNotice[],
 ): Promise<void> {
   const marketplaceRecord = ownValue(state.marketplaces, marketplace);
@@ -983,6 +983,7 @@ async function unstageBackToDisabled(
     marketplace,
     locations,
     installedNow,
+    cwd,
   );
   // AFILE-04: kept even when a later slot fails, because the MCP slot already
   // rewrote the file. AVAR-04: the variable notices of the removed servers go.
@@ -994,7 +995,7 @@ async function unstageBackToDisabled(
   });
   if (!outcome.ok) {
     applyPartialCascadeFold(installedNow, outcome.dropped);
-    throw outcome.cause ?? new Error(`Rollback of "${key}" did not complete.`);
+    throw outcome.cause ?? new Error(`Rollback of "${plugin}@${marketplace}" did not complete.`);
   }
 
   setOwn(
@@ -1121,11 +1122,11 @@ function buildEnableCascadeMemberPhase(
 
       await unstageBackToDisabled(
         transaction,
+        opts.cwd,
         locations,
         state,
         member.marketplace,
         member.name,
-        member.key,
         run.mcpConfigNotices,
       );
     },
@@ -1191,11 +1192,11 @@ function buildEnableRootPhase(
 
       await unstageBackToDisabled(
         transaction,
+        opts.cwd,
         locations,
         state,
         opts.marketplace,
         opts.plugin,
-        rootKey,
         run.mcpConfigNotices,
       );
     },
@@ -1835,6 +1836,7 @@ async function runDisableBranch(
     opts.marketplace,
     locations,
     installed,
+    opts.cwd,
   );
   // AFILE-04: both arms keep the cascade's notices, because a later slot can
   // fail after the MCP slot rewrote the file.

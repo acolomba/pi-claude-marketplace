@@ -1081,7 +1081,7 @@ for (const { label, cause, expected } of [
     const locations = locationsFor("project", environment.cwd);
     const seam: InstallCascadeLedgerSeam = {
       runInstallLedger,
-      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed) =>
+      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed, memberCwd) =>
         plugin === "bar"
           ? Promise.resolve({
               ok: false,
@@ -1095,7 +1095,7 @@ for (const { label, cause, expected } of [
               },
               ...(cause !== undefined && { cause }),
             })
-          : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed),
+          : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed, memberCwd),
     };
 
     // act
@@ -1146,7 +1146,7 @@ test("RESV-06 an unstage that dropped part of its inventory keeps the record hon
           return ledgerResult;
         },
       ),
-    cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed) =>
+    cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed, memberCwd) =>
       plugin === "bar"
         ? Promise.resolve({
             ok: false,
@@ -1160,7 +1160,7 @@ test("RESV-06 an unstage that dropped part of its inventory keeps the record hon
             },
             cause: new Error("unstage denied"),
           })
-        : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed),
+        : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed, memberCwd),
   };
 
   // act
@@ -1214,9 +1214,9 @@ for (const { label, materializedMarketplace } of [
                 ranges: [],
               }),
             }),
-      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed) => {
+      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed, memberCwd) => {
         unstaged.push(`${plugin}@${marketplace}`);
-        return cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed);
+        return cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed, memberCwd);
       },
     };
 
@@ -3701,9 +3701,9 @@ test("EDEP-03 an undo whose re-enabled member's record is gone by rollback time 
         summary: unmaterializedSummary(locations, environment.cwd, closureMember("bar")),
       });
     },
-    cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed) => {
+    cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed, memberCwd) => {
       unstaged.push(`${plugin}@${marketplace}`);
-      return cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed);
+      return cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed, memberCwd);
     },
   };
 
@@ -3760,7 +3760,7 @@ for (const { label, cause, expected } of [
         options.plugin === "foo"
           ? Promise.reject(refusal)
           : runInstallLedger(memberState, memberLocations, options, capture, transaction),
-      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed) =>
+      cascadeUnstagePlugin: (plugin, marketplace, memberLocations, installed, memberCwd) =>
         plugin === "bar"
           ? Promise.resolve({
               ok: false,
@@ -3774,7 +3774,7 @@ for (const { label, cause, expected } of [
               },
               ...(cause !== undefined && { cause }),
             })
-          : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed),
+          : cascadeUnstagePlugin(plugin, marketplace, memberLocations, installed, memberCwd),
     };
 
     // act

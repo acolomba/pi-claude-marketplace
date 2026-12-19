@@ -212,6 +212,12 @@ export interface CommitWorkflowsOptions {
 export interface UnstageWorkflowsInput {
   readonly locations: ScopedLocations;
   readonly previousWorkflowNames: readonly string[];
+  /**
+   * D-SI-02: the names whose files must stay, because another scope that saves
+   * its workflows in the same folder may hold them. Without it, no name is
+   * kept.
+   */
+  readonly keep?: ReadonlySet<string>;
 }
 
 /**
@@ -230,6 +236,8 @@ export interface UnstageWorkflowFailure {
 /** Result of `unstagePluginWorkflows`. */
 export interface UnstageWorkflowsResult {
   readonly removedNames: readonly string[];
+  /** D-SI-02: the recorded names that `keep` held back, in record order. */
+  readonly keptNames: readonly string[];
   readonly warnings: readonly string[];
   /**
    * Names whose unlink failed for a reason other than ENOENT. Required rather

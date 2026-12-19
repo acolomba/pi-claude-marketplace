@@ -1358,7 +1358,7 @@ async function unstageMaterializedMember(
   options: InstallCascadeOptions,
   seam: InstallCascadeLedgerSeam,
   run: CascadeRun,
-  member: Pick<ClosureMember, "key" | "name" | "marketplace">,
+  member: ResolvedCascadeMember,
 ): Promise<
   | {
       readonly marketplaceRecord: ExtensionState["marketplaces"][string];
@@ -1381,6 +1381,7 @@ async function unstageMaterializedMember(
     member.marketplace,
     options.locations,
     installed,
+    options.ledgerOptionsFor(member).cwd,
   );
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,

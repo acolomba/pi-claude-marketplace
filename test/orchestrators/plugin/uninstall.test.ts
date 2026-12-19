@@ -4559,10 +4559,11 @@ test("retry proof: uninstall: a normalized cascade rejection mutates nothing and
         marketplace,
         cascadeLocations,
         record,
+        commandCwd,
       ) =>
         cascadeReject.enabled
           ? rejectNonError("cascade rejected without an Error")
-          : cascadeUnstagePlugin(plugin, marketplace, cascadeLocations, record);
+          : cascadeUnstagePlugin(plugin, marketplace, cascadeLocations, record, commandCwd);
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -7281,9 +7282,9 @@ function cascadeFailingFor(
   cause: Error | undefined,
   dropped: Partial<Awaited<ReturnType<typeof cascadeUnstagePlugin>>["dropped"]> = {},
 ): typeof cascadeUnstagePlugin {
-  return (name, marketplace, locations, installed) => {
+  return (name, marketplace, locations, installed, cwd) => {
     if (name !== plugin) {
-      return cascadeUnstagePlugin(name, marketplace, locations, installed);
+      return cascadeUnstagePlugin(name, marketplace, locations, installed, cwd);
     }
 
     return Promise.resolve({
@@ -7565,12 +7566,12 @@ function corruptingLocalOn(
   plugin: string,
   locations: ReturnType<typeof locationsFor>,
 ): typeof cascadeUnstagePlugin {
-  return async (name, marketplace, scopeLocations, installed) => {
+  return async (name, marketplace, scopeLocations, installed, cwd) => {
     if (name === plugin) {
       await writeFile(locations.localConfigJsonPath, "{ not json", "utf8");
     }
 
-    return cascadeUnstagePlugin(name, marketplace, scopeLocations, installed);
+    return cascadeUnstagePlugin(name, marketplace, scopeLocations, installed, cwd);
   };
 }
 
@@ -7604,6 +7605,37 @@ test("PRUNECFG-01: uninstall --prune deletes each removed dependency's enabled: 
         },
       );
       assert.deepStrictEqual(await recordedInventory(locations), {});
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("WISO-04: uninstall --prune hands its working folder to the removal of the plugin and of each dependency", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-prune-folder-"));
+    try {
+      // arrange
+      await seedPruneLayers(locationsFor("project", cwd), cwd, {});
+      const { ctx, run } = makeCtx();
+      const folders: [plugin: string, cwd: string][] = [];
+
+      // act
+      await uninstallXWithPrune(ctx, run, cwd, (name, marketplace, locations, record, folder) => {
+        folders.push([name, folder]);
+        return cascadeUnstagePlugin(name, marketplace, locations, record, folder);
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        folders.sort(([left], [right]) => left.localeCompare(right)),
+        [
+          ["d1", cwd],
+          ["d2", cwd],
+          ["o", cwd],
+          ["x", cwd],
+        ],
+      );
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

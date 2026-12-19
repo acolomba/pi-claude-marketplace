@@ -307,6 +307,7 @@ export function createPrunePlugin(
           members = await sweepOrphans({
             snapshot,
             initiallyGone: new Set<string>(),
+            cwd: options.cwd,
             locations,
             keepData: false,
             cascade:

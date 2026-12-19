@@ -909,6 +909,7 @@ function buildMemberFailedRow(member: IndexedRecord, cause: Error): PluginFailed
  */
 async function removeDependencyMember(args: {
   readonly member: IndexedRecord;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly keepData: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
@@ -916,7 +917,13 @@ async function removeDependencyMember(args: {
 }): Promise<PrunedMember> {
   const { member } = args;
   const marketplace = member.marketplace.name;
-  const outcome = await args.cascade(member.plugin, marketplace, args.locations, member.record);
+  const outcome = await args.cascade(
+    member.plugin,
+    marketplace,
+    args.locations,
+    member.record,
+    args.cwd,
+  );
   if (outcome.ok) {
     args.transaction.commitPluginRemoval(member.marketplace, { plugin: member.plugin });
     return {
@@ -975,6 +982,7 @@ async function removeDependencyMember(args: {
 export async function sweepOrphans(args: {
   readonly snapshot: DeclarationSnapshot;
   readonly initiallyGone: ReadonlySet<string>;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly keepData: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
@@ -1621,7 +1629,7 @@ async function runUninstallOutcome(
 
       // PU-1 ordering enforced INSIDE cascadeUnstagePlugin (D-03:
       // skills -> commands -> agents -> mcp).
-      const localOutcome = await cascade(plugin, marketplace, locations, installed);
+      const localOutcome = await cascade(plugin, marketplace, locations, installed, cwd);
       retiredWorkflowCommand = localOutcome.dropped.workflows.length > 0;
       mcpConfigNotices.push(...(localOutcome.mcpConfigNotices ?? []));
 
@@ -1666,6 +1674,7 @@ async function runUninstallOutcome(
           ...(await sweepOrphans({
             snapshot,
             initiallyGone: new Set([primaryKey]),
+            cwd,
             locations,
             keepData,
             cascade,

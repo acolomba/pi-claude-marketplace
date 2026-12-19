@@ -18,8 +18,8 @@
 //   - cascadeUnstagePlugin (D-02, D-03): per-plugin hand-rolled
 //     try/catch envelope that composes the 6 bridge unstage*
 //     primitives in PU-1 order (skills → commands → agents → hooks
-//     → mcp → workflows). Reused by plugin uninstall -- preserve the
-//     public signature.
+//     → mcp → workflows). Reused by every removal and rollback of a
+//     plugin, plugin uninstall included.
 //
 //   - resolveScopeFromState (MR-1): cross-scope ambiguity funnel.
 //     Throws MarketplaceNotFoundError or MarketplaceAmbiguousScopeError
@@ -59,6 +59,7 @@ import { type ContentReason } from "../../shared/notification-types.ts";
 import { type MarketplaceRows, type Single } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { createPluginTransportContext } from "../github-transport.ts";
+import { workflowKeepFor } from "../workflow-claims.ts";
 
 import type { UnstageAgentFailure } from "../../bridges/agents/types.ts";
 import type { UnstageWorkflowFailure } from "../../bridges/workflows/types.ts";
@@ -411,6 +412,13 @@ export interface UnstageOutcome {
    * non-empty, on success and on failure, like `mcpConfigNotices`.
    */
   readonly writtenMcpFiles?: readonly McpWrittenFile[];
+  /**
+   * D-SI-02: the plugin's workflows whose files stay, because the other scope
+   * saves in the same folder and claims them too, or its claims could not be
+   * read. Never in `dropped.workflows`. Set only when non-empty, and only on
+   * success.
+   */
+  readonly keptWorkflows?: readonly string[];
 }
 
 /**
@@ -508,8 +516,8 @@ function droppedMcpServers(
  * D-02: hand-rolled per-plugin cascade. PU-1 order (skills → commands →
  * agents → hooks → MCP → workflows). D-03 fail-fast: the FIRST bridge throw halts THIS
  * plugin and the plugin lands in failedPlugins[] in the caller; already
- * unstaged resources stay unstaged (bridges are idempotent). Plugin
- * uninstall reuses this primitive -- preserve the signature.
+ * unstaged resources stay unstaged (bridges are idempotent). Every removal
+ * and rollback of a plugin reuses this primitive, plugin uninstall included.
  *
  * AG-5 foreign-content: the agents bridge does NOT throw on foreign
  * content -- it preserves the index row and reports via `result.failed[]`.
@@ -520,12 +528,17 @@ function droppedMcpServers(
  * WLIF-03: the workflows bridge takes the same strict opt-in for the same
  * reason -- it accumulates per-name failures rather than throwing, and the
  * names it could not remove identify executable files left on disk.
+ *
+ * D-SI-02 / WISO-04: the two scopes of `cwd` can save their workflows in one
+ * folder, so `keepFor` says which of the record's workflow files stay.
  */
 export async function cascadeUnstagePlugin(
   plugin: string,
   marketplace: string,
   locations: ScopedLocations,
   installedPlugin: ExtensionState["marketplaces"][string]["plugins"][string],
+  cwd: string,
+  keepFor: typeof workflowKeepFor = workflowKeepFor,
 ): Promise<UnstageOutcome> {
   const dropped = {
     skills: [] as string[],
@@ -599,9 +612,11 @@ export async function cascadeUnstagePlugin(
     // source: the source may have changed since the install, and the envelope
     // on disk is the one the record names. Envelopes live outside every scope
     // root, so nothing else will ever find them.
+    const previousWorkflowNames = installedPlugin.resources.workflows;
     const workflowsResult = await unstagePluginWorkflows({
       locations,
-      previousWorkflowNames: installedPlugin.resources.workflows,
+      previousWorkflowNames,
+      keep: await keepFor(cwd, locations.scope, previousWorkflowNames),
     });
     dropped.workflows = [...workflowsResult.removedNames];
 
@@ -622,6 +637,7 @@ export async function cascadeUnstagePlugin(
       dropped: freezeDropped(dropped),
       ...mcpConfigNoticesMember(mcpConfigNotices),
       ...writtenMcpFilesMember(writtenMcpFiles),
+      ...(workflowsResult.keptNames.length > 0 && { keptWorkflows: workflowsResult.keptNames }),
     });
   } catch (err) {
     let failure: unknown = err;

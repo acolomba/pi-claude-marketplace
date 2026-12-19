@@ -664,7 +664,8 @@ async function installPluginWithTransaction(
   const disableCascade = composeInstallDisableCascade({
     hooksRouting,
     now: () => new Date().toISOString(),
-    unstagePlugin: cascadeUnstagePlugin,
+    unstagePlugin: (name, owner, pluginLocations, record) =>
+      cascadeUnstagePlugin(name, owner, pluginLocations, record, cwd),
   });
 
   // Captured-on-throw context for the catch block (populated by

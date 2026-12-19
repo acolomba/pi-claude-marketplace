@@ -135,6 +135,13 @@ const unstageWorkflowsInput: UnstageWorkflowsInput = {
 } satisfies UnstageWorkflowsInput;
 void unstageWorkflowsInput;
 
+const unstageWorkflowsInputWithKeep: UnstageWorkflowsInput = {
+  locations: undefined!,
+  previousWorkflowNames: ["acme:greet", "acme:shared"],
+  keep: new Set(["acme:shared"]),
+} satisfies UnstageWorkflowsInput;
+void unstageWorkflowsInputWithKeep;
+
 const unstageWorkflowFailure: UnstageWorkflowFailure = {
   name: "acme:blocked",
   reason: "EISDIR: illegal operation on a directory",
@@ -143,6 +150,7 @@ void unstageWorkflowFailure;
 
 const unstageWorkflowsResult: UnstageWorkflowsResult = {
   removedNames: ["acme:greet"],
+  keptNames: ["acme:shared"],
   warnings: [],
   failed: [unstageWorkflowFailure],
 } satisfies UnstageWorkflowsResult;
@@ -172,9 +180,18 @@ void workflowEnvelopeWithoutScript;
 // @ts-expect-error an unstage result always exposes the names it could not remove
 const unstageWorkflowsResultWithoutFailed: UnstageWorkflowsResult = {
   removedNames: [],
+  keptNames: [],
   warnings: [],
 };
 void unstageWorkflowsResultWithoutFailed;
+
+// @ts-expect-error an unstage result always exposes the names whose files stay
+const unstageWorkflowsResultWithoutKept: UnstageWorkflowsResult = {
+  removedNames: [],
+  warnings: [],
+  failed: [],
+};
+void unstageWorkflowsResultWithoutKept;
 
 // @ts-expect-error an unstage failure always explains why the name survived
 const unstageWorkflowFailureWithoutReason: UnstageWorkflowFailure = {
@@ -232,8 +249,12 @@ void (true satisfies IsMutableArray<PreparedWorkflowsStaged["_previousNames"]>);
 void (true satisfies IsMutableArray<PreparedWorkflowsStaged["_renamePairs"]>);
 // @ts-expect-error unstage input previous names are a readonly array
 void (true satisfies IsMutableArray<UnstageWorkflowsInput["previousWorkflowNames"]>);
+// @ts-expect-error unstage input kept names are a readonly set
+void unstageWorkflowsInputWithKeep.keep?.add;
 // @ts-expect-error unstage result removed names are a readonly array
 void (true satisfies IsMutableArray<UnstageWorkflowsResult["removedNames"]>);
+// @ts-expect-error unstage result kept names are a readonly array
+void (true satisfies IsMutableArray<UnstageWorkflowsResult["keptNames"]>);
 // @ts-expect-error unstage result warnings are a readonly array
 void (true satisfies IsMutableArray<UnstageWorkflowsResult["warnings"]>);
 // @ts-expect-error unstage result failures are a readonly array

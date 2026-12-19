@@ -43,6 +43,7 @@ import { loadMergedScopeConfig } from "../../../extensions/pi-claude-marketplace
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
+  saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -98,9 +99,9 @@ function countingTransaction(): {
   const calls = { cascadeUnstage: 0, save: 0 };
   const transaction: EnableDisableTransaction = {
     ...REAL_ENABLE_DISABLE_TRANSACTION,
-    async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+    async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
       calls.cascadeUnstage += 1;
-      return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+      return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
     },
     async withLockedStateTransaction(locations, run) {
       return withLockedStateTransaction(locations, async (tx) => {
@@ -2472,6 +2473,47 @@ test("WLIF-05: a disable takes every recorded envelope off disk", async () => {
       "foo-plugin:greet",
       "foo-plugin:wave",
     ]);
+  });
+});
+
+/**
+ * Records the plugin of `seedWorkflowRoundTrip` in the project scope of the
+ * home folder too, enabled and claiming `workflows`.
+ */
+async function claimWorkflowsInHomeProject(
+  home: string,
+  workflows: readonly string[],
+): Promise<void> {
+  const { statePath } = await writeUserState(home, {
+    marketplaceName: "acme-plugins",
+    pluginName: "foo-plugin",
+    disabled: false,
+    scope: "project",
+  });
+  const state = await loadState(path.dirname(statePath));
+  state.marketplaces["acme-plugins"]!.plugins["foo-plugin"]!.resources.workflows = [...workflows];
+  await saveState(path.dirname(statePath), state);
+}
+
+test("WISO-04: a disable in a shared workflow folder keeps the file the project scope claims and removes the others", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    const greetPath = path.join(savedDir, "foo-plugin:greet.json");
+    const greetBytes = await readFile(greetPath);
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+
+    // act
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: false });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    assert.deepStrictEqual(await readFile(greetPath), greetBytes);
   });
 });
 
@@ -7713,7 +7755,7 @@ test("EDEP-01: a rollback partial on the idempotent-root path threads into the f
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -7729,7 +7771,7 @@ test("EDEP-01: a rollback partial on the idempotent-root path threads into the f
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(
@@ -8303,7 +8345,7 @@ test("CR-05: a member's undo folds a partial unstage failure and rethrows it as 
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -8319,7 +8361,7 @@ test("CR-05: a member's undo folds a partial unstage failure and rethrows it as 
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(
@@ -8388,7 +8430,7 @@ test("CR-05: a member's undo whose unstage failure carries no cause still rethro
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -8403,7 +8445,7 @@ test("CR-05: a member's undo whose unstage failure carries no cause still rethro
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(

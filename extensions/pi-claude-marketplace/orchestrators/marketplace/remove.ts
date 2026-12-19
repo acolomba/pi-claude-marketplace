@@ -418,6 +418,7 @@ async function cascadePluginsInPlace(args: {
   readonly record: { plugins: Record<string, ExtensionPluginRow> };
   readonly entries: readonly (readonly [string, ExtensionPluginRow])[];
   readonly marketplace: string;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly cascade: typeof cascadeUnstagePlugin;
   readonly successfullyUnstaged: string[];
@@ -427,7 +428,7 @@ async function cascadePluginsInPlace(args: {
   const { record, marketplace, locations, cascade, successfullyUnstaged, failedPlugins } = args;
   for (const [pluginName, plugin] of args.entries) {
     // eslint-disable-next-line no-await-in-loop -- each unstage rewrites the shared agents index and mcp-adapter.json
-    const outcome = await cascade(pluginName, marketplace, locations, plugin);
+    const outcome = await cascade(pluginName, marketplace, locations, plugin, args.cwd);
     args.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
     if (outcome.ok) {
       successfullyUnstaged.push(pluginName);
@@ -911,6 +912,7 @@ async function runRemoveLockBody(args: {
   const removal = {
     record,
     marketplace: opts.name,
+    cwd: opts.cwd,
     locations,
     cascade,
     successfullyUnstaged,

@@ -2494,6 +2494,37 @@ for (const { title, plugins, shape, unstaged, remaining, expectedMessage } of [
   });
 }
 
+test("WISO-04: a remove hands its working folder to the removal of each plugin and dependency", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: ALPHA_DECLARED, local: BETA_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord(), lib: dependencyRecord() },
+  );
+  const folders: [plugin: string, cwd: string][] = [];
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: (plugin, _marketplace, _locations, _record, commandCwd) => {
+      folders.push([plugin, commandCwd]);
+      return Promise.resolve({ ok: true, dropped: emptyDropped() });
+    },
+    declarationIndex: syntheticIndex({
+      "alpha@tools": ["lib@tools"],
+      "beta@tools": [],
+      "lib@tools": [],
+    }),
+  });
+
+  // assert
+  assert.deepStrictEqual(folders, [
+    ["alpha", cwd],
+    ["lib", cwd],
+  ]);
+  notification.verifyInteractions();
+});
+
 for (const { holder, title } of [
   { holder: "beta@tools", title: "a plugin the other file declares" },
   { holder: "app@upstream", title: "a plugin of another marketplace" },
