@@ -35,14 +35,22 @@ async function filesUnder(dir: string): Promise<string[]> {
   }
 }
 
+function projectSavedDirectory(world: ScenarioWorld): string {
+  return path.join(world.tokens.projectDir, ".pi", "workflows", "saved");
+}
+
 Then(
   "the saved workflows directory of the project holds these files:",
   async function (this: ScenarioWorld, table: DataTable) {
-    const saved = path.join(this.tokens.projectDir, ".pi", "workflows", "saved");
-    assert.deepStrictEqual(
-      [["file"], ...(await filesUnder(saved)).map((file) => [file])],
-      table.raw(),
-    );
+    const files = await filesUnder(projectSavedDirectory(this));
+    assert.deepStrictEqual([["file"], ...files.map((file) => [file])], table.raw());
+  },
+);
+
+Then(
+  "the saved workflows directory of the project holds no files",
+  async function (this: ScenarioWorld) {
+    assert.deepStrictEqual(await filesUnder(projectSavedDirectory(this)), []);
   },
 );
 
