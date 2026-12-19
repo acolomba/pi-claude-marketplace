@@ -79,10 +79,11 @@ describe("directoryIdentity", () => {
     assert.deepStrictEqual(identity, { kind: "exists", real: folder, dev, ino });
   });
 
-  test("resolves a missing folder under an existing parent to the parent's real path and its name", async (t) => {
+  test("resolves a missing folder under an existing parent to the parent's real path, device, and inode, and its name", async (t) => {
     // arrange
     const root = await createRoot(t, "missing-leaf");
     await mkdir(path.join(root, "project"));
+    const { dev, ino } = await stat(path.join(root, "project"), { bigint: true });
 
     // act
     const identity = await directoryIdentity(path.join(root, "project", ".pi"));
@@ -91,12 +92,16 @@ describe("directoryIdentity", () => {
     assert.deepStrictEqual(identity, {
       kind: "missing",
       canonical: path.join(root, "project", ".pi"),
+      dev,
+      ino,
+      tail: ".pi",
     });
   });
 
   test("resolves a folder whose parent is missing too through the nearest existing parent", async (t) => {
     // arrange
     const root = await createRoot(t, "missing-tail");
+    const { dev, ino } = await stat(root, { bigint: true });
 
     // act
     const identity = await directoryIdentity(path.join(root, "project", ".pi"));
@@ -105,6 +110,9 @@ describe("directoryIdentity", () => {
     assert.deepStrictEqual(identity, {
       kind: "missing",
       canonical: path.join(root, "project", ".pi"),
+      dev,
+      ino,
+      tail: path.join("project", ".pi"),
     });
   });
 
@@ -115,12 +123,19 @@ describe("directoryIdentity", () => {
     const link = path.join(root, "alias");
     await mkdir(project);
     await symlink(project, link);
+    const { dev, ino } = await stat(project, { bigint: true });
 
     // act
     const identity = await directoryIdentity(path.join(link, ".pi"));
 
     // assert
-    assert.deepStrictEqual(identity, { kind: "missing", canonical: path.join(project, ".pi") });
+    assert.deepStrictEqual(identity, {
+      kind: "missing",
+      canonical: path.join(project, ".pi"),
+      dev,
+      ino,
+      tail: ".pi",
+    });
   });
 
   test("cannot tell a dangling link", async (t) => {
@@ -226,7 +241,20 @@ describe("directoryRelation", () => {
   const labels = { user: "user folder", project: "project folder" } as const;
   const agent = { kind: "exists", real: "/home/u/.pi/agent", dev: 7n, ino: 11n } as const;
   const piFolder = { kind: "exists", real: "/home/u/.pi", dev: 7n, ino: 10n } as const;
-  const missingPi = { kind: "missing", canonical: "/x/.pi" } as const;
+  const missingPi = {
+    kind: "missing",
+    canonical: "/x/.pi",
+    dev: 7n,
+    ino: 20n,
+    tail: ".pi",
+  } as const;
+  const missingAgent = {
+    kind: "missing",
+    canonical: "/home/u/.pi/agent",
+    dev: piFolder.dev,
+    ino: piFolder.ino,
+    tail: "agent",
+  } as const;
   const loop = { kind: "uncertain", reason: "ELOOP" } as const;
 
   for (const { pair, user, project, expectedRelation } of [
@@ -251,13 +279,43 @@ describe("directoryRelation", () => {
     {
       pair: "two missing folders with one canonical path",
       user: missingPi,
-      project: { kind: "missing", canonical: "/x/.pi" },
+      project: { ...missingPi },
       expectedRelation: { kind: "shared" },
+    },
+    {
+      pair: "two missing folders whose one parent two mounts reach (ISO-02)",
+      user: missingPi,
+      project: { ...missingPi, canonical: "/mnt/x/.pi" },
+      expectedRelation: { kind: "shared" },
+    },
+    {
+      pair: "two missing folders of one name under two parents",
+      user: missingPi,
+      project: { ...missingPi, canonical: "/y/.pi", ino: 21n },
+      expectedRelation: { kind: "distinct" },
+    },
+    {
+      pair: "two missing folders of one name under parents with one inode on two devices",
+      user: missingPi,
+      project: { ...missingPi, canonical: "/y/.pi", dev: 8n },
+      expectedRelation: { kind: "distinct" },
+    },
+    {
+      pair: "one missing path whose parent is made between the two checks",
+      user: { ...missingPi, canonical: "/x/.pi/workflows/saved", tail: ".pi/workflows/saved" },
+      project: { ...missingPi, canonical: "/x/.pi/workflows/saved", ino: 22n, tail: "saved" },
+      expectedRelation: { kind: "shared" },
+    },
+    {
+      pair: "an existing folder and a missing folder inside it",
+      user: piFolder,
+      project: missingAgent,
+      expectedRelation: { kind: "distinct" },
     },
     {
       pair: "two missing folders whose paths share a prefix, /x/.pi and /x/.pi-other",
       user: missingPi,
-      project: { kind: "missing", canonical: "/x/.pi-other" },
+      project: { ...missingPi, canonical: "/x/.pi-other", tail: ".pi-other" },
       expectedRelation: { kind: "distinct" },
     },
     {
@@ -274,14 +332,14 @@ describe("directoryRelation", () => {
     },
     {
       pair: "one path, missing for the user and then made before the project's check",
-      user: { kind: "missing", canonical: "/home/u/.pi/agent" },
+      user: missingAgent,
       project: agent,
       expectedRelation: { kind: "shared" },
     },
     {
       pair: "one path, missing for the project and then made before the user's check",
       user: agent,
-      project: { kind: "missing", canonical: "/home/u/.pi/agent" },
+      project: missingAgent,
       expectedRelation: { kind: "shared" },
     },
     {

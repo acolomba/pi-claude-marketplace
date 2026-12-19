@@ -4,9 +4,13 @@
 // roots can be one folder through a link, through a linked parent of a folder
 // that does not exist yet, or because the agent folder is spelled as this
 // project's `.pi` folder. Two spellings name one folder when their device and
-// inode numbers match, or, for a folder that does not exist yet, when the
-// nearest existing parent resolves to one path. No string prefix decides
-// anything, so a folder and a folder inside it stay two folders.
+// inode numbers match. A folder that does not exist yet has none, so there the
+// numbers of the nearest existing parent and the missing part of the path must
+// match. One folder can have two real paths, as with a bind mount. No string
+// prefix decides anything, so a folder and a folder inside it stay two folders.
+//
+// One case is not seen: where the file system ignores letter case, two missing
+// parts that differ only in case read as two folders until the folder exists.
 //
 // What cannot be told is `uncertain`: a dangling link, a link loop, a file
 // where a folder should be, a folder that cannot be read, or a path that is
@@ -17,10 +21,20 @@ import path from "node:path";
 
 import { errorMessage, isErrnoException } from "../shared/errors.ts";
 
-/** What a folder path names: a folder, a folder still to be made, or nothing that can be told. */
+/**
+ * What a folder path names: a folder, a folder still to be made, or nothing that
+ * can be told. For a folder still to be made, `dev` and `ino` are of its nearest
+ * existing parent, and `tail` is the path from there.
+ */
 export type DirectoryIdentity =
   | { readonly kind: "exists"; readonly real: string; readonly dev: bigint; readonly ino: bigint }
-  | { readonly kind: "missing"; readonly canonical: string }
+  | {
+      readonly kind: "missing";
+      readonly canonical: string;
+      readonly dev: bigint;
+      readonly ino: bigint;
+      readonly tail: string;
+    }
   | { readonly kind: "uncertain"; readonly reason: string };
 
 const DANGLING_LINK = "dangling link";
@@ -68,12 +82,16 @@ async function resolveMissing(
 async function resolveFrom(current: string, tail: readonly string[]): Promise<DirectoryIdentity> {
   try {
     const real = await realpath(current);
-    if (tail.length > 0) {
-      return { kind: "missing", canonical: path.join(real, ...tail) };
-    }
-
     const { dev, ino } = await stat(real, { bigint: true });
-    return { kind: "exists", real, dev, ino };
+    return tail.length > 0
+      ? {
+          kind: "missing",
+          canonical: path.join(real, ...tail),
+          dev,
+          ino,
+          tail: path.join(...tail),
+        }
+      : { kind: "exists", real, dev, ino };
   } catch (error: unknown) {
     return canWalkUp(error, current) ? resolveMissing(current, tail) : uncertain(error);
   }
@@ -82,8 +100,8 @@ async function resolveFrom(current: string, tail: readonly string[]): Promise<Di
 /**
  * Resolves the absolute folder path `dir`: an existing folder to its real path
  * and its device and inode numbers, and a missing one to the real path of its
- * nearest existing parent joined with the missing part. Reads only; never
- * throws.
+ * nearest existing parent joined with the missing part, with that parent's
+ * numbers. Reads only; never throws.
  */
 export async function directoryIdentity(dir: string): Promise<DirectoryIdentity> {
   if (!path.isAbsolute(dir)) {
@@ -99,16 +117,19 @@ function pathOf(identity: ToldIdentity): string {
   return identity.kind === "exists" ? identity.real : identity.canonical;
 }
 
-// Two identities name one folder when their device and inode numbers are
-// equal. While one of the folders is missing, they do when their paths are
-// equal. That includes one path that was missing for the first check and then
-// made before the second (D-SI-02).
+// Two existing folders are one when their device and inode numbers are equal.
+// Two missing ones are when the numbers of their nearest existing parents and
+// the missing parts are equal. While one of the folders is missing, equal paths
+// name one folder too. Another process can make the folder, or a parent of it,
+// after the first check and before the second (D-SI-02).
 function sameDirectory(a: ToldIdentity, b: ToldIdentity): boolean {
+  const oneInode = a.dev === b.dev && a.ino === b.ino;
   if (a.kind === "exists" && b.kind === "exists") {
-    return a.dev === b.dev && a.ino === b.ino;
+    return oneInode;
   }
 
-  return pathOf(a) === pathOf(b);
+  const oneMissingPart = a.kind === "missing" && b.kind === "missing" && a.tail === b.tail;
+  return (oneInode && oneMissingPart) || pathOf(a) === pathOf(b);
 }
 
 /**

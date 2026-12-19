@@ -98,6 +98,25 @@ test("ISO-06: the default agent folder inside the .pi folder of a project at hom
   assert.deepStrictEqual(relation, { kind: "distinct" });
 });
 
+test("ISO-02: two missing scope roots whose one parent two mounts reach are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "scope-roots-mounts-");
+  const userRoot = path.join(environment.home, "project", ".pi");
+  const projectRoot = path.join(environment.cwd, ".pi");
+  process.env.PI_CODING_AGENT_DIR = userRoot;
+  const parent = { kind: "missing", dev: 1n, ino: 2n, tail: ".pi" } as const;
+  const identify = mock<Identify>({ exactParams: true, name: "identify" });
+  when(() => identify(userRoot)).thenResolve({ ...parent, canonical: userRoot });
+  when(() => identify(projectRoot)).thenResolve({ ...parent, canonical: projectRoot });
+
+  // act
+  const relation = await scopeRootsRelation(environment.cwd, identify);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+  verify(identify);
+});
+
 for (const { scope, user, project } of [
   {
     scope: "user",

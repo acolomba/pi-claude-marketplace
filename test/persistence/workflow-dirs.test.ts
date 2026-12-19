@@ -145,6 +145,24 @@ test("WISO-01: with the variable unset, the workflow folder of a project outside
   assert.deepStrictEqual(relation, { kind: "distinct" });
 });
 
+test("WISO-01: two missing workflow folders whose one parent two mounts reach are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "workflow-dirs-mounts-");
+  const userDir = path.join(environment.agentDir, "workflows", "saved");
+  const projectDir = path.join(environment.cwd, ".pi", "workflows", "saved");
+  const parent = { kind: "missing", dev: 1n, ino: 2n, tail: "saved" } as const;
+  const identify = mock<Identify>({ exactParams: true, name: "identify" });
+  when(() => identify(userDir)).thenResolve({ ...parent, canonical: userDir });
+  when(() => identify(projectDir)).thenResolve({ ...parent, canonical: projectDir });
+
+  // act
+  const relation = await workflowDirsRelation(environment.cwd, identify);
+
+  // assert
+  assert.deepStrictEqual(relation, { kind: "shared" });
+  verify(identify);
+});
+
 for (const { side, user, project } of [
   { side: "user", user: { kind: "uncertain", reason: "ELOOP" }, project: EXISTING },
   { side: "project", user: EXISTING, project: { kind: "uncertain", reason: "ELOOP" } },
