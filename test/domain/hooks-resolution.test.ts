@@ -324,6 +324,32 @@ test("HTYP-01: records a type mismatch without marking hooks unsupported or mate
   });
 });
 
+test("D-RG9-02: a prompt hook on Notification records a type mismatch and stays supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    Notification: [
+      { matcher: "idle_prompt", hooks: [{ type: "prompt", prompt: "Check the idle session." }] },
+    ],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "Notification", matcher: "idle_prompt", handlerType: "prompt" }],
+    hooksDeclaredEvents: ["Notification"],
+  });
+});
+
 test("HTYP-01: keeps a command hook supported beside a type mismatch", async () => {
   // arrange
   const resolution = emptyResolution();
