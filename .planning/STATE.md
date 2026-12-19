@@ -4,16 +4,16 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
-status: planning
-stopped_at: Phase 08 complete, ready to plan Phase 09
-last_updated: "2026-12-19T15:30:44.234Z"
+status: executing
+stopped_at: Phase 09 planned in seven plans, ready to execute
+last_updated: "2026-12-19T18:38:41.073Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 08 complete and verified; Phase 09 is next, and the human verification of Phase 6 is still open
-state_head: 31c43a83838536c45adcb325cf92324557a2d02b
+last_activity_desc: Phase 09 planned in seven plans and plan-checked; the human verification of Phase 6 is still open
+state_head: c6719236a7b358111570d716ebbc09055cfd11d5
 progress:
   total_phases: 17
   completed_phases: 7
-  total_plans: 69
+  total_plans: 76
   completed_plans: 69
   percent: 41
 ---
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: Not started
-Status: Ready to plan. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Phase 08 complete: two review and fix passes, 17 of 17 threats closed, validation with one gap filled, and verification passed 15 of 15; FMRUN-07 is complete, and D-RG8-01 to D-RG8-06 with seven accepted risks wait for the maintainer
+Plan: 0 of 7
+Status: Ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Phase 09 planned: seven plans for HEVT-09, two plan-check passes (two blockers found and fixed), and D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -1700,7 +1700,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-19T13:07:34.838Z
-Stopped at: Phase 08 complete, ready to plan Phase 09
+Stopped at: Phase 09 planned in seven plans, ready to execute
 Resume file: None
 
 ### Phase 2 completion-helper notes
