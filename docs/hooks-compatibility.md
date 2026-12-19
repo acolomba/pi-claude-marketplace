@@ -226,6 +226,8 @@ One more statement comes from a read of Pi's source and was not measured:
 
 As upstream, the hooks also run for your own templates and skills. They do not run for input that an extension sends, such as a skill that the model starts through a tool. They do not run for a built-in Pi command or an extension's command, and they do not run in a pi-subagents child. Each typed line runs the hooks once, after the `UserPromptSubmit` hooks, as upstream. When a `UserPromptSubmit` hook blocks the line, no `UserPromptExpansion` hook runs. The hooks see the line before an alias expands.
 
+A typed line of a skill or command that you may not type (`user-invocable` is not true) is refused before any hook. So it runs neither `UserPromptSubmit` nor `UserPromptExpansion` hooks, as in Claude Code (D-RG8-01, `features/skill/typed-refusal.feature:92`). See [Skills and commands that you may not type](skills-commands-compatibility.md#skills-and-commands-that-you-may-not-type).
+
 The stdin holds `session_id`, `transcript_path`, `cwd`, `hook_event_name`, and these fields (D-PG6-19):
 
 | Field            | Value                                                                                                                                                                             |
