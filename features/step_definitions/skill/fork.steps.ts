@@ -321,3 +321,19 @@ Then(
     );
   },
 );
+
+// D-RG7-06: one row per distinct requester and model of the real fork's
+// provider requests, sorted by requester, then by model.
+Then(
+  "the provider requests of the real fork name these models:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const pairs = realFork(this).providerRequests.map(({ requester, model }) =>
+      JSON.stringify([requester, String(model)]),
+    );
+    const rows = [...new Set(pairs)]
+      .map((pair) => JSON.parse(pair) as [string, string])
+      .sort(([a, x], [b, y]) => a.localeCompare(b) || x.localeCompare(y));
+    assert.deepStrictEqual([["requester", "model"], ...rows], table.raw());
+    this.markTurnCompared();
+  },
+);

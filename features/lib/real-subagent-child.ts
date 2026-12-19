@@ -20,7 +20,9 @@
  * Every Pi, and every child it starts, selects a scripted OpenAI-compatible
  * provider that this module serves on the loopback address, with a dummy
  * key. Its environment is the harness allowlist, which holds no provider
- * credential and no base address, and Pi runs offline. The provider answers
+ * credential and no base address, and Pi runs offline. The provider declares
+ * the default model `scripted` and a second model `claude-haiku-5-5`, and
+ * answers any other model with an HTTP 400 error. The provider answers
  * a request with the next tool call of the script whose marker the request's
  * last user text holds, and with the text `Done.` past it, or with an HTTP
  * 400 error `stub model error` for the task of an agent whose final model
@@ -28,7 +30,7 @@
  * bracketed token looked up whole, so an agent whose name begins with
  * another agent's name never gets that agent's script. It keeps each
  * request's model, last user text, and tool names, never a system prompt
- * or a header, and a run fails unless every request named its one model.
+ * or a header, and a run fails unless every request named a declared model.
  *
  * `runRealSubagentChild` has the main Pi's model call pi-subagents'
  * `subagent` tool for each agent in turn, naming no launch mode, so the
@@ -127,9 +129,12 @@ const NOTICE_QUIET_MS = process.platform === "darwin" ? 4_500 : QUIET_MS;
 // How long a process of the fixture may take to exit after its Pi stopped.
 const EXIT_TIMEOUT_MS = 10_000;
 
-// The provider the fixture's Pis select, its one model, and its dummy key.
+// The provider the fixture's Pis select, its default model, its second
+// model, which a skill's `model: haiku` resolves to (D-RG7-06), and its dummy key.
 const PROVIDER = "pg3-loopback";
 const MODEL = "scripted";
+const EXTRA_MODEL = "claude-haiku-5-5";
+const MODELS: readonly string[] = [MODEL, EXTRA_MODEL];
 const DUMMY_KEY = "pg3-dummy-key";
 
 const MARKETPLACE = "fixtures";
@@ -335,6 +340,14 @@ export interface RealForkObservation extends MainObservation {
   readonly notices: readonly string[];
   /** The run id of each run that a completion notice names, in order. */
   readonly noticeRunIds: readonly string[];
+  /** Who sent each provider request, by the fork's marker, and the model it named, in order. */
+  readonly providerRequests: readonly ForkProviderRequest[];
+}
+
+/** One provider request of a real fork: the main Pi's or the fork child's, and its model. */
+export interface ForkProviderRequest {
+  readonly requester: "main pi" | "fork child";
+  readonly model: string | undefined;
 }
 
 /** What one run of `runConcurrentRealSubagentChildren` observed. */
@@ -505,7 +518,7 @@ async function startProvider(
       const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ProviderRequestBody;
       const received = receivedRequest(body);
       requests.push(received);
-      if (body.model !== MODEL) {
+      if (body.model === undefined || !MODELS.includes(body.model)) {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ error: { message: `no model ${String(body.model)}` } }));
         return;
@@ -517,7 +530,7 @@ async function startProvider(
         return;
       }
 
-      answer(response, MODEL, step, requests.length);
+      answer(response, body.model, step, requests.length);
     });
   });
   server.listen(0, "127.0.0.1");
@@ -667,7 +680,7 @@ async function createFixture(
   };
 }
 
-// The user's Pi configuration: the provider with its model, and the
+// The user's Pi configuration: the provider with its models, and the
 // extensions every Pi of the user loads, a child session included.
 async function writePiConfiguration(
   agentDir: string,
@@ -680,7 +693,7 @@ async function writePiConfiguration(
         baseUrl,
         api: "openai-completions",
         apiKey: DUMMY_KEY,
-        models: [{ id: MODEL }],
+        models: MODELS.map((id) => ({ id })),
       },
     },
   };
@@ -1146,13 +1159,13 @@ async function projectFiles(cwd: string): Promise<string[]> {
 }
 
 // What the run observed of the main Pi and the hooks, after asserting that
-// every provider request, of the main Pi and of each child, named the
-// scripted model.
+// every provider request, of the main Pi and of each child, named a model
+// that the provider declares.
 async function observeMain(run: MainRun): Promise<MainObservation> {
   assert.deepStrictEqual(
-    [...new Set(run.provider.requests.map(({ model }) => model))],
-    [MODEL],
-    "every provider request named the scripted model",
+    run.provider.requests.filter(({ model }) => model === undefined || !MODELS.includes(model)),
+    [],
+    "every provider request named a declared model",
   );
   return {
     startupSessionId: run.mainSession.startupId,
@@ -1353,6 +1366,10 @@ export async function runRealFork(options: RealForkOptions): Promise<RealForkObs
       forkMessages: customContents(records, "claude-fork-result"),
       notices: customContents(records, SUBAGENT_NOTICE_CUSTOM_TYPE),
       noticeRunIds: noticeRunIds(records),
+      providerRequests: run.provider.requests.map(({ marker, model }) => ({
+        requester: marker !== undefined && script.has(marker) ? "fork child" : "main pi",
+        model,
+      })),
     };
   });
 }

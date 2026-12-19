@@ -523,6 +523,24 @@ Feature: Skill run model
       """
     Then the stand-in received one background launch on the model "faux/claude-haiku-5-5"
 
+  @mcp
+  Scenario: A typed skill that forks in the background with a model runs its real child on that model
+    When the user types "/skill:demo-scan" in a real main pi session whose plugin, with a stub mcp server, holds the skill "scan" that forks to a child calling bash with "printf ok":
+      """
+      ---
+      name: scan
+      description: Scans the project.
+      context: fork
+      model: haiku
+      ---
+
+      Run printf ok, then reply Done.
+      """
+    Then the provider requests of the real fork name these models:
+      | requester  | model            |
+      | fork child | claude-haiku-5-5 |
+      | main pi    | scripted         |
+
   Scenario: The model's read of a skill that forks with a model runs its child on that model and keeps the session's model
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion    |
