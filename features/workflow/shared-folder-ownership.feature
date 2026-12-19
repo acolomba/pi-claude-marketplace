@@ -418,8 +418,8 @@ Feature: Workflow shared folder ownership
       | kind    | severity | needs reload | summary                        |
       | cascade | error    | false        | A plugin operation has failed. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain                                                                                                                                                           | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | 1.0.0 | 2.0.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures to repair it., workflow "demo:bye" is already installed by the project scope | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | 1.0.0 | 2.0.0   | workflow "demo:bye" is already installed by the project scope | false           |       |                  |
     Then the command result contains no absolute sandbox path
     Then the saved workflows directory of the project holds these files:
       | file            |
@@ -447,6 +447,39 @@ Feature: Workflow shared folder ownership
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 2.0.0   | true    |
+
+  Scenario: An update whose new workflow name a file of the user holds changes nothing of the plugin
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 2.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "bye" described as "Says goodbye." that returns "Goodbye from demo."
+    Given the user has saved the workflow file "demo:bye.json" in the project by hand, with this text:
+      """
+      {"name":"demo:bye","description":"Mine.","script":"return 1;"}
+      """
+    Given the files of the user scope are remembered
+    Given the saved workflow files of the project are remembered
+    When the user runs "/claude:plugin update demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | 1.0.0 | 2.0.0   | workflow "demo:bye" already exists, and no installation record this command could read claims it | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the files of the user scope are unchanged
+    Then the saved workflow files of the project are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
 
   Scenario: A project uninstall keeps a workflow the user also claims
     Given the marketplace "fixtures" is published as a dir source

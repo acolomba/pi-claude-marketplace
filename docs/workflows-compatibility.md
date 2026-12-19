@@ -373,7 +373,9 @@ The bridge picks one of five responses when it meets a workflow script, or a dec
 
 **A workflow name that is already taken also fails the whole plugin.** The bridge never replaces a saved workflow that another installation or the user placed at the same name. The row reads `{workflow name taken}`. Its text names the workflow and the scope or project that holds it, as in `workflow "demo:hello" is already installed by the project scope`, or says `workflow "demo:hello" already exists, and no installation record this command could read claims it`. Such a file can be yours, or one that an earlier failed command left. It shows no path. An install or enable that fails this way removes what it placed.
 
-An update to a version that adds a workflow finds a taken name late, after it replaced the plugin's skills, commands, agents, hooks, and MCP servers. It does not put those back. The record keeps the old version, and the row names the `reinstall` command to run.
+An update or reinstall to a version that adds a workflow with a taken name also fails with this reason, and nothing of the plugin changes: every component and the record keep the old version (scenario-measured, `features/workflow/shared-folder-ownership.feature`). Free the name, then run the command again.
+
+In one rare case the refusal comes late. If another process takes the name after the update checked it, the update has already replaced the plugin's skills, commands, agents, hooks, and MCP servers, and it does not put those back. The record keeps the old version, and the row names the `reinstall` command to run.
 
 ## Further reading
 

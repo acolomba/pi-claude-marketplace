@@ -1216,7 +1216,9 @@ describe("commitPreparedWorkflows", () => {
 
     // assert
     assert.ok(error instanceof Error);
-    assert.ok(error.message.startsWith('workflow "acme:greet" is a file this extension'));
+    assert.ok(
+      error.message.startsWith('workflow "acme:greet" already exists, and no installation'),
+    );
     assert.strictEqual(error.message.includes(`the only copy is at ${keptCopy} --`), true);
     assert.deepStrictEqual(placed, [[]]);
     assert.strictEqual(await readFile(greetTarget, "utf8"), "THEIRS\n");

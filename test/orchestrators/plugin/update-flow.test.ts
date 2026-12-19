@@ -13848,11 +13848,13 @@ const GREET_VERSION_A_SOURCE =
   'export const meta = { name: "greet", description: "does greet" };\n';
 
 /**
- * WR-03: the deterministic workflows-failure vehicle every case below drives.
+ * WR-03: the deterministic workflows-failure vehicle the cases below drive.
  *
- * Version A installs `greet`. Version B adds `wave`, and a FOREIGN envelope is
- * planted at version B's `hello:wave` target -- a name the pre-update record
- * does not hold. The bridge's ownership pre-check runs over the whole target
+ * Version A installs `greet`. Version B adds `wave`, and `takeName` plants a
+ * FOREIGN envelope at version B's `hello:wave` target -- a name the pre-update
+ * record does not hold. An envelope planted before the update refuses it before
+ * its intent mark (D-SI-02), so `takeNameAfterIntentMark` plants it just after
+ * the mark, where the workflows commit finds it. The bridge's ownership pre-check runs over the whole target
  * set BEFORE the first rename, so the commit refuses by class and provably
  * places nothing, which is what lets the same vehicle pin the record narrowing
  * as well as the failure's identity.
@@ -13864,6 +13866,7 @@ async function seedRefusedWorkflowUpdate(cwd: string): Promise<{
   readonly locations: ReturnType<typeof locationsFor>;
   readonly foreignPath: string;
   readonly foreignBytes: string;
+  readonly takeName: () => void;
 }> {
   const locations = locationsFor("project", cwd);
   const { marketplaceRoot, manifestPath } = await seedInstalledWorkflowPlugin({
@@ -13878,8 +13881,25 @@ async function seedRefusedWorkflowUpdate(cwd: string): Promise<{
   await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
   const foreignPath = path.join(locations.workflowsSavedDir, "hello:wave.json");
   const foreignBytes = '{"name":"hello:wave","script":"// hand-saved by the user\\n"}';
-  await writeFile(foreignPath, foreignBytes, "utf8");
-  return { locations, foreignPath, foreignBytes };
+  return {
+    locations,
+    foreignPath,
+    foreignBytes,
+    takeName: () => {
+      writeFileSync(foreignPath, foreignBytes);
+    },
+  };
+}
+
+/** Update operations that run `takeName` once, just after the intent mark is saved. */
+function takeNameAfterIntentMark(takeName: () => void) {
+  return observeStateTransition(
+    (state) =>
+      state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
+        "update-in-progress",
+      ) === true,
+    takeName,
+  );
 }
 
 test("CR-03: a refused workflows commit leaves the foreign file and restores the previous envelope", async () => {
@@ -13888,11 +13908,16 @@ test("CR-03: a refused workflows commit leaves the foreign file and restores the
     const previousCwd = process.cwd();
     try {
       // arrange
-      const { locations, foreignPath, foreignBytes } = await seedRefusedWorkflowUpdate(cwd);
+      const { locations, foreignPath, foreignBytes, takeName } =
+        await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      const outcome = await updateSinglePlugin("hello", "mp", "project");
+      const outcome = await takeNameAfterIntentMark(takeName).updateSinglePlugin(
+        "hello",
+        "mp",
+        "project",
+      );
 
       // assert
       assert.equal(outcome.partition, "failed");
@@ -13914,41 +13939,36 @@ test("CR-03: a refused workflows commit leaves the foreign file and restores the
   });
 });
 
-test("CR-01: the intent-mark union omits a name whose target holds foreign content", async () => {
+test("CR-01: an update never records a workflow name whose target holds foreign content already", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-workflows-foreign-union-");
     const previousCwd = process.cwd();
-    let unionDuringWindow: string[] | undefined;
     try {
-      // arrange -- the same refusal vehicle, read at the ONE moment that
-      // matters for this invariant: what a crash would leave on disk.
-      const { foreignPath, foreignBytes } = await seedRefusedWorkflowUpdate(cwd);
+      // arrange
+      const { locations, foreignPath, foreignBytes, takeName } =
+        await seedRefusedWorkflowUpdate(cwd);
+      takeName();
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      const savedStates: ExtensionState[] = [];
       const stateWatch = observeStateTransition(
-        (state) =>
-          state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
-            "update-in-progress",
-          ) === true,
         (state) => {
-          unionDuringWindow = [
-            ...(state.marketplaces["mp"]?.plugins["hello"]?.resources.workflows ?? []),
-          ];
+          savedStates.push(structuredClone(state));
+          return false;
         },
+        () => undefined,
       );
       process.chdir(cwd);
 
       // act
-      await stateWatch.updateSinglePlugin("hello", "mp", "project");
+      const outcome = await stateWatch.updateSinglePlugin("hello", "mp", "project");
 
-      // assert -- the PERSISTED record during the intent-mark window, not the
-      // narrowed one finalize writes afterwards. `hello:wave` names the user's
-      // own file, and the record is the only ownership claim an unstage reads:
-      // a name that lands here survives a crash in this window with nothing
-      // left to re-narrow it, and the next uninstall unlinks it by fiat.
-      assert.equal(stateWatch.fired(), true);
-      assert.deepEqual(unionDuringWindow, ["hello:greet"]);
-      // `hello:greet` proves the omission is the ownership probe and not a
-      // union that stopped widening: it is the plugin's own previous name, so
-      // its occupied target is owned and stays recorded.
+      // assert -- the record is the only ownership claim an unstage reads, so a
+      // name that lands there, even for the length of the intent-mark window,
+      // lets a later uninstall unlink the user's own file.
+      assert.equal(outcome.partition, "failed");
+      assert.deepEqual(outcome.reasons, ["workflow name taken"]);
+      assert.deepEqual(savedStates, []);
+      assert.equal(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
       assert.equal(await readFile(foreignPath, "utf8"), foreignBytes);
     } finally {
       process.chdir(previousCwd);
@@ -13971,11 +13991,11 @@ test("WR-03: a workflows failure reaches the update ledger's failed-phase set", 
     const previousCwd = process.cwd();
     try {
       // arrange
-      const { locations } = await seedRefusedWorkflowUpdate(cwd);
+      const { locations, takeName } = await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      await updateSinglePlugin("hello", "mp", "project");
+      await takeNameAfterIntentMark(takeName).updateSinglePlugin("hello", "mp", "project");
 
       // assert -- the PERSISTED record is the observation. The finalize window
       // builds its failed-phase set by filtering the reported phases through
@@ -14005,11 +14025,15 @@ test("WR-03: a workflows failure reaches the update outcome's per-phase failure 
     const previousCwd = process.cwd();
     try {
       // arrange
-      await seedRefusedWorkflowUpdate(cwd);
+      const { takeName } = await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      const outcome = await updateSinglePlugin("hello", "mp", "project");
+      const outcome = await takeNameAfterIntentMark(takeName).updateSinglePlugin(
+        "hello",
+        "mp",
+        "project",
+      );
 
       // assert -- the RETURNED outcome is the observation. `phaseFailures` is
       // typed by the shared orchestrator vocabulary, so a `workflows` entry
@@ -14579,13 +14603,14 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
       );
       const foreignPath = path.join(locations.workflowsSavedDir, "hello:greet.json");
       await mkdir(locations.workflowsSavedDir, { recursive: true });
-      await writeFile(foreignPath, "{}");
       const refusal =
         'workflow "hello:greet" already exists, and no installation record this command could read claims it';
       const { ctx, run, notifications } = makeCtx();
 
       // act
-      await updatePlugins({
+      await takeNameAfterIntentMark(() => {
+        writeFileSync(foreignPath, "{}");
+      }).updatePlugins({
         ctx,
         run,
         scope: "project",

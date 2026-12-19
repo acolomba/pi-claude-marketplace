@@ -110,6 +110,7 @@ import {
   userConfigFieldsOf,
 } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { WorkflowTargetOccupiedError } from "../../shared/errors-bridges.ts";
 import {
   CleanupContextError,
   errorMessage,
@@ -160,6 +161,7 @@ import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DegradeKind } from "../../shared/notify-reasons.ts";
@@ -845,33 +847,16 @@ async function markUpdateInProgress(
       // costs the file -- permanently.
       //
       // CR-01: it is NOT the safe direction for a name whose target already holds
-      // content this plugin does not own, so those names are excluded here. The
-      // record is the sole ownership claim on an envelope: `unstagePluginWorkflows`
-      // unlinks by recorded name with no content check, and
-      // `displacePreviousTargets` moves every recorded name aside BEFORE
-      // `assertTargetsUnoccupied` runs, so a recorded name is never
-      // ownership-checked again. Recording a foreign name would therefore route a
-      // later uninstall, disable, update, enable or reinstall straight around the
-      // commit's occupancy refusal and delete the user's own file. The failure-exit
-      // narrow in `applyPerBridgeResources` cannot be relied on to undo it: a crash
-      // between this write and finalize -- the window the intent mark exists to
-      // survive -- leaves the union standing with nothing to re-narrow it.
-      //
-      // `unownedNames` is a prepare-time probe, so the exclusion is not exhaustive
-      // in either direction, and both residuals are bounded:
-      //  - A target occupied AFTER the probe is still refused by the commit, and
-      //    the failure exit drops the name on the ordinary (non-crash) path.
-      //  - A probed-foreign name the commit nevertheless places (the occupier
-      //    vanished in between) is recorded by the success exit from `stagedNames`.
-      //    Only a crash in that same window leaves it unrecorded, and an orphan
-      //    envelope of our own content is a smaller loss than a deleted file of
-      //    someone else's.
-      const unowned = new Set(handles.workflows.result.unownedNames);
+      // content this plugin does not own. The record is the sole ownership claim
+      // on an envelope: `unstagePluginWorkflows` unlinks by recorded name with no
+      // content check, and `displacePreviousTargets` moves every recorded name
+      // aside BEFORE `assertTargetsUnoccupied` runs, so a recorded name is never
+      // ownership-checked again. `assertNewWorkflowNamesFree` refuses such a name
+      // before this mark. A target occupied after that check is still refused by
+      // the commit, and the failure exit then drops its name; only a crash
+      // between this write and finalize leaves it recorded.
       sRecord.resources.workflows = [
-        ...new Set([
-          ...sRecord.resources.workflows,
-          ...handles.workflows.result.stagedNames.filter((name) => !unowned.has(name)),
-        ]),
+        ...new Set([...sRecord.resources.workflows, ...handles.workflows.result.stagedNames]),
       ];
     },
     args.stateTransaction,
@@ -1248,9 +1233,8 @@ interface WorkflowsCommitReport {
  * `RemovalOps`-ported bridges, so its leak is wrapped directly in a plain
  * `Error` rather than folded into a `CleanupFailure`.
  *
- * D-SI-02: a refusal of an occupied name says which scope holds it. This
- * plugin's own record is left out, because a plugin does not hold a name
- * against itself.
+ * D-SI-02: `assertNewWorkflowNamesFree` refuses a name that was taken before the
+ * intent mark, so the commit meets only a name taken after it.
  */
 async function commitUpdateWorkflows(
   args: ThreePhaseArgs,
@@ -1275,14 +1259,7 @@ async function commitUpdateWorkflows(
       onPlaced: (names) => {
         placedNames = names;
       },
-      holderOf: (workflow) =>
-        workflowHolderOf(workflow, {
-          cwd: args.cwd,
-          scope: args.scope,
-          state: removePluginRecord(preflight.state, args.marketplace, args.plugin),
-          relate: args.relateWorkflowDirs,
-          readClaims: args.readWorkflowClaims,
-        }),
+      holderOf: (workflow) => newWorkflowHolderOf(workflow, args, preflight),
     });
     if (leak === undefined) {
       return { failure: undefined, committed: true, placedNames };
@@ -1303,6 +1280,40 @@ async function commitUpdateWorkflows(
       committed: false,
       placedNames,
     };
+  }
+}
+
+/**
+ * D-SI-02: says who holds `workflow`, a name the new version adds. This plugin's
+ * own record is left out, because a plugin does not hold a name against itself.
+ */
+function newWorkflowHolderOf(
+  workflow: string,
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+): Promise<WorkflowHolder> {
+  return workflowHolderOf(workflow, {
+    cwd: args.cwd,
+    scope: args.scope,
+    state: removePluginRecord(preflight.state, args.marketplace, args.plugin),
+    relate: args.relateWorkflowDirs,
+    readClaims: args.readWorkflowClaims,
+  });
+}
+
+/**
+ * D-SI-02: refuses a new version whose workflow name was taken when the swap
+ * staged it, so nothing of the plugin has changed yet. The workflows commit
+ * refuses a name that is taken later.
+ */
+async function assertNewWorkflowNamesFree(
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+  prepared: PreparedWorkflowsStaging,
+): Promise<void> {
+  const [taken] = prepared.result.unownedNames;
+  if (taken !== undefined) {
+    throw new WorkflowTargetOccupiedError(taken, await newWorkflowHolderOf(taken, args, preflight));
   }
 }
 
@@ -1459,8 +1470,8 @@ function hasUpdatePhase3Failures(
 }
 
 /**
- * D-SI-02: the refusal behind a phase-3 failure that is only a taken workflow
- * name. The workflows commit wraps the refusal in the leaks of its undo, so a
+ * D-SI-02: the refusal behind a phase-3 failure that is only a workflow name
+ * taken after the intent mark. The workflows commit wraps the refusal in the leaks of its undo, so a
  * bare one means the undo restored everything it had moved.
  */
 function placementRefusalOf(
@@ -1700,12 +1711,14 @@ export async function swapPluginUpdate(
   try {
     // NFR-3 / PI-6: the agents commit's target refusals run here first, so an
     // occupied target refuses before the intent mark and changes nothing. The
-    // commit repeats them for a file that appears in between.
+    // commit repeats them for a file that appears in between. D-SI-02: so does
+    // the refusal of a taken workflow name.
     await assertAgentCommitTargets(handles.agents, { force: policy.overwrite });
+    await assertNewWorkflowNamesFree(args, preflight, handles.workflows);
     await markUpdateInProgress(args, preflight, handles, generatedNames.workflows);
   } catch (err) {
     // A target refusal or an intent-mark failure (typically ST-9
-    // stale-version, or a refused workflow folder): abort all prep handles +
+    // stale-version, or a refused workflow placement): abort all prep handles +
     // rethrow.
     throw errorWithCleanupFailures(err, await abortHandles(removalOps, handles));
   }

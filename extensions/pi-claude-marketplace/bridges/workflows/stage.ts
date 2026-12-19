@@ -125,7 +125,7 @@ function buildEnvelope(admitted: AdmittedWorkflow & { readonly source: string })
  * in which case the commit displaces it before the occupancy check ever sees
  * it. Nothing is read, opened or modified -- `pathExists` is an `lstat`.
  *
- * This exists for callers that must record names BEFORE the commit decides.
+ * This exists for a caller that must refuse BEFORE it records a name.
  * `assertTargetsUnoccupied` protects the file; it cannot protect the RECORD,
  * because a name already written into the owned inventory is a name a later
  * `unstage` unlinks by fiat, whatever the commit that followed it did.

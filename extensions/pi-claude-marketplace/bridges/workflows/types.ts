@@ -137,7 +137,7 @@ export interface StageWorkflowsCommitResult {
    * occupied at prepare time by content this plugin does not own -- occupied,
    * and not named in `previousWorkflowNames`. It is the prepare-time answer to
    * the question `assertTargetsUnoccupied` asks again at commit, exposed so a
-   * caller that records names BEFORE the commit can leave these out.
+   * caller can refuse before it records or replaces anything.
    *
    * Required rather than optional so both prepared branches are compile-forced
    * to answer it; the noop branch stages nothing and so reports an empty list.
