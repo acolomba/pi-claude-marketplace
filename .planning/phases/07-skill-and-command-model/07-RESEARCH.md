@@ -120,7 +120,7 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - **R1, the order of the rule** in D-RG7-02: only models with a key count. Then the session's provider, the exact id that the value gives, a plain id over a batch or fast id, the id prefix of the session's model (it keeps a Bedrock region), and Pi's own order. When only models without a key match, the warning says that the key is missing.
 - **R2, the module** is `domain/claude-model.ts`, for the agents bridge and for Phases 6, 7, 12, and 13.
 - **R3, a switch to the current model** is left out, because Pi resets the level for it.
-- **R4, the level after the run.** The record reads the model and the level before it changes one of them. When the user changed only the level during the run, the session's model comes back and the user's level stays. When the user picked another model, neither changes.
+- **R4, the level after the run.** The record reads the model and the level before it changes one of them. When the user changed only the level during the run, the session's model comes back and the user's level stays. When the user picked another model, neither changes. (Superseded by the amended R4 in 07-CONTEXT.md (CR-01): the level follows D-RG5-02.)
 - **R5, the mark** of our own switch holds the target model and not a yes or no, so that a switch by the user at the same moment still runs its hooks.
 - **R6, `default`** as a value names no model and gets the warning.
 - **R7, a typed start only.** The paths that the model starts (plan 05-05) ignore `model`, and a test pins that.
@@ -256,7 +256,7 @@ Answer: the new order at each point.
 |-------|-------|--------------|
 | Typed start (`messageStarted`, or `runStarting` for an unmatched pending start) | `start`: read the level, append open, set the level | A new typed entry (`typedStart`): read model M0 and level L0; when the target T differs from M0 (R3), append open `{restore: L0, set: L0, restoreModel: M0, model: T}`; mark T; `await pi.setModel(T)` in try/catch; clear the mark; read Pi's level L1; then the effort, clamped against T (Pitfall 12), measured against L1. With no effort, `set` = L1 and `entered` = true. Append again when the kept level differs |
 | Model's start paths (skill read, `run_plugin_command`) | `start(settings, ctx.model)` | unchanged; `start` never reads `settings.model` (R7, Pitfall 1) |
-| `settle`, and `runStarting`'s `close()` | read the level; restore it while it is `set` | `settle(ctx.model)`: first read the current model M and level L. When the record switched and M equals T: mark M0, `await pi.setModel(M0)`, clear; then `pi.setThinkingLevel(L === set ? restore : L)` (R4). When M differs from T (the user picked a model), change neither. Then append closed |
+| `settle`, and `runStarting`'s `close()` | read the level; restore it while it is `set` | `settle(ctx.model)`: first read the current model M and level L. When the record switched and M equals T: mark M0, `await pi.setModel(M0)`, clear; then `pi.setThinkingLevel(L === set ? restore : L)` (R4). When M differs from T (the user picked a model), change neither (superseded by the amended R4 in 07-CONTEXT.md (CR-01): the level follows D-RG5-02). Then append closed |
 | `modelSelected` | takes Pi's level as `set` | the hooks bridge and the record both skip a marked switch. A user's switch keeps today's behavior and also marks the record "model left", so `settle` will not switch back |
 | `sessionStarted` (heal) | level only | read the model and the level first. When the last open entry has `model` and the current model equals it, look up `restoreModel` with `ctx.modelRegistry.find` and `hasConfiguredAuth`, mark, `await pi.setModel`, clear. Then the level as in `settle`. Append closed |
 
@@ -433,7 +433,7 @@ When the record appends:
 |------|--------------|----------|
 | Typed skill with `model: haiku`, no effort | Switch at `message_start`; the first request uses haiku. At `agent_settled` the model comes back, then the level | Probe `newsess` [VERIFIED: sandbox] |
 | Second typed skill with another model in the same run | Switches again; the return model stays the first | D-RG7-04 |
-| User's `/model` during the run | `model_select` without the mark; the record notes "model left" and takes Pi's level as `set`. At settle the model differs from T, so neither comes back | D-RG7-04, R4; `modelSelected` [VERIFIED: run-record.ts:254-265] |
+| User's `/model` during the run | `model_select` without the mark; the record notes "model left" and takes Pi's level as `set`. At settle the model differs from T, so neither comes back (superseded by the amended R4 in 07-CONTEXT.md (CR-01): the level follows D-RG5-02) | D-RG7-04, R4; `modelSelected` [VERIFIED: run-record.ts:254-265] |
 | User changes only the level during the run | At settle the model is still T: return the model, then set the user's level again (R4) | Pi's level rule [VERIFIED: agent-session.js:2310-2321] |
 | Killed Pi during a switched run | The session file ends with `model_change` to T; `--continue` starts on it; the early `session_start` heal switches back | Probe `crash` [VERIFIED: sandbox]; the harness has `continue-after-crash` |
 | `/new` during a switched run | `agent_settled` in the old session returns the model; the new session starts on the startup model | Probe `newsess` [VERIFIED: sandbox] |
