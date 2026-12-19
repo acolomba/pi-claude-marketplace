@@ -1115,13 +1115,14 @@ describe("a typed start on a model", () => {
     assert.strictEqual(level.model(), FAUX);
   });
 
-  test("D-RG7-04: a typed start after the user picked a model in the run gives back the picked model", async () => {
+  test("D-RG7-04: a typed start after the user picked a model in the run gives back the model from before the run", async () => {
     // arrange
     const level = sessionLevel("low");
     const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
     record.expect("<skill>plan</skill>", { effort: undefined, limits: [] }, HAIKU);
     await record.messageStarted(REVIEW, FAUX);
     level.pick(OPUS);
+    record.modelSelected(OPUS);
     await record.messageStarted("<skill>plan</skill>", level.model());
 
     // act
@@ -1130,9 +1131,98 @@ describe("a typed start on a model", () => {
     // assert
     assert.deepStrictEqual(
       level.calls.filter((call) => call.startsWith("model ")),
-      ["model claude-haiku-5-5", "model claude-haiku-5-5", "model claude-opus-5-5"],
+      ["model claude-haiku-5-5", "model claude-haiku-5-5", "model faux-1"],
     );
-    assert.strictEqual(level.model(), OPUS);
+    assert.strictEqual(level.model(), FAUX);
+  });
+
+  test("D-RG7-04: a typed start in a run that an effort opened gives back the model the run opened on", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    record.start({ effort: "high", limits: [] }, FAUX);
+    level.pick(OPUS);
+    await record.messageStarted(REVIEW, level.model());
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      level.calls.filter((call) => call.startsWith("model ")),
+      ["model claude-haiku-5-5", "model faux-1"],
+    );
+  });
+
+  test("D-RG7-04: a typed start in a run that opened with no model gives back the model it switched from", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    record.start({ effort: "high", limits: [] }, undefined);
+    await record.messageStarted(REVIEW, OPUS);
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      level.calls.filter((call) => call.startsWith("model ")),
+      ["model claude-haiku-5-5", "model claude-opus-5-5"],
+    );
+  });
+
+  test("D-RG7-04: a user who picks another model and then the start's model again keeps the start's model at the end", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: "high", limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    level.pick(HAIKU);
+    record.modelSelected(HAIKU);
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), tail: level.calls.slice(4) },
+      { model: HAIKU, tail: ["set low", `entry ${JSON.stringify({ state: "closed" })}`] },
+    );
+  });
+
+  test("D-RG7-04: a user who picks the start's own model keeps it at the end", async () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    record.modelSelected(HAIKU);
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), switches: level.calls.filter((call) => call.startsWith("model ")) },
+      { model: HAIKU, switches: ["model claude-haiku-5-5"] },
+    );
+  });
+
+  test("D-RG7-05: a switch that the mark holds keeps the end of the run switching back", async () => {
+    // arrange
+    const mark = createOwnModelSwitches();
+    const level = sessionLevel("low");
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU, mark);
+    await record.messageStarted(REVIEW, FAUX);
+    mark.begin(HAIKU);
+    record.modelSelected(HAIKU);
+    mark.end();
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.strictEqual(level.model(), FAUX);
   });
 
   test("D-RG5-01: a run start while the end of the run still switches back switches no model again", async () => {
@@ -1228,6 +1318,23 @@ describe("modelSelected", () => {
     assert.deepStrictEqual(level.entries, [
       runEntry({ state: "open", restore: "low", set: "high" }),
     ]);
+  });
+
+  test("D-RG5-02: a switch while the open record set no level reads and changes nothing", () => {
+    // arrange
+    const level = sessionLevel("low");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+    const readsBefore = level.reads();
+
+    // act
+    record.modelSelected(piModel(true));
+
+    // assert
+    assert.deepStrictEqual(
+      { reads: level.reads() - readsBefore, calls: level.calls },
+      { reads: 0, calls: [] },
+    );
   });
 
   test("D-RG5-02: a switch while no record set a level reads and changes nothing", () => {

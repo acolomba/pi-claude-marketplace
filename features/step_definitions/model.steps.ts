@@ -438,6 +438,25 @@ When(
   },
 );
 
+// D-RG7-04: two picks during the run, so the last one can be the model that
+// the run already switched to, which Pi reports only as a switch from another
+// model.
+When(
+  "the user prompts {string} and switches the model to {string}, then to {string}, once the running tool has created {string}",
+  async function (
+    this: ScenarioWorld,
+    text: string,
+    first: string,
+    second: string,
+    marker: string,
+  ) {
+    await promptAndActWhileToolRuns(this, text, marker, async () => {
+      await this.switchModel(first);
+      await this.switchModel(second);
+    });
+  },
+);
+
 When(
   "the user prompts {string} and sets the thinking level {string} once the running tool has created {string}",
   async function (this: ScenarioWorld, text: string, level: string, marker: string) {
@@ -625,6 +644,22 @@ Then("the model calls run on these models:", function (this: ScenarioWorld, tabl
   ]);
   assert.deepStrictEqual([["call", "model"], ...rows], table.raw());
   this.markTurnCompared();
+});
+
+// FMRUN-05: the `provider/id` of the model Pi holds, as the user sees it in
+// Pi's footer.
+Then("pi's model is {string}", async function (this: ScenarioWorld, model: string) {
+  const { response } = await this.pi.request({ type: "get_state" });
+  const held = (
+    response.data as { readonly model?: { readonly provider: string; readonly id: string } }
+  ).model;
+  assert.deepStrictEqual(
+    {
+      success: response.success,
+      model: held === undefined ? undefined : `${held.provider}/${held.id}`,
+    },
+    { success: true, model },
+  );
 });
 
 Then("pi's thinking level is {string}", async function (this: ScenarioWorld, level: string) {

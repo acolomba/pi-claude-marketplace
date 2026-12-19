@@ -40,14 +40,17 @@
 //
 // FMRUN-05 / D-RG7-04: a typed start whose skill names a model that can run
 // switches the session to it at its user message, before the first model
-// call of the run, and the record keeps the session's model to give back. It
-// reads the model and the level before it changes either, and a switch to the
-// session's own model is left out, because Pi resets the level at every
-// switch. At the end of the run the session's model comes back while the
-// current model is still one that the record set, then the level. A start that
+// call of the run, and the record keeps the model that the session had when
+// the record opened as the model to give back, also across a later typed
+// start. It reads the model and the level before it changes either, and a
+// switch to the session's own model is left out, because Pi resets the level
+// at every switch. At the end of the run the session's model comes back while
+// the current model is still one that the record set and the user picked no
+// model since the last typed start switched one, then the level. A start that
 // the model makes never switches the model (D-RG7-01). D-RG7-05: each switch
 // of the record holds its target in the mark, so the record's own
-// `model_select` changes nothing.
+// `model_select` changes nothing, and any other one is the user's pick, also
+// of the model that the record set.
 //
 // D-RG5-07: a main Pi's record puts its limits in the variable that a
 // pi-subagents background child reads at load, and removes it at every close
@@ -96,7 +99,8 @@ export interface RunRecord {
   readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => Promise<void>;
   /**
    * Takes the level Pi set for a switch to `model` as the level the record
-   * set, unless the switch is the record's own.
+   * set, and a switch after a typed start switched the model as the user's
+   * pick, unless the switch is the record's own.
    */
   readonly modelSelected: (model: PiModel) => void;
   /** The tool limits of every start of the open record, each once; none while closed. */
@@ -130,8 +134,12 @@ interface OpenRecord {
   readonly limits: Set<string>;
   /** Whether the last write of the limits to the variable was too large. */
   agentLimitLost: boolean;
+  /** The session's model when the record opened. */
+  readonly opened: PiModel | undefined;
   /** The session's model to give back, and each model a typed start switched to. */
   switched: { readonly restoreModel: PiModel; readonly models: PiModel[] } | undefined;
+  /** Whether the user picked a model since a typed start last switched one. */
+  modelLeft: boolean;
 }
 
 function sameModel(a: PiModel | undefined, b: PiModel): boolean {
@@ -183,8 +191,9 @@ export function createRunRecord(
   }
 
   // The open record, with a level that the user chose since the record last
-  // set one as the level to restore.
-  function openRecord(current: ThinkingLevel): OpenRecord {
+  // set one as the level to restore. A record that opens keeps `model`, the
+  // session's model.
+  function openRecord(current: ThinkingLevel, model: PiModel | undefined): OpenRecord {
     if (open === undefined) {
       open = {
         restore: current,
@@ -192,7 +201,9 @@ export function createRunRecord(
         entered: false,
         limits: new Set(),
         agentLimitLost: false,
+        opened: model,
         switched: undefined,
+        modelLeft: false,
       };
     } else if (current !== (open.set ?? open.restore)) {
       open.restore = current;
@@ -210,7 +221,7 @@ export function createRunRecord(
     }
 
     const current = pi.getThinkingLevel();
-    const record = openRecord(current);
+    const record = openRecord(current, model);
     const known = record.limits.size;
     for (const limit of settings.limits) {
       record.limits.add(limit);
@@ -264,7 +275,8 @@ export function createRunRecord(
   // FMRUN-05 / D-RG7-04: a typed start on `target` from the session's model
   // `current`. The open entry before the switch holds the level that Pi
   // replaces, and the effort is clamped against the target. The model to give
-  // back stays the one before the first switch of the record. A failed switch
+  // back stays the one the session had when the record opened, and the start
+  // clears a pick of the user since the last switch. A failed switch
   // keeps the target and any level Pi set in the record, so the end of the run
   // gives the session's model and level back if Pi took the target anyway.
   async function typedStart(
@@ -278,12 +290,11 @@ export function createRunRecord(
     }
 
     const before = pi.getThinkingLevel();
-    const record = openRecord(before);
-    if (record.switched !== undefined && onSwitchedModel(record, current)) {
-      record.switched.models.push(target);
-    } else {
-      record.switched = { restoreModel: current, models: [target] };
-    }
+    const record = openRecord(before, current);
+    const restoreModel = record.opened ?? current;
+    record.switched ??= { restoreModel, models: [] };
+    record.switched.models.push(target);
+    record.modelLeft = false;
 
     append({ state: "open", restore: record.restore, set: before });
     record.entered = true;
@@ -302,8 +313,8 @@ export function createRunRecord(
 
   // Closes the open record and gives the session's model that the close
   // leaves. The record is taken before the first await, so a later close finds
-  // none. While the current model is one that the record switched to, the
-  // session's model comes back, then the level: the one to restore while the
+  // none. While the current model is one that the record switched to and the
+  // user picked no model since, the session's model comes back, then the level: the one to restore while the
   // level is still the one the record set, else the level the user chose
   // (D-RG7-04). Otherwise the level comes back while the level the record set
   // is still current. A closed entry follows an open one.
@@ -317,7 +328,7 @@ export function createRunRecord(
 
     const level = pi.getThinkingLevel();
     let model = current;
-    if (record.switched !== undefined && onSwitchedModel(record, current)) {
+    if (record.switched !== undefined && !record.modelLeft && onSwitchedModel(record, current)) {
       if (await switchModel(record.switched.restoreModel)) {
         model = record.switched.restoreModel;
       }
@@ -376,7 +387,15 @@ export function createRunRecord(
     },
     modelSelected: (model) => {
       const record = open;
-      if (record?.set === undefined || ownSwitches.isOwn(model)) {
+      if (record === undefined || ownSwitches.isOwn(model)) {
+        return;
+      }
+
+      if (record.switched !== undefined) {
+        record.modelLeft = true;
+      }
+
+      if (record.set === undefined) {
         return;
       }
 

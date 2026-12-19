@@ -124,3 +124,135 @@ Feature: Skill run model
       | call | model       |
       | 1    | faux/faux-1 |
       | 2    | faux/faux-1 |
+
+  Scenario: A second typed skill with a model during the run of the first gives the session the model from before the first
+    Given pi runs with the scripted model and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "audit" with this skill file:
+      """
+      ---
+      name: audit
+      description: Audits the change.
+      model: opus
+      ---
+
+      Audit the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and steers with "/skill:demo-audit" once the running tool has created "tool-running"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-opus-5-5  |
+    Then pi's model is "faux/faux-1"
+
+  Scenario: A model that the user picks during the run of a skill with a model stays after the run
+    Given pi runs with the scripted model and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and switches the model to "claude-opus-5-5" once the running tool has created "tool-running"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-opus-5-5  |
+    Then pi's model is "faux/claude-opus-5-5"
+
+  Scenario: A level that the user chooses during the run of a skill with a model stays after the run on the session's model
+    Given pi runs with a scripted model that reasons and the extra model "claude-haiku-5-5" that lacks the thinking level "high"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and sets the thinking level "low" once the running tool has created "tool-running"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-haiku-5-5 |
+    Then pi's model is "faux/faux-1"
+    Then pi's thinking level is "low"
+
+  Scenario: A user who picks another model and then the skill's model during the run of the skill keeps the skill's model after the run
+    Given pi runs with the scripted model and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments                                                                                                           |
+      |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | Reviewed. |      |                                                                                                                     |
+    When the user prompts "/skill:demo-review" and switches the model to "claude-opus-5-5", then to "claude-haiku-5-5", once the running tool has created "tool-running"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+      | 2    | faux/claude-haiku-5-5 |
+    Then pi's model is "faux/claude-haiku-5-5"
