@@ -6,14 +6,14 @@ current_phase: 1
 current_phase_name: Identical Scope Roots
 status: verifying
 stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-18T21:21:39.642Z"
+last_updated: "2026-12-19T02:11:52.813Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 1 execution started
-state_head: 4134b5b08369ff71345b130ef9c5ff6ddf72baca
+state_head: b7a45647cf527ec69219eecc405cb7e7a54ceb74
 progress:
   total_phases: 2
   completed_phases: 0
-  total_plans: 8
+  total_plans: 24
   completed_plans: 8
   percent: 0
 ---
@@ -37,6 +37,7 @@ Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 1 execution started
 
 Progress: [░░░░░░░░░░] 0%
+Also planned: Phase 2 (Shared Workflow Directories) — 16 plans
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -451,6 +452,8 @@ injected collaborator honoring a prose-only contract that nothing type-enforces.
 | 1 | verification_deferred_human | /gsd-verify-work 1 |
 
 Phase 1 (scope-isolation) is `human_needed`: macOS/Windows case folding of the identity check, Pi started with a dangling agent folder, and the reset race between two sweeps. The autonomous run continued to phase 2 without stopping.
+
+Phase 2 (scope-isolation) planning: the decision coverage gate (`check.decision-coverage-plan`) returned `could-not-parse` because 02-CONTEXT.md lists its decisions as untagged bullets. Override: proceeded; plan-checker iteration 3 confirmed every CONTEXT decision is covered by the 16 plans. verify-phase should re-check decision coverage by hand.
 
 ## Deferred Items
 

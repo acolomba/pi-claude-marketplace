@@ -209,14 +209,63 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: TBD
+**Plans**: 16 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — the D-SI-02 decision with its amended constraints and AGENTS.md mirror, then the `workflow folder shared`, `workflow name taken`, and `workflow kept` reasons through the wire schema and docs
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — the `workflow-folder-shared` warning kind: text, severity, JSON and wire members, dispatch helper, and catalog entries
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — the harness flag that leaves `PI_CODING_AGENT_DIR` unset, proved by a user install at home whose workflow lands in the home project's saved folder
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-04-PLAN.md — the workflow folder relation; a project install of a plugin with workflows is refused while the folders are one
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — project update and reinstall are refused too, with the check repeated under the state lock
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-06-PLAN.md — enable, the install preview, apply, and autoapply are refused too; linked and dangling folders count as shared
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-07-PLAN.md — the typed `{workflow name taken}` row that names the holder, and the other scope's claims: a user install cannot take a name the project placed, `--partial` included
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-08-PLAN.md — fail closed while the other scope's records cannot be read, and a publish that cannot replace with an identity-checked rollback
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 02-09-PLAN.md — a re-enable cannot take a workflow the other scope placed meanwhile
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 02-10-PLAN.md — an update or reinstall of a name both scopes claim is refused whole, and an update's occupied new name names its holder
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 02-11-PLAN.md — uninstall, prune, disable, marketplace remove, and rollback keep a workflow the other scope claims; a disabled record unlinks nothing
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 02-12-PLAN.md — `{workflow kept}` on the uninstall, prune, disable, and marketplace remove rows
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 02-13-PLAN.md — `{workflow kept}` on apply's rows, and reset keeps a workflow the other scope claims
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 02-14-PLAN.md — multi-process races: two placers of one name, and a user install racing a project uninstall
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 02-15-PLAN.md — the load warning and the `info` note for project workflows already in the shared folder
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 02-16-PLAN.md — engine discovery from a second project, the distinct-folder controls, the README passage, the D-SI-02 record checked against the delivered behavior, and the docs and codebase maps
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 0/TBD | Not started | - |
+| 2. Shared Workflow Directories | 0/16 | Not started | - |
 
 ## Carried Forward
 
