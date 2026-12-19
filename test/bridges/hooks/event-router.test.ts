@@ -7481,7 +7481,12 @@ async function fireIdle(run: PolicyRun): Promise<void> {
   await registeredHandler(run.registrations, "agent_settled")(
     { type: "agent_settled", aborted: false },
     // A spread would read the context's guarded getters.
-    Object.assign(Object.create(run.context) as ExtensionContext, { mode: "tui" }),
+    Object.assign(Object.create(run.context) as ExtensionContext, {
+      mode: "tui",
+      ui: Object.assign(Object.create(run.context.ui) as ExtensionContext["ui"], {
+        onTerminalInput: () => () => undefined,
+      }),
+    }),
   );
   for (const fire of run.idleTimers) {
     fire();

@@ -7,9 +7,10 @@
 //
 // The clock arms at `agent_settled` when the run was not stopped by the user,
 // the session is Pi's terminal (`tui`), the session is not a pi-subagents
-// child, and a Notification hook is routed. A new run (`agent_start`) and a
-// submitted line (`input`) cancel it for that run; `session_shutdown` (a quit,
-// a reload, or a session switch) stops it for the rest of the load. While a
+// child, and a Notification hook is routed. The first user key after the run
+// ends (`terminal-key.ts`), a new run (`agent_start`), and a submitted line
+// (`input`) cancel it for that run; `session_shutdown` (a quit, a reload, or
+// a session switch) stops it for the rest of the load. While a
 // background child of pi-subagents runs, the clock holds, and the end of the
 // last such child starts the delay from that end.
 //
@@ -31,6 +32,7 @@ import { errorMessage } from "../../shared/errors.ts";
 
 import { collectBucketOutcomes } from "./dispatch.ts";
 import { createIdleClock } from "./idle-clock.ts";
+import { isUserKey } from "./terminal-key.ts";
 
 import type { AgentSettledEvent, ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { SubagentBus } from "../../platform/subagent-bus.ts";
@@ -110,6 +112,38 @@ function armsOn(
   );
 }
 
+// The key listener of the clock's wait. It reads each chunk once, keeps and
+// logs none of it, and returns nothing, so the editor gets every byte.
+function keyWatch(): {
+  readonly listen: (ctx: ExtensionContext, onKey: () => void) => void;
+  readonly stop: () => void;
+} {
+  let removeListener: (() => void) | undefined;
+  const stop = (): void => {
+    const remove = removeListener;
+    removeListener = undefined;
+    attempt("idle key listener not removed", () => {
+      remove?.();
+    });
+  };
+
+  return {
+    listen: (ctx, onKey) => {
+      stop();
+      removeListener = ctx.ui.onTerminalInput((data) => {
+        attempt("idle key not read", () => {
+          if (isUserKey(data)) {
+            stop();
+            onKey();
+          }
+        });
+        return undefined;
+      });
+    },
+    stop,
+  };
+}
+
 // Starts the idle hooks of the kept context and returns before they finish.
 function runIdleHooks(
   pi: ExtensionAPI,
@@ -154,16 +188,27 @@ export function registerIdleNotification(
   }
 
   let context: ExtensionContext | undefined;
+  const keys = keyWatch();
   const clock = createIdleClock({
     delayMs: options.delayMs,
     timer: options.timer,
     backgroundRunning: options.backgroundRuns.backgroundRunning,
     onFire: () => {
+      keys.stop();
       attempt("idle hooks not run", () => {
         runIdleHooks(pi, deps, context);
       });
     },
   });
+  const cancel = (): void => {
+    attempt("idle clock not cancelled", clock.cancel);
+  };
+
+  const cancelWait = (): void => {
+    keys.stop();
+    cancel();
+  };
+
   const removeIdleListener = options.backgroundRuns.onBackgroundIdle(clock.backgroundIdle);
   pi.on("agent_settled", (event, ctx) => {
     try {
@@ -172,24 +217,22 @@ export function registerIdleNotification(
       }
 
       if (!armsOn(deps, event, ctx)) {
-        clock.cancel();
+        cancelWait();
         return;
       }
 
       context = ctx;
+      keys.listen(ctx, cancel);
       clock.runEnded();
     } catch (error: unknown) {
-      attempt("idle clock not cancelled", clock.cancel);
+      cancelWait();
       hookDebugLog(`Notification: idle clock not armed: ${errorMessage(error)}`);
     }
   });
-  pi.on("agent_start", () => {
-    attempt("idle clock not cancelled", clock.cancel);
-  });
-  pi.on("input", () => {
-    attempt("idle clock not cancelled", clock.cancel);
-  });
+  pi.on("agent_start", cancelWait);
+  pi.on("input", cancelWait);
   pi.on("session_shutdown", () => {
+    keys.stop();
     attempt("idle clock not stopped", clock.stop);
     context = undefined;
     attempt("idle wake-up not removed", removeIdleListener);

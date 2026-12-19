@@ -181,10 +181,39 @@ function recordingHooks(
   return { executor, runs };
 }
 
+type TerminalInputHandler = Parameters<ExtensionContext["ui"]["onTerminalInput"]>[0];
+
+// Pi's raw terminal input: it keeps each added listener until its remover
+// runs, counts the removals, and gives a typed chunk to every listener.
+interface TerminalRecord {
+  readonly onTerminalInput: (handler: TerminalInputHandler) => () => void;
+  readonly listening: () => number;
+  readonly removals: () => number;
+  readonly type: (data: string) => unknown[];
+}
+
+function terminalRecord(): TerminalRecord {
+  const handlers = new Set<TerminalInputHandler>();
+  let removals = 0;
+  return {
+    onTerminalInput: (handler) => {
+      handlers.add(handler);
+      return () => {
+        removals += 1;
+        handlers.delete(handler);
+      };
+    },
+    listening: () => handlers.size,
+    removals: () => removals,
+    type: (data) => [...handlers].map((handler) => handler(data)),
+  };
+}
+
 function sessionContext(
   mode: ExtensionMode = "tui",
   isIdle: () => boolean = () => true,
   notices: string[] = [],
+  terminal: Pick<TerminalRecord, "onTerminalInput"> = terminalRecord(),
 ): ExtensionContext {
   return {
     mode,
@@ -193,8 +222,13 @@ function sessionContext(
       notify: (message: string) => {
         notices.push(message);
       },
+      onTerminalInput: terminal.onTerminalInput,
     },
   } as ExtensionContext;
+}
+
+function terminalContext(terminal: TerminalRecord): ExtensionContext {
+  return sessionContext("tui", () => true, [], terminal);
 }
 
 // One glue registration over a runtime whose Notification bucket holds one
@@ -436,15 +470,20 @@ describe("registerIdleNotification", () => {
   });
 
   for (const mode of ["rpc", "json", "print"] as const) {
-    test(`D-RG9-01: a run that ends in ${mode} mode starts no timer`, () => {
+    test(`D-RG9-01: a run that ends in ${mode} mode starts no timer and adds no key listener`, () => {
       // arrange
       const glue = glueUnderTest();
+      const terminal = terminalRecord();
 
       // act
-      settle(glue, sessionContext(mode));
+      settle(
+        glue,
+        sessionContext(mode, () => true, [], terminal),
+      );
 
       // assert
       assert.deepStrictEqual(glue.timers.delays, []);
+      assert.strictEqual(terminal.listening(), 0);
     });
   }
 
@@ -747,6 +786,226 @@ describe("registerIdleNotification", () => {
     assert.deepStrictEqual(logged, [
       "[hooks] Notification: idle hook run failed: hook process failed",
     ]);
+  });
+
+  test("D-RG9-01: a terminal run's end adds one key listener", () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+
+    // act
+    settle(glue, terminalContext(terminal));
+
+    // assert
+    assert.strictEqual(terminal.listening(), 1);
+    assert.deepStrictEqual(glue.timers.delays, [250]);
+  });
+
+  test("D-RG9-01: a key listener that cannot be added arms nothing and writes one debug line", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const glue = glueUnderTest();
+    const refusingTerminal = {
+      onTerminalInput: (): never => {
+        throw new Error("terminal input refused");
+      },
+    };
+
+    // act
+    const returned = settle(
+      glue,
+      sessionContext("tui", () => true, [], refusingTerminal),
+    );
+    glue.bus.wake();
+
+    // assert
+    assert.strictEqual(returned, undefined);
+    assert.deepStrictEqual(glue.timers.delays, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] Notification: idle clock not armed: terminal input refused",
+    ]);
+  });
+
+  test("D-RG9-01: the first user key cancels the timer, removes the listener, and passes the key on", async () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    const returns = terminal.type("a");
+    runCallback(glue.timers, 0);
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(returns, [undefined]);
+    assert.deepStrictEqual(glue.timers.cancelled, [0]);
+    assert.strictEqual(terminal.listening(), 0);
+    assert.deepStrictEqual(glue.runs, []);
+  });
+
+  test("D-RG9-01: a user key writes none of its data to the debug log", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const glue = glueUnderTest({ cancelThrows: true });
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    const returns = terminal.type("typed secret");
+
+    // assert
+    assert.deepStrictEqual(returns, [undefined]);
+    assert.strictEqual(terminal.listening(), 0);
+    assert.deepStrictEqual(logged, [
+      "[hooks] Notification: idle clock not cancelled: timer cancel refused",
+    ]);
+  });
+
+  test("D-RG9-01: a terminal report keeps the timer and the listener", async () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    const returns = terminal.type("\u001b[I");
+    const listeningAfterReport = terminal.listening();
+    runCallback(glue.timers, 0);
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(returns, [undefined]);
+    assert.deepStrictEqual(glue.timers.cancelled, []);
+    assert.strictEqual(listeningAfterReport, 1);
+    assert.deepStrictEqual(glue.runs, [{ pluginId: "idle-watcher", event: IDLE_EVENT }]);
+  });
+
+  test("D-RG9-01: a user key while a background run holds the clock cancels for that run, so the run's end starts no timer", async () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    glue.bus.setRunning(true);
+    settle(glue, terminalContext(terminal));
+
+    // act
+    terminal.type("a");
+    glue.bus.setRunning(false);
+    glue.bus.wake();
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(glue.timers.delays, []);
+    assert.strictEqual(terminal.listening(), 0);
+    assert.deepStrictEqual(glue.runs, []);
+  });
+
+  for (const event of ["agent_start", "input", "session_shutdown"] as const) {
+    test(`D-RG9-01: ${event} removes the key listener, and a second ${event} removes nothing`, () => {
+      // arrange
+      const glue = glueUnderTest();
+      const terminal = terminalRecord();
+      settle(glue, terminalContext(terminal));
+
+      // act
+      handlerOf(glue.registrations, event)(UNREADABLE, UNREADABLE);
+      handlerOf(glue.registrations, event)(UNREADABLE, UNREADABLE);
+
+      // assert
+      assert.strictEqual(terminal.listening(), 0);
+      assert.strictEqual(terminal.removals(), 1);
+    });
+  }
+
+  test("D-RG9-01: the fire removes the key listener, so a later key changes nothing", async () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    runCallback(glue.timers, 0);
+    const returns = terminal.type("a");
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(returns, []);
+    assert.strictEqual(terminal.removals(), 1);
+    assert.deepStrictEqual(glue.timers.cancelled, []);
+    assert.deepStrictEqual(glue.runs, [{ pluginId: "idle-watcher", event: IDLE_EVENT }]);
+  });
+
+  test("D-RG9-01: a second run end replaces the key listener", () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    settle(glue, terminalContext(terminal));
+
+    // assert
+    assert.strictEqual(terminal.listening(), 1);
+    assert.strictEqual(terminal.removals(), 1);
+    assert.deepStrictEqual(glue.timers.delays, [250, 250]);
+  });
+
+  test("D-RG9-01: a run end that does not arm removes the key listener of the run before", () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    settle(glue, terminalContext(terminal), true);
+
+    // assert
+    assert.strictEqual(terminal.listening(), 0);
+    assert.strictEqual(terminal.removals(), 1);
+  });
+
+  test("D-RG9-01: a key listener whose removal throws writes one debug line and stays forgotten", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const glue = glueUnderTest();
+    const terminal = {
+      onTerminalInput: () => (): never => {
+        throw new Error("listener removal refused");
+      },
+    };
+    settle(
+      glue,
+      sessionContext("tui", () => true, [], terminal),
+    );
+
+    // act
+    const returns = ["agent_start", "input"].map((event) =>
+      handlerOf(glue.registrations, event)(UNREADABLE, UNREADABLE),
+    );
+
+    // assert
+    assert.deepStrictEqual(returns, [undefined, undefined]);
+    assert.deepStrictEqual(glue.timers.cancelled, [0]);
+    assert.deepStrictEqual(logged, [
+      "[hooks] Notification: idle key listener not removed: listener removal refused",
+    ]);
+  });
+
+  test("D-RG9-01: a typed line that the typed refusal handles cancels through its keys, so no hook runs", async () => {
+    // arrange
+    const glue = glueUnderTest();
+    const terminal = terminalRecord();
+    settle(glue, terminalContext(terminal));
+
+    // act
+    const returns = ["/", "h", "i", "d", "d", "e", "n", "\r"].flatMap((key) => terminal.type(key));
+    runCallback(glue.timers, 0);
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(returns, [undefined]);
+    assert.deepStrictEqual(glue.timers.cancelled, [0]);
+    assert.deepStrictEqual(glue.runs, []);
   });
 });
 
