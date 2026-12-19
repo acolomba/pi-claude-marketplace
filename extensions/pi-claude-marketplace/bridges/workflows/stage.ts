@@ -130,8 +130,8 @@ function buildEnvelope(admitted: AdmittedWorkflow & { readonly source: string })
  * `assertTargetsUnoccupied` protects the file; it cannot protect the RECORD,
  * because a name already written into the owned inventory is a name a later
  * `unstage` unlinks by fiat, whatever the commit that followed it did. An
- * update asks it before it stages anything too, so a taken name is found before
- * a dependency moves (D-SI-02).
+ * update, and the preview of an install, ask it before they stage anything too,
+ * so a taken name is found before a dependency moves (D-SI-02).
  *
  * IN-02: probing here adds no prepare-stage failure mode, on the install path
  * or the update one. `pathExists` re-raises anything that is not ENOENT /

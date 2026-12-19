@@ -4624,6 +4624,81 @@ test("WISO-01: previewInstall admits a project plugin with no workflows while th
   );
 });
 
+test("WISO-02: previewInstall refuses a workflow name whose file the project scope claims, and writes nothing", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-taken-");
+  const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
+  const locations = locationsFor("user", environment.cwd);
+  const occupied = await locations.workflowArtifactPath("empty:delta");
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  await writeFile(occupied, "OCCUPIED\n");
+  const stateBefore = structuredClone(seeded.state);
+  const filesBefore = await readdir(environment.root, { recursive: true });
+
+  // act
+  const preview = previewInstall(seeded.state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(preview, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
+  assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), filesBefore);
+  assert.strictEqual(await readFile(occupied, "utf8"), "OCCUPIED\n");
+  assert.deepStrictEqual(seeded.state, stateBefore);
+});
+
+test("WISO-03: previewInstall admits a disabled record's own workflow file", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-own-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+
+  // act & assert
+  await assert.doesNotReject(
+    previewInstall(state, locations, {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      allowExistingRecord: true,
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:gone"]) }),
+    }),
+  );
+});
+
+test("WISO-03: previewInstall refuses a disabled record's workflow name that the project scope claims", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-kept-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+
+  // act
+  const preview = previewInstall(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(preview, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
+});
+
 test("UPD-DEP-D1: previewInstall throws the PI-6 conflict with a name another plugin owns", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-preview-conflict-");

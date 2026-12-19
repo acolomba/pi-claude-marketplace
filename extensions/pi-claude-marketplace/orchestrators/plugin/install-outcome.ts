@@ -100,6 +100,7 @@ import {
 import {
   commitPreparedWorkflows,
   prepareStageWorkflows,
+  unownedWorkflowNames,
   unstagePluginWorkflows,
 } from "../../bridges/workflows/index.ts";
 import {
@@ -124,7 +125,10 @@ import {
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
-import { WorkflowsUnstageRefusedError } from "../../shared/errors-bridges.ts";
+import {
+  WorkflowsUnstageRefusedError,
+  WorkflowTargetOccupiedError,
+} from "../../shared/errors-bridges.ts";
 import {
   ConcurrentInstallError,
   DirectoryPinUnsatisfiedError,
@@ -197,6 +201,7 @@ import type { ExtensionState, PluginInstallRecord } from "../../persistence/stat
 import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type {
@@ -976,8 +981,9 @@ async function assertDirectoryPinSatisfied(
  * write: the PI-15 / PI-3 / PI-4 preflight behind the same installability
  * gate, then the PI-6 name check, then the D-SI-02 refusal of a project
  * workflow folder that is the user's, then the D-PL4-04 refusal of an agent
- * target that holds a file the agents commit would not replace. It runs over
- * a copy of `state`, and a marketplace only the user scope records is read
+ * target that holds a file the agents commit would not replace, then the
+ * D-SI-02 refusal of a workflow name that is taken. It runs over a copy of
+ * `state`, and a marketplace only the user scope records is read
  * from the user record rather than added (D-MF-04), so a refused plan adds
  * nothing. A git source clones on a cache miss, as the install it previews
  * would. Throws what the ledger would throw. Answers the commit its
@@ -1030,7 +1036,26 @@ export async function previewInstall(
     { marketplace: opts.marketplace, plugin: opts.plugin },
     generatedNames.agents,
   );
+  await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
   return preflight.resolvedSha;
+}
+
+/**
+ * D-SI-02: refuses the first of `workflows` whose file the workflows commit
+ * would not replace. `state` holds the target scope's own records. Writes
+ * nothing. The commit refuses a name that is taken later.
+ */
+async function assertWorkflowNamesFree(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  opts: InstallLedgerOptions,
+  workflows: readonly string[],
+): Promise<void> {
+  const previousNames = await previousWorkflowNamesOf(state, opts);
+  const [taken] = await unownedWorkflowNames(locations, workflows, previousNames ?? []);
+  if (taken !== undefined) {
+    throw new WorkflowTargetOccupiedError(taken, await takenWorkflowHolderOf(taken, state, opts));
+  }
 }
 
 /**
@@ -1203,13 +1228,11 @@ async function skillsUndoError(
  * it as occupied.
  */
 async function previousWorkflowNamesOf(
-  installCtx: InstallLedgerContext,
+  state: ExtensionState,
   opts: InstallLedgerOptions,
 ): Promise<readonly string[] | undefined> {
-  const recorded = ownValue(
-    ownValue(installCtx.stateSnapshot.marketplaces, installCtx.marketplace)?.plugins,
-    installCtx.plugin,
-  )?.resources.workflows;
+  const recorded = ownValue(ownValue(state.marketplaces, opts.marketplace)?.plugins, opts.plugin)
+    ?.resources.workflows;
   if (recorded === undefined) {
     return undefined;
   }
@@ -1222,6 +1245,24 @@ async function previousWorkflowNamesOf(
     opts.readWorkflowClaims,
   );
   return recorded.filter((name) => !kept.has(name));
+}
+
+/**
+ * D-SI-02: says who holds the taken name `workflow`. This plugin's own record
+ * is left out, because a plugin does not hold a name against itself.
+ */
+function takenWorkflowHolderOf(
+  workflow: string,
+  state: ExtensionState,
+  opts: InstallLedgerOptions,
+): Promise<WorkflowHolder> {
+  return workflowHolderOf(workflow, {
+    cwd: opts.cwd,
+    scope: opts.scope,
+    state: removePluginRecord(state, opts.marketplace, opts.plugin),
+    relate: opts.relateWorkflowDirs,
+    readClaims: opts.readWorkflowClaims,
+  });
 }
 
 /**
@@ -1616,7 +1657,7 @@ async function runInstallLedgerBody(
     do: async (installCtx) => {
       // Spread conditionally -- `exactOptionalPropertyTypes` rejects an
       // explicit `undefined`.
-      const previousWorkflowNames = await previousWorkflowNamesOf(installCtx, opts);
+      const previousWorkflowNames = await previousWorkflowNamesOf(installCtx.stateSnapshot, opts);
       const prep = await prepareStageWorkflows({
         locations: installCtx.locations,
         pluginName: installCtx.plugin,
@@ -1652,20 +1693,7 @@ async function runInstallLedgerBody(
         onPlaced: (placedNames) => {
           installCtx.stagedWorkflowNames = placedNames;
         },
-        // D-SI-02: this plugin's own record is left out, because a plugin does
-        // not hold a name against itself.
-        holderOf: (workflow) =>
-          workflowHolderOf(workflow, {
-            cwd: opts.cwd,
-            scope: opts.scope,
-            state: removePluginRecord(
-              installCtx.stateSnapshot,
-              installCtx.marketplace,
-              installCtx.plugin,
-            ),
-            relate: opts.relateWorkflowDirs,
-            readClaims: opts.readWorkflowClaims,
-          }),
+        holderOf: (workflow) => takenWorkflowHolderOf(workflow, installCtx.stateSnapshot, opts),
       });
       if (leak !== undefined) {
         installCtx.bridgeWarnings.push(hygieneWarning(leak));
