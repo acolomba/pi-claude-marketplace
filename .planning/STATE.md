@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 07
 current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Phase 7 planned (7 plans); Phase 6 human verification is deferred (06-UAT.md)
-last_updated: "2026-12-18T23:26:45.254Z"
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-12-19T00:36:01.070Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 7 planned in 7 plans; Phase 6 human verification deferred
-state_head: 990a920a90836144479cb975b1fb8f3d514ebe39
+state_head: 5b2823ed8e66d1688e65bd3cc6b27b90c6da78cd
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 65
-  completed_plans: 58
+  completed_plans: 59
   percent: 29
 ---
 
@@ -32,7 +32,7 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 07 (Skill and Command Model) — READY TO EXECUTE
-Plan: 0 of 7
+Plan: 1 of 7
 Status: Planned — ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
 Last activity: 2026-12-18 — Phase 7 planned in 7 plans; the two human checks of Phase 6 wait in `06-UAT.md`
 
@@ -877,6 +877,7 @@ archived milestone artifacts.
 | Phase 06 P07 | 26m | 2 tasks | 24 files |
 | Phase 06 P08 | 40m | 2 tasks | 36 files |
 | Phase 06 P09 | 39m | 3 tasks | 14 files |
+| Phase 07 P01 | 62min | 3 tasks | 21 files |
 
 ## Decisions
 
@@ -1248,6 +1249,9 @@ archived milestone artifacts.
 - [Phase 06]: The record keeps the fork count in the optional field forkCount, left out at zero, with no schemaVersion change; an older record shows no fork marker until reinstall or update (GEN-01).
 - [Phase 06]: D-RG6-01 to D-RG6-07 recorded in PROJECT.md, settled autonomously and pending the maintainer's review; D-RG6-07 amends D-CF1-05, D-CF3-09, and D-RG5-06, and D-RG6-04 amends D-RG5-07
 - [Phase 06]: FORKPLACEHOLDER-01 holds the unbuilt placeholder-task idea, which closes the denyExtensions ceiling and the silently skipped child entry by construction
+- [Phase 07]: A failed model switch keeps its target and any level Pi set in the run record, so the end of the run gives the session's model and level back if Pi took the target before it failed
+- [Phase 07]: The run record keeps every model that typed starts of one run switched to, and gives back the model from before the first switch
+- [Phase 07]: The run record's start returns early for settings with no effort and no limit, so a model-only frontmatter changes nothing on the model's start paths
 
 ### mcp-4 decisions
 
@@ -1663,8 +1667,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-18T18:29:49.196Z
-Stopped at: Phase 6 executed; its human verification is deferred (06-UAT.md); Phase 7 is next
+Last session: 2026-12-19T00:35:59.245Z
+Stopped at: Completed 07-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
