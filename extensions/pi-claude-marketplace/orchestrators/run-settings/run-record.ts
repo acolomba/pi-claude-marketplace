@@ -175,6 +175,11 @@ interface OpenRecord {
   lastPick: PiModel | undefined;
 }
 
+/** The last model that the user picked while a switch back of the record ran. */
+interface PickWatch {
+  pick: PiModel | undefined;
+}
+
 function sameModel(a: PiModel | undefined, b: ModelRef): boolean {
   return a?.provider === b.provider && a.id === b.id;
 }
@@ -202,6 +207,13 @@ function openEntry(record: OpenRecord, set: ThinkingLevel): RunSettingsEntry {
 // call reads the field again after an await, where Pi can run the user's pick.
 function modelLeft(record: OpenRecord): boolean {
   return record.modelLeft;
+}
+
+// The pick that `watch` holds, which the watch then drops.
+function takePick(watch: PickWatch): PiModel | undefined {
+  const { pick } = watch;
+  watch.pick = undefined;
+  return pick;
 }
 
 // Whether `current` is a model that the record switched the session to.
@@ -436,7 +448,7 @@ export function createRunRecord(
 
   // One watch for each switch back under way, which holds the last model that
   // the user picked while Pi ran it.
-  const pickWatches = new Set<{ pick?: PiModel }>();
+  const pickWatches = new Set<PickWatch>();
 
   // D-RG7-04: switches the session from `current` back to `restoreModel`,
   // with no switch when the session is already on it (R3), then gives the
@@ -446,32 +458,36 @@ export function createRunRecord(
   // switch back runs. The pick wins: the record switches to it again, as an
   // own switch, so its hooks do not run twice, and Pi's level for the pick
   // counts as the level the record set (D-RG5-02), so the level to restore
-  // comes back. Gives the model that the session is on after it.
+  // comes back. The watch stays while the record switches to the pick, so a
+  // newer pick during that switch wins in turn. The record cannot tell
+  // whether Pi already holds the pick, so it always switches. Gives the model
+  // that the session is on after it.
   async function switchBack(
     record: OpenRecord,
     restoreModel: PiModel,
     level: ThinkingLevel,
     current: PiModel | undefined,
   ): Promise<PiModel | undefined> {
-    const watch: { pick?: PiModel } = {};
+    const watch: PickWatch = { pick: undefined };
     pickWatches.add(watch);
     const back = sameModel(current, restoreModel) || (await switchModel(restoreModel));
-    pickWatches.delete(watch);
     let model = back ? restoreModel : current;
-    if (watch.pick === undefined) {
-      pi.setThinkingLevel(level === record.set ? record.restore : level);
-      return model;
+    let target = takePick(watch);
+    const picked = target !== undefined;
+    let line = "a model pick during the switch back wins over the model to restore";
+    while (target !== undefined) {
+      hookDebugLog(line, "run-settings");
+      line = "a newer model pick during the switch to a pick wins over it";
+      // eslint-disable-next-line no-await-in-loop -- D-RG7-04: a switch to a pick ends before the record reads the next pick
+      if (await switchModel(target)) {
+        model = target;
+      }
+
+      target = takePick(watch);
     }
 
-    hookDebugLog(
-      "a model pick during the switch back wins over the model to restore",
-      "run-settings",
-    );
-    if (await switchModel(watch.pick)) {
-      model = watch.pick;
-    }
-
-    pi.setThinkingLevel(record.restore);
+    pickWatches.delete(watch);
+    pi.setThinkingLevel(picked || level === record.set ? record.restore : level);
     return model;
   }
 

@@ -1746,6 +1746,47 @@ describe("a typed start on a model", () => {
     );
   });
 
+  test("D-RG7-04: a newer pick of the user while the record switches to an earlier pick at the end of the run wins, with one more debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const mark = createOwnModelSwitches();
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold", "hold"], mark });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU, mark);
+    await record.messageStarted(REVIEW, FAUX);
+    const settling = record.settle(level.model());
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    level.release();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
+    // act
+    level.pick(HAIKU);
+    record.modelSelected(HAIKU);
+    level.release();
+    await settling;
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), tail: level.calls.slice(2), diagnostics },
+      {
+        model: HAIKU,
+        tail: [
+          "model faux-1 marked true",
+          "model claude-opus-5-5 marked true",
+          "model claude-haiku-5-5 marked true",
+          "set low",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+        diagnostics: [
+          "[run-settings] a model pick during the switch back wins over the model to restore",
+          "[run-settings] a newer model pick during the switch to a pick wins over it",
+        ],
+      },
+    );
+  });
+
   test("NFR-2: a switch to the pick of the user that Pi refuses after the switch back leaves the session's model and level, with one more debug line", async (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);
