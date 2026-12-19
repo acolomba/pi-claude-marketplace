@@ -82,7 +82,7 @@ const ASYNC_STARTED_VALIDATOR = Compile(
 );
 
 const RUN_END_VALIDATOR = Compile(
-  Type.Object({ runId: Type.Optional(Type.String()), id: Type.Optional(Type.String()) }),
+  Type.Object({ runId: Type.Optional(Type.Unknown()), id: Type.Optional(Type.Unknown()) }),
 );
 
 /** What the parent knows of pi-subagents' background runs. */
@@ -122,11 +122,20 @@ function heldRunIdOf(payload: unknown): string | undefined {
   }
 }
 
-// The run id of an end: its `runId`, else its `id`, as pi-subagents reads it;
-// none for a malformed payload or one whose getter throws.
+// The run id of an end: its `runId` when that is a string, else its `id` when
+// that is a string, as pi-subagents reads it; none for any other payload or
+// one whose getter throws.
 function endedRunIdOf(payload: unknown): string | undefined {
   try {
-    return RUN_END_VALIDATOR.Check(payload) ? (payload.runId ?? payload.id) : undefined;
+    if (!RUN_END_VALIDATOR.Check(payload)) {
+      return undefined;
+    }
+
+    if (typeof payload.runId === "string") {
+      return payload.runId;
+    }
+
+    return typeof payload.id === "string" ? payload.id : undefined;
   } catch {
     return undefined;
   }

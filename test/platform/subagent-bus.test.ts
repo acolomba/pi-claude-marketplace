@@ -17,27 +17,56 @@ import { createSubagentBusFake } from "./subagent-bus-fake.ts";
 import type { PiEventSource } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SubagentBus } from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
 
-// A bus reader whose one handler `publish` calls, as Pi's bus does.
+const STARTED_RUN = "subagent:async-started";
+const COMPLETED_RUN = "subagent:async-complete";
+
+// A bus reader whose handlers `publish` (a start) and `complete` (an end) call,
+// each on its own channel, as Pi's bus does; any other channel fails the case.
 function busWithPublisher(): {
   readonly bus: SubagentBus;
   readonly publish: (data: unknown) => void;
+  readonly complete: (data: unknown) => void;
 } {
-  const handlers: ((data: unknown) => void)[] = [];
+  const handlers = new Map<string, ((data: unknown) => void)[]>([
+    [STARTED_RUN, []],
+    [COMPLETED_RUN, []],
+  ]);
   const events = {
-    on: (_channel: string, handler: (data: unknown) => void) => {
-      handlers.push(handler);
+    on: (channel: string, handler: (data: unknown) => void) => {
+      const channelHandlers = handlers.get(channel);
+      if (channelHandlers === undefined) {
+        throw new Error(`unexpected subscription to ${channel}`);
+      }
+
+      channelHandlers.push(handler);
       return () => undefined;
     },
   } satisfies PiEventSource;
   const bus = createSubagentBus(events);
+  const send = (channel: string, data: unknown): void => {
+    for (const handler of handlers.get(channel) ?? []) {
+      handler(data);
+    }
+  };
+
   return {
     bus,
     publish: (data) => {
-      for (const handler of handlers) {
-        handler(data);
-      }
+      send(STARTED_RUN, data);
+    },
+    complete: (data) => {
+      send(COMPLETED_RUN, data);
     },
   };
+}
+
+// The number of times the idle listeners of `bus` ran, read through `count`.
+function idleCounter(bus: SubagentBus): { readonly count: () => number } {
+  let calls = 0;
+  bus.onBackgroundIdle(() => {
+    calls += 1;
+  });
+  return { count: () => calls };
 }
 
 test("HEVT-07: subscribes once each to subagent:async-started and subagent:async-complete and knows no run before a payload", () => {
@@ -212,6 +241,186 @@ test("D-RG9-01: a removed idle listener does not run at the next idle", () => {
 
   // assert
   assert.strictEqual(idleCalls, 0);
+});
+
+test("D-RG9-01: no background run is running before a start", () => {
+  // arrange
+  const { bus } = busWithPublisher();
+
+  // act
+  const running = bus.backgroundRunning();
+
+  // assert
+  assert.strictEqual(running, false);
+});
+
+for (const { label, payload } of [
+  { label: "a string runId", payload: { runId: "run-1", agent: "worker" } },
+  { label: "only a string id", payload: { id: "run-1" } },
+  { label: "a runId and a different id", payload: { runId: "run-1", id: "run-2" } },
+  { label: "a runId that is not a string and a string id", payload: { runId: 7, id: "run-1" } },
+]) {
+  test(`D-RG9-01: a completion with ${label} ends the run and runs the idle listener`, () => {
+    // arrange
+    const { bus, publish, complete } = busWithPublisher();
+    const idle = idleCounter(bus);
+    publish({ id: "run-1" });
+
+    // act
+    complete(payload);
+
+    // assert
+    assert.deepStrictEqual(
+      { running: bus.backgroundRunning(), idleCalls: idle.count() },
+      { running: false, idleCalls: 1 },
+    );
+  });
+}
+
+const throwingRunId = Object.defineProperty({}, "runId", {
+  enumerable: true,
+  get() {
+    throw new Error("hostile payload");
+  },
+});
+
+for (const { label, payload } of [
+  { label: "an unknown run", payload: { runId: "run-9", id: "run-9" } },
+  { label: "no string runId or id", payload: { runId: 7, id: 8 } },
+  { label: "no run id at all", payload: { agent: "worker" } },
+  { label: "a payload that is not an object", payload: "run-1" },
+  { label: "a throwing getter", payload: throwingRunId },
+]) {
+  test(`D-RG9-01: a completion of ${label} changes nothing and runs no idle listener`, () => {
+    // arrange
+    const { bus, publish, complete } = busWithPublisher();
+    const idle = idleCounter(bus);
+    publish({ id: "run-1" });
+
+    // act
+    complete(payload);
+
+    // assert
+    assert.deepStrictEqual(
+      { running: bus.backgroundRunning(), idleCalls: idle.count() },
+      { running: true, idleCalls: 0 },
+    );
+  });
+}
+
+test("D-RG9-01: a completion while no run is running runs no idle listener", () => {
+  // arrange
+  const { bus, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+
+  // act
+  complete({ runId: "run-1" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: false, idleCalls: 0 },
+  );
+});
+
+test("D-RG9-01: the end of the first of two runs keeps a run running and runs no idle listener", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+  publish({ id: "run-1" });
+  publish({ id: "run-2" });
+
+  // act
+  complete({ runId: "run-1" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: true, idleCalls: 0 },
+  );
+});
+
+test("D-RG9-01: the end of the second of two runs runs the idle listener once", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+  publish({ id: "run-1" });
+  publish({ id: "run-2" });
+  complete({ runId: "run-1" });
+
+  // act
+  complete({ runId: "run-2" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: false, idleCalls: 1 },
+  );
+});
+
+test("D-RG9-01: a run announced twice ends with one completion", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+  publish({ id: "run-1" });
+  publish({ id: "run-1" });
+
+  // act
+  complete({ runId: "run-1" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: false, idleCalls: 1 },
+  );
+});
+
+test("D-RG9-01: a workflow's child is not a running run, and isBackgroundRun still records it", () => {
+  // arrange
+  const { bus, publish } = busWithPublisher();
+
+  // act
+  publish({ id: "run-1", parentWorkflowRunId: "workflow-1" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), known: bus.isBackgroundRun("run-1") },
+    { running: false, known: true },
+  );
+});
+
+test("D-RG9-01: after 257 starts, the end of the 256 newest runs empties the list and runs the idle listener once", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  const idle = idleCounter(bus);
+  for (let index = 0; index <= 256; index += 1) {
+    publish({ id: `run-${index}` });
+  }
+
+  for (let index = 1; index < 256; index += 1) {
+    complete({ runId: `run-${index}` });
+  }
+
+  // act
+  complete({ runId: "run-256" });
+
+  // assert
+  assert.deepStrictEqual(
+    { running: bus.backgroundRunning(), idleCalls: idle.count() },
+    { running: false, idleCalls: 1 },
+  );
+});
+
+test("D-RG9-01: isBackgroundRun keeps a run after its completion", () => {
+  // arrange
+  const { bus, publish, complete } = busWithPublisher();
+  publish({ id: "run-1" });
+
+  // act
+  complete({ runId: "run-1" });
+
+  // assert
+  assert.strictEqual(bus.isBackgroundRun("run-1"), true);
 });
 
 const REGISTER = "pi-subagents:runtime-agent-register:v1";
