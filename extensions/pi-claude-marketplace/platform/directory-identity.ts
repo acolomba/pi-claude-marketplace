@@ -38,6 +38,7 @@ export type DirectoryIdentity =
   | { readonly kind: "uncertain"; readonly reason: string };
 
 const DANGLING_LINK = "dangling link";
+const CHANGED_DURING_CHECK = "changed during the check";
 
 // Every call here fails with an errno error, whose code names the failure.
 function failureCode(error: unknown): string | false {
@@ -56,11 +57,13 @@ function canWalkUp(error: unknown, current: string): boolean {
 
 // `current` did not resolve. A link that `lstat` still sees there has a missing
 // target. Any other entry there is a folder that another process made in the
-// meantime, so it is resolved again (D-SI-02). With no entry there, the walk
-// goes on to the parent, which carries the missing tail.
+// meantime, so it is resolved again (D-SI-02), but only once: a folder that
+// still does not resolve cannot be told. With no entry there, the walk goes on
+// to the parent, which carries the missing tail.
 async function resolveMissing(
   current: string,
   tail: readonly string[],
+  isRetry: boolean,
 ): Promise<DirectoryIdentity> {
   try {
     const entry = await lstat(current);
@@ -73,13 +76,19 @@ async function resolveMissing(
       : uncertain(error);
   }
 
-  return resolveFrom(current, tail);
+  return isRetry
+    ? { kind: "uncertain", reason: CHANGED_DURING_CHECK }
+    : resolveFrom(current, tail, true);
 }
 
 // Resolves `current`, the folder itself while `tail` is empty, else the
 // nearest parent tried so far. The walk is recursive, since each step waits
 // on the one before it.
-async function resolveFrom(current: string, tail: readonly string[]): Promise<DirectoryIdentity> {
+async function resolveFrom(
+  current: string,
+  tail: readonly string[],
+  isRetry = false,
+): Promise<DirectoryIdentity> {
   try {
     const real = await realpath(current);
     const { dev, ino } = await stat(real, { bigint: true });
@@ -93,7 +102,7 @@ async function resolveFrom(current: string, tail: readonly string[]): Promise<Di
         }
       : { kind: "exists", real, dev, ino };
   } catch (error: unknown) {
-    return canWalkUp(error, current) ? resolveMissing(current, tail) : uncertain(error);
+    return canWalkUp(error, current) ? resolveMissing(current, tail, isRetry) : uncertain(error);
   }
 }
 

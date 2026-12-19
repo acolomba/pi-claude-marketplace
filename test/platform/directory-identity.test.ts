@@ -28,11 +28,19 @@ const filesystemPromises = createRequire(import.meta.url)(
   "node:fs/promises",
 ) as typeof import("node:fs/promises");
 
-/** Makes the first `method` call of the case `t` fail with `code`. Later calls are real. */
-function failFirstCall(t: TestContext, method: "lstat" | "realpath", code: string): void {
+/** Makes the first `count` calls of `method` in the case `t` fail with `code`. Later calls are real. */
+function failFirstCalls(
+  t: TestContext,
+  method: "lstat" | "realpath",
+  code: string,
+  count: number,
+): void {
   const failure = Object.assign(new Error(code), { code });
   const methodMock = t.mock.method(filesystemPromises, method);
-  methodMock.mock.mockImplementationOnce(() => Promise.reject(failure));
+  for (let call = 0; call < count; call += 1) {
+    methodMock.mock.mockImplementationOnce(() => Promise.reject(failure), call);
+  }
+
   // The module binds both functions through a static ESM import, which sees a
   // mock on the CJS view only after a sync.
   syncBuiltinESMExports();
@@ -171,7 +179,7 @@ describe("directoryIdentity", () => {
     const dir = path.join(root, "saved");
     await mkdir(dir);
     const { dev, ino } = await stat(dir, { bigint: true });
-    failFirstCall(t, "realpath", "ENOENT");
+    failFirstCalls(t, "realpath", "ENOENT", 1);
 
     // act
     const identity = await directoryIdentity(dir);
@@ -180,10 +188,24 @@ describe("directoryIdentity", () => {
     assert.deepStrictEqual(identity, { kind: "exists", real: dir, dev, ino });
   });
 
+  test("ISO-03: cannot tell a folder that is there but does not resolve, even when it is resolved again", async (t) => {
+    // arrange
+    const root = await createRoot(t, "changing");
+    const dir = path.join(root, "saved");
+    await mkdir(dir);
+    failFirstCalls(t, "realpath", "ENOENT", 2);
+
+    // act
+    const identity = await directoryIdentity(dir);
+
+    // assert
+    assert.deepStrictEqual(identity, { kind: "uncertain", reason: "changed during the check" });
+  });
+
   test("cannot tell a missing folder that cannot be looked up", async (t) => {
     // arrange
     const root = await createRoot(t, "lookup");
-    failFirstCall(t, "lstat", "EACCES");
+    failFirstCalls(t, "lstat", "EACCES", 1);
 
     // act
     const identity = await directoryIdentity(path.join(root, "saved"));
