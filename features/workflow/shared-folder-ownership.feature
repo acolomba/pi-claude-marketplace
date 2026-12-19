@@ -645,3 +645,57 @@ Feature: Workflow shared folder ownership
       | fixtures         | project           | demo@fixtures | demo | uninstalled | workflow kept | project | 1.0.0   |
     Then the installation record bytes of the user scope are unchanged
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Resetting the project scope keeps a workflow the user also claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the user scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin reset --scope project"
+    Then the saved workflow files of the project are unchanged
+    Then the command reports these results:
+      | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | error    | false        | A plugin operation has failed. | Reset       | 1              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status | reasons                | scope   | cause chain                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | added              | demo@fixtures | demo | failed | workflow folder shared | project | demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder. | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the installation record bytes of the user scope are unchanged
+    Then the installation record of the project scope holds no plugins
+
+  Scenario: Resetting the user scope keeps a workflow the project also claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin reset --scope user"
+    Then the saved workflow files of the project are unchanged
+    Then the command reports these results:
+      | kind                      | severity | needs reload | summary                        | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | error    | false        | A plugin operation has failed. | Reset       | 1              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status | reasons             | scope | cause chain                                                     | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | added              | demo@fixtures | demo | failed | workflow name taken | user  | workflow "demo:hello" is already installed by the project scope | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the installation record bytes of the project scope are unchanged
+    Then the installation record of the user scope holds no plugins

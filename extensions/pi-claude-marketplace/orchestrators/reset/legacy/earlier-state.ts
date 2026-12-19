@@ -4,10 +4,9 @@
 // wrote (schema version 1, 2, 3, or none), and its projection of that state
 // to a base config. The reader parses raw JSON and walks only the members
 // reset needs: each marketplace's name and source text, each plugin's name,
-// enabled flag, provenance, dependency hold, and version, and the recorded
-// workflow names. It fails closed (D-NBC-05): one malformed member refuses
-// the whole file, because a corrupt state rebuilt into a smaller config would
-// lose the user's plugins.
+// enabled flag, provenance, dependency hold, workflow names, and version. It
+// fails closed (D-NBC-05): one malformed member refuses the whole file, because
+// a corrupt state rebuilt into a smaller config would lose the user's plugins.
 
 import { readFile } from "node:fs/promises";
 
@@ -34,9 +33,14 @@ export interface EarlierStateView {
       readonly enabled: boolean;
       readonly provenance: "explicit" | "dependency";
       readonly dependencyDisabled: boolean;
+      readonly workflows: readonly string[];
       readonly version?: string;
     }[];
   }[];
+  /**
+   * The workflows that have a file, each name once. A disabled record keeps its
+   * names (ENBL-18) but has no file, so its names are left out (D-SI-02).
+   */
   readonly workflowNames: readonly string[];
 }
 
@@ -60,11 +64,6 @@ type EarlierPlugin = EarlierMarketplace["plugins"][number];
 type Refuse = (detail: string) => never;
 type Member = Readonly<Record<string, unknown>>;
 
-interface Read<T> {
-  readonly value: T;
-  readonly workflows: readonly string[];
-}
-
 /**
  * Reads the `state.json` at `stateJsonPath`. A missing file reads as
  * `undefined`; any other read error reaches the caller unchanged. Every
@@ -87,9 +86,10 @@ export async function readEarlierState(
   const marketplaces = Object.entries(optionalObject(document, "marketplaces", "", refuse)).map(
     ([name, record]) => readMarketplace(name, record, refuse),
   );
+  const enabled = marketplaces.flatMap(({ plugins }) => plugins.filter((plugin) => plugin.enabled));
   return {
-    marketplaces: marketplaces.map((marketplace) => marketplace.value),
-    workflowNames: [...new Set(marketplaces.flatMap((marketplace) => marketplace.workflows))],
+    marketplaces,
+    workflowNames: [...new Set(enabled.flatMap((plugin) => plugin.workflows))],
   };
 }
 
@@ -195,7 +195,7 @@ function checkRecordName(name: string, label: string, refuse: Refuse): void {
   }
 }
 
-function readMarketplace(name: string, record: unknown, refuse: Refuse): Read<EarlierMarketplace> {
+function readMarketplace(name: string, record: unknown, refuse: Refuse): EarlierMarketplace {
   checkRecordName(name, "marketplace name", refuse);
   const label = `marketplace ${JSON.stringify(name)}`;
   const marketplace = requireObject(record, label, refuse);
@@ -203,13 +203,10 @@ function readMarketplace(name: string, record: unknown, refuse: Refuse): Read<Ea
     optionalObject(marketplace, "plugins", ` of ${label}`, refuse),
   ).map(([pluginName, pluginRecord]) => readPlugin(pluginName, pluginRecord, label, refuse));
   return {
-    value: {
-      name,
-      sourceText:
-        sourceText(ownValue(marketplace, "source")) ?? refuse(`${label} has no source text`),
-      plugins: plugins.map((plugin) => plugin.value),
-    },
-    workflows: plugins.flatMap((plugin) => plugin.workflows),
+    name,
+    sourceText:
+      sourceText(ownValue(marketplace, "source")) ?? refuse(`${label} has no source text`),
+    plugins,
   };
 }
 
@@ -225,7 +222,7 @@ function readPlugin(
   record: unknown,
   marketplaceLabel: string,
   refuse: Refuse,
-): Read<EarlierPlugin> {
+): EarlierPlugin {
   checkRecordName(name, "plugin name", refuse);
   // The config key `<plugin>@<marketplace>` cannot carry an `@` in the name.
   if (name.includes("@")) {
@@ -236,14 +233,12 @@ function readPlugin(
   const plugin = requireObject(record, label, refuse);
   const version = ownValue(plugin, "version");
   return {
-    value: {
-      name,
-      enabled: readFlag(plugin, "enabled", true, label, refuse),
-      provenance: readProvenance(plugin, label, refuse),
-      dependencyDisabled: readFlag(plugin, "dependencyDisabled", false, label, refuse),
-      ...(typeof version === "string" ? { version } : {}),
-    },
+    name,
+    enabled: readFlag(plugin, "enabled", true, label, refuse),
+    provenance: readProvenance(plugin, label, refuse),
+    dependencyDisabled: readFlag(plugin, "dependencyDisabled", false, label, refuse),
     workflows: readWorkflows(plugin, label, refuse),
+    ...(typeof version === "string" ? { version } : {}),
   };
 }
 

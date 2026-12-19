@@ -76,8 +76,8 @@ function emptyState(): ExtensionState {
   return { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
 }
 
-function swept(view: EarlierStateView): SweepResult {
-  return { kind: "swept", view };
+function swept(view: EarlierStateView, kept: readonly string[] = []): SweepResult {
+  return { kind: "swept", view, keptWorkflows: new Set(kept) };
 }
 
 type ViewPlugin = EarlierStateView["marketplaces"][number]["plugins"][number];
@@ -93,6 +93,7 @@ function viewPlugin(name: string, overrides: Partial<ViewPlugin> = {}): ViewPlug
     enabled: true,
     provenance: "explicit",
     dependencyDisabled: false,
+    workflows: [],
     version: "1.0.0",
     ...overrides,
   };
@@ -760,6 +761,46 @@ test("a plugin recorded before and missing after, which no row names, gets an un
     },
   ]);
 });
+
+for (const { keepData, flags } of [
+  { keepData: false, flags: { workflowKept: true } },
+  { keepData: true, flags: { workflowKept: true, dataKept: true } },
+] as const) {
+  test(`WISO-04: keepData ${keepData}: only the removed plugin whose workflow the sweep kept says so`, async (t) => {
+    // arrange
+    const view = viewOf({
+      a: [
+        viewPlugin("kept", { workflows: ["kept:bye", "kept:hello"] }),
+        viewPlugin("gone", { workflows: ["gone:hello"] }),
+        viewPlugin("off", { enabled: false, workflows: ["kept:hello"] }),
+      ],
+    });
+    const harness = createResetHarness(
+      await hermeticCwd(t),
+      { sweep: () => swept(view, ["kept:hello"]) },
+      { scope: "project", keepData },
+    );
+    const resetScopes = createResetScopes(harness.composition);
+    const row = {
+      kind: "plugin-uninstalled",
+      scope: "project",
+      marketplace: "a",
+      version: "1.0.0",
+    } as const;
+    const plain = keepData ? { dataKept: true } : {};
+
+    // act
+    await resetScopes(harness.opts);
+
+    // assert
+    assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [
+      { ...row, plugin: "kept", ...flags },
+      { ...row, plugin: "gone", ...plain },
+      { ...row, plugin: "off", ...plain },
+      { kind: "mp-removed", scope: "project", marketplace: "a" },
+    ]);
+  });
+}
 
 test("a removed plugin whose earlier record holds no version gets an uninstalled row without one (RST-07)", async (t) => {
   // arrange

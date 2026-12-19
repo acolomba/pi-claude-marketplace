@@ -25,9 +25,11 @@ import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { EarlierStateView } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/earlier-state.ts";
+import type { SweepResult } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { workflowDirsRelation } from "../../../extensions/pi-claude-marketplace/persistence/workflow-dirs.ts";
 import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 type Tree = Readonly<Record<string, Buffer | "directory">>;
@@ -76,11 +78,12 @@ function recordedView(
       {
         name: "mp",
         sourceText: "./mp-src",
-        plugins: Object.keys(workflowsByPlugin).map((name) => ({
+        plugins: Object.entries(workflowsByPlugin).map(([name, workflows]) => ({
           name,
           enabled: true,
           provenance: "explicit",
           dependencyDisabled: false,
+          workflows,
           version: "1.0.0",
         })),
       },
@@ -90,6 +93,11 @@ function recordedView(
 }
 
 const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
+
+/** A finished sweep of `view` that kept the given workflow names. */
+function sweptWith(view: EarlierStateView, kept: readonly string[] = []): SweepResult {
+  return { kind: "swept", view, keptWorkflows: new Set(kept) };
+}
 
 async function writeUnder(root: string, files: Readonly<Record<string, string>>): Promise<void> {
   for (const [relative, text] of Object.entries(files)) {
@@ -174,7 +182,7 @@ test("RST-02: clears the extension root, keeps the neutral directory and the sha
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(await treeOf(locations.extensionRoot), {
     data: "directory",
     "data/_shared": "directory",
@@ -198,7 +206,7 @@ test("RST-04: keepData keeps every byte of the data tree, the data of a plugin n
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(await treeOf(locations.dataRoot), expectedData);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
   assert.deepStrictEqual(options.outcomes, []);
@@ -261,7 +269,7 @@ test("a scope with no extension root returns an empty view and creates no root",
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.strictEqual(await pathExists(locations.extensionRoot), false);
   assert.deepStrictEqual(options.outcomes, []);
 });
@@ -288,7 +296,7 @@ test("RST-02: a scope whose extension root was deleted still loses its marked ag
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.deepStrictEqual(await treeOf(locations.agentsDir), {
     "mine.md": Buffer.from("---\nname: mine\n---\n"),
   });
@@ -413,7 +421,7 @@ test("D-NBC-05: a failed removal stops the sweep with one row and keeps state.js
     { kind: "invalid-block", scope: "project", basename: "sources", reason: "permission denied" },
   ]);
   assert.deepStrictEqual(stateBytesAfterStop, stateBytes);
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(secondOptions.outcomes, []);
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
 });
@@ -444,7 +452,7 @@ test("RST-06: records with no claude-plugins.json get it written from them, then
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(options.outcomes, [CONFIG_WRITTEN]);
   assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
     schemaVersion: 1,
@@ -514,7 +522,7 @@ test("FIX-02: records the local config already declares write no base config, an
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
   assert.strictEqual(await readFile(locations.localConfigJsonPath, "utf8"), DECLARING_CONFIG);
   assert.deepStrictEqual(options.outcomes, []);
@@ -570,7 +578,7 @@ test(
     const sweptState = await sweeping;
 
     // assert
-    assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+    assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
     assert.deepStrictEqual(options.outcomes, []);
     assert.strictEqual(await readFile(locations.baseConfigJsonPath, "utf8"), userConfig);
     assert.strictEqual(await pathExists(locations.stateJsonPath), false);
@@ -703,7 +711,7 @@ test("a scope that records nothing sweeps with no claude-plugins.json", async (t
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
   assert.deepStrictEqual(options.outcomes, []);
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
@@ -719,7 +727,7 @@ test("an extension root with no state.json sweeps with an empty view and writes 
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.deepStrictEqual(await readdir(locations.extensionRoot), []);
   assert.deepStrictEqual(options.outcomes, []);
   assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
@@ -744,10 +752,10 @@ test("WLIF-01: removes each recorded workflow once and keeps a workflow no recor
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, {
-    kind: "swept",
-    view: recordedView({ p: ["acme:deploy", "acme:status"], q: ["acme:deploy"] }),
-  });
+  assert.deepStrictEqual(
+    sweptState,
+    sweptWith(recordedView({ p: ["acme:deploy", "acme:status"], q: ["acme:deploy"] })),
+  );
   assert.deepStrictEqual(await treeOf(locations.workflowsSavedDir), {
     "other:keep.json": Buffer.from('{"name":"other:keep"}\n'),
   });
@@ -875,7 +883,7 @@ test("AFILE-04: a sweep that rewrites mcp-adapter.json reports its notices and k
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(options.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
   ]);
@@ -904,7 +912,7 @@ test("RST-05: removes the marked mcp.json entries and keeps the user's entry wit
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
   assert.deepStrictEqual(await readJson(locations.mcpAdapterJsonPath), {
     mcpServers: { mine: { command: "mine" } },
@@ -943,7 +951,7 @@ test("RST-02 / RST-05: a scope with no extension root still loses its marked mcp
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
   assert.strictEqual(await pathExists(locations.extensionRoot), false);
   assert.deepStrictEqual(options.outcomes, []);
@@ -983,7 +991,7 @@ test("AFILE-04: a sweep that rewrites mcp.json reports that it dropped the comme
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual(options.mcpConfigNotices, [
     { kind: "comments-dropped", scope: "project", file: "mcp.json" },
   ]);
@@ -1041,7 +1049,7 @@ test("RST-05: removes the recorded envelopes from the former saved directory and
   const sweptState = await sweepScope(locations, options);
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView({ p: ["mp-p-hello"] }) });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView({ p: ["mp-p-hello"] })));
   assert.deepStrictEqual(await treeOf(formerDirectory), {
     "mine.json": Buffer.from('{"name":"mine"}\n'),
   });
@@ -1100,7 +1108,7 @@ test("ISO-05: a locked sweep whose scope roots are two folders sweeps as before"
   const sweptState = await sweepScope(locations, options, relationFor(options.cwd, DISTINCT));
 
   // assert
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: recordedView() });
+  assert.deepStrictEqual(sweptState, sweptWith(recordedView()));
   assert.deepStrictEqual((await readdir(locations.extensionRoot)).sort(), ["data", "git-neutral"]);
   assert.deepStrictEqual(options.outcomes, []);
 });
@@ -1150,8 +1158,117 @@ test("ISO-05: a sweep the recheck refused, retried once the scope roots are two 
 
   // assert
   assert.deepStrictEqual(refusedState, { kind: "roots-changed" });
-  assert.deepStrictEqual(sweptState, { kind: "swept", view: EMPTY_VIEW });
+  assert.deepStrictEqual(sweptState, sweptWith(EMPTY_VIEW));
   assert.deepStrictEqual(await treeOf(locations.agentsDir), {});
   assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
   assert.deepStrictEqual(options.outcomes, []);
+});
+
+/** Answers that the workflow folders of the swept folder are one (D-SI-02). */
+const sharedWorkflowDirs: typeof workflowDirsRelation = () => Promise.resolve({ kind: "shared" });
+
+/** Seeds a scope whose plugin `p` records two workflows with files. */
+async function seedTwoWorkflows(locations: ScopedLocations): Promise<void> {
+  const cwd = path.dirname(locations.scopeRoot);
+  await seedPopulatedScope(locations, recordedState(cwd, { p: ["p:deploy", "p:status"] }));
+  await writeUnder(locations.workflowsSavedDir, {
+    "p:deploy.json": "deploy",
+    "p:status.json": "status",
+  });
+}
+
+for (const { other, text, kept } of [
+  {
+    other: "claims one of the names in a record of an earlier release",
+    text: `{ "marketplaces": { "old": { "source": "./old", "plugins": { "q": { "resources": { "workflows": ["p:status"] } } } } } }`,
+    kept: ["p:status"],
+  },
+  {
+    other: "names them only in a disabled record",
+    text: `{ "marketplaces": { "old": { "source": "./old", "plugins": { "q": { "enabled": false, "resources": { "workflows": ["p:status"] } } } } } }`,
+    kept: [],
+  },
+  { other: "has no state.json", text: undefined, kept: [] },
+  {
+    other: "has a state.json that cannot be read",
+    text: "{not json",
+    kept: ["p:deploy", "p:status"],
+  },
+]) {
+  test(`WISO-04: in one workflow folder, a sweep keeps ${kept.length} of 2 workflows when the other scope ${other}`, async (t) => {
+    // arrange
+    const locations = await createScope(t, "claims");
+    await seedTwoWorkflows(locations);
+    const cwd = path.dirname(locations.scopeRoot);
+    if (text !== undefined) {
+      await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": text });
+    }
+
+    const options = { ...sweepOptions(locations), relateWorkflowDirs: sharedWorkflowDirs };
+
+    // act
+    const result = await sweepScope(locations, options);
+
+    // assert
+    assert.deepStrictEqual(result, sweptWith(recordedView({ p: ["p:deploy", "p:status"] }), kept));
+    assert.deepStrictEqual(
+      (await readdir(locations.workflowsSavedDir)).sort(),
+      kept.map((name) => `${name}.json`),
+    );
+    assert.deepStrictEqual(options.outcomes, []);
+  });
+}
+
+test("WISO-04: in one workflow folder, a user sweep keeps the workflow the project scope claims", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "reset-sweep-user-claims-");
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  await seedTwoWorkflows(user);
+  await writeUnder(project.extensionRoot, {
+    "state.json": JSON.stringify(recordedState(cwd, { p: ["p:deploy"] })),
+  });
+  const options = { ...sweepOptions(user), cwd, relateWorkflowDirs: sharedWorkflowDirs };
+
+  // act
+  const result = await sweepScope(user, options);
+
+  // assert
+  assert.deepStrictEqual(
+    result,
+    sweptWith(recordedView({ p: ["p:deploy", "p:status"] }), ["p:deploy"]),
+  );
+  assert.deepStrictEqual(await readdir(user.workflowsSavedDir), ["p:deploy.json"]);
+});
+
+test("WISO-04: in two workflow folders, a sweep removes its workflows although the other scope's state.json cannot be read", async (t) => {
+  // arrange
+  const locations = await createScope(t, "claims-distinct");
+  await seedTwoWorkflows(locations);
+  const cwd = path.dirname(locations.scopeRoot);
+  await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": "{not json" });
+
+  // act
+  const result = await sweepScope(locations, sweepOptions(locations));
+
+  // assert
+  assert.deepStrictEqual(result, sweptWith(recordedView({ p: ["p:deploy", "p:status"] })));
+  assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), []);
+});
+
+test("WISO-04 / ISO-05: a sweep whose scope roots became one folder refuses before it compares the workflow folders", async (t) => {
+  // arrange
+  const locations = await createScope(t, "claims-roots-changed");
+  await seedTwoWorkflows(locations);
+  const options = {
+    ...sweepOptions(locations),
+    relateWorkflowDirs: () => Promise.reject(new Error("the workflow folders were compared")),
+  };
+
+  // act
+  const result = await sweepScope(locations, options, () => Promise.resolve({ kind: "shared" }));
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "roots-changed" });
+  assert.deepStrictEqual(options.outcomes, [ROOTS_CHANGED_ROW]);
 });

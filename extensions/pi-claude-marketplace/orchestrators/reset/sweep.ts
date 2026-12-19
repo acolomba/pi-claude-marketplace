@@ -21,13 +21,17 @@ import {
   hasInvalidConfigLayer,
   loadMergedScopeConfig,
 } from "../../persistence/config-merge.ts";
+import { locationsFor } from "../../persistence/locations.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
+import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, ScopeRootsChangedError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
+import { workflowKeepFor } from "../workflow-claims.ts";
 
 import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
 import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
@@ -46,6 +50,7 @@ import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
+import type { WorkflowClaims } from "../workflow-claims.ts";
 import type { EarlierStateView } from "./legacy/earlier-state.ts";
 import type { RemovalFailure } from "./sweep-removals.ts";
 
@@ -55,13 +60,18 @@ type SweepOptions = Parameters<typeof sweepScope>[1];
 type RelateScopeRoots = NonNullable<Parameters<typeof sweepScope>[2]>;
 
 /**
- * What a sweep leaves: `swept` carries the records read before its removals,
- * `untouched` means it removed nothing on purpose, and `roots-changed` means
- * its recheck found the scope roots one store and refused the scope, with its
- * row pushed (ISO-05).
+ * What a sweep leaves: `swept` carries the records read before its removals and
+ * the names of the recorded workflows whose files it kept for the other scope
+ * (WISO-04), `untouched` means it removed nothing on purpose, and
+ * `roots-changed` means its recheck found the scope roots one store and refused
+ * the scope, with its row pushed (ISO-05).
  */
 export type SweepResult =
-  | { readonly kind: "swept"; readonly view: EarlierStateView }
+  | {
+      readonly kind: "swept";
+      readonly view: EarlierStateView;
+      readonly keptWorkflows: ReadonlySet<string>;
+    }
   | { readonly kind: "untouched" }
   | { readonly kind: "roots-changed" };
 
@@ -88,6 +98,8 @@ interface LegacyMcpRead {
  * and `undefined` when it refused or stopped for another reason, with its row
  * pushed to `options.outcomes` in both refusals. `options.cwd` is the reset's
  * working folder, whose scope roots the sweep checks again (ISO-05).
+ * `options.relateWorkflowDirs` says whether the two scopes save their workflows
+ * in one folder (D-SI-02).
  */
 export async function sweepScope(
   locations: ScopedLocations,
@@ -96,6 +108,7 @@ export async function sweepScope(
     readonly keepData: boolean;
     readonly outcomes: PerEntryOutcome[];
     readonly mcpConfigNotices: McpConfigNotice[];
+    readonly relateWorkflowDirs?: typeof workflowDirsRelation;
   },
   relate: (cwd: string) => Promise<ScopeRootsRelation> = scopeRootsRelation,
 ): Promise<SweepResult | undefined> {
@@ -149,11 +162,12 @@ async function sweepWithoutRoot(
     return undefined;
   }
 
-  return runSteps(options.outcomes, locations.scope, EMPTY_VIEW, [
+  const swept = await runSteps(options.outcomes, locations.scope, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeMarkedMcpJsonEntries(locations, legacyMcp.document, options.mcpConfigNotices),
     () => removeOwnedAgents(locations.agentsDir),
   ]);
+  return swept ? { kind: "swept", view: EMPTY_VIEW, keptWorkflows: new Set() } : undefined;
 }
 
 async function sweepLocked(
@@ -199,10 +213,19 @@ async function sweepLocked(
     }
   }
 
-  return runSteps(options.outcomes, locations.scope, view, [
+  // WISO-04 / D-SI-02: in a shared workflow folder, a name the other scope
+  // claims is that scope's file too, so the sweep leaves it in place.
+  const keptWorkflows = await workflowKeepFor(
+    options.cwd,
+    locations.scope,
+    view.workflowNames,
+    options.relateWorkflowDirs ?? workflowDirsRelation,
+    readOtherScopeClaims,
+  );
+  const swept = await runSteps(options.outcomes, locations.scope, [
     () => removeOwnedMcpEntries(locations, options.mcpConfigNotices),
     () => removeMarkedMcpJsonEntries(locations, legacyMcp.document, options.mcpConfigNotices),
-    () => removeRecordedWorkflows(locations, view.workflowNames),
+    () => removeRecordedWorkflows(locations, view.workflowNames, keptWorkflows),
     () => removeFormerWorkflows(locations, view.workflowNames),
     () => removeOwnedAgents(locations.agentsDir),
     () => clearExtensionRoot(locations, options.keepData),
@@ -212,6 +235,27 @@ async function sweepLocked(
       return undefined;
     },
   ]);
+  return swept ? { kind: "swept", view, keptWorkflows } : undefined;
+}
+
+/**
+ * WISO-04: the workflows the scope other than `scope` claims. It reads them
+ * with reset's own reader, because that scope can be of another generation,
+ * which `loadState` refuses. A missing `state.json` claims no names, and one
+ * the reader refuses is `unreadable`.
+ */
+async function readOtherScopeClaims(cwd: string, scope: Scope): Promise<WorkflowClaims> {
+  const other = locationsFor(scope === "user" ? "project" : "user", cwd);
+  try {
+    const view = (await readEarlierState(other.stateJsonPath)) ?? EMPTY_VIEW;
+    return { kind: "read", names: new Set(view.workflowNames) };
+  } catch (error: unknown) {
+    hookDebugLog(
+      `workflow claims of the ${other.scope} scope: ${errorMessage(error)}`,
+      "workflows",
+    );
+    return { kind: "unreadable" };
+  }
 }
 
 /**
@@ -227,23 +271,25 @@ async function recheckScopeRoots(cwd: string, relate: RelateScopeRoots): Promise
   }
 }
 
-/** Runs the removals in order; the first failure pushes its row and stops the sweep. */
+/**
+ * Runs the removals in order and returns whether all of them finished; the
+ * first failure pushes its row and stops the sweep.
+ */
 async function runSteps(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  view: EarlierStateView,
   steps: readonly SweepStep[],
-): Promise<SweepResult | undefined> {
+): Promise<boolean> {
   for (const step of steps) {
     // eslint-disable-next-line no-await-in-loop -- D-NBC-05: each removal finishes before the next, and state.json goes last
     const failure = await step();
     if (failure !== undefined) {
       outcomes.push(failureRow(scope, failure.basename, failure.error));
-      return undefined;
+      return false;
     }
   }
 
-  return { kind: "swept", view };
+  return true;
 }
 
 /**

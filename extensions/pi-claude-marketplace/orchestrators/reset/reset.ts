@@ -37,6 +37,9 @@ interface ResetRun {
 
 type SweptMarketplace = EarlierStateView["marketplaces"][number];
 
+/** What a finished sweep read and kept. */
+type SweptRecords = Extract<SweepResult, { readonly kind: "swept" }>;
+
 // D-NBC-01: the sweeps run project first.
 const SWEEP_ORDER: readonly Scope[] = ["project", "user"];
 
@@ -135,16 +138,16 @@ function pushDependencyRows(
 function pushRemovedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: EarlierStateView,
+  swept: SweptRecords,
   rebuilt: Pick<ExtensionState, "marketplaces">,
   named: ReturnType<typeof namedByRows>,
 ): void {
-  for (const marketplace of swept.marketplaces) {
+  for (const marketplace of swept.view.marketplaces) {
     const kept = ownValue(rebuilt.marketplaces, marketplace.name);
     for (const plugin of marketplace.plugins) {
       const key = `${marketplace.name}/${plugin.name}`;
       if (ownValue(kept?.plugins, plugin.name) === undefined && !named.plugins.has(key)) {
-        outcomes.push(uninstalledRow(scope, marketplace, plugin));
+        outcomes.push(uninstalledRow(scope, marketplace, plugin, swept.keptWorkflows));
       }
     }
 
@@ -154,18 +157,25 @@ function pushRemovedRows(
   }
 }
 
-/** An earlier record may hold no version; its row then carries none. */
+/**
+ * An earlier record may hold no version; its row then carries none. WISO-04:
+ * the row says when the sweep left a workflow file of the plugin in place
+ * (D-SI-02). A disabled record had no file to leave.
+ */
 function uninstalledRow(
   scope: Scope,
   marketplace: SweptMarketplace,
   plugin: SweptMarketplace["plugins"][number],
+  keptWorkflows: ReadonlySet<string>,
 ): PerEntryOutcome {
+  const workflowKept = plugin.enabled && plugin.workflows.some((name) => keptWorkflows.has(name));
   return {
     kind: "plugin-uninstalled",
     scope,
     marketplace: marketplace.name,
     plugin: plugin.name,
     ...(plugin.version === undefined ? {} : { version: plugin.version }),
+    ...(workflowKept && { workflowKept }),
   };
 }
 
@@ -173,7 +183,7 @@ function uninstalledRow(
 function pushUnreportedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: EarlierStateView,
+  swept: SweptRecords,
   rebuilt: ExtensionState,
 ): void {
   const named = namedByRows(outcomes, scope);
@@ -280,10 +290,10 @@ async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
     return;
   }
 
-  const { view } = swept.result;
+  const { result } = swept;
   await runScopeIsolated(swept.scope, run.accumulators.outcomes, async () => {
     const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
-    pushUnreportedRows(run.accumulators.outcomes, swept.scope, view, rebuilt);
+    pushUnreportedRows(run.accumulators.outcomes, swept.scope, result, rebuilt);
   });
 }
 
@@ -297,13 +307,7 @@ function reportUnrebuilt(run: ResetRun, swept: readonly SweptScope[]): void {
   const { outcomes } = run.accumulators;
   for (const { scope, result } of swept) {
     if (result.kind === "swept") {
-      pushRemovedRows(
-        outcomes,
-        scope,
-        result.view,
-        { marketplaces: {} },
-        namedByRows(outcomes, scope),
-      );
+      pushRemovedRows(outcomes, scope, result, { marketplaces: {} }, namedByRows(outcomes, scope));
     }
   }
 }
