@@ -3623,11 +3623,12 @@ test("WISO-04: a user update refuses when the project claims its workflow after 
  * `readWorkflowClaims`. `stateTransaction` takes the name after the intent mark.
  * `reports` collects what the swap tells a direct caller about its failure.
  */
-async function seedTakenWorkflowUpdate(t: TestContext, readWorkflowClaims: ReadWorkflowClaims) {
-  const { args, greetPath, root } = await seedWorkflowUpdate(t, {
-    scope: "user",
-    scripts: ["wave"],
-  });
+async function seedTakenWorkflowUpdate(
+  t: TestContext,
+  readWorkflowClaims: ReadWorkflowClaims,
+  scripts: readonly string[] = ["wave"],
+) {
+  const { args, greetPath, root } = await seedWorkflowUpdate(t, { scope: "user", scripts });
   const wavePath = path.join(args.locations.workflowsSavedDir, "hello:wave.json");
   const reports: { error: Error; reason: string; phases: readonly string[] }[] = [];
   const swapArgs: DirectThreePhaseArgs = {
@@ -3662,6 +3663,30 @@ const TAKEN_NAME_HOLDERS = [
 ] as const;
 
 for (const { claims, holder } of TAKEN_NAME_HOLDERS) {
+  test(`D-SI-02: the name check refuses an update whose new workflow name is taken by the holder ${holder}, and writes nothing`, async (t) => {
+    // arrange: the version keeps the workflow of the record, whose file is no one else's
+    const { swapArgs, wavePath, root } = await seedTakenWorkflowUpdate(
+      t,
+      () => Promise.resolve(claims),
+      ["greet", "wave"],
+    );
+    await writeFile(wavePath, "placed by the project");
+    const preflight = await preflightOf(swapArgs);
+    const filesBefore = await fileTextsOf(root);
+
+    // act
+    const operation = assertUpdateNamesFree(swapArgs, preflight);
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.strictEqual(error.workflow, "hello:wave");
+      assert.strictEqual(error.holder, holder);
+      return true;
+    });
+    assert.deepStrictEqual(await fileTextsOf(root), filesBefore);
+  });
+
   test(`D-SI-02: an update whose new workflow name is taken already refuses with the holder ${holder}, and changes nothing`, async (t) => {
     // arrange
     const { swapArgs, wavePath, reports, root } = await seedTakenWorkflowUpdate(t, () =>

@@ -90,6 +90,7 @@ import {
   abortPreparedWorkflows,
   commitPreparedWorkflows,
   prepareStageWorkflows,
+  unownedWorkflowNames,
 } from "../../bridges/workflows/index.ts";
 import {
   refusedListedSkillPathMessages,
@@ -1289,8 +1290,8 @@ async function commitUpdateWorkflows(
  */
 function newWorkflowHolderOf(
   workflow: string,
-  args: ThreePhaseArgs,
-  preflight: PluginPreflight,
+  args: NamesFreeArgs,
+  preflight: Pick<PreparedPluginUpdate, "state">,
 ): Promise<WorkflowHolder> {
   return workflowHolderOf(workflow, {
     cwd: args.cwd,
@@ -1302,16 +1303,18 @@ function newWorkflowHolderOf(
 }
 
 /**
- * D-SI-02: refuses a new version whose workflow name was taken when the swap
- * staged it, so nothing of the plugin has changed yet. The workflows commit
- * refuses a name that is taken later.
+ * D-SI-02: refuses a new version that has one of `unownedNames`, the workflow
+ * names whose files are another's. `assertUpdateNamesFree` asks before any
+ * dependency moves, and the swap asks again about what it staged, before
+ * anything of the plugin changes. The workflows commit refuses a name that is
+ * taken later.
  */
 async function assertNewWorkflowNamesFree(
-  args: ThreePhaseArgs,
-  preflight: PluginPreflight,
-  prepared: PreparedWorkflowsStaging,
+  args: NamesFreeArgs,
+  preflight: Pick<PreparedPluginUpdate, "state">,
+  unownedNames: readonly string[],
 ): Promise<void> {
-  const [taken] = prepared.result.unownedNames;
+  const [taken] = unownedNames;
   if (taken !== undefined) {
     throw new WorkflowTargetOccupiedError(taken, await newWorkflowHolderOf(taken, args, preflight));
   }
@@ -1608,7 +1611,7 @@ async function assertOwnWorkflowsFree(
  * project's workflow folder is the user's, or may be. WISO-04: last, refuses a
  * record that shares a workflow with the other scope. Writes nothing. The swap
  * runs it over the scope the moves left; `assertUpdateNamesFree` runs it, with
- * the agent-target check, before any dependency moves.
+ * the target checks, before any dependency moves.
  */
 async function assertNamesFree(
   args: NamesFreeArgs,
@@ -1626,11 +1629,11 @@ async function assertNamesFree(
 }
 
 /**
- * PI-6, then D-PL4-04: the name check, then a refusal of a new agent target
- * that holds a file the agents commit would not replace. It writes nothing.
- * The move judge and the update's WR-C check run it, so an occupied target
- * refuses before anything lands. It returns nothing, because only the swap
- * reads the names, through `assertNamesFree`.
+ * PI-6, then D-PL4-04 and D-SI-02: the name check, then a refusal of a new
+ * agent or workflow target that holds a file the commit would not replace. It
+ * writes nothing. The move judge and the update's WR-C check run it, so an
+ * occupied target refuses before anything lands. It returns nothing, because
+ * only the swap reads the names, through `assertNamesFree`.
  */
 export async function assertUpdateNamesFree(
   args: Pick<
@@ -1647,6 +1650,15 @@ export async function assertUpdateNamesFree(
 ): Promise<void> {
   const names = await assertNamesFree(args, preflight);
   await assertAgentTargetsFree(args.locations, args, names.agents);
+  await assertNewWorkflowNamesFree(
+    args,
+    preflight,
+    await unownedWorkflowNames(
+      args.locations,
+      names.workflows,
+      preflight.record.resources.workflows,
+    ),
+  );
 }
 
 /**
@@ -1714,7 +1726,7 @@ export async function swapPluginUpdate(
     // commit repeats them for a file that appears in between. D-SI-02: so does
     // the refusal of a taken workflow name.
     await assertAgentCommitTargets(handles.agents, { force: policy.overwrite });
-    await assertNewWorkflowNamesFree(args, preflight, handles.workflows);
+    await assertNewWorkflowNamesFree(args, preflight, handles.workflows.result.unownedNames);
     await markUpdateInProgress(args, preflight, handles, generatedNames.workflows);
   } catch (err) {
     // A target refusal or an intent-mark failure (typically ST-9

@@ -67,6 +67,7 @@ import { discoverPluginWorkflows } from "./discover.ts";
 import { publishWithoutReplace, unpublishLinked } from "./publish.ts";
 
 import type { AdmittedWorkflow } from "../../domain/workflow-script.ts";
+import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { PublishOutcome } from "./publish.ts";
 import type {
   CommitWorkflowsOptions,
@@ -116,8 +117,8 @@ function buildEnvelope(admitted: AdmittedWorkflow & { readonly source: string })
 }
 
 /**
- * CR-01 / WR-06: the prepared names whose target is already occupied by content
- * this plugin does not own.
+ * CR-01 / WR-06: the generated `names` whose target is already occupied by
+ * content this plugin does not own.
  *
  * The ownership test is the same one `assertTargetsUnoccupied` applies at
  * commit, restated for a moment when nothing has been displaced yet: a target
@@ -128,31 +129,32 @@ function buildEnvelope(admitted: AdmittedWorkflow & { readonly source: string })
  * This exists for a caller that must refuse BEFORE it records a name.
  * `assertTargetsUnoccupied` protects the file; it cannot protect the RECORD,
  * because a name already written into the owned inventory is a name a later
- * `unstage` unlinks by fiat, whatever the commit that followed it did.
+ * `unstage` unlinks by fiat, whatever the commit that followed it did. An
+ * update asks it before it stages anything too, so a taken name is found before
+ * a dependency moves (D-SI-02).
  *
  * IN-02: probing here adds no prepare-stage failure mode, on the install path
  * or the update one. `pathExists` re-raises anything that is not ENOENT /
- * ENOTDIR, but the caller resolved this same leaf through
- * `workflowArtifactPath` one step earlier, and the `assertPathInside` walk
- * inside it lstats the leaf and re-raises everything but ENOENT -- so an
- * EACCES / ELOOP on the saved directory already aborted prepare before this
- * probe existed.
+ * ENOTDIR, but prepare resolves the same leaf through `workflowArtifactPath`
+ * before it writes the staged file, and the `assertPathInside` walk inside it
+ * lstats the leaf and re-raises everything but ENOENT.
  */
-async function foreignOccupiedTargets(
-  pairs: PreparedWorkflowsStaged["_renamePairs"],
+export async function unownedWorkflowNames(
+  locations: ScopedLocations,
+  names: readonly string[],
   previousNames: readonly string[],
 ): Promise<readonly string[]> {
   const previous = new Set(previousNames);
   const foreign: string[] = [];
 
-  for (const pair of pairs) {
-    if (previous.has(pair.name)) {
+  for (const name of names) {
+    if (previous.has(name)) {
       continue;
     }
 
-    // eslint-disable-next-line no-await-in-loop -- bounded by the staged workflows, one stat each
-    if (await pathExists(pair.to)) {
-      foreign.push(pair.name);
+    // eslint-disable-next-line no-await-in-loop -- bounded by the plugin's workflows, one path check each
+    if (await pathExists(await locations.workflowArtifactPath(name))) {
+      foreign.push(name);
     }
   }
 
@@ -234,7 +236,7 @@ export async function prepareStageWorkflows(
       stagedNames.push(verdict.generatedName);
     }
 
-    unownedNames = await foreignOccupiedTargets(renamePairs, previousNames);
+    unownedNames = await unownedWorkflowNames(locations, stagedNames, previousNames);
   } catch (err) {
     throw appendLeakToError(
       err,

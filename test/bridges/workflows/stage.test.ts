@@ -21,6 +21,7 @@ import {
   abortPreparedWorkflows,
   commitPreparedWorkflows,
   prepareStageWorkflows,
+  unownedWorkflowNames,
 } from "../../../extensions/pi-claude-marketplace/bridges/workflows/stage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -559,6 +560,31 @@ describe("prepareStageWorkflows", () => {
     // assert
     assert.deepStrictEqual(prepared.result.stagedNames, ["acme:greet"]);
     assert.deepStrictEqual(prepared.result.unownedNames, []);
+  });
+});
+
+describe("unownedWorkflowNames", () => {
+  test("D-SI-02: names only the occupied targets the plugin did not place before, and writes nothing", async (t) => {
+    // arrange
+    const { locations } = await createWorkflowScope(t, "workflows-unowned-names-");
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    await writeFile(await locations.workflowArtifactPath("acme:greet"), "PREVIOUS\n", "utf8");
+    await writeFile(await locations.workflowArtifactPath("acme:shout"), "FOREIGN\n", "utf8");
+
+    // act
+    const unowned = await unownedWorkflowNames(
+      locations,
+      ["acme:greet", "acme:shout", "acme:wave"],
+      ["acme:greet"],
+    );
+
+    // assert
+    assert.deepStrictEqual(unowned, ["acme:shout"]);
+    assert.deepStrictEqual((await readdir(locations.workflowsSavedDir)).sort(), [
+      "acme:greet.json",
+      "acme:shout.json",
+    ]);
+    assert.strictEqual(await pathIsPresent(locations.workflowsStagingDir), false);
   });
 });
 
