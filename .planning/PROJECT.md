@@ -1436,6 +1436,14 @@ the 36 json-output requirements in
   limits follow into a background child; every end of the run gives the
   session its own settings back; and a hook's `if` and a limit read a shell
   command as Claude Code 2.1.348 does -- runtime-gaps Phase 5 (FMRUN-01..03)
+- ✓ A skill or command that the user types and whose frontmatter sets `model`
+  runs on the Pi model that Claude Code's name maps to, and a command map
+  entry's `model` does the same; the session gets back the model that the user
+  last set, then its level, on every end of the run and after a crash; a start
+  by the model switches nothing; a fork's child runs on the skill's model; a
+  value that cannot run gives one warning; and the extension's own switches
+  run no `PostModelSwitch` hook -- runtime-gaps Phase 7 (FMRUN-05, settled
+  autonomously, pending the maintainer's review)
 - ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
   `subagent` tool with Claude Code's field names, and `SubagentStart` and
   `SubagentStop` run once for each child: in a background child with full
@@ -3266,3 +3274,5 @@ _Last updated: 2026-12-17 after runtime-gaps Phase 5 completed. FMRUN-01 to FMRU
 _Last updated: 2026-12-18 after D-RG6-01 to D-RG6-07, settled autonomously and pending the maintainer's review, recorded what forks, the waiting and background lanes, the per-fork agents, the limits of a fork's child and where they can fail to hold, the run without pi-subagents, the depth of forks, and the install lines and marker. D-RG6-07 amends D-CF1-05, D-CF3-09, and D-RG5-06, and D-RG6-04 amends D-RG5-07._
 
 _Last updated: 2026-12-19 after D-RG7-01 to D-RG7-07, settled autonomously and pending the maintainer's review, recorded the skill and command `model`: the typed starts that switch, the rule from a value to a Pi model, the warning for a model that cannot run, the switch and the return with the heal after a crash, the skip of the extension's own switches in the hooks bridge, the fork's model, and the install line and the staged map model. D-RG7-07 amends D-CF1-05, D-CF3-09, D-RG5-06, and D-RG6-07._
+
+_Last updated: 2026-12-19 after runtime-gaps Phase 7 completed. FMRUN-05 is verified, and Validated gains the Phase 7 entry. Phase 6 (FMRUN-04) still waits for its human verification, so Validated has no Phase 6 entry yet._

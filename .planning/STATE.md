@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 07
-current_phase_name: Skill and Command Model
-status: executing
-stopped_at: Completed 07-07-PLAN.md
-last_updated: "2026-12-19T06:08:27.963Z"
+current_phase: 08
+current_phase_name: Typed Command Refusal
+status: planning
+stopped_at: Phase 07 complete, ready to plan Phase 08
+last_updated: "2026-12-19T08:57:44.098Z"
 last_activity: 2026-12-19
-last_activity_desc: 07-07 executed; install no longer names model as dropped, a command map's model runs its command, and the docs and decision rows D-RG7-01 to D-RG7-07 describe the skill model
-state_head: 159546a5e1860ce9ba4afaf00b93c4bf20361472
+last_activity_desc: Phase 07 complete and verified; Phase 08 is next, and the human verification of Phase 6 is still open
+state_head: 8d2c0c4d10d69d316a8c795a623d2a0f2515f756
 progress:
   total_phases: 17
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 65
   completed_plans: 65
-  percent: 29
+  percent: 35
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-17 after runtime-gaps Phase 5)
+See: `.planning/PROJECT.md` (updated 2026-12-19 after runtime-gaps Phase 7)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 7 — Skill and Command Model
+**Current focus:** Phase 8 — Typed Command Refusal
 
 ## Current Position
 
-Phase: 07 (Skill and Command Model) — EXECUTING
-Plan: 7 of 7
-Status: Executing — all 7 plans (07-01 to 07-07) are executed; the phase gates are next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 07-07 executed: install no longer names `model` as dropped, a command map's `model` is staged and runs its command, the compatibility page has a Model section, and PROJECT.md holds D-RG7-01 to D-RG7-07, pending the maintainer's review; FMRUN-05 is complete and FMRUN-08 stays open
+Phase: 08 — Typed Command Refusal
+Plan: Not started
+Status: Ready to plan. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Phase 07 complete: three review and fix passes, 27 of 27 threats closed, validation with no gap, and verification passed 11 of 11; FMRUN-05 is complete, and D-RG7-01 to D-RG7-07 with five accepted risks wait for the maintainer
 
-Progress: [███░░░░░░░] 29%
+Progress: [████░░░░░░] 35%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1688,7 +1688,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-19T06:08:26.198Z
-Stopped at: Completed 07-07-PLAN.md
+Stopped at: Phase 07 complete, ready to plan Phase 08
 Resume file: None
 
 ### Phase 2 completion-helper notes
