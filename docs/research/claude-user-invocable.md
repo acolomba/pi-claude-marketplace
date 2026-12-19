@@ -109,7 +109,7 @@ So neither you nor the model can start it.
 - Every typed form refuses: `/skill:<plugin>-<name>`, `/<plugin>:<name>`, the bare alias, and a command's template name, from the terminal and over RPC. A line that another extension sends passes. The model's starts never refuse: a read of the skill's `SKILL.md` and a `run_plugin_command` call (D-RG8-02).
 - No key, or a value that spells true, runs. Every other value refuses, an empty one too (D-RG8-03). One reader serves skills and commands.
 - The alias rows that the extension adds to Pi's terminal menu leave out a skill or command that you may not type (D-RG8-04).
-- With `disable-model-invocation: true` as well, `run_plugin_command` refuses the command, so nobody can start it. A skill with both fields is left out of the model's skill list, but the model can still read its file (D-RG8-04).
+- With `disable-model-invocation: true` as well, `run_plugin_command` refuses the command, so nobody can start it. A skill with both fields is left out of the model's skill list. A model that reads its `SKILL.md` gets the file as written, and the read starts nothing: no fill, no run settings, and no fork (D-RG8-04, D-RG8-06).
 
 ## Where this extension departs
 

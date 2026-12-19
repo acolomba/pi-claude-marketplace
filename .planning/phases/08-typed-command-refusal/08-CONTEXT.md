@@ -46,6 +46,12 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 
 - The rows of D-CF1-09, D-CF2-09, and D-CF3-02 get an amendment that names D-RG8-01. The scenarios and the docs that pin the old behavior change.
 
+### The model's read of a skill it may not start (D-RG8-06)
+
+- Settled autonomously 2026-12-19 after the code review, pending the maintainer's review: a model's read of the `SKILL.md` of a skill with `disable-model-invocation: true` gives the plain file and starts nothing. No value is filled, no run setting opens, and no fork starts.
+- Reason: Claude Code parity. The model of Claude Code starts a skill only through its Skill tool, which refuses such a skill, and its Read tool gives the file's text. D-RG8-04 said that neither the user nor the model can start a skill with both fields, and the read path did not do it (code review WR-03).
+- Undo: revert the one commit that adds the guard, `9233674e` (`fix(skills): give a model's read of a skill it may not start as written`).
+
 </decisions>
 
 <canonical_refs>
