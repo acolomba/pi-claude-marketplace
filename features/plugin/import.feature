@@ -512,6 +512,39 @@ Feature: Plugin import
       | /skill:app-skill | A skill of app 1.0.0. |
       | /skill:fff-skill | A skill of fff 1.0.0. |
 
+  Scenario: Importing a plugin whose workflow would overwrite a user's saved workflow names the reason and moves no dependency
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | aaa  | 1.0.0   |              |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install aaa@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | aaa@^2.0.0   |
+      | aaa  | 2.0.0   |              |
+    Given the published plugin "app" of the marketplace "fixtures" has the workflow "bye" described as "Says goodbye." that returns "Goodbye from app."
+    Given the user has saved the workflow file "app:bye.json" in the project by hand, with this text:
+      """
+      {"name":"app:bye","description":"Mine.","script":"return 1;"}
+      """
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@fixtures": true },
+        "extraKnownMarketplaces": {
+          "fixtures": {
+            "source": { "source": "directory", "path": "{home}/marketplaces/fixtures" }
+          }
+        }
+      }
+      """
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin import --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id           | name | status | reasons             | scope   | cause chain                                                                                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | skipped            | already added       | app@fixtures | app  | failed | workflow name taken | project | workflow "app:bye" already exists, and no installation record this command could read claims it | false           |       |                  |
+    Then the files of the project scope are unchanged
+
   Scenario: Importing a plugin the scope holds disabled enables it instead of reinstalling it
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

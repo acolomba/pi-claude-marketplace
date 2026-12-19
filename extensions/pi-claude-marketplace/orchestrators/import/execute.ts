@@ -51,6 +51,7 @@ import {
   PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -2375,7 +2376,8 @@ function partialMember(
  * IMP-09: the reason `install`'s failure row gives an error its shape ladder
  * leaves unclassified: a rollback that could not finish (REC-06, install's
  * row names it first), the reason of the marketplace add the install ran
- * (LAYER-07), or the git host's answer.
+ * (LAYER-07) or of a refused workflow placement (D-SI-02), or the git host's
+ * answer.
  */
 function runtimeFailureReason(
   error: Error,
@@ -2385,7 +2387,10 @@ function runtimeFailureReason(
     return "rollback partial";
   }
 
-  return error instanceof InstallMarketplaceAddError ? error.reason : classifyGitHostFailure(error);
+  return error instanceof InstallMarketplaceAddError ||
+    error instanceof WorkflowPlacementRefusedError
+    ? error.reason
+    : classifyGitHostFailure(error);
 }
 
 /**
