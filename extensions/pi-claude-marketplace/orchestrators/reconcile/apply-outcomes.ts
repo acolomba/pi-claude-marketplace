@@ -90,6 +90,14 @@ export interface PluginOutcomeBase extends OutcomeBase {
    * carry it.
    */
   readonly dataKept?: true;
+  /**
+   * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
+   * disable, and by reset, when the removal left a workflow file of this plugin
+   * in place, because the other scope claims it too or its claims could not be
+   * read. The row then says `workflow kept` last. Present only when true
+   * (NREG-01).
+   */
+  readonly workflowKept?: true;
 }
 
 /** Marketplace add success outcome. */

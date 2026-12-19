@@ -1586,13 +1586,22 @@ function withDataKept(row: ReconcileAppliedMsg): ReconcileAppliedMsg {
   return { ...row, reasons: [...(row.reasons ?? []), "data kept"] };
 }
 
+/**
+ * D-SI-02 / WISO-04: the row with `workflow kept` last, the order of
+ * uninstall's `{data kept, workflow kept}`.
+ */
+function withWorkflowKept(row: ReconcileAppliedMsg): ReconcileAppliedMsg {
+  return { ...row, reasons: [...(row.reasons ?? []), "workflow kept"] };
+}
+
 /** Apply a PLUGIN-subject outcome: one row pushed onto the block's children. */
 function applyPluginOutcomeToBlock(
   block: MarketplaceBlock<ReconcileAppliedMsg>,
   outcome: PluginSubjectOutcome,
 ): MarketplaceBlock<ReconcileAppliedMsg> {
-  const row = pluginRowFromOutcome(outcome);
-  block.plugins.push(outcome.dataKept === true ? withDataKept(row) : row);
+  const ownRow = pluginRowFromOutcome(outcome);
+  const row = outcome.dataKept === true ? withDataKept(ownRow) : ownRow;
+  block.plugins.push(outcome.workflowKept === true ? withWorkflowKept(row) : row);
   return block;
 }
 

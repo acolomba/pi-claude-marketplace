@@ -612,3 +612,36 @@ Feature: Workflow shared folder ownership
       | fixtures         | project           | removed            | demo@fixtures | demo | uninstalled | workflow kept | project |
     Then the installation record bytes of the user scope are unchanged
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Applying a project config that drops a plugin keeps a workflow the user also claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the user scope are remembered
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status         | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | will uninstall |         | project | 1.0.0   |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the saved workflow files of the project are unchanged
+    Then the command reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons       | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | workflow kept | project | 1.0.0   |
+    Then the installation record bytes of the user scope are unchanged
+    Then the installation record of the project scope holds no plugins

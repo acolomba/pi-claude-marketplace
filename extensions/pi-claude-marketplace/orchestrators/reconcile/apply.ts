@@ -276,6 +276,38 @@ async function applyMarketplaceRemoves(
 }
 
 /**
+ * D-22-02: one `plugin-uninstalled` per plugin a marketplace remove unstaged.
+ * D-SI-02 / WISO-04: the plugins the remove names in `workflowKept` left a
+ * workflow file in place, so their rows say so.
+ */
+function unstagedPluginOutcomes(
+  result: {
+    readonly unstaged: readonly string[];
+    readonly workflowKept?: readonly string[];
+  },
+  scope: Scope,
+  marketplace: string,
+): readonly PerEntryOutcome[] {
+  return result.unstaged.map((plugin) => ({
+    kind: "plugin-uninstalled",
+    scope,
+    marketplace,
+    plugin,
+    ...(result.workflowKept?.includes(plugin) === true && { workflowKept: true as const }),
+  }));
+}
+
+/**
+ * D-SI-02 / WISO-04: lifts an uninstall's or a disable's `workflowKept` onto
+ * the outcome built from it. An absent member stays absent (NREG-01).
+ */
+function carriedWorkflowKept(result: { readonly workflowKept?: true }): {
+  readonly workflowKept?: true;
+} {
+  return result.workflowKept === undefined ? {} : { workflowKept: result.workflowKept };
+}
+
+/**
  * I1 / PR #51: fold a `RemoveMarketplaceOutcome` (orchestrated mode) into
  * the per-entry outcome stream. Extracted from `applyMarketplaceRemoves` to
  * keep its cognitive complexity inside the project's lint budget. Handles
@@ -299,9 +331,7 @@ function foldRemoveOutcome(
     // them -- no double-billing). Fold `result.unstaged` into the outcome
     // stream so D-22-02 (one indented `(uninstalled)` row per unstaged
     // plugin) holds on the reconcile surface too.
-    for (const plugin of result.unstaged) {
-      outcomes.push({ kind: "plugin-uninstalled", scope, marketplace, plugin });
-    }
+    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace));
 
     outcomes.push({ kind: "mp-removed", scope, marketplace, ...carriedMcpConfigNotices(result) });
     return;
@@ -311,9 +341,7 @@ function foldRemoveOutcome(
     // I1 / PR #51: the cascade unstaged some plugins AND failed others.
     // Render one row per unstaged plugin (○ uninstalled), one row per
     // failed plugin (⊘ {reason}), plus a bare `(failed)` mp header.
-    for (const plugin of result.unstaged) {
-      outcomes.push({ kind: "plugin-uninstalled", scope, marketplace, plugin });
-    }
+    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace));
 
     for (const f of result.failed) {
       outcomes.push({
@@ -437,6 +465,7 @@ async function applyOnePluginUninstall(
         marketplace: op.marketplace,
         plugin: op.plugin,
         ...(result.version !== undefined && { version: result.version }),
+        ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
       };
     }
@@ -1095,7 +1124,11 @@ async function applyPluginToggles(
         }),
         ...carriedMcpConfigNotices(result),
         // D-PL1-09: a disable stages nothing, so only the enable arm carries them.
-        ...(result.status === "enabled" ? carriedStagingWarnings(result) : {}),
+        // D-SI-02: an enable removes nothing, so only the disable arm can keep
+        // a workflow.
+        ...(result.status === "enabled"
+          ? carriedStagingWarnings(result)
+          : carriedWorkflowKept(result)),
         ...clone,
       });
     } else if (result.status === "failed") {
@@ -1220,6 +1253,7 @@ async function applyDependencyDisables(
       transitioned.push(op);
       outcomes.push({
         ...disabledOutcome(op, result.version),
+        ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
       });
     } else if (result.status === "failed") {

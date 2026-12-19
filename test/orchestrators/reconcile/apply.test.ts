@@ -523,6 +523,7 @@ interface RecordSeed {
   readonly agents?: readonly string[];
   readonly mcpServers?: readonly string[];
   readonly hooks?: readonly string[];
+  readonly workflows?: readonly string[];
 }
 
 /**
@@ -554,7 +555,7 @@ function pluginRecord(seed: RecordSeed): PluginRecord {
       agents: [...(seed.agents ?? [])],
       mcpServers: [...(seed.mcpServers ?? [])],
       hooks: [...(seed.hooks ?? [])],
-      workflows: [],
+      workflows: [...(seed.workflows ?? [])],
     },
     enabled: seed.enabled ?? true,
     provenance: "explicit",
@@ -838,6 +839,45 @@ async function seedCommentedAdapterScope(
   const adapter = `// user note\n${JSON.stringify({ mcpServers: servers })}\n`;
   await writeUnder(project.mcpAdapterJsonPath, adapter);
   return { cwd, project, adapter, denyWrites };
+}
+
+/**
+ * D-SI-02: makes the user's saved workflow folder a link to the project's,
+ * places the file of each `placed` workflow there, and records a user plugin
+ * that claims the `claimed` ones.
+ */
+async function shareWorkflowFolder(
+  cwd: string,
+  placed: readonly string[],
+  claimed: readonly string[],
+): Promise<void> {
+  const project = locationsFor("project", cwd);
+  const user = locationsFor("user", cwd);
+  await mkdir(project.workflowsSavedDir, { recursive: true });
+  await Promise.all(
+    placed.map((name) => writeFile(path.join(project.workflowsSavedDir, `${name}.json`), "{}\n")),
+  );
+  await mkdir(path.dirname(user.workflowsSavedDir), { recursive: true });
+  await symlink(project.workflowsSavedDir, user.workflowsSavedDir);
+  await seedState(user, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      theirs: marketplaceRecord({
+        cwd,
+        scope: "user",
+        marketplace: "theirs",
+        rawSource: "./theirs",
+        manifestPath: path.join(cwd, "theirs", ".claude-plugin", "marketplace.json"),
+        marketplaceRoot: path.join(cwd, "theirs"),
+        plugins: {
+          claimant: pluginRecord({
+            pluginRoot: path.join(cwd, "theirs", "plugins", "claimant"),
+            workflows: claimed,
+          }),
+        },
+      }),
+    },
+  });
 }
 
 test("D-05-02: the source and owner-test census contains exactly the two approved behavioral-composition exceptions", async () => {
@@ -8248,6 +8288,147 @@ describe("applyReconcile", () => {
       COMMENTS_REMOVED_NOTICE,
     ]);
     assert.equal(await readFile(project.mcpAdapterJsonPath, "utf8"), '{\n  "mcpServers": {}\n}\n');
+    verifyBoundary();
+  });
+
+  for (const { change, declared, message } of [
+    {
+      change: "uninstall",
+      declared: {},
+      message:
+        "● mp [project]\n" +
+        "  ○ hello v1.0.0 (uninstalled) {workflow kept}\n" +
+        "  ○ other v1.0.0 (uninstalled)\n" +
+        "\n" +
+        "Reconcile: 2 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+    {
+      change: "disable",
+      declared: { "hello@mp": { enabled: false }, "other@mp": { enabled: false } },
+      message:
+        "● mp [project]\n" +
+        "  ◍ hello v1.0.0 (disabled) {workflow kept}\n" +
+        "  ◍ other v1.0.0 (disabled)\n" +
+        "\n" +
+        "Reconcile: 2 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+    {
+      change: "marketplace removal",
+      declared: undefined,
+      message:
+        "● mp [project] (removed)\n" +
+        "  ○ hello (uninstalled) {workflow kept}\n" +
+        "  ○ other (uninstalled)\n" +
+        "\n" +
+        "Reconcile: 3 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+  ] satisfies readonly {
+    readonly change: string;
+    readonly declared: CommentedAdapterSeed["declared"];
+    readonly message: string;
+  }[]) {
+    test(`WISO-04: an applied ${change} names the kept workflow on the row of the plugin that kept it`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedCommentedAdapterScope(t, "workflow-kept", {
+        trees: { hello: {}, other: {} },
+        declared,
+        recorded: { hello: { workflows: ["hello:greet"] }, other: { workflows: ["other:greet"] } },
+        owners: [],
+      });
+      await shareWorkflowFolder(cwd, ["hello:greet", "other:greet"], ["hello:greet"]);
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const { gitOps } = createOfflineGitOps();
+
+      // act
+      await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+      // assert
+      assert.deepStrictEqual(notifications, [{ message }]);
+      assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["hello:greet.json"]);
+      verifyBoundary();
+    });
+  }
+
+  test("WISO-04: an applied marketplace removal that fails on one plugin names the kept workflow only on the removed plugin's row", async (t) => {
+    // arrange
+    const { cwd, denyWrites, project } = await seedCommentedAdapterScope(t, "kept-partial", {
+      trees: { good: {}, stuck: {} },
+      declared: undefined,
+      recorded: {
+        good: { workflows: ["good:greet"] },
+        stuck: { hooks: ["stuck"], workflows: ["stuck:greet"] },
+      },
+      owners: [],
+    });
+    const workflows = ["good:greet", "stuck:greet"];
+    await shareWorkflowFolder(cwd, workflows, workflows);
+    const hooksDir = path.join(project.extensionRoot, "hooks", "stuck");
+    await writeUnder(path.join(hooksDir, "hooks.json"), JSON.stringify({ PreToolUse: [] }));
+    await denyWrites(hooksDir);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n" +
+          "\n" +
+          "⊘ mp [project] (failed)\n" +
+          "  ○ good (uninstalled) {workflow kept}\n" +
+          "  ⊘ stuck (failed) {permission denied}\n" +
+          "\n" +
+          "Reconcile: 2 failures, 1 success\n" +
+          "\n" +
+          "/reload to pick up changes",
+        severity: "error",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("WISO-04: a plugin disabled for an unsatisfied dependency names the kept workflow after that reason", async (t) => {
+    // arrange
+    const { cwd, project } = await seedCommentedAdapterScope(t, "kept-dependency-disable", {
+      trees: { "deploy-kit": { dependencies: ["secrets-vault"] } },
+      declared: { "deploy-kit@mp": {} },
+      recorded: { "deploy-kit": { workflows: ["deploy-kit:ship"] } },
+      owners: [],
+    });
+    await shareWorkflowFolder(cwd, ["deploy-kit:ship"], ["deploy-kit:ship"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n" +
+          "\n" +
+          "● mp [project]\n" +
+          "  ⊘ secrets-vault (failed) {not in manifest}\n" +
+          "  ◍ deploy-kit v1.0.0 (disabled) {dependency unsatisfied, workflow kept}\n" +
+          '    cause: Install "secrets-vault@mp" or uninstall "deploy-kit@mp"\n' +
+          "\n" +
+          "Reconcile: 1 failure, 1 warning\n" +
+          "\n" +
+          "/reload to pick up changes",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["deploy-kit:ship.json"]);
     verifyBoundary();
   });
 

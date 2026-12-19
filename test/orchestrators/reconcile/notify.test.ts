@@ -639,6 +639,39 @@ describe("buildReconcileAppliedCascade", () => {
     });
   }
 
+  for (const cell of Object.values(appliedOutcomeRows()).filter(isPluginCell)) {
+    test(`WISO-04: a ${cell.outcome.kind} outcome marked workflow kept ends its row's reasons with workflow kept`, () => {
+      // arrange
+      const outcomes: readonly PerEntryOutcome[] = [{ ...cell.outcome, workflowKept: true }];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(
+        cascade,
+        withRowReasons(cell.expected, (own) => [...own, "workflow kept"]),
+      );
+    });
+  }
+
+  test("WISO-04 / DATA-01: an outcome marked both ways says data kept, then workflow kept", () => {
+    // arrange
+    const { outcome, expected } = appliedOutcomeRows()["plugin-uninstalled"];
+    const outcomes: readonly PerEntryOutcome[] = [
+      { ...outcome, workflowKept: true, dataKept: true },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(
+      cascade,
+      withRowReasons(expected, () => ["data kept", "workflow kept"]),
+    );
+  });
+
   test("DATA-01: a dependency install marked data kept says dependency installed, then data kept", () => {
     // arrange
     const { outcome, expected } = appliedOutcomeRows()["plugin-installed"];
