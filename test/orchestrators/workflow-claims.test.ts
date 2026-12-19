@@ -1,6 +1,6 @@
 // Owner for orchestrators/workflow-claims.ts.
 //
-// D-SI-02, WISO-01 to WISO-03: the relation of the two workflow folders and the
+// D-SI-02, WISO-01 to WISO-04: the relation of the two workflow folders and the
 // claims of the other scope are strict mocks, so a case also proves whether the
 // module asked for them. The cases of the default reader use a hermetic scope.
 
@@ -11,6 +11,7 @@ import { describe, test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  assertSoleWorkflowClaimant,
   assertWorkflowFolderFree,
   otherScopeWorkflowClaims,
   workflowHolderOf,
@@ -21,6 +22,7 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { WorkflowTargetOccupiedError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
@@ -208,6 +210,134 @@ describe("assertWorkflowFolderFree", () => {
     await assert.rejects(placement, (error: unknown) => {
       assert.ok(error instanceof WorkflowClaimsUnreadableError);
       assert.strictEqual(error.scope, "project");
+      return true;
+    });
+  });
+});
+
+const REPLACEMENT = {
+  cwd: "/work/project",
+  scope: "user",
+  workflows: ["demo:hello", "demo:bye"],
+} as const;
+
+describe("assertSoleWorkflowClaimant", () => {
+  test("WISO-04: allows a record with no workflows and asks nothing", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+
+    // act & assert
+    await assert.doesNotReject(() =>
+      assertSoleWorkflowClaimant({ ...REPLACEMENT, workflows: [] }, relate, readClaims),
+    );
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-06: allows every workflow when the folders are distinct and does not read the other scope", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "distinct" });
+
+    // act & assert
+    await assert.doesNotReject(() => assertSoleWorkflowClaimant(REPLACEMENT, relate, readClaims));
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-04: allows workflows the other scope does not claim", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+    when(() => readClaims("/work/project", "user")).thenResolve({
+      kind: "read",
+      names: new Set(["tools:scan"]),
+    });
+
+    // act & assert
+    await assert.doesNotReject(() => assertSoleWorkflowClaimant(REPLACEMENT, relate, readClaims));
+    verify(relate);
+    verify(readClaims);
+  });
+
+  for (const { scope, other, relation } of [
+    { scope: "user", other: "project", relation: { kind: "shared" } },
+    {
+      scope: "user",
+      other: "project",
+      relation: { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+    },
+    { scope: "project", other: "user", relation: { kind: "shared" } },
+  ] satisfies { scope: Scope; other: Scope; relation: DirectoryRelation }[]) {
+    test(`WISO-04: for the ${scope} scope, refuses the first name in sorted order that the ${other} scope claims too when the relation of the folders is ${relation.kind}`, async () => {
+      // arrange
+      const relate = mock<Relate>({ exactParams: true, name: "relate" });
+      const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+      when(() => relate("/work/project")).thenResolve(relation);
+      when(() => readClaims("/work/project", scope)).thenResolve({
+        kind: "read",
+        names: new Set(["demo:hello", "demo:bye"]),
+      });
+
+      // act
+      const replacement = assertSoleWorkflowClaimant(
+        { ...REPLACEMENT, scope, workflows: ["demo:hello", "demo:bye", "demo:again"] },
+        relate,
+        readClaims,
+      );
+
+      // assert
+      await assert.rejects(replacement, (error: unknown) => {
+        assert.ok(error instanceof WorkflowTargetOccupiedError);
+        assert.strictEqual(error.workflow, "demo:bye");
+        assert.strictEqual(error.holder, other);
+        return true;
+      });
+      verify(relate);
+      verify(readClaims);
+    });
+  }
+
+  test("WISO-04: refuses when the claims of the other scope are unreadable, and names that scope", async () => {
+    // arrange
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+    when(() => relate("/work/project")).thenResolve({ kind: "shared" });
+    when(() => readClaims("/work/project", "user")).thenResolve({ kind: "unreadable" });
+
+    // act
+    const replacement = assertSoleWorkflowClaimant(REPLACEMENT, relate, readClaims);
+
+    // assert
+    await assert.rejects(replacement, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.scope, "project");
+      return true;
+    });
+    verify(relate);
+    verify(readClaims);
+  });
+
+  test("WISO-04: reads the folders and the records of the other scope by default", async (t) => {
+    // arrange
+    const { home } = await createHermeticEnvironment(t, "workflow-sole-default-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    await saveState(
+      locationsFor("project", home).extensionRoot,
+      stateWith({ demo: { enabled: true, workflows: ["demo:hello"] } }),
+    );
+
+    // act
+    const replacement = assertSoleWorkflowClaimant({ ...REPLACEMENT, cwd: home });
+
+    // assert
+    await assert.rejects(replacement, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.strictEqual(error.workflow, "demo:hello");
+      assert.strictEqual(error.holder, "project");
       return true;
     });
   });

@@ -30,7 +30,10 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import {
+  AgentTargetOccupiedError,
+  WorkflowTargetOccupiedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   PluginUpdateConcurrencyError,
   WorkflowClaimsUnreadableError,
@@ -3280,21 +3283,23 @@ for (const relation of [
   }
 }
 
-test("WISO-01: a project update to a version without workflows lands and does not ask how the workflow folders relate", async (t) => {
+test("WISO-01: a project update to a version without workflows lands while the workflow folders are shared", async (t) => {
   // arrange
   const { args } = await seedWorkflowUpdate(t, { scope: "project", scripts: [] });
   const preflight = await preflightOf(args);
-  const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
 
   // act
-  const outcome = await swapPluginUpdate({ ...args, relateWorkflowDirs }, preflight, UPDATE_POLICY);
+  const outcome = await swapPluginUpdate(
+    { ...args, relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }) },
+    preflight,
+    UPDATE_POLICY,
+  );
 
   // assert
   assert.strictEqual(outcome.partition, "updated");
   const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(record?.version, "2.0.0");
   assert.deepStrictEqual(record.resources.workflows, []);
-  verify(relateWorkflowDirs);
 });
 
 /** Leaves the project scope of `cwd` with an installation record that does not parse. */
@@ -3377,8 +3382,9 @@ test("WISO-01: a project update refuses when the workflow folders become shared 
   const stateBefore = await readFile(stateJsonPath, "utf8");
   const lockHeldAtCheck: boolean[] = [];
   const relateWorkflowDirs: RelateWorkflowDirs = async () => {
-    lockHeldAtCheck.push(await pathExists(stateLockFile));
-    return { kind: lockHeldAtCheck.length === 1 ? "distinct" : "shared" };
+    const lockHeld = await pathExists(stateLockFile);
+    lockHeldAtCheck.push(lockHeld);
+    return { kind: lockHeld ? "shared" : "distinct" };
   };
 
   // act
@@ -3390,7 +3396,7 @@ test("WISO-01: a project update refuses when the workflow folders become shared 
     assert.strictEqual(error.plugin, "hello@mp");
     return true;
   });
-  assert.deepStrictEqual(lockHeldAtCheck, [false, true]);
+  assert.deepStrictEqual(lockHeldAtCheck, [false, false, true]);
   assert.strictEqual(await pathExists(stateLockFile), false);
   assert.strictEqual(await readFile(stateJsonPath, "utf8"), stateBefore);
   assert.deepStrictEqual(await readdir(workflowsSavedDir), ["hello:greet.json"]);
@@ -3409,4 +3415,145 @@ test("WISO-01: a project update refuses when the workflow folders become shared 
     "hello:greet.json",
     "hello:wave.json",
   ]);
+});
+
+type ReadWorkflowClaims = NonNullable<ThreePhaseArgsBase["readWorkflowClaims"]>;
+
+/** Workflow claims of the other scope that hold exactly `names`. */
+function claimsOf(...names: readonly string[]) {
+  return { kind: "read", names: new Set(names) } as const;
+}
+
+for (const { check, run } of [
+  {
+    check: "swap",
+    run: (args: ThreePhaseArgs, preflight: Awaited<ReturnType<typeof preflightOf>>) =>
+      swapPluginUpdate(args, preflight, UPDATE_POLICY),
+  },
+  { check: "name check", run: assertUpdateNamesFree },
+]) {
+  test(`WISO-04: the ${check} of a user update refuses while the project claims its recorded workflow too, and writes nothing`, async (t) => {
+    // arrange: the new version drops the workflow, so only the record names it
+    const { args, greetPath, root } = await seedWorkflowUpdate(t, { scope: "user", scripts: [] });
+    const preflight = await preflightOf(args);
+    const readWorkflowClaims = mock<ReadWorkflowClaims>({ exactParams: true, name: "claims" });
+    when(() => readWorkflowClaims(args.cwd, "user")).thenResolve(claimsOf("hello:greet"));
+    const stateBefore = await readFile(args.locations.stateJsonPath, "utf8");
+    const filesBefore = await readdir(root, { recursive: true });
+
+    // act
+    const operation = run(
+      {
+        ...args,
+        relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+        readWorkflowClaims,
+      },
+      preflight,
+    );
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.strictEqual(error.workflow, "hello:greet");
+      assert.strictEqual(error.holder, "project");
+      return true;
+    });
+    assert.deepStrictEqual(await readdir(root, { recursive: true }), filesBefore);
+    assert.strictEqual(await readFile(args.locations.stateJsonPath, "utf8"), stateBefore);
+    assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+    verify(readWorkflowClaims);
+  });
+}
+
+test("WISO-04: the name check does not ask about the workflows a disabled record keeps", async (t) => {
+  // arrange
+  const { args } = await seedWorkflowUpdate(t, { scope: "user", scripts: [] });
+  const preflight = await preflightOf(args);
+  const relateWorkflowDirs = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+  const readWorkflowClaims = mock<ReadWorkflowClaims>({ exactParams: true, name: "claims" });
+
+  // act & assert
+  await assert.doesNotReject(
+    assertUpdateNamesFree(
+      { ...args, relateWorkflowDirs, readWorkflowClaims },
+      { ...preflight, record: { ...preflight.record, enabled: false } },
+    ),
+  );
+  verify(relateWorkflowDirs);
+  verify(readWorkflowClaims);
+});
+
+test("WISO-04: the folder check of a user update reads the injected claims and refuses when they are unreadable", async (t) => {
+  // arrange: a disabled record claims no name, so only the folder check reads
+  const { args } = await seedWorkflowUpdate(t, { scope: "user", scripts: ["greet"] });
+  const preflight = await preflightOf(args);
+  const readWorkflowClaims = mock<ReadWorkflowClaims>({ exactParams: true, name: "claims" });
+  when(() => readWorkflowClaims(args.cwd, "user")).thenResolve({ kind: "unreadable" });
+
+  // act
+  const operation = assertUpdateNamesFree(
+    {
+      ...args,
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims,
+    },
+    { ...preflight, record: { ...preflight.record, enabled: false } },
+  );
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowClaimsUnreadableError);
+    assert.strictEqual(error.scope, "project");
+    return true;
+  });
+  verify(readWorkflowClaims);
+});
+
+test("WISO-04: a user update refuses when the project claims its workflow after the first check, before its intent mark, and its retry lands", async (t) => {
+  // arrange: the new version has no workflow, so only the record's check reads
+  const { args, greetPath } = await seedWorkflowUpdate(t, { scope: "user", scripts: [] });
+  const { stateJsonPath, stateLockFile, workflowsSavedDir } = args.locations;
+  const preflight = await preflightOf(args);
+  const stateBefore = await readFile(stateJsonPath, "utf8");
+  const lockHeldAtCheck: boolean[] = [];
+  const readWorkflowClaims: ReadWorkflowClaims = async () => {
+    lockHeldAtCheck.push(await pathExists(stateLockFile));
+    return lockHeldAtCheck.length === 1 ? claimsOf() : claimsOf("hello:greet");
+  };
+
+  const relateWorkflowDirs: RelateWorkflowDirs = () => Promise.resolve({ kind: "shared" });
+
+  // act
+  const operation = swapPluginUpdate(
+    { ...args, relateWorkflowDirs, readWorkflowClaims },
+    preflight,
+    UPDATE_POLICY,
+  );
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.strictEqual(error.workflow, "hello:greet");
+    assert.strictEqual(error.holder, "project");
+    return true;
+  });
+  assert.deepStrictEqual(lockHeldAtCheck, [false, true]);
+  assert.strictEqual(await pathExists(stateLockFile), false);
+  assert.strictEqual(await readFile(stateJsonPath, "utf8"), stateBefore);
+  assert.deepStrictEqual(await readdir(workflowsSavedDir), ["hello:greet.json"]);
+  assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+
+  // arrange: the project gave the name up
+  const retryPreflight = await preflightOf(args);
+
+  // act
+  const retried = await swapPluginUpdate(
+    { ...args, relateWorkflowDirs, readWorkflowClaims: () => Promise.resolve(claimsOf()) },
+    retryPreflight,
+    UPDATE_POLICY,
+  );
+
+  // assert
+  assert.strictEqual(retried.partition, "updated");
+  assert.deepStrictEqual(await readdir(workflowsSavedDir), []);
 });

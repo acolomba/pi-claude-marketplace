@@ -1,6 +1,6 @@
 /**
  * Who may save a workflow in the folder of a scope, and who holds a name there
- * (D-SI-02, WISO-01, WISO-02, WISO-03).
+ * (D-SI-02, WISO-01 to WISO-04).
  *
  * The project scope and the user scope can save their workflows in one folder.
  * The workflow engine reads the user's folder in every project, so a project
@@ -12,7 +12,9 @@
 import { locationsFor } from "../persistence/locations.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { workflowDirsRelation } from "../persistence/workflow-dirs.ts";
+import { compareNames } from "../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
+import { WorkflowTargetOccupiedError } from "../shared/errors-bridges.ts";
 import {
   errorMessage,
   WorkflowClaimsUnreadableError,
@@ -64,9 +66,43 @@ export async function assertWorkflowFolderFree(
     throw new WorkflowFolderSharedError(plugin, relation.kind);
   }
 
-  const claims = await readClaims(cwd, scope);
-  if (claims.kind === "unreadable") {
-    throw new WorkflowClaimsUnreadableError(otherScope(scope));
+  await readableClaims(cwd, scope, readClaims);
+}
+
+/**
+ * Refuses an operation of `scope` that would replace the files of `workflows`,
+ * the names its record claims now, while the other scope claims one of them too
+ * (WISO-04). Reads only. A record that claims nothing always passes, and so
+ * does every record while the two folders are distinct: then the other scope is
+ * not read.
+ *
+ * Throws `WorkflowTargetOccupiedError` for the first such name in sorted order,
+ * and `WorkflowClaimsUnreadableError` when the other scope's claims cannot be
+ * read (D-SI-02).
+ */
+export async function assertSoleWorkflowClaimant(
+  input: {
+    readonly cwd: string;
+    readonly scope: Scope;
+    readonly workflows: readonly string[];
+  },
+  relate: typeof workflowDirsRelation = workflowDirsRelation,
+  readClaims: typeof otherScopeWorkflowClaims = otherScopeWorkflowClaims,
+): Promise<void> {
+  const { cwd, scope, workflows } = input;
+  if (workflows.length === 0) {
+    return;
+  }
+
+  const relation = await relate(cwd);
+  if (relation.kind === "distinct") {
+    return;
+  }
+
+  const names = await readableClaims(cwd, scope, readClaims);
+  const taken = workflows.filter((name) => names.has(name)).sort(compareNames)[0];
+  if (taken !== undefined) {
+    throw new WorkflowTargetOccupiedError(taken, otherScope(scope));
   }
 }
 
@@ -161,6 +197,20 @@ export async function workflowKeepFor(
     );
     return new Set(names);
   }
+}
+
+/** The names the other scope claims; throws `WorkflowClaimsUnreadableError` when they cannot be read. */
+async function readableClaims(
+  cwd: string,
+  scope: Scope,
+  readClaims: typeof otherScopeWorkflowClaims,
+): Promise<ReadonlySet<string>> {
+  const claims = await readClaims(cwd, scope);
+  if (claims.kind === "unreadable") {
+    throw new WorkflowClaimsUnreadableError(otherScope(scope));
+  }
+
+  return claims.names;
 }
 
 function otherScope(scope: Scope): Scope {

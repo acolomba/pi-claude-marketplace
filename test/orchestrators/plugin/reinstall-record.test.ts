@@ -7,6 +7,7 @@ import {
   reinstallReasonsFromError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-record.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CleanupContextError,
   DependencyDeclarationsUnreadableError,
@@ -18,6 +19,7 @@ import {
   PluginShapeError,
   PluginUpdateConcurrencyError,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
@@ -364,31 +366,46 @@ test("FLR-01: a held state lock wrapped with cleanup failures carries lock held 
   assert.strictEqual(outcome.cause, lock);
 });
 
-test("WISO-01: a refused workflow folder carries its own reason and the refusal as its cause", () => {
-  // arrange
-  const error = new WorkflowFolderSharedError("hello@mp", "shared");
+for (const { title, error, reason } of [
+  {
+    title: "WISO-01: a refused workflow folder",
+    error: new WorkflowFolderSharedError("hello@mp", "shared"),
+    reason: "workflow folder shared",
+  },
+  {
+    title: "WISO-04: a workflow the project claims too",
+    error: new WorkflowTargetOccupiedError("hello:greet", "project"),
+    reason: "workflow name taken",
+  },
+  {
+    title: "WISO-04: an unreadable project record",
+    error: new WorkflowClaimsUnreadableError("project"),
+    reason: "unreadable",
+  },
+] as const) {
+  test(`${title} carries its own reason and the refusal as its cause`, () => {
+    // act
+    const outcome = recordReinstallOutcome({
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      error,
+    });
 
-  // act
-  const outcome = recordReinstallOutcome({
-    partition: "failed",
-    name: "hello",
-    marketplace: "mp",
-    scope: "project",
-    error,
+    // assert
+    assert.deepStrictEqual(outcome, {
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      notes: [`${error.message}\n\ncause: ${error.message}`],
+      reasons: [reason],
+      cause: error,
+    });
+    assert.strictEqual(outcome.cause, error);
   });
-
-  // assert
-  assert.deepStrictEqual(outcome, {
-    partition: "failed",
-    name: "hello",
-    marketplace: "mp",
-    scope: "project",
-    notes: [`${error.message}\n\ncause: ${error.message}`],
-    reasons: ["workflow folder shared"],
-    cause: error,
-  });
-  assert.strictEqual(outcome.cause, error);
-});
+}
 
 for (const { kind, reason } of [
   { kind: "plugin-updated", reason: "concurrently updated" },

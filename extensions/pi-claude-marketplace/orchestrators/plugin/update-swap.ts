@@ -131,7 +131,7 @@ import {
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
-import { assertWorkflowFolderFree } from "../workflow-claims.ts";
+import { assertSoleWorkflowClaimant, assertWorkflowFolderFree } from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -168,6 +168,7 @@ import type {
   DependencyStagingDiagnostic,
   UpdateDependencyRow,
 } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
 import type { UpdateHooksRouting } from "./update-cascade.ts";
 import type {
@@ -297,6 +298,11 @@ export interface ThreePhaseArgsBase {
   readonly stateTransaction?: LockedStateTransactionDeps;
   /** D-SI-02: how the two saved workflow folders relate. Production omits it; tests answer for it. */
   readonly relateWorkflowDirs?: typeof workflowDirsRelation;
+  /**
+   * D-SI-02: reads the workflow names the other scope claims. Production omits
+   * it; tests answer for it.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }
 
 /** Direct update replacement owns user notification context. */
@@ -750,8 +756,10 @@ function nextUpdateStamp(previous: string): string {
  *
  * D-SI-02: first of all, under the lock, it repeats the `assertWorkflowFolderFree`
  * check of `assertNamesFree` for `workflows`, the candidate's names, because the
- * folders can become one while the swap prepares. A refusal here leaves the
- * record as it was.
+ * folders can become one while the swap prepares. WISO-04: before it changes the
+ * record, it also repeats the `assertOwnWorkflowsFree` check, over the record
+ * the guard holds, because the other scope can claim a name meanwhile. A refusal
+ * here leaves the record as it was.
  */
 async function markUpdateInProgress(
   args: ThreePhaseArgs,
@@ -791,6 +799,8 @@ async function markUpdateInProgress(
           actualVersion: sRecord.version,
         });
       }
+
+      await assertOwnWorkflowsFree(args, sRecord);
 
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
 
@@ -1495,7 +1505,7 @@ function composePhase3FailureOutcome(
 /** What the name and workflow folder checks read of a replacement's arguments. */
 type NamesFreeArgs = Pick<
   ThreePhaseArgsBase,
-  "cwd" | "marketplace" | "plugin" | "relateWorkflowDirs" | "scope"
+  "cwd" | "marketplace" | "plugin" | "readWorkflowClaims" | "relateWorkflowDirs" | "scope"
 >;
 
 /** WISO-01: refuses `workflows`, the candidate's names, in the user's workflow folder. */
@@ -1503,10 +1513,28 @@ async function assertCandidateWorkflowFolderFree(
   args: NamesFreeArgs,
   workflows: readonly string[],
 ): Promise<void> {
-  const { cwd, scope, plugin, marketplace, relateWorkflowDirs } = args;
+  const { cwd, scope, plugin, marketplace, relateWorkflowDirs, readWorkflowClaims } = args;
   await assertWorkflowFolderFree(
     { cwd, scope, plugin: `${plugin}@${marketplace}`, workflows },
     relateWorkflowDirs,
+    readWorkflowClaims,
+  );
+}
+
+/**
+ * WISO-04: refuses a replacement of `record` while the other scope claims one of
+ * its workflows too, because the swap would replace or retire the file they
+ * share. A disabled record keeps its names (ENBL-18) but claims none.
+ */
+async function assertOwnWorkflowsFree(
+  args: NamesFreeArgs,
+  record: PluginStateRecord,
+): Promise<void> {
+  const { cwd, scope, relateWorkflowDirs, readWorkflowClaims } = args;
+  await assertSoleWorkflowClaimant(
+    { cwd, scope, workflows: record.enabled ? record.resources.workflows : [] },
+    relateWorkflowDirs,
+    readWorkflowClaims,
   );
 }
 
@@ -1516,13 +1544,14 @@ async function assertCandidateWorkflowFolderFree(
  * the plugin's own record, so an update never conflicts with itself (a plugin
  * moving its skill names from {a,b} to {a,c} would otherwise conflict on
  * "a"). WISO-01: then refuses a project candidate with workflows while the
- * project's workflow folder is the user's, or may be. Writes nothing. The swap
+ * project's workflow folder is the user's, or may be. WISO-04: last, refuses a
+ * record that shares a workflow with the other scope. Writes nothing. The swap
  * runs it over the scope the moves left; `assertUpdateNamesFree` runs it, with
  * the agent-target check, before any dependency moves.
  */
 async function assertNamesFree(
   args: NamesFreeArgs,
-  preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
+  preflight: Pick<PreparedPluginUpdate, "installable" | "record" | "state">,
 ): Promise<Awaited<ReturnType<typeof discoverGeneratedNames>>> {
   const generatedNames = await discoverGeneratedNames(args.plugin, preflight.installable);
   assertNoCrossPluginConflicts(
@@ -1531,6 +1560,7 @@ async function assertNamesFree(
     removePluginRecord(preflight.state, args.marketplace, args.plugin),
   );
   await assertCandidateWorkflowFolderFree(args, generatedNames.workflows);
+  await assertOwnWorkflowsFree(args, preflight.record);
   return generatedNames;
 }
 
@@ -1544,9 +1574,15 @@ async function assertNamesFree(
 export async function assertUpdateNamesFree(
   args: Pick<
     ThreePhaseArgsBase,
-    "cwd" | "locations" | "marketplace" | "plugin" | "relateWorkflowDirs" | "scope"
+    | "cwd"
+    | "locations"
+    | "marketplace"
+    | "plugin"
+    | "readWorkflowClaims"
+    | "relateWorkflowDirs"
+    | "scope"
   >,
-  preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
+  preflight: Pick<PreparedPluginUpdate, "installable" | "record" | "state">,
 ): Promise<void> {
   const names = await assertNamesFree(args, preflight);
   await assertAgentTargetsFree(args.locations, args, names.agents);

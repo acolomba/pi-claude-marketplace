@@ -55,6 +55,7 @@ import {
   BridgeStagingError,
   McpConfigFileError,
   McpServerCollisionError,
+  WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CleanupContextError,
@@ -68,6 +69,7 @@ import {
   PluginUpdatePhase3Error,
   StateLockCompromisedError,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -13260,6 +13262,86 @@ test("WISO-01: a cascade project update into the user's workflow folder fails as
     }
   });
 });
+
+/**
+ * WISO-04: `hello` 1.0.0 installed in the user scope with the workflow `greet`,
+ * then offered as 2.0.0 with no workflow, with the user's workflow folder turned
+ * into a link to the project's.
+ */
+async function seedUserWorkflowUpdate(cwd: string) {
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot: path.join(cwd, "mp-src"),
+    marketplaceName: "mp",
+    scope: "user",
+    manifestPlugins: { hello: { version: "2.0.0" } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const state = await loadState(user.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  record.resources.workflows = ["hello:greet"];
+  await saveState(user.extensionRoot, state);
+  await mkdir(project.workflowsSavedDir, { recursive: true });
+  await symlink(path.dirname(project.workflowsSavedDir), path.dirname(user.workflowsSavedDir));
+  return { user, project, state };
+}
+
+for (const { projectRecords, writeProjectRecords, reason, refusal } of [
+  {
+    projectRecords: "claim the workflow too",
+    writeProjectRecords: (extensionRoot: string, state: ExtensionState) =>
+      saveState(extensionRoot, state),
+    reason: "workflow name taken",
+    refusal: new WorkflowTargetOccupiedError("hello:greet", "project"),
+  },
+  {
+    projectRecords: "cannot be read",
+    writeProjectRecords: async (extensionRoot: string) => {
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(path.join(extensionRoot, "state.json"), "{");
+    },
+    reason: "unreadable",
+    refusal: new WorkflowClaimsUnreadableError("project"),
+  },
+] as const) {
+  test(`WISO-04: a cascade user update whose workflow folder the project shares fails as ${reason} when the project's records ${projectRecords}`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await createCaseDir("update-workflows-claimed-cascade-");
+      const previousCwd = process.cwd();
+      try {
+        // arrange
+        const { user, project, state } = await seedUserWorkflowUpdate(cwd);
+        await writeProjectRecords(project.extensionRoot, state);
+        const stateBefore = await readFile(user.stateJsonPath, "utf8");
+        process.chdir(cwd);
+
+        // act
+        const outcome = await updateSinglePlugin("hello", "mp", "user");
+
+        // assert
+        assert.deepStrictEqual(outcome, {
+          partition: "failed",
+          name: "hello",
+          fromVersion: "1.0.0",
+          toVersion: "2.0.0",
+          notes: [`${refusal.message}\n\ncause: ${refusal.message}`],
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          reasons: [reason],
+          cause: refusal,
+        });
+        assert.strictEqual(await readFile(user.stateJsonPath, "utf8"), stateBefore);
+      } finally {
+        process.chdir(previousCwd);
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
 
 /** The envelope the saved directory holds for `generatedName`. */
 async function readEnvelope(savedDir: string, generatedName: string): Promise<unknown> {
