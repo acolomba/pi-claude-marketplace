@@ -101,10 +101,11 @@ export interface RunRecord {
   /** Drops every pending start when the user's input is idle, not queued into a run. */
   readonly inputArrived: (queued: boolean) => void;
   /**
-   * Closes a record that is still open when a run starts. For a user prompt,
-   * a pending start that `prompt` equals or starts with waits for its
-   * message, and any other one opens the record for `model`, a typed one on
-   * its target (D-RG7-04).
+   * Closes a record that is still open when a run starts, or waits for a
+   * close still under way. For a user prompt, a pending start that `prompt`
+   * equals or starts with waits for its message, and any other one opens the
+   * record for the model that the close leaves, a typed one on its target
+   * (D-RG7-04).
    */
   readonly runStarting: (prompt: string | undefined, model: PiModel | undefined) => Promise<void>;
   /**
@@ -314,7 +315,7 @@ export function createRunRecord(
       const kind = err instanceof Error ? err.name : typeof err;
       hookDebugLog(`model switch failed: ${kind}`, "run-settings");
     } finally {
-      ownSwitches.end();
+      ownSwitches.end(target);
     }
 
     return false;
@@ -401,21 +402,39 @@ export function createRunRecord(
     return typedStart(entry.settings, entry.target, model);
   }
 
+  // The closes that have not ended yet, the latest last.
+  const closing = new Set<Promise<PiModel | undefined>>();
+
   // Closes the open record and gives the session's model that the close
   // leaves. The record is taken before the first await, so a later close finds
-  // none. While the current model is one that the record switched to and the
-  // user picked no model since, the session's model comes back, then the
-  // level: the one to restore while the level is still the one the record set,
-  // else the level the user chose (D-RG7-04). Otherwise the level comes back while the level the record set
-  // is still current. A closed entry follows an open one.
+  // none and gives the model that the latest close still under way leaves
+  // (D-RG5-01).
   async function close(current: PiModel | undefined): Promise<PiModel | undefined> {
     const record = open;
     open = undefined;
     clearChild();
     if (record === undefined) {
-      return current;
+      return [...closing].at(-1) ?? current;
     }
 
+    const closed = closeRecord(record, current);
+    closing.add(closed);
+    try {
+      return await closed;
+    } finally {
+      closing.delete(closed);
+    }
+  }
+
+  // While the current model is one that the record switched to and the
+  // user picked no model since, the session's model comes back, then the
+  // level: the one to restore while the level is still the one the record set,
+  // else the level the user chose (D-RG7-04). Otherwise the level comes back while the level the record set
+  // is still current. A closed entry follows an open one.
+  async function closeRecord(
+    record: OpenRecord,
+    current: PiModel | undefined,
+  ): Promise<PiModel | undefined> {
     const level = pi.getThinkingLevel();
     let model = current;
     if (record.switched !== undefined && !record.modelLeft && onSwitchedModel(record, current)) {

@@ -1480,7 +1480,7 @@ describe("a typed start on a model", () => {
     await record.messageStarted(REVIEW, FAUX);
     mark.begin(HAIKU);
     record.modelSelected(HAIKU);
-    mark.end();
+    mark.end(HAIKU);
 
     // act
     await record.settle(level.model());
@@ -1497,8 +1497,9 @@ describe("a typed start on a model", () => {
     const settling = record.settle(level.model());
 
     // act
-    await record.runStarting("Thanks.", level.model());
+    const starting = record.runStarting("Thanks.", level.model());
     level.release();
+    await starting;
     await settling;
 
     // assert
@@ -1507,6 +1508,61 @@ describe("a typed start on a model", () => {
       ["model claude-haiku-5-5", "model faux-1"],
     );
     assert.strictEqual(level.model(), FAUX);
+  });
+
+  test("D-RG5-01: a run start waits for the end of the run that still switches back", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold"] });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+    const settling = record.settle(level.model());
+    const order: string[] = [];
+
+    // act
+    const starting = record.runStarting("Thanks.", level.model()).then(() => {
+      order.push("run started");
+    });
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    order.push("switch back ends");
+    level.release();
+    await starting;
+    await settling;
+
+    // assert
+    assert.deepStrictEqual(order, ["switch back ends", "run started"]);
+  });
+
+  test("D-RG5-01: a typed start that a run start opens while the end of the run still switches back starts from the model the close gave back", async () => {
+    // arrange
+    const mark = createOwnModelSwitches();
+    const level = sessionLevel("low", undefined, { answers: ["switch", "hold"], mark });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU, mark);
+    await record.messageStarted(REVIEW, FAUX);
+    const settling = record.settle(level.model());
+    record.expect("<skill>plan</skill>", { effort: undefined, limits: [] }, OPUS);
+    const starting = record.runStarting("Rewritten plan.", level.model());
+    level.release();
+    await starting;
+    await settling;
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { switches: level.calls.filter((call) => call.startsWith("model ")), model: level.model() },
+      {
+        switches: [
+          "model claude-haiku-5-5 marked true",
+          "model faux-1 marked true",
+          "model claude-opus-5-5 marked true",
+          "model faux-1 marked true",
+        ],
+        model: FAUX,
+      },
+    );
   });
 
   test("D-RG5-01: a start that the run start opens takes the model the close gave back", async () => {

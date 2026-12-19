@@ -804,7 +804,7 @@ test("D-RG7-05: a switch after the mark ended starts the hooks", async () => {
   const runtime = runtimeWith([switchEntry("watcher")]);
   const { executor, calls } = recordingExecutor();
   const ownSwitches = markHolding("claude-haiku-5-5");
-  ownSwitches.end();
+  ownSwitches.end({ provider: "faux", id: "claude-haiku-5-5" });
 
   // act
   await switchWithMark(runtime, executor, switchTo("claude-haiku-5-5"), ownSwitches);
