@@ -192,8 +192,9 @@ export interface CommitWorkflowsOptions {
    * rather than derived from the thrown error's type because "did this commit
    * place anything" and "what kind of error was raised" are different
    * questions. A refusal places nothing; so does an lstat failure inside the
-   * occupancy check; so does a mid-sequence rename failure whose reversal loop
-   * fully succeeded. A caller that unlinks a name this commit did not place
+   * occupancy check; so does a mid-sequence placement failure whose reversal
+   * loop fully succeeded. A target that another file took is left out, too
+   * (D-SI-02). A caller that unlinks a name this commit did not place
    * deletes either a foreign file or a previous envelope the rollback just
    * restored.
    */

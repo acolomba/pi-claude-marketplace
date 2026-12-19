@@ -20,18 +20,19 @@
 // targeted, and the host engine's own saved-name rule forbids only "/", "\"
 // and NUL.
 //
-// WPTH-05: staging lies on the same filesystem as the target, so the commit
-// `rename()` stays atomic (NFR-1). User scope: a sibling of the saved
+// WPTH-05: staging lies on the same filesystem as the target, so the commit can
+// link or rename atomically (NFR-1). User scope: a sibling of the saved
 // directory under the engine's root (`workflowsHomeDir`), because the
 // extension's own writable root can live on a different filesystem and make
-// the rename fail EXDEV. Project scope: `<extensionRoot>/workflows-staging`,
+// both fail with EXDEV. Project scope: `<extensionRoot>/workflows-staging`,
 // while the saved directory is `<cwd>/.pi/workflows/saved`; both are inside
 // the project's `.pi/`.
 //
-// WBRG-04: the ONLY operation that touches a directory the engine scans is the
-// commit `rename`. Envelope bytes are written exclusively into the staging
-// root, so an engine scan running concurrently with a commit reads either no
-// file at all or a complete envelope -- never a partial one.
+// WBRG-04: the commit changes a directory the engine scans only by whole
+// entries: it links, renames, or unlinks a file. Envelope bytes are written
+// exclusively into the staging root, so an engine scan running concurrently
+// with a commit reads either no file at all or a complete envelope -- never a
+// partial one.
 //
 // The house JSON writer in `shared/atomic-json.ts` is deliberately NOT used
 // here: its own header scopes it to files that participate in the state guard,
@@ -52,14 +53,21 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { WorkflowTargetOccupiedError } from "../../shared/errors-bridges.ts";
-import { appendLeakToError, appendLeaks, errorMessage } from "../../shared/errors.ts";
+import {
+  appendLeakToError,
+  appendLeaks,
+  errorMessage,
+  isErrnoException,
+} from "../../shared/errors.ts";
 import { cleanupStaging, createRemovalOps, pathExists } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
 
 import { discoverPluginWorkflows } from "./discover.ts";
+import { publishWithoutReplace, unpublishLinked } from "./publish.ts";
 
 import type { AdmittedWorkflow } from "../../domain/workflow-script.ts";
+import type { PublishOutcome } from "./publish.ts";
 import type {
   CommitWorkflowsOptions,
   DiscoveredWorkflow,
@@ -153,8 +161,7 @@ async function foreignOccupiedTargets(
 
 /**
  * Stage workflow envelopes into a fresh `<workflowsStagingDir>/<uuid>/` tree.
- * Per-file rename to the saved directory is deferred to
- * `commitPreparedWorkflows`.
+ * `commitPreparedWorkflows` places the files in the saved directory.
  *
  * The four-step ordering is the contract: discover, materialization gate,
  * staging root, per-file write.
@@ -273,7 +280,7 @@ interface DisplacedMove {
  * the moves so a failed commit can put them back.
  *
  * The previous targets are NOT unlinked. A bare unlink is unrecoverable: the
- * rollback below can only reverse renames, so a commit that failed after the
+ * rollback below can only reverse placements and moves, so a commit that failed after the
  * removals would leave the saved directory holding neither the previous
  * envelopes nor the new ones. The skills, commands, and agents commits
  * unlink their previous targets instead; a failure after those removals is
@@ -342,43 +349,169 @@ async function displacePreviousTargets(
  * their owned and orphan arms are unreachable here. The saved directory is
  * shared with the user's own hand-saved workflows and with every other plugin,
  * and the `<plugin>:` prefix namespaces a name without granting ownership of
- * it, so renaming over what is there would destroy work nobody consented to
+ * it, so replacing what is there would destroy work nobody consented to
  * giving this plugin.
  *
- * The whole set is checked BEFORE the first rename rather than per iteration,
- * so a refusal provably leaves zero completed renames and the caller's
+ * The whole set is checked BEFORE the first placement rather than per
+ * iteration, so a refusal here provably places nothing and the caller's
  * `onPlaced` report comes back empty. A per-iteration check would place the
  * earlier names first and then reverse them, which reaches the same end state
  * only if every reversal succeeds -- checking first removes the reversal from
- * the path entirely.
+ * the path entirely. A name that is taken after this check is refused by
+ * `publishPairs`.
  */
 async function assertTargetsUnoccupied(
   pairs: PreparedWorkflowsStaged["_renamePairs"],
   opts: CommitWorkflowsOptions | undefined,
 ): Promise<void> {
   for (const pair of pairs) {
-    // eslint-disable-next-line no-await-in-loop -- the first occupied target throws before any rename
+    // eslint-disable-next-line no-await-in-loop -- the first occupied target throws before any placement
     if (await pathExists(pair.to)) {
       // eslint-disable-next-line no-await-in-loop -- asked once, for the name the refusal reports
-      const holder = (await opts?.holderOf?.(pair.name)) ?? "unknown";
-      throw new WorkflowTargetOccupiedError(pair.name, holder);
+      throw await occupiedError(pair.name, opts);
     }
   }
+}
+
+async function occupiedError(
+  workflow: string,
+  opts: CommitWorkflowsOptions | undefined,
+): Promise<WorkflowTargetOccupiedError> {
+  return new WorkflowTargetOccupiedError(workflow, (await opts?.holderOf?.(workflow)) ?? "unknown");
+}
+
+/** One envelope this commit placed, and how, because each way is reversed differently. */
+interface PlacedPair {
+  readonly name: string;
+  readonly from: string;
+  readonly to: string;
+  readonly outcome: PublishOutcome;
+}
+
+/**
+ * Places the staged envelopes one at a time and never replaces a file
+ * (D-SI-02). A name that another process took first refuses the commit with the
+ * same error as `assertTargetsUnoccupied`.
+ *
+ * `placed` is OWNED BY THE CALLER, for the reason CR-01 gives on
+ * `displacePreviousTargets`: a throw on a later name must not lose it.
+ */
+async function publishPairs(
+  pairs: PreparedWorkflowsStaged["_renamePairs"],
+  placed: PlacedPair[],
+  opts: CommitWorkflowsOptions | undefined,
+  publish: typeof publishWithoutReplace,
+): Promise<void> {
+  for (const pair of pairs) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- TR-01: one placement at a time so rollback knows which landed
+      const outcome = await publish(pair.from, pair.to);
+      placed.push({ ...pair, outcome });
+    } catch (error: unknown) {
+      if (isErrnoException(error) && error.code === "EEXIST") {
+        // eslint-disable-next-line no-await-in-loop -- asked once, for the name the refusal reports
+        throw await occupiedError(pair.name, opts);
+      }
+
+      throw error;
+    }
+  }
+}
+
+/** A target that the rollback could not clear. */
+interface LeftTarget {
+  readonly name: string;
+  readonly to: string;
+  /** Whether the target holds this commit's envelope, not a file that took its name. */
+  readonly own: boolean;
+  readonly message: string;
+}
+
+/** Takes back a placement that answered `renamed`, in the shape of `unpublishLinked`. */
+async function renameBack(from: string, to: string): Promise<boolean> {
+  await rename(to, from);
+  return true;
+}
+
+/**
+ * Takes `placed` back, newest first, and answers the targets it left. A linked
+ * target that another file replaced is left alone (D-SI-02). Never throws.
+ */
+async function reversePlaced(placed: readonly PlacedPair[]): Promise<LeftTarget[]> {
+  const left: LeftTarget[] = [];
+  for (const { name, from, to, outcome } of [...placed].reverse()) {
+    const takeBack = outcome === "linked" ? unpublishLinked : renameBack;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- rollback walks the placed pairs in reverse
+      if (!(await takeBack(from, to))) {
+        left.push({
+          name,
+          to,
+          own: false,
+          message: `workflow "${name}" stays in place, because another file took its name`,
+        });
+      }
+    } catch (error: unknown) {
+      left.push({
+        name,
+        to,
+        own: true,
+        message: `failed to roll back workflow placement ${to}: ${errorMessage(error)}`,
+      });
+    }
+  }
+
+  return left;
+}
+
+/**
+ * Puts the displaced previous envelopes back, newest first. Never throws:
+ * `restored` holds the targets that have their previous envelope again, and
+ * `unrestored` one message for each that does not.
+ *
+ * `ownTargets` are the targets that still hold this commit's own envelope.
+ * Only those are replaced. At any other target a file can only be another
+ * process's, so the previous envelope stays in staging (D-SI-02).
+ */
+async function restoreDisplaced(
+  displaced: readonly DisplacedMove[],
+  ownTargets: ReadonlySet<string>,
+  publish: typeof publishWithoutReplace,
+): Promise<{ readonly restored: ReadonlySet<string>; readonly unrestored: readonly string[] }> {
+  const restored = new Set<string>();
+  const unrestored: string[] = [];
+  for (const move of [...displaced].reverse()) {
+    const restore = ownTargets.has(move.from) ? rename : publish;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- restores displaced files newest first, after the reversal
+      await restore(move.to, move.from);
+      restored.add(move.from);
+    } catch (error: unknown) {
+      unrestored.push(
+        `failed to restore previous workflow envelope ${move.from}; the only copy is at ` +
+          `${move.to} -- move it back by hand before retrying: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  return { restored, unrestored };
 }
 
 /**
  * Commit a prepared staging into the saved directory. Moves any
  * previously-named target files aside into the staging root (re-stage path --
- * ENOENT-tolerant), then issues the per-file `rename(stagedFile, targetFile)`
- * calls in discovery order. Finally cleans up the staging directory -- which
- * is what discards the displaced previous envelopes; if cleanup fails, returns
- * the leak message string so the caller can surface it via `appendLeakToError`
- * without losing the install's success state.
+ * ENOENT-tolerant), then places each staged file at its target in discovery
+ * order with `publish`, which never replaces a file. Finally cleans up the
+ * staging directory -- which is what discards the displaced previous envelopes
+ * and the staged names of linked files; if cleanup fails, returns the leak
+ * message string so the caller can surface it via `appendLeakToError` without
+ * losing the install's success state.
  *
- * On a mid-sequence failure the completed renames are reversed back into
- * staging and the displaced previous envelopes are restored to their targets,
- * so the saved directory ends the way it started. The rollback loops NEVER
- * throw; failures accumulate into `rollbackLeaks[]` surfaced via `appendLeaks`.
+ * On a mid-sequence failure the completed placements are taken back and the
+ * displaced previous envelopes are restored to their targets, so the saved
+ * directory ends the way it started, plus any file that another process put at
+ * one of the names. The rollback loops NEVER throw; their failures are
+ * surfaced via `appendLeaks`.
  *
  * CR-01: the staging cleanup is SKIPPED when a restore failed, because the
  * staging root is where the only surviving copy of that previous envelope
@@ -397,7 +530,7 @@ async function assertTargetsUnoccupied(
  * user's own hand-saved workflows and with every other plugin, and only the
  * `<plugin>:` prefix namespaces it. WR-06: a target path still occupied once
  * the displacement has run holds content this plugin does not own, and the
- * commit REFUSES it by name rather than renaming over it.
+ * commit REFUSES it by name rather than replacing it.
  *
  * Returns `undefined` on a successful commit (or for a noop). Returns the leak
  * message when staging cleanup fails.
@@ -405,6 +538,7 @@ async function assertTargetsUnoccupied(
 export async function commitPreparedWorkflows(
   prepared: PreparedWorkflowsStaging,
   opts?: CommitWorkflowsOptions,
+  publish: typeof publishWithoutReplace = publishWithoutReplace,
 ): Promise<string | undefined> {
   const reportPlaced = (names: readonly string[]): void => {
     opts?.onPlaced?.(Object.freeze([...names]));
@@ -415,7 +549,7 @@ export async function commitPreparedWorkflows(
     return undefined;
   }
 
-  const completedRenames: { name: string; from: string; to: string }[] = [];
+  const placed: PlacedPair[] = [];
   // Declared out here so a displacement that throws part-way through still
   // hands the rollback below the moves it already made (CR-01).
   const displaced: DisplacedMove[] = [];
@@ -443,45 +577,19 @@ export async function commitPreparedWorkflows(
 
     await assertTargetsUnoccupied(prepared._renamePairs, opts);
 
-    for (const pair of prepared._renamePairs) {
-      // eslint-disable-next-line no-await-in-loop -- TR-01: one rename at a time so rollback knows which landed
-      await rename(pair.from, pair.to);
-      completedRenames.push(pair);
-    }
+    await publishPairs(prepared._renamePairs, placed, opts, publish);
   } catch (err) {
-    // The PAIRS rather than their names: both channels below have to compare
-    // target paths, and re-deriving a pair from its name would need an
-    // absent-lookup arm no input can reach. The reversal failure's reason
-    // travels with the pair because whether it is worth reporting at all is not
-    // known until the restore loop below has run.
-    const stillPlaced: { name: string; from: string; to: string; reason: string }[] = [];
+    const left = await reversePlaced(placed);
+    const own = left.filter((target) => target.own);
 
-    for (const pair of [...completedRenames].reverse()) {
-      try {
-        // eslint-disable-next-line no-await-in-loop -- rollback walks completed renames in reverse
-        await rename(pair.to, pair.from);
-      } catch (rollbackErr) {
-        stillPlaced.push({ ...pair, reason: errorMessage(rollbackErr) });
-      }
-    }
-
-    // Restore AFTER the new envelopes are reversed out: a replaced name has
-    // the same target path in both lists, and restoring first would put the
+    // Restore AFTER the new envelopes are taken back: a replaced name has the
+    // same target path in both lists, and restoring first would put the
     // previous envelope back only for the reversal to remove it again.
-    const unrestored: string[] = [];
-    const restoredTargets = new Set<string>();
-    for (const move of [...displaced].reverse()) {
-      try {
-        // eslint-disable-next-line no-await-in-loop -- restores displaced files newest first, after the reversal
-        await rename(move.to, move.from);
-        restoredTargets.add(move.from);
-      } catch (restoreErr) {
-        unrestored.push(
-          `failed to restore previous workflow envelope ${move.from}; the only copy is at ` +
-            `${move.to} -- move it back by hand before retrying: ${errorMessage(restoreErr)}`,
-        );
-      }
-    }
+    const { restored, unrestored } = await restoreDisplaced(
+      displaced,
+      new Set(own.map(({ to }) => to)),
+      publish,
+    );
 
     // CR-01: never remove the staging root while it still holds the only copy
     // of a previous envelope. `cleanupStaging` is a recursive rm and `.previous/`
@@ -494,28 +602,25 @@ export async function commitPreparedWorkflows(
         : await cleanupStaging(createRemovalOps(), prepared.stagingRoot, STAGING_LABEL);
 
     // CR-02: a target the restore loop reclaimed no longer holds this commit's
-    // envelope, whatever the reversal reported. `rename(2)` replaces an
-    // existing regular file, and a replaced name has ONE target path in both
-    // lists, so a failed reversal followed by a successful restore leaves the
-    // PREVIOUS envelope there -- nothing is stranded and the failed reversal
-    // cost nothing.
+    // envelope, whatever the reversal reported. A replaced name has ONE target
+    // path in both lists, so a failed reversal followed by a successful restore
+    // leaves the PREVIOUS envelope there -- nothing is stranded and the failed
+    // reversal cost nothing.
     //
-    // ONE predicate feeds BOTH channels. Reporting such a name hands the caller
-    // a removal payload that deletes the bytes the rollback just recovered, and
+    // Both channels leave such a name out. Reporting it hands the caller a
+    // removal payload that deletes the bytes the rollback just recovered, and
     // naming it in the leak text tells an operator to do the same by hand --
     // these strings are the manual-recovery instructions, as the restore leak
     // above says in as many words.
     //
-    // Reversed back into discovery order: `completedRenames` was walked
-    // backwards to unwind it.
-    const discoveryOrder = [...stillPlaced];
-    discoveryOrder.reverse();
-    const stranded = discoveryOrder.filter((pair) => !restoredTargets.has(pair.to));
-    const rollbackLeaks = stranded.map(
-      (pair) => `failed to roll back workflow rename ${pair.to} -> ${pair.from}: ${pair.reason}`,
-    );
+    // D-SI-02: a target that another file took is only in the text. The caller
+    // removes or records every name it is told, and that file is not its own.
+    //
+    // Reversed back into discovery order: `reversePlaced` walked backwards.
+    const stranded = left.filter(({ to }) => !restored.has(to)).reverse();
+    const rollbackLeaks = stranded.map(({ message }) => message);
 
-    reportPlaced(stranded.map((pair) => pair.name));
+    reportPlaced(stranded.filter((target) => target.own).map(({ name }) => name));
     throw appendLeaks(err, [...rollbackLeaks, ...unrestored, cleanupLeak]);
   }
 

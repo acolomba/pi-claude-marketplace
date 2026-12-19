@@ -258,8 +258,9 @@ export type WorkflowHolder = Scope | "unknown";
  * folder for both scopes. The `<plugin>:` prefix namespaces a name without
  * granting ownership of it.
  *
- * The commit raises it BEFORE its first rename, so nothing is replaced. The
- * message names the workflow and its holder, never the path of the file.
+ * The commit never replaces that content, and it takes back the names it
+ * already placed. The message names the workflow and its holder, never the path
+ * of the file.
  */
 export class WorkflowTargetOccupiedError extends WorkflowPlacementRefusedError {
   readonly reason = "workflow name taken";

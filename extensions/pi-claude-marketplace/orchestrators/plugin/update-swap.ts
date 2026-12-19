@@ -1274,8 +1274,9 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
  *
  * The six commits run in skills -> commands -> agents -> hooks -> mcp ->
  * workflows order, matching install's PI-9 ledger order. Each commit is
- * independently atomic at the OS level (rename for skills/commands/agents/
- * workflows, atomicWriteJson for mcp, write-or-remove for hooks).
+ * independently atomic at the OS level (rename for skills/commands/agents,
+ * link or rename for workflows, atomicWriteJson for mcp, write-or-remove for
+ * hooks).
  *
  * RMV-03: the MCP commit writes `mcp-adapter.json` alone and never the
  * scope's `mcp.json`, where only `reset` removes what earlier releases left.
