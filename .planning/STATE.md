@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-05-PLAN.md
-last_updated: "2026-12-19T23:18:33.858Z"
+stopped_at: Completed 09-06-PLAN.md
+last_updated: "2026-12-19T23:51:09.408Z"
 last_activity: 2026-12-19
-last_activity_desc: Plan 09-05 executed (seven idle notification scenarios in the terminal, RPC, and print modes, ended by the idle witness); the human verification of Phase 6 is still open
-state_head: 3c91a3a97ab916c8c58c52afb114d6a14e18c971
+last_activity_desc: Plan 09-06 executed (the idle notification docs: evidence page, compatibility section, delay variable, catalog prose, research, and comparisons); the human verification of Phase 6 is still open
+state_head: 89354354a900cba4fb878a0798bd956f70298c7a
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 74
+  completed_plans: 75
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 5 of 7
-Status: Executing. Plans 09-01 to 09-05 are complete; 09-06 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-05 executed: seven scenarios prove that the `idle_prompt` hook runs once after a run ends in the terminal, also after an error and after a background run ends, and runs none after Escape, after the first key, or in RPC mode, and that a print run exits after its reply; each ends on the idle witness line, never a fixed wait; HEVT-09 stays open; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 6 of 7
+Status: Executing. Plans 09-01 to 09-06 are complete; 09-07 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-06 executed: the docs describe the `idle_prompt` `Notification` hook as built, with an evidence page, a `### Notification` section in the compatibility page, the delay variable in env-vars.md, the catalog prose, the event and parity research, and the comparisons; HEVT-09 stays open; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -893,6 +893,7 @@ archived milestone artifacts.
 | Phase 09 P03 | 62min | 3 tasks | 16 files |
 | Phase 09 P04 | 35min | 2 tasks | 13 files |
 | Phase 09 P05 | 50min | 3 tasks | 8 files |
+| Phase 09 P06 | 11min | 3 tasks | 10 files |
 
 ## Decisions
 
@@ -1302,6 +1303,9 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-01: the idle scenarios end on the idle witness line, a harness extension's log line four delays after the last chance for the idle_prompt hook to run; no scenario waits a fixed time (rule 15)
 - [Phase 09]: D-RG9-01: the background-run scenario's red run breaks the bus's backgroundRunning, because the clock's runEnded and fire each check it, so one clock check alone survives the scenario (questionable decision 9.32)
 - [Phase 09]: D-RG9-01: the RPC idle scenario loads the launch-environment extension through leadingExtensions, because the extension reads the delay at load (questionable decision 9.33)
+- [Phase 09]: D-RG9-03: the upgrade sentence for Notification hooks names reinstall, and update to a new version, not reset, because the state generation did not change (questionable decision 9.38)
+- [Phase 09]: D-RG9-02: the handler types and the 600-second timeout of Notification stay on the evidence page and in the compatibility section, not in claude-hook-handler-types.md (questionable decision 9.39)
+- [Phase 09]: D-RG9-03: the output catalog changes prose only; the Notification note is quoted in the install and info prose and gets no block (questionable decision 9.40)
 
 ### mcp-4 decisions
 
@@ -1717,8 +1721,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T23:18:30.551Z
-Stopped at: Completed 09-05-PLAN.md
+Last session: 2026-12-19T23:51:06.080Z
+Stopped at: Completed 09-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
