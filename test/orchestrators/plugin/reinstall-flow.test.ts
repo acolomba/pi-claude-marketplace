@@ -9518,8 +9518,8 @@ test("WLIF-01: a replace-step failure leaves no workflows staging tree behind", 
 test("CR-02: a failed restore keeps the staging root holding the only copy", async (t) => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-workflows-retained-"));
-    const originalRename = retryFs.rename.bind(retryFs);
-    let renameMock: ReturnType<typeof t.mock.method> | undefined;
+    const originalLink = retryFs.link.bind(retryFs);
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange
       // The old install DOES ship `greet`, so the commit displaces that
@@ -9541,10 +9541,10 @@ test("CR-02: a failed restore keeps the staging root holding the only copy", asy
       // Refuse `wave`, then refuse the restore out of `.previous/`. The commit
       // then reports it could not put the previous envelope back and KEEPS the
       // staging root, because that directory now holds the only copy.
-      renameMock = t.mock.method(
+      linkMock = t.mock.method(
         retryFs,
-        "rename",
-        async (...args: Parameters<typeof retryFs.rename>) => {
+        "link",
+        async (...args: Parameters<typeof retryFs.link>) => {
           if (String(args[1]) === wavePath) {
             throw new Error("wave placement denied");
           }
@@ -9553,7 +9553,7 @@ test("CR-02: a failed restore keeps the staging root holding the only copy", asy
             throw new Error("previous envelope restore denied");
           }
 
-          return originalRename(...args);
+          return originalLink(...args);
         },
       );
       syncBuiltinESMExports();
@@ -9580,7 +9580,7 @@ test("CR-02: a failed restore keeps the staging root holding the only copy", asy
         envelopeBefore,
       );
     } finally {
-      renameMock?.mock.restore();
+      linkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
     }

@@ -18792,9 +18792,9 @@ test("WLIF-03: an unremovable envelope does not abort the rest of the removal", 
 test("WLIF-03: a failed workflows removal renders a rollback-partial child naming the phase", async (t) => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-rp-row-"));
-    const originalRename = filesystemPromises.rename.bind(filesystemPromises);
+    const originalLink = filesystemPromises.link.bind(filesystemPromises);
     const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
-    let renameMock: ReturnType<typeof t.mock.method> | undefined;
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
     let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange -- the workflows phase is the LAST bridge slot, so the only
@@ -18811,25 +18811,19 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
         workflows: [{ sourceName: "alpha" }, { sourceName: "beta" }],
       });
       const alphaPath = path.join(locations.workflowsSavedDir, "hello:alpha.json");
-      let placedOne = false;
-      renameMock = t.mock.method(
+      const betaPath = path.join(locations.workflowsSavedDir, "hello:beta.json");
+      // The second placement fails, and so does taking the first one back, so
+      // the first envelope is stranded at its target and is what `onPlaced`
+      // reports as this commit's removal payload.
+      linkMock = t.mock.method(
         filesystemPromises,
-        "rename",
-        async (...args: Parameters<typeof filesystemPromises.rename>) => {
-          const involvesSaved = [args[0], args[1]].some((operand) =>
-            String(operand).startsWith(`${locations.workflowsSavedDir}${path.sep}`),
-          );
-          if (involvesSaved && placedOne) {
-            // Fails the SECOND placement and every reversal after it, so the
-            // first envelope is stranded at its target and is what `onPlaced`
-            // reports as this commit's removal payload.
-            throw new Error("workflow rename denied");
+        "link",
+        async (...args: Parameters<typeof filesystemPromises.link>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow link denied");
           }
 
-          await originalRename(...args);
-          if (involvesSaved) {
-            placedOne = true;
-          }
+          return originalLink(...args);
         },
       );
       unlinkMock = t.mock.method(
@@ -18866,7 +18860,7 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
       assert.ok(rendered.includes("hello:alpha: workflow unlink denied"), rendered);
       assert.strictEqual(await pathExists(alphaPath), true);
     } finally {
-      renameMock?.mock.restore();
+      linkMock?.mock.restore();
       unlinkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
@@ -18877,12 +18871,14 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
 test("PI-14: a containment refusal from the workflows undo propagates verbatim", async (t) => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-containment-"));
-    const originalRename = filesystemPromises.rename.bind(filesystemPromises);
-    let renameMock: ReturnType<typeof t.mock.method> | undefined;
+    const originalLink = filesystemPromises.link.bind(filesystemPromises);
+    const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
+    let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange -- same mid-sequence-commit vehicle, but the stranded target is
-      // swapped for a SYMLINK before the throw, so the undo's per-name path
-      // composition refuses instead of unlinking.
+      // swapped for a SYMLINK when the commit takes it back, so the undo's
+      // per-name path composition refuses instead of unlinking.
       const locations = locationsFor("project", cwd);
       await seedPathMarketplaceWithPlugin({
         cwd,
@@ -18894,26 +18890,26 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
       const alphaPath = path.join(locations.workflowsSavedDir, "hello:alpha.json");
       const decoyPath = path.join(cwd, "decoy.json");
       await writeFile(decoyPath, "{}");
-      let placedOne = false;
-      renameMock = t.mock.method(
+      const betaPath = path.join(locations.workflowsSavedDir, "hello:beta.json");
+      linkMock = t.mock.method(
         filesystemPromises,
-        "rename",
-        async (...args: Parameters<typeof filesystemPromises.rename>) => {
-          const involvesSaved = [args[0], args[1]].some((operand) =>
-            String(operand).startsWith(`${locations.workflowsSavedDir}${path.sep}`),
-          );
-          if (involvesSaved && placedOne) {
-            if (await pathExists(alphaPath)) {
-              await filesystemPromises.unlink(alphaPath);
-              await symlink(decoyPath, alphaPath);
-            }
-
-            throw new Error("workflow rename denied");
+        "link",
+        async (...args: Parameters<typeof filesystemPromises.link>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow link denied");
           }
 
-          await originalRename(...args);
-          if (involvesSaved) {
-            placedOne = true;
+          return originalLink(...args);
+        },
+      );
+      unlinkMock = t.mock.method(
+        filesystemPromises,
+        "unlink",
+        async (...args: Parameters<typeof filesystemPromises.unlink>) => {
+          await originalUnlink(...args);
+          if (String(args[0]) === alphaPath) {
+            await symlink(decoyPath, alphaPath);
+            throw new Error("workflow unlink denied");
           }
         },
       );
@@ -18945,7 +18941,8 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
       // capture in the block the re-thrown refusal skipped.
       assert.ok(rendered.includes("\u2298 hello (failed)\n"), rendered);
     } finally {
-      renameMock?.mock.restore();
+      linkMock?.mock.restore();
+      unlinkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
     }
