@@ -79,6 +79,8 @@ const STAGING_FOLDERS: readonly string[] = [
   ".pi/workflows/.pi-claude-marketplace-staging",
 ];
 
+const NOTHING_INSTALLED: Remains = { recorded: [], saved: {}, staged: [] };
+
 // Each scope's marketplace offers the same plugin and workflow name with its
 // own script, so the bytes of the saved file name the scope that placed it.
 function workflowScript(scope: Scope): string {
@@ -289,5 +291,45 @@ test("D-SI-02 WISO-02 two placers of one workflow name leave exactly one owner",
     assert.match(answers[owner].message, /\(installed\)/);
     assert.match(answers[refused].message, /\(failed\) \{workflow name taken\}/);
     return owner;
+  });
+});
+
+test("D-SI-02 WISO-04 a user install racing a project uninstall keeps user bytes under a user claim", async (t) => {
+  await playRounds(t, async ({ run, race, assertRemains }) => {
+    // arrange
+    const installed = await run("project", "install");
+    await assertRemains(ownedBy("project"), { installed });
+
+    // act
+    const answers = await race({ project: "uninstall", user: "install" });
+
+    // assert
+    const [expected, userRow, cameFirst] = answers.user.ok
+      ? ([ownedBy("user"), /\(installed\)/, "project"] as const)
+      : ([NOTHING_INSTALLED, /\(failed\) \{workflow name taken\}/, "user"] as const);
+    await assertRemains(expected, answers);
+    assert.match(answers.project.message, /\(uninstalled\)/);
+    assert.match(answers.user.message, userRow);
+    return cameFirst;
+  });
+});
+
+test("D-SI-02 WISO-04 an uninstall of a disabled project record never removes the user's racing placement", async (t) => {
+  await playRounds(t, async ({ run, race, assertRemains }) => {
+    // arrange
+    const installed = await run("project", "install");
+    const disabled = await run("project", "disable");
+    await assertRemains({ ...NOTHING_INSTALLED, recorded: ["project"] }, { installed, disabled });
+
+    // act
+    const answers = await race({ project: "uninstall", user: "install" });
+
+    // assert
+    await assertRemains(ownedBy("user"), answers);
+    assert.match(answers.project.message, /\(uninstalled\)/);
+    assert.match(answers.user.message, /\(installed\)/);
+    // Both orders leave the same files, so nothing shows which one ran. The
+    // uninstall starts later each time, until it runs after the placement.
+    return "project";
   });
 });
