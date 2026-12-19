@@ -1565,6 +1565,118 @@ describe("a typed start on a model", () => {
     );
   });
 
+  test("D-RG7-04: a switch to the start's model that ends after a pick of the user gives the session's model back at the end, with one debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const level = sessionLevel("low", undefined, { answers: ["hold"] });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    const starting = record.messageStarted(REVIEW, FAUX);
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    level.release();
+    await starting;
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), calls: level.calls, diagnostics },
+      {
+        model: FAUX,
+        calls: [
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
+          "model claude-haiku-5-5",
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low" })}`,
+          `entry ${JSON.stringify({ state: "open", restore: "low", set: "low", ...ON_HAIKU })}`,
+          "model faux-1",
+          "set low",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+        diagnostics: ["[run-settings] the switch to the start's model overwrote a model pick"],
+      },
+    );
+  });
+
+  test("D-RG7-04: a pick of the user while the end of the run switches back wins, and the session's level comes back, with one debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const mark = createOwnModelSwitches();
+    const level = sessionLevel("low", undefined, {
+      levelAtSwitch: "medium",
+      answers: ["switch", "hold"],
+      mark,
+    });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU, mark);
+    await record.messageStarted(REVIEW, FAUX);
+
+    // act
+    const settling = record.settle(level.model());
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    level.release();
+    await settling;
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), tail: level.calls.slice(3), diagnostics },
+      {
+        model: OPUS,
+        tail: [
+          "model faux-1 marked true",
+          "model claude-opus-5-5 marked true",
+          "set low",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+        diagnostics: [
+          "[run-settings] a model pick during the switch back wins over the model to restore",
+        ],
+      },
+    );
+  });
+
+  test("NFR-2: a switch to the pick of the user that Pi refuses after the switch back leaves the session's model and level, with one more debug line", async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const level = sessionLevel("low", undefined, {
+      levelAtSwitch: "medium",
+      answers: ["switch", "hold", "refuse"],
+    });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    await record.messageStarted(REVIEW, FAUX);
+
+    // act
+    const settling = record.settle(level.model());
+    level.pick(OPUS);
+    record.modelSelected(OPUS);
+    level.release();
+    await settling;
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        model: level.model(),
+        level: level.pi.getThinkingLevel(),
+        tail: level.calls.slice(3),
+        diagnostics,
+      },
+      {
+        model: FAUX,
+        level: "low",
+        tail: [
+          "model faux-1",
+          "model claude-opus-5-5",
+          "set low",
+          `entry ${JSON.stringify({ state: "closed" })}`,
+        ],
+        diagnostics: [
+          "[run-settings] a model pick during the switch back wins over the model to restore",
+          "[run-settings] model switch failed: no configured key",
+        ],
+      },
+    );
+  });
+
   test("D-RG5-01: a start that the run start opens takes the model the close gave back", async () => {
     // arrange
     const level = sessionLevel("low");
