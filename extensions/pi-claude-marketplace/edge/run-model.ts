@@ -3,22 +3,48 @@
 // FMRUN-05 / D-RG7-02: the Pi model that a typed start's `model` value names,
 // resolved once at the start from Pi's registry. The registry is in memory, so
 // a resolve reads no key and reaches no network (NFR-5).
+//
+// D-RG7-03: a value that this user cannot run leaves the start on the
+// session's model, and one warning diagnostic names the start and the value.
+// IL-2: the warning goes through the notify chokepoint, in the command-origin
+// run that a fork's notice uses.
+
+import { randomUUID } from "node:crypto";
 
 import { resolveClaudeModel } from "../domain/claude-model.ts";
+import { shownValue } from "../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
+import { notifyDiagnostic } from "../shared/notification-dispatch.ts";
+
+import { noticeRunOf } from "./fork-output.ts";
 
 import type { ModelChoice, ModelSnapshot } from "../domain/claude-model.ts";
-import type { ExtensionContext, PiModel } from "../platform/pi-api.ts";
+import type { ExtensionAPI, ExtensionContext, PiModel } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
+
+type UnavailableReason = Extract<ModelChoice<PiModel>, { kind: "unavailable" }>["reason"];
+
+// D-RG7-03: the line of the warning, which names only the author's value.
+function unavailableLine(reason: UnavailableReason, raw: string): string {
+  return reason === "unknown"
+    ? `pi has no model named ${shownValue(raw)}.`
+    : `No provider with a key offers the model ${shownValue(raw)}.`;
+}
 
 /**
  * D-RG7-02: the model of Pi's registry that `raw` names and that has a key,
  * or `undefined` for no value, for a value that names no model this user can
  * run, and for a registry read that throws, which writes one debug line
- * (NFR-2). No value reads nothing of the registry.
+ * (NFR-2). No value reads nothing of the registry. D-RG7-03: a value that
+ * names no model this user can run also sends one warning diagnostic about
+ * `subject`.
  */
 export function resolveRunModel(
-  ctx: Pick<ExtensionContext, "model" | "modelRegistry">,
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
   raw: string | undefined,
+  subject: ForkSubject,
+  createInvocationId: () => string = randomUUID,
 ): PiModel | undefined {
   if (raw === undefined) {
     return undefined;
@@ -36,6 +62,16 @@ export function resolveRunModel(
     const kind = err instanceof Error ? err.name : typeof err;
     hookDebugLog(`model lookup failed: ${kind}`, "run-settings");
     return undefined;
+  }
+
+  if (choice.kind === "unavailable") {
+    const what = subject.kind === "skill" ? "The skill" : "The command";
+    notifyDiagnostic(
+      ctx,
+      noticeRunOf(pi, subject, createInvocationId),
+      `${what} ${subject.shown} runs on this session's model.`,
+      [unavailableLine(choice.reason, raw)],
+    );
   }
 
   return choice.kind === "model" ? choice.model : undefined;

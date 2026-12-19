@@ -31,6 +31,7 @@ import type {
   InputEventResult,
   PiModel,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 type Suggestions = Awaited<ReturnType<AutocompleteProvider["getSuggestions"]>>;
 
@@ -245,9 +246,11 @@ export function registerSkillAliases(
       return inline();
     }
 
-    // FMRUN-05 / D-RG7-01: a typed skill that does not fork runs on its model.
+    // FMRUN-05 / D-RG7-01: a typed skill that does not fork runs on its
+    // model; D-RG7-03: one that cannot run warns once.
+    const subject: ForkSubject = { kind: "skill", shown: typed, commandId: "skill" };
     if (outcome.fork === undefined) {
-      return inline(resolveRunModel(ctx, outcome.settings?.model));
+      return inline(resolveRunModel(pi, ctx, outcome.settings?.model, subject, createInvocationId));
     }
 
     const { fork, settings } = outcome;
@@ -266,7 +269,7 @@ export function registerSkillAliases(
           projectTrusted,
           mode,
         },
-        { kind: "skill", shown: typed, commandId: "skill" },
+        subject,
         inline,
         createInvocationId,
       );

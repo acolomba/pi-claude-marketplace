@@ -23,12 +23,14 @@ const UNHONORED_FIELDS: readonly string[] = Object.freeze([
 // The longest part of a string value that an install line shows.
 const SHOWN_VALUE_CHARS = 64;
 
-// A frontmatter value as an install line shows it: a string JSON-quoted,
-// with every other control or format character and each line or paragraph
-// separator shown as its code point (T-03-25), and cut to
-// `SHOWN_VALUE_CHARS` characters with `...` inside the quotes; a list or a
-// mapping by its kind only.
-function shownValue(value: unknown): string {
+/**
+ * A frontmatter value as an install line or a run warning shows it: a string
+ * JSON-quoted, with every other control or format character and each line or
+ * paragraph separator shown as its code point (T-03-25), and cut to
+ * `SHOWN_VALUE_CHARS` characters with `...` inside the quotes; a list or a
+ * mapping by its kind only.
+ */
+export function shownValue(value: unknown): string {
   if (typeof value === "string") {
     const chars = Array.from(value);
     return showHiddenCharacters(

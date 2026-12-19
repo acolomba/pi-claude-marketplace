@@ -33,7 +33,7 @@ import type { NotificationRun } from "../shared/notification-run.ts";
 // The custom type of the message that holds a fork's result.
 const FORK_RESULT_CUSTOM_TYPE = "claude-fork-result";
 
-/** The typed thing a fork belongs to, as the user typed it. */
+/** The typed skill or command that a fork or a notice belongs to, as the user typed it. */
 export interface ForkSubject {
   readonly kind: "skill" | "command";
   /** The typed token, such as `/skill:demo-fork`. */
@@ -70,8 +70,11 @@ function postForkMessage(
   }
 }
 
-// The notification run of one notice about the typed fork of `subject`.
-function forkNoticeRun(
+/**
+ * The notification run of one notice about the typed start of `subject`: a
+ * fork's notice, or the warning of a model that cannot run (D-RG7-03).
+ */
+export function noticeRunOf(
   pi: ExtensionAPI,
   subject: ForkSubject,
   createInvocationId: () => string,
@@ -91,7 +94,7 @@ export function notifyForkInline(
   reason: "not-loaded" | "child",
   createInvocationId: () => string = randomUUID,
 ): void {
-  const run = forkNoticeRun(pi, subject, createInvocationId);
+  const run = noticeRunOf(pi, subject, createInvocationId);
   const what = subject.kind === "skill" ? "The skill" : "The command";
   notifyDiagnostic(ctx, run, `${what} ${subject.shown} ran in this session, not in a child.`, [
     INLINE_LINES[reason],
@@ -109,7 +112,7 @@ function notifyPrintResult(
   createInvocationId: () => string,
 ): void {
   try {
-    notifyForkResult(ctx, forkNoticeRun(pi, subject, createInvocationId), {
+    notifyForkResult(ctx, noticeRunOf(pi, subject, createInvocationId), {
       name: subject.shown,
       text,
     });

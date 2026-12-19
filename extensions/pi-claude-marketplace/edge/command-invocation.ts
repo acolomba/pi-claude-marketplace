@@ -23,6 +23,7 @@ import type {
   InputEventResult,
   PiModel,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 const PASS_THROUGH: InputEventResult = { action: "continue" };
 
@@ -140,9 +141,11 @@ export function registerCommandInvocation(
       return result;
     };
 
-    // FMRUN-05 / D-RG7-01: a typed command that does not fork runs on its model.
+    // FMRUN-05 / D-RG7-01: a typed command that does not fork runs on its
+    // model; D-RG7-03: one that cannot run warns once.
+    const subject: ForkSubject = { kind: "command", shown: request.typed, commandId: request.name };
     if (fork === undefined) {
-      return inline(resolveRunModel(ctx, settings?.model));
+      return inline(resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId));
     }
 
     try {
@@ -160,7 +163,7 @@ export function registerCommandInvocation(
           projectTrusted: request.projectTrusted,
           mode: ctx.mode,
         },
-        { kind: "command", shown: request.typed, commandId: request.name },
+        subject,
         inline,
         createInvocationId,
       );

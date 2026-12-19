@@ -430,6 +430,78 @@ test("FMRUN-05: a typed skill with a model keeps the model it resolves as the ta
   verify(record);
 });
 
+test("D-RG7-03: a typed skill with a model pi does not have warns about the typed skill and starts on the session's model", async () => {
+  // arrange
+  const session = fauxModel("faux-1");
+  const settings = { effort: "high", limits: [], model: "banana" } as const;
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+    .thenResolve({ kind: "ok", text: GREET_BLOCK, settings, fork: undefined })
+    .times(1);
+  const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.expect(GREET_BLOCK, settings, undefined);
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = invocationContext(1, true, "rpc");
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(session)
+    .times(1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([session])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([session])
+    .times(1);
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const { pi, input } = registerWithInvoker(invokeSkill, {
+    record,
+    createInvocationId: () => "invocation-1",
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+  expectNotificationRun(pi);
+  when(() => {
+    pi.appendEntry("claude-plugin", {
+      schemaVersion: 1,
+      kind: "diagnostic",
+      origin: { kind: "command", commandId: "skill", invocationId: "invocation-1" },
+      severity: "warning",
+      needsReload: false,
+      header: "The skill /skill:demo-greet runs on this session's model.",
+      lines: ['pi has no model named "banana".'],
+    });
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(record);
+});
+
 const FORK_TASK = "Base directory for this skill: /workspace/demo-greet\n\nGreet Ada.";
 
 const FORK_OUTCOME: SkillInvocationOutcome = {
