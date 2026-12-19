@@ -422,14 +422,14 @@ Plans:
   2. If accepted: when the user types a `user-invocable: false` skill or command, the user sees Claude Code's refusal message, and the body is not sent to the model.
   3. If accepted: the model still runs the same command through the `run_plugin_command` tool.
   4. If accepted: each behavior has a cucumber scenario that fails without the change.
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans executed
 
 Plans:
 
 - [x] 08-01-PLAN.md — A skill or command that the user may not type leaves the extension's alias menu; the value rule and the shared name table (wave 1)
 - [x] 08-02-PLAN.md — A typed line of such a skill or command is refused under every typed form, before every other input handler (wave 2)
 - [x] 08-03-PLAN.md — A refused line starts no hook, run setting, shell command, or fork, also during a run, and the model's own starts still run (wave 3)
-- [ ] 08-04-PLAN.md — The evidence page, docs, decision rows D-RG8-01 to D-RG8-05 with the three amendments, and the codebase maps (wave 4)
+- [x] 08-04-PLAN.md — The evidence page, docs, decision rows D-RG8-01 to D-RG8-05 with the three amendments, and the codebase maps (wave 4)
 
 #### Phase 9: Idle Notification Hook
 
@@ -692,7 +692,7 @@ Plans:
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
 | 6. Forked Skills | 10/10 | In Progress | - |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
-| 8. Typed Command Refusal | 3/4 | In Progress | - |
+| 8. Typed Command Refusal | 4/4 | In Progress | - |
 | 9. Idle Notification Hook | 0/0 | Not started | - |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |

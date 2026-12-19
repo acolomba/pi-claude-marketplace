@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 08
 current_phase_name: Typed Command Refusal
 status: executing
-stopped_at: Completed 08-03-PLAN.md
-last_updated: "2026-12-19T12:32:49.172Z"
+stopped_at: Completed 08-04-PLAN.md
+last_updated: "2026-12-19T13:07:37.566Z"
 last_activity: 2026-12-19
-last_activity_desc: 08-03 executed (the scenarios of what a refused typed line leaves out and what it leaves alone); the human verification of Phase 6 is still open
-state_head: 5937f5553f7ab343ac52440b53701b5e1d16d714
+last_activity_desc: 08-04 executed (the evidence page, the docs, the rows D-RG8-01 to D-RG8-05 with three amendments, and the codebase maps); all four plans of Phase 8 are executed; the human verification of Phase 6 is still open
+state_head: 710cb64e2d892b3c1b471412fe311d3957b75b1d
 progress:
   total_phases: 17
   completed_phases: 6
   total_plans: 69
-  completed_plans: 68
+  completed_plans: 69
   percent: 35
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 08 — Typed Command Refusal
 Plan: 4 of 4
-Status: Executing; 08-04 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 08-03 executed: scenarios pin that a refused line typed during a run is handled at once and reaches the run's next model call, that it runs no hook, run setting, `!` command, or fork, the five values that refuse, and that the model still starts a refused item unless `disable-model-invocation: true` also forbids it; D-RG8-01 to D-RG8-05 wait for the maintainer
+Status: Executing; all four plans of Phase 8 are executed, and the phase gate and verification are next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 08-04 executed: the evidence page `docs/research/claude-user-invocable.md`, the refusal in the compatibility, hooks, parity, PRD, and pi-code pages, the rows D-RG8-01 to D-RG8-05 with the amendments of D-CF1-09, D-CF2-09, and D-CF3-02, and the codebase maps; D-RG8-01 to D-RG8-05 wait for the maintainer; FMRUN-07 stays open until phase completion
 
 Progress: [████░░░░░░] 35%
 
@@ -887,6 +887,7 @@ archived milestone artifacts.
 | Phase 08 P01 | 20min | 2 tasks | 13 files |
 | Phase 08 P02 | 47min | 3 tasks | 17 files |
 | Phase 08 P03 | 25min | 3 tasks | 5 files |
+| Phase 08 P04 | 9min | 3 tasks | 10 files |
 
 ## Decisions
 
@@ -1281,6 +1282,8 @@ archived milestone artifacts.
 - [Phase 08]: D-RG8-02: the refusal names the token as typed, with no slash and no arguments; a template or skill: token is tested as itself and an alias under aliasPiName(target), through one lookup shared with the typed expansion; a line from another extension and an SK-6 name pass; a plugin name table that cannot be loaded refuses nothing (settled autonomously, pending the maintainer's review)
 - [Phase 08]: Rule 13b holds on Pi 1.9.1: a refused line typed during a run is handled at once, and the run's next model call holds the refusal after the tool result (D-RG8-01)
 - [Phase 08]: No scenario proves the refusal's order against the run settings boundary: a refused line posts no user message, so the run settings change nothing either way; the hook scenario proves the order against the hooks bridge (T-08-05)
+- [Phase 08]: D-RG8-01 to D-RG8-05 recorded in PROJECT.md, each settled autonomously and pending the maintainer's review; D-CF1-09, D-CF2-09 (its user-invocable half), and D-CF3-02 end with an amendment that names D-RG8-01
+- [Phase 08]: The docs state a refusal typed during a run as observed on Pi 1.9.1: refused at once, and the run's later model calls read it; Pi's deliverAs nextTurn is named as the other option (D-RG8-01)
 
 ### mcp-4 decisions
 
@@ -1696,8 +1699,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T12:32:46.632Z
-Stopped at: Completed 08-03-PLAN.md
+Last session: 2026-12-19T13:07:34.838Z
+Stopped at: Completed 08-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
