@@ -20,7 +20,7 @@ $study start pi --size 80x24         # 100x32 without --size
 $study stop
 ```
 
-`start` prints what it made. Keep the version line for the record. Each program gets a new home, a project directory, and a local marketplace named `tui-study` with 45 small plugins, enough to make a list scroll. `--plugins N` changes the count.
+`start` prints what it made. Keep the version line for the record. When tmux is too old for an option in `assets/tmux.conf`, `start` names the option and goes on without it, so record that too. Each program gets a new home, a project directory, and a local marketplace named `tui-study` with 45 small plugins, enough to make a list scroll. `--plugins N` changes the count.
 
 For Claude Code, the marketplace is already added. For Pi, add it yourself, which is part of what you study:
 
@@ -87,6 +87,8 @@ Test moving over a list, the arrows at the ends of a scrollbar, a click on its t
 tmux -L tui-study resize-window -t claude -x 80 -y 24
 ```
 
+On Linux the sandbox hides the resize signal from Claude Code, so `start claude` runs a small loop beside it that checks the size and sends the signal. The new layout can take half a second longer there.
+
 Compare the two programs at the same size. Start with 80 by 24, add a common wide size, and include the smallest size the candidate supports.
 
 ## Pictures
@@ -135,7 +137,9 @@ Then run `study.sh stop`. It removes the homes, the marketplaces, and the sessio
 
 ## Isolation
 
-The sandbox settings are in the file `sandbox.json` that `start claude` writes: no network domain is allowed, your home directory cannot be read, and writes are allowed only inside the study directory. Before Claude Code runs, the script checks from inside the sandbox that a file in your home cannot be read, that a file outside the study cannot be written, and that a network connection fails. When a check passes that must fail, the script stops and Claude Code does not start. So the `checked in the sandbox` line that `start claude` prints means that all three held. When sandbox-runtime itself cannot run, `start` says so and stops too. On a machine under heavy load its one-second lookup of `bash` can time out. Run `start` again when the machine is less busy.
+The sandbox settings are in the file `sandbox.json` that `start claude` writes: no network domain is allowed, your home directory cannot be read, and writes are allowed only inside the study directory. Before Claude Code runs, the script checks from inside the sandbox that a file in your home cannot be read, that a file outside the study cannot be written, and that a network connection fails. The network check tries an internet address and a listener that the script starts and reaches outside the sandbox first, so a network that blocks the address cannot make it pass. When a check passes that must fail, the script stops and Claude Code does not start. So the `checked in the sandbox` line that `start claude` prints means that all three held. When sandbox-runtime itself cannot run, `start` says so and stops too. On a machine under heavy load its one-second lookup of `bash` can time out. Run `start` again when the machine is less busy.
+
+On Linux the settings also let the sandbox read one file of sandbox-runtime itself, its `apply-seccomp` program, which `npx` keeps in your home directory. It is mounted read-only.
 
 The launcher gives Claude Code none of your environment variables. It passes a fixed, short list, all pointing inside the study directory.
 

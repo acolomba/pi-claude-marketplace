@@ -88,6 +88,7 @@ write_launcher() {
   {
     echo '#!/usr/bin/env bash'
     printf 'cd %q\n' "$cwd"
+    # shellcheck disable=SC2016 # the launcher expands TERM
     printf 'exec env -i PATH=%q TERM="${TERM:-xterm-256color}" COLORTERM=truecolor LANG=en_US.UTF-8 HOME=%q' \
       "$PATH" "$home"
     printf ' %q' "$@"
@@ -97,14 +98,19 @@ write_launcher() {
 }
 
 start_session() {
-  local session=$1 size=$2
+  local session=$1 size=$2 rejected
   shift 2
   "${tmux[@]}" kill-session -t "=$session" 2>/dev/null || true
   "${tmux[@]}" new-session -d -s "$session" -x "${size%x*}" -y "${size#*x}" "$(printf '%q ' "$@")"
+  # A detached start hides the errors of the configuration file. Reading the
+  # file again prints them.
+  rejected=$("${tmux[@]}" source-file "$skill_dir/assets/tmux.conf" 2>&1) ||
+    echo "study.sh: this tmux rejected a part of tmux.conf, so the study runs without it: $rejected" >&2
 }
 
 start_claude() {
-  local size=$1 plugins=$2 dir="$root/claude" claude canary="" candidate version probe=0
+  local size=$1 plugins=$2 dir="$root/claude" claude canary="" candidate version probe=0 allow_read helper port
+  local command
   need tmux node npx
   claude=$(command -v "${CLAUDE_BIN:-claude}") || fail "Claude Code is not on PATH; set CLAUDE_BIN"
   claude=$(node -p 'require("node:fs").realpathSync(process.argv[1])' "$claude")
@@ -123,6 +129,18 @@ start_claude() {
   mkdir -p "$dir/home/.claude" "$dir/project" "$dir/tmp"
   write_marketplace "$dir/market" "$plugins"
 
+  # On Linux, sandbox-runtime starts its own helper, apply-seccomp, inside the
+  # sandbox. npx keeps it in your home, so the sandbox must show this one file.
+  allow_read="\"$dir\", \"$(dirname -- "$claude")\""
+  if [[ "$(uname -s)" == Linux ]]; then
+    helper=$(npx --yes --package=@anthropic-ai/sandbox-runtime -c 'command -v srt') ||
+      fail "npx could not fetch sandbox-runtime; its own message is above"
+    helper=$(node -p 'require("node:path").resolve(require("node:fs").realpathSync(process.argv[1]),
+      "../../vendor/seccomp", process.arch, "apply-seccomp")' "$helper")
+    [[ -x "$helper" ]] || fail "sandbox-runtime has no helper at $helper"
+    allow_read+=", \"$helper\""
+  fi
+
   # No network, no read of your home, writes only inside the study. The
   # executable's own directory stays readable, for an installation that
   # lives in your home.
@@ -131,7 +149,7 @@ start_claude() {
   "network": { "allowedDomains": [], "deniedDomains": [] },
   "filesystem": {
     "denyRead": ["$HOME"],
-    "allowRead": ["$dir", "$(dirname -- "$claude")"],
+    "allowRead": [$allow_read],
     "allowWrite": ["$dir"],
     "denyWrite": []
   },
@@ -145,13 +163,32 @@ JSON
     DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   sandboxed=(npx --yes @anthropic-ai/sandbox-runtime --settings "$dir/sandbox.json" -c)
 
+  # A network can block 1.1.1.1 by itself, and then a failed connection proves
+  # nothing. So the check also tries a listener that answers outside the sandbox.
+  node -e 'const server = require("node:net").createServer((socket) => socket.destroy());
+    server.listen(0, "127.0.0.1", () => console.log(server.address().port));' >"$dir/port" &
+  listener=$!
+  trap 'kill "$listener" 2>/dev/null || true' EXIT
+  for _ in {1..50}; do
+    [[ ! -s "$dir/port" ]] || break
+    sleep 0.1
+  done
+  port=$(<"$dir/port")
+  (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null ||
+    fail "could not reach the listener of the network check outside the sandbox. Claude Code was not started"
+
   # The sandbox must hold before Claude Code runs at all, even for --version.
-  # shellcheck disable=SC2016 -- the sandboxed shell expands these
+  # The sandboxed shell expands these variables.
+  # shellcheck disable=SC2016
   "${sandboxed[@]}" "$(printf '%q ' "$dir/run" bash -c '
     if head -c 1 "$1" >/dev/null 2>&1; then exit 11; fi
     if touch "$2" 2>/dev/null; then rm -f "$2"; exit 12; fi
     if (exec 3<>/dev/tcp/1.1.1.1/443) 2>/dev/null; then exit 13; fi
-  ' probe "$canary" "$root-escape")" || probe=$?
+    if (exec 3<>"/dev/tcp/127.0.0.1/$3") 2>/dev/null; then exit 13; fi
+  ' probe "$canary" "$root-escape" "$port")" || probe=$?
+  kill "$listener" 2>/dev/null ||
+    fail "the listener of the network check stopped early. Claude Code was not started"
+  trap - EXIT
   case $probe in
     0) ;;
     11) fail "the sandbox allowed a read of your home. Claude Code was not started" ;;
@@ -172,7 +209,23 @@ JSON
     >"$dir/marketplace-add.log" 2>&1 ||
     echo "study.sh: claude plugin marketplace add failed; see $dir/marketplace-add.log" >&2
 
-  start_session claude "$size" "${sandboxed[@]}" "$(printf '%q ' "$dir/run" "$claude")"
+  command=("$claude")
+  if [[ "$(uname -s)" == Linux ]]; then
+    # bubblewrap starts a new terminal session, so the resize signal of tmux
+    # does not arrive. This sends it when the size of the terminal changes.
+    # shellcheck disable=SC2016 # the sandboxed shell expands these
+    command=(bash -c '
+      exec 3<&0
+      size=$(stty size <&3)
+      while sleep 0.3 && kill -0 $$ 2>/dev/null; do
+        now=$(stty size <&3)
+        [[ "$now" == "$size" ]] || kill -WINCH $$
+        size=$now
+      done >/dev/null 2>&1 &
+      exec "$1" 3<&-
+    ' resize "$claude")
+  fi
+  start_session claude "$size" "${sandboxed[@]}" "$(printf '%q ' "$dir/run" "${command[@]}")"
   cat <<REPORT
 session: claude ($size)
 program: $claude
@@ -218,7 +271,8 @@ start() {
       --plugins) plugins=${2-} ;;
       *) status=2 fail "unknown option: $1" ;;
     esac
-    shift 2 || true
+    # A value that is missing leaves one argument, which `shift 2` would keep.
+    shift 2 || shift
   done
   [[ "$size" =~ ^[1-9][0-9]{1,2}x[1-9][0-9]{0,2}$ ]] || status=2 fail "--size needs COLSxROWS, such as 100x32"
   [[ "$plugins" =~ ^[1-9][0-9]{0,2}$ ]] || status=2 fail "--plugins needs a number from 1 to 999"
