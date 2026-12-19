@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 41
+open_count: 40
 waived_count: 55
-fixed_count: 58
+fixed_count: 59
 total_count: 154
-last_updated: 2026-12-19T08:40:53.025Z
+last_updated: 2026-12-19T09:28:57.704Z
 ---
 
 # Broken Windows Ledger
@@ -166,7 +166,7 @@ last_updated: 2026-12-19T08:40:53.025Z
 | 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
 | 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-12-01T19:28:13.846Z | 2026-12-01T20:13:51.367Z |
 | 151 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say | open |  | 2026-12-19T06:03:19.794Z |  |
-| 152 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts |  | [scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase | open |  | 2026-12-19T06:48:43.784Z |  |
+| 152 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts |  | [scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase | fixed |  | 2026-12-19T06:48:43.784Z | 2026-12-19T09:28:57.704Z |
 | 153 | 02 | deviation | extensions/pi-claude-marketplace/bridges/workflows/stage.ts |  | [scope-isolation] A workflow target that another file took during a commit is named in the error text only, not in onPlaced as 02-08-PLAN.md truth 4 reads, because the install undo removes by name what onPlaced reports | open |  | 2026-12-19T08:02:09.026Z |  |
 | 154 | 02 | deviation | features/step_definitions/workflow/storage.steps.ts |  | [scope-isolation] 02-09 added a step outside the plan's file list that compares a saved workflow file's whole text, because no Given may follow a When | open |  | 2026-12-19T08:40:53.025Z |  |
 
@@ -2086,10 +2086,10 @@ last_updated: 2026-12-19T08:40:53.025Z
     "file": "extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts",
     "line": null,
     "description": "[scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-19T06:48:43.784Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-19T09:28:57.704Z",
     "milestone": null
   },
   {
