@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { createPluginNamesCache, loadPluginNames } from "../orchestrators/skill-alias-state.ts";
+import {
+  aliasPiName,
+  createPluginNamesCache,
+  loadPluginNames,
+} from "../orchestrators/skill-alias-state.ts";
 import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -106,9 +110,14 @@ function aliasProvider(
       }
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
+      // D-RG8-04: the alias of an item that the user may not type is left
+      // out; Pi's own row of the item stays, because Pi cannot hide it.
       try {
-        const { aliases } = await names.get(ctx.cwd, ctx.isProjectTrusted());
-        return appendAliasSuggestions(typed, suggestions, aliases.entries());
+        const { aliases, notUserInvocable } = await names.get(ctx.cwd, ctx.isProjectTrusted());
+        const offered = [...aliases].filter(
+          ([, target]) => !notUserInvocable.has(aliasPiName(target)),
+        );
+        return appendAliasSuggestions(typed, suggestions, offered);
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
         return suggestions;

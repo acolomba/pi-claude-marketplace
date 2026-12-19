@@ -159,6 +159,7 @@ export function namesOf(
       skills: new Map(Object.entries(skills)),
       commands: new Set(Object.keys(commands)),
       commandClaudeNames: new Map(Object.entries(commands)),
+      notUserInvocable: new Set(),
     })
     .times(1);
   return names;

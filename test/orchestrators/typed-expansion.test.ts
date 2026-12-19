@@ -47,6 +47,7 @@ const NAMES: PluginNames = {
   skills: new Map([["demo-status", "demo:status"]]),
   commands: new Set(["demo:cmd"]),
   commandClaudeNames: new Map(),
+  notUserInvocable: new Set(),
 };
 
 /** Pi, answering `getCommands()` once with `commands`. */

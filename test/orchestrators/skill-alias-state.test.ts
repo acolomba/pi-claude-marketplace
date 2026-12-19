@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  aliasPiName,
   createPluginNamesCache,
   loadPluginNames,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
@@ -1055,6 +1056,110 @@ test("D-RG5-04: gives each loaded command its Claude Code name: the stored name,
   verify(pi);
 });
 
+test("D-RG8-03 / D-RG8-04: lists the loaded skills and commands that are not user-invocable by their Pi names and keeps their aliases", async () => {
+  // arrange
+  const quiet = stagedPath(AGENT_DIR, "demo-quiet");
+  const review = stagedPath(AGENT_DIR, "demo-review");
+  const hidden = stagedCommandPath(AGENT_DIR, "demo:hidden");
+  const ship = stagedCommandPath(AGENT_DIR, "demo:ship");
+  const pi = piWith([
+    skillCommand("demo-quiet", quiet),
+    skillCommand("demo-review", review),
+    stagedPromptCommand("demo:hidden", hidden),
+    stagedPromptCommand("demo:ship", ship),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { skills: ["demo-quiet", "demo-review"], prompts: ["demo:hidden", "demo:ship"] },
+        }),
+      },
+      {
+        [quiet]: recordedSkill(
+          "demo-quiet",
+          ["demo:quiet"],
+          ["description: A skill.", "user-invocable: false"],
+        ),
+        [review]: recordedSkill(
+          "demo-review",
+          ["demo:review"],
+          ["description: A skill.", "user-invocable: true"],
+        ),
+        [hidden]: "---\nname: hush\ndescription: A command.\nuser-invocable: no\n---\n\nBody.\n",
+        [ship]: namedCommand("fancy"),
+      },
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { aliases: [...names.aliases], notUserInvocable: [...names.notUserInvocable] },
+    {
+      aliases: [
+        ["demo:quiet", skill("demo-quiet")],
+        ["demo:review", skill("demo-review")],
+        ["demo:hush", command("demo:hidden")],
+        ["hush", command("demo:hidden")],
+        ["demo:fancy", command("demo:ship")],
+        ["fancy", command("demo:ship")],
+      ],
+      notUserInvocable: ["skill:demo-quiet", "demo:hidden"],
+    },
+  );
+  verify(pi);
+});
+
+test("D-RG8-03: a staged skill or command that cannot be read is not listed as not user-invocable", async () => {
+  // arrange
+  const skillFile = stagedPath(AGENT_DIR, "demo-broken");
+  const commandFile = stagedCommandPath(AGENT_DIR, "demo:broken");
+  const pi = piWith([
+    skillCommand("demo-broken", skillFile),
+    stagedPromptCommand("demo:broken", commandFile),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { skills: ["demo-broken"], prompts: ["demo:broken"] },
+        }),
+      },
+      {},
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual([...names.notUserInvocable], []);
+  verify(pi);
+});
+
+test("D-RG8-04: the Pi name of a skill alias target is its /skill: command", () => {
+  // act
+  const piName = aliasPiName(skill("demo-quiet"));
+
+  // assert
+  assert.strictEqual(piName, "skill:demo-quiet");
+});
+
+test("D-RG8-04: the Pi name of a command alias target is its template name", () => {
+  // act
+  const piName = aliasPiName(command("demo:hidden"));
+
+  // assert
+  assert.strictEqual(piName, "demo:hidden");
+});
+
 /** A plugin name table that holds the one alias `alias`. */
 function namesWith(alias: string): PluginNames {
   return {
@@ -1062,6 +1167,7 @@ function namesWith(alias: string): PluginNames {
     skills: new Map(),
     commands: new Set(),
     commandClaudeNames: new Map(),
+    notUserInvocable: new Set(),
   };
 }
 

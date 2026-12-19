@@ -499,6 +499,7 @@ function namesOf(claudeName: string | undefined): PluginNamesCache {
       skills: new Map(claudeName === undefined ? [] : [["demo-greet", claudeName]]),
       commands: new Set(),
       commandClaudeNames: new Map(),
+      notUserInvocable: new Set(),
     })
     .times(1);
   return names;
@@ -826,6 +827,7 @@ test("FMRUN-04: two reads that fork in one tool batch each get their own child's
       ]),
       commands: new Set(),
       commandClaudeNames: new Map(),
+      notUserInvocable: new Set(),
     })
     .times(2);
   const { pi, listener } = register(

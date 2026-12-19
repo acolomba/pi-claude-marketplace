@@ -62,14 +62,22 @@ type AliasLoader = (
   projectTrusted: boolean,
 ) => Promise<ReadonlyMap<string, PluginAliasTarget>>;
 
-/** A name cache over `loadAliases`, whose tables hold no skill or command name. */
-function aliasCache(pi: ExtensionAPI, loadAliases: AliasLoader): PluginNamesCache {
+/**
+ * A name cache over `loadAliases`, whose tables hold no skill or command name
+ * and list `notUserInvocable` as the items the user may not type.
+ */
+function aliasCache(
+  pi: ExtensionAPI,
+  loadAliases: AliasLoader,
+  notUserInvocable: ReadonlySet<string> = new Set(),
+): PluginNamesCache {
   return createPluginNamesCache(pi, (loadPi, cwd, projectTrusted) =>
     loadAliases(loadPi, cwd, projectTrusted).then((aliases) => ({
       aliases,
       skills: new Map(),
       commands: new Set(),
       commandClaudeNames: new Map(),
+      notUserInvocable,
     })),
   );
 }
@@ -1952,6 +1960,7 @@ async function aliasSuggestions(
   typed: string,
   nativeItems: readonly { value: string; label: string; description?: string }[],
   aliases: ReadonlyMap<string, PluginAliasTarget>,
+  notUserInvocable: ReadonlySet<string> = new Set(),
 ): Promise<unknown> {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -1993,7 +2002,7 @@ async function aliasSuggestions(
     pi,
     noPendingStarts(),
     noForks(),
-    aliasCache(pi, () => Promise.resolve(aliases)),
+    aliasCache(pi, () => Promise.resolve(aliases), notUserInvocable),
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const suggestions = await factory
@@ -2078,5 +2087,27 @@ test("D-PG11-09: alias suggestions follow Pi's own items in the table's order an
       },
     ],
     prefix: "/demo:",
+  });
+});
+
+test("D-RG8-04: the menu leaves out the alias of a skill the user may not type and keeps Pi's own items", async () => {
+  // arrange
+  const nativeItems = [{ value: "skill:demo-quiet", label: "skill:demo-quiet" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/demo:qu",
+    nativeItems,
+    new Map([
+      ["demo:quiet", skillAlias("demo-quiet")],
+      ["demo:quick", skillAlias("demo-quick")],
+    ]),
+    new Set(["skill:demo-quiet"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [...nativeItems, { value: "demo:quick", label: "demo:quick" }],
+    prefix: "/demo:qu",
   });
 });

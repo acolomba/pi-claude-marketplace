@@ -40,6 +40,10 @@
 // Claude-form name of each loaded bridged skill and the bridged commands Pi
 // loaded. One cache (`createPluginNamesCache`) holds the table of a directory
 // and trust state for a session, and the alias handler and the resolver share it.
+//
+// D-RG8-04: the same read pass gives the items that the user may not type
+// (D-RG8-03). Their aliases stay in the table, so a typed refusal can name the
+// typed form, and the alias menu leaves them out.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -50,6 +54,7 @@ import {
   frontmatterNameAliases,
   readSkillRecord,
 } from "../bridges/skills/skill-names.ts";
+import { isUserInvocable } from "../domain/user-invocable.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -183,6 +188,8 @@ interface EntryClaim {
   readonly entry: LoadedEntry;
   readonly names: readonly string[];
   readonly menu: AliasMenuText;
+  /** D-RG8-03: whether the user may type the entry; a file that cannot be read stays invocable. */
+  readonly userInvocable: boolean;
 }
 
 /** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
@@ -229,10 +236,20 @@ async function entryClaim(
     frontmatter = parseFrontmatter(await dependencies.readFile(entry.file)).frontmatter;
   } catch (err) {
     hookDebugLog(`skill aliases skip ${entry.file}: ${errorMessage(err)}`, "skills");
-    return { entry, names: [], menu: { description: undefined, argumentHint: undefined } };
+    return {
+      entry,
+      names: [],
+      menu: { description: undefined, argumentHint: undefined },
+      userInvocable: true,
+    };
   }
 
-  return { entry, names: kind.names(entry, frontmatter), menu: menuText(frontmatter) };
+  return {
+    entry,
+    names: kind.names(entry, frontmatter),
+    menu: menuText(frontmatter),
+    userInvocable: isUserInvocable(frontmatter),
+  };
 }
 
 /** The entries of the state under `root` whose staged file Pi has loaded, in state order. */
@@ -348,6 +365,11 @@ function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string>
   return names;
 }
 
+/** D-RG8-03: a claim whose staged frontmatter the user may not type. */
+function refused(claim: EntryClaim): boolean {
+  return !claim.userInvocable;
+}
+
 /** The names a user can type for the bridged skills and commands Pi has loaded. */
 export interface PluginNames {
   /**
@@ -369,6 +391,18 @@ export interface PluginNames {
    * and by a frontmatter `name`.
    */
   readonly commandClaudeNames: ReadonlyMap<string, string>;
+  /**
+   * D-RG8-03 / D-RG8-04: the Pi names of the loaded bridged skills
+   * (`skill:<generated name>`) and commands (the template name) whose staged
+   * frontmatter is not user-invocable. A staged file that cannot be read is
+   * not listed.
+   */
+  readonly notUserInvocable: ReadonlySet<string>;
+}
+
+/** D-RG8-04: the Pi name of the item that an alias names. */
+export function aliasPiName(target: PluginAliasTarget): string {
+  return target.kind === "skill" ? `skill:${target.generatedName}` : target.name;
 }
 
 /** D-CF2-02 / D-PG6-18: the plugin name table of a directory and trust state, in one read pass. */
@@ -404,6 +438,10 @@ export async function loadPluginNames(
     skills: claudeNames(skillClaims),
     commands: new Set(commandClaims.map(({ entry }) => entry.name)),
     commandClaudeNames: claudeNames(commandClaims),
+    notUserInvocable: new Set([
+      ...skillClaims.filter(refused).map(({ entry }) => `skill:${entry.name}`),
+      ...commandClaims.filter(refused).map(({ entry }) => entry.name),
+    ]),
   };
 }
 
