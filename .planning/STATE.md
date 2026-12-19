@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 08
 current_phase_name: Typed Command Refusal
 status: executing
-stopped_at: Phase 08 planned (4 plans), ready to execute 08-01
-last_updated: "2026-12-19T10:36:43.137Z"
+stopped_at: Completed 08-01-PLAN.md
+last_updated: "2026-12-19T10:56:14.250Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 08 planned in 4 plans; the human verification of Phase 6 is still open
-state_head: 47987b15e8fb2ef0ca5e94d73fbd445777e92198
+last_activity_desc: 08-01 executed (the not-user-invocable table and the alias menu); the human verification of Phase 6 is still open
+state_head: 019e227685a832706946541411193d22eac03722
 progress:
   total_phases: 17
   completed_phases: 6
   total_plans: 69
-  completed_plans: 65
+  completed_plans: 66
   percent: 35
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 08 — Typed Command Refusal
-Plan: 1 of 4
-Status: Ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Phase 08 planned: 4 plans in 4 waves, checked with no blocker; D-RG8-01 to D-RG8-05 wait for the maintainer
+Plan: 2 of 4
+Status: Executing; 08-02 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 08-01 executed: the `user-invocable` value rule, the plugin name table's not-user-invocable set, and the alias menu filter; D-RG8-01 to D-RG8-05 wait for the maintainer
 
 Progress: [████░░░░░░] 35%
 
@@ -884,6 +884,7 @@ archived milestone artifacts.
 | Phase 07 P05 | 48min | 2 tasks | 16 files |
 | Phase 07 P06 | 15min | 2 tasks | 4 files |
 | Phase 07 P07 | 45min | 3 tasks | 22 files |
+| Phase 08 P01 | 20min | 2 tasks | 13 files |
 
 ## Decisions
 
@@ -1272,6 +1273,8 @@ archived milestone artifacts.
 - [Phase 07]: D-RG7-06: the background lane of a fork is proven by a real pi-subagents child (proof path scenario); pi-subagents 0.89.2 runs a background child on its definition's model, and the real child fixture declares claude-haiku-5-5 beside scripted
 - [Phase 07]: D-RG7-07: install names only hooks and paths as dropped; a command map's model is staged, and a command that an earlier release installed needs /claude:plugin reinstall (or an update to a new version) to get it
 - [Phase 07]: D-RG7-01 to D-RG7-07 are recorded in PROJECT.md as settled autonomously on 2026-12-18 and pending the maintainer's review
+- [Phase 08]: D-RG8-03: isUserInvocable runs a skill or command with no own user-invocable key, or whose value is true, 1, or a string that lowercases to true, yes, on, or 1; every other value refuses, an empty one too; a staged file that cannot be read is not listed (settled autonomously, pending the maintainer's review)
+- [Phase 08]: D-RG8-04: PluginNames.notUserInvocable lists the Pi names of the refused skills and commands and keeps their aliases in the table; the alias menu leaves those aliases out, and Pi's own /skill: and template rows stay (a Pi limit)
 
 ### mcp-4 decisions
 
@@ -1687,8 +1690,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T10:40:00.000Z
-Stopped at: Phase 08 planned (4 plans), ready to execute 08-01
+Last session: 2026-12-19T10:56:11.400Z
+Stopped at: Completed 08-01-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
