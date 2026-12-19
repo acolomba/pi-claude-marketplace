@@ -116,6 +116,7 @@ import {
   errorWithCleanupFailures,
   PluginUpdateConcurrencyError,
   PluginUpdatePhase3Error,
+  WorkflowPlacementRefusedError,
   type CleanupArtifact,
   type CleanupFailure,
   type CleanupLifecycle,
@@ -131,7 +132,11 @@ import {
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
-import { assertSoleWorkflowClaimant, assertWorkflowFolderFree } from "../workflow-claims.ts";
+import {
+  assertSoleWorkflowClaimant,
+  assertWorkflowFolderFree,
+  workflowHolderOf,
+} from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -311,7 +316,16 @@ export interface DirectThreePhaseArgs extends ThreePhaseArgsBase {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
   readonly cardinality: "single" | "plural";
-  readonly notifyPhaseFailure: (error: Error, failures: readonly UpdatePhase3Failure[]) => void;
+  /**
+   * Reports a phase-3 failure: the aggregate error, its row reason, and the
+   * failures that left a bridge partly replaced, none when the workflows commit
+   * refused a taken name and restored what it had moved (D-SI-02).
+   */
+  readonly notifyPhaseFailure: (
+    error: Error,
+    reason: ContentReason,
+    failures: readonly UpdatePhase3Failure[],
+  ) => void;
 }
 
 /** Cascade replacement returns its outcome to the marketplace flow. */
@@ -372,7 +386,8 @@ export interface UpdatePhase3FailedOutcome extends Omit<
   readonly fromVersion: string;
   readonly reasons: readonly ContentReason[];
   readonly phaseFailures: NonNullable<PluginUpdateFailedOutcome["phaseFailures"]>;
-  readonly cause?: never;
+  /** D-SI-02: only for a taken workflow name, which a cascade row must name with its holder. */
+  readonly cause?: PluginUpdatePhase3Error;
 }
 
 /** An outcome the direct path can render without the phase-3 rollback payload. */
@@ -1232,8 +1247,16 @@ interface WorkflowsCommitReport {
  * staging-cleanup leak instead of throwing it, and this arm is not one of the
  * `RemovalOps`-ported bridges, so its leak is wrapped directly in a plain
  * `Error` rather than folded into a `CleanupFailure`.
+ *
+ * D-SI-02: a refusal of an occupied name says which scope holds it. This
+ * plugin's own record is left out, because a plugin does not hold a name
+ * against itself.
  */
-async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promise<{
+async function commitUpdateWorkflows(
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+  prepared: PreparedWorkflowsStaging,
+): Promise<{
   readonly failure: UpdatePhase3Failure | undefined;
   /**
    * WR-01: whether the COMMIT itself completed -- false only when it threw.
@@ -1252,6 +1275,14 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
       onPlaced: (names) => {
         placedNames = names;
       },
+      holderOf: (workflow) =>
+        workflowHolderOf(workflow, {
+          cwd: args.cwd,
+          scope: args.scope,
+          state: removePluginRecord(preflight.state, args.marketplace, args.plugin),
+          relate: args.relateWorkflowDirs,
+          readClaims: args.readWorkflowClaims,
+        }),
     });
     if (leak === undefined) {
       return { failure: undefined, committed: true, placedNames };
@@ -1391,7 +1422,7 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }
 
-  const workflows = await commitUpdateWorkflows(handles.workflows);
+  const workflows = await commitUpdateWorkflows(args, preflight, handles.workflows);
   if (workflows.failure !== undefined) {
     failures.push(workflows.failure);
   }
@@ -1428,6 +1459,18 @@ function hasUpdatePhase3Failures(
 }
 
 /**
+ * D-SI-02: the refusal behind a phase-3 failure that is only a taken workflow
+ * name. The workflows commit wraps the refusal in the leaks of its undo, so a
+ * bare one means the undo restored everything it had moved.
+ */
+function placementRefusalOf(
+  failures: NonEmptyUpdatePhase3Failures,
+): WorkflowPlacementRefusedError | undefined {
+  const [{ cause }, ...others] = failures;
+  return others.length === 0 && cause instanceof WorkflowPlacementRefusedError ? cause : undefined;
+}
+
+/**
  * Phase 3b aggregate error path. Composes the typed aggregate, emits the
  * direct-path failure row, and returns the cascade-shaped failed outcome.
  *
@@ -1440,6 +1483,11 @@ function hasUpdatePhase3Failures(
  * AFILE-04: `mcpConfigNotices` are the MCP commit's notices. A bridge after
  * it, or the finalize, can fail once the file is already rewritten, so the
  * failed outcome carries them for the caller to show after this row.
+ *
+ * D-SI-02: the row reads `{rollback partial}`, except for a taken workflow name
+ * whose commit restored everything, which reads the reason of the refusal. Its
+ * recovery hint stays: the other bridges may hold the new version already, and
+ * the record keeps its intent mark.
  */
 function composePhase3FailureOutcome(
   args: ThreePhaseArgs,
@@ -1467,8 +1515,10 @@ function composePhase3FailureOutcome(
     cause: failures[0].cause,
   });
 
+  const refusal = placementRefusalOf(failures);
+  const reason: ContentReason = refusal?.reason ?? "rollback partial";
   if (isDirectUpdate(args)) {
-    args.notifyPhaseFailure(aggregate, failures);
+    args.notifyPhaseFailure(aggregate, reason, refusal === undefined ? failures : []);
   }
 
   // CMC-17 / MSG-RP-1: surface phaseFailures structurally so the cascade
@@ -1480,11 +1530,11 @@ function composePhase3FailureOutcome(
     // UPR-03: the versions, and the commits when a side has one.
     ...move,
     notes: [aggregateMsg, ...failures.map((f) => `${f.phase}: ${f.msg}`)],
-    // Pre-narrowed: phase-3 aggregate failures always render as `(failed)
-    // {rollback partial}` per docs/output-catalog.md. The direct entrypoint
-    // emits these inline and filters them before its local mapper; the
-    // marketplace cascade consumer reads `reasons[0]` directly.
-    reasons: ["rollback partial"] as const,
+    // Pre-narrowed: the direct entrypoint emits these inline and filters them
+    // before its local mapper; the marketplace cascade consumer reads
+    // `reasons[0]` directly.
+    reasons: [reason],
+    ...(refusal !== undefined && { cause: aggregate }),
     phaseFailures: failures.map((f) => ({
       phase: f.phase,
       msg: f.msg,

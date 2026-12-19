@@ -357,3 +357,83 @@ Feature: Workflow shared folder ownership
         "script": "export const meta = {name:\"hello\",description:\"Says hello again.\"};\n\nreturn \"Hello 2.\";"
       }
       """
+
+  Scenario: A user update cannot take a new workflow name the project placed
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"hello",description:"Says hello."};
+
+      return "Hello 1.";
+      """
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 2.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/hello.js" with this text:
+      """
+      export const meta = {name:"bye",description:"Says goodbye."};
+
+      return "Goodbye 2.";
+      """
+    When the user restarts pi in the home folder with the default agent folder
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | from  | to    |
+      | fixtures         | user              | demo@fixtures | demo | will update |         | user  | 1.0.0 | 2.0.0 |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | warning  | true         | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons                       | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-dynamic-workflows | project | 2.0.0   |
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | from  | to    |
+      | fixtures         | user              | demo@fixtures | demo | will update |         | user  | 1.0.0 | 2.0.0 |
+    When the user runs "/claude:plugin update demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                        |
+      | cascade | error    | false        | A plugin operation has failed. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope | from  | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | workflow name taken | user  | 1.0.0 | 2.0.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures to repair it., workflow "demo:bye" is already installed by the project scope | false           |       |                  |
+    Then the command result contains no absolute sandbox path
+    Then the saved workflows directory of the project holds these files:
+      | file            |
+      | demo:bye.json   |
+      | demo:hello.json |
+    Then the saved workflow file "demo:hello.json" of the project holds this text:
+      """
+      {
+        "name": "demo:hello",
+        "description": "Says hello.",
+        "script": "export const meta = {name:\"hello\",description:\"Says hello.\"};\n\nreturn \"Hello 1.\";"
+      }
+      """
+    Then the saved workflow file "demo:bye.json" of the project holds this text:
+      """
+      {
+        "name": "demo:bye",
+        "description": "Says goodbye.",
+        "script": "export const meta = {name:\"bye\",description:\"Says goodbye.\"};\n\nreturn \"Goodbye 2.\";"
+      }
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 2.0.0   | true    |

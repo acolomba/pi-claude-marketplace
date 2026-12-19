@@ -71,7 +71,10 @@ export function recordReinstallOutcome(input: RecordReinstallOutcomeInput): Rein
   }
 }
 
-/** The phase-3 aggregate the shared swap reported through its direct-mode callback. */
+/**
+ * The phase-3 aggregate the shared swap reported through its direct-mode
+ * callback, and the failures that left a bridge partly replaced, if any.
+ */
 export interface ReinstallPhaseFailure {
   readonly error: Error;
   readonly failures: readonly UpdatePhase3Failure[];
@@ -129,7 +132,9 @@ export function reinstallOutcomeFromRun(
         ...(run.cause !== undefined && { cause: run.cause }),
         ...(phaseFailure !== undefined && {
           cause: phaseFailure.error,
-          rollbackPartial: phaseFailure.failures.map((f) => ({ phase: f.phase, cause: f.cause })),
+          ...(phaseFailure.failures.length > 0 && {
+            rollbackPartial: phaseFailure.failures.map((f) => ({ phase: f.phase, cause: f.cause })),
+          }),
         }),
         // AFILE-04: a later bridge or the finalize failed after the MCP commit
         // rewrote the file, which the swap does not restore.

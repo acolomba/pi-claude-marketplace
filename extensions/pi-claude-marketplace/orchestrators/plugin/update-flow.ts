@@ -452,7 +452,7 @@ function buildDirectThreePhaseArgs(
     constraintMarketplaceTagMemo: runScoped.constraintMarketplaceTagMemo,
     cleanupClones: collectPluginClonesLocked,
     ...recordCandidate(report),
-    notifyPhaseFailure: (error, failures) => {
+    notifyPhaseFailure: (error, reason, failures) => {
       notifyDirectFailure({
         ctx: opts.ctx,
         run: opts.run,
@@ -461,7 +461,7 @@ function buildDirectThreePhaseArgs(
         scope: target.scope,
         pluginName: target.plugin,
         err: error,
-        reasonOverride: "rollback partial",
+        reasonOverride: reason,
         rollbackPartial: failures,
         report,
         clones: runScoped.clones,
@@ -1288,10 +1288,10 @@ interface NotifyDirectFailureArgs {
   readonly unknownGitFailure?: boolean;
   /**
    * Optional override that pins the closed-set Reason on the synthetic
-   * PluginFailedMessage. Used by the phase-3 aggregate path where the
-   * `"rollback partial"` reason is the catalog form (510-522). Omitted
-   * for direct-path enumerate / syncClone / phase-2 failures, which
-   * take their Reason from the shared `classifyUpdateFailure` ladder.
+   * PluginFailedMessage. Used by the phase-3 aggregate path, whose reason
+   * the swap chose from the failed phases. Omitted for direct-path
+   * enumerate / syncClone / phase-2 failures, which take their Reason from
+   * the shared `classifyUpdateFailure` ladder.
    */
   readonly reasonOverride?: ContentReason;
   /**

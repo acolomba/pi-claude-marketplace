@@ -36,6 +36,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   PluginUpdateConcurrencyError,
+  PluginUpdatePhase3Error,
   WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -1655,7 +1656,8 @@ test("D-PL1-14: a phase-3 failure puts every handle's warnings on its failed out
       'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
       `workflows: ${refusal}`,
     ],
-    reasons: ["rollback partial"],
+    reasons: ["workflow name taken"],
+    cause: takenWorkflowAggregate("hello:greet", "unknown"),
     phaseFailures: [{ phase: "workflows", msg: refusal }],
     declaresAgents: false,
     declaresMcp: false,
@@ -2535,6 +2537,20 @@ test("AFILE-04: a swap over a comment-free mcp-adapter.json carries no notice", 
   });
 });
 
+/** The aggregate error of a swap of `hello@mp` that met only the taken `workflow`. */
+function takenWorkflowAggregate(
+  workflow: string,
+  holder: ConstructorParameters<typeof WorkflowTargetOccupiedError>[1],
+): PluginUpdatePhase3Error {
+  const refusal = new WorkflowTargetOccupiedError(workflow, holder);
+  const failure = { phase: "workflows", msg: refusal.message, cause: refusal } as const;
+  return new PluginUpdatePhase3Error(
+    'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+    [failure],
+    { cause: refusal },
+  );
+}
+
 /**
  * Gives `hello` a workflow whose saved target holds foreign content, so the
  * swap's workflows commit refuses it after the MCP commit. Returns that path.
@@ -2588,7 +2604,7 @@ test("UPR-03: a phase-3 failure outcome carries the commits of the move it attem
           toVersion: "2.0.0",
           fromCommit,
           toCommit,
-          reasons: ["rollback partial"],
+          reasons: ["workflow name taken"],
         },
       );
     } finally {
@@ -2620,7 +2636,8 @@ test("AFILE-04: a swap whose workflows commit fails after the MCP commit carries
           'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
           `workflows: ${refusal}`,
         ],
-        reasons: ["rollback partial"],
+        reasons: ["workflow name taken"],
+        cause: takenWorkflowAggregate("hello:greet", "unknown"),
         phaseFailures: [{ phase: "workflows", msg: refusal }],
         declaresAgents: false,
         declaresMcp: false,
@@ -3160,7 +3177,8 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
       'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
       `workflows: ${refusal}`,
     ],
-    reasons: ["rollback partial"],
+    reasons: ["workflow name taken"],
+    cause: takenWorkflowAggregate("hello:greet", "unknown"),
     phaseFailures: [{ phase: "workflows", msg: refusal }],
     declaresAgents: false,
     declaresMcp: false,
@@ -3556,4 +3574,113 @@ test("WISO-04: a user update refuses when the project claims its workflow after 
   // assert
   assert.strictEqual(retried.partition, "updated");
   assert.deepStrictEqual(await readdir(workflowsSavedDir), []);
+});
+
+/**
+ * D-SI-02: a user update to a version whose new workflow `hello:wave` is
+ * already in the folder both scopes share, with the claims of the project read
+ * through `readWorkflowClaims`. `reports` collects what the swap tells a direct
+ * caller about its failure.
+ */
+async function seedTakenWorkflowUpdate(t: TestContext, readWorkflowClaims: ReadWorkflowClaims) {
+  const { args, greetPath } = await seedWorkflowUpdate(t, { scope: "user", scripts: ["wave"] });
+  const wavePath = path.join(args.locations.workflowsSavedDir, "hello:wave.json");
+  await writeFile(wavePath, "placed by the project");
+  const reports: { error: Error; reason: string; phases: readonly string[] }[] = [];
+  const swapArgs: DirectThreePhaseArgs = {
+    ...directSwapArgs(args.cwd),
+    scope: "user",
+    locations: args.locations,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims,
+    notifyPhaseFailure: (error, reason, failures) => {
+      reports.push({ error, reason, phases: failures.map(({ phase }) => phase) });
+    },
+  };
+  return { swapArgs, greetPath, wavePath, reports };
+}
+
+for (const { claims, holder } of [
+  { claims: claimsOf("hello:wave"), holder: "project" },
+  { claims: claimsOf(), holder: "unknown" },
+] as const) {
+  test(`D-SI-02: an update whose new workflow name is taken names the holder ${holder}, and its restored commit reads workflow name taken`, async (t) => {
+    // arrange
+    const { swapArgs, greetPath, wavePath, reports } = await seedTakenWorkflowUpdate(t, () =>
+      Promise.resolve(claims),
+    );
+    const preflight = await preflightOf(swapArgs);
+    const aggregate = takenWorkflowAggregate("hello:wave", holder);
+
+    // act
+    const outcome = await swapPluginUpdate(swapArgs, preflight, UPDATE_POLICY);
+
+    // assert
+    assert.ok(outcome.partition === "failed");
+    assert.deepStrictEqual(outcome.reasons, ["workflow name taken"]);
+    assert.deepStrictEqual(outcome.cause, aggregate);
+    assert.deepStrictEqual(reports, [
+      { error: aggregate, reason: "workflow name taken", phases: [] },
+    ]);
+    assert.strictEqual(await readFile(greetPath, "utf8"), "installed by 1.0.0");
+    assert.strictEqual(await readFile(wavePath, "utf8"), "placed by the project");
+    const record = (await loadState(swapArgs.locations.extensionRoot)).marketplaces.mp?.plugins
+      .hello;
+    assert.strictEqual(record?.version, "1.0.0");
+    assert.deepStrictEqual(record.resources.workflows, ["hello:greet"]);
+  });
+}
+
+test("D-SI-02: an update whose new workflow name is taken reads rollback partial when its commit cannot restore the old workflow", async (t) => {
+  // arrange: the holder is asked while the old workflow is moved aside, and
+  // then another file takes its place
+  const { swapArgs, greetPath, reports } = await seedTakenWorkflowUpdate(t, async () => {
+    if (!(await pathExists(greetPath))) {
+      await writeFile(greetPath, "saved meanwhile");
+    }
+
+    return claimsOf("hello:wave");
+  });
+  const preflight = await preflightOf(swapArgs);
+
+  // act
+  const outcome = await swapPluginUpdate(swapArgs, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.ok(outcome.partition === "failed");
+  assert.deepStrictEqual(outcome.reasons, ["rollback partial"]);
+  assert.strictEqual(outcome.cause, undefined);
+  assert.match(
+    outcome.phaseFailures?.[0]?.msg ?? "",
+    /^workflow "hello:wave" is already installed by the project scope \(additionally: /,
+  );
+  assert.deepStrictEqual(
+    reports.map(({ reason, phases }) => ({ reason, phases })),
+    [{ reason: "rollback partial", phases: ["workflows"] }],
+  );
+  assert.strictEqual(await readFile(greetPath, "utf8"), "saved meanwhile");
+});
+
+test("D-SI-02: an update whose new workflow name is taken reads rollback partial when its record cannot be saved either", async (t) => {
+  // arrange
+  const { swapArgs, reports } = await seedTakenWorkflowUpdate(t, () =>
+    Promise.resolve(claimsOf("hello:wave")),
+  );
+  const preflight = await preflightOf(swapArgs);
+
+  // act
+  const outcome = await swapPluginUpdate(
+    { ...swapArgs, stateTransaction: { saveState: refuseFinalizeSave() } },
+    preflight,
+    UPDATE_POLICY,
+  );
+
+  // assert
+  assert.ok(outcome.partition === "failed");
+  assert.deepStrictEqual(outcome.reasons, ["rollback partial"]);
+  assert.strictEqual(outcome.cause, undefined);
+  assert.deepStrictEqual(
+    reports.map(({ reason, phases }) => ({ reason, phases })),
+    [{ reason: "rollback partial", phases: ["workflows", "mcp"] }],
+  );
 });

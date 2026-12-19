@@ -14028,13 +14028,29 @@ test("WR-03: a workflows failure reaches the update outcome's per-phase failure 
 test("WR-03: a workflows failure reaches the rendered rollback-partial row", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-workflows-slot-row-");
+    const savedDir = locationsFor("project", cwd).workflowsSavedDir;
     try {
-      // arrange
-      await seedRefusedWorkflowUpdate(cwd);
+      // arrange: the saved folder refuses writes once the update has begun, so
+      // the workflows commit fails for another reason than a taken name
+      const { manifestPath } = await seedInstalledWorkflowPlugin({
+        cwd,
+        version: "1.0.0",
+        workflows: [{ sourceName: "greet" }],
+      });
+      await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
+      const stateWatch = observeStateTransition(
+        (state) =>
+          state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
+            "update-in-progress",
+          ) === true,
+        () => {
+          chmodSync(savedDir, 0o500);
+        },
+      );
       const { ctx, run, notifications } = makeCtx();
 
       // act
-      await updatePlugins({
+      await stateWatch.updatePlugins({
         ctx,
         run,
         scope: "project",
@@ -14058,6 +14074,7 @@ test("WR-03: a workflows failure reaches the rendered rollback-partial row", asy
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
     } finally {
+      await chmod(savedDir, 0o700).catch(() => undefined);
       await rm(cwd, { recursive: true, force: true });
     }
   });
@@ -14581,10 +14598,8 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
           message:
             "A plugin operation has failed.\n\n" +
             "● mp [project]\n" +
-            "  ⊘ hello v1.0.0 → v1.0.1 (failed) {rollback partial}\n" +
-            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}\n` +
-            "    [workflows] (rollback failed)\n" +
-            `      cause: ${refusal}`,
+            "  ⊘ hello v1.0.0 → v1.0.1 (failed) {workflow name taken}\n" +
+            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}`,
           severity: "error",
         },
         PROJECT_COMMENTS_DROPPED_NOTICE,

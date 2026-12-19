@@ -18,6 +18,7 @@ import {
   PluginInLocalLayerOnlyError,
   PluginShapeError,
   PluginUpdateConcurrencyError,
+  PluginUpdatePhase3Error,
   StateLockHeldError,
   WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
@@ -956,6 +957,48 @@ describe("reinstallOutcomeFromRun", () => {
       cause: aggregate,
       rollbackPartial: [{ phase: "mcp", cause: finalizeCause }],
       mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    });
+  });
+
+  test("D-SI-02: a taken workflow name whose commit restored everything keeps its reason and lists no rollback child", () => {
+    // arrange
+    const refusal = new WorkflowTargetOccupiedError("hello:wave", "project");
+    const aggregate = new PluginUpdatePhase3Error(
+      "replace failed",
+      [{ phase: "workflows", msg: refusal.message }],
+      { cause: refusal },
+    );
+
+    // act
+    const outcome = reinstallOutcomeFromRun(
+      RUN_TARGET,
+      {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.0.0",
+        notes: ["replace failed", `workflows: ${refusal.message}`],
+        reasons: ["workflow name taken"],
+        cause: aggregate,
+        phaseFailures: [{ phase: "workflows", msg: refusal.message }],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      },
+      { error: aggregate, failures: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      fromVersion: "1.0.0",
+      toVersion: "2.0.0",
+      notes: ["replace failed", `workflows: ${refusal.message}`],
+      reasons: ["workflow name taken"],
+      cause: aggregate,
     });
   });
 });
