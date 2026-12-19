@@ -1109,39 +1109,86 @@ describe("commitPreparedWorkflows", () => {
     assert.strictEqual(await readFile(greetTarget, "utf8"), "THEIRS\n");
   });
 
-  test("WR-01: a linked target that cannot be taken back is reported as placed", async (t) => {
-    // arrange
-    const { locations } = await createWorkflowScope(t, "workflows-commit-unlink-fails-");
-    const prepared = await prepareThreeWorkflows(t, locations);
-    const placed: (readonly string[])[] = [];
+  for (const { method, publish } of [
+    { method: "linked", publish: publishWithoutReplace },
+    { method: "renamed", publish: publishByRename },
+  ] satisfies { method: string; publish: Publish }[]) {
+    test(`D-SI-02: a ${method} target that is gone before the reversal counts as taken back, and its previous envelope returns`, async (t) => {
+      // arrange
+      const { locations } = await createWorkflowScope(t, "workflows-commit-gone-");
+      const greetTarget = await locations.workflowArtifactPath("acme:greet");
+      await mkdir(locations.workflowsSavedDir, { recursive: true });
+      await writeFile(greetTarget, "PREVIOUS ENVELOPE\n");
+      const prepared = await prepareThreeWorkflows(t, locations, ["acme:greet"]);
+      const shoutTarget = await locations.workflowArtifactPath("acme:shout");
+      const placed: (readonly string[])[] = [];
+      const failure = new Error("third publish failed");
 
-    // act
-    const error = await commitPreparedWorkflows(
-      prepared,
-      { onPlaced: (names) => placed.push(names) },
-      async (from, to) => {
-        if (path.basename(to) === "acme:wave.json") {
-          await chmod(locations.workflowsSavedDir, 0o555);
-          throw new Error("third publish failed");
-        }
+      // act
+      const error = await commitPreparedWorkflows(
+        prepared,
+        { onPlaced: (names) => placed.push(names) },
+        async (from, to) => {
+          if (path.basename(to) === "acme:wave.json") {
+            await unlink(greetTarget);
+            await unlink(shoutTarget);
+            throw failure;
+          }
 
-        return publishWithoutReplace(from, to);
-      },
-    ).then(
-      () => undefined,
-      (reason: unknown) => reason,
-    );
-    await chmod(locations.workflowsSavedDir, 0o755);
+          return publish(from, to);
+        },
+      ).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
 
-    // assert
-    assert.ok(error instanceof Error);
-    assert.match(error.message, /\(additionally: failed to roll back workflow placement /u);
-    assert.deepStrictEqual(placed, [["acme:greet", "acme:shout"]]);
-    assert.deepStrictEqual((await readdir(locations.workflowsSavedDir)).sort(), [
-      "acme:greet.json",
-      "acme:shout.json",
-    ]);
-  });
+      // assert
+      assert.strictEqual(error, failure);
+      assert.strictEqual(failure.message, "third publish failed");
+      assert.deepStrictEqual(placed, [[]]);
+      assert.deepStrictEqual(await readdir(locations.workflowsSavedDir), ["acme:greet.json"]);
+      assert.strictEqual(await readFile(greetTarget, "utf8"), "PREVIOUS ENVELOPE\n");
+    });
+  }
+
+  for (const { folder, mode } of [
+    { folder: "cannot be written", mode: 0o555 },
+    { folder: "cannot be looked up", mode: 0o000 },
+  ]) {
+    test(`WR-01: a linked target in a folder that ${folder} is reported as placed`, async (t) => {
+      // arrange
+      const { locations } = await createWorkflowScope(t, "workflows-commit-unlink-fails-");
+      const prepared = await prepareThreeWorkflows(t, locations);
+      const placed: (readonly string[])[] = [];
+
+      // act
+      const error = await commitPreparedWorkflows(
+        prepared,
+        { onPlaced: (names) => placed.push(names) },
+        async (from, to) => {
+          if (path.basename(to) === "acme:wave.json") {
+            await chmod(locations.workflowsSavedDir, mode);
+            throw new Error("third publish failed");
+          }
+
+          return publishWithoutReplace(from, to);
+        },
+      ).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      await chmod(locations.workflowsSavedDir, 0o755);
+
+      // assert
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /\(additionally: failed to roll back workflow placement /u);
+      assert.deepStrictEqual(placed, [["acme:greet", "acme:shout"]]);
+      assert.deepStrictEqual((await readdir(locations.workflowsSavedDir)).sort(), [
+        "acme:greet.json",
+        "acme:shout.json",
+      ]);
+    });
+  }
 
   test("WISO-02: a file that appears at a name after the check refuses the commit with its holder, and takes back the rest", async (t) => {
     // arrange

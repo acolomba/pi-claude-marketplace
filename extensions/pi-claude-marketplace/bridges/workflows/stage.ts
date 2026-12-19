@@ -435,7 +435,8 @@ async function renameBack(from: string, to: string): Promise<boolean> {
 
 /**
  * Takes `placed` back, newest first, and answers the targets it left. A linked
- * target that another file replaced is left alone (D-SI-02). Never throws.
+ * target that another file replaced is left alone (D-SI-02). A target that is
+ * gone already counts as taken back. Never throws.
  */
 async function reversePlaced(placed: readonly PlacedPair[]): Promise<LeftTarget[]> {
   const left: LeftTarget[] = [];
@@ -452,6 +453,13 @@ async function reversePlaced(placed: readonly PlacedPair[]): Promise<LeftTarget[
         });
       }
     } catch (error: unknown) {
+      // A target that cannot be looked up may still hold the envelope.
+      // eslint-disable-next-line no-await-in-loop -- asked once, for the target that failed
+      const stillThere = await pathExists(to).catch(() => true);
+      if (!stillThere) {
+        continue;
+      }
+
       left.push({
         name,
         to,
