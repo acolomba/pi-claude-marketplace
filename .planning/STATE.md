@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-03-PLAN.md
-last_updated: "2026-12-19T20:56:34.573Z"
+stopped_at: Completed 09-04-PLAN.md
+last_updated: "2026-12-19T21:56:17.262Z"
 last_activity: 2026-12-19
-last_activity_desc: Plan 09-03 executed (the Notification matcher mismatch, one info note per event and matcher, and the background Notification drop); the human verification of Phase 6 is still open
-state_head: 4d6effc7016b6713e9abd38adb46219c9a3c3112
+last_activity_desc: Plan 09-04 executed (the idle clock, the first-key filter, the delay variable, and the wiring that runs the idle_prompt hooks once after a run ends); the human verification of Phase 6 is still open
+state_head: 2f075ec6445fc4d300b0a3c23155ce0ee5060911
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 72
+  completed_plans: 73
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 3 of 7
-Status: Executing. Plans 09-01 to 09-03 are complete; 09-04 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-03 executed: a Notification matcher that cannot match `idle_prompt` gets `{hook matcher mismatch}` and one info note, info keeps one note per event and matcher, and a background Notification hook neither answers nor wakes; no idle hook runs until 09-04; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 4 of 7
+Status: Executing. Plans 09-01 to 09-04 are complete; 09-05 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Plan 09-04 executed: a run that ends in the terminal runs the routed `idle_prompt` hooks once after the delay, and the first user key, a new run, a submitted line, or a shutdown cancels it; a background child holds the clock; the behavior is live, and its scenarios land in 09-05; D-RG9-01 to D-RG9-04 wait for the maintainer
 
 Progress: [████░░░░░░] 41%
 
@@ -891,6 +891,7 @@ archived milestone artifacts.
 | Phase 09 P01 | 17min | 3 tasks | 37 files |
 | Phase 09 P02 | 13min | 2 tasks | 4 files |
 | Phase 09 P03 | 62min | 3 tasks | 16 files |
+| Phase 09 P04 | 35min | 2 tasks | 13 files |
 
 ## Decisions
 
@@ -1295,6 +1296,8 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-03 info: plugin info keeps one matcher mismatch note per event and matcher (a JSON pair key), PostModelSwitch notes first (questionable decision 9.20; waits for the maintainer)
 - [Phase 09]: D-RG9-02 applied: the async-rewake registry drops the answer, the rewakeSummary line, and the exit 2 wake of a background Notification hook on every exit code, with one debug line (questionable decision 9.21; not verified in Claude Code, research A3)
 - [Phase 09]: D-RG9-03 applied: a Notification matcher that cannot match idle_prompt (such as permission_prompt) gets the existing hook matcher mismatch reason and one info note, and installs without --partial; name-verdicts.ts tests the patterns of both events in one vm run under 500 ms (D-RG3-02 kept; wording is questionable decision 9.19)
+- [Phase 09]: D-RG9-01, D-RG9-02, D-RG9-04 applied: a run that ends in the terminal (not stopped, main session, a routed Notification hook) arms the idle clock at agent_settled; after the delay (PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS, else 60000) the idle_prompt hooks run once and their outcomes are discarded; a background child holds the clock (questionable decisions 9.22 to 9.26; waits for the maintainer)
+- [Phase 09]: D-RG9-01 applied: the first user key after a run ends cancels the idle notice, also while a background child holds the clock; the key filter ignores focus, mouse, reply, and key-release reports and reads any byte it does not know as a key; the listener consumes and logs nothing (questionable decisions 9.27 to 9.29; waits for the maintainer)
 
 ### mcp-4 decisions
 
@@ -1710,8 +1713,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T20:56:17.997Z
-Stopped at: Completed 09-03-PLAN.md
+Last session: 2026-12-19T21:56:14.017Z
+Stopped at: Completed 09-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
