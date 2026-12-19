@@ -220,7 +220,16 @@ export type EnableDisablePluginOutcome =
     } & EnableDisableSubject &
       EnableDegradationSignals &
       McpConfigNoticesCarrier)
-  | ({ readonly status: "disabled"; readonly version?: string } & EnableDisableSubject &
+  | ({
+      readonly status: "disabled";
+      readonly version?: string;
+      /**
+       * D-SI-02 / WISO-04: the disable left a workflow file in place, because
+       * the other scope claims it too or its claims could not be read. Omitted
+       * when it kept none (NREG-01).
+       */
+      readonly workflowKept?: true;
+    } & EnableDisableSubject &
       McpConfigNoticesCarrier)
   | ({
       readonly status: "skipped";
@@ -365,6 +374,12 @@ type SetEnabledOutcome =
        * must have no way to claim it.
        */
       staleWorkflowCommand?: boolean;
+      /**
+       * D-SI-02 / WISO-04: the disable left a workflow file in place, because
+       * the other scope claims it too or its claims could not be read. The
+       * enable branch never sets it.
+       */
+      workflowKept?: true;
     } & EnableDegradationSignals)
   | { kind: "invalid-config" }
   /**
@@ -1903,6 +1918,7 @@ async function runDisableBranch(
       // populated across a disable, so its length says what the plugin contains
       // and not what just came off disk.
       ...(cascade.dropped.workflows.length > 0 && { staleWorkflowCommand: true }),
+      ...(cascade.keptWorkflows !== undefined && { workflowKept: true as const }),
     },
     saveShrunken: false,
     removeRoutesAfterSave: true,
@@ -2966,7 +2982,14 @@ function freshOutcomeToTypedResult(
   // decision it is, not as an oversight.
   const version = outcome.version !== undefined && { version: outcome.version };
   if (!enable) {
-    return { status: "disabled", name: plugin, ...version };
+    // D-SI-02: a kept workflow IS forwarded. A reload clears a lingering
+    // command, but it does not change the file that stayed in the shared folder.
+    return {
+      status: "disabled",
+      name: plugin,
+      ...version,
+      ...(outcome.workflowKept === true && { workflowKept: true as const }),
+    };
   }
 
   return {
@@ -3366,6 +3389,21 @@ function enableFailedRow(
   };
 }
 
+/**
+ * The `reasons` member of a realized disable's row: the command that lingers
+ * until a reload (WLIF-06), then the workflow file that the disable left in
+ * place (D-SI-02 / WISO-04). Omitted when neither holds.
+ */
+function disabledReasonsMember(outcome: Extract<SetEnabledOutcome, { kind: "fresh" }>): {
+  readonly reasons?: readonly ContentReason[];
+} {
+  const reasons: readonly ContentReason[] = [
+    ...(outcome.staleWorkflowCommand === true ? (["stale workflow command"] as const) : []),
+    ...(outcome.workflowKept === true ? (["workflow kept"] as const) : []),
+  ];
+  return reasons.length > 0 ? { reasons } : {};
+}
+
 function composeOutcomeRow(args: {
   readonly plugin: string;
   readonly enable: boolean;
@@ -3469,12 +3507,12 @@ function composeOutcomeRow(args: {
             // they registered stay live until a reload. `PluginDisabledMessage`
             // already admits `reasons`; an unaffected disable keeps the key
             // absent and renders the brace-less row it always rendered.
-            ...(outcome.staleWorkflowCommand === true && {
-              reasons: ["stale workflow command"] satisfies readonly ContentReason[],
-            }),
+            ...disabledReasonsMember(outcome),
             // The transition happened, so `info` -- unless a retired command
             // lingers, which is the middle band of the severity model: carried
-            // out, but short of the desired state until the reload.
+            // out, but short of the desired state until the reload. A kept
+            // workflow does not move the channel: the file belongs to the other
+            // scope's record.
             severity: outcome.staleWorkflowCommand === true ? "warning" : "info",
             needsReload: true,
           };

@@ -558,3 +558,31 @@ Feature: Workflow shared folder ownership
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Disabling a user plugin keeps a workflow the project also claims
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given pi runs in the home folder with the default agent folder
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the saved workflow files of the project are remembered
+    Given the installation record bytes of the project scope are remembered
+    When the user restarts pi in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Then the session reports no results
+    When the user runs "/claude:plugin disable demo@fixtures --scope user"
+    Then the saved workflow files of the project are unchanged
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons       | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | disabled | workflow kept | user  | 1.0.0   |
+    Then the installation record bytes of the project scope are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |

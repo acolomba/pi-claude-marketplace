@@ -2781,6 +2781,128 @@ test("WLIF-06: the reconcile projection carries no token after a retiring disabl
   });
 });
 
+for (const { title, workflows, claimed, reasons, severity } of [
+  {
+    title: "alone and stays info when it kept every workflow",
+    workflows: [{ sourceName: "greet" }],
+    claimed: ["foo-plugin:greet"],
+    reasons: "{workflow kept}",
+    severity: undefined,
+  },
+  {
+    title: "after the stale command, whose warning stays, when it also removed one",
+    workflows: [{ sourceName: "greet" }, { sourceName: "wave" }],
+    claimed: ["foo-plugin:greet"],
+    reasons: "{stale workflow command, workflow kept}",
+    severity: "warning",
+  },
+]) {
+  test(`WISO-04: a disable names a kept workflow ${title}`, async () => {
+    await withHermeticHome(async ({ home }) => {
+      // arrange: with the default agent folder at home, both scopes save here
+      delete process.env.PI_CODING_AGENT_DIR;
+      const { args } = await seedWorkflowRoundTrip(home, home, workflows);
+      await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+      await claimWorkflowsInHomeProject(home, claimed);
+      const { ctx, notifications } = makeCtx(home);
+
+      // act
+      await setPluginEnabled({ ...args, ctx, enable: false });
+
+      // assert
+      assert.deepStrictEqual(soleRow(notifications), {
+        message:
+          (severity === undefined ? "" : "A plugin operation needs attention.\n\n") +
+          "● acme-plugins [user]\n" +
+          `  ◍ foo-plugin v1.2.3 (disabled) ${reasons}\n\n` +
+          "/reload to pick up changes",
+        ...(severity !== undefined && { severity }),
+      });
+    });
+  });
+}
+
+test("WISO-04: a disable names the workflow it kept because the project scope's records cannot be read", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [{ sourceName: "greet" }]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    const project = locationsFor("project", home);
+    await mkdir(project.extensionRoot, { recursive: true });
+    await writeFile(project.stateJsonPath, "{ not json", "utf8");
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await setPluginEnabled({ ...args, ctx, enable: false });
+
+    // assert
+    assert.deepStrictEqual(soleRow(notifications), {
+      message:
+        "● acme-plugins [user]\n" +
+        "  ◍ foo-plugin v1.2.3 (disabled) {workflow kept}\n\n" +
+        "/reload to pick up changes",
+    });
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+  });
+});
+
+test("WISO-04: an orchestrated disable returns workflowKept without the lingering command, and sends nothing", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ...args,
+      ctx,
+      enable: false,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    assert.deepStrictEqual(outcome, {
+      status: "disabled",
+      name: "foo-plugin",
+      version: "1.2.3",
+      workflowKept: true,
+    });
+  });
+});
+
+test("WISO-04: a disable that fails on one workflow does not name the one it kept", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: a directory at the second workflow's path makes its removal fail
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+    const blocked = path.join(savedDir, "foo-plugin:wave.json");
+    await rm(blocked, { force: true });
+    await mkdir(blocked, { recursive: true });
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await setPluginEnabled({ ...args, ctx, enable: false });
+
+    // assert
+    const row = soleRow(notifications);
+    assert.equal(row.severity, "error");
+    assert.match(row.message, /\(failed\) \{unreadable\}/u);
+  });
+});
+
 test("WLIF-06: the reconcile projection carries no token after a retiring enable", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange -- the SYMMETRIC case. `enable` is the fifth stamp site and the
