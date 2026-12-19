@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 07
 current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Completed 07-02-PLAN.md
-last_updated: "2026-12-19T01:45:39.270Z"
+stopped_at: Completed 07-03-PLAN.md
+last_updated: "2026-12-19T02:32:29.704Z"
 last_activity: 2026-12-19
-last_activity_desc: 07-02 executed; a crash, an Escape, a failed run, and a user's pick give the right model after a run with a model
-state_head: 077f64456451fe42b0653313b84eed2513a1e5b7
+last_activity_desc: 07-03 executed; the extension's own model switches run no PostModelSwitch hook, and a user's switch during a skill's run still runs them
+state_head: 9ccf3e3c7b8a5fd2df5ee1cb70c9bdb814dacfab
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 65
-  completed_plans: 60
+  completed_plans: 61
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 07 (Skill and Command Model) — EXECUTING
-Plan: 2 of 7
-Status: Executing — 07-01 and 07-02 done; 07-03 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 07-02 executed: the session gets its model back after a crash, an Escape, and a failed run, keeps a model the user picks, and a typed command and a rewritten typed skill run on their model
+Plan: 3 of 7
+Status: Executing — 07-01 to 07-03 done; 07-04 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 07-03 executed: the switch to a typed skill's model, the switch back, and the crash heal run no PostModelSwitch hook; a user's switch during the run still runs them
 
 Progress: [███░░░░░░░] 29%
 
@@ -879,6 +879,7 @@ archived milestone artifacts.
 | Phase 06 P09 | 39m | 3 tasks | 14 files |
 | Phase 07 P01 | 62min | 3 tasks | 21 files |
 | Phase 07 P02 | 47min | 3 tasks | 14 files |
+| Phase 07 P03 | 25min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -1258,6 +1259,8 @@ archived milestone artifacts.
 - [Phase 07]: D-RG7-04: the open claude-run-settings entry names the model to restore and the last switched model while the switch holds; an entry after a user's pick names neither, so a crash heal keeps the pick
 - [Phase 07]: D-RG7-04 / T-07-07: the session_start heal switches back only while the entry's model is the session's and Pi's registry holds the model to restore with a key, then heals the level
 - [Phase 07]: D-RG5-01 / D-RG7-04: a pending typed start that runStarting opens switches the model at before_agent_start, and Pi applies it to the run's first request (A2 holds)
+- [Phase 07]: D-RG7-05: the hooks bridge skips a model_select only while the own-switch mark holds that event's provider and id, so the extension's typed start, return, and heal run no PostModelSwitch hook and a user's switch to any other model still runs them
+- [Phase 07]: D-RG7-05 / T-07-13: an own switch returns before the PostModelSwitch slot is emptied, so the hook run of a user's earlier switch still reaches the next request
 
 ### mcp-4 decisions
 
@@ -1673,8 +1676,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T01:45:37.349Z
-Stopped at: Completed 07-02-PLAN.md
+Last session: 2026-12-19T02:32:27.645Z
+Stopped at: Completed 07-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
