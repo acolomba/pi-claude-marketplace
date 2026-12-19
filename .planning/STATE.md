@@ -4,16 +4,16 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 08
 current_phase_name: Typed Command Refusal
-status: planning
-stopped_at: Phase 07 complete, ready to plan Phase 08
-last_updated: "2026-12-19T08:57:44.098Z"
+status: executing
+stopped_at: Phase 08 planned (4 plans), ready to execute 08-01
+last_updated: "2026-12-19T10:36:43.137Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 07 complete and verified; Phase 08 is next, and the human verification of Phase 6 is still open
-state_head: 8d2c0c4d10d69d316a8c795a623d2a0f2515f756
+last_activity_desc: Phase 08 planned in 4 plans; the human verification of Phase 6 is still open
+state_head: 47987b15e8fb2ef0ca5e94d73fbd445777e92198
 progress:
   total_phases: 17
   completed_phases: 6
-  total_plans: 65
+  total_plans: 69
   completed_plans: 65
   percent: 35
 ---
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 08 — Typed Command Refusal
-Plan: Not started
-Status: Ready to plan. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Phase 07 complete: three review and fix passes, 27 of 27 threats closed, validation with no gap, and verification passed 11 of 11; FMRUN-05 is complete, and D-RG7-01 to D-RG7-07 with five accepted risks wait for the maintainer
+Plan: 1 of 4
+Status: Ready to execute. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — Phase 08 planned: 4 plans in 4 waves, checked with no blocker; D-RG8-01 to D-RG8-05 wait for the maintainer
 
 Progress: [████░░░░░░] 35%
 
@@ -1687,8 +1687,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T06:08:26.198Z
-Stopped at: Phase 07 complete, ready to plan Phase 08
+Last session: 2026-12-19T10:40:00.000Z
+Stopped at: Phase 08 planned (4 plans), ready to execute 08-01
 Resume file: None
 
 ### Phase 2 completion-helper notes
