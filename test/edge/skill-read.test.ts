@@ -453,18 +453,24 @@ const READ_FORK: SkillReadFork = {
   settings: HIGH,
 };
 
-/** The fork that `READ_FORK` starts from `ctx` with the stop `stop`. */
-function forkStart(stop: AbortSignal | undefined): ForkStart {
+/**
+ * The fork that `READ_FORK` starts from `ctx` with the stop `stop`, and with
+ * the settings and model of `changes`.
+ */
+function forkStart(
+  stop: AbortSignal | undefined,
+  changes: Pick<ForkStart, "settings" | "model"> = { settings: HIGH, model: undefined },
+): ForkStart {
   return {
     name: "demo-greet",
     task: READ_FORK.fork.task,
     fork: READ_FORK.fork.frontmatter,
-    settings: HIGH,
     sessionId: "session-1",
     cwd: "/workspace",
     projectTrusted: true,
     mode: "rpc",
     stop,
+    ...changes,
   };
 }
 
@@ -872,4 +878,214 @@ test("FMRUN-04: two reads that fork in one tool batch each get their own child's
       },
     ],
   );
+});
+
+type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];
+
+const SESSION_MODEL = { provider: "faux", id: "faux-1" } as RegistryModel;
+
+const HAIKU = { provider: "faux", id: "claude-haiku-5-5" } as RegistryModel;
+
+/** The settings with the `model` value `model`, and the read fork of `demo-greet` with them. */
+function modelRead(model: string): {
+  readonly settings: RunSettings;
+  readonly read: SkillReadFork;
+} {
+  const settings: RunSettings = { effort: "high", limits: ["Write"], model };
+  return { settings, read: { ...READ_FORK, settings } };
+}
+
+/**
+ * A fork context that also gives one read of Pi's registry, which lists
+ * `models` with a key, and the session's model at the resolve and, when the
+ * fork ends in the session, at the start.
+ */
+function modelForkContext(
+  models: readonly RegistryModel[],
+  inline: boolean,
+): { readonly ctx: ExtensionContext; readonly registry: ExtensionContext["modelRegistry"] } {
+  const ctx = forkContext(undefined, inline ? 2 : 1);
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(SESSION_MODEL)
+    .times(inline ? 2 : 1);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([...models])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([...models])
+    .times(1);
+  return { ctx, registry };
+}
+
+const GREETED: ToolResultEventResult = {
+  content: [
+    {
+      type: "text",
+      text: 'Skill "demo:greet" completed (forked execution).\n\nResult:\nGreeted.',
+    },
+  ],
+  isError: false,
+};
+
+test("D-RG7-06: a read of a skill that forks with a model resolves it once and gives its fork that model", async () => {
+  // arrange
+  const { settings, read } = modelRead("haiku");
+  const { ctx, registry } = modelForkContext([SESSION_MODEL, HAIKU], false);
+  const forks = forksEnding(forkStart(undefined, { settings, model: HAIKU }), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Greeted.",
+  });
+  const record = idleRecord();
+  const { pi, listener } = register(
+    mock<ReadFill>({ exactParams: true, name: "read fill" }),
+    record,
+    undefined,
+    {
+      forks,
+      names: namesOf("demo:greet"),
+      forkOf: () => Promise.resolve(read),
+    },
+  );
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, GREETED);
+  verify(forks);
+  verify(record);
+  verify(registry);
+  verify(ctx);
+});
+
+test("D-RG7-06: a read whose fork with a model ends in the session starts its settings on the session's model, with no target", async () => {
+  // arrange
+  const { settings, read } = modelRead("haiku");
+  const { ctx, registry } = modelForkContext([SESSION_MODEL, HAIKU], true);
+  const forks = forksEnding(forkStart(undefined, { settings, model: HAIKU }), ctx, {
+    kind: "inline",
+    reason: "not-loaded",
+  });
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(
+      settings,
+      It.matches((model) => model === SESSION_MODEL),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, listener } = register(
+    () => Promise.resolve("Greet ."),
+    record,
+    () => Promise.resolve(settings),
+    { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(read) },
+  );
+  armFill(pi);
+  expectInlineNotice(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+  verify(record);
+  verify(registry);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG7-03 / D-RG7-06: a read of a skill that forks with a model pi does not have warns once by the skill's Claude name and gives its fork no model", async () => {
+  // arrange
+  const { settings, read } = modelRead("banana");
+  const { ctx, registry } = modelForkContext([SESSION_MODEL], false);
+  when(() => ctx.mode)
+    .thenReturn("rpc")
+    .times(1);
+  const forks = forksEnding(forkStart(undefined, { settings, model: undefined }), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Greeted.",
+  });
+  const { pi, listener } = register(
+    mock<ReadFill>({ exactParams: true, name: "read fill" }),
+    idleRecord(),
+    undefined,
+    {
+      forks,
+      names: namesOf("demo:greet"),
+      forkOf: () => Promise.resolve(read),
+    },
+  );
+  armFill(pi);
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      It.matches((entry: unknown) =>
+        isDeepStrictEqual(withoutInvocationId(entry), {
+          schemaVersion: 1,
+          kind: "diagnostic",
+          origin: { kind: "command", commandId: "skill" },
+          severity: "warning",
+          needsReload: false,
+          header: "The skill demo:greet runs on this session's model.",
+          lines: ['pi has no model named "banana".'],
+        }),
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, GREETED);
+  verify(forks);
+  verify(registry);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG7-03: a read of a skill that does not fork with a model pi does not have reads no registry and warns nothing", async () => {
+  // arrange
+  const { settings } = modelRead("banana");
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(settings, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, listener } = register(
+    () => Promise.resolve("Greet ."),
+    record,
+    () => Promise.resolve(settings),
+  );
+  armFill(pi);
+  const ctx = fillContext(MODEL);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+  verify(record);
+  verify(pi);
+  verify(ctx);
 });

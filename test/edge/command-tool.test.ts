@@ -568,18 +568,25 @@ const FORKING: CommandInvocationOutcome = {
   fork: DEPLOY_FORK,
 };
 
-/** The fork that a call for `demo:deploy` starts with the stop `stop`. */
-function deployStart(stop: AbortSignal | undefined, mode: ForkStart["mode"] = "tui"): ForkStart {
+/**
+ * The fork that a call for `demo:deploy` starts with the stop `stop`, and
+ * with the settings and model of `changes`.
+ */
+function deployStart(
+  stop: AbortSignal | undefined,
+  mode: ForkStart["mode"] = "tui",
+  changes: Pick<ForkStart, "settings" | "model"> = { settings: HIGH, model: undefined },
+): ForkStart {
   return {
     name: "demo:deploy",
     task: "Deploy now.",
     fork: DEPLOY_FORK.frontmatter,
-    settings: HIGH,
     sessionId: "session-1",
     cwd: "/workspace",
     projectTrusted: false,
     mode,
     stop,
+    ...changes,
   };
 }
 
@@ -811,6 +818,219 @@ test("D-RG6-05: a call whose fork pi-subagents does not take returns the body an
 
   // assert
   assert.deepStrictEqual(outcome, {
+    content: [{ type: "text", text: "Deploy now." }],
+    details: { command: "demo:deploy" },
+  });
+  verify(record);
+  verify(pi);
+  verify(ctx);
+});
+
+type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];
+
+const SESSION_MODEL = { provider: "faux", id: "faux-1" } as RegistryModel;
+
+const HAIKU = { provider: "faux", id: "claude-haiku-5-5" } as RegistryModel;
+
+/** The settings with the `model` value `model`, and a call outcome of `demo:deploy` with them. */
+function modelCall(
+  model: string,
+  fork: typeof DEPLOY_FORK | undefined,
+): { readonly settings: RunSettings; readonly outcome: CommandInvocationOutcome } {
+  const settings: RunSettings = { effort: "high", limits: [], model };
+  return { settings, outcome: { kind: "send", text: "Deploy now.", settings, fork } };
+}
+
+/**
+ * Arms `ctx` for one read of Pi's registry, which lists `models` with a key,
+ * and `sessionReads` reads of the session's model.
+ */
+function armRegistry(
+  ctx: ExtensionContext,
+  models: readonly RegistryModel[],
+  sessionReads: number,
+): ExtensionContext["modelRegistry"] {
+  const registry = mock<ExtensionContext["modelRegistry"]>({
+    exactParams: true,
+    name: "model registry",
+  });
+  when(() => ctx.model)
+    .thenReturn(SESSION_MODEL)
+    .times(sessionReads);
+  when(() => ctx.modelRegistry)
+    .thenReturn(registry)
+    .times(2);
+  when(() => registry.getAll())
+    .thenReturn([...models])
+    .times(1);
+  when(() => registry.getAvailable())
+    .thenReturn([...models])
+    .times(1);
+  return registry;
+}
+
+const DEPLOYED = {
+  content: [
+    {
+      type: "text",
+      text: 'Skill "demo:deploy" completed (forked execution).\n\nResult:\nDeployed.',
+    },
+  ],
+  details: { command: "demo:deploy" },
+  isError: false,
+};
+
+test("D-RG7-06: a call for a command that forks with a model resolves it once and gives its fork that model", async () => {
+  // arrange
+  const { settings, outcome } = modelCall("haiku", DEPLOY_FORK);
+  const ctx = forkCallContext("rpc", false);
+  const registry = armRegistry(ctx, [SESSION_MODEL, HAIKU], 1);
+  const forks = forksEnding(deployStart(undefined, "rpc", { settings, model: HAIKU }), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Deployed.",
+  });
+  const record = idleRecord();
+  const { pi, tool } = await registeredTool(() => Promise.resolve(outcome), record, forks);
+  armCall(pi);
+
+  // act
+  const result = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(result, DEPLOYED);
+  verify(forks);
+  verify(record);
+  verify(registry);
+  verify(ctx);
+});
+
+test("D-RG7-06: a call whose fork with a model ends in the session starts its settings on the session's model, with no target", async () => {
+  // arrange
+  const { settings, outcome } = modelCall("haiku", DEPLOY_FORK);
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(
+      settings,
+      It.matches((model) => model === SESSION_MODEL),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  const ctx = forkCallContext("rpc", true);
+  const registry = armRegistry(ctx, [SESSION_MODEL, HAIKU], 2);
+  const forks = forksEnding(deployStart(undefined, "rpc", { settings, model: HAIKU }), ctx, {
+    kind: "inline",
+    reason: "not-loaded",
+  });
+  const { pi, tool } = await registeredTool(() => Promise.resolve(outcome), record, forks);
+  armCall(pi);
+  expectInlineNotice(pi);
+
+  // act
+  const result = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(result, {
+    content: [{ type: "text", text: "Deploy now." }],
+    details: { command: "demo:deploy" },
+  });
+  verify(record);
+  verify(registry);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG7-03 / D-RG7-06: a call for a command that forks with a model pi does not have warns once by its typed name and gives its fork no model", async () => {
+  // arrange
+  const { settings, outcome } = modelCall("banana", DEPLOY_FORK);
+  const ctx = forkCallContext("rpc", true);
+  const registry = armRegistry(ctx, [SESSION_MODEL], 1);
+  const forks = forksEnding(deployStart(undefined, "rpc", { settings, model: undefined }), ctx, {
+    kind: "result",
+    status: "completed",
+    text: "Deployed.",
+  });
+  const { pi, tool } = await registeredTool(() => Promise.resolve(outcome), idleRecord(), forks);
+  armCall(pi);
+  when(() => pi.getAllTools())
+    .thenReturn([])
+    .times(3);
+  when(() => pi.getCommands())
+    .thenReturn([])
+    .times(1);
+  when(() => {
+    pi.appendEntry(
+      "claude-plugin",
+      It.matches((entry: unknown) =>
+        isDeepStrictEqual(withoutInvocationId(entry), {
+          schemaVersion: 1,
+          kind: "diagnostic",
+          origin: { kind: "command", commandId: "demo:deploy" },
+          severity: "warning",
+          needsReload: false,
+          header: "The command /demo:deploy runs on this session's model.",
+          lines: ['pi has no model named "banana".'],
+        }),
+      ),
+    );
+  })
+    .thenReturn()
+    .times(1);
+
+  // act
+  const result = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(result, DEPLOYED);
+  verify(forks);
+  verify(registry);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-RG7-03: a call for a command that does not fork with a model pi does not have reads no registry and warns nothing", async () => {
+  // arrange
+  const { settings, outcome } = modelCall("banana", undefined);
+  const record = mock<StartRecord>({ exactParams: true, name: "run record" });
+  when(() => {
+    record.start(settings, MODEL);
+  })
+    .thenReturn()
+    .times(1);
+  const { pi, tool } = await registeredTool(() => Promise.resolve(outcome), record);
+  armCall(pi);
+  const ctx = callContext("rpc", MODEL);
+
+  // act
+  const result = await tool.execute(
+    "call-1",
+    { command: "demo:deploy" },
+    undefined,
+    undefined,
+    ctx as Parameters<ToolDefinition["execute"]>[4],
+  );
+
+  // assert
+  assert.deepStrictEqual(result, {
     content: [{ type: "text", text: "Deploy now." }],
     details: { command: "demo:deploy" },
   });

@@ -7,8 +7,9 @@
  * pi-subagents' registration listener does, with a registration whose
  * `dispose` does nothing. It answers each `spawn` request after the emit
  * returns, as pi-subagents' async handler does, with a launch of the run
- * `stand-in-run-1`, and records the launch's agent and extension bindings in
- * its log. It never reports the run's end, so the run stays open. It answers
+ * `stand-in-run-1`, and records the launch's agent, extension bindings, and
+ * the model that the agent's registered definition names (D-RG7-06) in its
+ * log. It never reports the run's end, so the run stays open. It answers
  * each structured delegation request with `started` during the emit, as
  * pi-subagents' bridge does before its first `await`, and after the emit
  * returns with a completed text response. It answers nothing else.
@@ -25,7 +26,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 /** The absolute path of the extension that stands in for pi-subagents' launches. */
 export const SUBAGENT_LAUNCH_STAND_IN_EXTENSION = fileURLToPath(import.meta.url);
 
-/** The log of the stand-in: one line per background launch, with its agent and bindings. */
+/** The log of the stand-in: one line per background launch, with its agent, bindings, and model. */
 export const SUBAGENT_LAUNCH_STAND_IN_LOG = "subagent-launch-stand-in.jsonl";
 
 // The text of every delegation the stand-in answers.
@@ -45,18 +46,26 @@ function payloadObject(data: unknown): Record<string, unknown> | undefined {
   return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : undefined;
 }
 
-// Records one background launch in the harness directory of the sandbox.
-function recordLaunch(params: Readonly<Record<string, unknown>>): void {
+// Records one background launch in the harness directory of the sandbox,
+// with the model of the agent's definition when it names one.
+function recordLaunch(params: Readonly<Record<string, unknown>>, model: unknown): void {
   const file = path.join(harnessDirectory(process.env.HOME ?? ""), SUBAGENT_LAUNCH_STAND_IN_LOG);
-  const record = { agent: params.agent, extensionBindings: params.extensionBindings };
+  const record = {
+    agent: params.agent,
+    extensionBindings: params.extensionBindings,
+    ...(typeof model === "string" ? { model } : {}),
+  };
   appendFileSync(file, `${JSON.stringify(record)}\n`);
 }
 
 // fallow-ignore-next-line unused-export -- Pi's --extension loader reads this default.
 export default function subagentLaunchStandIn(pi: ExtensionAPI): void {
+  // The model of each registered definition, by the agent's name.
+  const models = new Map<unknown, unknown>();
   pi.events.on(REGISTER_CHANNEL, (data) => {
     const request = payloadObject(data);
     if (request !== undefined && request.result === undefined) {
+      models.set(request.name, payloadObject(request.definition)?.model);
       request.result = { ok: true, registration: { dispose: () => undefined } };
     }
   });
@@ -69,7 +78,7 @@ export default function subagentLaunchStandIn(pi: ExtensionAPI): void {
     }
 
     const { requestId } = request;
-    recordLaunch(params);
+    recordLaunch(params, models.get(params.agent));
     setImmediate(() => {
       pi.events.emit(`${RPC_REPLY_PREFIX}${String(requestId)}`, {
         version: 1,

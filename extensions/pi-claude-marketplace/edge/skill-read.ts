@@ -11,6 +11,7 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import { notifyForkInline } from "./fork-output.ts";
+import { resolveRunModel } from "./run-model.ts";
 
 import type { RunSettings } from "../domain/run-settings.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
@@ -23,6 +24,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 /** The reads of a staged skill that the handler makes, and the home directory a `~` path names. */
 export interface SkillReadPorts {
@@ -70,11 +72,15 @@ function readText(event: ToolResultEvent): string | undefined {
  * (T-06-21). The model gets Claude Code's forked-execution text in place of the
  * file, and the main session starts none of the skill's settings (D-RG6-04).
  * A fork that runs in the session instead gets the fill and the start, with
- * the notice of D-RG6-05 or D-RG6-06. A check of whether the read forks that
- * throws leaves one debug line, and the read gets the fill and the start. A
- * fork that throws once it is known gives the model the error as a failed
- * result, with no skill body and one debug line, so the body never reaches
- * the model without its `disallowed-tools` (NFR-2, D-RG6-04).
+ * the notice of D-RG6-05 or D-RG6-06. D-RG7-06: the fork's child runs on the
+ * skill's model, resolved once, and a value that cannot run warns once
+ * (D-RG7-03); the session's model never changes for a read, so a fork that
+ * runs in the session runs on the session's model. A check of whether the
+ * read forks that throws leaves one debug line, and the read gets the fill
+ * and the start. A fork that throws once it is known gives the model the
+ * error as a failed result, with no skill body and one debug line, so the
+ * body never reaches the model without its `disallowed-tools` (NFR-2,
+ * D-RG6-04).
  */
 export function registerSkillReadFill(
   pi: ExtensionAPI,
@@ -133,6 +139,8 @@ export function registerSkillReadFill(
     ctx: ExtensionContext,
   ): Promise<ToolResultEventResult | undefined> => {
     const claudeName = await claudeNameOf(request, read.name);
+    const subject: ForkSubject = { kind: "skill", shown: claudeName, commandId: "skill" };
+    const model = resolveRunModel(pi, ctx, read.settings?.model, subject);
     const end = await forks.run(
       {
         name: read.name,
@@ -144,17 +152,13 @@ export function registerSkillReadFill(
         projectTrusted: request.projectTrusted,
         mode: ctx.mode,
         stop: ctx.signal,
+        model,
       },
       ctx,
     );
     if (end.kind === "inline") {
       const result = await inlineRead(request, ctx);
-      notifyForkInline(
-        pi,
-        ctx,
-        { kind: "skill", shown: claudeName, commandId: "skill" },
-        end.reason,
-      );
+      notifyForkInline(pi, ctx, subject, end.reason);
 
       return result;
     }

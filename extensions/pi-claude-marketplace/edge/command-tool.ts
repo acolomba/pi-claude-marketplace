@@ -29,6 +29,11 @@
 // result and starts none of the command's settings (D-RG6-04). A fork that
 // runs in the session instead returns the filled body as before, with the
 // notice of D-RG6-05 or D-RG6-06.
+//
+// D-RG7-06: the fork's child runs on the command's model, resolved once, and a
+// value that cannot run warns once (D-RG7-03). A call never changes the
+// session's model, so a fork that runs in the session runs on the session's
+// model.
 
 import Type from "typebox";
 
@@ -43,6 +48,7 @@ import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
 import { notifyForkInline } from "./fork-output.ts";
+import { resolveRunModel } from "./run-model.ts";
 
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
@@ -60,6 +66,7 @@ import type {
   PiModel,
   PiTextContentBlock,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 const PARAMETERS = Type.Object({
   command: Type.String({
@@ -155,6 +162,8 @@ export function registerCommandTool(
     inline: () => CommandToolResult,
   ): Promise<CommandToolResult> => {
     const command = request.name;
+    const subject: ForkSubject = { kind: "command", shown: request.typed, commandId: command };
+    const model = resolveRunModel(pi, ctx, settings?.model, subject);
     const end = await forks.run(
       {
         name: command,
@@ -166,17 +175,13 @@ export function registerCommandTool(
         projectTrusted: request.projectTrusted,
         mode: ctx.mode,
         stop: signal,
+        model,
       },
       ctx,
     );
     if (end.kind === "inline") {
       const result = inline();
-      notifyForkInline(
-        pi,
-        ctx,
-        { kind: "command", shown: request.typed, commandId: command },
-        end.reason,
-      );
+      notifyForkInline(pi, ctx, subject, end.reason);
 
       return result;
     }

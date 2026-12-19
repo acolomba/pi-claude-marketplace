@@ -149,6 +149,20 @@ Given(
   },
 );
 
+// D-RG7-06: as above, with one model of the scripted model's own that a
+// fork's definition can name.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and a stand-in for pi-subagents' launches",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [SUBAGENT_LAUNCH_STAND_IN_EXTENSION],
+      models: [model],
+    });
+  },
+);
+
 // D-RG6-02: the turn of a typed fork calls no model and posts one message.
 Then(
   "the turn calls no model and posts one fork result message with this content:",
@@ -176,6 +190,21 @@ Then(
     assert.deepStrictEqual(
       launches.map(({ extensionBindings }) => extensionBindings),
       [JSON.parse(bindings) as unknown],
+    );
+  },
+);
+
+// D-RG7-06: the model that the registered definition of each background
+// launch of the turn names, as the stand-in received it.
+Then(
+  "the stand-in received one background launch on the model {string}",
+  function (this: ScenarioWorld, model: string) {
+    const launches = (this.requireTurn().logs.get(SUBAGENT_LAUNCH_STAND_IN_LOG) ?? []) as readonly {
+      readonly model?: unknown;
+    }[];
+    assert.deepStrictEqual(
+      launches.map((launch) => launch.model),
+      [model],
     );
   },
 );
