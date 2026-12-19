@@ -1224,6 +1224,23 @@ export class ScenarioWorld extends World {
    * is left. Fails once a profile Pi has started.
    */
   async nameDefaultModelBeforeStart(modelId: string): Promise<void> {
+    await this.writeSettingsBeforeStart({ defaultProvider: "faux", defaultModel: modelId });
+  }
+
+  /**
+   * Gives the scripted model's `modelId` the thinking level `level` in the
+   * sandbox user's Pi settings, before any profile Pi starts, so Pi sets that
+   * level when the session switches to the model (D-RG5-02). The release
+   * removes the setting, and the file when nothing else is left. Fails once a
+   * profile Pi has started.
+   */
+  async setModelThinkingLevelBeforeStart(modelId: string, level: string): Promise<void> {
+    await this.writeSettingsBeforeStart({ modelThinkingLevels: { [`faux/${modelId}`]: level } });
+  }
+
+  // Writes `fields` into the sandbox user's Pi settings beside any other
+  // setting there, and registers a release that removes them again.
+  private async writeSettingsBeforeStart(fields: Readonly<Record<string, unknown>>): Promise<void> {
     if (this.profileHarnessDirectory !== undefined) {
       throw new Error("a profile Pi already started in this scenario");
     }
@@ -1231,16 +1248,13 @@ export class ScenarioWorld extends World {
     const file = path.join(currentRun().sandbox.agentDir, "settings.json");
     const settings = await readSettingsObject(file);
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(
-      file,
-      `${JSON.stringify({ ...settings, defaultProvider: "faux", defaultModel: modelId }, null, 2)}\n`,
-    );
+    await writeFile(file, `${JSON.stringify({ ...settings, ...fields }, null, 2)}\n`);
     this.onRelease(async () => {
-      const {
-        defaultProvider: _provider,
-        defaultModel: _model,
-        ...rest
-      } = await readSettingsObject(file);
+      const rest = Object.fromEntries(
+        Object.entries(await readSettingsObject(file)).filter(
+          ([key]) => !Object.hasOwn(fields, key),
+        ),
+      );
       await (Object.keys(rest).length === 0
         ? rm(file, { force: true })
         : writeFile(file, `${JSON.stringify(rest, null, 2)}\n`));

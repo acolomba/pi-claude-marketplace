@@ -165,8 +165,9 @@ Feature: Skill run model
       | 2    | faux/claude-opus-5-5  |
     Then pi's model is "faux/faux-1"
 
-  Scenario: A model that the user picks during the run of a skill with a model stays after the run
-    Given pi runs with the scripted model and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
+  Scenario: A model that the user picks during the run of a skill with a model stays after the run, and the session's level comes back
+    Given the user's pi settings give the model "claude-opus-5-5" the thinking level "high"
+    Given pi runs with a scripted model that reasons and the extra models "claude-haiku-5-5" and "claude-opus-5-5"
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -184,6 +185,7 @@ Feature: Skill run model
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
+    Given the user has set the thinking level "low"
     Given the scripted model plays these steps:
       | reply     | tool | arguments                                                                                                           |
       |           | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
@@ -193,7 +195,12 @@ Feature: Skill run model
       | call | model                 |
       | 1    | faux/claude-haiku-5-5 |
       | 2    | faux/claude-opus-5-5  |
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | low            |
+      | 2    | high           |
     Then pi's model is "faux/claude-opus-5-5"
+    Then pi's thinking level is "low"
 
   Scenario: A level that the user chooses during the run of a skill with a model stays after the run on the session's model
     Given pi runs with a scripted model that reasons and the extra model "claude-haiku-5-5" that lacks the thinking level "high"

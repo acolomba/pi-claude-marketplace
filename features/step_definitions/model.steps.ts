@@ -248,11 +248,28 @@ Given(
   },
 );
 
+// D-RG5-02: Pi reads its settings when it starts, so this precedes the
+// profile Pi.
+Given(
+  "the user's pi settings give the model {string} the thinking level {string}",
+  async function (this: ScenarioWorld, model: string, level: string) {
+    await this.setModelThinkingLevelBeforeStart(model, level);
+  },
+);
+
 Given(
   "pi runs with the scripted model and the extra models {string} and {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, first: string, second: string) {
     await this.usePiWithProfile({ companions: [], models: [first, second] });
+  },
+);
+
+Given(
+  "pi runs with a scripted model that reasons and the extra models {string} and {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, first: string, second: string) {
+    await this.usePiWithProfile({ companions: [], reasoningModel: true, models: [first, second] });
   },
 );
 
