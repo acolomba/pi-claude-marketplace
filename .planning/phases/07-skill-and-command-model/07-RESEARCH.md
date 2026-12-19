@@ -91,7 +91,7 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The switch is part of the Phase 5 run record: at the user message that starts the run, the model first, then the level. Pi resets the level at each model switch, so the record keeps the session's level also when the skill sets no effort.
 - With no `effort` in the skill, the level of the run is the one Pi gives that model. Claude Code uses the model's own default too.
 - At the end of the run, the session's model comes back, then its level, but only while the current model is still the one that the record set. A user who picks a model during the run keeps it.
-- A later typed start in the same run switches the model for the rest of the run. The return model stays the one from before the run. Claude Code runs such a line as a turn of its own, which Pi cannot do: a named difference.
+- A later typed start in the same run switches the model for the rest of the run. The return model stays the one from before the run (superseded by the amended D-RG7-04 in 07-CONTEXT.md (WR-06): the model to give back is the user's last pick during the run). Claude Code runs such a line as a turn of its own, which Pi cannot do: a named difference.
 - The model to restore goes into the session entry of Phase 5, so a crash heals at the next `session_start`, the model before the level. `pi.setModel` writes no user setting.
 
 #### Hooks (D-RG7-05)
@@ -423,7 +423,7 @@ Recommended open entry: `{ state: "open", restore, set, restoreModel?: MODEL, mo
 When the record appends:
 
 - **Typed start with a model:** before `setModel`, append `{ state: "open", restore, set: <current level>, restoreModel, model }`. After the switch, append again with `set` = Pi's level (or the effort's level).
-- **A second typed start with another model:** keep `restoreModel` from the first start (D-RG7-04). Append with the new `model`. A "model left" state from a user's pick is cleared.
+- **A second typed start with another model:** keep `restoreModel` from the first start (D-RG7-04) (superseded by the amended D-RG7-04 in 07-CONTEXT.md (WR-06): the model to give back is the user's last pick during the run). Append with the new `model`. A "model left" state from a user's pick is cleared.
 - **A typed start with effort only, in a run whose record switched the model:** append as today, keeping both model fields.
 - **Close:** `{ state: "closed" }`.
 
@@ -852,7 +852,7 @@ Files shared by more than one plan: `run-record.ts` (01, 02, 03), `edge/run-sett
 
 1. **Inline end of a typed fork.** See questioned ruling 1. Recommendation: Option A.
 2. **The command map's `model`.** See questioned ruling 2. Recommendation: Option A.
-3. **A user's pick, then a second typed start.** D-RG7-04 keeps the pre-run model as the return model. Recommendation: keep it and name the case in the docs.
+3. **A user's pick, then a second typed start.** D-RG7-04 keeps the pre-run model as the return model (superseded by the amended D-RG7-04 in 07-CONTEXT.md (WR-06): the model to give back is the user's last pick during the run). Recommendation: keep it and name the case in the docs.
 4. **The background lane's model in a real child.** The real child harness accepts one model. Recommendation: prove the background lane through the stand-in's registration log, and leave a real-child model run to the deferred human check list, not to a scenario.
 5. **A fork with no skill model runs on `subagents.defaultModel` when set.** Phase 6 behavior, unchanged here. Recommendation: name it in the docs, no change.
 
