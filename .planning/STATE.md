@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 07
 current_phase_name: Skill and Command Model
 status: executing
-stopped_at: Completed 07-04-PLAN.md
-last_updated: "2026-12-19T03:27:53.556Z"
+stopped_at: Completed 07-05-PLAN.md
+last_updated: "2026-12-19T04:43:00.643Z"
 last_activity: 2026-12-19
-last_activity_desc: 07-04 executed; a typed skill or command whose model cannot run warns once and runs on the session's model
-state_head: 23a85c1b8beb6a3f322b382952c9f4535b7f9f62
+last_activity_desc: 07-05 executed; a fork runs its child on the skill's model at every start point, and a typed fork that ends in the session runs there on it
+state_head: 7bacd36e8de548dead932645de64512067b0ba03
 progress:
   total_phases: 17
   completed_phases: 5
   total_plans: 65
-  completed_plans: 62
+  completed_plans: 63
   percent: 29
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 07 (Skill and Command Model) — EXECUTING
-Plan: 4 of 7
-Status: Executing — 07-01 to 07-04 done; 07-05 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — 07-04 executed: a typed skill or command whose model pi does not have, or that only a provider without a key offers, gives one warning diagnostic and runs on the session's model at its own effort
+Plan: 5 of 7
+Status: Executing — 07-01 to 07-05 done; 07-06 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-19 — 07-05 executed: a skill or command that forks runs its child on its model at all four start points (the definition names `<provider>/<id>`), a typed fork that ends in the session runs there on the model and gives it back, and a fork that the model starts never moves the session's model
 
 Progress: [███░░░░░░░] 29%
 
@@ -881,6 +881,7 @@ archived milestone artifacts.
 | Phase 07 P02 | 47min | 3 tasks | 14 files |
 | Phase 07 P03 | 25min | 2 tasks | 8 files |
 | Phase 07 P04 | 30min | 2 tasks | 13 files |
+| Phase 07 P05 | 48min | 2 tasks | 16 files |
 
 ## Decisions
 
@@ -1264,6 +1265,8 @@ archived milestone artifacts.
 - [Phase 07]: D-RG7-05 / T-07-13: an own switch returns before the PostModelSwitch slot is emptied, so the hook run of a user's earlier switch still reaches the next request
 - [Phase 07]: D-RG7-03: a typed start whose model cannot run sends one warning diagnostic at its input, in the command-origin run that the fork's notice uses (noticeRunOf), and runs on the session's model; the line names only the author's value through shownValue
 - [Phase 07]: D-RG7-03 / NFR-2: a registry read that throws at a typed start gives no warning, only the debug line
+- [Phase 07]: D-RG7-06: a fork's child definition names the start's resolved model as <provider>/<id>, over the plugin agent's own model, in the waiting and the background lane; a value that cannot run sets nothing
+- [Phase 07]: D-RG7-06 / R9 / R12: each start resolves its model once, before the fork branch; a typed fork that ends in the session starts on that model through record.expect, and a fork that the model starts never switches the session's model
 
 ### mcp-4 decisions
 
@@ -1679,8 +1682,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T03:27:51.774Z
-Stopped at: Completed 07-04-PLAN.md
+Last session: 2026-12-19T04:42:58.636Z
+Stopped at: Completed 07-05-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
