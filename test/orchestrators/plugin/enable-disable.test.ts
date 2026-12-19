@@ -46,6 +46,7 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   InvalidGitHubBaseUrlError,
   MarketplaceNotFoundError,
@@ -2882,6 +2883,54 @@ test("WISO-01: an orchestrated enable whose workflow folder is refused returns t
     });
     assert.deepStrictEqual(notifications, []);
     assert.strictEqual(await readFile(statePath, "utf8"), stateBefore);
+  });
+});
+
+test("WISO-03: an enable whose workflow name the project scope took names the workflow and the holder, and leaves the plugin disabled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { scopeRoot, statePath } = await writeUserState(home, {
+      disabled: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+    });
+    const refusal = new WorkflowTargetOccupiedError("foo:greet", "project");
+    const enable = createSetPluginEnabled(
+      { ...REAL_ENABLE_DISABLE_TRANSACTION, runInstallLedger: () => Promise.reject(refusal) },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const stateBefore = await readFile(statePath, "utf8");
+    const filesBefore = await readdir(scopeRoot, { recursive: true });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n" +
+          "● mp [user]\n" +
+          "  ⊘ foo v1.2.3 (failed) {workflow name taken}\n" +
+          '    cause: workflow "foo:greet" is already installed by the project scope',
+        severity: "error",
+      },
+    ]);
+    assert.strictEqual(await readFile(statePath, "utf8"), stateBefore);
+    assert.deepStrictEqual(await readdir(scopeRoot, { recursive: true }), filesBefore);
+    assert.strictEqual(
+      (await loadState(path.dirname(statePath))).marketplaces.mp?.plugins.foo?.enabled,
+      false,
+    );
   });
 });
 

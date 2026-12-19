@@ -2397,6 +2397,33 @@ test("WISO-03: an enable replaces the plugin's own file and leaves a recorded na
   );
 });
 
+test("WISO-06: an enable replaces a recorded workflow's file when the folders are distinct, and never reads what the other scope claims", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-distinct-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+  const readRequests: unknown[] = [];
+
+  // act
+  const ledgerOutcome = await runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "distinct" }),
+    readWorkflowClaims: (cwd, scope) => {
+      readRequests.push({ cwd, scope });
+      return Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) });
+    },
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    DELTA_WORKFLOW_TEXT,
+  );
+  assert.deepStrictEqual(readRequests, []);
+});
+
 for (const { caller, run } of [
   { caller: "a user install", run: runInstallLedger },
   { caller: "previewInstall", run: previewInstall },
