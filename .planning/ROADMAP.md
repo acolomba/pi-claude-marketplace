@@ -209,7 +209,7 @@ Plans:
 4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
 5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
 
-**Plans**: 5/16 plans executed
+**Plans**: 6/16 plans executed
 
 Plans:
 **Wave 1**
@@ -228,7 +228,7 @@ Plans:
 - [x] 02-05-PLAN.md — project update and reinstall are refused too, with the check repeated under the state lock
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 02-06-PLAN.md — enable, the install preview, apply, and autoapply are refused too; linked and dangling folders count as shared
+- [x] 02-06-PLAN.md — enable, the install preview, apply, and autoapply are refused too; linked and dangling folders count as shared
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 02-07-PLAN.md — the typed `{workflow name taken}` row that names the holder, and the other scope's claims: a user install cannot take a name the project placed, `--partial` included
@@ -265,7 +265,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 5/16 | In Progress | - |
+| 2. Shared Workflow Directories | 6/16 | In Progress | - |
 
 ## Carried Forward
 

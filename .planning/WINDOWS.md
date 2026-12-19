@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 37
+open_count: 38
 waived_count: 55
 fixed_count: 58
-total_count: 150
-last_updated: 2026-12-01T20:18:59.798Z
+total_count: 151
+last_updated: 2026-12-19T06:03:19.794Z
 ---
 
 # Broken Windows Ledger
@@ -165,6 +165,7 @@ last_updated: 2026-12-01T20:18:59.798Z
 | 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
 | 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
 | 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-12-01T19:28:13.846Z | 2026-12-01T20:13:51.367Z |
+| 151 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say | open |  | 2026-12-19T06:03:19.794Z |  |
 
 ````json
 [
@@ -2060,6 +2061,19 @@ last_updated: 2026-12-01T20:18:59.798Z
     "reason": "[quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show",
     "recorded_at": "2026-12-01T19:28:13.846Z",
     "resolved_at": "2026-12-01T20:13:51.367Z",
+    "milestone": null
+  },
+  {
+    "id": 151,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts",
+    "line": null,
+    "description": "[scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-19T06:03:19.794Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]
