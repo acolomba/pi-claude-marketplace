@@ -465,7 +465,7 @@ Plans:
 **Decision first**: Yes. Do skill frontmatter `hooks` ship? If so, does the model's read of a `SKILL.md` file (the `edge/skill-read.ts` signal) count as an invocation? The signal exists but is imprecise.
 **Research first**: Yes. What does Claude Code do with a skill's hooks on `/reload`, `/clear`, and `/resume`, and which trust rule applies? The docs changed since 2.1.322.
 **Research flag**: Yes. SUMMARY.md: the `/reload` rule, trust, and the start signal.
-**Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, recorded in Phase 17. If declined, FMRUN-06 closes in state 2.
+**Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, recorded in Phase 17. If declined, FMRUN-06 closes in state 2. In one probe run of Claude Code 2.1.348, a skill's own `Notification` hook was registered and did not run for `idle_prompt` (`docs/research/claude-idle-notification.md`): this phase does not run a skill's `Notification` hooks for that type, or records the point as not verified.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and FMRUN-06 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
