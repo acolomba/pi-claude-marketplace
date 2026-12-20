@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: plugin-browser-tui
 status: planning
-last_updated: "2026-12-20T20:43:48.955Z"
+last_updated: "2026-12-20T21:12:21.000Z"
 last_activity: 2026-12-20
 progress:
-  total_phases: 0
+  total_phases: 8
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,20 +17,24 @@ milestone_name: Plugin Browser TUI
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone closed)
+See: .planning/PROJECT.md (updated 2026-12-20 for plugin-browser-tui)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the next milestone
+**Current focus:** Plugin Browser TUI on `features/tui`. Start with a real
+local plugin install that leaves the browser open.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-20 — Milestone plugin-browser-tui started
+Phase: 1 of 8 (Persistent Browser and First Install)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-20 - Mapped all 47 approved requirements to the plugin-browser-tui roadmap.
 
+Progress: [░░░░░░░░░░] 0%
+
+## Earlier Milestone Notes
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
 
@@ -577,8 +581,10 @@ hit the same wall; convert it rather than re-disclosing it.
 | 261215-cez | Resolve PR #373 interactive TUI review findings | 2026-12-15 | 155c87b9 | complete | [261215-cez-resolve-pr-373-interactive-tui-harness-r](./quick/261215-cez-resolve-pr-373-interactive-tui-harness-r/) |
 | 261216-w2b | Create reusable Claude TUI alignment skill and tools; extract PR #379 | 2026-12-17 | 03efb568d | complete | [261216-w2b-create-reusable-claude-tui-alignment-ski](./quick/261216-w2b-create-reusable-claude-tui-alignment-ski/) |
 | 261217-7gs | Review and fix the terminal prototype against Claude Code and documented Pi differences | 2026-12-17 | f84ebeda9 | complete | [261217-7gs-review-and-refine-the-current-terminal-p](./quick/261217-7gs-review-and-refine-the-current-terminal-p/) |
-**Stopped at:** Completed 11-13-PLAN.md
-**Resume file:** None
+
+### Earlier Session Notes
+
+The earlier session completed 11-13-PLAN.md with no resume file.
 
 **lifecycle-coverage (2026-10-22):** requirements and roadmap are defined on
 `claude/plugin-lifecycle-coverage-b1d431`. Next: `/gsd-plan-phase 1` (Suite
@@ -627,7 +633,7 @@ fix. Corpus 3143 present / 0 extra; catalog unchanged from `4e6c568a`. The
 full-scope pre-commit (`npm run check` plus all-pair coverage) passed on the
 exact code committed as `5d988d7d`. Phase 4 is now complete; its final re-verification is recorded below.
 
-**Current resumption (2026-10-06):** Gap review iteration 2 confirmed all
+**Resumption on 2026-10-06:** Gap review iteration 2 confirmed all
 three fixes. The distinct ledger IDs are CR-02, WR-07, WR-08, and IN-10.
 The user accepted both conservative masking rules. Full `npm run check`
 and corpus passed at `c5494971`, Node v26.10.0: 264 direct coverage pairs,
@@ -659,10 +665,11 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-
-
-- Start the next milestone with `/new-gsd-milestone <name>`.
-
+- Start `/gsd-discuss-phase 1` for Persistent Browser and First Install.
+  Use the [approved design](sketches/MANIFEST.md) and [spike 029](spikes/029-plugin-browser-terminal/README.md).
+- In `/gsd-plan-phase 1`, map the existing picker scenarios and terminal
+  replay to the new routes. Include an empty browser, a real scoped install,
+  cancellation and the return to Pi.
 
 ## Performance Metrics
 
@@ -673,9 +680,21 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
+For plugin-browser-tui, see D-PBT-01 through D-PBT-03 in [PROJECT.md](PROJECT.md).
+Use the approved interactions through TUI-S119, compare each interaction
+with the pinned prototype and prove every branch in production Cucumber.
+Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
+
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
+
+The [roadmap](ROADMAP.md) assigns all 47 requirements once. No production
+phase has run. Spike 029 at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`
+uses simulated operations. Each phase needs its own Pi frame comparisons
+and production scenarios under the [acceptance contract](REQUIREMENTS.md#acceptance-contract).
+
+### Historical verification from October 2026
 
 Phase 6 implements all four plans. CR-01 is fixed by `e7a8182f`, `6680ff1b`,
 and `045f53cd`. The independent review is clean and all fifteen declared
@@ -695,7 +714,7 @@ per-command correlation does not introduce tracking or telemetry, and failure
 output does not promise rollback. `06-UAT.md` records both checks as passed.
 `06-VERIFICATION.md` is passed with a current fingerprint. Phase 6 is complete.
 
-**Current work:** Phase 7 is complete. All seven UAT reviews passed explicitly
+**Earlier work:** Phase 7 is complete. All seven UAT reviews passed explicitly
 on 2026-10-10; canonical verification and the phase-completion predicate pass.
 The six phase requirements are complete. Full `npm run check` passed at
 `bfd0d2db` on Node `v26.11.1`; only planning Markdown changed afterwards.
@@ -706,6 +725,9 @@ in the phase deferred items. The milestone remains open for audit and archival.
 
 ### Roadmap Evolution
 
+- plugin-browser-tui began on 2026-12-20 with eight phases numbered
+  from 1. The previous milestone, plugin-search, closed and shipped in
+  PR #374 on 2026-12-16.
 - new-backwards-compatibility roadmap created 2026-12-05 (phase numbers
   reset to 1), from the REQUIREMENTS.md inventory with no research: Phase 1
   (Reset Command), 2 (Reset for Earlier Releases), 3 (Generation Stamp), 4
@@ -811,6 +833,12 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
   gap, AGT-04 closed on a recorded gap (D-CF4-10).
 
 ### Blockers/Concerns
+
+- [plugin-browser-tui] No known kickoff blocker. The current picker exits
+  when no marketplace exists and closes before dispatch. Phase 1 changes both
+  paths while preserving coverage of scope isolation and cancellation.
+
+### Earlier Blockers and Concerns
 
 - [system-git] Q1 (Phase 2), Q2 (Phase 5), Q7 (Phase 4), and Q10 (Phase 3)
   change what their phase builds. A fallback chosen for Q1 keeps
@@ -936,8 +964,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T12:00:00.000Z
-Stopped at: Milestone plugin-search closed and archived; PR #374 merged
+Last session: 2026-12-20T21:12:21.000Z
+Stopped at: Created the plugin-browser-tui roadmap. Phase 1 awaits discussion.
 Resume file: None
 
 ### Phase 2 completion-helper notes

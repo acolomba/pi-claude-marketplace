@@ -24,7 +24,207 @@
 
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
+### Current Milestone: plugin-browser-tui -- Plugin Browser TUI
+
+A Pi user can discover, install, manage and activate Claude plugins in one
+persistent browser. The first phase follows a local plugin from Browse to
+a real installation. Later phases expand that path to remote sources,
+batches, maintenance and recovery. Phase numbering starts again at 1.
+
 ## Phases
+
+### In progress plugin-browser-tui -- Plugin Browser TUI
+
+- [ ] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place.
+- [ ] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes.
+- [ ] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes.
+- [ ] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices.
+- [ ] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies.
+- [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
+- [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
+- [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
+
+### Acceptance in every phase
+
+Use the [acceptance contract](REQUIREMENTS.md#acceptance-contract) and
+[decisions](sketches/MANIFEST.md) through TUI-S119. Later decisions take
+precedence. Under D-PBT-01 through D-PBT-03, the prototype defines the
+interaction and production handlers and planners determine effects. Keep
+Pi in control of the terminal and preserve the project's offline, output,
+trust, locking, containment, atomic write and recovery rules. Production
+must run without `.planning/`.
+
+Phase 1 establishes both forms of evidence. Each phase must extend them
+to every branch it delivers before that phase can pass.
+
+- In each plan, map the active decisions, routes and options to cases by
+  input, initial state, scope, layer and outcome. Link each case to its
+  feature path, scenario title, example row if applicable, expected effect
+  and prototype sequence. Explain any case the prototype cannot model.
+- Replay the same fixtures, keys, pointer events and resizes in isolated
+  homes in a running Pi and [spike 029](spikes/029-plugin-browser-terminal/README.md)
+  pinned independently at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`.
+  Compare frames at each transition at 60×20, 80×24, 100×32 and below the
+  minimum through recovery, in both Pi themes and monochrome where applicable.
+  Record matches and approved differences. Retain both frames and the inputs
+  for failures. An unexplained mismatch blocks the phase.
+- Drive the real commands and Pi UI from production Cucumber scenarios
+  under `features/` with local service stand-ins. Each scenario must fail
+  if its behavior breaks. Prove persisted changes, activation, untouched
+  scopes and negative outcomes, including cancellation and recovery, even
+  where the prototype simulates the result. Keep user instructions current.
+- Run focused checks during development and `npm run test:tui` for terminal
+  journeys. Record the prototype comparison separately. Run `npm run check`
+  on the combined tree at each post-merge wave, phase and merge gate,
+  including both MCP profiles and 100% direct coverage for each source pair.
+
+As the picker changes, adapt [the browse scenarios](../features/plugin/browse.feature)
+and [the terminal replay](../scripts/tui-verify.mjs) in the same phase.
+Replace the empty-list exit and close-before-dispatch behavior. Keep the
+proofs of argument and non-TUI refusal, requested width and resize, scoped
+catalogs and availability, targeted installs, and unchanged files on cancel.
+Move assertions to the corresponding browser routes as they land. Leave
+no cases unmapped at milestone close.
+
+## Phase Details
+
+### Phase 1: Persistent Browser and First Install
+
+**Goal**: Users can install a plugin from a local marketplace in a running Pi session and continue browsing.
+**Depends on**: Nothing
+**Requirements**: PBN-01, PBN-02, PBC-01, PBC-06, PBO-01, PBO-07, PBL-02, PBV-01, PBV-02
+**Success Criteria** (what must be TRUE):
+  1. Bare `/claude:plugin` and `/claude:plugin browse` open the same browser. With no marketplace, the browser explains how to start. Arguments still fail, and noninteractive callers still get the `list` guidance in the existing output modes.
+  2. Browse starts with addable plugins. Installed distinguishes records by marketplace and scope, even for identical names. Catalog text cannot issue terminal controls, impersonate actions or change the identifier Pi receives.
+  3. A user can see the local offer and trust warning, then install into either permitted scope, including a second scope, with Base or Local chosen separately. The declarations, retained overrides and companion artifacts match the typed command. Cancel leaves both scopes unchanged.
+  4. Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks.
+  5. Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 2: Search and Navigation
+
+**Goal**: Users can find and inspect any matching plugin offline, even in a large catalog or a small terminal.
+**Depends on**: Phase 1
+**Requirements**: PBN-03, PBN-04, PBN-05, PBN-06, PBN-07, PBN-08, PBC-02, PBC-03, PBC-04, PBC-07
+**Success Criteria** (what must be TRUE):
+  1. Keyboard and pointer reach Browse, Installed, Marketplaces, Pending, Messages and Settings. Escape clears the query, returns one level or closes the root. Tabs retain independent searches, filters, selections and focus through Back, refresh and resize, or select a predictable neighbor if an item disappears.
+  2. Scope menus that support both scopes start on All, followed by Project and User. A single record keeps its scope. Search and source fields support Unicode editing, cut, restore and paste without submitting.
+  3. Quoted phrases, match fields and ranking agree with plugin-search. Status filters combine with a searchable marketplace checklist that groups duplicate names. Clearing a zero-match filter restores eligible selections. Rows and Info show fresh offline status, version, source, description, components, compatibility, requirements, unset options and explicit unknowns.
+  4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
+  5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
+
+**Plans**: TBD
+**UI hint**: yes
+
+For large-list virtualization, measure row formatting and navigation with
+a fixed viewport as data grows. Measure full-set filtering and ranking
+separately. Repeat the same test for message histories when they arrive.
+
+### Phase 3: Fetch, Messages and Reload
+
+**Goal**: Users can inspect remote plugins, monitor work and recover without restarting Pi.
+**Depends on**: Phase 2
+**Requirements**: PBC-05, PBO-02, PBO-03, PBO-04, PBO-05, PBO-06
+**Success Criteria** (what must be TRUE):
+  1. Fetch appears only for eligible sources. Single, marketplace and bulk requests refresh the intended details, filters and selection. A failed request preserves usable data.
+  2. During slow work, progress remains visible and navigation stays responsive. Repeated input cannot start conflicting work. Late results cannot replace a newer selection or update a closed browser. Users can cancel supported operations. The result distinguishes completed, canceled and unfinished work and reports only actual rollback.
+  3. Temporary feedback clears on input or timeout. Session Messages retains errors, accurate counts, scope filters, details and safe command text. Clear history starts on Cancel.
+  4. Open plugin reads current data. Retry keeps the original scope, layer and options, skips resolved work and asks again before destructive changes. Ineligible actions disappear.
+  5. Activation notices remain independent of Pending. Reload now from Settings or the prompt returns control to Pi with the changed artifacts active. A failed reload gives a supported recovery path.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 4: Compatibility and Batch Installs
+
+**Goal**: Users can decide what to install from the compatibility details and retry only unfinished selections.
+**Depends on**: Phase 3
+**Requirements**: PBL-01, PBL-03, PBL-04, PBL-05
+**Success Criteria** (what must be TRUE):
+  1. A single install, including one checked item, shows the offered version and compatibility for the chosen scope. Scrolling Info leaves the trust warning and controls visible. A blocked inspection immediately explains why installation cannot proceed.
+  2. Partial names the omissions and requires consent. Map model uses the chosen mapping. Unsupported components, structural failures and unmet runtime requirements produce distinct results.
+  3. Selections survive paging, filters and tab changes. The install shortcut includes and counts eligible hidden selections. Inspecting a batch and returning preserves its options.
+  4. The result accounts for every selection. Successful and unavailable items leave the selection. A retry includes eligible failures without reinstalling successes.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 5: Installed Plugin Management
+
+**Goal**: Users can maintain installed plugins without changing unrelated records or losing required dependencies.
+**Depends on**: Phase 4
+**Requirements**: PBL-06, PBL-07, PBL-08, PBL-09
+**Success Criteria** (what must be TRUE):
+  1. Space and the detail action change the intended record. Installed shows the effective state, any overriding layer and the effects on dependencies.
+  2. Update and Reinstall honor the chosen plugin, marketplace or scopes, configuration and supported options. Users see version changes, partial upgrades, disabled records and skips.
+  3. Uninstall previews the current consequences with Cancel focused, Prune checked and Keep data available when relevant. Confirming preserves required records, data and dependencies. A retry presents a fresh preview.
+  4. A scoped Prune dry run identifies eligible orphans. Execution removes only those still eligible and protects explicit roots and dependencies of disabled plugins.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 6: Marketplace Management
+
+**Goal**: Users can populate an empty browser and manage each marketplace independently across scopes.
+**Depends on**: Phase 5
+**Requirements**: PBM-01, PBM-02, PBM-03, PBM-04, PBM-05, PBM-06
+**Success Criteria** (what must be TRUE):
+  1. Users can search marketplaces, inspect source, configuration, counts and effective autoupdate, then open the selected scope’s catalog.
+  2. Add accepts supported sources, keeps invalid input editable and reveals the new record in the chosen scope and layer without clearing unrelated filters. Bootstrap adds the official marketplace once in User when absent, even after a stale retry.
+  3. Marketplace Update refreshes one named catalog or the chosen scopes and reports changes and failures separately from plugin updates and source fetches.
+  4. Named and bulk Autoupdate show current values and counts. Changing scope or configuration changes the available actions and limits writes to the intended declarations.
+  5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 7: Pending and Autoapply
+
+**Goal**: Users can reconcile installed state with configuration and control Autoapply from the browser or the typed command.
+**Depends on**: Phase 6
+**Requirements**: PBS-01, PBS-02, PBS-03, PBS-04
+**Success Criteria** (what must be TRUE):
+  1. Pending shows read-only differences between merged configuration and actual state from the production planner. Browse checkboxes never change this plan. An empty plan explains that nothing is pending and offers no Apply action.
+  2. For a nonempty plan, Apply sits immediately before the list and starts focused. It runs the full plan for the selected scopes. Refresh shows remaining differences, failures and any need to reload.
+  3. The Autoapply matrix shows User and Project rows and Base and Local columns. Each cell shows On, Off or Inherit. The effective value and its source reflect defaults, precedence and project trust.
+  4. The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` agree. Inherit removes only the selected key and does nothing if absent. Omitting the value still reads settings. Completion, help and every result mode reflect the same behavior.
+
+**Plans**: TBD
+**UI hint**: yes
+
+This phase delivers AAPINHERIT-01 under D-PBT-03. The typed command gains
+the same Inherit choice as the prototype’s Autoapply matrix.
+
+### Phase 8: Import, Reset and Command Help
+
+**Goal**: Users can follow the shipped instructions to import or recover a setup and find every supported action.
+**Depends on**: Phase 7
+**Requirements**: PBS-05, PBS-06, PBN-09, PBV-03
+**Success Criteria** (what must be TRUE):
+  1. Import offers All, Project and User directly. All preserves each source scope. The results identify discoveries, additions, skips and failures. Escape before choosing leaves both scopes unchanged.
+  2. Reset opens one menu on All and offers Keep data. Its preview starts on Cancel and names the targets and data at risk. All selects incompatible scopes when present and both otherwise. The result reports actual rebuilds. Cancel or failure cannot start another reset.
+  3. Contextual Help and the command reference describe the current keys, flags and return paths. Each actionable entry reaches its working route.
+  4. A user following the shipped guide can complete the supported workflows, choose the intended scope and layer, recover from failure and activate the changes. Every route and option has the required comparison and scenario evidence.
+
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Persistent Browser and First Install | 0/TBD | Not started | - |
+| 2. Search and Navigation | 0/TBD | Not started | - |
+| 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
+| 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
+| 5. Installed Plugin Management | 0/TBD | Not started | - |
+| 6. Marketplace Management | 0/TBD | Not started | - |
+| 7. Pending and Autoapply | 0/TBD | Not started | - |
+| 8. Import, Reset and Command Help | 0/TBD | Not started | - |
+
+## Earlier Phases
 
 <details>
 <summary>✅ plugin-search — Plugin Search — SHIPPED 2026-12-16</summary>

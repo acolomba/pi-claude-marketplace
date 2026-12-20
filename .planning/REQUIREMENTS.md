@@ -153,5 +153,56 @@ The production extension must work independently of files in `.planning/`.
 
 ## Traceability
 
-Phase assignments follow requirements approval. The behavioral case inventory
-and prototype comparison evidence are additional acceptance checks.
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| PBN-01 | Phase 1 | Pending |
+| PBN-02 | Phase 1 | Pending |
+| PBN-03 | Phase 2 | Pending |
+| PBN-04 | Phase 2 | Pending |
+| PBN-05 | Phase 2 | Pending |
+| PBN-06 | Phase 2 | Pending |
+| PBN-07 | Phase 2 | Pending |
+| PBN-08 | Phase 2 | Pending |
+| PBN-09 | Phase 8 | Pending |
+| PBC-01 | Phase 1 | Pending |
+| PBC-02 | Phase 2 | Pending |
+| PBC-03 | Phase 2 | Pending |
+| PBC-04 | Phase 2 | Pending |
+| PBC-05 | Phase 3 | Pending |
+| PBC-06 | Phase 1 | Pending |
+| PBC-07 | Phase 2 | Pending |
+| PBO-01 | Phase 1 | Pending |
+| PBO-02 | Phase 3 | Pending |
+| PBO-03 | Phase 3 | Pending |
+| PBO-04 | Phase 3 | Pending |
+| PBO-05 | Phase 3 | Pending |
+| PBO-06 | Phase 3 | Pending |
+| PBO-07 | Phase 1 | Pending |
+| PBL-01 | Phase 4 | Pending |
+| PBL-02 | Phase 1 | Pending |
+| PBL-03 | Phase 4 | Pending |
+| PBL-04 | Phase 4 | Pending |
+| PBL-05 | Phase 4 | Pending |
+| PBL-06 | Phase 5 | Pending |
+| PBL-07 | Phase 5 | Pending |
+| PBL-08 | Phase 5 | Pending |
+| PBL-09 | Phase 5 | Pending |
+| PBM-01 | Phase 6 | Pending |
+| PBM-02 | Phase 6 | Pending |
+| PBM-03 | Phase 6 | Pending |
+| PBM-04 | Phase 6 | Pending |
+| PBM-05 | Phase 6 | Pending |
+| PBM-06 | Phase 6 | Pending |
+| PBS-01 | Phase 7 | Pending |
+| PBS-02 | Phase 7 | Pending |
+| PBS-03 | Phase 7 | Pending |
+| PBS-04 | Phase 7 | Pending |
+| PBS-05 | Phase 8 | Pending |
+| PBS-06 | Phase 8 | Pending |
+| PBV-01 | Phase 1 | Pending |
+| PBV-02 | Phase 1 | Pending |
+| PBV-03 | Phase 8 | Pending |
+
+All 47 requirements map to exactly one phase. Phase 1 establishes the
+comparison and Cucumber evidence. Each phase extends both for every
+interaction and functional branch it delivers.
