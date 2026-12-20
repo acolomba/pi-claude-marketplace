@@ -103,6 +103,12 @@ Settled autonomously on 2026-12-20; it waits for the maintainer's review.
 
 - **R23, a `hooks` value that cannot be stored.** A value that JSON cannot write (one that refers to itself through a YAML anchor, for example) is not stored in the skill record, and the install goes on as it did before this phase. The skill then starts no hooks (R11's path), and the install line of R12 names the value as one that is not a usable mapping. An install never fails because of a skill's `hooks` value.
 
+### Ruling after the overlay was built (R24)
+
+Settled autonomously on 2026-12-20; it waits for the maintainer's review.
+
+- **R24, `marketplace remove`** drops the hooks of each plugin it removes at once, the plugin's own hooks and its skills' hooks, as `uninstall` does (R2). Before this phase the removed plugins' own hooks kept running until `/reload`: `marketplace remove` unstaged each plugin and never told the hooks routing. `apply`'s marketplace-remove step runs the same code and gets the same fix. One scenario pins it.
+
 </decisions>
 
 <canonical_refs>
