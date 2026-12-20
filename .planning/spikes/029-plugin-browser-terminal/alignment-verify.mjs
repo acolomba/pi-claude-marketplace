@@ -85,7 +85,7 @@ test("remote install inspects compatibility before consent and never overrides u
 
 test("partial filter excludes installed records and combines with installed as a union", (t) => {
   const a = fixture(t);
-  a.statusFilters.add("partial");
+  a.statusFilters = new Set(["partial"]);
   const partialRows = a.rootItems();
   assert.ok(partialRows.length > 1);
   assert.ok(partialRows.every((item) => a.text(item).includes("⊖")));
@@ -110,15 +110,22 @@ test("Local marketplace add remains removable from Local and its toggle does not
   a.execute();
   const market = a.markets.find((m) => m.name === "other");
   assert.deepEqual(a.layers(market), ["local"]);
+  // Only Local declares the marketplace, so the switch has nothing to choose and runs there.
   a.openOperation("marketplace autoupdate", market);
+  assert.equal(market.auto, true);
+  assert.match(a.messages[0].command, /marketplace autoupdate other --scope user --local/);
+  assert.deepEqual(a.layers(market), ["local"]);
+  // The command itself refuses Base, which does not declare the marketplace.
+  a.go("operation", { operation: "marketplace noautoupdate", subject: market, fixed: true });
+  a.target = { scope: "user", local: false };
   a.execute();
   assert.equal(a.messages[0].error, true, "Base must not invent a declaration");
-  a.target.local = true;
-  a.execute();
   assert.equal(market.auto, true);
-  assert.deepEqual(a.layers(market), ["local"]);
+  a.back();
+  // The removal has nothing to choose either, so its question shows at once.
   a.openOperation("marketplace remove", market);
-  a.target.local = true;
+  assert.equal(a.page, "removal");
+  assert.equal(a.target.local, true);
   assert.equal(a.removalPlan().error, undefined);
   a.execute();
   assert.ok(!a.markets.includes(market));
@@ -133,7 +140,8 @@ test("bulk Autoupdate changes both declaring layers while Local only preserves B
   a.markets = [m];
   a.target = { scope: undefined, local: false };
   a.go("market-auto", { allScopes: true });
-  assert.ok(labels(a).includes("Enable autoupdate (1)"));
+  // One marketplace, counted once, by the value that applies to it: Local keeps it on.
+  assert.ok(!labels(a).includes("Enable autoupdate (1)"));
   assert.ok(labels(a).includes("Disable autoupdate (1)"));
   action(a, "Disable autoupdate (1)");
   assert.deepEqual(m.autoLayers, { base: false, local: false });
@@ -148,18 +156,29 @@ test("bulk Autoupdate changes both declaring layers while Local only preserves B
 test("Autoapply distinguishes unset and inherited values and respects project trust", (t) => {
   const a = fixture(t);
   a.autoapply = { "user:false": true, "project:false": false };
-  assert.deepEqual(a.autoapplyState(), { value: false, source: "[project] Base" });
+  assert.deepEqual(a.autoapplyState(), {
+    value: false,
+    scope: "project",
+    local: false,
+    source: "[project] Base",
+  });
   a.projectTrusted = false;
-  assert.deepEqual(a.autoapplyState(), { value: true, source: "[user] Base" });
+  assert.deepEqual(a.autoapplyState(), {
+    value: true,
+    scope: "user",
+    local: false,
+    source: "[user] Base",
+  });
   a.target = { scope: "user", local: true };
   a.go("autoapply");
-  const toggle = a.items().find((item) => a.text(item) === "[x] Autoapply");
-  assert.match(toggle.description, /Not set here/);
+  // The box is the value of the chosen configuration, which sets none.
+  const toggle = a.items().find((item) => a.text(item) === "[ ] Autoapply");
+  assert.match(toggle.description, /Not set here\. Effective: on/);
   action(a, "Info");
   assert.match(a.detail.paragraphs.join("\n"), /\[user\] Local: not set/);
   a.back();
   toggle.run();
-  assert.equal(a.autoapply["user:true"], false);
+  assert.equal(a.autoapply["user:true"], true);
   assert.equal(a.autoapply["user:false"], true);
 });
 
@@ -173,7 +192,7 @@ test("Pending exposes the scoped plan and Apply reconciles only that declaration
   assert.match(a.detail.paragraphs.join("\n"), /Install formatter@marketplace-01/);
   assert.doesNotMatch(a.detail.paragraphs.join("\n"), /\[user\]/);
   a.back();
-  action(a, "Apply project changes");
+  action(a, "Apply Project changes");
   assert.equal(a.pluginView(a.plugins[1], "project").installed, true);
   assert.deepEqual(a.pending, ["user"]);
   assert.ok(a.reloadScopes.has("project"));
@@ -188,7 +207,7 @@ test("Reset previews affected scopes, defaults to Cancel, and rebuilds retained 
   action(a, "Reset");
   assert.equal(a.page, "removal");
   assert.equal(a.confirmRemoval, false);
-  assert.match(a.removalPlan().lines.join("\n"), /Affected scopes: user/);
+  assert.match(a.removalPlan().lines.join("\n"), /^Scope: User\n/);
   a.render();
   a.handleInput("\r");
   assert.ok(!a.installations.has(user));
@@ -227,7 +246,7 @@ test("Prune reports orphan dependencies without removing roots or disabled depen
 });
 
 test("compact Help exposes complete reference prose through row-wise paging", (t) => {
-  const a = fixture(t, 44, 16);
+  const a = fixture(t, 60, 20);
   a.go("help");
   const seen = new Set();
   for (let i = 0; i < 80; i++) {
@@ -238,25 +257,60 @@ test("compact Help exposes complete reference prose through row-wise paging", (t
     a.handleInput("\x1b[6~");
   }
   assert.match([...seen].join(" "), /drag/);
-  assert.ok([...seen].some((line) => line.startsWith("thumb")));
+  // A key and its meaning stay on one row.
+  assert.ok([...seen].some((line) => line.includes("drag the thumb")));
+  assert.ok(![...seen].some((line) => line.startsWith("thumb")));
   assert.match([...seen].join(" "), /unavailable/);
 });
 
-test("enablement inverts the selected layer rather than an overriding Local value", (t) => {
+test("enablement opens on the layer that decides the state, and inverts the selected layer", (t) => {
   const a = fixture(t);
   const p = a.installations.get(a.pluginId(a.plugins[1]) + ":user");
   p.layers = ["base", "local"];
   p.enabledLayers = { base: false, local: true };
   p.enabled = true;
+  // Local overrides Base, so the form of an enabled plugin opens on Local and reads Disable.
   a.openOperation("disable", p);
-  assert.equal(a.operation(), "enable");
-  a.execute();
-  assert.deepEqual(p.enabledLayers, { base: true, local: true });
-  a.openOperation("enable", p);
-  a.target.local = true;
+  assert.equal(a.target.local, true);
   assert.equal(a.operation(), "disable");
+  // The verb follows the plugin, which is enabled, whichever configuration is chosen.
+  a.target.local = false;
+  assert.equal(a.operation(), "disable");
+  // Local enables it, so a Base value could not take effect: refused, and nothing written.
   a.execute();
-  assert.deepEqual(p.enabledLayers, { base: true, local: false });
+  assert.equal(a.messages[0].error, true);
+  assert.equal(
+    a.messages[0].text,
+    `${p.name} stays enabled: Local enables it. Choose Local to disable it.`,
+  );
+  assert.deepEqual(p.enabledLayers, { base: false, local: true });
+  a.target.local = true;
+  a.execute();
+  assert.deepEqual(p.enabledLayers, { base: false, local: false });
+  assert.equal(p.enabled, false);
+  // The form of a disabled plugin reads Enable in both configurations.
+  a.openOperation("enable", p);
+  assert.equal(a.operation(), "enable");
+  a.target.local = false;
+  assert.equal(a.operation(), "enable");
+});
+
+test("Space on Installed changes a plugin that only Local declares", (t) => {
+  const a = fixture(t);
+  const p = a.installations.get(a.pluginId(a.plugins[1]) + ":user");
+  p.layers = ["local"];
+  p.local = true;
+  a.switchTab(1);
+  a.render();
+  const row = a.activeItems.find((item) => a.text(item).includes("formatter"));
+  row.select();
+  assert.equal(a.messages[0].text, "Disabled formatter.");
+  assert.equal(p.enabled, false);
+  assert.match(a.messages[0].command, /disable formatter@marketplace-01 --scope user --local/);
+  a.render();
+  a.activeItems.find((item) => a.text(item).includes("formatter")).select();
+  assert.equal(a.messages[0].text, "Enabled formatter.");
+  assert.equal(p.enabled, true);
 });
 
 test("Browse only advertises selection for rows with an available checkbox", (t) => {
@@ -294,14 +348,17 @@ test("removing Local restores the surviving Base enablement through Apply", (t) 
   a.execute();
   assert.deepEqual(p.layers, ["base"]);
   assert.deepEqual(p.enabledLayers, { base: false });
-  assert.equal(p.enabled, false);
+  // The command removes a declaration and changes nothing that runs. The difference waits.
+  assert.equal(p.enabled, true);
+  assert.ok(a.pending.includes("user"));
+  assert.ok(a.pendingPlan("user").some((line) => /Disable /.test(line)));
   a.applyScope("user");
   assert.equal(a.pluginView(p).enabled, false);
 });
 test("cold metadata never invents a version", (t) => {
   const a = fixture(t);
   a.go("plugin", { plugin: a.plugins[18] });
-  assert.match(a.render().map(stripTerminalSequences).join("\n"), /Version: unknown/);
+  assert.match(a.render().map(stripTerminalSequences).join("\n"), /Version:\s+unknown/);
   action(a, "Info");
   assert.ok(a.detail.paragraphs.includes("Version: unknown"));
 });

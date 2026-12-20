@@ -73,24 +73,44 @@ const mouse = (button, row, end = "M") => `\x1b[<${button};${SCROLLBAR_COLUMN};$
 try {
   const browser = start("browser", "mixed");
   await browser.wait("review-kit");
+  // Let startup timers expire before checking job control on an idle terminal.
+  await delay(500);
+  const pid = Number(browser.info("#{pane_pid}"));
+  assert.ok(Number.isInteger(pid) && pid > 1);
+  await browser.press("C-z");
+  await delay(250);
+  if (browser.info("#{alternate_on}") === "0") process.kill(pid, "SIGCONT");
+  await browser.wait("review-kit");
+  assert.equal(browser.info("#{mouse_any_flag}"), "1");
   await browser.type("/");
-  await browser.type("review-kit");
+  await browser.type("eview-ki");
+  await browser.press("Home", "r", "End", "t");
+  await browser.wait("⌕ review-kit");
   await browser.press("Enter", "Enter");
-  await browser.wait("Plugin details");
+  await browser.wait("Marketplace: ");
+  // A terminal can report both the key press and the key release.
+  await browser.type("\x1b[13;1:3u");
+  assert.match(browser.screen(), /Marketplace: /);
   await browser.press("Enter");
   await browser.wait("Scope:");
-  await browser.press("Down", "Down", "Space", "Down", "Down", "Down", "Enter");
-  await browser.wait("Install completed.");
+  // Only Project scope has this marketplace, so the form opens on Configuration.
+  await browser.press("Down", "Space", "Down", "Down", "Down", "Enter");
+  await browser.wait("Installed review-kit.");
   assert.match(browser.screen(), /partially installed/);
   await browser.press("Escape");
-  assert.doesNotMatch(browser.screen(), /Install completed/);
+  assert.doesNotMatch(browser.screen(), /Installed review-kit/);
   await browser.press("Right");
   await browser.wait("formatter");
   await browser.type("/");
   await browser.type("review-kit");
   await browser.press("Enter", "Space");
-  await browser.wait("Disable completed.");
+  await browser.wait("Disabled review-kit.");
   assert.match(browser.screen(), /◍ review-kit/);
+  await browser.resize(19);
+  await browser.wait("Resize to at least");
+  await browser.press("Space");
+  await browser.resize(32);
+  await browser.wait("◍ review-kit");
 
   const messages = start("messages", "messages");
   await messages.wait("Messages (100+)");
@@ -120,7 +140,7 @@ try {
   }
 
   process.stdout.write(
-    "PASS keyboard, install, disable, feedback, paging, one-row mouse arrow, thumb drag, resizing in a real terminal\n",
+    "PASS suspend/resume, keyboard, key release, install, disable, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
   );
 } finally {
   run("stop");
