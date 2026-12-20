@@ -541,17 +541,17 @@ These points were not verified in Claude Code:
 
 The scenarios in [`features/hook/idle-notification.feature`](../features/hook/idle-notification.feature) prove these rows:
 
-- `features/hook/idle-notification.feature:9`: a plugin whose `Notification` hook matches `idle_prompt` installs with no reason.
-- `features/hook/idle-notification.feature:53`: a matcher that cannot match `idle_prompt` installs with `{hook matcher mismatch}`.
-- `features/hook/idle-notification.feature:72`: `plugin info` shows one note for that matcher.
-- `features/hook/idle-notification.feature:109`: the hook runs once after a run ends and the terminal stays idle.
-- `features/hook/idle-notification.feature:131`: the hook runs once after a run that ends in an error.
-- `features/hook/idle-notification.feature:153`: a run that you stop with Escape runs no hook.
-- `features/hook/idle-notification.feature:173`: the first key after a run ends cancels the hook.
-- `features/hook/idle-notification.feature:193`: the hook waits while a background run runs, and runs once after it ends.
-- `features/hook/idle-notification.feature:219`: the hook waits while a workflow's child runs on after its workflow returned, and runs once after the child ends.
-- `features/hook/idle-notification.feature:245`: a run in RPC mode runs no hook.
-- `features/hook/idle-notification.feature:262`: a print run exits after its reply. Print mode ends the session after the reply, which stops the clock, so this scenario guards the exit only.
+- `features/hook/idle-notification.feature:10`: a plugin whose `Notification` hook matches `idle_prompt` installs with no reason.
+- `features/hook/idle-notification.feature:54`: a matcher that cannot match `idle_prompt` installs with `{hook matcher mismatch}`.
+- `features/hook/idle-notification.feature:73`: `plugin info` shows one note for that matcher.
+- `features/hook/idle-notification.feature:110`: the hook runs once after a run ends and the terminal stays idle.
+- `features/hook/idle-notification.feature:132`: the hook runs once after a run that ends in an error.
+- `features/hook/idle-notification.feature:154`: a run that you stop with Escape runs no hook.
+- `features/hook/idle-notification.feature:174`: the first key after a run ends cancels the hook.
+- `features/hook/idle-notification.feature:194`: the hook waits while a background run runs, and runs once after it ends.
+- `features/hook/idle-notification.feature:220`: the hook waits while a workflow's child runs on after its workflow returned, and runs once after the child ends.
+- `features/hook/idle-notification.feature:246`: a run in RPC mode runs no hook.
+- `features/hook/idle-notification.feature:263`: a print run prints its reply and exits. Print mode ends the session after the reply, which stops the clock, so this scenario guards the exit only.
 
 The [clock tests](../test/bridges/hooks/idle-clock.test.ts), the [key tests](../test/bridges/hooks/terminal-key.test.ts), and the [idle tests](../test/bridges/hooks/idle-notification.test.ts) cover each state of the clock, each kind of terminal input, the modes, a pi-subagents child, and the delay variable.
 

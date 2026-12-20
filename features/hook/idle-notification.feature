@@ -3,8 +3,9 @@ Feature: Hook idle notification
   A Notification hook installs and stays staged, as Claude Code stages it: with no reason when its matcher admits
   idle_prompt, the one notification type that Pi raises, and with the reason hook matcher mismatch when it cannot.
   The idle notification runs in Pi's terminal after a run ends, a delay later, unless the user acts first. The
-  scenarios set the delay to 1000 ms through its variable, and the idle witness, a harness extension, gives each
-  scenario its end. A script hook that records each run stands in for a plugin's hook.
+  scenario where the user presses a key sets the delay to 2000 ms through its variable, the other terminal and RPC
+  scenarios set it to 1000 ms, and the print scenario keeps the 60-second default. The idle witness, a harness
+  extension, ends each terminal and RPC scenario. A script hook that records each run stands in for a plugin's hook.
 
   Scenario: A plugin whose Notification hook matches idle_prompt installs with no reason
     Given the marketplace "fixtures" is published as a dir source
@@ -259,7 +260,7 @@ Feature: Hook idle notification
     When the user prompts "hello" and waits for the idle witness
     Then the hooks record no runs
 
-  Scenario: A print run with an idle_prompt Notification hook exits after its reply, because the idle clock never keeps pi alive
+  Scenario: A print run with an idle_prompt Notification hook prints its reply and exits
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
