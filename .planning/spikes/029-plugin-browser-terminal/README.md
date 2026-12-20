@@ -159,7 +159,24 @@ that form still requires font verification in Ghostty.
 
 Known on/off states expose one action that changes the current state. Marketplace
 updates and plugin enablement recalculate that action when the target scope
-changes. Autoapply and boolean options use one checkbox.
+changes. Boolean options use one checkbox.
+
+In Settings, open Autoapply. The rows show User and Project. The columns
+show Base and Local. Use the arrow keys to move between cells. Press
+Space or Enter, or click a cell, to cycle through Inherit, On and Off.
+
+The effective value and its source appear below the matrix. Pi uses the
+first explicit value in this order.
+
+1. Project Local
+2. Project Base
+3. User Local
+4. User Base
+
+If Pi does not trust the project, it skips both Project values. If every
+applicable file inherits, Autoapply defaults to Off. Inherit removes the
+key from the sample configuration. The CLI can only set On or Off, so
+Messages shows no command for a return to Inherit.
 
 Bulk controls show one action when all targets share a state, both actions with
 change counts when states are mixed, and neither action when there are no targets.

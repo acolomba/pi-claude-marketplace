@@ -1169,7 +1169,7 @@ export class BrowserPrototype {
           this.target.local = false;
           this.go("autoapply");
         },
-        "Choose scope and configuration",
+        this.autoapplySummary(),
       ),
       this.action(
         "Import · one scope",
@@ -1656,50 +1656,7 @@ export class BrowserPrototype {
           : []),
       ];
     }
-    if (this.page === "autoapply") {
-      const key = `${this.target.scope}:${this.target.local}`;
-      const selected = this.autoapply[key];
-      const effective = this.autoapplyState();
-      return [
-        ...this.options(),
-        this.action(
-          // The box is the value of the chosen configuration. The line under it has the effective one.
-          `[${selected ? "x" : " "}] Autoapply`,
-          () => {
-            const value = !selected;
-            this.autoapply[key] = value;
-            const now = this.autoapplyState();
-            const command = `/claude:plugin autoapply ${value ? "on" : "off"} --scope ${this.target.scope}${this.target.local ? " --local" : ""}`;
-            // The value is written. When another configuration overrides it, the result names
-            // the value that holds (TUI-S48), as the command does.
-            this.notify(
-              `Turned Autoapply ${value ? "on" : "off"} in ${this.scopeName(this.target.scope)} (${this.target.local ? "Local" : "Base"}).` +
-                (now.value === value
-                  ? ""
-                  : ` ${now.scope === this.target.scope ? "" : `${this.scopeName(now.scope)} `}${now.local ? "Local" : "Base"} keeps it ${now.value ? "on" : "off"}.`),
-              false,
-              command,
-            );
-          },
-          selected === undefined
-            ? `Not set here. Effective: ${effective.value ? "on" : "off"} (${effective.source}).`
-            : `Set here: ${selected ? "on" : "off"}. Effective: ${effective.value ? "on" : "off"} (${effective.source}).`,
-        ),
-        this.action("Info", () =>
-          this.go("document", {
-            title: "Info",
-            paragraphs: [
-              `Effective: ${effective.value ? "on" : "off"} (${effective.source})`,
-              ...["project:true", "project:false", "user:true", "user:false"].map((k) => {
-                const [scope, local] = k.split(":");
-                return `[${scope}] ${local === "true" ? "Local" : "Base"}: ${this.autoapply[k] === undefined ? "not set" : this.autoapply[k] ? "on" : "off"}`;
-              }),
-              "Read command: /claude:plugin autoapply",
-            ],
-          }),
-        ),
-      ];
-    }
+    if (this.page === "autoapply") return this.autoapplyItems();
     if (this.page === "message") {
       const m = d.message;
       const subject = m.intent?.detail.subject;
@@ -1817,6 +1774,7 @@ export class BrowserPrototype {
         this.keys("Actions", [
           "i install the Browse selection",
           "Pending shows what Apply will change",
+          "Autoapply: arrows move, Space or Enter cycles",
           "Ctrl+R reload after changes",
           "? this help",
         ]),
@@ -2069,6 +2027,81 @@ export class BrowserPrototype {
       : this.incompatibleScopes.size
         ? [...this.incompatibleScopes]
         : ["project", "user"];
+  }
+  autoapplySummary() {
+    const { value, source } = this.autoapplyState();
+    return `Effective: ${value ? "On" : "Off"} · ${source}`;
+  }
+  autoapplyItems() {
+    // Each column reserves two cells for the cursor and seven for "Inherit".
+    const lead = 10;
+    const stride = 13;
+    const matrixRow = (name, base, local) => name.padEnd(lead) + "  " + base.padEnd(stride) + local;
+    const row = (scope) => {
+      const cell = (local) => {
+        const value = this.autoapply[`${scope}:${local}`];
+        return value === undefined ? "Inherit" : value ? "On" : "Off";
+      };
+      const label = matrixRow(this.scopeList([scope]), cell(false), cell(true));
+      const start = (local) => lead + (local ? stride : 0);
+      return {
+        label,
+        choice: true,
+        rows: () => [label],
+        focused: (accent) => {
+          const at = start(this.target.local);
+          const value = cell(this.target.local);
+          return label.slice(0, at) + accent("❯ " + value) + label.slice(at + 2 + value.length);
+        },
+        shift: (direction) => {
+          this.target.local = direction > 0;
+        },
+        run: () => this.cycleAutoapply(scope, this.target.local),
+        optionAt: (column) =>
+          [false, true].find((local) => column >= start(local) && column < start(local) + 9),
+        pick: (local) => {
+          if (local !== undefined) this.cycleAutoapply(scope, local);
+        },
+      };
+    };
+    return [
+      this.heading(matrixRow("Scope", "Base", "Local")),
+      row("user"),
+      row("project"),
+      this.reference(""),
+      this.heading(this.autoapplySummary()),
+      this.reference(""),
+      this.reference("Apply configuration when Pi starts or reloads."),
+      this.reference("Inherit leaves the setting unset in this file."),
+      this.reference(
+        this.projectTrusted
+          ? "Project overrides User. Local overrides Base."
+          : "Pi ignores Project settings until you trust it.",
+      ),
+    ];
+  }
+  cycleAutoapply(scope, local) {
+    this.target.scope = scope;
+    this.target.local = local;
+    const key = `${scope}:${local}`;
+    const previous = this.autoapply[key];
+    const where = `${this.scopeName(scope)} (${local ? "Local" : "Base"})`;
+    if (previous === false) {
+      // Inherit removes the key. The CLI currently writes only on or off.
+      delete this.autoapply[key];
+      this.notify(`Set Autoapply to Inherit in ${where}.`);
+      return;
+    }
+    const value = previous === undefined;
+    this.autoapply[key] = value;
+    const now = this.autoapplyState();
+    const command = `/claude:plugin autoapply ${value ? "on" : "off"} --scope ${scope}${local ? " --local" : ""}`;
+    let message = `Turned Autoapply ${value ? "on" : "off"} in ${where}.`;
+    if (scope === "project" && !this.projectTrusted)
+      message += " Pi ignores untrusted project settings.";
+    else if (now.value !== value)
+      message += ` ${now.scope === scope ? "" : `${this.scopeName(now.scope)} `}${now.local ? "Local" : "Base"} keeps it ${now.value ? "on" : "off"}.`;
+    this.notify(message, false, command);
   }
   autoapplyState() {
     for (const key of ["project:true", "project:false", "user:true", "user:false"])
@@ -3290,6 +3323,7 @@ export class BrowserPrototype {
     } else if (reading) row = paged ? scrolling : "";
     else if (current?.readOnly)
       row = wide ? "↑ ↓ scroll · Home/End bounds" : "↑↓ scroll · Home/End";
+    else if (this.page === "autoapply") row = "↑ ↓ scope · ← → column · Space/Enter change";
     else if (current?.choice) row = `${arrows} · ← → choose · Space/Enter next`;
     else if (this.page === "filters")
       row =
@@ -3711,22 +3745,25 @@ export class BrowserPrototype {
           sub === 0 && !readOnly && !item.readOnly && this.focus === -1 && this.cursor === index;
         // A plugin row has its name in full weight and the rest dim, focused or not.
         const at = sub === 0 && item.emphasis ? text.indexOf(item.emphasis) : -1;
+        // A matrix puts the cursor beside the focused cell.
         line =
-          (selected ? accent("❯ ") : "  ") +
-          (at !== -1
-            ? text.slice(0, at) +
-              (selected ? accent(item.emphasis) : item.emphasis) +
-              muted(text.slice(at + item.emphasis.length))
-            : item.mark && sub === 0
-              ? // The mark of a failure keeps its color, focused or not.
-                danger(text.slice(0, 1)) + (selected ? accent(text.slice(1)) : text.slice(1))
-              : selected
-                ? accent(text)
-                : item.heading
-                  ? bold(text)
-                  : item.dim
-                    ? muted(text)
-                    : text);
+          selected && item.focused
+            ? "  " + item.focused(accent)
+            : (selected ? accent("❯ ") : "  ") +
+              (at !== -1
+                ? text.slice(0, at) +
+                  (selected ? accent(item.emphasis) : item.emphasis) +
+                  muted(text.slice(at + item.emphasis.length))
+                : item.mark && sub === 0
+                  ? // The mark of a failure keeps its color, focused or not.
+                    danger(text.slice(0, 1)) + (selected ? accent(text.slice(1)) : text.slice(1))
+                  : selected
+                    ? accent(text)
+                    : item.heading
+                      ? bold(text)
+                      : item.dim
+                        ? muted(text)
+                        : text);
         // Every row of an item is one target for the pointer.
         if (!item.readOnly && (!item.choice || sub === 0 || text))
           this.hits.push({

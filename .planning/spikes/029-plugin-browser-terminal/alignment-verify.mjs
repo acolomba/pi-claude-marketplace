@@ -169,15 +169,23 @@ test("Autoapply distinguishes unset and inherited values and respects project tr
     local: false,
     source: "[user] Base",
   });
-  a.target = { scope: "user", local: true };
-  a.go("autoapply");
-  // The box is the value of the chosen configuration, which sets none.
-  const toggle = a.items().find((item) => a.text(item) === "[ ] Autoapply");
-  assert.match(toggle.description, /Not set here\. Effective: on/);
-  action(a, "Info");
-  assert.match(a.detail.paragraphs.join("\n"), /\[user\] Local: not set/);
-  a.back();
-  toggle.run();
+  a.switchTab(5);
+  a.render();
+  a.handleInput("\r");
+  const screen = () => a.render().map(stripTerminalSequences).join("\n");
+  assert.match(screen(), /User +❯ On +Inherit/);
+  assert.match(screen(), /Project +Off +Inherit/);
+  assert.match(screen(), /Effective: On · \[user\] Base/);
+  assert.match(screen(), /ignores Project settings/);
+  a.handleInput("\x1b[C");
+  a.handleInput(" ");
+  assert.match(screen(), /Effective: On · \[user\] Local/);
+  a.handleInput("\x1b[B");
+  a.handleInput(" ");
+  a.handleInput(" ");
+  assert.match(screen(), /Project +Off +❯ Off/);
+  assert.match(screen(), /Effective: On · \[user\] Local/);
+  assert.match(a.messages[0].text, /ignores untrusted project settings/);
   assert.equal(a.autoapply["user:true"], true);
   assert.equal(a.autoapply["user:false"], true);
 });

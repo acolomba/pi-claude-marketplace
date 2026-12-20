@@ -125,6 +125,15 @@ try {
   await pending.wait("Apply User changes");
   assert.match(pending.screen(), /Disable formatter/);
 
+  await pending.press("Right", "Right", "Enter");
+  await pending.wait("Effective: Off · default");
+  await pending.press("Space", "Down", "Right", "Enter", "Space");
+  await pending.wait("Effective: Off · [project] Local");
+  assert.match(pending.screen(), /Project +Inherit +❯ Off/);
+  await pending.press("Space");
+  await pending.wait("Effective: On · [user] Base");
+  assert.match(pending.screen(), /Project +Inherit +❯ Inherit/);
+
   const messages = start("messages", "messages");
   await messages.wait("Messages (100+)");
   assert.equal(messages.info("#{mouse_any_flag}"), "1");
@@ -153,7 +162,7 @@ try {
   }
 
   process.stdout.write(
-    "PASS suspend/resume, keyboard, key release, install, disable, scoped Apply, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
+    "PASS suspend/resume, keyboard, key release, install, disable, scoped Apply, Autoapply inheritance, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
   );
 } finally {
   run("stop");

@@ -753,7 +753,7 @@ test("bulk automatic update actions reflect all-off, mixed, all-on, and empty sc
   a.dispose();
 });
 
-test("selection actions omit no-ops and Autoapply remains one scope-aware toggle", () => {
+test("marketplace selection actions skip no-ops", () => {
   const f = fixture(),
     a = f.app;
   a.go("filters");
@@ -767,26 +767,113 @@ test("selection actions omit no-ops and Autoapply remains one scope-aware toggle
   a.selectedMarkets.clear();
   assert.ok(!inert("Select all marketplaces"));
   assert.ok(inert("Clear marketplace selection"));
-  a.target = { scope: "user", local: false };
-  a.go("autoapply");
-  const toggle = () => a.items().find((item) => /Autoapply/.test(a.text(item)));
-  assert.equal(a.text(toggle()), "[ ] Autoapply");
-  toggle().run();
-  assert.equal(a.text(toggle()), "[x] Autoapply");
-  // Local sets no value, so its box is empty and the line under it has the effective value.
-  a.target.local = true;
-  assert.equal(a.text(toggle()), "[ ] Autoapply");
-  assert.match(toggle().description, /Not set here.*Effective: on/);
-  toggle().run();
-  assert.equal(a.text(toggle()), "[x] Autoapply");
-  assert.equal(a.autoapply["user:true"], true);
-  assert.equal(a.autoapply["user:false"], true);
-  // Base goes off while Local keeps it on, and the result says so.
-  a.target.local = false;
-  toggle().run();
-  assert.equal(a.text(toggle()), "[ ] Autoapply");
-  assert.equal(a.messages[0].text, "Turned Autoapply off in User scope (Base). Local keeps it on.");
+  a.dispose();
+});
+
+test("Autoapply shows four independent values and the winning setting", () => {
+  for (const [columns, rows] of [
+    [60, 20],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", columns, rows);
+    const a = f.app;
+    f.tab(6);
+    f.key("enter");
+    assert.match(
+      f.text(),
+      /Scope +Base +Local\s+User +❯ Inherit +Inherit\s+Project +Inherit +Inherit/,
+    );
+    assert.match(f.text(), /Effective: Off · default/);
+    assert.match(f.text(), /↑ ↓ scope · ← → column · Space\/Enter change/);
+    assert.ok(a.render().every((line) => visibleWidth(line) <= columns));
+    f.key(" ");
+    assert.equal(a.messages[0].command, "/claude:plugin autoapply on --scope user");
+    assert.match(f.text(), /Effective: On · \[user\] Base/);
+    f.key("right");
+    assert.equal(a.messages.length, 1);
+    f.key("enter");
+    f.key(" ");
+    assert.equal(a.messages[0].command, "/claude:plugin autoapply off --scope user --local");
+    assert.match(f.text(), /User +On +❯ Off/);
+    assert.match(f.text(), /Effective: Off · \[user\] Local/);
+    f.key("down");
+    f.key("left");
+    f.key(" ");
+    assert.match(f.text(), /Project +❯ On +Inherit/);
+    assert.match(f.text(), /Effective: On · \[project\] Base/);
+    f.key("right");
+    f.key(" ");
+    f.key(" ");
+    assert.equal(a.messages[0].command, "/claude:plugin autoapply off --scope project --local");
+    assert.match(f.text(), /Effective: Off · \[project\] Local/);
+    f.key(" ");
+    assert.deepEqual(a.autoapply, {
+      "user:false": true,
+      "user:true": false,
+      "project:false": true,
+    });
+    assert.equal(a.messages[0].command, "");
+    assert.equal(a.messages[0].scope, "project");
+    assert.match(f.text(), /Project +On +❯ Inherit/);
+    assert.match(f.text(), /Effective: On · \[project\] Base/);
+    f.key("escape");
+    assert.equal(a.page, "root");
+    assert.match(f.text(), /Effective: On · \[project\] Base/);
+    a.dispose();
+  }
+});
+
+test("Autoapply can restore the default and keep focus across help and resize", () => {
+  const f = fixture();
+  const a = f.app;
+  f.tab(6);
+  for (const k of ["enter", "right", "down", " ", "?", "escape"]) f.key(k);
+  f.size.columns = 60;
+  f.size.rows = 20;
+  assert.match(f.text(), /Project +Inherit +❯ On/);
+  f.key("enter");
+  f.key("enter");
+  assert.deepEqual(a.autoapply, {});
+  assert.match(f.text(), /Effective: Off · default/);
+  assert.equal(a.messages.length, 3);
+  a.dispose();
+});
+
+test("a click changes exactly the Autoapply cell under the pointer", () => {
+  const f = fixture("mixed", 60, 20);
+  const a = f.app;
+  f.tab(6);
+  f.key("enter");
+  const heading = f.text().split("\n")[rowOf(f, "Scope")];
+  const base = heading.indexOf("Base");
+  const local = heading.indexOf("Local");
+  const project = rowOf(f, "Project ");
+  const user = rowOf(f, "User ");
+  click(f, local, project);
+  assert.match(f.text(), /Project +Inherit +❯ On/);
+  assert.deepEqual(a.autoapply, { "project:true": true });
+  click(f, base, user);
+  assert.match(f.text(), /User +❯ On +Inherit/);
+  click(f, local, user);
+  click(f, base, project);
+  assert.deepEqual(a.autoapply, {
+    "user:false": true,
+    "user:true": true,
+    "project:false": true,
+    "project:true": true,
+  });
+  click(f, base, user);
+  assert.equal(
+    a.messages[0].text,
+    "Turned Autoapply off in User scope (Base). Project scope Local keeps it on.",
+  );
   assert.equal(a.messages[0].error, false);
+  click(f, 5, user);
+  assert.equal(a.messages.length, 5);
+  f.key(" ");
+  assert.ok(!("user:false" in a.autoapply));
+  assert.equal(a.messages[0].command, "");
   a.dispose();
 });
 
@@ -2606,15 +2693,8 @@ test("Autoapply says when another configuration overrides the value", () => {
   const f = fixture("mixed", 100, 32),
     a = f.app;
   a.autoapply = { "project:true": true };
-  a.target = { scope: "project", local: false };
-  a.go("autoapply");
-  a.items()
-    .find((item) => /Autoapply$/.test(a.text(item)))
-    .run();
-  // Base sets no value, so the first Space turns it on there.
-  a.items()
-    .find((item) => /Autoapply$/.test(a.text(item)))
-    .run();
+  f.tab(6);
+  for (const k of ["enter", "down", " ", " "]) f.key(k);
   assert.equal(a.autoapply["project:false"], false);
   assert.equal(a.messages[0].error, false);
   assert.equal(
@@ -2898,16 +2978,9 @@ test("a message of a removed marketplace offers neither Retry nor Open marketpla
 test("a long result wraps into the free rows, and pages name the configuration", () => {
   const f = fixture("mixed", 60, 20),
     a = f.app;
-  f.tab(6);
   a.autoapply = { "project:true": true };
-  a.target = { scope: "project", local: false };
-  a.go("autoapply");
-  a.items()
-    .find((item) => /Autoapply$/.test(a.text(item)))
-    .run();
-  a.items()
-    .find((item) => /Autoapply$/.test(a.text(item)))
-    .run();
+  f.tab(6);
+  for (const k of ["enter", "down", " ", " "]) f.key(k);
   const text = f.text().replace(/\s+/g, " ");
   assert.match(text, /Turned Autoapply off in Project scope \(Base\)\. Local keeps it on\./);
   assert.ok(a.render().every((line) => visibleWidth(line) <= 60));

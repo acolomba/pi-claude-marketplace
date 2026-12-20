@@ -96,6 +96,14 @@ try {
     10000,
     "Pi accepts another command after the overlay closes",
   );
+  await press("\x1b[C", "No messages", "Messages after reopening");
+  await press("\x1b[C", "❯ Autoapply", "Settings");
+  await press("\r", "❯ Inherit", "Autoapply matrix");
+  await press(" ", "Effective: On · [user] Base", "enable User Base");
+  await press("\x1b[C", "❯ Inherit", "move to User Local");
+  await press("\r", "Effective: On · [user] Local", "enable User Local");
+  await press(" ", "Effective: Off · [user] Local", "override User Base");
+  await press(" ", "Effective: On · [user] Base", "restore inheritance");
   process.stdout.write(
     shot.lines.join("\n") + "\nPASS prototype loaded and navigated inside real Pi\n",
   );

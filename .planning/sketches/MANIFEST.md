@@ -435,6 +435,11 @@ tool-11.` Only an operation on one named plugin is refused as a whole.
   entry. Apply the full plan for those scopes. Keep Reload available
   independently. Individual decisions are deferred to RECONUI-01 in
   the [backlog](../BACKLOG.md#reconui-01-fine-grained-reconciliation-of-installed-plugins-and-configuration).
+- TUI-S116: In Settings, Autoapply shows User and Project rows with
+  Base and Local columns. Each cell can inherit or explicitly set On
+  or Off. Show the effective value and its source below the matrix.
+  Inherit removes the key in the prototype. The CLI can only set On
+  or Off. The precedence and trust rules remain unchanged.
 
 The separate agent's live observations, documentation references, coverage audit
 and recommendations are in `../spikes/029-plugin-browser-terminal/DESIGN-REVIEW.md`.
