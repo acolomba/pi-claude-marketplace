@@ -1,0 +1,69 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-20T12:49:07.125Z",
+  "session_id": "5b629069-720c-4a99-8948-ece5d9f7b267",
+  "role": null,
+  "role_id": null,
+  "phase": "10",
+  "phase_name": "Skill Frontmatter Hooks",
+  "phase_dir": ".planning/phases/10-skill-frontmatter-hooks",
+  "plan": 9,
+  "task": 3,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": 1,
+      "name": "Remove a skill's once hook after its first successful run",
+      "status": "done",
+      "commit": "314f7ac2"
+    },
+    {
+      "id": 2,
+      "name": "Keep a once hook that did not succeed, spend merged and background copies, arm it again at the next start",
+      "status": "done",
+      "commit": "a7e7efff"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": 3,
+      "name": "Report each spent slot and every drop of a plugin's skill hooks to one listener of the hooks runtime; then the plan SUMMARY and the state",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {
+      "action": "Run /gsd-verify-work 6 (two human items in 06-UAT.md)",
+      "context": "Phase 6 verification is human_needed; the milestone cannot close before it",
+      "blocking": false
+    },
+    {
+      "action": "Review tmp/runtime-gaps-questionable-decisions.md (Phase 10: 10.1 to 10.89 and 10.O1 to 10.O5) and rulings R1 to R25 of 10-CONTEXT.md",
+      "context": "Every ruling was settled autonomously, pending the maintainer's review",
+      "blocking": false
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "A refused skill start ends the skill's earlier start on every branch (R21 follow-up fix a492d14c)",
+      "rationale": "fail closed; a plugin disabled by another Pi process left hooks running",
+      "phase": "10"
+    },
+    {
+      "decision": "A merged (deduped) hook entry takes the last copy's handler and origin, so a command shared by hooks.json and a skill runs as the skill's hook (f4770d7c)",
+      "rationale": "locked decision: the skill's copy wins; consequence logged as 10.78",
+      "phase": "10"
+    },
+    {
+      "decision": "A background once hook is spent only when its spawn started it (a7e7efff)",
+      "rationale": "spawnAndRegister never throws; a failed spawn must spend nothing",
+      "phase": "10"
+    }
+  ],
+  "uncommitted_files": [],
+  "next_action": "Dispatch one gsd-executor (opus) for plan 10-09 Task 3 in mode 'last' (it writes 10-09-SUMMARY.md from tmp/10-09-notes.md and updates STATE/ROADMAP), then run the full `npm run check` for plan 10-09, then plans 10-10 to 10-15.",
+  "context_notes": "Autonomous run of milestone runtime-gaps from phase 6; phases 6 to 9 done, phase 10 at 8 of 15 plans plus two of three tasks of 10-09. One executor per task, one full check per plan. The full check has NOT run on Task 1 and Task 2 of plan 10-09 (focused checks and the commit hook passed). Prompt machinery is saved in tmp/gsd-10-scratch/ (gitignored)."
+}
