@@ -490,11 +490,11 @@ These cancel the wait for the run:
 
 A key typed while the run is still open does not cancel, because the extension listens for keys only after the run ends. A focus report, a mouse report, a terminal's reply, and a key release are not keys, so a switch to another window does not cancel. A paste is a key, and so is a terminal sequence that the extension does not know. The listener never consumes or changes a key, and it keeps nothing of what you type. A key that another extension's terminal listener consumes does not reach it, so that key does not cancel. Reason: Pi gap. Pi stops a key at the first listener that consumes it.
 
-While a background run of pi-subagents runs, the clock waits, as upstream waits for a background agent. When the last background run ends, the delay starts again from that end. When its result starts a new run, the clock starts after that run instead. When the delay ends while a background run runs, no hook runs, and the clock waits for the end of that run and then for a full delay. A run that a workflow launches does not hold the clock on its own, because the workflow's own run or tool call holds it. Without pi-subagents, nothing holds the clock.
+While a background run of pi-subagents runs, the clock waits, as upstream waits for a background agent. When the last background run ends, the delay starts again from that end. When its result starts a new run, the clock starts after that run instead. When the delay ends while a background run runs, no hook runs, and the clock waits for the end of that run and then for a full delay. Every background run that pi-subagents announces holds the clock until it ends. A workflow's child does too, also a child that its workflow does not wait for, which can run on after the workflow's tool call returns. Without pi-subagents, nothing holds the clock.
 
 These limits apply to background runs:
 
-- A background run that never reports its end holds the clock for the rest of the load. No hook runs until `/reload`.
+- A background run whose end never reaches the extension holds the clock for the rest of the load, a workflow's child too. No hook runs until `/reload`.
 - The extension follows at most 256 background runs at a time. When more than 256 run at once, it holds the clock until `/reload`.
 - A background run that started before a `/reload` or a session switch is not seen by the new load, so the clock does not wait for it.
 
@@ -549,8 +549,9 @@ The scenarios in [`features/hook/idle-notification.feature`](../features/hook/id
 - `features/hook/idle-notification.feature:153`: a run that you stop with Escape runs no hook.
 - `features/hook/idle-notification.feature:173`: the first key after a run ends cancels the hook.
 - `features/hook/idle-notification.feature:193`: the hook waits while a background run runs, and runs once after it ends.
-- `features/hook/idle-notification.feature:219`: a run in RPC mode runs no hook.
-- `features/hook/idle-notification.feature:236`: a print run exits after its reply. Print mode ends the session after the reply, which stops the clock, so this scenario guards the exit only.
+- `features/hook/idle-notification.feature:219`: the hook waits while a workflow's child runs on after its workflow returned, and runs once after the child ends.
+- `features/hook/idle-notification.feature:245`: a run in RPC mode runs no hook.
+- `features/hook/idle-notification.feature:262`: a print run exits after its reply. Print mode ends the session after the reply, which stops the clock, so this scenario guards the exit only.
 
 The [clock tests](../test/bridges/hooks/idle-clock.test.ts), the [key tests](../test/bridges/hooks/terminal-key.test.ts), and the [idle tests](../test/bridges/hooks/idle-notification.test.ts) cover each state of the clock, each kind of terminal input, the modes, a pi-subagents child, and the delay variable.
 

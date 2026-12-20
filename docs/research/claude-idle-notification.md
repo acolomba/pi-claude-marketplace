@@ -75,14 +75,17 @@ A side finding: in the first n4 run, interactive 2.1.348 started in auto mode, i
 - pi-subagents sends `subagent:async-started` and `subagent:async-complete` on Pi's event bus `[pi-subagents 0.89.2 src/shared/types.js:8,12]`.
 - The start payload holds `id`, the run id `[pi-subagents 0.89.2 src/runs/background/async-execution.js:1546-1569,2157-2174]`. The end payload holds `runId` and the result's own fields, `triggerTurn` among them `[pi-subagents 0.89.2 src/runs/background/result-watcher.js:555-573]`. pi-subagents' own status reader takes `runId` when it is a string, else `id` `[pi-subagents 0.89.2 src/integrations/herdr-status.js:70-75]`.
 - The start of a run that a workflow launches carries `parentWorkflowRunId`, the id of its workflow `[pi-subagents 0.89.2 src/runs/background/async-execution.js:1567,2173]`.
-- The extension reads `id` and `parentWorkflowRunId` of a start, and `runId`, else `id`, of an end.
+- A workflow waits for a child only when the child's script leaves `async` out. A child whose script sets `async: true` gets no wait, so the workflow's tool call can return while the child still runs `[pi-subagents 0.89.2 src/runs/foreground/subagent-executor.js:4651-4657,3129-3131]`.
+- The end of an awaited child is sent with `id` and `runId` set to the id of its start, and with `awaitedByWorkflow: true` `[pi-subagents 0.89.2 src/runs/foreground/subagent-executor.js:3037-3059,3291]`.
+- A child that its workflow does not await writes its result to the normal results folder, named by the id of its start `[pi-subagents 0.89.2 src/runs/background/async-execution.js:2031-2033]`. The runner writes that id into the result `[pi-subagents 0.89.2 src/runs/background/subagent-runner.js:4740-4742]`. The result watcher then sends the end with `runId` taken from the result's `runId`, else its `id` `[pi-subagents 0.89.2 src/runs/background/result-watcher.js:327-329,555-573]`.
+- The extension reads `id` of a start, and `runId`, else `id`, of an end. A workflow's child counts as any other background run.
 
 ## What this extension does
 
 - After a run ends in Pi's terminal (`agent_settled`), the extension waits 60 seconds. Then it runs the `Notification` hooks whose matcher fires on `idle_prompt`, once (D-RG9-01). A run that ended in an error counts. A run that you stopped with Escape does not. Nothing runs before the first prompt.
 - The wait starts at `agent_settled`, before the `StopFailure` hooks of a failed run, as Claude Code's clock starts at the turn's end (D-RG9-01).
 - The first key after the run ends cancels the wait, and so do a submitted line, a new run, `/reload`, a session switch, and quitting (D-RG9-01). The key listener is added when the run ends, so a key typed while the run is still open does not cancel. It never consumes or changes a key, and it keeps and logs nothing of what you type. A focus report, a mouse report, a terminal's reply, and a key release are not keys. A paste is a key, and so is a sequence that the filter does not know.
-- While a background run of pi-subagents runs, the wait holds. When the last one ends, the delay starts again from that end. If the end wakes a new run, the clock starts again at that run's end instead. A run that a workflow launches does not hold the wait, because its workflow's own run or tool call does (D-RG9-01).
+- While a background run of pi-subagents runs, the wait holds. When the last one ends, the delay starts again from that end. If the end wakes a new run, the clock starts again at that run's end instead. Every background run that pi-subagents announces holds the wait until it ends, a workflow's child too, also one that its workflow does not wait for (D-RG9-01).
 - The extension keeps at most 256 running background runs in its list. After more than 256 run at once, it reads every later state as running, so no idle hook runs until `/reload` (D-RG9-01).
 - The hooks run only in the terminal (`tui`), and only in the main session. RPC, print, and JSON modes run none, and a pi-subagents child runs none (D-RG9-01).
 - The input holds `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `message`, and `notification_type`. The extension ignores every output of the hook, exit 2 too (D-RG9-02).
@@ -98,7 +101,7 @@ A side finding: in the first n4 run, interactive 2.1.348 started in auto mode, i
 - The delay comes from a Pi-only variable, in place of `messageIdleNotifThresholdMs` in Claude Code's global configuration file, which Pi does not have (D-RG9-04).
 - A background run that started before a `/reload` or a session switch is not in the new load's list, so the clock does not wait for it. Reason: each load has its own list, which starts empty.
 - A key that another extension's terminal listener consumes does not reach the idle listener, so it does not cancel the wait. Reason: Pi gap. pi-tui stops a chunk at the first listener that consumes it, and the idle listener comes after the listeners that were there when the run ended.
-- A background run that never reports its end holds the clock for the rest of the load. The extension has no time limit for it.
+- A background run whose end never reaches the extension holds the clock for the rest of the load, a workflow's child too. No idle hook runs until `/reload`. The extension has no time limit for it.
 - Pi raises none of the other notification types, so their hooks never run. Reason: Pi gap. Pi has no source for them: no permission prompt, no elicitation, no event when a sign-in completes, no agent view, no usage-limit wait, and no mods.
 
 ## Not verified
