@@ -7,6 +7,8 @@
   - If only the saved workflow folder is shared, the extension blocks project commands that put workflows there.
   - Neither scope can replace or remove workflows that the other scope owns.
 
+- Internal: added a Claude/Pi TUI review skill that studies both interfaces in sandboxed tmux sessions, and `scripts/init/init.sh` now installs the tui-design skill. (#379)
+
 - The new Pi Claude Marketplace logo in the README adapts to light and dark themes on GitHub and npm. (#378)
 
 - The README gives each marketplace and plugin command its own heading, and its demo now shows `/claude:plugin search`. (#377)
