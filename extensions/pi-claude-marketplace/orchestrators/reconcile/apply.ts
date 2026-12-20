@@ -247,6 +247,7 @@ async function applyMarketplaceRemoves(
         run: opts.run,
         name: op.marketplace,
         completionCache: opts.completionCache,
+        hooksRouting: opts.hooksRouting,
         scope: op.scope,
         cwd: opts.cwd,
         notifications: { mode: "orchestrated" },

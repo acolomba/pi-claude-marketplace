@@ -24,6 +24,7 @@ import {
 import {
   MarketplaceRemoveFailureError,
   removeMarketplace,
+  type RemoveMarketplaceOptions,
   type RemoveMarketplaceOutcome,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/remove.ts";
 import {
@@ -181,6 +182,11 @@ const unreachableCascade: typeof cascadeUnstagePlugin = () => {
   assert.fail("this remove must not unstage any plugin");
 };
 
+const hooksRouting = {
+  removePluginConfigFromCache: () => undefined,
+  rebuildRoutingTables: () => undefined,
+} satisfies RemoveMarketplaceOptions["hooksRouting"];
+
 function marketplaceState(args: {
   readonly cwd: string;
   readonly name: string;
@@ -299,6 +305,7 @@ test("reports a bare-form missing marketplace searched across both scopes withou
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: recordingCompletionCache(invalidations),
     ctx: notification.ctx,
     run: notification.run,
@@ -330,6 +337,7 @@ test("reports an explicit-scope missing marketplace without mutating project sta
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: recordingCompletionCache(invalidations),
     ctx: notification.ctx,
     run: notification.run,
@@ -426,6 +434,7 @@ test("invalidates committed full removal after persistence and before data hygie
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache,
     ctx: notification.ctx,
     run: notification.run,
@@ -477,6 +486,7 @@ test("invalidates a partial removal while retaining failed plugin data", async (
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache,
     ctx: notification.ctx,
     run: notification.run,
@@ -554,6 +564,7 @@ for (const failurePoint of ["names", "plugins"] as const) {
 
     // act
     const outcome = await removeMarketplace({
+      hooksRouting,
       completionCache,
       ctx: notification.ctx,
       run: notification.run,
@@ -584,6 +595,7 @@ test("returns the complete orchestrated missing-marketplace outcome without noti
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -632,6 +644,7 @@ test("prefers the project marketplace in orchestrated bare form", async (testCon
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -665,6 +678,7 @@ test("selects the user marketplace in orchestrated bare form when project is abs
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -748,6 +762,7 @@ for (const sourceCase of SOURCE_CASES) {
 
     // act
     const outcome = await removeMarketplace({
+      hooksRouting,
       completionCache: createCompletionCache(),
       ctx: notification.ctx,
       run: notification.run,
@@ -795,6 +810,7 @@ test("swallows clone garbage-collection failure and safely reports the retry", a
 
   // act
   const firstOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: firstNotification.ctx,
     run: firstNotification.run,
@@ -804,6 +820,7 @@ test("swallows clone garbage-collection failure and safely reports the retry", a
   });
   const retryNotification = notificationBoundary(0);
   const retryOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: retryNotification.ctx,
     run: retryNotification.run,
@@ -870,6 +887,7 @@ test("GLK-03 / D-PL7-05: a held scope lock leaves the removed plugins' clone and
   let outcome: RemoveMarketplaceOutcome | undefined;
   try {
     outcome = await removeMarketplace({
+      hooksRouting,
       completionCache,
       ctx: notification.ctx,
       run: notification.run,
@@ -937,6 +955,7 @@ test("retains the source clone when a forward-compatible recorded kind is unavai
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -995,6 +1014,7 @@ test("LAYER-03: drops only the base layer's declarations while the local layer s
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1056,6 +1076,7 @@ test("leaves the other layer's valid config byte-identical", async (testContext)
 
   // act
   await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1089,6 +1110,7 @@ test("aborts a standalone local remove on invalid target config without leaking 
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1128,6 +1150,7 @@ test("returns an orchestrated invalid-config outcome without notifying or saving
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: recordingCompletionCache(invalidations),
     ctx: notification.ctx,
     run: notification.run,
@@ -1187,6 +1210,7 @@ test("propagates config write failure, preserves state, and converges on retry",
   // act
   try {
     await removeMarketplace({
+      hooksRouting,
       completionCache: recordingCompletionCache(failedInvalidations),
       ctx: firstNotification.ctx,
       run: firstNotification.run,
@@ -1206,6 +1230,7 @@ test("propagates config write failure, preserves state, and converges on retry",
   blockWrite = false;
   const retryNotification = notificationBoundary(1);
   const retryOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: retryNotification.ctx,
     run: retryNotification.run,
@@ -1275,6 +1300,7 @@ test("preserves the state record after state-save failure while retaining commit
   // act
   try {
     await removeMarketplace({
+      hooksRouting,
       completionCache: createCompletionCache(),
       ctx: firstNotification.ctx,
       run: firstNotification.run,
@@ -1294,6 +1320,7 @@ test("preserves the state record after state-save failure while retaining commit
   breakStateSave = false;
   const retryNotification = notificationBoundary(1);
   const retryOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: retryNotification.ctx,
     run: retryNotification.run,
@@ -1405,6 +1432,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
 
   // act
   const firstOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: firstNotification.ctx,
     run: firstNotification.run,
@@ -1427,6 +1455,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
   retry = true;
   const retryNotification = notificationBoundary(1);
   const retryOutcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: retryNotification.ctx,
     run: retryNotification.run,
@@ -1554,6 +1583,7 @@ test("D-PL5-15: a partial failure subtracts every dropped axis, hooks and workfl
 
   // act
   await removeMarketplace({
+    hooksRouting,
     ctx: notification.ctx,
     run: notification.run,
     name: marketplace,
@@ -1598,6 +1628,7 @@ test("WLIF-03: a cascade removal takes every plugin's workflow envelope off disk
 
   // act
   await removeMarketplace({
+    hooksRouting,
     ctx: notification.ctx,
     run: notification.run,
     name: marketplace,
@@ -1639,6 +1670,7 @@ test("WLIF-03: one plugin's cascade failure strands only its own envelope", asyn
 
   // act
   await removeMarketplace({
+    hooksRouting,
     ctx: notification.ctx,
     run: notification.run,
     name: marketplace,
@@ -1691,6 +1723,7 @@ test("returns every orchestrated partial row and preserves agent-conflict resour
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1749,6 +1782,7 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1815,6 +1849,7 @@ test("AFILE-04: marketplace remove over a commented mcp-adapter.json shows the c
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1852,6 +1887,7 @@ test("AFILE-04: a partial marketplace remove still shows the notice", async (tes
 
   // act
   await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1888,6 +1924,7 @@ test("AFILE-04: an orchestrated marketplace remove returns the notice and sends 
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1918,6 +1955,7 @@ test("AFILE-04: an orchestrated partial marketplace remove returns every cascade
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -1974,6 +2012,7 @@ test("AFILE-04: a standalone marketplace remove whose state save fails still sho
 
   // act
   const failure = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx,
     run: runWithNothingLoaded(),
@@ -2008,6 +2047,7 @@ test("AFILE-04: an orchestrated marketplace remove whose state save fails carrie
 
   // act
   const failure = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -2055,6 +2095,7 @@ test("rethrows a state save failure unchanged when no cascade rewrote an MCP con
 
   // act
   const failure = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -2177,6 +2218,7 @@ for (const { title, files, local, expectedMessage } of [
 
     // act
     const outcome = await removeMarketplace({
+      hooksRouting,
       completionCache: createCompletionCache(),
       ctx: notification.ctx,
       run: notification.run,
@@ -2202,6 +2244,7 @@ test("WR-09: an orchestrated remove applies no layer rule and writes no config",
 
   // act
   const outcome = await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -2245,6 +2288,7 @@ async function removeTools(
   cascade: typeof cascadeUnstagePlugin,
 ): Promise<RemoveMarketplaceOutcome | undefined> {
   return await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -2447,6 +2491,7 @@ async function removeToolsWith(
   seams: DependencySeams,
 ): Promise<RemoveMarketplaceOutcome | undefined> {
   return await removeMarketplace({
+    hooksRouting,
     completionCache: createCompletionCache(),
     ctx: notification.ctx,
     run: notification.run,
@@ -2884,4 +2929,180 @@ test("PRUNE-03: a dependency stays while the plugin that declares it fails to un
     toolsState(cwd, pathSource("./tools"), { alpha: pluginRecord(), lib: dependencyRecord() }),
   );
   notification.verifyInteractions();
+});
+
+// D-RG10-02: a remove drops the hooks routes of each plugin whose staged hooks
+// config it took away, so those hooks stop at once, as after an uninstall.
+
+type RouteChange = readonly ["drop", Scope, string, string] | readonly ["rebuild"];
+
+/** A hooks routing that logs each route change, in order. */
+function routeLog(changes: RouteChange[]): RemoveMarketplaceOptions["hooksRouting"] {
+  return {
+    removePluginConfigFromCache: (scope, marketplace, plugin) => {
+      changes.push(["drop", scope, marketplace, plugin]);
+    },
+    rebuildRoutingTables: () => {
+      changes.push(["rebuild"]);
+    },
+  };
+}
+
+/**
+ * A cascade that unstages each plugin with its hooks slot, except the plugins
+ * `failures` names, which fail after dropping what it lists.
+ */
+function hooksCascade(
+  failures: ReadonlyMap<string, CascadeDropped> = new Map(),
+): typeof cascadeUnstagePlugin {
+  return (plugin) => {
+    const dropped = failures.get(plugin);
+    return Promise.resolve(
+      dropped === undefined
+        ? { ok: true, dropped: { ...emptyDropped(), hooks: [plugin] } }
+        : { ok: false, dropped, cause: new Error(`${plugin} denied`) },
+    );
+  };
+}
+
+/** Seeds the project-scope `tools` with explicit records of `plugins`. */
+async function toolsCase(
+  testContext: TestContext,
+  plugins: readonly string[],
+): Promise<{ readonly cwd: string }> {
+  const { cwd, locations } = await projectCase(testContext);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: Object.fromEntries(plugins.map((plugin) => [plugin, pluginRecord()])),
+  });
+  return { cwd };
+}
+
+/** An orchestrated remove of the project-scope `tools`. */
+async function removeToolsRouted(
+  cwd: string,
+  routing: RemoveMarketplaceOptions["hooksRouting"],
+  cascade: typeof cascadeUnstagePlugin,
+  stateTransaction?: RemoveMarketplaceOptions["stateTransaction"],
+): Promise<RemoveMarketplaceOutcome> {
+  const notification = notificationBoundary(0);
+  const outcome = await removeMarketplace({
+    hooksRouting: routing,
+    completionCache: createCompletionCache(),
+    ctx: notification.ctx,
+    run: notification.run,
+    name: "tools",
+    scope: "project",
+    cwd,
+    cascade,
+    declarationIndex: syntheticIndex({}),
+    notifications: { mode: "orchestrated" },
+    ...(stateTransaction !== undefined && { stateTransaction }),
+  });
+  notification.verifyInteractions();
+  return outcome;
+}
+
+test("D-RG10-02: a remove drops the hooks routes of every plugin it unstaged, then rebuilds the tables once", async (testContext) => {
+  // arrange
+  const { cwd } = await toolsCase(testContext, ["alpha", "beta"]);
+  const changes: RouteChange[] = [];
+
+  // act
+  const outcome = await removeToolsRouted(cwd, routeLog(changes), hooksCascade());
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "removed",
+    name: "tools",
+    unstaged: ["alpha", "beta"],
+  });
+  assert.deepStrictEqual(changes, [
+    ["drop", "project", "tools", "alpha"],
+    ["drop", "project", "tools", "beta"],
+    ["rebuild"],
+  ]);
+});
+
+test("D-RG10-02: a remove of a marketplace with no installed plugin changes no hooks route", async (testContext) => {
+  // arrange
+  const { cwd } = await toolsCase(testContext, []);
+  const changes: RouteChange[] = [];
+
+  // act
+  const outcome = await removeToolsRouted(cwd, routeLog(changes), unreachableCascade);
+
+  // assert
+  assert.deepStrictEqual(outcome, { status: "removed", name: "tools", unstaged: [] });
+  assert.deepStrictEqual(changes, []);
+});
+
+test("D-RG10-02: a failed unstage drops the routes of the plugins whose hooks config left and keeps the others", async (testContext) => {
+  // arrange
+  const { cwd } = await toolsCase(testContext, ["alpha", "beta", "gamma"]);
+  const changes: RouteChange[] = [];
+  const failures = new Map([
+    ["alpha", { ...emptyDropped(), skills: ["alpha-skill"] }],
+    ["beta", { ...emptyDropped(), hooks: ["beta"] }],
+  ]);
+
+  // act
+  const outcome = await removeToolsRouted(cwd, routeLog(changes), hooksCascade(failures));
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "partial",
+    name: "tools",
+    unstaged: ["gamma"],
+    failed: [
+      { name: "alpha", reason: "not in manifest" },
+      { name: "beta", reason: "not in manifest" },
+    ],
+  });
+  assert.deepStrictEqual(changes, [
+    ["drop", "project", "tools", "beta"],
+    ["drop", "project", "tools", "gamma"],
+    ["rebuild"],
+  ]);
+});
+
+test("D-RG10-02: a remove whose state save fails still drops the routes of the plugins it unstaged", async (testContext) => {
+  // arrange
+  const { cwd } = await toolsCase(testContext, ["alpha"]);
+  const changes: RouteChange[] = [];
+  const saveFailure = new Error("state save failed");
+
+  // act
+  const failure = await removeToolsRouted(
+    cwd,
+    routeLog(changes),
+    hooksCascade(),
+    failingSave(saveFailure),
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+  // assert
+  assert.strictEqual(failure, saveFailure);
+  assert.deepStrictEqual(changes, [["drop", "project", "tools", "alpha"], ["rebuild"]]);
+});
+
+test("D-RG10-02: a hooks routing failure leaves the remove's outcome as it was", async (testContext) => {
+  // arrange
+  const { cwd } = await toolsCase(testContext, ["alpha"]);
+  const routing = {
+    removePluginConfigFromCache: () => {
+      throw new Error("routing gone");
+    },
+    rebuildRoutingTables: () => undefined,
+  } satisfies RemoveMarketplaceOptions["hooksRouting"];
+
+  // act
+  const outcome = await removeToolsRouted(cwd, routing, hooksCascade());
+
+  // assert
+  assert.deepStrictEqual(outcome, { status: "removed", name: "tools", unstaged: ["alpha"] });
 });

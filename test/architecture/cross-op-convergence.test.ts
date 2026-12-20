@@ -198,6 +198,7 @@ const INVOKERS: Record<string, Invoker> = {
   // marketplace remove. remove.test.ts ATTR-06 S3/S4.
   "marketplace remove": async ({ ctx, run, cwd, mode }) => {
     await removeMarketplace({
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
       completionCache: createCompletionCache(),
       ctx,
       run,

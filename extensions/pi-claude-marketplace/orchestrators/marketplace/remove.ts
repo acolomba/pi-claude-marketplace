@@ -112,6 +112,7 @@ import {
   type MarketplaceLayerVerdict,
 } from "./shared.ts";
 
+import type { HooksRouting } from "../../bridges/hooks/index.ts";
 import type { DeclarationIndex } from "../../domain/dependency-orphans.ts";
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -209,6 +210,12 @@ export interface RemoveMarketplaceOptions {
   readonly scope?: Scope;
   /** Project-scope cwd (ignored for user scope). */
   readonly cwd: string;
+  /**
+   * D-RG10-02: the session's hooks routing. The remove drops the routes of
+   * every plugin whose staged hooks config it removed, its skills' hooks
+   * included, so they stop at once, as after `uninstall`.
+   */
+  readonly hooksRouting: Pick<HooksRouting, "rebuildRoutingTables" | "removePluginConfigFromCache">;
   /**
    * D-12-style injection seam for the per-plugin cascade primitive. Defaults
    * to `cascadeUnstagePlugin` from `./shared.ts`. Tests inject a stub that
@@ -423,12 +430,19 @@ async function cascadePluginsInPlace(args: {
   readonly successfullyUnstaged: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
+  readonly hooksDropped: string[];
 }): Promise<void> {
   const { record, marketplace, locations, cascade, successfullyUnstaged, failedPlugins } = args;
   for (const [pluginName, plugin] of args.entries) {
     // eslint-disable-next-line no-await-in-loop -- each unstage rewrites the shared agents index and mcp-adapter.json
     const outcome = await cascade(pluginName, marketplace, locations, plugin);
     args.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
+    // D-RG10-02: a plugin whose staged hooks config left loses its routes,
+    // also when a later slot of its cascade failed.
+    if (outcome.dropped.hooks.length > 0) {
+      args.hooksDropped.push(pluginName);
+    }
+
     if (outcome.ok) {
       successfullyUnstaged.push(pluginName);
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- record.plugins is a dynamic-key Record<string, ...>.
@@ -841,6 +855,7 @@ async function runRemoveLockBody(args: {
   readonly successfullyUnstaged: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
+  readonly hooksDropped: string[];
   readonly cfgInvalidSentinel: Error;
 }): Promise<RemoveLockResult> {
   const {
@@ -853,6 +868,7 @@ async function runRemoveLockBody(args: {
     successfullyUnstaged,
     failedPlugins,
     mcpConfigNotices,
+    hooksDropped,
     cfgInvalidSentinel,
   } = args;
 
@@ -916,6 +932,7 @@ async function runRemoveLockBody(args: {
     successfullyUnstaged,
     failedPlugins,
     mcpConfigNotices,
+    hooksDropped,
   };
   await cascadePluginsInPlace({ ...removal, entries: plan.entries });
   if (indexResult !== undefined) {
@@ -1241,6 +1258,35 @@ async function runPostRemoveCleanup(args: {
 }
 
 /**
+ * D-RG10-02: drops the routes of each plugin whose staged hooks config the
+ * remove took away, then rebuilds the tables once. A remove that took none
+ * changes no route, so it rebuilds nothing. A routing failure is post-unstage
+ * hygiene: `/reload` routes from the files that remain.
+ */
+function dropRemovedHooks(
+  hooksRouting: RemoveMarketplaceOptions["hooksRouting"],
+  scope: Scope,
+  marketplace: string,
+  plugins: readonly string[],
+): void {
+  if (plugins.length === 0) {
+    return;
+  }
+
+  try {
+    for (const plugin of plugins) {
+      hooksRouting.removePluginConfigFromCache(scope, marketplace, plugin);
+    }
+
+    hooksRouting.rebuildRoutingTables();
+  } catch (err) {
+    hookDebugLog(
+      `post-remove hooks routing drop failed for ${marketplace}: ${errorMessage(err)} -- the removed plugins' hooks stay routed until /reload`,
+    );
+  }
+}
+
+/**
  * RECON-03: returns `RemoveMarketplaceOutcome` in orchestrated mode and
  * `undefined` in standalone mode.
  *
@@ -1321,6 +1367,7 @@ async function runRemoveOutcome(
   const failedPlugins: FailedPluginCascade[] = [];
   const successfullyUnstaged: string[] = []; // plugins whose cascade returned ok:true
   const mcpConfigNotices: McpConfigNotice[] = [];
+  const hooksDropped: string[] = [];
   let removal: RemoveLockResult = { sourceKind: undefined, recordDeleted: false };
 
   // CFG-03 sentinel: a synthetic throw signaling the lock body aborted on an
@@ -1343,6 +1390,7 @@ async function runRemoveOutcome(
           successfullyUnstaged,
           failedPlugins,
           mcpConfigNotices,
+          hooksDropped,
           cfgInvalidSentinel,
         });
       },
@@ -1357,6 +1405,10 @@ async function runRemoveOutcome(
       cfgInvalidSentinel,
       mcpConfigNotices,
     });
+  } finally {
+    // The unstaged files are gone even when the state save failed, so their
+    // routes go on every exit.
+    dropRemovedHooks(opts.hooksRouting, resolved.scope, opts.name, hooksDropped);
   }
 
   await runPostRemoveCleanup({
