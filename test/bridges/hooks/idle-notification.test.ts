@@ -73,21 +73,30 @@ function runCallback(timers: TimerRecord, index: number): void {
 }
 
 // The two members of the subagent bus the clock reads, with a flag the case
-// sets and a wake-up that calls every listener, as the bus does when the last
-// background run ends.
+// sets, an error that a read throws while the case sets one, and a wake-up
+// that calls every listener, as the bus does when the last background run
+// ends.
 interface BackgroundRunsRecord {
   readonly backgroundRuns: IdleNotificationOptions["backgroundRuns"];
   readonly setRunning: (running: boolean) => void;
+  readonly setReadError: (error: Error | undefined) => void;
   readonly wake: () => void;
   readonly listeners: () => number;
 }
 
 function backgroundRunsRecord(): BackgroundRunsRecord {
   let running = false;
+  let readError: Error | undefined;
   const idleListeners = new Set<() => void>();
   return {
     backgroundRuns: {
-      backgroundRunning: () => running,
+      backgroundRunning: () => {
+        if (readError !== undefined) {
+          throw readError;
+        }
+
+        return running;
+      },
       onBackgroundIdle: (listener) => {
         idleListeners.add(listener);
         return () => {
@@ -97,6 +106,9 @@ function backgroundRunsRecord(): BackgroundRunsRecord {
     },
     setRunning: (next) => {
       running = next;
+    },
+    setReadError: (error) => {
+      readError = error;
     },
     wake: () => {
       for (const listener of idleListeners) {
@@ -693,6 +705,48 @@ describe("registerIdleNotification", () => {
       assert.deepStrictEqual(glue.runs, []);
     });
   }
+
+  test("NFR-2: a background run read that throws at a run's end holds the clock and writes one debug line", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const glue = glueUnderTest();
+    glue.bus.setReadError(new Error("bus read refused"));
+
+    // act
+    const returned = settle(glue);
+    const delaysWhileHeld = [...glue.timers.delays];
+    glue.bus.setReadError(undefined);
+    glue.bus.wake();
+
+    // assert
+    assert.strictEqual(returned, undefined);
+    assert.deepStrictEqual(delaysWhileHeld, []);
+    assert.deepStrictEqual(glue.timers.delays, [250]);
+    assert.deepStrictEqual(logged, [
+      "[hooks] Notification: background runs not read: bus read refused",
+    ]);
+  });
+
+  test("NFR-2: a background run read that throws at the fire runs no hook, throws nothing, and writes one debug line", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const glue = glueUnderTest();
+    settle(glue);
+    glue.bus.setReadError(new Error("bus read refused"));
+
+    // act
+    runCallback(glue.timers, 0);
+    await setImmediate();
+    glue.bus.setReadError(undefined);
+    glue.bus.wake();
+
+    // assert
+    assert.deepStrictEqual(glue.runs, []);
+    assert.deepStrictEqual(glue.timers.delays, [250, 250]);
+    assert.deepStrictEqual(logged, [
+      "[hooks] Notification: background runs not read: bus read refused",
+    ]);
+  });
 
   test("D-RG9-01: a background run's end with no run end before it starts no timer", () => {
     // arrange

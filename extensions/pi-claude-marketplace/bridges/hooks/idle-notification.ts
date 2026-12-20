@@ -144,6 +144,22 @@ function keyWatch(): {
   };
 }
 
+// The clock's read of the background runs. The clock reads it at a run's end
+// and in its timer callback, where a throw would reach Node, so a read that
+// throws counts as a running child: the clock holds and no hook runs.
+function readsBackgroundRunning(
+  backgroundRuns: IdleNotificationOptions["backgroundRuns"],
+): () => boolean {
+  return () => {
+    try {
+      return backgroundRuns.backgroundRunning();
+    } catch (error: unknown) {
+      hookDebugLog(`Notification: background runs not read: ${errorMessage(error)}`);
+      return true;
+    }
+  };
+}
+
 // Starts the idle hooks of the kept context and returns before they finish.
 function runIdleHooks(
   pi: ExtensionAPI,
@@ -187,7 +203,7 @@ export function registerIdleNotification(
   const clock = createIdleClock({
     delayMs: options.delayMs,
     timer: options.timer,
-    backgroundRunning: options.backgroundRuns.backgroundRunning,
+    backgroundRunning: readsBackgroundRunning(options.backgroundRuns),
     onFire: () => {
       keys.stop();
       attempt("idle hooks not run", () => {
