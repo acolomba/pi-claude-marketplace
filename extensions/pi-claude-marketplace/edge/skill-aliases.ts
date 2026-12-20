@@ -5,6 +5,7 @@ import {
   createPluginNamesCache,
   loadPluginNames,
 } from "../orchestrators/skill-alias-state.ts";
+import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -23,6 +24,7 @@ import type {
   PluginAliasTarget,
   PluginNamesCache,
 } from "../orchestrators/skill-alias-state.ts";
+import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
 import type {
   SkillInvocationOutcome,
   SkillInvocationRequest,
@@ -180,7 +182,8 @@ function commandAliasResult(name: string, token: string, event: InputEvent): Inp
  * invocation; `extension` input passes through unchanged. D-CF2-02: a command
  * alias becomes the command's own name, for the command invocation handler.
  * FMRUN-04: a skill that forks runs through `forks`, with the inline run as
- * its fallback.
+ * its fallback. D-RG10-01: a skill that runs inline starts its frontmatter
+ * hooks through `startHooks`.
  */
 export function registerSkillAliases(
   pi: ExtensionAPI,
@@ -191,6 +194,7 @@ export function registerSkillAliases(
     request: SkillInvocationRequest,
   ) => Promise<SkillInvocationOutcome> = invokeBridgedSkill,
   createInvocationId: () => string = randomUUID,
+  startHooks: SkillHookStarter = NO_SKILL_HOOK_STARTER,
 ): void {
   // A skill abort is a `usage-error` of the command `skill`, so RPC and JSON
   // clients receive it as a `claude-plugin` entry with that origin.
@@ -262,6 +266,11 @@ export function registerSkillAliases(
     const { fork, settings } = outcome;
     const model = resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId);
     if (fork === undefined) {
+      // D-RG10-01: this `input` handler runs after the hooks bridge's, so the
+      // typed line's own UserPromptSubmit and UserPromptExpansion hooks do not
+      // see the skill's hooks. A fork, its inline fallback, and an abort start
+      // none.
+      await startHooks.start(outcome.hooks, ctx);
       return inline(model);
     }
 

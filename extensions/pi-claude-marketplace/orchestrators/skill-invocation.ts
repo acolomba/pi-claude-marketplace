@@ -67,6 +67,7 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
+import { skillHooksStartOf } from "./skill-hooks.ts";
 
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
@@ -74,6 +75,7 @@ import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
+import type { SkillHooksStart } from "./skill-hooks.ts";
 
 /** One typed invocation of `/skill:<generatedName>` or of an alias of it. */
 export interface SkillInvocationRequest {
@@ -99,13 +101,15 @@ export interface SkillInvocationRequest {
 
 /**
  * What to do with the typed text. An `ok` outcome carries the settings that
- * the skill's frontmatter gives its run (FMRUN-01), and the fork it asks for,
- * whose task comes from the same fill as the text (FMRUN-04).
+ * the skill's frontmatter gives its run (FMRUN-01), the fork it asks for,
+ * whose task comes from the same fill as the text (FMRUN-04), and the start
+ * of its frontmatter hooks (D-RG10-01).
  */
 export type SkillInvocationOutcome =
   | { readonly kind: "not-bridged" }
   | {
       readonly kind: "ok";
+      readonly hooks: SkillHooksStart | undefined;
       readonly text: string;
       readonly settings: RunSettings | undefined;
       readonly fork: ForkInvocation | undefined;
@@ -261,6 +265,7 @@ async function fillSkill(
   const fork = forkFrontmatterOf(parsed.frontmatter);
   return {
     kind: "ok",
+    hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
     text: skillBlock(skill, attached),
     settings: runSettingsOf(parsed.frontmatter),
     fork:

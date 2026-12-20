@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 
 import {
@@ -58,6 +59,8 @@ import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
+import { createSkillHookStarter, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
+import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
 import {
   createTypedExpansionResolver,
   createTypedRefusalResolver,
@@ -161,6 +164,8 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
   });
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
+  // D-RG10-01: a pi-subagents child starts no skill hook.
+  const skillHookStarter = child ? NO_SKILL_HOOK_STARTER : createSkillHookStarter(hooksRouting);
   const completionCache = createCompletionCache();
   // D-PL8-04: one gate per extension runtime. Every `/claude:plugin` command
   // runs through it, so it waits for the background autoupdate step in flight,
@@ -503,7 +508,15 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     },
   );
   registerClaudeMarketplaceTools(pi);
-  registerSkillAliases(pi, runRecord, forks, pluginNames);
+  registerSkillAliases(
+    pi,
+    runRecord,
+    forks,
+    pluginNames,
+    invokeBridgedSkill,
+    randomUUID,
+    skillHookStarter,
+  );
   // FMRUN-04 / R9: the renderer of a fork's result, and the end of every
   // open fork when the session shuts down.
   registerForkOutput(pi, forks);

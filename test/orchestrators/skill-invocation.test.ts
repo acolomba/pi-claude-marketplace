@@ -161,6 +161,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(
@@ -187,6 +188,7 @@ describe("invokeBridgedSkill", () => {
       // assert
       assert.deepStrictEqual(outcome, {
         kind: "ok",
+        hooks: undefined,
         fork: undefined,
         settings,
         text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, `Effort ${filled}.`),
@@ -211,6 +213,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: {
         frontmatter: { agent: undefined, waits: true },
         task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
@@ -232,11 +235,85 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       settings: undefined,
       fork: {
         frontmatter: { agent: undefined, waits: true },
         task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
       },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill whose record holds hooks carries their start with its staged file", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+        'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: {
+        skill: "demo-greet",
+        file: PROJECT_SKILL,
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/pre" }] }],
+        },
+        declared: true,
+      },
+      fork: undefined,
+      settings: undefined,
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill whose frontmatter forks carries no hooks start, whatever hooks it holds", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "context: fork",
+        "background: false",
+        'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+        'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      settings: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill with no hooks key and no record member carries no hooks start", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [RECORD]) };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -252,6 +329,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
@@ -291,6 +369,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
@@ -308,6 +387,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
@@ -324,6 +404,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet everyone."),
@@ -340,6 +421,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, ""),
@@ -361,6 +443,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Hello Ada from New York."),
@@ -385,6 +468,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(
@@ -417,6 +501,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(
@@ -440,6 +525,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: session-1 low"),
@@ -576,6 +662,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(file, skillDir, "Greet Ada."),
@@ -617,6 +704,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ok"),
@@ -639,6 +727,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: \\! `printf pwned`"),
@@ -748,6 +837,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ran"),
@@ -765,6 +855,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text:
@@ -789,6 +880,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "@/work/secret.md"),
@@ -811,6 +903,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(
@@ -845,6 +938,7 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       fork: undefined,
       settings: undefined,
       text: block(
