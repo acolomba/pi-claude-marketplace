@@ -72,6 +72,23 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - **R8, `/new`** is Pi's form of `/clear`. Pi builds each extension again, so the hooks are gone with no code. The session file gets a boundary entry only where a start precedes it.
 - **R9, a call in the same model message** as the skill's read is not covered, as in ruling R13 of Phase 5: a named Pi limit.
 
+### Rulings after the research refresh of 2026-12-20 (R10 to R19)
+
+The research was brought up to date with the code after Phases 5 to 9. These rulings answer its open questions. They were settled autonomously and wait for the maintainer's review. Where a ruling and an earlier section differ, the ruling holds.
+
+- **R10, a skill whose frontmatter forks** registers no hooks on any path: the typed start, the model's read, a fork that ends inline, and a fork that is refused. One test in the start reader covers them all. This is D-RG10-01 read literally, and it is what Claude Code does for such a skill.
+- **R11, a staged skill record written before this phase** has no `hooks` field: a start registers nothing and writes one debug line. The upgrade text names `/claude:plugin reinstall`, or `update` to a new version, not `reset`: the state generation does not change.
+- **R12, the install lines.** One line for each skill in the `[<skill>]` form, beside the other install lines: `[<skill>] hooks: <reason>` for a value that is not a mapping, with the reason of the existing hooks parser, and `[<skill>] hooks: <event> hooks do not run from a skill` for the four events that Claude Code never runs from a skill and for an event name that Claude Code does not know. Neither degrades the plugin (R4).
+- **R13, the origin of a routing entry** is a required field (R7), set in its own mechanical plan. A structure beside the entry does not work, because the dedupe builds new entries.
+- **R14, `once` on a background hook** (`async` or `asyncRewake`): the hook is removed when its process started. Its end cannot be waited for. Not verified in Claude Code.
+- **R15, a plugin installed before this phase whose skill hook now degrades it:** nothing changes at a load. The next `update` or `reinstall` resolves the plugin again and needs `--partial`, as for any plugin that becomes partial. One scenario at `update` pins it.
+- **R16, `info`** lists only the skill hooks that are dropped, through the existing breakdown, not the supported ones.
+- **R17, one skill set at resolve time and at install (R5):** the pure part of skill enumeration (the first-wins naming and the shadowing rule) and the frontmatter parse move to `domain/`, so the resolver and the skills bridge see the same skills. If the move is too large for its plan, the planner may leave it out and record the limit: a duplicate or shadowed skill may then degrade the plugin.
+- **R18, a `hooks` value that is not a mapping** leaves the skill's other run settings (Phase 5) as they are.
+- **R19, the replay at `/reload`** finds each staged skill by its path under the scope's staged skills directory, not through Pi's command list: Pi emits `session_start` before it adds the extension's skills again.
+- **Claude Code's event names:** the repository has no list of them. One table of the 35 names, pinned to the docs page as read on 2026-12-19, goes in `domain/`. The four events that a skill never runs, and every admitted event, are tested against it.
+- **The requirement text:** FMRUN-06 and the Phase 10 success criterion 2 of the roadmap still name `run_plugin_command`. The last plan amends both to "typed, or the model's read of the staged `SKILL.md`", citing D-RG10-01.
+
 </decisions>
 
 <canonical_refs>
