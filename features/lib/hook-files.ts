@@ -722,6 +722,33 @@ export async function publishEntryRecordingHooks(
 }
 
 /**
+ * Writes the skill `skill` of the published plugin `plugin`, whose own
+ * frontmatter declares `hooks` as one event map, and the scripts the table
+ * writes (D-RG10-01). The map is JSON on the line of the `hooks` key, which
+ * YAML reads as a flow mapping.
+ */
+export async function publishSkillRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  skill: string,
+  hooks: readonly RecordingHook[],
+): Promise<void> {
+  const text = [
+    "---",
+    `name: ${skill}`,
+    "description: Runs with its own hooks.",
+    `hooks: ${JSON.stringify(recordingEventMap(hooks))}`,
+    "---",
+    "",
+    "Follow the task.",
+    "",
+  ].join("\n");
+  await writeRecordingFiles(published, plugin, hooks, {
+    [path.join("skills", skill, "SKILL.md")]: text,
+  });
+}
+
+/**
  * Returns the pid that each lifecycle hook's pid file in `harness` holds, in
  * file name order. A script that exited removed its file, and one that was
  * killed left it behind (D-BG-12).
