@@ -346,9 +346,12 @@ function foldRemoveOutcome(
     // them -- no double-billing). Fold `result.unstaged` into the outcome
     // stream so D-22-02 (one indented `(uninstalled)` row per unstaged
     // plugin) holds on the reconcile surface too.
-    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace));
-
-    outcomes.push({ kind: "mp-removed", scope, marketplace, ...carriedMcpConfigNotices(result) });
+    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace), {
+      kind: "mp-removed",
+      scope,
+      marketplace,
+      ...carriedMcpConfigNotices(result),
+    });
     return;
   }
 
