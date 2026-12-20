@@ -341,7 +341,7 @@ The extension reads this variable itself, once, when it loads. It sets the delay
 | ------------------------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS` (pi-only) | --          | A whole number of milliseconds from `1` to `2147483647` replaces the 60-second delay of the `idle_prompt` notification. The extension ignores any other value, an empty value and `0` included, and waits 60 seconds. |
 
-Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its global configuration file, which Pi does not have. A new value takes effect at the next start or `/reload`. A Pi-only delay variable exists so that a test or an operator does not have to wait 60 seconds, as `PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS` does for the background update (D-RG9-04).
+Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its global configuration file, which Pi does not have. The extension reads the variable from Pi's environment when it loads. `/reload` keeps that environment, so set the variable before you start Pi. A Pi-only delay variable exists so that a test or an operator does not have to wait 60 seconds, as `PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS` does for the background update (D-RG9-04).
 
 ## Variables that choose the GitHub transport
 

@@ -498,7 +498,7 @@ These limits apply to background runs:
 - The extension follows at most 256 background runs at a time. When more than 256 run at once, it holds the clock until `/reload`.
 - A background run that started before a `/reload`, a session switch, or a restart of Pi does not hold the clock (D-RG9-01). Reason: pi-subagents gap. pi-subagents announces a run only when it starts the run, and it gives a new load no full list of the runs that still work.
 
-Only Pi's terminal (`tui`) runs the hooks. RPC, print, and JSON modes run none, and a pi-subagents child runs none, as Claude Code runs none in print mode and none in a subagent. The clock never keeps Pi running, so a print run exits after its reply.
+Only Pi's terminal (`tui`) runs the hooks. RPC, print, and JSON modes run none, and a pi-subagents child runs none, as Claude Code runs none in print mode and none in a subagent. The clock's timer never keeps Pi running. In print mode no clock starts, and the run exits after its reply as usual.
 
 The delay is 60 seconds. The Pi-only variable [`PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS`](env-vars.md#variable-that-sets-the-idle-notification-delay) replaces it, and the extension reads it once, when it loads (D-RG9-04).
 
