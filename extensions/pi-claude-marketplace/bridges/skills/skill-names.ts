@@ -44,6 +44,7 @@ const RECORD_SCHEMA = Type.Object({
   names: Type.Array(Type.String()),
   pluginRoot: Type.String(),
   pluginData: Type.String(),
+  hooks: Type.Optional(Type.Unknown()),
 });
 
 const RECORD_VALIDATOR = Compile(RECORD_SCHEMA);
@@ -58,6 +59,11 @@ export interface StoredSkillRecord {
   readonly names: readonly string[];
   readonly pluginRoot: string;
   readonly pluginData: string;
+  /**
+   * D-RG10-02: the raw `hooks` value of the source frontmatter, before the
+   * SK-4 substitution. A record that an earlier release wrote has none.
+   */
+  readonly hooks?: unknown;
 }
 
 /** Hands out a plugin's skill aliases, each to the first skill that claims it. */
@@ -302,10 +308,13 @@ function withoutRecordNode(lines: readonly string[], blockEnd: number): readonly
  * back differs from the one it wrote (T-02-01).
  */
 export function writeSkillRecord(content: string, record: StoredSkillRecord): string {
+  // JSON leaves out an undefined `hooks`, so a record without hooks keeps the
+  // line it had before D-RG10-02.
   const json = JSON.stringify({
     names: record.names,
     pluginRoot: record.pluginRoot,
     pluginData: record.pluginData,
+    hooks: record.hooks,
   });
   const source = content.split("\n");
   const lines = withoutRecordNode(source, frontmatterBlockEnd(source));
@@ -337,5 +346,6 @@ export function readSkillRecord(
     return undefined;
   }
 
-  return { names: value.names, pluginRoot: value.pluginRoot, pluginData: value.pluginData };
+  const record = { names: value.names, pluginRoot: value.pluginRoot, pluginData: value.pluginData };
+  return Object.hasOwn(value, "hooks") ? { ...record, hooks: value.hooks } : record;
 }

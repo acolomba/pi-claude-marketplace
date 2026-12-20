@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { readSkillRecord } from "../../../extensions/pi-claude-marketplace/bridges/skills/skill-names.ts";
 import {
   abortPreparedSkills,
   commitPreparedSkills,
   prepareStageSkills,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/stage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import { SkillFrontmatterNodeError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
@@ -1592,6 +1594,70 @@ describe("prepareStageSkills", () => {
         recordLine(["acme:brief", "brief"], pluginRoot, pluginDataDir) +
         "---\n",
     );
+  });
+
+  test("D-RG10-02: stores the raw hooks in the record while the staged hooks key is substituted", async (t) => {
+    // arrange
+    const rawHooks = {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/check.sh" }],
+        },
+      ],
+    };
+
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "guard",
+      "---\nname: guard\ndescription: Guards\nhooks:\n  PreToolUse:\n    - matcher: Bash\n" +
+        "      hooks:\n        - type: command\n          command: ${CLAUDE_PLUGIN_ROOT}/check.sh\n---\n",
+    );
+
+    // assert
+    const record = { names: ["acme:guard", "guard"], pluginRoot, pluginData: pluginDataDir };
+    assert.ok(
+      stagedBytes.endsWith(
+        `\npi-claude-marketplace: ${JSON.stringify({ ...record, hooks: rawHooks })}\n---\n`,
+      ),
+    );
+    const { frontmatter } = parseFrontmatter(stagedBytes);
+    assert.deepStrictEqual(frontmatter.hooks, {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: `${pluginRoot}/check.sh` }] },
+      ],
+    });
+    assert.deepStrictEqual(readSkillRecord(frontmatter), { ...record, hooks: rawHooks });
+  });
+
+  test("D-RG10-02: stores a hooks key with no value as null", async (t) => {
+    // act
+    const { stagedBytes } = await stageSingleSkill(
+      t,
+      "empty",
+      "---\nname: empty\ndescription: Empty\nhooks:\n---\n",
+    );
+
+    // assert
+    const record = readSkillRecord(parseFrontmatter(stagedBytes).frontmatter);
+    assert.ok(record !== undefined);
+    assert.strictEqual(Object.hasOwn(record, "hooks"), true);
+    assert.strictEqual(record.hooks, null);
+  });
+
+  test("D-RG10-02: stores no hooks for a skill whose frontmatter does not parse", async (t) => {
+    // act
+    const { stagedBytes } = await stageSingleSkill(
+      t,
+      "broken",
+      "---\nname: [unterminated\nhooks: {Stop: []}\n---\n\nBody.\n",
+    );
+
+    // assert
+    const record = readSkillRecord(parseFrontmatter(stagedBytes).frontmatter);
+    assert.ok(record !== undefined);
+    assert.strictEqual(Object.hasOwn(record, "hooks"), false);
   });
 
   test("escapes substituted backslashes in an authored description", async (t) => {

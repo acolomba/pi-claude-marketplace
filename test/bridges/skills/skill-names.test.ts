@@ -9,9 +9,11 @@ import {
   createSkillNameClaims,
   declaresFrontmatterName,
   frontmatterNameAliases,
+  readSkillRecord,
   skillIdentityName,
   writeSkillRecord,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/skill-names.ts";
+import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 async function allocateRoot(t: TestContext): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "skill-names-"));
@@ -333,5 +335,87 @@ describe("writeSkillRecord", () => {
         return true;
       },
     );
+  });
+});
+
+/** The record that `writeSkillRecord` writes into a bare frontmatter, read back by Pi's parser. */
+function writtenRecord(stored: Parameters<typeof writeSkillRecord>[1]): {
+  readonly line: string | undefined;
+  readonly readBack: ReturnType<typeof readSkillRecord>;
+} {
+  const written = writeSkillRecord("---\nname: x\n---\n", stored);
+  return {
+    line: written.split("\n").find((line) => line.startsWith("pi-claude-marketplace: ")),
+    readBack: readSkillRecord(parseFrontmatter(written).frontmatter),
+  };
+}
+
+describe("the hooks member of the skill record (D-RG10-02)", () => {
+  for (const { label, hooks } of [
+    {
+      label: "a mapping with nested arrays",
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "command", command: "check", timeout: 5 }] },
+        ],
+        Stop: [{ hooks: [[["deep"]], []] }],
+      },
+    },
+    { label: "a command with single and double quotes", hooks: { Stop: [`echo 'a' "b" \\"c\\"`] } },
+    { label: "non-ASCII text", hooks: { Stop: ["échec - 失敗 😀"] } },
+    { label: "unexpanded plugin data text", hooks: { Stop: ["${CLAUDE_PLUGIN_DATA}/log"] } },
+    { label: "an empty mapping", hooks: {} },
+    { label: "null", hooks: null },
+    { label: "a string", hooks: "not a mapping" },
+    {
+      label: "line breaks and separators inside a string",
+      hooks: { Stop: ["a\nb\r\nc d\u0085e\u007ff"] },
+    },
+  ]) {
+    test(`D-RG10-02: reads back ${label} as written`, () => {
+      // act
+      const { line, readBack } = writtenRecord({ ...record, hooks });
+
+      // assert
+      assert.strictEqual(line, `pi-claude-marketplace: ${JSON.stringify({ ...record, hooks })}`);
+      assert.deepStrictEqual(readBack, { ...record, hooks });
+    });
+  }
+
+  test("D-RG10-02: reads back a __proto__ key the way the first parse read it", () => {
+    // arrange
+    const { hooks } = parseFrontmatter(
+      '---\nhooks: {"__proto__": {"Stop": [1]}}\n---\n',
+    ).frontmatter;
+
+    // act
+    const { line, readBack } = writtenRecord({ ...record, hooks });
+
+    // assert
+    assert.strictEqual(line, `${recordText.slice(0, -1)},"hooks":{"__proto__":{"Stop":[1]}}}`);
+    assert.deepStrictEqual(readBack, { ...record, hooks });
+    assert.ok(readBack?.hooks !== null && typeof readBack?.hooks === "object");
+    assert.strictEqual(Object.getPrototypeOf(readBack.hooks), Object.prototype);
+    assert.deepStrictEqual(Object.getOwnPropertyDescriptor(readBack.hooks, "__proto__")?.value, {
+      Stop: [1],
+    });
+  });
+
+  test("D-RG10-02: keeps the record line of a record without hooks, and reads it back without the member", () => {
+    // act
+    const { line, readBack } = writtenRecord(record);
+
+    // assert
+    assert.strictEqual(line, recordText);
+    assert.ok(readBack !== undefined);
+    assert.strictEqual(Object.hasOwn(readBack, "hooks"), false);
+  });
+
+  test("D-RG10-02: throws, writing nothing, when the hooks value refers to itself", () => {
+    // arrange
+    const { hooks } = parseFrontmatter("---\nhooks: &loop {Stop: *loop}\n---\n").frontmatter;
+
+    // act & assert
+    assert.throws(() => writtenRecord({ ...record, hooks }), TypeError);
   });
 });

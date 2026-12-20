@@ -331,7 +331,12 @@ async function stageSkill(
   // record already names the parse failure.
   let frontmatterAliases: readonly string[] = [];
   let fieldWarnings: readonly string[] = [];
+  let rawHooks: { readonly hooks?: unknown } = {};
   if (parsed !== undefined) {
+    if (Object.hasOwn(parsed.frontmatter, "hooks")) {
+      rawHooks = { hooks: parsed.frontmatter.hooks };
+    }
+
     fieldWarnings = invocationFieldWarnings(skill.sourceName, parsed.frontmatter);
     content = rewriteFrontmatterName(content, skill.generatedName);
     content = augmentSkillDescription(
@@ -360,11 +365,14 @@ async function stageSkill(
   content = substituteClaudeContent(content, skillVars, context.options);
   // D-CF2-02 / D-CF2-06 / T-02-02: the record goes in last, after every
   // rewrite, so no reference rewrite reads its names. Its `pluginRoot` and
-  // `pluginData` are the values the SK-4 substitution used.
+  // `pluginData` are the values the SK-4 substitution used. D-RG10-02: it
+  // also keeps the raw hooks, read from the source frontmatter above, which
+  // the substitution of the staged `hooks:` key does not reach.
   content = writeSkillRecord(content, {
     names,
     pluginRoot: context.pluginRoot,
     pluginData: context.pluginDataDir,
+    ...rawHooks,
   });
   await writeFile(skillMdPath, content, "utf8");
   await rewriteSupportingMarkdown(stagedDir, skillMdPath, rewriteMarkdown);
