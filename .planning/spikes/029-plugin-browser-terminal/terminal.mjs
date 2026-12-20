@@ -1172,14 +1172,9 @@ export class BrowserPrototype {
         this.autoapplySummary(),
       ),
       this.action(
-        "Import · one scope",
+        "Import",
         () => this.openOperation("import"),
         "Add marketplaces and plugins from Claude Code",
-      ),
-      this.action(
-        "Import · both scopes",
-        () => this.openOperation("import", undefined, true),
-        "Add them in the scopes they have in Claude Code",
       ),
       this.action(
         "Reset · affected scopes",
@@ -1470,6 +1465,23 @@ export class BrowserPrototype {
       ];
     if (this.page === "operation") {
       const op = this.operation();
+      if (op === "import") {
+        const from = (label, scope, description) =>
+          this.action(
+            label,
+            () => {
+              this.target.scope = scope;
+              d.allScopes = scope === undefined;
+              this.execute();
+            },
+            description,
+          );
+        return [
+          from("Import from all scopes", undefined, "Keep each item in its Claude Code scope"),
+          from("Import from Project", "project"),
+          from("Import from User", "user"),
+        ];
+      }
       const fixed = op === "bootstrap";
       if (op === "install" && d.subject?.blocked)
         return [
@@ -1518,7 +1530,6 @@ export class BrowserPrototype {
                     "info --fetch",
                     "prune",
                     "reset",
-                    "import",
                     "apply",
                     "marketplace update",
                   ].includes(op) && !bulkForm,
@@ -3323,6 +3334,8 @@ export class BrowserPrototype {
     } else if (reading) row = paged ? scrolling : "";
     else if (current?.readOnly)
       row = wide ? "↑ ↓ scroll · Home/End bounds" : "↑↓ scroll · Home/End";
+    else if (this.page === "operation" && this.detail.operation === "import")
+      row = `${arrows} · Enter import`;
     else if (this.page === "autoapply") row = "↑ ↓ scope · ← → column · Space/Enter change";
     else if (current?.choice) row = `${arrows} · ← → choose · Space/Enter next`;
     else if (this.page === "filters")

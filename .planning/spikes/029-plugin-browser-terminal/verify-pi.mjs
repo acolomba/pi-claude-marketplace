@@ -104,6 +104,10 @@ try {
   await press("\r", "Effective: On · [user] Local", "enable User Local");
   await press(" ", "Effective: Off · [user] Local", "override User Base");
   await press(" ", "Effective: On · [user] Base", "restore inheritance");
+  await press("\x1b", "❯ Autoapply", "return to Settings");
+  await press("\x1b[B", "❯ Import", "focus Import");
+  await press("\r", "❯ Import from all scopes", "open Import choices");
+  await press("\r", "Imported from Claude Code into both scopes.", "run the default Import");
   process.stdout.write(
     shot.lines.join("\n") + "\nPASS prototype loaded and navigated inside real Pi\n",
   );

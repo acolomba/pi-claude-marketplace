@@ -440,6 +440,10 @@ tool-11.` Only an operation on one named plugin is refused as a whole.
   or Off. Show the effective value and its source below the matrix.
   Inherit removes the key in the prototype. The CLI can only set On
   or Off. The precedence and trust rules remain unchanged.
+- TUI-S117: Settings has one Import menu. Offer direct actions for
+  all scopes, Project and User, with all scopes first. Enter runs the
+  highlighted action. Escape goes back without importing. All scopes
+  omits `--scope` and preserves each item's Claude Code scope.
 
 The separate agent's live observations, documentation references, coverage audit
 and recommendations are in `../spikes/029-plugin-browser-terminal/DESIGN-REVIEW.md`.

@@ -161,6 +161,12 @@ Known on/off states expose one action that changes the current state. Marketplac
 updates and plugin enablement recalculate that action when the target scope
 changes. Boolean options use one checkbox.
 
+Settings has one Import menu. Select the action for all scopes, Project
+or User and press Enter. Escape returns to Settings without importing.
+The default action uses `/claude:plugin import` and keeps each marketplace
+and plugin in its Claude Code scope. The other actions add `--scope project`
+or `--scope user`. The prototype records the command and simulates the result.
+
 In Settings, open Autoapply. The rows show User and Project. The columns
 show Base and Local. Use the arrow keys to move between cells. Press
 Space or Enter, or click a cell, to cycle through Inherit, On and Off.

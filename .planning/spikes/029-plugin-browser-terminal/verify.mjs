@@ -306,7 +306,8 @@ test("installed and unavailable entries cannot be selected for batch install", (
 test("both-scope routes retain the real no-scope command contract", () => {
   const f = fixture();
   // A both-scope action has nothing to choose, so it runs from the row that names it.
-  f.app.openOperation("import", undefined, true);
+  f.tab(6);
+  for (const k of ["down", "enter", "enter"]) f.key(k);
   assert.equal(f.app.page, "root");
   assert.equal(f.app.messages[0].command, "/claude:plugin import");
   f.app.openOperation("apply", undefined, true);
@@ -314,6 +315,80 @@ test("both-scope routes retain the real no-scope command contract", () => {
   assert.deepEqual([...f.app.reloadScopes], ["project", "user"]);
   assert.equal(f.app.messages[0].command, "/claude:plugin apply");
   f.app.dispose();
+});
+
+test("Import runs the chosen scope immediately and restores focus to Settings", () => {
+  for (const [width, height] of [
+    [60, 20],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", width, height);
+    const a = f.app;
+    f.tab(6);
+    f.key("down");
+    assert.match(f.text(), /❯ Import\s*\n\s*Add marketplaces and plugins from Claude Code/);
+    for (const [index, scope] of ["all", "project", "user"].entries()) {
+      f.key("enter");
+      assert.match(f.text(), /❯ Import from all scopes/);
+      assert.match(f.text(), /Enter import/);
+      assert.deepEqual(
+        a.activeItems.map((item) => a.text(item)),
+        ["Import from all scopes", "Import from Project", "Import from User"],
+      );
+      assert.ok(a.activeItems.every((item) => !item.choice && !item.toggle));
+      for (let i = 0; i < index; i++) f.key("down");
+      assert.equal(a.messages.length, index);
+      f.key("enter");
+      assert.equal(a.page, "root");
+      assert.equal(a.tab, 5);
+      assert.equal(a.text(a.activeItems[a.cursor]), "Import");
+      assert.equal(a.messages.length, index + 1);
+      assert.equal(a.messages[0].scope, scope);
+      assert.equal(
+        a.messages[0].command,
+        "/claude:plugin import" + (scope === "all" ? "" : " --scope " + scope),
+      );
+    }
+    a.dispose();
+  }
+});
+
+test("Escape cancels Import and a mouse choice runs only its scope", () => {
+  const f = fixture();
+  const a = f.app;
+  f.tab(6);
+  for (const k of ["down", "enter", "down", "escape"]) f.key(k);
+  assert.equal(a.page, "root");
+  assert.equal(a.messages.length, 0);
+  f.key("enter");
+  const y = rowOf(f, "Import from User");
+  click(f, 6, y);
+  assert.equal(a.messages.length, 0);
+  click(f, 6, y);
+  assert.equal(a.messages[0].command, "/claude:plugin import --scope user");
+  assert.equal(a.page, "root");
+  a.dispose();
+});
+
+test("Retry keeps a failed Import's scope after another import", () => {
+  const f = fixture("failure");
+  const a = f.app;
+  f.tab(6);
+  for (const k of ["down", "enter", "down", "enter"]) f.key(k);
+  assert.match(f.text(), /Import failed/);
+  f.key("up");
+  f.key("enter");
+  assert.equal(a.messages[0].command, "/claude:plugin import");
+  f.tab(5);
+  f.key("down");
+  f.key("enter");
+  assert.match(f.text(), /❯ Retry/);
+  f.key("enter");
+  assert.equal(a.messages[0].command, "/claude:plugin import --scope project");
+  assert.equal(a.messages[0].error, false);
+  assert.equal(a.page, "root");
+  a.dispose();
 });
 
 test("radio clicks select the displayed value, including wrapped scope options", () => {
@@ -1898,10 +1973,8 @@ test("a message keeps a blank row above its actions, and every Settings row is d
   assert.match(lines[retry + 1], /Dismiss message/);
   f.key("escape");
   f.tab(6);
-  for (const label of ["Import · one scope", "Import · both scopes"]) {
-    const item = a.activeItems.find((i) => a.text(i) === label);
-    assert.ok(item.description, `No description: ${label}`);
-  }
+  for (const item of a.activeItems) assert.ok(item.description, a.text(item));
+  assert.equal(a.activeItems.filter((item) => a.text(item).startsWith("Import")).length, 1);
   a.dispose();
 });
 
@@ -2048,7 +2121,8 @@ test("Pending compares both scopes even when no operation marked them as changed
   const f = fixture("mixed");
   const a = f.app;
   a.declarations.delete("formatter@marketplace-01:project");
-  a.openOperation("import", undefined, true);
+  f.tab(6);
+  for (const k of ["down", "enter", "enter"]) f.key(k);
   f.tab(4);
   assert.match(f.text(), /No pending changes/);
   assert.doesNotMatch(f.text(), /Apply /);
@@ -5004,11 +5078,9 @@ test("a bulk autoupdate Retry disappears once all matching marketplaces agree", 
 
 test("confirming a retried Reset returns to Messages and keeps the result open", () => {
   const f = fixture("failure", 60, 20);
+  for (const k of ["left", "down", "down"]) f.key(k);
+  assert.match(f.text(), /❯ Reset · affected scopes/);
   for (const k of [
-    "left",
-    "down",
-    "down",
-    "down",
     "enter",
     "end",
     "enter",
