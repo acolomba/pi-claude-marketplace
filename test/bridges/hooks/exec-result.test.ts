@@ -90,3 +90,12 @@ void ({ kind: "exit", error: "boom" } satisfies HookFailure);
 void ({ kind: "spawn", stderr: "boom" } satisfies HookFailure);
 // @ts-expect-error hook failures have a closed discriminant set
 void ({ kind: "timeout", error: "boom" } satisfies HookFailure);
+
+void ({ kind: "noop", succeeded: true } satisfies HookExecResult);
+void ({ kind: "mutate", additionalContext: "set up", succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a run that is no success carries no mark
+void ({ kind: "noop", succeeded: false } satisfies HookExecResult);
+// @ts-expect-error a block is never the success that removes a once hook
+void ({ kind: "block", succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a stop is never the success that removes a once hook
+void ({ kind: "stop", succeeded: true } satisfies HookExecResult);

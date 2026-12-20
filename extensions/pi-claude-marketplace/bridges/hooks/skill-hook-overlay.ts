@@ -16,7 +16,12 @@ import type { HooksConfig } from "../../domain/components/hooks.ts";
 import type { AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { HookOrigin, RoutingStateOperations, SkillHookShare } from "./routing-state.ts";
+import type {
+  HookOrigin,
+  RoutingEntry,
+  RoutingStateOperations,
+  SkillHookShare,
+} from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
 /** One start of a plugin skill's hooks. */
@@ -45,7 +50,9 @@ export type SkillHooksStartOutcome =
   | { readonly kind: "none"; readonly reason: string }
   | { readonly kind: "invalid"; readonly reason: string };
 
-function shareKey(input: SkillHooksInput): string {
+function shareKey(
+  input: Pick<SkillHooksInput, "scope" | "marketplace" | "pluginId" | "skill">,
+): string {
   return [input.scope, input.marketplace, input.pluginId, input.skill].join("\x00");
 }
 
@@ -157,6 +164,51 @@ export function dropProjectSkillHooks(
       dropPluginSkillHooks(runtime, share.scope, share.marketplace, share.pluginId);
     }
   }
+}
+
+type SkillHookOrigin = Extract<HookOrigin, { readonly kind: "skill" }>;
+
+function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
+  return (
+    origin.kind === "skill" &&
+    origin.start === spent.start &&
+    origin.group === spent.group &&
+    origin.handler === spent.handler
+  );
+}
+
+/**
+ * D-RG10-03: removes the hook of `entry` after a successful run when its
+ * skill declared it with `once: true`. The slot joins the share's spent set,
+ * so a rebuild leaves it out too, and the share keeps its place in the start
+ * order. A plugin hook is never removed (D-CF5-17). Only the start whose hook
+ * ran is spent: after a later start of the skill, or after the plugin's shares
+ * were dropped, the share found holds another start, and the later start's
+ * hook stays armed (D-RG10-03).
+ */
+export function spendOnceHooks(
+  runtime: Pick<HooksRuntime, "skillHookShares" | "getRoutingBucket" | "setRoutingBucket">,
+  entry: RoutingEntry,
+): void {
+  const origin = entry.origin;
+  if (origin.kind !== "skill" || entry.handlerDecl.once !== true) {
+    return;
+  }
+
+  const key = shareKey({ ...entry, skill: origin.skill });
+  const share = runtime.skillHookShares.get(key);
+  const slot = `${entry.claudeEvent}|${origin.group}|${origin.handler}`;
+  if (share?.start !== origin.start || share.spent.has(slot)) {
+    return;
+  }
+
+  runtime.skillHookShares.set(key, { ...share, spent: new Set([...share.spent, slot]) });
+  runtime.setRoutingBucket(
+    entry.claudeEvent,
+    runtime
+      .getRoutingBucket(entry.claudeEvent)
+      .filter((routed) => !isSameSlot(routed.origin, origin)),
+  );
 }
 
 /** D-RG10-03: the origin of each routed hook of `share`, by its slot. */

@@ -11,6 +11,7 @@ import {
   showOutcomeNotices,
   toolResultCompositeHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
   compileIfPredicate,
   MATCH_ALL_IF,
@@ -31,6 +32,7 @@ import type {
   CompositeReturnFor,
   HookExecutor,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { ClaudeSessionEndEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-end.ts";
@@ -38,6 +40,7 @@ import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-mark
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 import type {
   BucketAEvent,
   SessionStartSource,
@@ -3948,6 +3951,199 @@ describe("hook dedupe (D-CF5-10)", () => {
       { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
       { pluginId: "demo", rawMatcher: "Bash", timeout: 9, origin: skillOrigin },
       { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+    ]);
+  });
+});
+
+describe("once hooks of a skill (D-RG10-03)", () => {
+  const onceHooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [
+          { type: "command", command: "setup", once: true },
+          { type: "command", command: "guard" },
+        ],
+      },
+    ],
+  };
+
+  function skillStart(runtime: HooksRuntime): SkillHooksInput {
+    return {
+      scope: "user",
+      marketplace: "dispatch-catalog",
+      pluginId: "demo",
+      skill: "review",
+      resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
+      options: resolveOptions(undefined),
+      hooks: onceHooks,
+      cwd: "/workspace/once",
+      drops: runtime.pluginHookDrops(),
+    };
+  }
+
+  function startedRouting(): { readonly runtime: HooksRuntime; readonly routing: HooksRouting } {
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () => Promise.reject(new Error("no hooks file is read")),
+    });
+    routing.startSkillHooks(skillStart(runtime));
+    return { runtime, routing };
+  }
+
+  function preToolUseHandler(
+    runtime: HooksRuntime,
+    executor: HookExecutor,
+  ): (event: ToolCallEvent) => Promise<unknown> {
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      executor,
+    );
+    return (event) => handler(event, createExtensionContext("/workspace/once"));
+  }
+
+  /** An executor that holds each hook's run until the case finishes it by its command. */
+  function createCommandHeldExecutor(started: string[]): {
+    readonly executor: HookExecutor;
+    readonly finish: (command: string, result: HookExecResult) => void;
+  } {
+    const pending = new Map<string, (result: HookExecResult) => void>();
+    return {
+      executor: (entry) => {
+        const command = String(entry.handlerDecl.command);
+        started.push(command);
+        return new Promise((resolve) => {
+          pending.set(command, resolve);
+        });
+      },
+      finish: (command, result) => {
+        finishDeferredExecution(pending.get(command), result);
+      },
+    };
+  }
+
+  function routedSkillHooks(runtime: HooksRuntime): unknown[] {
+    return runtime
+      .getRoutingBucket("PreToolUse")
+      .map((entry) => [
+        entry.handlerDecl.command,
+        entry.origin.kind === "skill" && entry.origin.start,
+      ]);
+  }
+
+  function spentSlots(runtime: HooksRuntime): unknown[] {
+    return Array.from(runtime.skillHookShares.values(), (share) => [
+      share.start,
+      Array.from(share.spent),
+    ]);
+  }
+
+  test("D-RG10-03: runs a skill's once hook for the first event only, after its run succeeded", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const ran: string[] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      ran.push(String(entry.handlerDecl.command));
+      return Promise.resolve({ kind: "noop", succeeded: true });
+    });
+
+    // act
+    await runEvent(createToolCallEvent());
+    await runEvent(createToolCallEvent());
+
+    // assert
+    assert.deepStrictEqual(ran, ["setup", "guard", "guard"]);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
+
+  test("D-RG10-03: keeps a skill's once hook whose run is not marked as a success", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const ran: string[] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      ran.push(String(entry.handlerDecl.command));
+      return Promise.resolve({ kind: "noop" });
+    });
+
+    // act
+    await runEvent(createToolCallEvent());
+    await runEvent(createToolCallEvent());
+
+    // assert
+    assert.deepStrictEqual(ran, ["setup", "guard", "setup", "guard"]);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, []]]);
+  });
+
+  test("D-RG10-03: a spend during an event leaves the event's other hooks running and folded", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const started: string[] = [];
+    const held = createCommandHeldExecutor(started);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    held.finish("setup", { kind: "noop", succeeded: true });
+    await settleStartedHooks();
+    const bucketAfterSpend = routedSkillHooks(runtime);
+    held.finish("guard", { kind: "block", reason: "not now" });
+    const output = await pending;
+
+    // assert
+    assert.deepStrictEqual(started, ["setup", "guard"]);
+    assert.deepStrictEqual(bucketAfterSpend, [["guard", 1]]);
+    assert.deepStrictEqual(output, {
+      block: true,
+      reason: "PreToolUse:Bash hook error: not now",
+    });
+  });
+
+  test("D-RG10-03: a run that ends after a rebuild that kept the share, with the generation advanced, spends its slot", async () => {
+    // arrange
+    const { runtime, routing } = startedRouting();
+    const held = createCommandHeldExecutor([]);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    runtime.advanceGeneration();
+    routing.rebuildRoutingTables();
+    held.finish("setup", { kind: "noop", succeeded: true });
+    held.finish("guard", { kind: "noop", succeeded: true });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
+
+  test("D-RG10-03: a run that ends after a second start of the skill leaves the new start armed", async () => {
+    // arrange
+    const { runtime, routing } = startedRouting();
+    const started: string[] = [];
+    const held = createCommandHeldExecutor(started);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    routing.startSkillHooks(skillStart(runtime));
+    held.finish("setup", { kind: "noop", succeeded: true });
+    held.finish("guard", { kind: "noop", succeeded: true });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [[2, []]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [
+      ["setup", 2],
+      ["guard", 2],
     ]);
   });
 });

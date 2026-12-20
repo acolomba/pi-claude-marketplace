@@ -46,6 +46,11 @@
 // exec layer and the wire protocol set it, and only the failure notices read
 // it. A block, a mutation, and a stop decide something, so they carry none.
 //
+// A `noop` or a `mutate` of a skill's hook may also carry `succeeded`: the
+// run counts as the success that removes a `once` hook (D-RG10-03). Only the
+// exec layer sets it. Its absence means no success, so a writer that forgets
+// it keeps the hook.
+//
 // The union is a pure leaf -- no imports, no module-level state. NFR-7
 // (discriminated unions + exhaustive `kind` switches with no default arm)
 // drives the shape: any future arm requires updating every `kind`-switch
@@ -88,6 +93,8 @@ export type HookExecResult =
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;
       readonly failure?: HookFailure;
+      /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
+      readonly succeeded?: true;
     }
   | {
       kind: "block";
@@ -109,6 +116,8 @@ export type HookExecResult =
       permissionDecisionReason?: string;
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;
+      /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
+      readonly succeeded?: true;
     }
   | {
       kind: "stop";

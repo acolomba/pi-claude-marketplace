@@ -518,6 +518,7 @@ function makeEntry(
     readonly asyncRewake?: boolean;
     readonly async?: unknown;
     readonly onFailure?: string;
+    readonly origin?: RoutingEntry["origin"];
   } = {},
 ): RoutingEntry {
   const handlerDecl = {
@@ -541,7 +542,7 @@ function makeEntry(
     rawMatcher: "",
     handlerDecl,
     declarationIndex: 4,
-    origin: PLUGIN_HOOK_ORIGIN,
+    origin: input.origin ?? PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -2166,7 +2167,7 @@ test("D-RG10-03: spawns a skill hook with the plugin root and the project direct
 
   // assert
   const environment = call.options.env ?? {};
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
   assert.deepStrictEqual(
     {
       root: environment.CLAUDE_PLUGIN_ROOT,
@@ -2217,6 +2218,77 @@ test("D-RG10-03: fails a skill hook that names the plugin data directory as a ru
     failure: { kind: "run", error: SKILL_DATA_REFUSAL_MESSAGE },
   });
   assert.deepStrictEqual(processBoundary.calls, []);
+});
+
+describe("once success (D-RG10-03)", () => {
+  test("D-RG10-03: marks a skill hook's quiet exit 0 as a success", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      (child) => child.close(0),
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
+  });
+
+  test("D-RG10-03: marks a skill hook's mutation with exit 0 as a success", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write(
+          '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}',
+        );
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "mutate",
+      permissionDecision: "allow",
+      succeeded: true,
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook that blocks through JSON with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"decision":"block","reason":"not yet"}');
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "block", reason: "not yet" });
+  });
+
+  test("D-CF5-17: gives a plugin hook's quiet exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(t, { command: "setup" }, (child) => child.close(0));
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  });
+
+  test("D-CF5-17: gives a plugin hook's mutation with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(t, { command: "setup" }, async (child) => {
+      child.stdout?.write(
+        '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}',
+      );
+      await child.close(0);
+    });
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "mutate", permissionDecision: "allow" });
+  });
 });
 
 test("blocks a hook that exits 1 when onFailure is block", async (t) => {

@@ -211,10 +211,38 @@ export async function dispatchHookExec(
 }
 
 /**
+ * D-RG10-03: `result`, marked `succeeded` when the run removes a skill's
+ * `once` hook: it started, ended within its time, exited with 0, and neither
+ * failed, blocked, nor stopped the run. A plugin hook's run is never marked
+ * (D-CF5-17).
+ */
+function withOnceSuccess(
+  entry: RoutingEntry,
+  facts: HookExitFacts,
+  result: HookExecResult,
+): HookExecResult {
+  if (
+    entry.origin.kind !== "skill" ||
+    facts.startFailed ||
+    facts.timedOut ||
+    facts.exitCode !== 0
+  ) {
+    return result;
+  }
+
+  if (result.kind === "mutate" || (result.kind === "noop" && result.failure === undefined)) {
+    return { ...result, succeeded: true };
+  }
+
+  return result;
+}
+
+/**
  * The result a sync hook settles with: the onFailure block when there is one,
- * else what the wire protocol read. A PostCompact result also carries how the
- * hook ended, for the notice after `/compact` (D-BG-503); every other event's
- * result is returned as it is.
+ * else what the wire protocol read, marked when it removes a `once` hook
+ * (D-RG10-03). A PostCompact result also carries how the hook ended, for the
+ * notice after `/compact` (D-BG-503); every other event's result is returned
+ * as it is.
  */
 function endedResult(
   entry: RoutingEntry,
@@ -222,7 +250,7 @@ function endedResult(
   answer: HookExecResult,
   failure: HookExecResult | undefined,
 ): HookExecResult {
-  const result = failure ?? answer;
+  const result = withOnceSuccess(entry, facts, failure ?? answer);
   if (entry.claudeEvent !== "PostCompact") {
     return result;
   }

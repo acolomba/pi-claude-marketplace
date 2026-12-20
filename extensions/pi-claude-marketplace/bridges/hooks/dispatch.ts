@@ -106,6 +106,7 @@ import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.t
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
+import { spendOnceHooks } from "./skill-hook-overlay.ts";
 import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
 
 import type { BucketAEvent, DispatchableEvent } from "../../domain/components/hook-events.ts";
@@ -273,7 +274,17 @@ async function runHooks(
 ): Promise<BucketOutcome[] | undefined> {
   const capturedGeneration = runtime.currentGeneration();
   const outcomes = await Promise.all(
-    hooks.map(async (entry) => ({ entry, result: await run(entry) })),
+    hooks.map(async (entry) => {
+      const result = await run(entry);
+      // D-RG10-03: the spend reads no generation. It compares the share's start
+      // with the entry's, so a rebuild that keeps the share still spends the
+      // hook that ran, and a run of an earlier start never spends a later one.
+      if ("succeeded" in result) {
+        spendOnceHooks(runtime, entry);
+      }
+
+      return { entry, result };
+    }),
   );
   return capturedGeneration === runtime.currentGeneration() ? outcomes : undefined;
 }

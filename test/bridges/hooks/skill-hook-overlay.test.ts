@@ -2,19 +2,29 @@ import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { describe, test } from "node:test";
 
-import { createRoutingStateOperations } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import {
+  createRoutingStateOperations,
+  PLUGIN_HOOK_ORIGIN,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   dropPluginSkillHooks,
   dropProjectSkillHooks,
   endSkillHookShares,
   skillHookOrigin,
+  spendOnceHooks,
   storeSkillHooks,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
-import type { SkillHookShare } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type {
+  RoutingEntry,
+  SkillHookShare,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 
 const PRE_TOOL_HOOKS = {
@@ -367,6 +377,226 @@ describe("endSkillHookShares", () => {
     // assert
     assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), kept);
     assert.strictEqual(runtime.drops(), 0);
+  });
+});
+
+const ONCE_HOOKS = {
+  PreToolUse: [
+    {
+      matcher: "Bash",
+      hooks: [
+        { type: "command", command: "setup", once: true },
+        { type: "command", command: "guard" },
+      ],
+    },
+  ],
+};
+
+/** A runtime whose routing holds a plugin hook and the started share of `review`. */
+function startedOnceRuntime(hooks: unknown = ONCE_HOOKS): {
+  readonly runtime: HooksRuntime;
+  readonly routing: ReturnType<typeof createHooksRouting>;
+} {
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, {
+    readHooksJson: () => Promise.reject(new Error("no hooks file is read")),
+  });
+  routing.startSkillHooks(skillInput({ hooks }));
+  runtime.setRoutingBucket("PreToolUse", [pluginOnceEntry(), ...preToolUse(runtime)]);
+  return { runtime, routing };
+}
+
+function pluginOnceEntry(): RoutingEntry {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId: "demo",
+    resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
+    claudeEvent: "PreToolUse",
+    matcher: { kind: "match-all" },
+    rawMatcher: "",
+    handlerDecl: { type: "command", command: "plugin-setup", once: true },
+    declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+}
+
+function preToolUse(runtime: HooksRuntime): readonly RoutingEntry[] {
+  return runtime.getRoutingBucket("PreToolUse");
+}
+
+function routedHook(runtime: HooksRuntime, command: string): RoutingEntry {
+  const entry = preToolUse(runtime).find((routed) => routed.handlerDecl.command === command);
+  if (entry === undefined) {
+    throw new Error(`no routed hook runs ${command}`);
+  }
+
+  return entry;
+}
+
+function routedCommands(runtime: HooksRuntime): unknown[] {
+  return preToolUse(runtime).map((entry) => [entry.handlerDecl.command, entry.origin]);
+}
+
+function spentSlots(runtime: HooksRuntime): unknown[] {
+  return Array.from(runtime.skillHookShares.values(), (share) => [
+    share.skill,
+    share.start,
+    Array.from(share.spent),
+  ]);
+}
+
+const SKILL_SETUP = { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 } as const;
+const SKILL_GUARD = { kind: "skill", skill: "review", start: 1, group: 0, handler: 1 } as const;
+
+describe("spendOnceHooks", () => {
+  test("D-RG10-03: spends the slot of a skill's once hook and takes only its entry out of the bucket", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    routing.startSkillHooks(skillInput({ skill: "audit", hooks: ONCE_HOOKS }));
+    runtime.setRoutingBucket("PreToolUse", [
+      pluginOnceEntry(),
+      routedHook(runtime, "setup"),
+      routedHook(runtime, "guard"),
+    ]);
+
+    // act
+    spendOnceHooks(runtime, routedHook(runtime, "setup"));
+
+    // assert
+    assert.deepStrictEqual(routedCommands(runtime), [
+      ["plugin-setup", PLUGIN_HOOK_ORIGIN],
+      ["guard", SKILL_GUARD],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      ["review", 1, ["PreToolUse|0|0"]],
+      ["audit", 2, []],
+    ]);
+  });
+
+  test("D-RG10-03: keeps the spent slots of the share when it spends another", () => {
+    // arrange
+    const hooks = {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            { type: "command", command: "setup", once: true },
+            { type: "command", command: "seed", once: true },
+          ],
+        },
+      ],
+    };
+    const { runtime } = startedOnceRuntime(hooks);
+    spendOnceHooks(runtime, routedHook(runtime, "setup"));
+
+    // act
+    spendOnceHooks(runtime, routedHook(runtime, "seed"));
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [
+      ["review", 1, ["PreToolUse|0|0", "PreToolUse|0|1"]],
+    ]);
+    assert.deepStrictEqual(routedCommands(runtime), [["plugin-setup", PLUGIN_HOOK_ORIGIN]]);
+  });
+
+  for (const { title, entryOf } of [
+    {
+      title: "a skill hook without once",
+      entryOf: (runtime: HooksRuntime): RoutingEntry => routedHook(runtime, "guard"),
+    },
+    {
+      title: "a skill hook whose once is the text true",
+      entryOf: (runtime: HooksRuntime): RoutingEntry => ({
+        ...routedHook(runtime, "setup"),
+        handlerDecl: { type: "command", command: "setup", once: "true" },
+      }),
+    },
+    {
+      title: "a plugin hook with once (D-CF5-17)",
+      entryOf: (runtime: HooksRuntime): RoutingEntry => routedHook(runtime, "plugin-setup"),
+    },
+  ]) {
+    test(`D-RG10-03: spends nothing for ${title}`, () => {
+      // arrange
+      const { runtime } = startedOnceRuntime();
+      const bucket = preToolUse(runtime);
+
+      // act
+      spendOnceHooks(runtime, entryOf(runtime));
+
+      // assert
+      assert.deepStrictEqual(preToolUse(runtime), bucket);
+      assert.deepStrictEqual(spentSlots(runtime), [["review", 1, []]]);
+    });
+  }
+
+  test("D-RG10-03: a run of an earlier start leaves a later start of the skill armed", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    const earlier = routedHook(runtime, "setup");
+    routing.startSkillHooks(skillInput({ hooks: ONCE_HOOKS }));
+    const bucket = preToolUse(runtime);
+
+    // act
+    spendOnceHooks(runtime, earlier);
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [["review", 2, []]]);
+    assert.deepStrictEqual(preToolUse(runtime), bucket);
+    assert.deepStrictEqual(routedCommands(runtime), [
+      ["setup", { ...SKILL_SETUP, start: 2 }],
+      ["guard", { ...SKILL_GUARD, start: 2 }],
+    ]);
+  });
+
+  test("D-RG10-03: a run that ends after the plugin's shares were dropped and the skill started again spends nothing", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    const earlier = routedHook(runtime, "setup");
+    routing.removePluginConfigFromCache("user", "catalog", "demo");
+    routing.startSkillHooks(skillInput({ hooks: ONCE_HOOKS, drops: runtime.pluginHookDrops() }));
+    const bucket = preToolUse(runtime);
+
+    // act
+    spendOnceHooks(runtime, earlier);
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [["review", 2, []]]);
+    assert.deepStrictEqual(preToolUse(runtime), bucket);
+  });
+
+  test("D-RG10-03: a run whose share is gone spends nothing", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    const earlier = routedHook(runtime, "setup");
+    routing.endSkillHooks("user", "review");
+    runtime.setRoutingBucket("PreToolUse", [earlier]);
+
+    // act
+    spendOnceHooks(runtime, earlier);
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
+    assert.deepStrictEqual(routedCommands(runtime), [["setup", SKILL_SETUP]]);
+  });
+
+  test("D-RG10-03: a slot that is spent already changes nothing", () => {
+    // arrange
+    const { runtime } = startedOnceRuntime();
+    const setup = routedHook(runtime, "setup");
+    spendOnceHooks(runtime, setup);
+    const share = Array.from(runtime.skillHookShares.values())[0];
+    runtime.setRoutingBucket("PreToolUse", [setup]);
+
+    // act
+    spendOnceHooks(runtime, setup);
+
+    // assert
+    assert.strictEqual(Array.from(runtime.skillHookShares.values())[0], share);
+    assert.deepStrictEqual(routedCommands(runtime), [["setup", SKILL_SETUP]]);
   });
 });
 
