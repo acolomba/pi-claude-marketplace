@@ -3500,6 +3500,123 @@ test("D-RG10-03: routes no handler whose slot once spent, and the other handlers
   );
 });
 
+test("D-RG10-03: a skill's Notification hook never reaches the bucket that the idle clock reads", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const neverRun = { hooks: [{ type: "command", command: "never-run" }] };
+  const hooks = {
+    Notification: [neverRun],
+    SessionStart: [neverRun],
+    SubagentStart: [neverRun],
+    SubagentStop: [neverRun],
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
+  };
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart({ hooks }));
+
+  // assert
+  assert.deepStrictEqual(runtime.getRoutingBucket("Notification"), []);
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ event, command }) => ({ event, command })),
+    [{ event: "PreToolUse", command: "skill-pre" }],
+  );
+});
+
+test("D-RG10-02: removing a plugin's config drops its skill hooks from every bucket at the rebuild", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "alpha",
+    asAbsolutePluginRoot("/router/user/alpha"),
+    { Stop: [{ hooks: [{ type: "command", command: "plugin-stop" }] }] },
+    new Map(),
+  );
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+  routing.startSkillHooks(skillStart({ pluginId: "beta" }));
+  routing.startSkillHooks(skillStart({ marketplace: "mirror" }));
+
+  // act
+  routing.removePluginConfigFromCache("user", "catalog", "alpha");
+  routing.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ pluginId, command, origin }) => ({ pluginId, command, origin })),
+    [
+      {
+        pluginId: "beta",
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 3, group: 0, handler: 0 },
+      },
+      {
+        pluginId: "alpha",
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 4, group: 0, handler: 0 },
+      },
+    ],
+  );
+});
+
+test("D-RG10-03: the load's hydration rebuild routes the skill hooks again", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-skill-hydrate-");
+  const { pi } = makeRecordingPi();
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+  runtime.setRoutingBucket("PreToolUse", []);
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command, origin }) => ({ command, origin })),
+    [
+      {
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+      },
+    ],
+  );
+});
+
+for (const { trusted, commands } of [
+  { trusted: true, commands: ["project-pre", "skill-pre"] },
+  { trusted: false, commands: ["skill-pre"] },
+]) {
+  test(`D-RG10-03: a project hydrate whose trust answer is ${trusted} keeps the user-scope skill hooks and ${trusted ? "keeps" : "drops"} the project-scope ones`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const { root } = await createHermeticEnvironment(t, "hooks-router-skill-trust-");
+    const routing = createHooksRouting(runtime, { readHooksJson });
+    runtime.recordProjectTrust(root, true);
+    const projectHooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "project-pre" }] }],
+    };
+    routing.startSkillHooks(skillStart({ scope: "project", cwd: root, hooks: projectHooks }));
+    routing.startSkillHooks(skillStart({ cwd: root }));
+
+    // act
+    await createHooksHydration(runtime, EMPTY_STATE_READER).hydrateProjectScopeForCwd(
+      root,
+      trusted,
+    );
+    routing.rebuildRoutingTables();
+
+    // assert
+    assert.deepStrictEqual(
+      routedHooks(runtime).map(({ command }) => command),
+      commands,
+    );
+  });
+}
+
 test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a command name", () => {
   // arrange
   const runtime = createHooksRuntime();

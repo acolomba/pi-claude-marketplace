@@ -5,6 +5,8 @@ import { describe, test } from "node:test";
 import { createRoutingStateOperations } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
+  dropPluginSkillHooks,
+  dropProjectSkillHooks,
   skillHookOrigin,
   storeSkillHooks,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
@@ -219,6 +221,56 @@ describe("storeSkillHooks", () => {
       expectedShare({ marketplace: "mirror", start: 3 }),
       expectedShare({ scope: "project", start: 4 }),
     ]);
+  });
+});
+
+function sharesUnderOpaqueKeys(shares: readonly SkillHookShare[]): Map<string, SkillHookShare> {
+  return new Map(shares.map((share, index) => [`share-${index}`, share]));
+}
+
+describe("dropPluginSkillHooks", () => {
+  test("D-RG10-02: drops every skill share of the plugin, by the share's own fields", () => {
+    // arrange
+    const kept = [
+      expectedShare({ pluginId: "other", start: 3 }),
+      expectedShare({ marketplace: "mirror", start: 4 }),
+      expectedShare({ scope: "project", start: 5 }),
+    ];
+    const runtime = {
+      skillHookShares: sharesUnderOpaqueKeys([
+        expectedShare(),
+        expectedShare({ skill: "audit", start: 2 }),
+        ...kept,
+      ]),
+    };
+
+    // act
+    dropPluginSkillHooks(runtime, "user", "catalog", "demo");
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), kept);
+  });
+});
+
+describe("dropProjectSkillHooks", () => {
+  test("D-RG10-03: drops every project-scope skill share, by the share's own scope", () => {
+    // arrange
+    const userShare = expectedShare();
+    const mirrorShare = expectedShare({ marketplace: "mirror", start: 4 });
+    const runtime = {
+      skillHookShares: sharesUnderOpaqueKeys([
+        expectedShare({ scope: "project", start: 2 }),
+        userShare,
+        expectedShare({ scope: "project", pluginId: "other", start: 3 }),
+        mirrorShare,
+      ]),
+    };
+
+    // act
+    dropProjectSkillHooks(runtime);
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [userShare, mirrorShare]);
   });
 });
 

@@ -17,6 +17,7 @@ import type { AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { HookOrigin, RoutingStateOperations, SkillHookShare } from "./routing-state.ts";
+import type { HooksRuntime } from "./runtime.ts";
 
 /** One start of a plugin skill's hooks. */
 export interface SkillHooksInput {
@@ -91,6 +92,32 @@ export function storeSkillHooks(
     spent: input.spent ?? new Set(),
   });
   return { kind: "registered", handlers };
+}
+
+/**
+ * D-RG10-02: drops every skill share of one plugin, matched by the share's own
+ * scope, marketplace, and plugin, so the plugin's skill hooks leave with it.
+ */
+export function dropPluginSkillHooks(
+  runtime: Pick<HooksRuntime, "skillHookShares">,
+  scope: Scope,
+  marketplace: string,
+  pluginId: string,
+): void {
+  for (const [key, share] of Array.from(runtime.skillHookShares)) {
+    if (share.scope === scope && share.marketplace === marketplace && share.pluginId === pluginId) {
+      runtime.skillHookShares.delete(key);
+    }
+  }
+}
+
+/** D-RG10-03: drops every project-scope skill share, as for a project Pi does not trust. */
+export function dropProjectSkillHooks(runtime: Pick<HooksRuntime, "skillHookShares">): void {
+  for (const share of Array.from(runtime.skillHookShares.values())) {
+    if (share.scope === "project") {
+      dropPluginSkillHooks(runtime, share.scope, share.marketplace, share.pluginId);
+    }
+  }
 }
 
 /** D-RG10-03: the origin of each routed hook of `share`, by its slot. */

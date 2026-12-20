@@ -129,6 +129,8 @@ import {
   type StopLane,
 } from "./settle.ts";
 import {
+  dropPluginSkillHooks,
+  dropProjectSkillHooks,
   skillHookOrigin,
   storeSkillHooks,
   type SkillHooksInput,
@@ -680,8 +682,14 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
       await readAndCachePluginHooksWith(reader, routingState, opts);
     },
+    /**
+     * D-RG10-02: the plugin's skill hooks leave with it, so a disable, an
+     * uninstall, an update, or a reset stops them at the caller's rebuild; after
+     * an update, the next start of the skill arms the new hooks.
+     */
     removePluginConfigFromCache(scope: Scope, marketplace: string, pluginId: string): void {
       routingState.deleteParsedConfig(cacheKey(scope, marketplace, pluginId));
+      dropPluginSkillHooks(runtime, scope, marketplace, pluginId);
     },
     rebuildRoutingTables(): void {
       rebuildRoutingTablesWith(routingState);
@@ -1339,7 +1347,8 @@ async function tryHydrateOnePlugin(
  *
  * D-LOC-01: `projectTrusted` is Pi's answer for the project at `cwd`. It is
  * recorded for the command-time writer, and an untrusted project caches no
- * config, as Claude Code loads no project-scope plugin before trust.
+ * config, as Claude Code loads no project-scope plugin before trust. It keeps
+ * no project-scope skill hook either (D-RG10-03).
  */
 async function hydrateProjectScopeForCwdWith(
   reader: HooksHydrationDeps,
@@ -1376,6 +1385,7 @@ async function hydrateProjectScopeForCwdWith(
   routingState.setMcpServers("project", []);
   routingState.recordProjectTrust(cwd, projectTrusted);
   if (!projectTrusted) {
+    dropProjectSkillHooks(routingState);
     hookDebugLog(`hydrate-project: cwd=${cwd} skipped: Pi does not trust the project`);
     return;
   }
