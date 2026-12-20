@@ -109,6 +109,12 @@ export interface HooksRuntime {
    * never matches a later one.
    */
   readonly nextSkillHookStart: () => number;
+  /**
+   * D-RG10-02: the count of this load's plugin hook drops. A skill start takes
+   * it before its state read, and registers none when a drop moved it since.
+   */
+  readonly pluginHookDrops: () => number;
+  readonly countPluginHookDrop: () => void;
   readonly getRoutingBucket: (event: BucketAEvent) => readonly RoutingEntry[];
   readonly setRoutingBucket: (event: BucketAEvent, entries: readonly RoutingEntry[]) => void;
   readonly routingTableEntries: () => ReadonlyMap<BucketAEvent, readonly RoutingEntry[]>;
@@ -357,6 +363,7 @@ export function createHooksRuntime({
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();
   let skillHookStarts = 0;
+  let pluginHookDrops = 0;
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
   const children = new Map<string, HooksRuntimeChildEntry>();
   const childOwners = new Map<string, ChildJournalOwner>();
@@ -440,6 +447,14 @@ export function createHooksRuntime({
     nextSkillHookStart(): number {
       skillHookStarts += 1;
       return skillHookStarts;
+    },
+
+    pluginHookDrops(): number {
+      return pluginHookDrops;
+    },
+
+    countPluginHookDrop(): void {
+      pluginHookDrops += 1;
     },
 
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {

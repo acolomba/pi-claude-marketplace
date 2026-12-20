@@ -32,11 +32,18 @@ export interface SkillHooksInput {
   readonly cwd: string;
   /** D-RG10-03: the slots that `once` used up, which a replay restores. */
   readonly spent?: ReadonlySet<string>;
+  /** D-RG10-02: the plugin hook drop count that the start took before its state read. */
+  readonly drops: number;
 }
 
+/**
+ * `invalid`: the hooks parser refused the value and wrote its own debug line,
+ * so the caller writes none.
+ */
 export type SkillHooksStartOutcome =
   | { readonly kind: "registered"; readonly handlers: number }
-  | { readonly kind: "none"; readonly reason: string };
+  | { readonly kind: "none"; readonly reason: string }
+  | { readonly kind: "invalid"; readonly reason: string };
 
 function shareKey(input: SkillHooksInput): string {
   return [input.scope, input.marketplace, input.pluginId, input.skill].join("\x00");
@@ -51,27 +58,36 @@ function handlerCount(config: HooksConfig): number {
 /**
  * Stores the share of one start of a skill's hooks, last in start order. The
  * skill's earlier share goes first on every path, so a start that registers
- * nothing ends the earlier start too (D-RG10-02). A project-scope start
- * registers none unless Pi trusts the project, as for the plugin's own hooks
- * (D-RG10-03).
+ * nothing ends the earlier start too (D-RG10-02). A start that a plugin drop
+ * overlapped registers none: its state read may hold a plugin that is gone or
+ * changed (D-RG10-02). A project-scope start registers none unless Pi trusts
+ * the project, as for the plugin's own hooks (D-RG10-03).
  */
 export function storeSkillHooks(
   routingState: Pick<
     RoutingStateOperations,
-    "isProjectTrusted" | "skillHookShares" | "nextSkillHookStart"
+    "isProjectTrusted" | "skillHookShares" | "nextSkillHookStart" | "pluginHookDrops"
   >,
   input: SkillHooksInput,
 ): SkillHooksStartOutcome {
   const key = shareKey(input);
   routingState.skillHookShares.delete(key);
+  if (input.drops !== routingState.pluginHookDrops()) {
+    return { kind: "none", reason: "a plugin's hooks were dropped while the start read its state" };
+  }
+
   if (input.scope === "project" && !routingState.isProjectTrusted(input.cwd)) {
     return { kind: "none", reason: "Pi does not trust the project" };
+  }
+
+  if (input.hooks === undefined) {
+    return { kind: "none", reason: "the skill's record holds no hooks" };
   }
 
   const ifCtx = { homedir: homedir(), cwd: input.cwd, projectRoot: input.cwd };
   const read = readSkillHooks(input.hooks, ifCtx, compileIfPredicate);
   if (!read.ok) {
-    return { kind: "none", reason: `hooks${read.reason}` };
+    return { kind: "invalid", reason: `hooks${read.reason}` };
   }
 
   const handlers = handlerCount(read.value);
@@ -97,13 +113,16 @@ export function storeSkillHooks(
 /**
  * D-RG10-02: drops every skill share of one plugin, matched by the share's own
  * scope, marketplace, and plugin, so the plugin's skill hooks leave with it.
+ * It counts the drop whether or not a share went, for the plugin's own hooks
+ * leave too.
  */
 export function dropPluginSkillHooks(
-  runtime: Pick<HooksRuntime, "skillHookShares">,
+  runtime: Pick<HooksRuntime, "skillHookShares" | "countPluginHookDrop">,
   scope: Scope,
   marketplace: string,
   pluginId: string,
 ): void {
+  runtime.countPluginHookDrop();
   for (const [key, share] of Array.from(runtime.skillHookShares)) {
     if (share.scope === scope && share.marketplace === marketplace && share.pluginId === pluginId) {
       runtime.skillHookShares.delete(key);
@@ -112,7 +131,10 @@ export function dropPluginSkillHooks(
 }
 
 /** D-RG10-03: drops every project-scope skill share, as for a project Pi does not trust. */
-export function dropProjectSkillHooks(runtime: Pick<HooksRuntime, "skillHookShares">): void {
+export function dropProjectSkillHooks(
+  runtime: Pick<HooksRuntime, "skillHookShares" | "countPluginHookDrop">,
+): void {
+  runtime.countPluginHookDrop();
   for (const share of Array.from(runtime.skillHookShares.values())) {
     if (share.scope === "project") {
       dropPluginSkillHooks(runtime, share.scope, share.marketplace, share.pluginId);

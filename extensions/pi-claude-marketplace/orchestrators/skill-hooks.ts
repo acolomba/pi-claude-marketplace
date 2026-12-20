@@ -7,6 +7,9 @@
 // the hooks routing, which parses and routes it (D-RG10-03). The trust gate
 // and the off switch of the plugin's other hooks apply: a project scope is
 // read only when Pi trusts the project, and a disabled plugin starts none.
+// Every start that registers nothing writes one debug line, which names the
+// skill and a reason and never a command, and no failure leaves the starter
+// (NFR-2).
 
 import path from "node:path";
 
@@ -15,6 +18,7 @@ import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../persistence/state-io.ts";
 import { getAgentDir } from "../platform/pi-api.ts";
+import { hookDebugLog } from "../shared/debug-log.ts";
 
 import { stagedResourcesDir } from "./skill-alias-state.ts";
 
@@ -34,6 +38,8 @@ export interface SkillHooksStart {
   /** Whether the staged frontmatter has a `hooks` key. */
   readonly declared: boolean;
 }
+
+type StarterContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted">;
 
 export interface SkillHookStarter {
   readonly start: (
@@ -97,17 +103,20 @@ export function skillHooksStartOf(
   return { skill, file, hooks: record?.hooks, declared };
 }
 
-/** The scope whose staged skills directory holds the skill's own `SKILL.md`. */
+type StarterRouting = Pick<HooksRouting, "startSkillHooks" | "pluginHookDrops">;
+
+/**
+ * The scope whose staged skills directory holds the skill's own `SKILL.md`,
+ * found by path alone; the caller applies the trust gate.
+ */
 function scopeOf(
   start: SkillHooksStart,
-  ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
+  ctx: StarterContext,
   dependencies: SkillHookDependencies,
 ): { readonly scope: Scope; readonly root: string } | undefined {
   const scopes = [
     { scope: "user" as const, root: dependencies.getAgentDir() },
-    ...(ctx.isProjectTrusted()
-      ? [{ scope: "project" as const, root: path.join(ctx.cwd, ".pi") }]
-      : []),
+    { scope: "project" as const, root: path.join(ctx.cwd, ".pi") },
   ];
   const file = path.resolve(start.file);
   return scopes.find(
@@ -133,12 +142,76 @@ function pluginOf(state: SkillHookState, scope: Scope, skill: string) {
 }
 
 /**
+ * The reason of a start whose routing registered nothing, or `undefined` when
+ * it registered, when the hooks parser wrote the line, or when the skill
+ * declares no hooks. D-RG10-02: a skill that declares hooks its staged record
+ * does not hold was staged by an earlier release.
+ */
+function outcomeReason(
+  start: SkillHooksStart,
+  plugin: string,
+  outcome: ReturnType<HooksRouting["startSkillHooks"]>,
+): string | undefined {
+  if (start.hooks === undefined) {
+    return start.declared
+      ? `the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall ${plugin}, or update the plugin to a new version, to stage them`
+      : undefined;
+  }
+
+  return outcome.kind === "none" ? outcome.reason : undefined;
+}
+
+/** One start; its answer is the reason it registered nothing, if one is to be written. */
+async function startOnce(
+  start: SkillHooksStart,
+  ctx: StarterContext,
+  routing: StarterRouting,
+  dependencies: SkillHookDependencies,
+): Promise<string | undefined> {
+  const found = scopeOf(start, ctx, dependencies);
+  if (found === undefined) {
+    return "its file lies under no scope's staged skills directory";
+  }
+
+  if (found.scope === "project" && !ctx.isProjectTrusted()) {
+    return "Pi does not trust the project";
+  }
+
+  // D-RG10-02: taken before the read, so a plugin drop during the read makes
+  // the routing refuse the start.
+  const drops = routing.pluginHookDrops();
+  const state = await dependencies.loadState(path.join(found.root, "pi-claude-marketplace"));
+  const owner = pluginOf(state, found.scope, start.skill);
+  if (owner === undefined) {
+    return `no plugin of the ${found.scope} scope lists it`;
+  }
+
+  const plugin = `${owner.pluginId}@${owner.marketplace}`;
+  if (isRecordedButDisabled(owner.plugin)) {
+    return `its plugin ${plugin} is disabled`;
+  }
+
+  const outcome = routing.startSkillHooks({
+    scope: found.scope,
+    marketplace: owner.marketplace,
+    pluginId: owner.pluginId,
+    skill: start.skill,
+    resolvedSource: asAbsolutePluginRoot(owner.plugin.resolvedSource),
+    options: recordedOptionsOf(owner.plugin),
+    hooks: start.hooks,
+    cwd: ctx.cwd,
+    drops,
+  });
+  return outcomeReason(start, plugin, outcome);
+}
+
+/**
  * D-RG10-01: the starter of a typed or read skill's hooks over the hooks
  * routing. The input it gives the routing names the plugin as the plugin's
  * own hooks hydrate does, so a dedupe sees the same plugin.
  */
 export function createSkillHookStarter(
-  routing: Pick<HooksRouting, "startSkillHooks">,
+  routing: Pick<HooksRouting, "startSkillHooks" | "pluginHookDrops">,
   dependencies: SkillHookDependencies = DEFAULT_DEPENDENCIES,
 ): SkillHookStarter {
   return {
@@ -147,27 +220,17 @@ export function createSkillHookStarter(
         return;
       }
 
-      const found = scopeOf(start, ctx, dependencies);
-      if (found === undefined) {
-        return;
+      let reason: string | undefined;
+      try {
+        reason = await startOnce(start, ctx, routing, dependencies);
+      } catch (error) {
+        // T-10-12: the error's name only, as its message may hold a command.
+        reason = `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
       }
 
-      const state = await dependencies.loadState(path.join(found.root, "pi-claude-marketplace"));
-      const owner = pluginOf(state, found.scope, start.skill);
-      if (owner === undefined || isRecordedButDisabled(owner.plugin)) {
-        return;
+      if (reason !== undefined) {
+        hookDebugLog(`skill ${start.skill} starts no hooks: ${reason}`, "skill-hooks");
       }
-
-      routing.startSkillHooks({
-        scope: found.scope,
-        marketplace: owner.marketplace,
-        pluginId: owner.pluginId,
-        skill: start.skill,
-        resolvedSource: asAbsolutePluginRoot(owner.plugin.resolvedSource),
-        options: recordedOptionsOf(owner.plugin),
-        hooks: start.hooks,
-        cwd: ctx.cwd,
-      });
     },
   };
 }

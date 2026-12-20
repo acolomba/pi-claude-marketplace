@@ -197,6 +197,8 @@ type EventRouterRoutingState = Pick<
   | "setRoutingBucket"
   | "skillHookShares"
   | "nextSkillHookStart"
+  | "pluginHookDrops"
+  | "countPluginHookDrop"
 >;
 
 type ChildEventOutcome = "dispatch" | "suppress" | "SubagentStart" | "SubagentStop";
@@ -670,6 +672,11 @@ export interface HooksRouting {
    * generation.
    */
   readonly startSkillHooks: (input: SkillHooksInput) => SkillHooksStartOutcome;
+  /**
+   * D-RG10-02: the count of plugin hook drops, which a start takes before its
+   * state read and passes to `startSkillHooks` as `drops`.
+   */
+  readonly pluginHookDrops: () => number;
 }
 
 /**
@@ -699,6 +706,7 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
       rebuildRoutingTablesWith(routingState);
       return outcome;
     },
+    pluginHookDrops: runtime.pluginHookDrops,
   };
 }
 

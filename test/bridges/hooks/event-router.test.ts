@@ -3323,6 +3323,7 @@ function skillStart(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
     },
     cwd: "/router/work",
+    drops: 0,
     ...overrides,
   };
 }
@@ -3561,6 +3562,38 @@ test("D-RG10-02: removing a plugin's config drops its skill hooks from every buc
       },
     ],
   );
+});
+
+test("D-RG10-02: a plugin removal moves the drop count, so a start that read the count before it registers none", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  const drops = routing.pluginHookDrops();
+
+  // act
+  routing.removePluginConfigFromCache("user", "catalog", "beta");
+  const outcome = routing.startSkillHooks(skillStart({ drops }));
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    kind: "none",
+    reason: "a plugin's hooks were dropped while the start read its state",
+  });
+  assert.deepStrictEqual(routedHooks(runtime), []);
+});
+
+test("D-RG10-02: a project hydrate in a project that Pi does not trust moves the drop count", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-skill-drop-count-");
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  const drops = routing.pluginHookDrops();
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).hydrateProjectScopeForCwd(root, false);
+
+  // assert
+  assert.notStrictEqual(routing.pluginHookDrops(), drops);
 });
 
 test("D-RG10-03: the load's hydration rebuild routes the skill hooks again", async (t) => {

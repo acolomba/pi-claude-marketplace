@@ -13,7 +13,9 @@ import {
   NO_SKILL_HOOK_STARTER,
   skillHooksStartOf,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
+import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type { HooksRouting } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   SkillHookDependencies,
@@ -66,6 +68,27 @@ function starterOver(
   });
 }
 
+/**
+ * A starter over the real hooks routing of `runtime` whose state reads wait:
+ * `reads` holds the resolver of each read in the order the reads began.
+ */
+function heldStarter(runtime: HooksRuntime): {
+  readonly routing: HooksRouting;
+  readonly starter: SkillHookStarter;
+  readonly reads: ((state: SkillHookState) => void)[];
+} {
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  const reads: ((state: SkillHookState) => void)[] = [];
+  const starter = createSkillHookStarter(routing, {
+    getAgentDir: () => AGENT_DIR,
+    loadState: () =>
+      new Promise((resolve) => {
+        reads.push(resolve);
+      }),
+  });
+  return { routing, starter, reads };
+}
+
 function guardStart(file: string = USER_GUARD): SkillHooksStart {
   return { skill: "demo-guard", file, hooks: GUARD_HOOKS, declared: true };
 }
@@ -74,7 +97,7 @@ function context(projectTrusted: boolean): StarterContext {
   return { cwd: CWD, isProjectTrusted: () => projectTrusted };
 }
 
-function routedHooks(runtime: HooksRuntime): readonly unknown[] {
+function routedHooks(runtime: HooksRuntime) {
   return Array.from(runtime.routingTableEntries()).flatMap(([event, entries]) =>
     entries.map((entry) => ({
       event,
@@ -158,8 +181,9 @@ describe("createSkillHookStarter", () => {
     ]);
   });
 
-  test("D-RG10-03: a start of a project-scope skill in a project that Pi does not trust reads no state and routes nothing", async () => {
+  test("D-RG10-03: a start of a project-scope skill in a project that Pi does not trust reads no state, routes nothing, and says why", async (t) => {
     // arrange
+    const lines = captureDebugLog(t);
     const runtime = createHooksRuntime();
     runtime.recordProjectTrust(CWD, true);
     const starter = starterOver(runtime, {});
@@ -169,10 +193,14 @@ describe("createSkillHookStarter", () => {
 
     // assert
     assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: Pi does not trust the project",
+    ]);
   });
 
-  test("D-RG10-01: a start whose file lies under no staged skills directory reads no state and routes nothing", async () => {
+  test("D-RG10-01: a start whose file lies under no staged skills directory reads no state, routes nothing, and says why", async (t) => {
     // arrange
+    const lines = captureDebugLog(t);
     const runtime = createHooksRuntime();
     const starter = starterOver(runtime, {});
 
@@ -181,24 +209,36 @@ describe("createSkillHookStarter", () => {
 
     // assert
     assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: its file lies under no scope's staged skills directory",
+    ]);
   });
 
-  for (const { label, state } of [
+  for (const { label, state, reason } of [
     {
       label: "no record lists the skill",
       state: stateWith("user", guardPlugin({ resources: { skills: ["demo-other"] } })),
+      reason: "no plugin of the user scope lists it",
     },
     {
       label: "the only record that lists it belongs to a marketplace of the other scope",
       state: stateWith("project", guardPlugin()),
+      reason: "no plugin of the user scope lists it",
     },
     {
       label: "its plugin is disabled",
       state: stateWith("user", guardPlugin({ enabled: false })),
+      reason: "its plugin demo@fixtures is disabled",
+    },
+    {
+      label: "its plugin's recorded source is not an absolute path",
+      state: stateWith("user", guardPlugin({ resolvedSource: "plugins/demo" })),
+      reason: "the start failed (Error)",
     },
   ]) {
-    test(`D-RG10-03: a start routes nothing when ${label}`, async () => {
+    test(`D-RG10-03: a start routes nothing and says why when ${label}`, async (t) => {
       // arrange
+      const lines = captureDebugLog(t);
       const runtime = createHooksRuntime();
       const starter = starterOver(runtime, { "/agent/pi-claude-marketplace": state });
 
@@ -207,8 +247,255 @@ describe("createSkillHookStarter", () => {
 
       // assert
       assert.deepStrictEqual(routedHooks(runtime), []);
+      assert.deepStrictEqual(lines, [`[skill-hooks] skill demo-guard starts no hooks: ${reason}`]);
     });
   }
+
+  test("NFR-2: a start whose state read fails does not reject, routes nothing, and says why", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {});
+
+    // act & assert
+    await assert.doesNotReject(starter.start(guardStart(), context(false)));
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: the start failed (Error)",
+    ]);
+  });
+
+  for (const { label, thrown, reason } of [
+    {
+      label: "an error",
+      thrown: new TypeError("guard-pre"),
+      reason: "the start failed (TypeError)",
+    },
+    {
+      label: "a value that is not an error",
+      thrown: "guard-pre",
+      reason: "the start failed (not an Error)",
+    },
+  ]) {
+    test(`NFR-2 / T-10-12: a start whose routing throws ${label} does not reject and names no command`, async (t) => {
+      // arrange
+      const lines = captureDebugLog(t);
+      const starter = createSkillHookStarter(
+        {
+          pluginHookDrops: () => 0,
+          startSkillHooks: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- a routing may throw a value that is not an Error
+            throw thrown;
+          },
+        },
+        {
+          getAgentDir: () => AGENT_DIR,
+          loadState: () => Promise.resolve(stateWith("user", guardPlugin())),
+        },
+      );
+
+      // act & assert
+      await assert.doesNotReject(starter.start(guardStart(), context(false)));
+      assert.deepStrictEqual(lines, [`[skill-hooks] skill demo-guard starts no hooks: ${reason}`]);
+    });
+  }
+
+  test("D-RG10-03: a start whose value holds no hook that runs from a skill routes nothing and gives the routing's reason", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("user", guardPlugin()),
+    });
+    const hooks = { Notification: [{ hooks: [{ type: "command", command: "guard-idle" }] }] };
+
+    // act
+    await starter.start({ ...guardStart(), hooks }, context(false));
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: no hook of the value runs from a skill",
+    ]);
+  });
+
+  test("D-RG10-04: a start whose value is not a mapping routes nothing and leaves the one line to the hooks parser", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("user", guardPlugin()),
+    });
+
+    // act
+    await starter.start({ ...guardStart(), hooks: "PreToolUse" }, context(false));
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, ["[hooks] : must be object"]);
+  });
+
+  test("D-RG10-02: a start of a skill that declares hooks its record does not hold ends the earlier start and names a reinstall", async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("user", guardPlugin()),
+    });
+    await starter.start(guardStart(), context(false));
+    const lines = captureDebugLog(t);
+
+    // act
+    await starter.start({ ...guardStart(), hooks: undefined }, context(false));
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall demo@fixtures, or update the plugin to a new version, to stage them",
+    ]);
+  });
+
+  test("D-RG10-02: a start with no hooks key and no record member writes no line and ends the earlier start", async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("user", guardPlugin()),
+    });
+    await starter.start(guardStart(), context(false));
+    const lines = captureDebugLog(t);
+
+    // act
+    await starter.start({ ...guardStart(), hooks: undefined, declared: false }, context(false));
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, []);
+  });
+
+  test("D-RG10-02: a start whose plugin's hooks are dropped during its state read routes nothing and says why", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const { routing, starter, reads } = heldStarter(runtime);
+    const started = starter.start(guardStart(), context(false));
+
+    // act
+    routing.removePluginConfigFromCache("user", "fixtures", "demo");
+    reads[0]?.(stateWith("user", guardPlugin()));
+    await started;
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: a plugin's hooks were dropped while the start read its state",
+    ]);
+  });
+
+  test("D-RG10-02: a drop of another plugin during the state read also refuses the start, which ends the skill's earlier start", async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const { routing, starter, reads } = heldStarter(runtime);
+    const first = starter.start(guardStart(), context(false));
+    reads[0]?.(stateWith("user", guardPlugin()));
+    await first;
+    const lines = captureDebugLog(t);
+    const second = starter.start(guardStart(), context(false));
+
+    // act
+    routing.removePluginConfigFromCache("user", "fixtures", "other");
+    reads[1]?.(stateWith("user", guardPlugin()));
+    await second;
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: a plugin's hooks were dropped while the start read its state",
+    ]);
+  });
+
+  test("FMRUN-06: two overlapping starts of two skills of one plugin both register, in the order their state reads finish", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const { starter, reads } = heldStarter(runtime);
+    const state = stateWith(
+      "user",
+      guardPlugin({ resources: { skills: ["demo-guard", "demo-audit"] } }),
+    );
+    const guard = starter.start(guardStart(), context(false));
+    const audit = starter.start(
+      {
+        ...guardStart("/agent/pi-claude-marketplace/resources/skills/demo-audit/SKILL.md"),
+        skill: "demo-audit",
+      },
+      context(false),
+    );
+
+    // act
+    reads[1]?.(state);
+    await audit;
+    reads[0]?.(state);
+    await guard;
+
+    // assert
+    assert.deepStrictEqual(
+      routedHooks(runtime).map(({ origin }) => origin),
+      [
+        { kind: "skill", skill: "demo-audit", start: 1, group: 0, handler: 0 },
+        { kind: "skill", skill: "demo-guard", start: 2, group: 0, handler: 0 },
+      ],
+    );
+    assert.deepStrictEqual(lines, []);
+  });
+
+  test("T-10-12: no line of the starter holds a hook's command", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const marker = "MARKER-7f3a";
+    const hooks = { PreToolUse: [{ hooks: [{ type: "command", command: marker }] }] };
+    const idle = { Notification: [{ hooks: [{ type: "command", command: marker }] }] };
+    const states = { "/agent/pi-claude-marketplace": stateWith("user", guardPlugin()) };
+    const disabled = {
+      "/agent/pi-claude-marketplace": stateWith("user", guardPlugin({ enabled: false })),
+    };
+    const throwing = createSkillHookStarter(
+      {
+        pluginHookDrops: () => 0,
+        startSkillHooks: () => {
+          throw new Error(marker);
+        },
+      },
+      {
+        getAgentDir: () => AGENT_DIR,
+        loadState: () => Promise.resolve(states["/agent/pi-claude-marketplace"]),
+      },
+    );
+
+    // act
+    await starterOver(createHooksRuntime(), states).start(
+      { ...guardStart(), hooks },
+      context(false),
+    );
+    await starterOver(createHooksRuntime(), states).start(
+      { ...guardStart(), hooks: idle },
+      context(false),
+    );
+    await starterOver(createHooksRuntime(), disabled).start(
+      { ...guardStart(), hooks },
+      context(false),
+    );
+    await starterOver(createHooksRuntime(), {}).start(
+      { ...guardStart(PROJECT_GUARD), hooks },
+      context(false),
+    );
+    await throwing.start({ ...guardStart(), hooks }, context(false));
+
+    // assert
+    assert.strictEqual(lines.length, 4);
+    assert.deepStrictEqual(
+      lines.filter((line) => line.includes(marker)),
+      [],
+    );
+  });
 
   test("D-RG10-01: no hooks start reads nothing and routes nothing", async () => {
     // arrange

@@ -699,3 +699,16 @@ test("D-RG10-03: binds the skill hook shares and the start counter to the runtim
   assert.strictEqual(routingState.skillHookShares, runtime.skillHookShares);
   assert.deepStrictEqual(starts, [1, 2]);
 });
+
+test("D-RG10-02: binds the plugin hook drop count to the runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  routingState.countPluginHookDrop();
+  runtime.countPluginHookDrop();
+
+  // assert
+  assert.deepStrictEqual([routingState.pluginHookDrops(), runtime.pluginHookDrops()], [2, 2]);
+});

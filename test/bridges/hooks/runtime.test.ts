@@ -231,6 +231,19 @@ test("D-RG10-03: numbers the skill hook starts of one load from 1, and of a new 
   );
 });
 
+test("D-RG10-02: counts the plugin hook drops of one load from 0, apart from another load", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+
+  // act
+  firstRuntime.countPluginHookDrop();
+  firstRuntime.countPluginHookDrop();
+
+  // assert
+  assert.deepStrictEqual([firstRuntime.pluginHookDrops(), secondRuntime.pluginHookDrops()], [2, 0]);
+});
+
 test("D-RG10-01: keeps the skill hook shares of one runtime out of another", () => {
   // arrange
   const firstRuntime = createHooksRuntime();

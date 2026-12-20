@@ -215,6 +215,8 @@ export interface RoutingStateOperations extends Pick<
   | "setMcpServers"
   | "skillHookShares"
   | "nextSkillHookStart"
+  | "pluginHookDrops"
+  | "countPluginHookDrop"
 > {
   readonly currentEpoch: HooksRuntime["currentGeneration"];
   readonly bumpEpoch: HooksRuntime["advanceGeneration"];
@@ -236,5 +238,7 @@ export function createRoutingStateOperations(runtime: HooksRuntime): RoutingStat
     setMcpServers: runtime.setMcpServers,
     skillHookShares: runtime.skillHookShares,
     nextSkillHookStart: runtime.nextSkillHookStart,
+    pluginHookDrops: runtime.pluginHookDrops,
+    countPluginHookDrop: runtime.countPluginHookDrop,
   };
 }

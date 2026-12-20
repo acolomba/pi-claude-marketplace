@@ -39,6 +39,7 @@ function skillInput(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
     options: resolveOptions(undefined),
     hooks: PRE_TOOL_HOOKS,
     cwd: "/work/project",
+    drops: 0,
     ...overrides,
   };
 }
@@ -158,16 +159,21 @@ describe("storeSkillHooks", () => {
     assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
   });
 
-  for (const { title, hooks, reason } of [
+  for (const { title, hooks, outcome: expected } of [
     {
       title: "a value with no hook that runs from a skill",
       hooks: { Notification: [{ hooks: [{ type: "command", command: "idle" }] }] },
-      reason: "no hook of the value runs from a skill",
+      outcome: { kind: "none", reason: "no hook of the value runs from a skill" },
     },
     {
       title: "a value that is not a mapping",
       hooks: "PreToolUse",
-      reason: "hooks: must be object",
+      outcome: { kind: "invalid", reason: "hooks: must be object" },
+    },
+    {
+      title: "no value",
+      hooks: undefined,
+      outcome: { kind: "none", reason: "the skill's record holds no hooks" },
     },
   ]) {
     test(`D-RG10-02: a start of ${title} registers none and ends the earlier start`, () => {
@@ -180,10 +186,43 @@ describe("storeSkillHooks", () => {
       const outcome = storeSkillHooks(routingState, skillInput({ hooks }));
 
       // assert
-      assert.deepStrictEqual(outcome, { kind: "none", reason });
+      assert.deepStrictEqual(outcome, expected);
       assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
     });
   }
+
+  test("D-RG10-02: a start whose plugin drop count moved since its state read began registers none and ends the earlier start", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routingState = createRoutingStateOperations(runtime);
+    storeSkillHooks(routingState, skillInput());
+    runtime.countPluginHookDrop();
+
+    // act
+    const outcome = storeSkillHooks(routingState, skillInput());
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "none",
+      reason: "a plugin's hooks were dropped while the start read its state",
+    });
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
+  });
+
+  test("D-RG10-02: a start that read the current plugin drop count registers", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.countPluginHookDrop();
+
+    // act
+    const outcome = storeSkillHooks(
+      createRoutingStateOperations(runtime),
+      skillInput({ drops: 1 }),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "registered", handlers: 3 });
+  });
 
   test("D-RG10-03: a second start of a skill replaces its share with a new start number, last in start order", () => {
     // arrange
@@ -228,6 +267,22 @@ function sharesUnderOpaqueKeys(shares: readonly SkillHookShare[]): Map<string, S
   return new Map(shares.map((share, index) => [`share-${index}`, share]));
 }
 
+/** A runtime view over `shares` that counts its plugin hook drops. */
+function countingRuntime(shares: readonly SkillHookShare[]): {
+  readonly skillHookShares: Map<string, SkillHookShare>;
+  readonly countPluginHookDrop: () => void;
+  readonly drops: () => number;
+} {
+  let drops = 0;
+  return {
+    skillHookShares: sharesUnderOpaqueKeys(shares),
+    countPluginHookDrop: () => {
+      drops += 1;
+    },
+    drops: () => drops,
+  };
+}
+
 describe("dropPluginSkillHooks", () => {
   test("D-RG10-02: drops every skill share of the plugin, by the share's own fields", () => {
     // arrange
@@ -236,19 +291,28 @@ describe("dropPluginSkillHooks", () => {
       expectedShare({ marketplace: "mirror", start: 4 }),
       expectedShare({ scope: "project", start: 5 }),
     ];
-    const runtime = {
-      skillHookShares: sharesUnderOpaqueKeys([
-        expectedShare(),
-        expectedShare({ skill: "audit", start: 2 }),
-        ...kept,
-      ]),
-    };
+    const runtime = countingRuntime([
+      expectedShare(),
+      expectedShare({ skill: "audit", start: 2 }),
+      ...kept,
+    ]);
 
     // act
     dropPluginSkillHooks(runtime, "user", "catalog", "demo");
 
     // assert
     assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), kept);
+  });
+
+  test("D-RG10-02: counts the drop of a plugin that has no skill share", () => {
+    // arrange
+    const runtime = countingRuntime([]);
+
+    // act
+    dropPluginSkillHooks(runtime, "user", "catalog", "demo");
+
+    // assert
+    assert.strictEqual(runtime.drops(), 1);
   });
 });
 
@@ -257,20 +321,29 @@ describe("dropProjectSkillHooks", () => {
     // arrange
     const userShare = expectedShare();
     const mirrorShare = expectedShare({ marketplace: "mirror", start: 4 });
-    const runtime = {
-      skillHookShares: sharesUnderOpaqueKeys([
-        expectedShare({ scope: "project", start: 2 }),
-        userShare,
-        expectedShare({ scope: "project", pluginId: "other", start: 3 }),
-        mirrorShare,
-      ]),
-    };
+    const runtime = countingRuntime([
+      expectedShare({ scope: "project", start: 2 }),
+      userShare,
+      expectedShare({ scope: "project", pluginId: "other", start: 3 }),
+      mirrorShare,
+    ]);
 
     // act
     dropProjectSkillHooks(runtime);
 
     // assert
     assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [userShare, mirrorShare]);
+  });
+
+  test("D-RG10-02: counts a drop when no project-scope skill share exists", () => {
+    // arrange
+    const runtime = countingRuntime([expectedShare()]);
+
+    // act
+    dropProjectSkillHooks(runtime);
+
+    // assert
+    assert.strictEqual(runtime.drops(), 1);
   });
 });
 
