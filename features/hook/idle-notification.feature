@@ -2,10 +2,10 @@ Feature: Hook idle notification
 
   A Notification hook installs and stays staged, as Claude Code stages it: with no reason when its matcher admits
   idle_prompt, the one notification type that Pi raises, and with the reason hook matcher mismatch when it cannot.
-  The idle notification runs in Pi's terminal after a run ends, a delay later, unless the user acts first. The
-  scenario where the user presses a key sets the delay to 2000 ms through its variable, the other terminal and RPC
-  scenarios set it to 1000 ms, and the print scenario keeps the 60-second default. The idle witness, a harness
-  extension, ends each terminal and RPC scenario. A script hook that records each run stands in for a plugin's hook.
+  The idle notification runs in Pi's terminal after a run ends, a delay later, unless the user acts first. In the
+  scenario with a key press and in the two background scenarios, the variable sets the delay to 2000 ms. The other
+  terminal and RPC scenarios set it to 1000 ms, and the print scenario keeps the 60-second default. The idle witness,
+  a harness extension, ends each terminal and RPC scenario. A script hook that records each run stands in for a plugin's hook.
 
   Scenario: A plugin whose Notification hook matches idle_prompt installs with no reason
     Given the marketplace "fixtures" is published as a dir source
@@ -204,9 +204,9 @@ Feature: Hook idle notification
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
       | reply    | tool                 | arguments                               |
-      |          | start_background_run | {"id": "run-1", "releaseAfterMs": 4000} |
+      |          | start_background_run | {"id": "run-1", "releaseAfterMs": 6000} |
       | Started. |                      |                                         |
-    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "2000"
     Given the idle witness watches pi's terminal
     Given a stand-in for pi-subagents runs background runs in pi's terminal
     Given the user has started pi in the terminal with the scripted model
@@ -230,9 +230,9 @@ Feature: Hook idle notification
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
       | reply    | tool                 | arguments                                                                      |
-      |          | start_background_run | {"id": "child-1", "releaseAfterMs": 4000, "parentWorkflowRunId": "workflow-1"} |
+      |          | start_background_run | {"id": "child-1", "releaseAfterMs": 6000, "parentWorkflowRunId": "workflow-1"} |
       | Started. |                      |                                                                                |
-    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "2000"
     Given the idle witness watches pi's terminal
     Given a stand-in for pi-subagents runs background runs in pi's terminal
     Given the user has started pi in the terminal with the scripted model
