@@ -108,12 +108,43 @@ export function skillHooksDigest(value: unknown): string {
   return createHash("sha256").update(canonicalJson(value)).digest("hex");
 }
 
+export type SkillIdentity = Pick<LiveSkillStart, "scope" | "marketplace" | "plugin" | "skill">;
+
+export function skillStartKey({ scope, marketplace, plugin, skill }: SkillIdentity): string {
+  return JSON.stringify([scope, marketplace, plugin, skill]);
+}
+
+export function removeSkillStarts<T extends SkillIdentity>(
+  starts: Map<string, T>,
+  removal: Extract<SkillHooksEntry, { kind: "removed" }>,
+): boolean {
+  const before = starts.size;
+  for (const [key, start] of starts) {
+    if (
+      start.scope === removal.scope &&
+      start.marketplace === removal.marketplace &&
+      start.plugin === removal.plugin &&
+      (removal.skill === undefined || start.skill === removal.skill)
+    ) {
+      starts.delete(key);
+    }
+  }
+
+  return starts.size !== before;
+}
+
 export function liveSkillStarts(entries: readonly SkillHooksEntry[]): readonly LiveSkillStart[] {
-  const starts = new Map<string, LiveSkillStart>();
+  const starts = new Map<string, LiveSkillStart & { spent: Set<string> }>();
   for (const entry of entries) {
-    if (entry.kind === "started") {
+    if (entry.kind === "boundary") {
+      starts.clear();
+    } else if (entry.kind === "removed") {
+      removeSkillStarts(starts, entry);
+    } else if (entry.kind === "spent") {
+      starts.get(skillStartKey(entry))?.spent.add(`${entry.event}|${entry.group}|${entry.handler}`);
+    } else {
       const { scope, marketplace, plugin, skill, digest } = entry;
-      const key = JSON.stringify([scope, marketplace, plugin, skill]);
+      const key = skillStartKey(entry);
       starts.delete(key);
       starts.set(key, { scope, marketplace, plugin, skill, digest, spent: new Set() });
     }

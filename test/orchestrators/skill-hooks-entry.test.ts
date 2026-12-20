@@ -73,13 +73,75 @@ describe("skillHooksEntriesSinceBoundary", () => {
 });
 
 describe("liveSkillStarts", () => {
+  const owner = { scope: "project", marketplace: "fixtures", plugin: "demo" } as const;
+  const removed = { ...owner, kind: "removed" } as const;
+  const spent = {
+    ...owner,
+    kind: "spent",
+    skill: "guard",
+    event: "PreToolUse",
+    group: 1,
+    handler: 2,
+  } as const;
+  const live = { ...owner, skill: "guard", digest: START.digest, spent: new Set<string>() };
+  const other = { ...START, skill: "other" };
+
+  for (const { label, entries, expected } of [
+    { label: "starts with no spent slots", entries: [START], expected: [live] },
+    {
+      label: "records the spent slot",
+      entries: [START, spent],
+      expected: [{ ...live, spent: new Set(["PreToolUse|1|2"]) }],
+    },
+    { label: "ignores a spend before a start", entries: [spent, START], expected: [live] },
+    { label: "clears spent slots on restart", entries: [START, spent, START], expected: [live] },
+    {
+      label: "ends only the named skill",
+      entries: [START, other, { ...removed, skill: "guard" }],
+      expected: [{ ...live, skill: "other" }],
+    },
+    { label: "ends all skills of the plugin", entries: [START, other, removed], expected: [] },
+    { label: "allows a start after removal", entries: [START, removed, START], expected: [live] },
+    {
+      label: "ignores another plugin",
+      entries: [START, { ...removed, plugin: "other" }],
+      expected: [live],
+    },
+    {
+      label: "ignores another scope",
+      entries: [START, { ...removed, scope: "user" }],
+      expected: [live],
+    },
+    {
+      label: "ignores another marketplace",
+      entries: [START, { ...removed, marketplace: "other" }],
+      expected: [live],
+    },
+    {
+      label: "ends all starts at a boundary",
+      entries: [START, other, { kind: "boundary" }],
+      expected: [],
+    },
+  ] as const) {
+    test(label, () => {
+      // arrange
+      const branch = [...entries];
+
+      // act
+      const starts = liveSkillStarts(branch);
+
+      // assert
+      assert.deepStrictEqual(starts, expected);
+    });
+  }
+
   test("a restart moves the skill last with its new digest and no spent slots", () => {
     // arrange
     const second = { ...START, skill: "other" };
     const latest = { ...START, digest: "b".repeat(64) };
 
     // act
-    const starts = liveSkillStarts([START, second, latest, { kind: "boundary" }]);
+    const starts = liveSkillStarts([START, second, latest]);
 
     // assert
     assert.deepStrictEqual(

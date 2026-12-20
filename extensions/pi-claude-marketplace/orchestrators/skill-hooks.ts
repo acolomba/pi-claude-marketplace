@@ -29,6 +29,8 @@ import {
   appendSkillHooksEntry,
   skillHooksDigest,
   liveSkillStarts,
+  removeSkillStarts,
+  skillStartKey,
   skillHooksEntriesSinceBoundary,
 } from "./skill-hooks-entry.ts";
 
@@ -37,7 +39,7 @@ import type { HooksRuntime } from "../bridges/hooks/runtime.ts";
 import type { PluginInstallRecord } from "../persistence/state-io.ts";
 import type { ExtensionAPI, ExtensionContext, SessionStartEvent } from "../platform/pi-api.ts";
 import type { Scope } from "../shared/types.ts";
-import type { LiveSkillStart, SkillHooksEntry } from "./skill-hooks-entry.ts";
+import type { LiveSkillStart, SkillHooksEntry, SkillIdentity } from "./skill-hooks-entry.ts";
 
 /** What one start of a skill's hooks needs from the skill's staged file. */
 export interface SkillHooksStart {
@@ -188,7 +190,14 @@ function failedReason(error: unknown): string {
   return `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
 }
 
-type StartResult = string | undefined | { scope: Scope; marketplace: string; plugin: string };
+type StartResult =
+  | string
+  | {
+      scope: Scope;
+      marketplace: string;
+      plugin: string;
+      outcome: ReturnType<HooksRouting["startSkillHooks"]>;
+    };
 async function startInScope(
   start: SkillHooksStart,
   found: FoundScope,
@@ -237,10 +246,9 @@ async function startInScope(
     hooks: start.hooks,
     cwd: ctx.cwd,
     drops,
+    ...(replay === undefined ? {} : { spent: replay.spent }),
   });
-  return outcome.kind === "registered"
-    ? { scope: found.scope, marketplace: owner.marketplace, plugin: owner.pluginId }
-    : outcomeReason(start, plugin, outcome);
+  return { scope: found.scope, marketplace: owner.marketplace, plugin: owner.pluginId, outcome };
 }
 
 export interface SkillHookSession {
@@ -263,9 +271,23 @@ function report(skill: string, reason: string | undefined): void {
 export function createSkillHookSession(
   pi: Pick<ExtensionAPI, "appendEntry">,
   routing: Pick<HooksRouting, "startSkillHooks" | "endSkillHooks" | "pluginHookDrops">,
-  _changes: Pick<HooksRuntime["skillHookChanges"], "listen">,
+  changes: Pick<HooksRuntime["skillHookChanges"], "listen">,
   dependencies: SkillHookDependencies = DEFAULT_DEPENDENCIES,
 ): SkillHookSession {
+  const starts = new Map<string, SkillIdentity>();
+
+  function record(change: Extract<SkillHooksEntry, { kind: "spent" | "removed" }>): void {
+    try {
+      if (change.kind === "spent" || removeSkillStarts(starts, change)) {
+        appendSkillHooksEntry(pi, change);
+      }
+    } catch {
+      hookDebugLog(`could not record ${change.kind} skill hooks entry`, "skill-hooks");
+    }
+  }
+
+  changes.listen(record);
+
   async function startLive(start: SkillHooksStart, ctx: StarterContext): Promise<StartResult> {
     const found = scopeOf(start, ctx, dependencies);
     if (found === undefined) {
@@ -300,8 +322,10 @@ export function createSkillHookSession(
     }
 
     const result = await startInScope(start, { scope, root }, ctx, routing, dependencies, entry);
-    if (typeof result !== "object") {
+    if (typeof result === "string") {
       report(skill, result);
+    } else {
+      report(skill, outcomeReason(start, `${result.plugin}@${result.marketplace}`, result.outcome));
     }
   }
 
@@ -314,16 +338,28 @@ export function createSkillHookSession(
 
         try {
           const result = await startLive(start, ctx);
-          if (typeof result === "object") {
-            appendSkillHooksEntry(pi, {
-              kind: "started",
-              ...result,
-              skill: start.skill,
-              digest: skillHooksDigest(start.hooks),
-            });
-          } else {
+          if (typeof result === "string") {
             report(start.skill, result);
+            return;
           }
+
+          const { outcome, ...owner } = result;
+          const identity = { ...owner, skill: start.skill };
+          if (outcome.kind === "none") {
+            record({ kind: "removed", ...identity });
+            report(
+              start.skill,
+              outcomeReason(start, `${owner.plugin}@${owner.marketplace}`, outcome),
+            );
+            return;
+          }
+
+          appendSkillHooksEntry(pi, {
+            kind: "started",
+            ...identity,
+            digest: skillHooksDigest(start.hooks),
+          });
+          starts.set(skillStartKey(identity), identity);
         } catch (error) {
           report(start.skill, failedReason(error));
         }
@@ -337,7 +373,9 @@ export function createSkillHookSession(
       const entries: readonly SkillHooksEntry[] = skillHooksEntriesSinceBoundary(
         ctx.sessionManager.getBranch(),
       );
+      starts.clear();
       for (const entry of liveSkillStarts(entries)) {
+        starts.set(skillStartKey(entry), entry);
         try {
           // eslint-disable-next-line no-await-in-loop -- replay in start order so limits and routing order agree
           await replay(entry, ctx);
