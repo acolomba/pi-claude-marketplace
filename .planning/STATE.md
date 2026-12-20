@@ -2,42 +2,39 @@
 gsd_state_version: "1.0"
 milestone: scope-isolation
 milestone_name: Scope Isolation
-current_phase: 02
-current_phase_name: Shared Workflow Directories
-status: verifying
-stopped_at: Completed 02-16-PLAN.md
-last_updated: "2026-12-19T14:32:28.495Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 02 execution started
-state_head: c186da02c8682280365fb1c3469fd254b55a161e
+status: Awaiting next milestone
+stopped_at: "Milestone scope-isolation closed; no PR yet"
+last_updated: "2026-12-20T04:29:55.224Z"
+last_activity: 2026-12-19
+last_activity_desc: Milestone scope-isolation completed and archived
+state_head: 8ed8dddbc337ebb570f1293163ecf450486ee761
 progress:
   total_phases: 2
-  completed_phases: 0
+  completed_phases: 2
   total_plans: 24
   completed_plans: 24
-  percent: 0
+  percent: 100
+current_phase: null
+current_phase_name: null
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-17 for Scope Isolation)
+See: .planning/PROJECT.md (updated 2026-12-19 when the scope-isolation milestone closed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 02 — Shared Workflow Directories
+**Current focus:** Milestone scope-isolation complete; the pull request is next
 
 ## Current Position
 
-Phase: 02 (Shared Workflow Directories) — EXECUTING
-Plan: 16 of 16
-Status: Phase complete — ready for verification
-Last activity: 2026-12-18 — Phase 02 execution started
-
-Progress: [░░░░░░░░░░] 0%
-Also planned: Phase 2 (Shared Workflow Directories) — 16 plans
+Phase: Milestone scope-isolation complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-19 — Milestone scope-isolation completed and archived
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -447,10 +444,7 @@ injected collaborator honoring a prose-only contract that nothing type-enforces.
 
 ## Deferred Verification
 
-| Phase | State | Resume |
-|-------|-------|--------|
-| 1 | verification_deferred_human | /gsd-verify-work 1 |
-| 2 | verification_deferred_human | /gsd-verify-work 2 |
+No phase is open. The notes below are from the closed scope-isolation milestone.
 
 Phase 1 (scope-isolation) is `human_needed`, 5/5 truths, no gaps, verified again after phase 2: only the letter-case check of the scope folders on macOS or Windows is left. The released Pi start with a dangling agent folder and the reset race were settled in that run.
 
@@ -466,6 +460,8 @@ Items acknowledged and deferred at milestone close, most recent first.
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
+| verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | quick_tasks | 261207-tjb: remove the unreachable earlier-release agent conversion (precondition failed: the paths are the ordinary agent regeneration; nothing executed) | acknowledged — dropped by the user | 2026-12-08 | new-backwards-compatibility |
 | verification_gaps | 01, 02, 03, 04, 05, 06, 06.1 VERIFICATION.md: `stale` digests only (later phases edited covered files); combined-tree gate passed at `b9c0a04` | acknowledged | 2026-11-23 | integration-rescope |
 | verification_gaps | 05/05-VERIFICATION.md: `human_needed`, A9 (start-failure notice not run on Node 24; closes with the PR's CI `behavioral` job) | acknowledged | 2026-11-17 | parity-gaps |
@@ -680,10 +676,7 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-- Read the [research summary](research/SUMMARY.md) and run `$gsd-discuss-phase 1`.
-- Discuss ambiguous ownership, safe recovery and path choices with the operator
-  before implementation. Start with identical scope roots. The separate case
-  of shared workflow directories at home belongs to Phase 2.
+- Start the next milestone with /gsd-new-milestone
 
 ## Performance Metrics
 
@@ -789,6 +782,8 @@ The root dependency advisory and optional-peer integration skip remain recorded
 in the phase deferred items. The milestone remains open for audit and archival.
 
 ## Accumulated Context
+
+Also planned: Phase 2 (Shared Workflow Directories) — 16 plans
 
 ### Roadmap Evolution
 

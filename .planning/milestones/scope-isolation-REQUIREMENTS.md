@@ -1,3 +1,12 @@
+# Requirements Archive: scope-isolation Scope Isolation
+
+**Archived:** 2026-12-19
+**Status:** SHIPPED
+
+For current requirements, see `.planning/REQUIREMENTS.md`.
+
+---
+
 # Requirements: Scope Isolation
 
 **Milestone:** scope-isolation

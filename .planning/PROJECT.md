@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Current Milestone: scope-isolation -- Scope Isolation
+## Previous Milestone: scope-isolation -- Scope Isolation (branch: features/scope-isolation, started 2026-12-17, completed 2026-12-19, no PR yet)
 
 **Goal:** Keep user and project installations independent when two paths
 lead to the same directory. Preserve installed data and the workflow
@@ -35,6 +35,10 @@ engine's discovery rules.
   remain separate in this case.
 - Discuss how to handle ambiguous ownership and recovery with the operator
   before changing policy or paths. Keep the TUI prototype out of scope.
+
+**Status:** complete, 12/12 requirements. D-SI-01 and D-SI-02 hold the
+policy, and the maintainer confirmed its refusals on 2026-12-19. Letter case
+on macOS or Windows and hard-link refusal on Android or AFS were not tested.
 
 ## Previous Milestone: plugin-search -- Plugin Search (branch: features/plugin-search, started 2026-12-13, completed 2026-12-16, PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`)
 
@@ -1407,8 +1411,10 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-Scope Isolation covers identical scope roots first and shared workflow
-directories second. See [REQUIREMENTS.md](REQUIREMENTS.md).
+No milestone is active.
+
+The 12 scope-isolation requirements are validated and archived in
+[milestones/scope-isolation-REQUIREMENTS.md](milestones/scope-isolation-REQUIREMENTS.md).
 
 The 42 active plugin-search requirements are validated and archived in
 [milestones/plugin-search-REQUIREMENTS.md](milestones/plugin-search-REQUIREMENTS.md).
@@ -1445,6 +1451,12 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ Two scope roots that reach one folder are read once as the user scope, and
+  every command that writes is refused until they are apart --
+  scope-isolation Phase 1 (ISO-01..06)
+- ✓ In a shared saved workflow folder, a project places no workflow, and
+  neither scope replaces or removes a workflow the other scope claims --
+  scope-isolation Phase 2 (WISO-01..06)
 - ✓ `/claude:plugin search <term>...` prints one ranked list of the plugins
   whose name, display name, description, or marketplace name holds each term,
   from every recorded catalog and every installed plugin of both scopes, with
@@ -3243,3 +3255,5 @@ _Last updated: 2026-12-19 after D-SI-02 moved the refusal of an update whose new
 _Last updated: 2026-12-19 after D-SI-02 changed `reset`: it reads a record of an earlier release on the other side through the whole rebuild, and it refuses a scope with workflows while that record cannot be read, instead of keeping its files._
 
 _Last updated: 2026-12-19 after D-NBC-01 gained the refusal of a project reset while the user scope's record cannot be read, and the user confirmed the refusals of D-SI-02._
+
+_Last updated: 2026-12-19 after the scope-isolation milestone closed: its section is now a Previous Milestone with a status, Active names no milestone, and Validated gains two entries._

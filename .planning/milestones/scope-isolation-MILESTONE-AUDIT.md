@@ -78,3 +78,5 @@ All eight flows are wired in both scopes: install, update with reinstall, disabl
 ## Decisions of the maintainer (2026-12-19)
 
 The maintainer confirmed CR2-02 and CR2-19, accepted the logged risks, and chose to close with an override for the systems that were not tested. The maintainer also asked for the fix of IN-10 (CR2-30) in this milestone: 7583380a. That commit edits files that both phase reports cover. It is checked by its own unit tests and three scenarios and by the full check of the combined tree. No review agent or verifier read it.
+
+The parts of `npm run check` all pass on the build inputs of 7583380a: static checks, unpaired tests, integration tests, direct coverage, 2,782 adapter scenarios and 249 builtin scenarios. The first run had the parts side by side, and one integration test and one bootstrap scenario timed out under that load. Both suites passed in full when each ran alone.

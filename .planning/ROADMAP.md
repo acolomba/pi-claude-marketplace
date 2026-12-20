@@ -2,14 +2,9 @@
 
 ## Milestones
 
-### In progress scope-isolation -- Scope Isolation
-
-Discuss ownership, recovery and path choices with the operator before
-implementation. The [research summary](research/SUMMARY.md) records both
-failures and the checks that still need a live test.
-
 ### Completed milestones
 
+- ✅ **scope-isolation** Scope Isolation — completed 2026-12-19 on branch `features/scope-isolation` (no PR yet); 2 phases, 24 plans, 12/12 requirements. [Archive](milestones/scope-isolation-ROADMAP.md), [requirements](milestones/scope-isolation-REQUIREMENTS.md), [audit](milestones/scope-isolation-MILESTONE-AUDIT.md).
 - ✅ **plugin-search** Plugin Search — completed 2026-12-16 on branch `features/plugin-search` (first closed 2026-12-15, reopened for the maintainer's decisions; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`); 6 phases, 35 plans, 42/42 active requirements (5 retired). [Archive](milestones/plugin-search-ROADMAP.md), [requirements](milestones/plugin-search-REQUIREMENTS.md), [audit](milestones/plugin-search-MILESTONE-AUDIT.md).
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
@@ -33,6 +28,16 @@ failures and the checks that still need a live test.
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+<details>
+<summary>✅ scope-isolation — Scope Isolation — SHIPPED 2026-12-19</summary>
+
+- [x] Phase 1: Identical Scope Roots (8/8 plans) — completed 2026-12-19
+- [x] Phase 2: Shared Workflow Directories (16/16 plans) — completed 2026-12-19
+
+**Outcome:** 12/12 requirements, 2/2 phases, 7/7 integration seams, and 8/8 flows; 2,782 adapter-profile and 249 builtin-profile cucumber scenarios. The audit reads `tech_debt` with no blockers. Both phases closed with a verification override, because letter case on macOS or Windows and hard-link refusal on Android or AFS were not tested.
+
+</details>
 
 <details>
 <summary>✅ plugin-search — Plugin Search — SHIPPED 2026-12-16</summary>
@@ -155,120 +160,9 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 </details>
 
-### scope-isolation -- Scope Isolation
-
-- [ ] **Phase 1: Identical Scope Roots** - Protect a single installation store reached through both scope names.
-- [ ] **Phase 2: Shared Workflow Directories** - Protect workflows when independent stores use the same saved directory.
-
-## Phase Details
-
-### Phase 1: Identical Scope Roots
-
-**Goal**: Users can recognize a shared installation store and manage plugins without changing the other scope's data.
-**Depends on**: Nothing
-**Requirements**: ISO-01, ISO-02, ISO-03, ISO-04, ISO-05, ISO-06
-**Success Criteria**:
-
-1. When the agent directory and project `.pi` coincide, the user can identify the overlap and sees at most one installation for the same record.
-2. Scoped plugin and marketplace operations preserve the other scope's configuration, records, artifacts and plugin data. The same protection applies through symlinks, including a linked parent before `.pi` exists.
-3. In trusted and untrusted projects, loading Pi, applying configuration and automatic updates respect the same protections and process a shared store at most once per operation.
-4. With ambiguous ownership, scoped and unscoped reset preserve existing data and give the user a safe way to recover and retry.
-5. With distinct roots, users can list, update and remove two installations of the same plugin independently, including a skills-only plugin at home.
-
-**Plans**: 8/8 plans executed
-
-Plans:
-**Wave 1**
-- [x] 01-01-PLAN.md — the `scope-roots-refused` and `scope-roots-shared` notification kinds, their texts, wire schema, and catalog entries
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 01-02-PLAN.md — directory identity, the scope-roots relation, and the edge gate that refuses every write while the roots are shared or uncertain (reset included)
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 01-03-PLAN.md — read-only commands, the LLM tools, and tab completion read a shared store once as the user scope
-- [x] 01-04-PLAN.md — symlink spellings of a shared store and the distinct-roots controls at home
-- [x] 01-05-PLAN.md — loading, session start, and the background update read a shared store once and write nothing
-- [x] 01-06-PLAN.md — reset re-checks the scope roots under the scope lock before its first write
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 01-07-PLAN.md — event-time readers and skill and command invocation treat a shared store as the user scope's
-
-**Wave 5** *(blocked on Wave 4 completion)*
-- [x] 01-08-PLAN.md — the D-SI-01 decision, the amended constraints, the README guidance, the codebase docs, and the nested-root backlog entry
-
-### Phase 2: Shared Workflow Directories
-
-**Goal**: Users can manage workflows without silently exposing a project workflow elsewhere or overwriting another installation's files.
-**Depends on**: Phase 1
-**Requirements**: WISO-01, WISO-02, WISO-03, WISO-04, WISO-05, WISO-06
-**Success Criteria**:
-
-1. At home with `PI_CODING_AGENT_DIR` unset, a new project install cannot silently expose even a uniquely named workflow to other projects.
-2. In either install order, the first owner's script and record survive a second same-name install, including with `--partial`. Re-enabling a disabled plugin cannot claim a script the other scope installed in the meantime.
-3. Update, rollback, uninstall and reset leave the other scope's script bytes and record intact, even when older records claim the same name.
-4. Users can identify a shared destination and recover without losing existing installations or silently changing where the engine searches.
-5. With distinct saved directories, each scope can update and remove its own copy of a same-name workflow. The engine retains its normal discovery order.
-
-**Plans**: 16/16 plans executed
-
-Plans:
-**Wave 1**
-- [x] 02-01-PLAN.md — the D-SI-02 decision with its amended constraints and AGENTS.md mirror, then the `workflow folder shared`, `workflow name taken`, and `workflow kept` reasons through the wire schema and docs
-
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 02-02-PLAN.md — the `workflow-folder-shared` warning kind: text, severity, JSON and wire members, dispatch helper, and catalog entries
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 02-03-PLAN.md — the harness flag that leaves `PI_CODING_AGENT_DIR` unset, proved by a user install at home whose workflow lands in the home project's saved folder
-
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 02-04-PLAN.md — the workflow folder relation; a project install of a plugin with workflows is refused while the folders are one
-
-**Wave 5** *(blocked on Wave 4 completion)*
-- [x] 02-05-PLAN.md — project update and reinstall are refused too, with the check repeated under the state lock
-
-**Wave 6** *(blocked on Wave 5 completion)*
-- [x] 02-06-PLAN.md — enable, the install preview, apply, and autoapply are refused too; linked and dangling folders count as shared
-
-**Wave 7** *(blocked on Wave 6 completion)*
-- [x] 02-07-PLAN.md — the typed `{workflow name taken}` row that names the holder, and the other scope's claims: a user install cannot take a name the project placed, `--partial` included
-
-**Wave 8** *(blocked on Wave 7 completion)*
-- [x] 02-08-PLAN.md — fail closed while the other scope's records cannot be read, and a publish that cannot replace with an identity-checked rollback
-
-**Wave 9** *(blocked on Wave 8 completion)*
-- [x] 02-09-PLAN.md — a re-enable cannot take a workflow the other scope placed meanwhile
-
-**Wave 10** *(blocked on Wave 9 completion)*
-- [x] 02-10-PLAN.md — an update or reinstall of a name both scopes claim is refused whole, and an update's occupied new name names its holder
-
-**Wave 11** *(blocked on Wave 10 completion)*
-- [x] 02-11-PLAN.md — uninstall, prune, disable, marketplace remove, and rollback keep a workflow the other scope claims; a disabled record unlinks nothing
-
-**Wave 12** *(blocked on Wave 11 completion)*
-- [x] 02-12-PLAN.md — `{workflow kept}` on the uninstall, prune, disable, and marketplace remove rows
-
-**Wave 13** *(blocked on Wave 12 completion)*
-- [x] 02-13-PLAN.md — `{workflow kept}` on apply's rows, and reset keeps a workflow the other scope claims
-
-**Wave 14** *(blocked on Wave 13 completion)*
-- [x] 02-14-PLAN.md — multi-process races: two placers of one name, and a user install racing a project uninstall
-
-**Wave 15** *(blocked on Wave 14 completion)*
-- [x] 02-15-PLAN.md — the load warning and the `info` note for project workflows already in the shared folder
-
-**Wave 16** *(blocked on Wave 15 completion)*
-- [x] 02-16-PLAN.md — engine discovery from a second project, the distinct-folder controls, the README passage, the D-SI-02 record checked against the delivered behavior, and the docs and codebase maps
-
-## Progress
-
-| Phase | Plans Complete | Status | Completed |
-| --- | --- | --- | --- |
-| 1. Identical Scope Roots | 8/8 | In Progress | - |
-| 2. Shared Workflow Directories | 16/16 | In Progress | - |
-
 ## Carried Forward
 
+- scope-isolation: BACKLOG NESTEDROOT-01 in [BACKLOG.md](BACKLOG.md); the tech-debt items in [the archived audit](milestones/scope-isolation-MILESTONE-AUDIT.md), among them a relative agent folder that starts with `..`, a project plugin that stays declared after a reset at home drops it, and three missing tests; the checks on macOS, Windows, Android, and AFS
 - plugin-search: BACKLOG ARGQUOTE-01, ATOMICTMP-01, CATALOGCTRL-01, DISPLAYNAME-01, and ENTRYSTUB-01 in [BACKLOG.md](BACKLOG.md)
 - new-backwards-compatibility: the audit's tech-debt items in [the archived audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md): the `frontmatter.feature` scenarios that GEN-03 may make unreachable, the `lastReconciledExtensionVersion` field that `loadState` still threads, and the older PRD drift (ST-2/ST-3 field lists, NFR-11 peer range, section 12 test list, NFR-10 write roots). A bare `reset` (D-NBC-11), the output catalog entries, the PRD TC-9 row, and the superseded decision rows were closed after the archive. Still open: the CHANGELOG entry has no PR number, and the version bump, offered before merge.
 - system-git: the open `[system-git]` windows in [WINDOWS.md](WINDOWS.md) (117-149: checks that need a real GitHub host, real ssh, Windows, macOS, or another git build, the Spanish README read, and the D-SG-22 clone-note gaps on rarer rows); the git-aware edge-test traps and the three `HttpError`-shaped fakes (08-02/08-03 follow-ups); the pinned-source reuse of a `-submodules` copy; the version bump, declined for now.
