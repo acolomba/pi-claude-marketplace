@@ -456,7 +456,7 @@ test("with no scope and only the user scope of a newer generation, only the user
   ]);
 });
 
-test("with no scope and both scopes of another generation, both sweep, project first, then the user scope rebuilds first (GEN-02, D-NBC-01)", async (t) => {
+test("with no scope and both scopes of another generation, both sweep and both rebuild, the user scope first each time (GEN-02, D-NBC-01)", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "reset-");
   const harness = createResetHarness(
@@ -474,9 +474,9 @@ test("with no scope and both scopes of another generation, both sweep, project f
   assert.deepStrictEqual(harness.log, [
     `load ${project}`,
     `load ${user}`,
-    `sweep project ${project} keepData=false`,
-    "routes rebuild",
     `sweep user ${user} keepData=false`,
+    "routes rebuild",
+    `sweep project ${project} keepData=false`,
     "routes rebuild",
     "resync",
     "rebuild user",

@@ -1190,16 +1190,16 @@ for (const { other, text, kept } of [
   },
   { other: "has no state.json", text: undefined, kept: [] },
 ]) {
-  test(`WISO-04: in one workflow folder, a sweep keeps ${kept.length} of 2 workflows when the other scope ${other}`, async (t) => {
+  test(`WISO-04: in one workflow folder, a user sweep keeps ${kept.length} of 2 workflows when the project scope ${other}`, async (t) => {
     // arrange
-    const locations = await createScope(t, "claims");
+    const { cwd } = await createHermeticEnvironment(t, "reset-sweep-claims-");
+    const locations = locationsFor("user", cwd);
     await seedTwoWorkflows(locations);
-    const cwd = path.dirname(locations.scopeRoot);
     if (text !== undefined) {
-      await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": text });
+      await writeUnder(locationsFor("project", cwd).extensionRoot, { "state.json": text });
     }
 
-    const options = { ...sweepOptions(locations), relateWorkflowDirs: sharedWorkflowDirs };
+    const options = { ...sweepOptions(locations), cwd, relateWorkflowDirs: sharedWorkflowDirs };
 
     // act
     const result = await sweepScope(locations, options);
@@ -1259,13 +1259,13 @@ for (const { holding, seed } of [
     },
   },
 ]) {
-  test(`D-SI-02: in one workflow folder, a scope that holds ${holding} sweeps although the other scope's state.json cannot be read`, async (t) => {
+  test(`D-SI-02: in one workflow folder, a user scope that holds ${holding} sweeps although the project scope's state.json cannot be read`, async (t) => {
     // arrange
-    const locations = await createScope(t, "claims-unreadable-swept");
-    const cwd = path.dirname(locations.scopeRoot);
+    const { cwd } = await createHermeticEnvironment(t, "reset-sweep-claims-unreadable-swept-");
+    const locations = locationsFor("user", cwd);
     await seedPopulatedScope(locations, seed(cwd));
-    await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": "{not json" });
-    const options = { ...sweepOptions(locations), relateWorkflowDirs: sharedWorkflowDirs };
+    await writeUnder(locationsFor("project", cwd).extensionRoot, { "state.json": "{not json" });
+    const options = { ...sweepOptions(locations), cwd, relateWorkflowDirs: sharedWorkflowDirs };
 
     // act
     const result = await sweepScope(locations, options);
@@ -1276,6 +1276,69 @@ for (const { holding, seed } of [
     assert.deepStrictEqual(options.outcomes, []);
   });
 }
+
+for (const { user, stateJson } of [
+  { user: "is of an earlier release", stateJson: '{"schemaVersion":3,"marketplaces":{}}' },
+  { user: "does not parse", stateJson: "{not json" },
+]) {
+  for (const { declares, removeConfig } of [
+    { declares: "its config declares", removeConfig: false },
+    { declares: "only its records name", removeConfig: true },
+  ]) {
+    test(`D-NBC-01: a project sweep of a plugin that ${declares} refuses with one row and changes no byte while the user scope's state.json ${user}`, async (t) => {
+      // arrange
+      const locations = await createScope(t, "user-unreadable");
+      const cwd = path.dirname(locations.scopeRoot);
+      await seedPopulatedScope(locations);
+      if (removeConfig) {
+        await rm(locations.baseConfigJsonPath);
+      }
+
+      await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": stateJson });
+      const before = await treeOf(locations.scopeRoot);
+      const options = sweepOptions(locations);
+
+      // act
+      const result = await sweepScope(locations, options);
+
+      // assert
+      assert.strictEqual(result, undefined);
+      assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+      assert.deepStrictEqual(options.outcomes, [
+        {
+          kind: "invalid-block",
+          scope: "project",
+          basename: "state.json",
+          reason: "unreadable",
+          cause: new Error(
+            "the state.json of the user scope cannot be read, and a project reset needs the marketplaces it records, so this scope was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it. Then reset this scope again.",
+          ),
+        },
+      ]);
+    });
+  }
+}
+
+test("D-NBC-01: a project scope that declares no plugin sweeps although the user scope's state.json cannot be read", async (t) => {
+  // arrange
+  const locations = await createScope(t, "user-unreadable-no-plugin");
+  const cwd = path.dirname(locations.scopeRoot);
+  await seedPopulatedScope(locations, recordedState(cwd, {}));
+  await writeFile(
+    locations.baseConfigJsonPath,
+    '{"marketplaces":{"mp":{"source":"./mp-src"}}}\n',
+    "utf8",
+  );
+  await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": "{not json" });
+  const options = sweepOptions(locations);
+
+  // act
+  const result = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(result?.kind, "swept");
+  assert.deepStrictEqual(options.outcomes, []);
+});
 
 for (const { folders, relateWorkflowDirs, left } of [
   { folders: "two workflow folders", relateWorkflowDirs: undefined, left: [] },
@@ -1339,15 +1402,15 @@ test("WISO-04: in one workflow folder, a user sweep keeps the workflow the proje
   assert.deepStrictEqual(await readdir(user.workflowsSavedDir), ["p:deploy.json"]);
 });
 
-test("WISO-04: in two workflow folders, a sweep removes its workflows although the other scope's state.json cannot be read", async (t) => {
+test("WISO-04: in two workflow folders, a user sweep removes its workflows although the project scope's state.json cannot be read", async (t) => {
   // arrange
-  const locations = await createScope(t, "claims-distinct");
+  const { cwd } = await createHermeticEnvironment(t, "reset-sweep-claims-distinct-");
+  const locations = locationsFor("user", cwd);
   await seedTwoWorkflows(locations);
-  const cwd = path.dirname(locations.scopeRoot);
-  await writeUnder(locationsFor("user", cwd).extensionRoot, { "state.json": "{not json" });
+  await writeUnder(locationsFor("project", cwd).extensionRoot, { "state.json": "{not json" });
 
   // act
-  const result = await sweepScope(locations, sweepOptions(locations));
+  const result = await sweepScope(locations, { ...sweepOptions(locations), cwd });
 
   // assert
   assert.deepStrictEqual(result, sweptWith(recordedView({ p: ["p:deploy", "p:status"] })));

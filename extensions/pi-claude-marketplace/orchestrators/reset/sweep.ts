@@ -23,9 +23,14 @@ import {
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
+import { loadState } from "../../persistence/state-io.ts";
 import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage, ScopeRootsChangedError } from "../../shared/errors.ts";
+import {
+  errorMessage,
+  ScopeRootsChangedError,
+  UserRecordUnreadableError,
+} from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
@@ -212,6 +217,9 @@ async function sweepLocked(
     relateDirs,
     readOtherScopeClaims,
   );
+  if (locations.scope === "project" && declaresPlugins(config, projection)) {
+    await requireUserRecords(options.cwd);
+  }
 
   if (projection !== undefined) {
     if (!(await writeConfigFromRecords(locations, projection, options.outcomes, assertLockHeld))) {
@@ -254,6 +262,27 @@ async function sweepLocked(
     },
   ]);
   return swept ? { kind: "swept", view, keptWorkflows } : undefined;
+}
+
+/** Whether the rebuild has a plugin to install, from the configs or from the one the records give. */
+function declaresPlugins(config: ScopeLoadOutcome, projection: ScopeConfig | undefined): boolean {
+  return [config.merged.plugins, projection?.plugins ?? {}].some(
+    (plugins) => Object.keys(plugins).length > 0,
+  );
+}
+
+/**
+ * D-NBC-01: throws `UserRecordUnreadableError` unless the user scope's records
+ * load. A project install reads them with `loadState`, so the sweep asks that
+ * same reader, not reset's own. A missing `state.json` loads as no records.
+ */
+async function requireUserRecords(cwd: string): Promise<void> {
+  try {
+    await loadState(locationsFor("user", cwd).extensionRoot);
+  } catch (error: unknown) {
+    hookDebugLog(`project reset refused, user scope records: ${errorMessage(error)}`);
+    throw new UserRecordUnreadableError();
+  }
 }
 
 /** The workflows that the disabled records of `view` keep by name (ENBL-18). */

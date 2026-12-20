@@ -41,11 +41,10 @@ type SweptMarketplace = EarlierStateView["marketplaces"][number];
 /** What a finished sweep read and kept. */
 type SweptRecords = Extract<SweepResult, { readonly kind: "swept" }>;
 
-// D-NBC-01: the sweeps run project first.
+// D-NBC-01: two scopes that both load sweep project first.
 const SWEEP_ORDER: readonly Scope[] = ["project", "user"];
 
-// D-NBC-01: the rebuilds run in the canonical scope order, user first, which
-// is not the order of the sweeps.
+// D-NBC-01: the rebuilds run in the canonical scope order, user first.
 const REBUILD_ORDER: readonly Scope[] = SCOPES;
 
 /** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
@@ -328,7 +327,7 @@ function reportUnrebuilt(run: ResetRun, swept: readonly SweptScope[]): void {
 async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
   const swept: SweptScope[] = [];
   for (const scope of scopes) {
-    // eslint-disable-next-line no-await-in-loop -- the sweeps run in turn, project first, as apply runs the scopes
+    // eslint-disable-next-line no-await-in-loop -- the sweeps run in turn, because a project sweep reads the user scope's records
     const result = await sweepForRebuild(run, scope);
     if (result !== undefined) {
       swept.push(result);
@@ -402,9 +401,11 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 /**
  * GEN-02 / D-NBC-01: the scopes a reset runs on. A given scope runs alone, and
  * no generation is read. With no scope, the scopes whose `state.json` is of
- * another generation run, project first, or both scopes when neither is. A
- * read failure that is not a generation error chooses no scope, because the
- * probe ignores it.
+ * another generation run, or both scopes when neither is. A read failure that
+ * is not a generation error chooses no scope, because the probe ignores it.
+ * When both are of another generation, the user scope sweeps first: the project
+ * sweep refuses while the user scope's records do not load, so a user sweep
+ * that fails leaves the project scope as it was.
  */
 async function scopesToReset(
   read: ResetComposition["loadState"],
@@ -419,14 +420,14 @@ async function scopesToReset(
     return SWEEP_ORDER;
   }
 
-  return SWEEP_ORDER.filter((scope) => others.some((other) => other.scope === scope));
+  return SCOPES.filter((scope) => others.some((other) => other.scope === scope));
 }
 
 /**
  * D-NBC-01 / RST-01: creates the reset operation. Given a scope, it resets that
  * scope alone. With no scope, it resets the scopes whose `state.json` is of
- * another generation (GEN-02), or both scopes when neither is. It sweeps the
- * project scope, then the user scope, then rebuilds the user scope, then the
+ * another generation (GEN-02), or both scopes when neither is. It sweeps each
+ * scope (`scopesToReset` gives the order), then rebuilds the user scope, then the
  * project scope, through apply's step code; after the last rebuild, or the
  * step that throws, a second built-in MCP resync registers the rebuilt
  * servers. The run reports one cascade labelled `Reset`. The sweep may write

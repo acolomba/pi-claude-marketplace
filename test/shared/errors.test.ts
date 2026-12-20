@@ -66,6 +66,7 @@ import {
   UnsupportedSourceError,
   UnsupportedModeError,
   UnsafeGeneratedNameError,
+  UserRecordUnreadableError,
   withoutCleanupLeaks,
   WorkflowClaimsUnreadableError,
   WorkflowFolderSharedError,
@@ -3622,6 +3623,23 @@ describe("WorkflowFolderSharedError", () => {
       assert.doesNotMatch(error.message, /(?:^|\s)\/|PI_CODING_AGENT_DIR/u);
     });
   }
+});
+
+describe("UserRecordUnreadableError", () => {
+  test("D-NBC-01: names the reset that repairs the user scope, with no path", () => {
+    // act
+    const error = new UserRecordUnreadableError();
+
+    // assert
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message },
+      {
+        name: "UserRecordUnreadableError",
+        message:
+          "the state.json of the user scope cannot be read, and a project reset needs the marketplaces it records, so this scope was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it. Then reset this scope again.",
+      },
+    );
+  });
 });
 
 describe("WorkflowClaimsUnreadableError", () => {

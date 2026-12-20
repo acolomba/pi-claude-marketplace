@@ -1921,6 +1921,21 @@ export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError
   }
 }
 
+/**
+ * D-NBC-01: a project reset was refused before it changed anything, because its
+ * rebuild looks up marketplaces in the user scope's records and this release
+ * cannot read them: its sweep would remove every plugin, and the rebuild could
+ * install none of them again. The message is the whole cause and names no path.
+ */
+export class UserRecordUnreadableError extends Error {
+  constructor() {
+    super(
+      `the state.json of the user scope cannot be read, and a project reset needs the marketplaces it records, so this scope was not changed. ${claimantResetAdvice("user")}, which repairs it or says what stops it. Then reset this scope again.`,
+    );
+    this.name = "UserRecordUnreadableError";
+  }
+}
+
 // D-NBC-02: a reset without `--keep-data` deletes the data of every plugin in
 // the claimant's scope, so the advice names the flag.
 function claimantResetAdvice(claimant: WorkflowClaimant): string {
