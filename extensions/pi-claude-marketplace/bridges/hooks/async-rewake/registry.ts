@@ -310,6 +310,9 @@ export interface SpawnDeps {
  * installed inside this function. Never throws -- every error arm
  * resolves with `hookDebugLog` so the composite-handler reducer's
  * `{ kind: "noop" }` arm is the only observable downstream effect.
+ * Resolves `true` when the hook's process started and stays recorded, and
+ * `false` on every error arm, so a skill's background `once` hook is spent
+ * only after its spawn (D-RG10-03).
  *
  * The signature accepts the dispatching `pi: ExtensionAPI` alongside
  * `ctx: ExtensionContext` because `sendMessage` lives on `ExtensionAPI`
@@ -327,7 +330,7 @@ export async function spawnAndRegister(
   pi: ExtensionAPI,
   loc: ScopedLocations,
   deps: SpawnDeps = {},
-): Promise<void> {
+): Promise<boolean> {
   const spawnImpl = deps.spawnImpl ?? spawn;
   const makeDispatchId = deps.dispatchId ?? (() => randomUUID());
   const pidTableWriter = deps.pidTableWriter ?? writePidTable;
@@ -372,13 +375,13 @@ export async function spawnAndRegister(
       hookDebugLog(
         `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
       );
-      return;
+      return false;
     }
 
     const pid = child.pid;
     if (pid === undefined) {
       stopPidlessChild(child, entry);
-      return;
+      return false;
     }
 
     // Each `ChildProcess` is its own EventEmitter; its lifecycle listeners and
@@ -497,11 +500,19 @@ export async function spawnAndRegister(
     // a recoverable record. Fire-and-forget at the body's tail -- the
     // sync spawn + register has already completed; awaiting here only
     // bounds the resolve latency on the I/O.
-    await persistSpawnedChild(runtime, entry, loc, dispatchId, persistenceOwner, pidTableWriter);
+    return await persistSpawnedChild(
+      runtime,
+      entry,
+      loc,
+      dispatchId,
+      persistenceOwner,
+      pidTableWriter,
+    );
   } catch (err) {
     hookDebugLog(
       `async-rewake: spawnAndRegister threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
     );
+    return false;
   }
 }
 
@@ -509,7 +520,8 @@ export async function spawnAndRegister(
  * Records a spawned hook in its table. A child session stops a hook its
  * journal could not record, so no background process of a child runs
  * unrecorded. A main session keeps the hook running, as before child journals
- * existed, and its next table write records the hook again.
+ * existed, and its next table write records the hook again. Resolves whether
+ * the hook still runs.
  */
 async function persistSpawnedChild(
   runtime: HooksRuntime,
@@ -518,19 +530,21 @@ async function persistSpawnedChild(
   dispatchId: string,
   persistenceOwner: ChildJournalOwner | undefined,
   pidTableWriter: typeof writePidTable,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await persistPidTableForLoc(runtime, loc, persistenceOwner, pidTableWriter);
+    return true;
   } catch (error: unknown) {
     if (persistenceOwner === undefined) {
       hookDebugLog(
         `async-rewake: pid table persistence failed (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(error)}`,
       );
-      return;
+      return true;
     }
 
     stopUnrecordedChild(runtime, dispatchId);
     hookDebugLog(`async-rewake: child journal persistence failed: ${errorMessage(error)}`);
+    return false;
   }
 }
 

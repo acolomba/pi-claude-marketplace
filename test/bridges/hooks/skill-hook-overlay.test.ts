@@ -598,6 +598,64 @@ describe("spendOnceHooks", () => {
     assert.strictEqual(Array.from(runtime.skillHookShares.values())[0], share);
     assert.deepStrictEqual(routedCommands(runtime), [["setup", SKILL_SETUP]]);
   });
+
+  test("D-CF5-10: spends the once copies of a merged entry and not the copy that its own fields describe", () => {
+    // arrange
+    const { runtime } = startedOnceRuntime();
+    const merged = {
+      ...routedHook(runtime, "guard"),
+      handlerDecl: { type: "command", command: "guard", once: true },
+      onceCopies: [SKILL_SETUP],
+    };
+
+    // act
+    spendOnceHooks(runtime, merged);
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [["review", 1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedCommands(runtime), [
+      ["plugin-setup", PLUGIN_HOOK_ORIGIN],
+      ["guard", SKILL_GUARD],
+    ]);
+  });
+
+  test("D-CF5-10: spends the once copy of each skill that a merged entry records", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    routing.startSkillHooks(skillInput({ skill: "audit", hooks: ONCE_HOOKS }));
+    const auditSetup = { ...SKILL_SETUP, skill: "audit", start: 2 };
+    const merged = { ...routedHook(runtime, "setup"), onceCopies: [SKILL_SETUP, auditSetup] };
+
+    // act
+    spendOnceHooks(runtime, merged);
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [
+      ["review", 1, ["PreToolUse|0|0"]],
+      ["audit", 2, ["PreToolUse|0|0"]],
+    ]);
+    assert.deepStrictEqual(routedCommands(runtime), [
+      ["guard", SKILL_GUARD],
+      ["guard", { ...SKILL_GUARD, skill: "audit", start: 2 }],
+    ]);
+  });
+
+  test("D-CF5-10: spends each once copy in its own share when the copies come from two installs of the plugin", () => {
+    // arrange
+    const { runtime, routing } = startedOnceRuntime();
+    routing.startSkillHooks(skillInput({ marketplace: "mirror", hooks: ONCE_HOOKS }));
+    const mirrorSetup = { ...SKILL_SETUP, start: 2 };
+    const merged = { ...routedHook(runtime, "setup"), onceCopies: [SKILL_SETUP, mirrorSetup] };
+
+    // act
+    spendOnceHooks(runtime, merged);
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [
+      ["review", 1, ["PreToolUse|0|0"]],
+      ["review", 2, ["PreToolUse|0|0"]],
+    ]);
+  });
 });
 
 describe("skillHookOrigin", () => {

@@ -2289,6 +2289,219 @@ describe("once success (D-RG10-03)", () => {
     // assert
     assert.deepStrictEqual(hookOutcome, { kind: "mutate", permissionDecision: "allow" });
   });
+
+  test("D-RG10-03: gives a skill hook that exits 1 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stderr?.write("boom\n");
+        await child.close(1);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "exit", stderr: "boom\n" },
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook that prints a JSON object and exits 1 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"systemMessage":"hi"}');
+        await child.close(1);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop", systemMessage: "hi" });
+  });
+
+  test("D-RG10-03: gives a skill hook that exits 2 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stderr?.write("denied\n");
+        await child.close(2);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "block", reason: "denied", fromStderr: true });
+  });
+
+  test("D-RG10-03: gives a skill hook that stops the run with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"continue":false,"stopReason":"halt"}');
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "stop", stopReason: "halt" });
+  });
+
+  test("D-RG10-03: gives a skill hook that its timeout ended and that exits 0 no success mark", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN, timeout: 1 },
+      async (child) => {
+        t.mock.timers.tick(1_000);
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  });
+
+  test("D-RG10-03: gives a skill hook whose child cannot be spawned no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      (child) => {
+        child.emitError(new Error("spawn setup ENOENT"));
+        return Promise.resolve();
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "spawn", error: "spawn setup ENOENT" },
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook whose spawn throws no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-start-throw-");
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN }),
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl: throwingSpawn(t, "refusing setup") },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "run", error: "refusing setup" },
+    });
+  });
+
+  for (const field of ["asyncRewake", "async"] as const) {
+    test(`D-RG10-03: marks a skill's ${field} hook as a success once its spawn started it`, async (t) => {
+      // arrange
+      const caseRoot = await makeCaseRoot(t, "dispatch-once-async-");
+      const processChild = makeInjectedChild(t, { pid: 52_111 });
+      const processBoundary = observeSpawn(t, processChild);
+      const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+      const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, [field]: true });
+
+      // act
+      const hookOutcome = await dispatchHookExec(
+        entry,
+        { toolName: "bash", input: {} },
+        makeContext(caseRoot),
+        pi,
+        createHooksRuntime(),
+        { spawnImpl: processBoundary.spawnImpl, dispatchId: () => "dispatch-once-async" },
+      );
+      processChild.emitError(new Error("async child cleanup"));
+
+      // assert
+      assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
+      verify(pi);
+    });
+  }
+
+  test("D-RG10-03: gives a skill's background hook whose spawn throws no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-throw-");
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+    const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      pi,
+      createHooksRuntime(),
+      { spawnImpl: throwingSpawn(t, "refusing setup"), dispatchId: () => "dispatch-once-throw" },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    verify(pi);
+  });
+
+  test("D-RG10-03: gives a skill's background hook without Pi no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-no-pi-");
+    const processChild = makeInjectedChild(t);
+    const processBoundary = observeSpawn(t, processChild);
+    const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl: processBoundary.spawnImpl },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    assert.deepStrictEqual(processBoundary.calls, []);
+  });
+
+  test("D-CF5-17: gives a plugin's background hook that its spawn started no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-plugin-");
+    const processChild = makeInjectedChild(t, { pid: 52_112 });
+    const processBoundary = observeSpawn(t, processChild);
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+    const entry = makeEntry(caseRoot, { command: "setup", async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      pi,
+      createHooksRuntime(),
+      { spawnImpl: processBoundary.spawnImpl, dispatchId: () => "dispatch-once-plugin" },
+    );
+    processChild.emitError(new Error("async child cleanup"));
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    verify(pi);
+  });
 });
 
 test("blocks a hook that exits 1 when onFailure is block", async (t) => {

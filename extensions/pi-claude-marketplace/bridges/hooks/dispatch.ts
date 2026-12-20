@@ -106,7 +106,7 @@ import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.t
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
-import { spendOnceHooks } from "./skill-hook-overlay.ts";
+import { onceCopiesOf, spendOnceHooks } from "./skill-hook-overlay.ts";
 import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
 
 import type { BucketAEvent, DispatchableEvent } from "../../domain/components/hook-events.ts";
@@ -134,6 +134,7 @@ import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { UserPromptExpansionEvent } from "./payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
+import type { DedupedRoutingEntry } from "./skill-hook-overlay.ts";
 
 /**
  * The per-entry executor the bucket runners below take as a parameter. Every
@@ -226,22 +227,24 @@ export interface BucketOutcome {
  * first set, so a copy stays at the first copy's position, with the handler
  * fields and the origin of the last copy. The rebuild flattens a skill's
  * hooks after its plugin's, so a command that both declare runs once, as the
- * skill's hook, with the skill's environment (D-RG10-03).
+ * skill's hook, with the skill's environment (D-RG10-03). A merge records the
+ * skill copies that set `once`, which a success spends (D-RG10-03).
  */
-function dedupeHooks(entries: readonly RoutingEntry[]): RoutingEntry[] {
-  const hooks = new Map<string, RoutingEntry>();
+function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
+  const hooks = new Map<string, DedupedRoutingEntry>();
   for (const entry of entries) {
     const key = hookDedupeKey(entry);
     const first = hooks.get(key);
-    hooks.set(
-      key,
-      first === undefined
-        ? entry
-        : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin },
-    );
+    hooks.set(key, first === undefined ? entry : mergedHook(first, entry));
   }
 
   return [...hooks.values()];
+}
+
+function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRoutingEntry {
+  const merged = { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
+  const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
+  return onceCopies.length === 0 ? merged : { ...merged, onceCopies };
 }
 
 // The entries of `bucket` that run for `event`: the matcher and the `if`

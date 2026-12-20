@@ -166,7 +166,27 @@ export function dropProjectSkillHooks(
   }
 }
 
-type SkillHookOrigin = Extract<HookOrigin, { readonly kind: "skill" }>;
+/** D-RG10-03: the origin of a routed hook that a skill declares. */
+export type SkillHookOrigin = Extract<HookOrigin, { readonly kind: "skill" }>;
+
+/**
+ * D-CF5-10: a routed hook after dedupe. A merged entry takes its `origin` and
+ * `handlerDecl` from its last copy, so `onceCopies` records the origin of each
+ * copy, the first included, whose own declaration sets `once: true` and whose
+ * origin is a skill. A merge with no such copy has no member.
+ */
+export type DedupedRoutingEntry = RoutingEntry & {
+  readonly onceCopies?: readonly SkillHookOrigin[];
+};
+
+/** D-RG10-03: the skill copies of `entry` that a successful run spends. */
+export function onceCopiesOf(entry: DedupedRoutingEntry): readonly SkillHookOrigin[] {
+  if (entry.onceCopies !== undefined) {
+    return entry.onceCopies;
+  }
+
+  return entry.origin.kind === "skill" && entry.handlerDecl.once === true ? [entry.origin] : [];
+}
 
 function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
   return (
@@ -178,36 +198,44 @@ function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
 }
 
 /**
- * D-RG10-03: removes the hook of `entry` after a successful run when its
- * skill declared it with `once: true`. The slot joins the share's spent set,
- * so a rebuild leaves it out too, and the share keeps its place in the start
- * order. A plugin hook is never removed (D-CF5-17). Only the start whose hook
- * ran is spent: after a later start of the skill, or after the plugin's shares
- * were dropped, the share found holds another start, and the later start's
- * hook stays armed (D-RG10-03).
+ * D-RG10-03: removes each copy of `entry` that a skill declared with
+ * `once: true`, after a successful run. A merged entry is spent through its
+ * `onceCopies` only, never through its own declaration (D-CF5-10). The slot
+ * joins the share's spent set, so a rebuild leaves it out too, and the share
+ * keeps its place in the start order. A plugin hook is never removed
+ * (D-CF5-17). Only the start whose hook ran is spent: after a later start of
+ * the skill, or after the plugin's shares were dropped, no share holds the
+ * run's start, and the later start's hook stays armed (D-RG10-03).
  */
 export function spendOnceHooks(
   runtime: Pick<HooksRuntime, "skillHookShares" | "getRoutingBucket" | "setRoutingBucket">,
-  entry: RoutingEntry,
+  entry: DedupedRoutingEntry,
 ): void {
-  const origin = entry.origin;
-  if (origin.kind !== "skill" || entry.handlerDecl.once !== true) {
+  for (const origin of onceCopiesOf(entry)) {
+    spendOnceCopy(runtime, entry.claudeEvent, origin);
+  }
+}
+
+// One start number belongs to one share, so a copy finds its own share by its
+// start, whichever install of the plugin the merged entry's fields name.
+function spendOnceCopy(
+  runtime: Pick<HooksRuntime, "skillHookShares" | "getRoutingBucket" | "setRoutingBucket">,
+  event: RoutingEntry["claudeEvent"],
+  origin: SkillHookOrigin,
+): void {
+  const found = Array.from(runtime.skillHookShares).find(
+    ([, share]) => share.start === origin.start,
+  );
+  const slot = `${event}|${origin.group}|${origin.handler}`;
+  if (found === undefined || found[1].spent.has(slot)) {
     return;
   }
 
-  const key = shareKey({ ...entry, skill: origin.skill });
-  const share = runtime.skillHookShares.get(key);
-  const slot = `${entry.claudeEvent}|${origin.group}|${origin.handler}`;
-  if (share?.start !== origin.start || share.spent.has(slot)) {
-    return;
-  }
-
+  const [key, share] = found;
   runtime.skillHookShares.set(key, { ...share, spent: new Set([...share.spent, slot]) });
   runtime.setRoutingBucket(
-    entry.claudeEvent,
-    runtime
-      .getRoutingBucket(entry.claudeEvent)
-      .filter((routed) => !isSameSlot(routed.origin, origin)),
+    event,
+    runtime.getRoutingBucket(event).filter((routed) => !isSameSlot(routed.origin, origin)),
   );
 }
 

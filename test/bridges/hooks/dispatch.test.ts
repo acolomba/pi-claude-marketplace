@@ -4146,6 +4146,238 @@ describe("once hooks of a skill (D-RG10-03)", () => {
       ["guard", 2],
     ]);
   });
+
+  function sharedCommandHooks(once: boolean): unknown {
+    return {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "shared", ...(once ? { once: true } : {}) }],
+        },
+      ],
+    };
+  }
+
+  /** Starts the skills `first` and `second` of one plugin, each declaring the command `shared`. */
+  function startedSharedCommand(firstOnce: boolean, secondOnce: boolean): HooksRuntime {
+    const { runtime, routing } = startedRouting();
+    routing.endSkillHooks("user", "review");
+    routing.startSkillHooks({
+      ...skillStart(runtime),
+      skill: "first",
+      hooks: sharedCommandHooks(firstOnce),
+    });
+    routing.startSkillHooks({
+      ...skillStart(runtime),
+      skill: "second",
+      hooks: sharedCommandHooks(secondOnce),
+    });
+    return runtime;
+  }
+
+  /** Runs `events` tool calls, each skill run a success, and gives each run's command and owner. */
+  async function runSharedEvents(runtime: HooksRuntime, events: number): Promise<string[][]> {
+    const ran: string[][] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      const owner = entry.origin.kind === "skill" ? entry.origin.skill : "plugin";
+      ran.push([String(entry.handlerDecl.command), owner]);
+      return Promise.resolve(
+        entry.origin.kind === "skill" ? { kind: "noop", succeeded: true } : { kind: "noop" },
+      );
+    });
+    for (let event = 0; event < events; event += 1) {
+      await runEvent(createToolCallEvent());
+    }
+
+    return ran;
+  }
+
+  test("D-CF5-10: a merge spends only the later skill's once copy and runs the earlier copy once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(false, true);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "first"],
+      ["shared", "first"],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, []],
+      [3, ["PreToolUse|0|0"]],
+    ]);
+  });
+
+  test("D-CF5-10: a merge spends only the earlier skill's once copy and runs the later copy once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(true, false);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "second"],
+      ["shared", "second"],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, ["PreToolUse|0|0"]],
+      [3, []],
+    ]);
+  });
+
+  test("D-CF5-10: a merge of two skills' once copies spends both at its first success", async () => {
+    // arrange
+    const runtime = startedSharedCommand(true, true);
+
+    // act
+    const ran = await runSharedEvents(runtime, 2);
+
+    // assert
+    assert.deepStrictEqual(ran, [["shared", "second"]]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, ["PreToolUse|0|0"]],
+      [3, ["PreToolUse|0|0"]],
+    ]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), []);
+  });
+
+  test("D-CF5-17: a plugin copy merged with a skill's once copy stays and runs once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(false, true);
+    const [, secondCopy] = runtime.getRoutingBucket("PreToolUse");
+    assert.ok(secondCopy !== undefined);
+    const pluginCopy: RoutingEntry = { ...secondCopy, origin: PLUGIN_HOOK_ORIGIN };
+    runtime.setRoutingBucket("PreToolUse", [pluginCopy, secondCopy]);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "plugin"],
+      ["shared", "plugin"],
+    ]);
+    assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), [pluginCopy]);
+  });
+
+  test("D-CF5-10: dedupe records each skill copy with once on the merged entry, the first copy included", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const base = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const onceDecl = { type: "command", command: "shared", once: true };
+    const plainDecl = { type: "command", command: "shared" };
+    const firstOrigin = { kind: "skill", skill: "first", start: 1, group: 0, handler: 0 } as const;
+    const secondOrigin = {
+      kind: "skill",
+      skill: "second",
+      start: 2,
+      group: 0,
+      handler: 0,
+    } as const;
+    const thirdOrigin = { kind: "skill", skill: "third", start: 3, group: 1, handler: 2 } as const;
+    const merges: unknown[] = [];
+
+    // act
+    await collectBucketOutcomes(
+      runtime,
+      [
+        { ...base, handlerDecl: onceDecl, origin: firstOrigin },
+        { ...base, handlerDecl: plainDecl, origin: secondOrigin },
+        { ...base, handlerDecl: onceDecl, origin: thirdOrigin },
+      ],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/once"),
+      undefined,
+      () => true,
+      (entry) => {
+        merges.push({
+          origin: entry.origin,
+          onceCopies: "onceCopies" in entry ? entry.onceCopies : "none",
+        });
+        return Promise.resolve({ kind: "noop" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(merges, [
+      { origin: thirdOrigin, onceCopies: [firstOrigin, thirdOrigin] },
+    ]);
+  });
+
+  test("D-CF5-17: dedupe records no once copies on a merge of plugin copies", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const base = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const onceDecl = { type: "command", command: "shared", once: true };
+    const merges: unknown[] = [];
+
+    // act
+    await collectBucketOutcomes(
+      runtime,
+      [
+        { ...base, handlerDecl: onceDecl },
+        { ...base, handlerDecl: onceDecl },
+      ],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/once"),
+      undefined,
+      () => true,
+      (entry) => {
+        merges.push("onceCopies" in entry);
+        return Promise.resolve({ kind: "noop" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(merges, [false]);
+  });
+
+  test("D-RG10-03: two overlapping successful runs of a once hook spend its slot once", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const finishes: Array<(result: HookExecResult) => void> = [];
+    const runEvent = preToolUseHandler(runtime, (entry) =>
+      entry.handlerDecl.command === "setup"
+        ? new Promise((resolve) => {
+            finishes.push(resolve);
+          })
+        : Promise.resolve({ kind: "noop" }),
+    );
+
+    // act
+    const firstEvent = runEvent(createToolCallEvent());
+    const secondEvent = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    const overlappingRuns = finishes.length;
+    for (const finish of finishes) {
+      finish({ kind: "noop", succeeded: true });
+    }
+
+    await Promise.all([firstEvent, secondEvent]);
+
+    // assert
+    assert.strictEqual(overlappingRuns, 2);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
 });
 
 /**

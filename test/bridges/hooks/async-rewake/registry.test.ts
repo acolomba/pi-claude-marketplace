@@ -2260,7 +2260,7 @@ test("preserves a journal namespace that cannot be opened as a directory", async
 });
 
 test(
-  "kills an unrecorded child when its journal cannot persist",
+  "kills an unrecorded child when its journal cannot persist and reports no spawn (D-RG10-03)",
   { concurrency: false },
   async (t) => {
     // arrange
@@ -2283,7 +2283,7 @@ test(
     });
 
     // act
-    await spawnAndRegister(
+    const spawned = await spawnAndRegister(
       runtime,
       createEntry(root),
       {},
@@ -2297,6 +2297,7 @@ test(
     );
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.deepStrictEqual(runtime.pidTableEntries(loc), []);
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.deepStrictEqual(await stat(pidTablePath(loc)).catch(filesystemErrorCode), "ENOENT");
@@ -3239,7 +3240,7 @@ test("D-RG10-03: spawns a skill's async-rewake hook with the plugin root and the
   }
 });
 
-test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data directory", async () => {
+test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data directory and reports no spawn", async () => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-skill-data-"));
@@ -3266,12 +3267,13 @@ test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data di
 
   try {
     // act
-    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+    const spawned = await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
       spawnImpl,
       dispatchId: () => "dispatch-skill-data",
     });
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.deepStrictEqual(spawnCalls, []);
   } finally {
     shutdownInMemoryChildren(runtime);
@@ -3280,7 +3282,7 @@ test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data di
 });
 
 test(
-  "keeps a main-session hook running when its PID table write fails",
+  "keeps a main-session hook running when its PID table write fails and reports its spawn (D-RG10-03)",
   { concurrency: false },
   async (t) => {
     // arrange
@@ -3315,7 +3317,7 @@ test(
     const locations = locationsFor("project", root);
 
     // act
-    await spawnAndRegister(
+    const spawned = await spawnAndRegister(
       runtime,
       createEntry(root),
       bashToolCall(),
@@ -3330,6 +3332,7 @@ test(
     );
 
     // assert
+    assert.strictEqual(spawned, true);
     assert.deepStrictEqual(child.signals, []);
     assert.deepStrictEqual(
       runtime.pidTableEntries(locations).map((row) => row.dispatchId),
@@ -3343,7 +3346,7 @@ test(
   },
 );
 
-test("contains a synchronous spawn failure with semantic diagnostics", async (t) => {
+test("contains a synchronous spawn failure with semantic diagnostics and reports no spawn (D-RG10-03)", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-spawn-throw-"));
@@ -3371,7 +3374,7 @@ test("contains a synchronous spawn failure with semantic diagnostics", async (t)
 
   try {
     // act
-    await spawnAndRegister(
+    const spawned = await spawnAndRegister(
       runtime,
       createEntry(root),
       bashToolCall(),
@@ -3386,6 +3389,7 @@ test("contains a synchronous spawn failure with semantic diagnostics", async (t)
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(tableState, "ENOENT");
     assert.deepStrictEqual(pi.messages, []);
     assert.deepStrictEqual(context.notifications, []);
@@ -3456,7 +3460,7 @@ test("D-PG10-10: spawns no shell-form async hook that names a plugin option and 
   }
 });
 
-test("kills a spawned child that has no PID and leaves no registry state", async () => {
+test("kills a spawned child that has no PID, leaves no registry state, and reports no spawn (D-RG10-03)", async () => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-no-pid-"));
@@ -3469,14 +3473,23 @@ test("kills a spawned child that has no PID and leaves no registry state", async
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, spawnCalls),
-      dispatchId: () => "dispatch-no-pid",
-    });
+    const spawned = await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      {},
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, spawnCalls),
+        dispatchId: () => "dispatch-no-pid",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
     shutdownInMemoryChildren(runtime);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(spawnCalls.length, 1);
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.strictEqual(tableState, "ENOENT");
@@ -3815,7 +3828,7 @@ test("contains stderr errors after registering the listener before delivery", as
   }
 });
 
-test("contains a synchronous stdin end failure and cleans the registered child", async (t) => {
+test("contains a synchronous stdin end failure, cleans the registered child, and reports no spawn (D-RG10-03)", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-stdin-end-"));
@@ -3833,15 +3846,24 @@ test("contains a synchronous stdin end failure and cleans the registered child",
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stdin-end",
-    });
+    const spawned = await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      {},
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stdin-end",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
     shutdownInMemoryChildren(runtime);
     t.mock.timers.tick(605_000);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(tableState, "ENOENT");
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.deepStrictEqual(timers.clearHandles, timers.handles);
@@ -4957,8 +4979,8 @@ test(
     const firstChild = createChild(24_697);
     const secondChild = createChild(24_698);
     const persistence = createControlledPidTableWriter();
-    let firstSpawn: Promise<void> | undefined;
-    let secondSpawn: Promise<void> | undefined;
+    let firstSpawn: Promise<boolean> | undefined;
+    let secondSpawn: Promise<boolean> | undefined;
 
     try {
       firstSpawn = spawnAndRegister(
@@ -5070,7 +5092,7 @@ test(
     } finally {
       persistence.releaseAll();
       await Promise.allSettled(
-        [firstSpawn, secondSpawn].filter((value): value is Promise<void> => value !== undefined),
+        [firstSpawn, secondSpawn].filter((value): value is Promise<boolean> => value !== undefined),
       );
       shutdownInMemoryChildren(runtime);
       destroyChild(firstChild);
@@ -5102,8 +5124,8 @@ test(
     };
 
     process.on("unhandledRejection", onUnhandledRejection);
-    let firstSpawn: Promise<void> | undefined;
-    let secondSpawn: Promise<void> | undefined;
+    let firstSpawn: Promise<boolean> | undefined;
+    let secondSpawn: Promise<boolean> | undefined;
     let orphanCleanup: Promise<void> | undefined;
 
     try {

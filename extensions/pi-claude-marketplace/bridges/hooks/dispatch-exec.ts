@@ -171,16 +171,17 @@ export async function dispatchHookExec(
       return { kind: "noop" };
     }
 
+    let spawned = false;
     try {
       const loc = locationsFor(entry.scope, ctx.cwd);
-      await spawnAndRegister(runtime, entry, event, ctx, pi, loc, deps);
+      spawned = await spawnAndRegister(runtime, entry, event, ctx, pi, loc, deps);
     } catch (err) {
       hookDebugLog(
         `async-rewake: spawnAndRegister threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
       );
     }
 
-    return { kind: "noop" };
+    return spawnedResult(entry, spawned);
   }
 
   try {
@@ -208,6 +209,17 @@ export async function dispatchHookExec(
     };
     return endedResult(entry, facts, noop, onFailureBlock(entry, facts, noop));
   }
+}
+
+/**
+ * D-RG10-03: the result of a background hook. A skill's background hook is a
+ * success once its spawn started it, and its end is not waited for. Claude
+ * Code's handling of a background `once` hook is not verified.
+ */
+function spawnedResult(entry: RoutingEntry, spawned: boolean): HookExecResult {
+  return spawned && entry.origin.kind === "skill"
+    ? { kind: "noop", succeeded: true }
+    : { kind: "noop" };
 }
 
 /**
