@@ -16,6 +16,7 @@ import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
+import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
@@ -59,7 +60,7 @@ import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
-import { createSkillHookStarter, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
+import { createSkillHookSession, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
 import {
   createTypedExpansionResolver,
@@ -165,7 +166,10 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   });
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
   // D-RG10-01: a pi-subagents child starts no skill hook.
-  const skillHookStarter = child ? NO_SKILL_HOOK_STARTER : createSkillHookStarter(hooksRouting);
+  const skillHookSession = child
+    ? undefined
+    : createSkillHookSession(pi, hooksRouting, hooksRuntime.skillHookChanges);
+  const skillHookStarter = skillHookSession?.starter ?? NO_SKILL_HOOK_STARTER;
   const completionCache = createCompletionCache();
   // D-PL8-04: one gate per extension runtime. Every `/claude:plugin` command
   // runs through it, so it waits for the background autoupdate step in flight,
@@ -304,6 +308,11 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
           },
         }),
   });
+
+  // D-RG10-02: the bridge hydrates the plugin cache before replay rebuilds routing.
+  if (skillHookSession !== undefined) {
+    registerSkillHookSession(pi, skillHookSession);
+  }
 
   async function prepareResources(
     event: ResourcesDiscoverEvent,

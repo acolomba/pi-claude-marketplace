@@ -9,7 +9,7 @@ import {
   readHooksJson,
 } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import {
-  createSkillHookStarter,
+  createSkillHookSession,
   NO_SKILL_HOOK_STARTER,
   skillHooksStartOf,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
@@ -34,6 +34,18 @@ const PROJECT_GUARD = "/work/.pi/pi-claude-marketplace/resources/skills/demo-gua
 const GUARD_HOOKS = {
   PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "guard-pre" }] }],
 };
+
+function createSkillHookStarter(
+  routing: Parameters<typeof createSkillHookSession>[1],
+  dependencies: Omit<SkillHookDependencies, "readFile">,
+): SkillHookStarter {
+  return createSkillHookSession(
+    { appendEntry: () => undefined },
+    routing,
+    createHooksRuntime().skillHookChanges,
+    { ...dependencies, readFile: () => Promise.resolve("") },
+  ).starter;
+}
 
 function guardPlugin(overrides: Partial<SkillHookPlugin> = {}): SkillHookPlugin {
   return {
@@ -120,7 +132,170 @@ const NO_OPTIONS = {
   sensitive: new Set(),
 };
 
-describe("createSkillHookStarter", () => {
+describe("createSkillHookSession", () => {
+  const STARTED = {
+    kind: "started",
+    scope: "user",
+    marketplace: "fixtures",
+    plugin: "demo",
+    skill: "demo-guard",
+    digest: "d6d6283b94509c22602520f054c6031d35ee4892e49cc5ed13369b0844201b0b",
+  } as const;
+
+  test("a registered skill appends its identity and digest only", async () => {
+    // arrange
+    const { session, entries } = replayFixture();
+
+    // act
+    await session.starter.start(guardStart(), context(false));
+
+    // assert
+    assert.deepStrictEqual(entries, [{ type: "claude-skill-hooks", data: STARTED }]);
+  });
+
+  const RELOAD = { type: "session_start", reason: "reload" } as const;
+
+  function replayContext(data: unknown, trusted = false) {
+    return {
+      ...context(trusted),
+      sessionManager: {
+        getBranch: () => [
+          {
+            type: "custom" as const,
+            customType: "claude-skill-hooks",
+            id: "1",
+            timestamp: "2026-12-20",
+            parentId: null,
+            data,
+          },
+        ],
+      },
+    };
+  }
+
+  function replayFixture(scope: "user" | "project" = "user") {
+    const runtime = createHooksRuntime();
+    const entries: unknown[] = [];
+    const files: string[] = [];
+    const session = createSkillHookSession(
+      {
+        appendEntry: (type, data) => {
+          entries.push({ type, data });
+        },
+      },
+      createHooksRouting(runtime, { readHooksJson }),
+      runtime.skillHookChanges,
+      {
+        getAgentDir: () => AGENT_DIR,
+        loadState: () => Promise.resolve(stateWith(scope, guardPlugin())),
+        readFile: (file) => {
+          files.push(file);
+          const record = JSON.stringify(guardRecord({ hooks: GUARD_HOOKS }));
+          return Promise.resolve(`---\npi-claude-marketplace: ${record}\n---\nBody`);
+        },
+      },
+    );
+    return { runtime, entries, files, session };
+  }
+
+  test("reload reads the staged file and routes the matching start without appending", async () => {
+    // arrange
+    const { runtime, entries, files, session } = replayFixture();
+
+    // act
+    await session.sessionStart(RELOAD, replayContext(STARTED));
+
+    // assert
+    assert.deepStrictEqual(files, [USER_GUARD]);
+    assert.deepStrictEqual(
+      routedHooks(runtime).map((hook) => hook.command),
+      ["guard-pre"],
+    );
+    assert.deepStrictEqual(entries, []);
+  });
+
+  test("reload finds a trusted project skill under the project root", async () => {
+    // arrange
+    const { runtime, files, session } = replayFixture("project");
+    runtime.recordProjectTrust(CWD, true);
+
+    // act
+    await session.sessionStart(RELOAD, replayContext({ ...STARTED, scope: "project" }, true));
+
+    // assert
+    assert.deepStrictEqual(files, [PROJECT_GUARD]);
+    assert.deepStrictEqual(
+      routedHooks(runtime).map((hook) => hook.scope),
+      ["project"],
+    );
+  });
+
+  test("startup skips replay and a start without hooks writes no entry", async () => {
+    // arrange
+    const { entries, files, session } = replayFixture();
+
+    // act
+    await session.sessionStart(
+      { type: "session_start", reason: "startup" },
+      replayContext(STARTED),
+    );
+    await session.starter.start({ ...guardStart(), hooks: {} }, context(false));
+
+    // assert
+    assert.deepStrictEqual(files, []);
+    assert.deepStrictEqual(entries, []);
+  });
+
+  for (const { label, entry, expectedFiles } of [
+    { label: "unsafe name", entry: { ...STARTED, skill: "../x" }, expectedFiles: [] },
+    { label: "untrusted project", entry: { ...STARTED, scope: "project" }, expectedFiles: [] },
+    {
+      label: "changed digest",
+      entry: { ...STARTED, digest: "a".repeat(64) },
+      expectedFiles: [USER_GUARD],
+    },
+    {
+      label: "different owner",
+      entry: { ...STARTED, plugin: "other" },
+      expectedFiles: [USER_GUARD],
+    },
+  ]) {
+    test(`reload refuses a start because of ${label} and logs one line`, async (t) => {
+      // arrange
+      const lines = captureDebugLog(t);
+      const { runtime, entries, files, session } = replayFixture();
+
+      // act
+      await session.sessionStart(RELOAD, replayContext(entry));
+
+      // assert
+      assert.deepStrictEqual(files, expectedFiles);
+      assert.deepStrictEqual(routedHooks(runtime), []);
+      assert.deepStrictEqual(entries, []);
+      assert.equal(lines.length, 1);
+    });
+  }
+
+  test("a missing staged file in the isolated Pi home leaves the skill inactive", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const session = createSkillHookSession(
+      { appendEntry: () => undefined },
+      createHooksRouting(runtime, { readHooksJson }),
+      runtime.skillHookChanges,
+    );
+
+    // act
+    await session.sessionStart(RELOAD, replayContext(STARTED));
+
+    // assert
+    assert.deepStrictEqual(routedHooks(runtime), []);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] skill demo-guard starts no hooks: the start failed (Error)",
+    ]);
+  });
+
   test("D-RG10-01: a typed start of a user-scope skill routes its PreToolUse hook into the PreToolUse bucket", async () => {
     // arrange
     const runtime = createHooksRuntime();

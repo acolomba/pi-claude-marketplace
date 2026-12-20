@@ -11,11 +11,10 @@
 // neither the order of two registrations under the same name nor a swapped
 // handler.
 //
-// The three `session_start` expectations are consumed in declaration order, so
-// the capture used by the session-environment cases is the SECOND of them. That
-// is load-bearing: the factory awaits the hooks bridge before registering
-// anything of its own, and a factory that registered its own handler first would
-// hand these cases the bridge's callback and fail them.
+// The mock consumes session_start expectations in declaration order. The session
+// environment capture is fourth in the main session, after run settings,
+// the hooks bridge and skill hook replay. In a child it is third because
+// the child skips replay.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
@@ -373,6 +372,16 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
   return { agentDir, cwd, home };
 }
 
+function expectSkillHookReplay(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("session_start", It.willCapture<SessionStartListener>("skill hook replay"));
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
 // D-RG9-01: the four listeners of the idle clock, which the hooks bridge
 // registers after its `session_start` one outside a pi-subagents child, and
 // none in a child.
@@ -640,6 +649,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectSkillHookReplay(pi);
   const discoverListener = It.willCapture<DiscoverListener>("resources discover");
   when(() => {
     pi.on("resources_discover", discoverListener);
