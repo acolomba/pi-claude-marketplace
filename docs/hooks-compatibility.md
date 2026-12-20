@@ -497,6 +497,8 @@ These limits apply to background runs:
 - A background run whose end never reaches the extension holds the clock for the rest of the load, a workflow's child too. No hook runs until `/reload`.
 - The extension follows at most 256 background runs at a time. When more than 256 run at once, it holds the clock until `/reload`.
 - A background run that started before a `/reload`, a session switch, or a restart of Pi does not hold the clock (D-RG9-01). Reason: pi-subagents gap. pi-subagents announces a run only when it starts the run, and it gives a new load no full list of the runs that still work.
+- Another extension can send the same start and end reports that pi-subagents sends. A false end can let the clock start while a background run still works, and a false start holds the clock back. Reason: Pi gap. Every extension shares Pi's event bus, and Pi does not check who sends a report.
+- Background work that pi-subagents does not announce, such as another extension's own, does not hold the clock.
 
 Only Pi's terminal (`tui`) runs the hooks. RPC, print, and JSON modes run none, and a pi-subagents child runs none, as Claude Code runs none in print mode and none in a subagent. The clock's timer never keeps Pi running. In print mode no clock starts, and the run exits after its reply as usual.
 
