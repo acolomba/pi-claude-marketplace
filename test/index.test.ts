@@ -22,7 +22,10 @@
 // listener is the THIRD `session_shutdown` one, both declared where `index.ts`
 // registers them, after the session-environment listener. The idle clock's
 // four listeners come right after the bridge's `session_start` one, because
-// the bridge registers them there (D-RG9-01).
+// the bridge registers them there (D-RG9-01). In a pi-subagents background
+// child the factory gives the bridge no idle clock, so these four are not
+// stated, and the background update's two listeners are the SIXTH `input` and
+// the SECOND `session_shutdown` expectation.
 //
 // This suite reads `createNotificationBoundary` from `test/edge/`, so it is a
 // cross-tier consumer of that helper alongside the four already recorded ones.
@@ -396,6 +399,39 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
  * to answer the trust reads itself, states 0, which states no expectation, so
  * the first unwanted read fails where it happens.
  */
+// D-RG9-01: the four listeners of the idle clock, which the hooks bridge
+// registers after its `session_start` one outside a pi-subagents child, and
+// none in a child.
+function expectIdleClockListeners(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD === "1") {
+    return;
+  }
+
+  when(() => {
+    pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("idle clock arm"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("agent_start", It.willCapture<EventListener<AgentStartEvent>>("idle clock new run"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("input", It.willCapture<EventListener<InputEvent>>("idle clock input"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on(
+      "session_shutdown",
+      It.willCapture<EventListener<SessionShutdownEvent>>("idle clock shutdown"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+}
+
 async function loadExtension(
   emissions: number,
   probes: number,
@@ -506,29 +542,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  when(() => {
-    pi.on("agent_settled", It.willCapture<EventListener<AgentSettledEvent>>("idle clock arm"));
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("agent_start", It.willCapture<EventListener<AgentStartEvent>>("idle clock new run"));
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("input", It.willCapture<EventListener<InputEvent>>("idle clock input"));
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on(
-      "session_shutdown",
-      It.willCapture<EventListener<SessionShutdownEvent>>("idle clock shutdown"),
-    );
-  })
-    .thenReturn()
-    .times(1);
+  expectIdleClockListeners(pi);
   when(() => {
     pi.on(
       "session_shutdown",
@@ -3339,6 +3353,27 @@ for (const { label, child, bindings, outcome } of [
     assert.deepStrictEqual(decision, outcome);
     verifyBoundary();
     verify(ctx);
+  });
+}
+
+for (const { label, child } of [
+  { label: "outside a pi-subagents child registers", child: undefined },
+  { label: "in a pi-subagents child registers none of", child: "1" },
+]) {
+  test(`D-RG9-01: a factory ${label} the idle clock's four listeners beside the bridge's own`, async (t) => {
+    // arrange
+    await createHermeticScope(t, "child-idle-clock");
+    setEnvForCase(t, {
+      PI_SUBAGENT_CHILD: child,
+      PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: undefined,
+      PI_SUBAGENT_EXTENSION_BINDINGS: undefined,
+    });
+
+    // act
+    const { verifyBoundary } = await loadExtension(0, 0);
+
+    // assert
+    verifyBoundary();
   });
 }
 

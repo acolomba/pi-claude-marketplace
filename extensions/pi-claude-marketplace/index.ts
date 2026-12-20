@@ -282,17 +282,22 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // load calls. D-RG7-05: the bridge reads the run record's mark, so the
   // record's own model switches run no PostModelSwitch hook. D-RG9-01,
   // D-RG9-04: the idle clock reads its delay once here and holds while the
-  // bus reports a running background child.
+  // bus reports a running background child. A pi-subagents background child
+  // gets no idle clock at all.
   const hooksBridge = await hooksHydration.registerHooksBridge(pi, {
     cwd: homedir(),
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
-    idleNotification: {
-      delayMs: idleNotificationDelayMs(process.env),
-      timer: startUnrefIdleTimer,
-      backgroundRuns: subagentBus,
-    },
+    ...(child
+      ? {}
+      : {
+          idleNotification: {
+            delayMs: idleNotificationDelayMs(process.env),
+            timer: startUnrefIdleTimer,
+            backgroundRuns: subagentBus,
+          },
+        }),
   });
 
   async function prepareResources(
