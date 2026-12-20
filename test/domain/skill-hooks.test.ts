@@ -202,6 +202,18 @@ test("D-RG10-03: compiles a handler's if rule with its event and the context", (
 });
 
 describe("skillHookCounts", () => {
+  test("D-RG10-03: counts a ten-character matcher three times for three hooks", () => {
+    // arrange
+    const hook = { type: "command", command: "check" };
+    const hooks = { PreToolUse: [{ matcher: "Bash|Write", hooks: [hook, hook, hook] }] };
+
+    // act
+    const counts = skillHookCounts(hooks);
+
+    // assert
+    assert.deepStrictEqual(counts, { hooks: 3, matcherCharacters: 30 });
+  });
+
   test("D-RG10-03: counts each known handler and its matcher even when the event never runs", () => {
     // arrange
     const hook = { type: "command", command: "check" };

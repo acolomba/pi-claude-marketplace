@@ -76,6 +76,65 @@ function expectedShare(overrides: Partial<SkillHookShare> = {}): SkillHookShare 
 }
 
 describe("storeSkillHooks", () => {
+  for (const { limit, handlers, matcher, extra } of [
+    { limit: "1,024 hooks", handlers: 1024, matcher: "Bash", extra: "hook" },
+    {
+      limit: "16,384 matcher characters",
+      handlers: 1,
+      matcher: "Bash|" + "x".repeat(16379),
+      extra: "character",
+    },
+  ]) {
+    const hooks = {
+      PreToolUse: [
+        {
+          matcher,
+          hooks: Array.from({ length: handlers }, () => ({ type: "command", command: "pre" })),
+        },
+      ],
+    };
+
+    test(`D-RG10-03: registers exactly ${limit}`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const state = createRoutingStateOperations(runtime);
+
+      // act
+      const outcome = storeSkillHooks(state, skillInput({ hooks }));
+
+      // assert
+      assert.deepStrictEqual(outcome, { kind: "registered", handlers });
+      assert.deepStrictEqual(
+        Array.from(runtime.skillHookShares.values(), (share) => share.config),
+        [hooks],
+      );
+    });
+
+    test(`D-RG10-03: rejects a second skill one ${extra} past ${limit}`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const state = createRoutingStateOperations(runtime);
+      storeSkillHooks(state, skillInput({ hooks }));
+      const audit = skillInput({
+        skill: "audit",
+        hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "audit" }] }] },
+      });
+
+      // act
+      const outcome = storeSkillHooks(state, audit);
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "none",
+        reason: `the skill registers none of its hooks because the plugin's skills would exceed ${limit}`,
+      });
+      assert.deepStrictEqual(
+        Array.from(runtime.skillHookShares.values(), (share) => share.skill),
+        ["review"],
+      );
+    });
+  }
+
   for (const [limit, hooks] of [
     [
       "1,024 hooks",
