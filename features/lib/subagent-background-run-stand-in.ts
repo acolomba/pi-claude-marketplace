@@ -16,6 +16,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  * It emits only the two channels that the extension's bus reads, with the
  * payload fields that pi-subagents 0.89.2 emits and the bus reads: `id` on
  * `subagent:async-started`, and `runId` or `id` on `subagent:async-complete`.
+ * Given `parentWorkflowRunId`, the run is a workflow's child that its workflow
+ * does not await: pi-subagents puts that field on its start and, through the
+ * runner's result, on its end, and the tool returns at once, as the
+ * workflow's call does.
  * It logs each start and end to its own log, and it logs the end before it
  * emits it, so a step that sees the end line acts before the bus wakes the
  * idle clock. The timer is unref'd, so it never keeps Pi alive.
@@ -34,10 +38,15 @@ export default function subagentBackgroundRunStandIn(pi: ExtensionAPI): void {
     name: "start_background_run",
     label: "Start background run",
     description: "Starts a background run that ends on its own after a delay.",
-    parameters: Type.Object({ id: Type.String(), releaseAfterMs: Type.Number() }),
-    execute: (_toolCallId, { id, releaseAfterMs }) => {
+    parameters: Type.Object({
+      id: Type.String(),
+      releaseAfterMs: Type.Number(),
+      parentWorkflowRunId: Type.Optional(Type.String()),
+    }),
+    execute: (_toolCallId, { id, releaseAfterMs, parentWorkflowRunId }) => {
+      const workflow = parentWorkflowRunId === undefined ? {} : { parentWorkflowRunId };
       appendLine({ kind: "started", id });
-      pi.events.emit("subagent:async-started", { id });
+      pi.events.emit("subagent:async-started", { id, ...workflow });
       const timer = setTimeout(() => {
         appendLine({ kind: "completed", id });
         pi.events.emit("subagent:async-complete", {
@@ -46,6 +55,7 @@ export default function subagentBackgroundRunStandIn(pi: ExtensionAPI): void {
           agent: "worker",
           success: true,
           triggerTurn: false,
+          ...workflow,
         });
       }, releaseAfterMs);
       timer.unref();

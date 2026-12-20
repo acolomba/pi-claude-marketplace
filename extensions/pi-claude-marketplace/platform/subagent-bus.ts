@@ -20,10 +20,11 @@
 // the load and wakes no idle listener: the limit fails closed, and no idle
 // hook runs early.
 //
-// A run announced with `parentWorkflowRunId` is a workflow's child. The
-// running list leaves it out, because the workflow's own run or tool call
-// covers it, and pi-subagents may report the child's end to the workflow
-// alone.
+// A run announced with `parentWorkflowRunId` is a workflow's child, and the
+// running list keeps it as any other run. A child that its workflow does not
+// await outlives the workflow's tool call, and pi-subagents reports the end
+// of every child on `subagent:async-complete` under the id of its start. A
+// child whose end never arrives holds the list for the rest of the load.
 //
 // FMRUN-04: the same module is the client of two services pi-subagents offers
 // on the bus. A runtime agent registration answers inside the emit, on the
@@ -93,8 +94,8 @@ export interface SubagentBus {
   /** Whether pi-subagents announced `runId` as a run in a background runner. */
   readonly isBackgroundRun: (runId: string) => boolean;
   /**
-   * D-RG9-01: whether a run that pi-subagents announced, and that is not a
-   * workflow's child, has not ended yet.
+   * D-RG9-01: whether a run that pi-subagents announced, a workflow's child
+   * included, has not ended yet.
    */
   readonly backgroundRunning: () => boolean;
   /**
@@ -108,18 +109,6 @@ export interface SubagentBus {
 function runIdOf(payload: unknown): string | undefined {
   try {
     return ASYNC_STARTED_VALIDATOR.Check(payload) ? payload.id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-// The run id of a start that the running list keeps: none for a workflow's
-// child, a malformed payload, or one whose getter throws.
-function heldRunIdOf(payload: unknown): string | undefined {
-  try {
-    return ASYNC_STARTED_VALIDATOR.Check(payload) && payload.parentWorkflowRunId === undefined
-      ? payload.id
-      : undefined;
   } catch {
     return undefined;
   }
@@ -165,8 +154,9 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
   const idleListeners = new Set<() => void>();
   let lostRunningRun = false;
   events.on(ASYNC_STARTED_CHANNEL, (payload) => {
-    remember(runIds, runIdOf(payload));
-    lostRunningRun = remember(running, heldRunIdOf(payload)) || lostRunningRun;
+    const runId = runIdOf(payload);
+    remember(runIds, runId);
+    lostRunningRun = remember(running, runId) || lostRunningRun;
   });
   events.on(ASYNC_COMPLETE_CHANNEL, (payload) => {
     const runId = endedRunIdOf(payload);

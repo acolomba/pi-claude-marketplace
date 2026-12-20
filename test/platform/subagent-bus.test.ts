@@ -375,19 +375,77 @@ test("D-RG9-01: a run announced twice ends with one completion", () => {
   );
 });
 
-test("D-RG9-01: a workflow's child is not a running run, and isBackgroundRun still records it", () => {
-  // arrange
-  const { bus, publish } = busWithPublisher();
+// The start of a workflow's child and its end, in the fields that
+// pi-subagents 0.89.2 sends: the start from `executeAsyncSingle`, the end of
+// an awaited child from `emitWorkflowAwaitedChildComplete`, and the end of a
+// child that its workflow does not await from the result watcher, which sends
+// the runner's result with `runId`.
+const WORKFLOW_CHILD_START = {
+  id: "child-1",
+  pid: 42,
+  sessionId: "session-1",
+  mode: "single",
+  agent: "worker",
+  asyncDir: "/runs/child-1",
+  parentWorkflowRunId: "workflow-1",
+  workflowKey: "step-1",
+};
 
-  // act
-  publish({ id: "run-1", parentWorkflowRunId: "workflow-1" });
+for (const { label, end } of [
+  {
+    label: "an awaited workflow child",
+    end: {
+      id: "child-1",
+      runId: "child-1",
+      sessionId: "session-1",
+      agent: "worker",
+      mode: "single",
+      state: "complete",
+      success: true,
+      triggerTurn: false,
+      awaitedByWorkflow: true,
+      parentWorkflowRunId: "workflow-1",
+    },
+  },
+  {
+    label: "a workflow child that its workflow does not await",
+    end: {
+      id: "child-1",
+      runId: "child-1",
+      agent: "worker",
+      mode: "single",
+      success: true,
+      state: "complete",
+      parentWorkflowRunId: "workflow-1",
+      workflowKey: "step-1",
+      sessionId: "session-1",
+      triggerTurn: true,
+      intercomDelivered: false,
+    },
+  },
+]) {
+  test(`D-RG9-01: ${label} holds the running list until its end`, () => {
+    // arrange
+    const { bus, publish, complete } = busWithPublisher();
+    const idle = idleCounter(bus);
+    publish(WORKFLOW_CHILD_START);
+    const atStart = { running: bus.backgroundRunning(), idleCalls: idle.count() };
 
-  // assert
-  assert.deepStrictEqual(
-    { running: bus.backgroundRunning(), known: bus.isBackgroundRun("run-1") },
-    { running: false, known: true },
-  );
-});
+    // act
+    complete(end);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        atStart,
+        running: bus.backgroundRunning(),
+        idleCalls: idle.count(),
+        known: bus.isBackgroundRun("child-1"),
+      },
+      { atStart: { running: true, idleCalls: 0 }, running: false, idleCalls: 1, known: true },
+    );
+  });
+}
 
 test("D-RG9-01: after 257 starts drop a run, the end of every run still reads as running and runs no idle listener", () => {
   // arrange
