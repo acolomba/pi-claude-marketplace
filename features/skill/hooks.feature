@@ -374,3 +374,28 @@ Feature: Skill hooks
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input               | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo three"} | {project dir} |                 | setup     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A skill whose hooks pass its plugin's matcher limit registers none of its hooks
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "wide" with a recording "PreToolUse" hook whose 16385-character matcher matches "Bash"
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "narrow" with these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | small | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                 |
+      | Done. |      |                           |
+      |       | bash | {"command": "echo one"}   |
+      | Done. |      |                           |
+    When the user prompts "/skill:demo-wide"
+    Then the hooks record no runs
+    When the user prompts "/skill:demo-narrow"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input             | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo one"} | {project dir} |                 | small     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |

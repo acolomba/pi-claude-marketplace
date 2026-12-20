@@ -65,6 +65,7 @@ function expectedShare(overrides: Partial<SkillHookShare> = {}): SkillHookShare 
     pluginId: "demo",
     resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
     config: PRE_TOOL_HOOKS,
+    counts: { hooks: 3, matcherCharacters: 8 },
     ifPredicates: new Map(),
     options: resolveOptions(undefined),
     skill: "review",
@@ -75,6 +76,154 @@ function expectedShare(overrides: Partial<SkillHookShare> = {}): SkillHookShare 
 }
 
 describe("storeSkillHooks", () => {
+  for (const { limit, handlers, matcher, extra } of [
+    { limit: "1,024 hooks", handlers: 1024, matcher: "Bash", extra: "hook" },
+    {
+      limit: "16,384 matcher characters",
+      handlers: 1,
+      matcher: "Bash|" + "x".repeat(16379),
+      extra: "character",
+    },
+  ]) {
+    const hooks = {
+      PreToolUse: [
+        {
+          matcher,
+          hooks: Array.from({ length: handlers }, () => ({ type: "command", command: "pre" })),
+        },
+      ],
+    };
+
+    test(`D-RG10-03: registers exactly ${limit}`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const state = createRoutingStateOperations(runtime);
+
+      // act
+      const outcome = storeSkillHooks(state, skillInput({ hooks }));
+
+      // assert
+      assert.deepStrictEqual(outcome, { kind: "registered", handlers });
+      assert.deepStrictEqual(
+        Array.from(runtime.skillHookShares.values(), (share) => share.config),
+        [hooks],
+      );
+    });
+
+    test(`D-RG10-03: rejects a second skill one ${extra} past ${limit}`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const state = createRoutingStateOperations(runtime);
+      storeSkillHooks(state, skillInput({ hooks }));
+      const audit = skillInput({
+        skill: "audit",
+        hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "audit" }] }] },
+      });
+
+      // act
+      const outcome = storeSkillHooks(state, audit);
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "none",
+        reason: `the skill registers none of its hooks because the plugin's skills would exceed ${limit}`,
+      });
+      assert.deepStrictEqual(
+        Array.from(runtime.skillHookShares.values(), (share) => share.skill),
+        ["review"],
+      );
+    });
+  }
+
+  for (const [limit, hooks] of [
+    [
+      "1,024 hooks",
+      {
+        ...PRE_TOOL_HOOKS,
+        SessionStart: [
+          { hooks: Array.from({ length: 1024 }, () => ({ type: "command", command: "start" })) },
+        ],
+      },
+    ],
+    [
+      "16,384 matcher characters",
+      {
+        PreToolUse: [
+          { matcher: "Bash|" + "x".repeat(16380), hooks: [{ type: "command", command: "wide" }] },
+        ],
+      },
+    ],
+  ] as const) {
+    test(`D-RG10-03: a restart past ${limit} removes the earlier share`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const state = createRoutingStateOperations(runtime);
+      storeSkillHooks(state, skillInput());
+
+      // act
+      const outcome = storeSkillHooks(state, skillInput({ hooks }));
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "none",
+        reason: `the skill registers none of its hooks because the plugin's skills would exceed ${limit}`,
+      });
+      assert.equal(runtime.skillHookShares.size, 0);
+    });
+  }
+
+  test("D-RG10-03: only other skills of the same plugin count toward the matcher limit", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const state = createRoutingStateOperations(runtime);
+    const hooks = {
+      PreToolUse: [
+        { matcher: "Bash|" + "x".repeat(8995), hooks: [{ type: "command", command: "wide" }] },
+      ],
+    };
+    const start = skillInput({ hooks });
+    storeSkillHooks(state, start);
+
+    // act
+    const restart = storeSkillHooks(state, start);
+    const second = storeSkillHooks(state, { ...start, skill: "audit" });
+    const other = storeSkillHooks(state, { ...start, pluginId: "other" });
+
+    // assert
+    assert.deepStrictEqual(restart, { kind: "registered", handlers: 1 });
+    assert.deepStrictEqual(second, {
+      kind: "none",
+      reason:
+        "the skill registers none of its hooks because the plugin's skills would exceed 16,384 matcher characters",
+    });
+    assert.deepStrictEqual(other, restart);
+    assert.deepStrictEqual(
+      Array.from(runtime.skillHookShares.values(), (share) => share.skill),
+      ["review", "review"],
+    );
+  });
+
+  test("D-RG10-03: dropping a plugin frees its skills' hook counts", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const state = createRoutingStateOperations(runtime);
+    const hooks = {
+      ...PRE_TOOL_HOOKS,
+      Notification: [{ hooks: Array.from({ length: 800 }, () => ({})) }],
+    };
+    storeSkillHooks(state, skillInput({ hooks }));
+    const next = skillInput({ hooks, skill: "audit" });
+
+    // act
+    const before = storeSkillHooks(state, next);
+    dropPluginSkillHooks(runtime, "user", "catalog", "demo");
+    const after = storeSkillHooks(state, { ...next, drops: 1 });
+
+    // assert
+    assert.equal(before.kind, "none");
+    assert.deepStrictEqual(after, { kind: "registered", handlers: 3 });
+  });
+
   test("D-RG10-03: stores a skill's share and reports its handler count", () => {
     // arrange
     const runtime = createHooksRuntime();

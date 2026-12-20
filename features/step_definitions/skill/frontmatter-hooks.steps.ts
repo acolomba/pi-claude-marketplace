@@ -45,3 +45,21 @@ Given(
     );
   },
 );
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the skill {string} with a recording {string} hook whose {int}-character matcher matches {string}",
+  async function (
+    this: ScenarioWorld,
+    plugin: string,
+    name: string,
+    skill: string,
+    event: string,
+    length: number,
+    tool: string,
+  ) {
+    const matcher = `${tool}|${"x".repeat(length - tool.length - 1)}`;
+    await publishSkillRecordingHooks(this.requirePublished(name), plugin, skill, [
+      { name: skill, event, matcher },
+    ]);
+  },
+);
