@@ -391,9 +391,10 @@ interface PlacedPair {
 }
 
 /**
- * Places the staged envelopes one at a time and never replaces a file
- * (D-SI-02). A name that another process took first refuses the commit with the
- * same error as `assertTargetsUnoccupied`.
+ * Places the staged envelopes one at a time (D-SI-02). If publication detects
+ * an occupied name, the commit fails with the same error as
+ * `assertTargetsUnoccupied`. See `publishWithoutReplace` for the race when
+ * the file system refuses hard links.
  *
  * `placed` is OWNED BY THE CALLER, for the reason CR-01 gives on
  * `displacePreviousTargets`: a throw on a later name must not lose it.
@@ -511,7 +512,7 @@ async function restoreDisplaced(
  * Commit a prepared staging into the saved directory. Moves any
  * previously-named target files aside into the staging root (re-stage path --
  * ENOENT-tolerant), then places each staged file at its target in discovery
- * order with `publish`, which never replaces a file. Finally cleans up the
+ * order with `publish`. Finally cleans up the
  * staging directory -- which is what discards the displaced previous envelopes
  * and the staged names of linked files; if cleanup fails, returns the leak
  * message string so the caller can surface it via `appendLeakToError` without

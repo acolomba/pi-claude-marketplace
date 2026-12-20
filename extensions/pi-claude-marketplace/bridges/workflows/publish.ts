@@ -22,7 +22,7 @@ import { pathExists } from "../../shared/fs-utils.ts";
 export type PublishOutcome = "linked" | "renamed";
 
 /**
- * Places the staged file `from` at `to` and never replaces what is at `to`.
+ * Places the staged file `from` at `to`, subject to the rename fallback race below.
  * Throws an error with the code EEXIST when any entry is there, a dangling
  * symbolic link included (WR-06).
  *
