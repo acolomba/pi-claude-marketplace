@@ -131,6 +131,7 @@ import {
 import {
   dropPluginSkillHooks,
   dropProjectSkillHooks,
+  endSkillHookShares,
   skillHookOrigin,
   storeSkillHooks,
   type SkillHooksInput,
@@ -673,6 +674,11 @@ export interface HooksRouting {
    */
   readonly startSkillHooks: (input: SkillHooksInput) => SkillHooksStartOutcome;
   /**
+   * D-RG10-02: ends the earlier start of a skill of `scope`, for a start that
+   * stops before `startSkillHooks`, and rebuilds the routing tables.
+   */
+  readonly endSkillHooks: (scope: Scope, skill: string) => void;
+  /**
    * D-RG10-02: the count of plugin hook drops, which a start takes before its
    * state read and passes to `startSkillHooks` as `drops`.
    */
@@ -705,6 +711,10 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
       const outcome = storeSkillHooks(routingState, input);
       rebuildRoutingTablesWith(routingState);
       return outcome;
+    },
+    endSkillHooks(scope: Scope, skill: string): void {
+      endSkillHookShares(routingState, scope, skill);
+      rebuildRoutingTablesWith(routingState);
     },
     pluginHookDrops: runtime.pluginHookDrops,
   };

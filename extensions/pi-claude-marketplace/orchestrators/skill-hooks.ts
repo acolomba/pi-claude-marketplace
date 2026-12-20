@@ -7,9 +7,10 @@
 // the hooks routing, which parses and routes it (D-RG10-03). The trust gate
 // and the off switch of the plugin's other hooks apply: a project scope is
 // read only when Pi trusts the project, and a disabled plugin starts none.
-// Every start that registers nothing writes one debug line, which names the
-// skill and a reason and never a command, and no failure leaves the starter
-// (NFR-2).
+// Every start of a skill whose scope is known ends the skill's earlier start,
+// whatever its outcome (D-RG10-02). Every start that registers nothing writes
+// one debug line, which names the skill and a reason and never a command, and
+// no failure leaves the starter (NFR-2).
 
 import path from "node:path";
 
@@ -103,7 +104,12 @@ export function skillHooksStartOf(
   return { skill, file, hooks: record?.hooks, declared };
 }
 
-type StarterRouting = Pick<HooksRouting, "startSkillHooks" | "pluginHookDrops">;
+type StarterRouting = Pick<HooksRouting, "startSkillHooks" | "endSkillHooks" | "pluginHookDrops">;
+
+interface FoundScope {
+  readonly scope: Scope;
+  readonly root: string;
+}
 
 /**
  * The scope whose staged skills directory holds the skill's own `SKILL.md`,
@@ -113,7 +119,7 @@ function scopeOf(
   start: SkillHooksStart,
   ctx: StarterContext,
   dependencies: SkillHookDependencies,
-): { readonly scope: Scope; readonly root: string } | undefined {
+): FoundScope | undefined {
   const scopes = [
     { scope: "user" as const, root: dependencies.getAgentDir() },
     { scope: "project" as const, root: path.join(ctx.cwd, ".pi") },
@@ -161,20 +167,26 @@ function outcomeReason(
   return outcome.kind === "none" ? outcome.reason : undefined;
 }
 
-/** One start; its answer is the reason it registered nothing, if one is to be written. */
-async function startOnce(
+function failedReason(error: unknown): string {
+  // T-10-12: the error's name only, as its message may hold a command.
+  return `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
+}
+
+/** One start in a known scope; its answer is as `startOnce`'s. */
+async function startInScope(
   start: SkillHooksStart,
+  found: FoundScope,
   ctx: StarterContext,
   routing: StarterRouting,
   dependencies: SkillHookDependencies,
 ): Promise<string | undefined> {
-  const found = scopeOf(start, ctx, dependencies);
-  if (found === undefined) {
-    return "its file lies under no scope's staged skills directory";
-  }
+  const end = (reason: string): string => {
+    routing.endSkillHooks(found.scope, start.skill);
+    return reason;
+  };
 
   if (found.scope === "project" && !ctx.isProjectTrusted()) {
-    return "Pi does not trust the project";
+    return end("Pi does not trust the project");
   }
 
   // D-RG10-02: taken before the read, so a plugin drop during the read makes
@@ -183,12 +195,12 @@ async function startOnce(
   const state = await dependencies.loadState(path.join(found.root, "pi-claude-marketplace"));
   const owner = pluginOf(state, found.scope, start.skill);
   if (owner === undefined) {
-    return `no plugin of the ${found.scope} scope lists it`;
+    return end(`no plugin of the ${found.scope} scope lists it`);
   }
 
   const plugin = `${owner.pluginId}@${owner.marketplace}`;
   if (isRecordedButDisabled(owner.plugin)) {
-    return `its plugin ${plugin} is disabled`;
+    return end(`its plugin ${plugin} is disabled`);
   }
 
   const outcome = routing.startSkillHooks({
@@ -205,13 +217,34 @@ async function startOnce(
   return outcomeReason(start, plugin, outcome);
 }
 
+/** One start; its answer is the reason it registered nothing, if one is to be written. */
+async function startOnce(
+  start: SkillHooksStart,
+  ctx: StarterContext,
+  routing: StarterRouting,
+  dependencies: SkillHookDependencies,
+): Promise<string | undefined> {
+  const found = scopeOf(start, ctx, dependencies);
+  if (found === undefined) {
+    // No scope is known, so no earlier start of the skill can be named.
+    return "its file lies under no scope's staged skills directory";
+  }
+
+  try {
+    return await startInScope(start, found, ctx, routing, dependencies);
+  } catch (error) {
+    routing.endSkillHooks(found.scope, start.skill);
+    return failedReason(error);
+  }
+}
+
 /**
  * D-RG10-01: the starter of a typed or read skill's hooks over the hooks
  * routing. The input it gives the routing names the plugin as the plugin's
  * own hooks hydrate does, so a dedupe sees the same plugin.
  */
 export function createSkillHookStarter(
-  routing: Pick<HooksRouting, "startSkillHooks" | "pluginHookDrops">,
+  routing: Pick<HooksRouting, "startSkillHooks" | "endSkillHooks" | "pluginHookDrops">,
   dependencies: SkillHookDependencies = DEFAULT_DEPENDENCIES,
 ): SkillHookStarter {
   return {
@@ -224,8 +257,7 @@ export function createSkillHookStarter(
       try {
         reason = await startOnce(start, ctx, routing, dependencies);
       } catch (error) {
-        // T-10-12: the error's name only, as its message may hold a command.
-        reason = `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
+        reason = failedReason(error);
       }
 
       if (reason !== undefined) {

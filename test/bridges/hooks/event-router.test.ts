@@ -3564,6 +3564,24 @@ test("D-RG10-02: removing a plugin's config drops its skill hooks from every buc
   );
 });
 
+test("D-RG10-02: ending a skill's start takes its hooks out of every bucket and keeps the other skills' hooks", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+
+  // act
+  routing.endSkillHooks("user", "review");
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ origin }) => origin),
+    [{ kind: "skill", skill: "audit", start: 2, group: 0, handler: 0 }],
+  );
+  assert.strictEqual(routing.pluginHookDrops(), 0);
+});
+
 test("D-RG10-02: a plugin removal moves the drop count, so a start that read the count before it registers none", () => {
   // arrange
   const runtime = createHooksRuntime();

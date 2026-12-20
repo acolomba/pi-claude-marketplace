@@ -130,6 +130,23 @@ export function dropPluginSkillHooks(
   }
 }
 
+/**
+ * D-RG10-02: ends every share of one skill of a scope, matched by the share's
+ * own scope and skill. A staged skill name names one directory of the scope's
+ * staged skills, so it names one plugin's skill.
+ */
+export function endSkillHookShares(
+  runtime: Pick<HooksRuntime, "skillHookShares">,
+  scope: Scope,
+  skill: string,
+): void {
+  for (const [key, share] of Array.from(runtime.skillHookShares)) {
+    if (share.scope === scope && share.skill === skill) {
+      runtime.skillHookShares.delete(key);
+    }
+  }
+}
+
 /** D-RG10-03: drops every project-scope skill share, as for a project Pi does not trust. */
 export function dropProjectSkillHooks(
   runtime: Pick<HooksRuntime, "skillHookShares" | "countPluginHookDrop">,

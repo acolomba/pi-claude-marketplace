@@ -7,6 +7,7 @@ import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/br
 import {
   dropPluginSkillHooks,
   dropProjectSkillHooks,
+  endSkillHookShares,
   skillHookOrigin,
   storeSkillHooks,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
@@ -344,6 +345,28 @@ describe("dropProjectSkillHooks", () => {
 
     // assert
     assert.strictEqual(runtime.drops(), 1);
+  });
+});
+
+describe("endSkillHookShares", () => {
+  test("D-RG10-02: ends every share of the skill in the scope, by the share's own fields, and counts no plugin drop", () => {
+    // arrange
+    const kept = [
+      expectedShare({ skill: "audit", start: 3 }),
+      expectedShare({ scope: "project", start: 4 }),
+    ];
+    const runtime = countingRuntime([
+      expectedShare(),
+      expectedShare({ marketplace: "mirror", pluginId: "other", start: 2 }),
+      ...kept,
+    ]);
+
+    // act
+    endSkillHookShares(runtime, "user", "review");
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), kept);
+    assert.strictEqual(runtime.drops(), 0);
   });
 });
 
