@@ -109,6 +109,12 @@ Settled autonomously on 2026-12-20; it waits for the maintainer's review.
 
 - **R24, `marketplace remove`** drops the hooks of each plugin it removes at once, the plugin's own hooks and its skills' hooks, as `uninstall` does (R2). Before this phase the removed plugins' own hooks kept running until `/reload`: `marketplace remove` unstaged each plugin and never told the hooks routing. `apply`'s marketplace-remove step runs the same code and gets the same fix. One scenario pins it.
 
+### Ruling after the typed start was built (R25)
+
+Settled autonomously on 2026-12-20; it waits for the maintainer's review.
+
+- **R25, a plugin drop that overlaps a start.** A start reads the scope's state from disk before it registers the skill's hooks. A disable, an uninstall, an update, a marketplace remove, or the background autoupdate can drop the plugin's hooks while that read is in flight, and the start would then register the hooks of a plugin that is gone or changed. The hooks runtime counts its plugin drops. A start whose count changed between the beginning of its read and its registration registers nothing, ends the skill's earlier start (R21), and writes one debug line. The next start of the skill reads the new state.
+
 </decisions>
 
 <canonical_refs>
