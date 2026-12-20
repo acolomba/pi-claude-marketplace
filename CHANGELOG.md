@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
+
+  - If only the saved workflow folder is shared, the extension blocks project commands that put workflows there.
+  - Neither scope can replace or remove workflows that the other scope owns.
+
 - The new Pi Claude Marketplace logo in the README adapts to light and dark themes on GitHub and npm. (#378)
 
 - The README gives each marketplace and plugin command its own heading, and its demo now shows `/claude:plugin search`. (#377)
