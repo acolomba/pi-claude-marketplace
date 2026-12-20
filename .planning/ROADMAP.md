@@ -471,11 +471,11 @@ Plans:
   2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
   3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
   4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 0/15 plans executed
+**Plans**: 1/15 plans executed
 
 Plans:
 
-- [ ] 10-01-PLAN.md — Every routed hook entry carries a required origin; plugin hooks behave as before (wave 1)
+- [x] 10-01-PLAN.md — Every routed hook entry carries a required origin; plugin hooks behave as before (wave 1)
 - [ ] 10-02-PLAN.md — A skill's raw `hooks` value is stored in its staged record (wave 1)
 - [ ] 10-03-PLAN.md — The domain reader, Claude Code's event table, and the skill hook overlay in the hooks runtime, dropped with its plugin (wave 2)
 - [ ] 10-04-PLAN.md — Skill discovery and the source frontmatter reader move to `domain/` (wave 2)
@@ -722,7 +722,7 @@ Plans:
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
-| 10. Skill Frontmatter Hooks | 0/15 | Planned | - |
+| 10. Skill Frontmatter Hooks | 1/15 | In Progress | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
