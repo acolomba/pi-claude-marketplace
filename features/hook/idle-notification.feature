@@ -203,7 +203,7 @@ Feature: Hook idle notification
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
       | reply    | tool                 | arguments                               |
-      |          | start_background_run | {"id": "run-1", "releaseAfterMs": 3000} |
+      |          | start_background_run | {"id": "run-1", "releaseAfterMs": 4000} |
       | Started. |                      |                                         |
     Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
     Given the idle witness watches pi's terminal
@@ -229,7 +229,7 @@ Feature: Hook idle notification
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
       | reply    | tool                 | arguments                                                                      |
-      |          | start_background_run | {"id": "child-1", "releaseAfterMs": 3000, "parentWorkflowRunId": "workflow-1"} |
+      |          | start_background_run | {"id": "child-1", "releaseAfterMs": 4000, "parentWorkflowRunId": "workflow-1"} |
       | Started. |                      |                                                                                |
     Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
     Given the idle witness watches pi's terminal

@@ -20,9 +20,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  * does not await: pi-subagents puts that field on its start and, through the
  * runner's result, on its end, and the tool returns at once, as the
  * workflow's call does.
- * It logs each start and end to its own log, and it logs the end before it
- * emits it, so a step that sees the end line acts before the bus wakes the
- * idle clock. The timer is unref'd, so it never keeps Pi alive.
+ * It logs each start and end to its own log, and it logs the end, with the
+ * time it was written, `at`, before it emits it, so a step that sees the end
+ * line acts before the bus wakes the idle clock. The timer is unref'd, so it
+ * never keeps Pi alive.
  */
 export const SUBAGENT_BACKGROUND_RUN_STAND_IN_EXTENSION = fileURLToPath(import.meta.url);
 export const BACKGROUND_RUN_LOG = "background-run.jsonl";
@@ -48,7 +49,7 @@ export default function subagentBackgroundRunStandIn(pi: ExtensionAPI): void {
       appendLine({ kind: "started", id });
       pi.events.emit("subagent:async-started", { id, ...workflow });
       const timer = setTimeout(() => {
-        appendLine({ kind: "completed", id });
+        appendLine({ kind: "completed", id, at: Date.now() });
         pi.events.emit("subagent:async-complete", {
           id,
           runId: id,

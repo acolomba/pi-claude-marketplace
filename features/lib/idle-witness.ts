@@ -15,12 +15,16 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *
  * It logs one `settled` line at each `agent_settled`. A chance to run is each
  * `agent_settled` and each `subagent:async-complete` on Pi's event bus, and
- * each one replaces the one timer that writes the `witness` line. It reads the
- * delay from the variable the extension reads, at each chance, and schedules
- * nothing when the variable holds no whole number of at least 1, so a
- * scenario that forgot the variable fails at its wait. A new run and the
- * session's end clear the timer. The timer is unref'd, so it never keeps Pi
- * alive.
+ * each one replaces its two timers: one delay later a `due` line, the point at
+ * which the idle clock would run the hook, and four delays later the `witness`
+ * line. Both lines hold the time they were written, `at`, so a step can tell
+ * whether a hook that was due had the time to show before the witness line.
+ * The `due` timer starts after the idle clock's timer of the same delay, so
+ * it fires right after it. It reads the delay from the variable the extension
+ * reads, at each chance, and schedules nothing when the variable holds no
+ * whole number of at least 1, so a scenario that forgot the variable fails at
+ * its wait. A new run and the session's end clear the timers. The timers are
+ * unref'd, so they never keep Pi alive.
  *
  * It loads after the real extension, so at a run's end its `settled` line is
  * written after the idle clock armed, and a step that acts on that line acts
@@ -43,23 +47,30 @@ function delayMs(): number | undefined {
   return /^\d+$/.test(text) && value >= 1 ? value : undefined;
 }
 
+function startTimer(kind: "due" | "witness", delay: number): NodeJS.Timeout {
+  const timer = setTimeout(() => {
+    appendLine({ kind, at: Date.now() });
+  }, delay);
+  timer.unref();
+  return timer;
+}
+
 // fallow-ignore-next-line unused-export -- Pi's --extension loader reads this default.
 export default function idleWitness(pi: ExtensionAPI): void {
-  let timer: NodeJS.Timeout | undefined;
+  let timers: readonly NodeJS.Timeout[] = [];
   const clear = (): void => {
-    clearTimeout(timer);
-    timer = undefined;
+    for (const timer of timers) {
+      clearTimeout(timer);
+    }
+
+    timers = [];
   };
 
   const chance = (): void => {
     clear();
     const delay = delayMs();
     if (delay !== undefined) {
-      timer = setTimeout(() => {
-        timer = undefined;
-        appendLine({ kind: "witness" });
-      }, DELAYS_UNTIL_WITNESS * delay);
-      timer.unref();
+      timers = [startTimer("due", delay), startTimer("witness", DELAYS_UNTIL_WITNESS * delay)];
     }
   };
 

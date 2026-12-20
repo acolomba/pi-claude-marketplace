@@ -8,6 +8,12 @@
  * for the hook's runs and for the witness line, which the witness writes four
  * delays after the last chance to run, so a run that was due, or a second
  * run, would have shown by then. No step waits a fixed time.
+ *
+ * Each proof reads the hook log only after the line that ends its window,
+ * and fails, naming the load, when the machine was too slow for it: a hook
+ * that was due needs `HOOK_RUN_SHOW_MS` to show in the log, and the witness
+ * line, or a background run's end, must come at least that long after the
+ * point at which the hook was due.
  */
 
 import assert from "node:assert/strict";
@@ -31,7 +37,7 @@ import {
   BACKGROUND_RUN_LOG,
   SUBAGENT_BACKGROUND_RUN_STAND_IN_EXTENSION,
 } from "../../lib/subagent-background-run-stand-in.ts";
-import { readLogLengths, waitForLogLines } from "../../lib/turn-records.ts";
+import { readLogLengths, readLogLinesSince, waitForLogLines } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { PiTuiSession } from "../../lib/pi-tui.ts";
@@ -49,6 +55,11 @@ interface IdleScenarioWorld extends ScenarioWorld {
 const IDLE_WITNESS_TIMEOUT_MS = 20_000;
 const IDLE_STEP_TIMEOUT_MS = IDLE_WITNESS_TIMEOUT_MS + 10_000;
 
+// A hook run starts a Node process that appends one line to the hook log,
+// about 200 ms on an idle machine. A proof needs ten times that between the
+// point at which a hook was due and the line that ends its window.
+const HOOK_RUN_SHOW_MS = 2_000;
+
 const ESCAPE_KEY = "\u001b";
 
 // A printable key with no carriage return, so the line is not submitted.
@@ -59,9 +70,10 @@ type Logs = ReadonlyMap<string, readonly unknown[]>;
 interface WitnessLine {
   readonly kind?: unknown;
   readonly aborted?: unknown;
+  readonly at?: unknown;
 }
 
-function witnessLines(logs: Logs, kind: "settled" | "witness"): WitnessLine[] {
+function witnessLines(logs: Logs, kind: "settled" | "due" | "witness"): WitnessLine[] {
   return (logs.get(IDLE_WITNESS_LOG) ?? []).filter(
     (line) => (line as WitnessLine).kind === kind,
   ) as WitnessLine[];
@@ -73,6 +85,35 @@ function witnessed(logs: Logs): boolean {
 
 function settled(logs: Logs): boolean {
   return witnessLines(logs, "settled").length > 0;
+}
+
+// The time from the last point at which a hook was due to the witness line,
+// both as the witness wrote them, or nothing before the witness line.
+function hookShowTime(logs: Logs): number | undefined {
+  let dueAt: number | undefined;
+  for (const line of (logs.get(IDLE_WITNESS_LOG) ?? []) as WitnessLine[]) {
+    if (line.kind === "witness") {
+      return dueAt !== undefined && typeof line.at === "number" ? line.at - dueAt : undefined;
+    }
+
+    if (line.kind === "due" && typeof line.at === "number") {
+      dueAt = line.at;
+    }
+  }
+
+  return undefined;
+}
+
+function assertHookRunWouldShow(logs: Logs, line: string): void {
+  const showMs = hookShowTime(logs);
+  assert.ok(
+    showMs !== undefined,
+    `the idle witness wrote no due line before its line after "${line}"`,
+  );
+  assert.ok(
+    showMs >= HOOK_RUN_SHOW_MS,
+    `the machine was too loaded to tell whether an idle hook ran after "${line}": the idle witness wrote its line ${showMs} ms after a hook was due, less than the ${HOOK_RUN_SHOW_MS} ms a hook run needs to show`,
+  );
 }
 
 function hookRuns(count: number): string {
@@ -97,18 +138,39 @@ async function awaitSettle(
   assert.deepStrictEqual(witnessLines(logs, "settled"), [{ kind: "settled", aborted }]);
 }
 
+// Waits until `finished` accepts the logs, which needs the witness line,
+// checks that a hook that was due had the time to show before it, and reads
+// the logs again, so the hook log is read after the witness line.
+async function awaitWitnessed(
+  harness: string,
+  lengths: ReadonlyMap<string, number>,
+  finished: (logs: Logs) => boolean,
+  what: string,
+  line: string,
+): Promise<Logs> {
+  assertHookRunWouldShow(
+    await waitForLogLines(harness, lengths, finished, what, IDLE_WITNESS_TIMEOUT_MS),
+    line,
+  );
+  return readLogLinesSince(harness, lengths);
+}
+
 function awaitWitness(
   harness: string,
   lengths: ReadonlyMap<string, number>,
   line: string,
 ): Promise<Logs> {
-  return waitForLogLines(
+  return awaitWitnessed(
     harness,
     lengths,
     witnessed,
     `the idle witness line did not come after "${line}"`,
-    IDLE_WITNESS_TIMEOUT_MS,
+    line,
   );
+}
+
+function hookRunsAndWitness(count: number): (logs: Logs) => boolean {
+  return (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count && witnessed(gained);
 }
 
 function recordInteractiveTurn(world: ScenarioWorld, line: string, logs: Logs): void {
@@ -126,9 +188,43 @@ async function typeLine(
   return { tui, harness, lengths };
 }
 
+interface BackgroundRunLine {
+  readonly kind?: unknown;
+  readonly at?: unknown;
+}
+
+function completedAt(logs: Logs): number | undefined {
+  const end = (logs.get(BACKGROUND_RUN_LOG) ?? []).find(
+    (line) => (line as BackgroundRunLine).kind === "completed",
+  ) as BackgroundRunLine | undefined;
+  return typeof end?.at === "number" ? end.at : undefined;
+}
+
 function completed(logs: Logs): boolean {
-  return (logs.get(BACKGROUND_RUN_LOG) ?? []).some(
-    (line) => (line as { readonly kind?: unknown }).kind === "completed",
+  return completedAt(logs) !== undefined;
+}
+
+// Fails unless the logs read after the background run's end prove that no
+// hook ran before it: a hook was due once before the end, at least
+// `HOOK_RUN_SHOW_MS` before it, and not again after it, so the hook log, read
+// before `after`, holds every hook run before the end and none after it.
+function assertReadBeforeNextDue(after: Logs, endAt: number, line: string): void {
+  const dues = witnessLines(after, "due").map((due) => Number(due.at));
+  const before = dues.filter((at) => at < endAt);
+  const tooLoaded = `the machine was too loaded to tell whether an idle hook ran before the background run of "${line}" ended`;
+  assert.strictEqual(
+    before.length,
+    1,
+    `${tooLoaded}: ${before.length} due lines came before its end`,
+  );
+  assert.ok(
+    endAt - Number(before[0]) >= HOOK_RUN_SHOW_MS,
+    `${tooLoaded}: it ended ${endAt - Number(before[0])} ms after a hook was due, less than the ${HOOK_RUN_SHOW_MS} ms a hook run needs to show`,
+  );
+  assert.strictEqual(
+    dues.length,
+    before.length,
+    `${tooLoaded}: a hook was due again before the hook log was read`,
   );
 }
 
@@ -165,12 +261,12 @@ When(
   { timeout: IDLE_STEP_TIMEOUT_MS },
   async function (this: ScenarioWorld, line: string, count: number): Promise<void> {
     const { harness, lengths } = await typeLine(this, line);
-    const logs = await waitForLogLines(
+    const logs = await awaitWitnessed(
       harness,
       lengths,
-      (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count && witnessed(gained),
+      hookRunsAndWitness(count),
       `${hookRuns(count)} and the idle witness line did not come after "${line}"`,
-      IDLE_WITNESS_TIMEOUT_MS,
+      line,
     );
     recordInteractiveTurn(this, line, logs);
   },
@@ -205,21 +301,33 @@ When(
   },
 );
 
-// The stand-in logs the run's end before it reports it on Pi's bus, so the
-// turn ends before the idle clock hears of it.
+// The run must end before the background run does, or the scenario proves
+// no wait. The stand-in logs the background run's end before it reports it on
+// Pi's bus, so the turn, whose hook log is read after that end, ends before
+// the idle clock hears of it.
 When(
   "the user types {string} in pi's terminal and waits until the background run completes",
   { timeout: IDLE_STEP_TIMEOUT_MS },
   async function (this: IdleScenarioWorld, line: string): Promise<void> {
     const { harness, lengths } = await typeLine(this, line);
     this.idleLogLengths = lengths;
-    const logs = await waitForLogLines(
-      harness,
-      lengths,
-      completed,
-      `the background run did not complete after "${line}"`,
-      IDLE_WITNESS_TIMEOUT_MS,
+    await awaitSettle(harness, lengths, line, false);
+    assert.ok(
+      !completed(await readLogLinesSince(harness, lengths)),
+      `the background run of "${line}" ended before the run did, so the scenario cannot prove that the idle hook waits for it`,
     );
+    const endAt = completedAt(
+      await waitForLogLines(
+        harness,
+        lengths,
+        completed,
+        `the background run did not complete after "${line}"`,
+        IDLE_WITNESS_TIMEOUT_MS,
+      ),
+    );
+    assert.ok(endAt !== undefined, `the background run of "${line}" logged no end time`);
+    const logs = await readLogLinesSince(harness, lengths);
+    assertReadBeforeNextDue(await readLogLinesSince(harness, lengths), endAt, line);
     recordInteractiveTurn(this, line, logs);
   },
 );
@@ -235,14 +343,15 @@ When(
       assert.fail("no step typed a line in pi's terminal before the idle witness step");
     }
 
-    const logs = await waitForLogLines(
+    const { prompt } = this.requireTurn();
+    const logs = await awaitWitnessed(
       this.profileHarness(),
       lengths,
-      (gained) => (gained.get(HOOK_RUNS_LOG) ?? []).length >= count && witnessed(gained),
+      hookRunsAndWitness(count),
       `${hookRuns(count)} and the idle witness line did not come`,
-      IDLE_WITNESS_TIMEOUT_MS,
+      prompt,
     );
-    recordInteractiveTurn(this, this.requireTurn().prompt, logs);
+    recordInteractiveTurn(this, prompt, logs);
   },
 );
 
