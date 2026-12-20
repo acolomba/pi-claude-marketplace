@@ -1,11 +1,12 @@
 import { homedir } from "node:os";
 
 import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
+import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import {
   fillSkillRead,
   skillReadPath,
   stagedSkillFork,
-  stagedSkillSettings,
+  stagedSkillStart,
 } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -13,11 +14,15 @@ import { errorMessage } from "../shared/errors.ts";
 import { notifyForkInline } from "./fork-output.ts";
 import { resolveRunModel } from "./run-model.ts";
 
-import type { RunSettings } from "../domain/run-settings.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type { PluginNamesCache } from "../orchestrators/skill-alias-state.ts";
-import type { SkillReadFork, SkillReadRequest } from "../orchestrators/skill-invocation.ts";
+import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
+import type {
+  SkillReadFork,
+  SkillReadRequest,
+  SkillReadStart,
+} from "../orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -26,20 +31,28 @@ import type {
 } from "../platform/pi-api.ts";
 import type { ForkSubject } from "./fork-output.ts";
 
-/** The reads of a staged skill that the handler makes, and the home directory a `~` path names. */
+/**
+ * The reads of a staged skill that the handler makes, the home directory a
+ * `~` path names, and the starter of a skill's hooks.
+ */
 export interface SkillReadPorts {
   readonly fill: (request: SkillReadRequest) => Promise<string | undefined>;
   readonly home: () => string;
-  readonly settingsOf: (request: SkillReadRequest) => Promise<RunSettings | undefined>;
+  readonly startOf: (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
   readonly forkOf: (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
+  readonly startHooks: SkillHookStarter;
 }
 
-const DEFAULT_PORTS: SkillReadPorts = {
-  fill: fillSkillRead,
-  home: homedir,
-  settingsOf: stagedSkillSettings,
-  forkOf: stagedSkillFork,
-};
+/** The production reads of a staged skill, with `startHooks` as the starter of its hooks. */
+export function defaultSkillReadPorts(startHooks: SkillHookStarter): SkillReadPorts {
+  return {
+    fill: fillSkillRead,
+    home: homedir,
+    startOf: stagedSkillStart,
+    forkOf: stagedSkillFork,
+    startHooks,
+  };
+}
 
 /** A read tool call's `offset` or `limit`, when it is a number. */
 function numberInput(input: unknown): number | undefined {
@@ -64,8 +77,12 @@ function readText(event: ToolResultEvent): string | undefined {
  * staged file (D-CF1-03).
  *
  * D-RG5-05: the same read starts the skill's run settings in `record`, apart
- * from the fill and whether or not the fill changed the text. A start that
- * fails leaves one debug line (NFR-2).
+ * from the fill and whether or not the fill changed the text. D-RG10-01: it
+ * then starts the skill's frontmatter hooks through `startHooks`, after the
+ * settings, so they apply from the model's next message; a call in the same
+ * message as the read is not covered, because Pi gives an extension no event
+ * between the calls of one message. A start that fails leaves one debug line
+ * and the read's result as it was (NFR-2).
  *
  * D-RG6-01: a whole read of a skill that forks runs the fork through `forks`
  * and waits for it; the stop of the model's run (`ctx.signal`) stops the wait
@@ -87,21 +104,25 @@ export function registerSkillReadFill(
   record: Pick<RunRecord, "start">,
   forks: ForkRunner,
   names: PluginNamesCache,
-  { fill, home, settingsOf, forkOf }: SkillReadPorts = DEFAULT_PORTS,
+  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts = defaultSkillReadPorts(
+    NO_SKILL_HOOK_STARTER,
+  ),
 ): void {
   const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
     try {
-      const settings = await settingsOf(request);
-      if (settings !== undefined) {
-        record.start(settings, ctx.model);
+      const start = await startOf(request);
+      if (start?.settings !== undefined) {
+        record.start(start.settings, ctx.model);
       }
+
+      await startHooks.start(start?.hooks, ctx);
     } catch (err) {
       const kind = err instanceof Error ? err.name : typeof err;
       hookDebugLog(`a skill read start failed: ${kind}`, "run-settings");
     }
   };
 
-  // The read fill and the start of the skill's settings.
+  // The read fill and the start of the skill's settings and hooks.
   const inlineRead = async (
     request: SkillReadRequest,
     ctx: ExtensionContext,

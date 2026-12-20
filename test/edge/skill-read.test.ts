@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
+import { homedir } from "node:os";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
-import { registerSkillReadFill } from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
+import {
+  defaultSkillReadPorts,
+  registerSkillReadFill,
+} from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
+import { NO_SKILL_HOOK_STARTER } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
+import {
+  fillSkillRead,
+  stagedSkillFork,
+  stagedSkillStart,
+} from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
@@ -16,8 +26,13 @@ import type {
 import type { RunRecord } from "../../extensions/pi-claude-marketplace/orchestrators/run-settings/run-record.ts";
 import type { PluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import type {
+  SkillHooksStart,
+  SkillHookStarter,
+} from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
+import type {
   SkillReadFork,
   SkillReadRequest,
+  SkillReadStart,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
@@ -32,7 +47,7 @@ type ToolResultListener = (
   ctx: ExtensionContext,
 ) => ToolResultEventResult | undefined | Promise<ToolResultEventResult | undefined>;
 type ReadFill = (request: SkillReadRequest) => Promise<string | undefined>;
-type SettingsOf = (request: SkillReadRequest) => Promise<RunSettings | undefined>;
+type StartOf = (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
 type ForkOf = (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
 type StartRecord = Pick<RunRecord, "start">;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
@@ -50,22 +65,24 @@ function idleRecord(): StartRecord {
   return mock<StartRecord>({ exactParams: true, name: "run record" });
 }
 
-/** The forks and the name table of a handler, and the fork a read starts. */
+/** The forks and the name table of a handler, the fork a read starts, and the starter of its hooks. */
 interface ForkPorts {
   readonly forks?: ForkRunner;
   readonly names?: PluginNamesCache;
   readonly forkOf?: ForkOf;
+  readonly startHooks?: SkillHookStarter;
 }
 
 /** Registers the handler on a strict Pi mock and captures its listener. */
 function register(
   fill: ReadFill,
   record: StartRecord = idleRecord(),
-  settingsOf: SettingsOf = () => Promise.resolve(undefined),
+  startOf: StartOf = () => Promise.resolve(undefined),
   {
     forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" }),
     names = mock<PluginNamesCache>({ exactParams: true, name: "plugin names" }),
     forkOf = () => Promise.resolve(undefined),
+    startHooks = NO_SKILL_HOOK_STARTER,
   }: ForkPorts = {},
 ): {
   pi: ExtensionAPI;
@@ -81,7 +98,8 @@ function register(
   registerSkillReadFill(pi, record, forks, names, {
     fill,
     home: () => "/home/ada",
-    settingsOf,
+    startOf,
+    startHooks,
     forkOf,
   });
   return {
@@ -95,6 +113,23 @@ function register(
     },
   };
 }
+
+test("D-RG10-01: the production ports read the staged skill and start its hooks through the given starter", () => {
+  // arrange
+  const startHooks: SkillHookStarter = { start: () => Promise.resolve() };
+
+  // act
+  const ports = defaultSkillReadPorts(startHooks);
+
+  // assert
+  assert.deepStrictEqual(ports, {
+    fill: fillSkillRead,
+    home: homedir,
+    startOf: stagedSkillStart,
+    forkOf: stagedSkillFork,
+    startHooks,
+  });
+});
 
 /** A read result whose input is `input` and whose one content block is `text`. */
 function readResult(input: Record<string, unknown>, text: string): ToolResultEvent {
@@ -289,9 +324,9 @@ for (const { title, event } of [
   test(`D-CF1-03 / D-RG5-05: passes ${title} through without a fill or a start`, () => {
     // arrange
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
-    const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
+    const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-    const { pi, listener } = register(fill, idleRecord(), settingsOf);
+    const { pi, listener } = register(fill, idleRecord(), startOf);
 
     // act
     const replaced = listener(event, ctx);
@@ -301,7 +336,7 @@ for (const { title, event } of [
     verify(pi);
     verify(ctx);
     verify(fill);
-    verify(settingsOf);
+    verify(startOf);
   });
 }
 
@@ -348,12 +383,12 @@ for (const { title, fill, expectedResult } of [
     })
       .thenReturn()
       .times(1);
-    const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
-    when(() => settingsOf(fillRequest({})))
-      .thenResolve(HIGH)
+    const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
+    when(() => startOf(fillRequest({})))
+      .thenResolve({ settings: HIGH, hooks: undefined })
       .times(1);
     const ctx = fillContext(MODEL);
-    const { pi, listener } = register(fill, record, settingsOf);
+    const { pi, listener } = register(fill, record, startOf);
     armFill(pi);
 
     // act
@@ -362,18 +397,40 @@ for (const { title, fill, expectedResult } of [
     // assert
     assert.deepStrictEqual(replaced, expectedResult);
     verify(record);
-    verify(settingsOf);
+    verify(startOf);
     verify(ctx);
   });
 }
 
-test("D-RG5-05: starts nothing for a read of a file with no run settings", async () => {
+/** A starter that records each start it is given and the context it runs in, in `starts`. */
+function recordingStarter(
+  starts: [SkillHooksStart | undefined, unknown][],
+  outcome: () => Promise<void> = () => Promise.resolve(),
+): SkillHookStarter {
+  return {
+    start: (start, context) => {
+      starts.push([start, context]);
+      return outcome();
+    },
+  };
+}
+
+const GUARD_START: SkillHooksStart = {
+  skill: "demo-greet",
+  file: SKILL,
+  hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/pre" }] }] },
+  declared: true,
+};
+
+test("D-RG5-05 / D-RG10-01: a read of a file that gives no start starts no settings and gives the starter nothing to start", async () => {
   // arrange
+  const starts: [SkillHooksStart | undefined, unknown][] = [];
   const ctx = fillContext();
   const { pi, listener } = register(
     () => Promise.resolve("Greet ."),
     idleRecord(),
     () => Promise.resolve(undefined),
+    { startHooks: recordingStarter(starts) },
   );
   armFill(pi);
 
@@ -382,8 +439,57 @@ test("D-RG5-05: starts nothing for a read of a file with no run settings", async
 
   // assert
   assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+  assert.deepStrictEqual(starts, [[undefined, ctx]]);
   verify(ctx);
 });
+
+for (const { title, settings, model, expectedSteps } of [
+  {
+    title: "after its settings",
+    settings: HIGH,
+    model: MODEL,
+    expectedSteps: ["settings", "hooks"],
+  },
+  {
+    title: "when it sets no run setting",
+    settings: undefined,
+    model: undefined,
+    expectedSteps: ["hooks"],
+  },
+]) {
+  test(`D-RG10-01: a read starts the staged skill's hooks in the read's context ${title}`, async () => {
+    // arrange
+    const steps: string[] = [];
+    const starts: [SkillHooksStart | undefined, unknown][] = [];
+    const record: StartRecord = {
+      start: (started, startModel) => {
+        assert.deepStrictEqual([started, startModel], [HIGH, MODEL]);
+        steps.push("settings");
+      },
+    };
+    const startHooks = recordingStarter(starts, () => {
+      steps.push("hooks");
+      return Promise.resolve();
+    });
+    const ctx = fillContext(model);
+    const { pi, listener } = register(
+      () => Promise.resolve("Greet ."),
+      record,
+      () => Promise.resolve({ settings, hooks: GUARD_START }),
+      { startHooks },
+    );
+    armFill(pi);
+
+    // act
+    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+    // assert
+    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    assert.deepStrictEqual(steps, expectedSteps);
+    assert.deepStrictEqual(starts, [[GUARD_START, ctx]]);
+    verify(ctx);
+  });
+}
 
 test("NFR-2: a read whose request cannot be built starts nothing and keeps its text", async (t) => {
   // arrange
@@ -407,38 +513,61 @@ test("NFR-2: a read whose request cannot be built starts nothing and keeps its t
   verify(ctx);
 });
 
-for (const { title, record, settingsOf, model, expectedLog } of [
+for (const { title, record, startOf, outcome, model, expectedStarts, expectedLog } of [
   {
-    title: "a settings read that throws",
+    title: "a start read that throws",
     record: idleRecord,
     model: undefined,
-    settingsOf: (): Promise<RunSettings | undefined> => Promise.reject(new TypeError("EACCES")),
+    startOf: (): Promise<SkillReadStart | undefined> => Promise.reject(new TypeError("EACCES")),
+    outcome: (): Promise<void> => Promise.resolve(),
+    expectedStarts: [],
     expectedLog: "[run-settings] a skill read start failed: TypeError",
   },
   {
-    title: "a start that throws a non-error",
+    title: "a settings start that throws a non-error",
     record: (): StartRecord => ({
       start: () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error -- NFR-2: a thrown value that is no Error
         throw "no level";
       },
     }),
-    settingsOf: (): Promise<RunSettings | undefined> => Promise.resolve(HIGH),
+    startOf: (): Promise<SkillReadStart | undefined> =>
+      Promise.resolve({ settings: HIGH, hooks: GUARD_START }),
+    outcome: (): Promise<void> => Promise.resolve(),
     model: MODEL,
+    expectedStarts: [],
     expectedLog: "[run-settings] a skill read start failed: string",
+  },
+  {
+    title: "a hooks start that rejects",
+    record: idleRecord,
+    startOf: (): Promise<SkillReadStart | undefined> =>
+      Promise.resolve({ settings: undefined, hooks: GUARD_START }),
+    outcome: (): Promise<void> => Promise.reject(new RangeError("no routing")),
+    model: undefined,
+    expectedStarts: [GUARD_START],
+    expectedLog: "[run-settings] a skill read start failed: RangeError",
   },
 ]) {
   test(`NFR-2: ${title} leaves the filled result with one debug line`, async (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);
+    const starts: [SkillHooksStart | undefined, unknown][] = [];
     const ctx = fillContext(model);
-    const { pi, listener } = register(() => Promise.resolve("Greet ."), record(), settingsOf);
+    const { pi, listener } = register(() => Promise.resolve("Greet ."), record(), startOf, {
+      startHooks: recordingStarter(starts, outcome),
+    });
     armFill(pi);
+
     // act
     const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
 
     // assert
     assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    assert.deepStrictEqual(
+      starts.map(([start]) => start),
+      expectedStarts,
+    );
     assert.deepStrictEqual(diagnostics, [expectedLog]);
     verify(ctx);
   });
@@ -561,11 +690,13 @@ for (const { title, end, expectedResult } of [
     const ctx = forkContext(stop);
     const forks = forksEnding(forkStart(stop), ctx, end);
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
-    const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
-    const { pi, listener } = register(fill, idleRecord(), settingsOf, {
+    const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
+    const startHooks = mock<SkillHookStarter>({ exactParams: true, name: "hook starter" });
+    const { pi, listener } = register(fill, idleRecord(), startOf, {
       forks,
       names: namesOf("demo:greet"),
       forkOf: () => Promise.resolve(READ_FORK),
+      startHooks,
     });
     armFill(pi);
 
@@ -576,7 +707,8 @@ for (const { title, end, expectedResult } of [
     assert.deepStrictEqual(replaced, expectedResult);
     verify(forks);
     verify(fill);
-    verify(settingsOf);
+    verify(startOf);
+    verify(startHooks);
     verify(ctx);
   });
 }
@@ -735,7 +867,7 @@ test("D-RG6-05: a read whose fork pi-subagents does not take gets the fill and o
   const { pi, listener } = register(
     () => Promise.resolve("Greet ."),
     record,
-    () => Promise.resolve(HIGH),
+    () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
   );
   armFill(pi);
@@ -764,7 +896,7 @@ test("NFR-2 / D-RG5-05: a read whose fork check throws gets the fill and one sta
   const { pi, listener } = register(
     () => Promise.resolve("Greet ."),
     record,
-    () => Promise.resolve(HIGH),
+    () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forkOf: () => Promise.reject(new Error("EACCES")) },
   );
   armFill(pi);
@@ -784,11 +916,13 @@ test("D-RG6-04: a read whose fork run throws gets the error as a failed result w
   const diagnostics = captureDebugLog(t);
   const ctx = forkContext(undefined);
   const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
-  const settingsOf = mock<SettingsOf>({ exactParams: true, name: "settings of" });
-  const { pi, listener } = register(fill, idleRecord(), settingsOf, {
+  const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
+  const startHooks = mock<SkillHookStarter>({ exactParams: true, name: "hook starter" });
+  const { pi, listener } = register(fill, idleRecord(), startOf, {
     forkOf: () => Promise.resolve(READ_FORK),
     forks: { run: () => Promise.reject(new Error("bus gone")), endAll: () => undefined },
     names: namesOf("demo:greet"),
+    startHooks,
   });
   armFill(pi);
 
@@ -802,7 +936,8 @@ test("D-RG6-04: a read whose fork run throws gets the error as a failed result w
   });
   assert.deepStrictEqual(diagnostics, ["[fork] a skill read fork failed: bus gone"]);
   verify(fill);
-  verify(settingsOf);
+  verify(startOf);
+  verify(startHooks);
 });
 
 test("FMRUN-04: two reads that fork in one tool batch each get their own child's result", async () => {
@@ -989,7 +1124,7 @@ test("D-RG7-06: a read whose fork with a model ends in the session starts its se
   const { pi, listener } = register(
     () => Promise.resolve("Greet ."),
     record,
-    () => Promise.resolve(settings),
+    () => Promise.resolve({ settings, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(read) },
   );
   armFill(pi);
@@ -1077,7 +1212,7 @@ test("D-RG7-03: a read of a skill that does not fork with a model pi does not ha
   const { pi, listener } = register(
     () => Promise.resolve("Greet ."),
     record,
-    () => Promise.resolve(settings),
+    () => Promise.resolve({ settings, hooks: undefined }),
   );
   armFill(pi);
   const ctx = fillContext(MODEL);

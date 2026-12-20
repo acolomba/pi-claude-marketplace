@@ -29,16 +29,17 @@
 // nothing.
 //
 // D-RG5-05 / FMRUN-01 / FMRUN-02: Pi has no Skill tool, so the model starts a skill by reading its
-// staged `SKILL.md`. `stagedSkillSettings` gives the run settings of that skill for the read
-// result, under the same file and trust rules as the fill.
+// staged `SKILL.md`. `stagedSkillStart` gives the run settings of that skill and, D-RG10-01, the
+// start of its frontmatter hooks for the read result, under the same file and trust rules as the
+// fill.
 //
 // D-RG6-01: a whole read of a skill whose frontmatter forks starts the fork (`stagedSkillFork`),
 // under the same file and trust rules.
 //
 // D-RG8-06: a skill whose staged frontmatter sets `disable-model-invocation: true` is not started
 // by the model's read, as Claude Code's model gets only the text of such a file through its Read
-// tool. The read keeps the plain file: no fill, no run settings, and no fork. The test reads the
-// file, so the fill, the settings, and the fork each apply it to the file they read
+// tool. The read keeps the plain file: no fill, no run settings, no hooks, and no fork. The test
+// reads the file, so the fill, the start, and the fork each apply it to the file they read
 // (`modelMayStart`); `stagedSkillName` tests only the path.
 
 import { readFile } from "node:fs/promises";
@@ -600,20 +601,27 @@ export async function stagedSkillFork(
   };
 }
 
+/** What the model's read of a staged `SKILL.md` starts: the skill's run settings and its hooks. */
+export interface SkillReadStart {
+  readonly settings: RunSettings | undefined;
+  readonly hooks: SkillHooksStart | undefined;
+}
+
 /**
- * D-RG5-05: the run settings of the staged skill whose loaded `SKILL.md` the
- * read named, from that file's frontmatter. `undefined` for any other file, a
- * project skill in a project Pi does not trust, a skill with
- * `disable-model-invocation: true` (D-RG8-06), a skill whose frontmatter sets
- * no setting, and a file that cannot be read or parsed.
+ * The start that the model's read of a staged `SKILL.md` gives, from that
+ * file's frontmatter: the skill's run settings (D-RG5-05) and the start of
+ * its frontmatter hooks (D-RG10-01), which gives none for a skill that forks.
+ * `undefined` for any other file, a project skill in a project Pi does not
+ * trust, a skill with `disable-model-invocation: true` (D-RG8-06), and a file
+ * that cannot be read or parsed.
  */
-export async function stagedSkillSettings(
+export async function stagedSkillStart(
   request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
   dependencies: Pick<
     SkillInvocationDependencies,
     "getAgentDir" | "readFile"
   > = DEFAULT_DEPENDENCIES,
-): Promise<RunSettings | undefined> {
+): Promise<SkillReadStart | undefined> {
   const skill = trustedReadSkill(request, dependencies.getAgentDir());
   if (skill === undefined) {
     return undefined;
@@ -621,7 +629,12 @@ export async function stagedSkillSettings(
 
   try {
     const { frontmatter } = parseFrontmatter(await dependencies.readFile(skill.location));
-    return modelMayStart(frontmatter) ? runSettingsOf(frontmatter) : undefined;
+    return modelMayStart(frontmatter)
+      ? {
+          settings: runSettingsOf(frontmatter),
+          hooks: skillHooksStartOf(skill.name, skill.location, frontmatter),
+        }
+      : undefined;
   } catch (err) {
     const kind = err instanceof Error ? err.name : typeof err;
     hookDebugLog(`a skill read start could not read the skill: ${kind}`, "run-settings");

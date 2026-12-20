@@ -9,7 +9,7 @@ import {
   skillReadPath,
   stagedSkillFork,
   stagedSkillName,
-  stagedSkillSettings,
+  stagedSkillStart,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -1546,33 +1546,77 @@ describe("stagedSkillFork", () => {
 /** A staged skill whose frontmatter sets an effort and a tool limit. */
 const LIMITED_SKILL = skillFile("Guard.", ["effort: High", "disallowed-tools: Write, Bash"]);
 
-describe("stagedSkillSettings", () => {
-  test("D-RG5-05: gives the settings of a project skill the model reads", async () => {
+/** The frontmatter lines of a skill that declares a hook its staged record holds. */
+const HOOKED_LINES = [
+  'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+  'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+];
+
+describe("stagedSkillStart", () => {
+  test("D-RG5-05: gives the settings of a project skill the model reads, with no hooks start", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: LIMITED_SKILL };
 
     // act
-    const settings = await stagedSkillSettings(readRequest(), dependencies(files));
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
 
     // assert
-    assert.deepStrictEqual(settings, { effort: "high", limits: ["Write", "Bash"] });
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: ["Write", "Bash"] },
+      hooks: undefined,
+    });
   });
 
-  test("D-RG8-06: gives no settings for a skill with disable-model-invocation: true", async () => {
+  test("D-RG10-01: gives the settings and the hooks start of a skill whose record holds hooks, from its staged file", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Guard.", ["effort: High", ...HOOKED_LINES]),
+    };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: [] },
+      hooks: {
+        skill: "demo-greet",
+        file: PROJECT_SKILL,
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/pre" }] }],
+        },
+        declared: true,
+      },
+    });
+  });
+
+  test("D-RG5-05 / D-RG10-01: gives neither settings nor a hooks start for a skill whose frontmatter sets neither", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Greet.") };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, { settings: undefined, hooks: undefined });
+  });
+
+  test("D-RG8-06: gives no start for a skill with disable-model-invocation: true, whatever settings and hooks it holds", async () => {
     // arrange
     const files = {
       [PROJECT_SKILL]: skillFile("Guard.", [
         "effort: High",
         "disallowed-tools: Write, Bash",
         "disable-model-invocation: true",
+        ...HOOKED_LINES,
       ]),
     };
 
     // act
-    const settings = await stagedSkillSettings(readRequest(), dependencies(files));
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
 
     // assert
-    assert.equal(settings, undefined);
+    assert.equal(start, undefined);
   });
 
   test("D-RG5-05: gives the settings of a user skill in a project Pi does not trust", async () => {
@@ -1580,7 +1624,7 @@ describe("stagedSkillSettings", () => {
     const files = { [USER_SKILL]: LIMITED_SKILL };
 
     // act
-    const settings = await stagedSkillSettings(
+    const start = await stagedSkillStart(
       readRequest({
         commands: [skillCommand("skill:demo-greet", USER_SKILL)],
         file: USER_SKILL,
@@ -1590,7 +1634,10 @@ describe("stagedSkillSettings", () => {
     );
 
     // assert
-    assert.deepStrictEqual(settings, { effort: "high", limits: ["Write", "Bash"] });
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: ["Write", "Bash"] },
+      hooks: undefined,
+    });
   });
 
   for (const { title, overrides, files } of [
@@ -1612,12 +1659,7 @@ describe("stagedSkillSettings", () => {
     {
       title: "a project skill in a project Pi does not trust",
       overrides: { projectTrusted: false },
-      files: { [PROJECT_SKILL]: LIMITED_SKILL },
-    },
-    {
-      title: "a skill whose frontmatter sets no run setting",
-      overrides: {},
-      files: { [PROJECT_SKILL]: skillFile("Greet.") },
+      files: { [PROJECT_SKILL]: skillFile("Guard.", ["effort: High", ...HOOKED_LINES]) },
     },
     {
       title: "a staged file whose frontmatter does not parse",
@@ -1625,15 +1667,15 @@ describe("stagedSkillSettings", () => {
       files: { [PROJECT_SKILL]: "---\nname: [unclosed\n---\n\nGreet." },
     },
   ]) {
-    test(`D-RG5-05: gives no settings for ${title}`, async () => {
+    test(`D-RG5-05 / D-RG10-01: gives no start for ${title}`, async () => {
       // arrange
       const resolved = dependencies(files);
 
       // act
-      const settings = await stagedSkillSettings(readRequest(overrides), resolved);
+      const start = await stagedSkillStart(readRequest(overrides), resolved);
 
       // assert
-      assert.strictEqual(settings, undefined);
+      assert.strictEqual(start, undefined);
     });
   }
 
@@ -1649,7 +1691,7 @@ describe("stagedSkillSettings", () => {
       expectedLog: "[run-settings] a skill read start could not read the skill: string",
     },
   ]) {
-    test(`NFR-2: gives no settings with one debug line when the read rejects with ${title}`, async (t) => {
+    test(`NFR-2: gives no start with one debug line when the read rejects with ${title}`, async (t) => {
       // arrange
       const diagnostics = captureDebugLog(t);
       const resolved: SkillInvocationDependencies = {
@@ -1659,10 +1701,10 @@ describe("stagedSkillSettings", () => {
       };
 
       // act
-      const settings = await stagedSkillSettings(readRequest(), resolved);
+      const start = await stagedSkillStart(readRequest(), resolved);
 
       // assert
-      assert.strictEqual(settings, undefined);
+      assert.strictEqual(start, undefined);
       assert.deepStrictEqual(diagnostics, [expectedLog]);
     });
   }
