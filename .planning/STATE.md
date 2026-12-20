@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: plugin-search
-status: Awaiting next milestone
-stopped_at: "Milestone plugin-search closed; PR #374 merged"
-last_updated: "2026-12-17T10:34:48.813Z"
-last_activity: 2026-12-17
-last_activity_desc: "Completed reusable TUI alignment skill and tools, PR #379"
-state_head: f84ebeda9a19f72e1c911546a0beaa2f6a85e0c3
+milestone: plugin-browser-tui
+status: planning
+last_updated: "2026-12-20T20:43:48.955Z"
+last_activity: 2026-12-20
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 35
-  completed_plans: 35
-  percent: 100
-milestone_name: Plugin Search
-current_phase: null
-current_phase_name: null
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+milestone_name: Plugin Browser TUI
 ---
 
 # Project State
@@ -31,12 +26,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Milestone plugin-search complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone; PR #374 (`features/plugin-search`) merged to main 2026-12-16 as squash `7d82fec3`
-Last activity: 2026-12-17 - Completed quick task 261216-w2b: reusable TUI alignment skill and tools (PR #379)
-
-Progress: [██████████] 100%
+Status: Defining requirements
+Last activity: 2026-12-20 — Milestone plugin-browser-tui started
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
