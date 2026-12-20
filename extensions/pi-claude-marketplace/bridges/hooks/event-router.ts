@@ -113,6 +113,7 @@ import {
   PLUGIN_HOOK_ORIGIN,
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
+  type HookOrigin,
   type PendingPromptContext,
   type PromptContextEvent,
   type RoutingEntry,
@@ -127,6 +128,12 @@ import {
   settleHandlerFor,
   type StopLane,
 } from "./settle.ts";
+import {
+  skillHookOrigin,
+  storeSkillHooks,
+  type SkillHooksInput,
+  type SkillHooksStartOutcome,
+} from "./skill-hook-overlay.ts";
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
@@ -186,6 +193,8 @@ type EventRouterRoutingState = Pick<
   | "setMcpServers"
   | "setParsedConfig"
   | "setRoutingBucket"
+  | "skillHookShares"
+  | "nextSkillHookStart"
 >;
 
 type ChildEventOutcome = "dispatch" | "suppress" | "SubagentStart" | "SubagentStop";
@@ -572,6 +581,20 @@ function hookContextMessage(
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
+ * Where the flattened hooks of one config were declared, and the slots
+ * (`<event>|<group>|<handler>`) that stay out of the buckets.
+ */
+interface HookSource {
+  readonly originOf: (groupIndex: number, handlerIndex: number) => HookOrigin;
+  readonly spent: ReadonlySet<string>;
+}
+
+const PLUGIN_HOOK_SOURCE: HookSource = {
+  originOf: () => PLUGIN_HOOK_ORIGIN,
+  spent: new Set(),
+};
+
+/**
  * DISP-02 / DISP-04: rebuild the per-Claude-event buckets from the cached
  * parsed configs. Synchronous, zero disk I/O, sub-ms on realistic catalogs.
  *
@@ -613,7 +636,15 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
   const sortedEntries = collectAllCachedPlugins(routingState);
 
   for (const cacheEntry of sortedEntries) {
-    flattenPluginIntoBuckets(cacheEntry, buckets);
+    flattenPluginIntoBuckets(cacheEntry, buckets, PLUGIN_HOOK_SOURCE);
+  }
+
+  // D-RG10-03: a skill's hooks run after every plugin's own hooks.
+  for (const share of routingState.skillHookShares.values()) {
+    flattenPluginIntoBuckets(share, buckets, {
+      originOf: skillHookOrigin(share),
+      spent: share.spent,
+    });
   }
 
   for (const [event, list] of buckets) {
@@ -630,6 +661,13 @@ export interface HooksRouting {
     pluginId: string,
   ) => void;
   readonly rebuildRoutingTables: () => void;
+  /**
+   * D-RG10-03: stores one start of a skill's hooks and rebuilds the routing
+   * tables after every outcome, so a start that registers nothing also takes
+   * the skill's earlier hooks out of the buckets (D-RG10-02). It advances no
+   * generation.
+   */
+  readonly startSkillHooks: (input: SkillHooksInput) => SkillHooksStartOutcome;
 }
 
 /**
@@ -647,6 +685,11 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
     },
     rebuildRoutingTables(): void {
       rebuildRoutingTablesWith(routingState);
+    },
+    startSkillHooks(input: SkillHooksInput): SkillHooksStartOutcome {
+      const outcome = storeSkillHooks(routingState, input);
+      rebuildRoutingTablesWith(routingState);
+      return outcome;
     },
   };
 }
@@ -710,6 +753,7 @@ function pushGroupHandlers(
   group: HooksConfig[BucketAEvent] extends readonly (infer G)[] ? G : never,
   position: { readonly claudeEvent: BucketAEvent; readonly groupIndex: number },
   startIndex: number,
+  source: HookSource,
 ): number {
   const { claudeEvent, groupIndex } = position;
   const rawMatcher = group.matcher ?? "";
@@ -718,13 +762,13 @@ function pushGroupHandlers(
 
   for (let handlerIndex = 0; handlerIndex < group.hooks.length; handlerIndex++) {
     const handlerDecl = group.hooks[handlerIndex];
-    if (handlerDecl === undefined) {
-      continue;
-    }
-
     // MATCH-03 / D-61-02 always-present-with-sentinel: a missing key means the
     // handler declared no `if` field, so it falls back to MATCH_ALL_IF.
     const key = `${claudeEvent}|${groupIndex}|${handlerIndex}`;
+    if (handlerDecl === undefined || source.spent.has(key)) {
+      continue;
+    }
+
     bucket.push({
       scope: cacheEntry.scope,
       marketplace: cacheEntry.marketplace,
@@ -735,7 +779,7 @@ function pushGroupHandlers(
       rawMatcher,
       handlerDecl,
       declarationIndex,
-      origin: PLUGIN_HOOK_ORIGIN,
+      origin: source.originOf(groupIndex, handlerIndex),
       ifPredicate: cacheEntry.ifPredicates.get(key) ?? MATCH_ALL_IF,
       options: cacheEntry.options,
     });
@@ -755,6 +799,7 @@ function pushGroupHandlers(
 function flattenPluginIntoBuckets(
   cacheEntry: CacheEntry,
   buckets: Map<BucketAEvent, RoutingEntry[]>,
+  source: HookSource,
 ): void {
   let declarationIndex = 0;
 
@@ -775,6 +820,7 @@ function flattenPluginIntoBuckets(
           group,
           { claudeEvent, groupIndex },
           declarationIndex,
+          source,
         );
       }
     }

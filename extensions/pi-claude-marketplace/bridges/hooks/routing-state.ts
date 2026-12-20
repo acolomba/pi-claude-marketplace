@@ -92,11 +92,27 @@ export interface RoutingEntry {
    * beside it, because `dedupeHooks` builds new entries and its spread must
    * carry the origin.
    */
-  readonly origin: { readonly kind: "plugin" };
+  readonly origin: HookOrigin;
 }
 
+/**
+ * D-RG10-03: where a routed hook was declared, a plugin's hooks files or a
+ * skill's frontmatter. A skill hook names the start that made its share, its
+ * `group` and its `handler` in the share's config, so a `once` spend reaches
+ * only the hook of the start that ran.
+ */
+export type HookOrigin =
+  | { readonly kind: "plugin" }
+  | {
+      readonly kind: "skill";
+      readonly skill: string;
+      readonly start: number;
+      readonly group: number;
+      readonly handler: number;
+    };
+
 /** D-RG10-03: the origin of a hook that a plugin's hooks files declare. */
-export const PLUGIN_HOOK_ORIGIN: RoutingEntry["origin"] = Object.freeze({ kind: "plugin" });
+export const PLUGIN_HOOK_ORIGIN = Object.freeze({ kind: "plugin" as const }) satisfies HookOrigin;
 
 /**
  * One plugin's parsed hooks config as held in `parsedConfigCache`. Exported
@@ -127,6 +143,18 @@ export interface CacheEntry {
    * so dispatch reads no manifest and no state.json on an event.
    */
   readonly options: ResolvedOptions;
+}
+
+/**
+ * D-RG10-03: one start's parsed hooks of a plugin skill. `start` is the
+ * number that the runtime gave the start. `spent` holds the slots
+ * (`<event>|<group>|<handler>`, the keys of `ifPredicates`) of the handlers
+ * that `once` used up, which the rebuild does not route.
+ */
+export interface SkillHookShare extends CacheEntry {
+  readonly skill: string;
+  readonly start: number;
+  readonly spent: ReadonlySet<string>;
 }
 
 /**
@@ -185,6 +213,8 @@ export interface RoutingStateOperations extends Pick<
   | "recordProjectTrust"
   | "isProjectTrusted"
   | "setMcpServers"
+  | "skillHookShares"
+  | "nextSkillHookStart"
 > {
   readonly currentEpoch: HooksRuntime["currentGeneration"];
   readonly bumpEpoch: HooksRuntime["advanceGeneration"];
@@ -204,5 +234,7 @@ export function createRoutingStateOperations(runtime: HooksRuntime): RoutingStat
     recordProjectTrust: runtime.recordProjectTrust,
     isProjectTrusted: runtime.isProjectTrusted,
     setMcpServers: runtime.setMcpServers,
+    skillHookShares: runtime.skillHookShares,
+    nextSkillHookStart: runtime.nextSkillHookStart,
   };
 }

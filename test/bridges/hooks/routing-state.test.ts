@@ -675,3 +675,27 @@ test("sets a scope's plugin MCP servers on the bound runtime (D-PG6-07)", () => 
     { name: "plugin:demo:stub", source: "plugin" },
   );
 });
+
+test("D-RG10-03: keeps the plugin origin a frozen plugin arm", () => {
+  // arrange
+
+  // act
+  const pluginOrigin: { readonly kind: "plugin" } = PLUGIN_HOOK_ORIGIN;
+
+  // assert
+  assert.deepStrictEqual(pluginOrigin, { kind: "plugin" });
+  assert.strictEqual(Object.isFrozen(pluginOrigin), true);
+});
+
+test("D-RG10-03: binds the skill hook shares and the start counter to the runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  const starts = [routingState.nextSkillHookStart(), runtime.nextSkillHookStart()];
+
+  // assert
+  assert.strictEqual(routingState.skillHookShares, runtime.skillHookShares);
+  assert.deepStrictEqual(starts, [1, 2]);
+});

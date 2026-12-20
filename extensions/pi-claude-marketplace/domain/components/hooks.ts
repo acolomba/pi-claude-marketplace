@@ -399,7 +399,22 @@ export function parseHooksConfig<P>(
     return { ok: false, reason };
   }
 
-  const checked = parseHooksValue(parsed, "standard-file");
+  return parseHooksConfigValue(parsed, "standard-file", ctx, compileIf, options);
+}
+
+/**
+ * The parse of `parseHooksConfig` after its JSON read, for a value of any
+ * `form`: the schema check, the partition, and the `if` side-Map. A skill's
+ * `hooks` value reaches it as an `inline` value (D-RG10-03).
+ */
+export function parseHooksConfigValue<P>(
+  value: unknown,
+  form: HooksValueForm,
+  ctx: ResolveHookIfContext,
+  compileIf: CompileIfCallback<P>,
+  options: { skipIfMap?: boolean } = {},
+): HookConfigParseResult<P> {
+  const checked = parseHooksValue(value, form);
   if (!checked.ok) {
     hookDebugLog(checked.reason);
     return checked;

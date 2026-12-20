@@ -1,0 +1,107 @@
+// bridges/hooks/skill-hook-overlay.ts
+//
+// The session overlay of a plugin skill's hooks (D-RG10-03). A start of the
+// skill stores its parsed hooks as one share in the hooks runtime, beside the
+// plugin cache, and the rebuild of the routing tables flattens the shares
+// after every plugin's own hooks, in start order. The shares belong to one
+// runtime, so no other extension load sees them (D-RG10-01).
+
+import { homedir } from "node:os";
+
+import { readSkillHooks } from "../../domain/skill-hooks.ts";
+
+import { compileIfPredicate } from "./if-field/index.ts";
+
+import type { HooksConfig } from "../../domain/components/hooks.ts";
+import type { AbsolutePluginRoot } from "../../domain/plugin-root.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { Scope } from "../../shared/types.ts";
+import type { HookOrigin, RoutingStateOperations, SkillHookShare } from "./routing-state.ts";
+
+/** One start of a plugin skill's hooks. */
+export interface SkillHooksInput {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly pluginId: string;
+  readonly skill: string;
+  readonly resolvedSource: AbsolutePluginRoot;
+  readonly options: ResolvedOptions;
+  /** The raw `hooks` value of the skill's staged record. */
+  readonly hooks: unknown;
+  readonly cwd: string;
+  /** D-RG10-03: the slots that `once` used up, which a replay restores. */
+  readonly spent?: ReadonlySet<string>;
+}
+
+export type SkillHooksStartOutcome =
+  | { readonly kind: "registered"; readonly handlers: number }
+  | { readonly kind: "none"; readonly reason: string };
+
+function shareKey(input: SkillHooksInput): string {
+  return [input.scope, input.marketplace, input.pluginId, input.skill].join("\x00");
+}
+
+function handlerCount(config: HooksConfig): number {
+  return Object.values(config)
+    .flat()
+    .reduce((count, group) => count + group.hooks.length, 0);
+}
+
+/**
+ * Stores the share of one start of a skill's hooks, last in start order. The
+ * skill's earlier share goes first on every path, so a start that registers
+ * nothing ends the earlier start too (D-RG10-02). A project-scope start
+ * registers none unless Pi trusts the project, as for the plugin's own hooks
+ * (D-RG10-03).
+ */
+export function storeSkillHooks(
+  routingState: Pick<
+    RoutingStateOperations,
+    "isProjectTrusted" | "skillHookShares" | "nextSkillHookStart"
+  >,
+  input: SkillHooksInput,
+): SkillHooksStartOutcome {
+  const key = shareKey(input);
+  routingState.skillHookShares.delete(key);
+  if (input.scope === "project" && !routingState.isProjectTrusted(input.cwd)) {
+    return { kind: "none", reason: "Pi does not trust the project" };
+  }
+
+  const ifCtx = { homedir: homedir(), cwd: input.cwd, projectRoot: input.cwd };
+  const read = readSkillHooks(input.hooks, ifCtx, compileIfPredicate);
+  if (!read.ok) {
+    return { kind: "none", reason: `hooks${read.reason}` };
+  }
+
+  const handlers = handlerCount(read.value);
+  if (handlers === 0) {
+    return { kind: "none", reason: "no hook of the value runs from a skill" };
+  }
+
+  routingState.skillHookShares.set(key, {
+    scope: input.scope,
+    marketplace: input.marketplace,
+    pluginId: input.pluginId,
+    resolvedSource: input.resolvedSource,
+    config: read.value,
+    ifPredicates: read.ifPredicates,
+    options: input.options,
+    skill: input.skill,
+    start: routingState.nextSkillHookStart(),
+    spent: input.spent ?? new Set(),
+  });
+  return { kind: "registered", handlers };
+}
+
+/** D-RG10-03: the origin of each routed hook of `share`, by its slot. */
+export function skillHookOrigin(
+  share: Pick<SkillHookShare, "skill" | "start">,
+): (groupIndex: number, handlerIndex: number) => HookOrigin {
+  return (group, handler) => ({
+    kind: "skill",
+    skill: share.skill,
+    start: share.start,
+    group,
+    handler,
+  });
+}

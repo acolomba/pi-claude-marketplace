@@ -75,6 +75,7 @@ import type {
   HooksRuntime,
   HooksRuntimeChildEntry,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 import type {
   HooksConfig,
   ParsedMatcher,
@@ -3308,6 +3309,195 @@ test("names the plugin as the origin of each flattened hook (D-RG10-03)", () => 
 
   // assert
   assert.deepStrictEqual(origins, [[{ kind: "plugin" }], [{ kind: "plugin" }]]);
+});
+
+function skillStart(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId: "alpha",
+    skill: "review",
+    resolvedSource: asAbsolutePluginRoot("/router/user/alpha"),
+    options: resolveOptions(undefined),
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
+    },
+    cwd: "/router/work",
+    ...overrides,
+  };
+}
+
+function routedHooks(
+  runtime: HooksRuntime,
+): { event: BucketAEvent; pluginId: string; command: string | undefined; origin: unknown }[] {
+  return Array.from(runtime.routingTableEntries()).flatMap(([event, entries]) =>
+    entries.map((entry) => ({
+      event,
+      pluginId: entry.pluginId,
+      command: entry.handlerDecl.command,
+      origin: entry.origin,
+    })),
+  );
+}
+
+test("D-RG10-03: routes a skill's hooks after every plugin's own hooks", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "zeta",
+    asAbsolutePluginRoot("/router/user/zeta"),
+    { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "plugin-pre" }] }] },
+    new Map(),
+  );
+  const routing = createHooksRouting(runtime, { readHooksJson });
+
+  // act
+  const outcome = routing.startSkillHooks(skillStart());
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "registered", handlers: 1 });
+  assert.deepStrictEqual(routedHooks(runtime), [
+    { event: "PreToolUse", pluginId: "zeta", command: "plugin-pre", origin: { kind: "plugin" } },
+    {
+      event: "PreToolUse",
+      pluginId: "alpha",
+      command: "skill-pre",
+      origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+    },
+  ]);
+});
+
+test("D-RG10-03: a skill start advances no generation and leaves the plugin cache as it was", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const config: HooksConfig = {
+    Stop: [{ hooks: [{ type: "command", command: "plugin-stop" }] }],
+  };
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "alpha",
+    asAbsolutePluginRoot("/router/user/alpha"),
+    config,
+    new Map(),
+  );
+  const cacheBefore = Array.from(runtime.parsedConfigEntries());
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+
+  // assert
+  assert.strictEqual(runtime.currentGeneration(), 0);
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), cacheBefore);
+});
+
+test("D-RG10-03: each registered start routes with its own start number, which a rebuild keeps", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+  routing.startSkillHooks(skillStart());
+
+  // act
+  routing.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ origin }) => origin),
+    [
+      { kind: "skill", skill: "audit", start: 2, group: 0, handler: 0 },
+      { kind: "skill", skill: "review", start: 3, group: 0, handler: 0 },
+    ],
+  );
+});
+
+for (const { title, start, reason } of [
+  {
+    title: "a project-scope start in a project that Pi does not trust",
+    start: skillStart({ scope: "project" }),
+    reason: "Pi does not trust the project",
+  },
+  {
+    title: "a start with no runnable hook",
+    start: skillStart({ hooks: { Bogus: [] } }),
+    reason: "no hook of the value runs from a skill",
+  },
+]) {
+  test(`D-RG10-02: ${title} leaves no hook of the skill in any bucket`, () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routing = createHooksRouting(runtime, { readHooksJson });
+    runtime.recordProjectTrust("/router/work", true);
+    routing.startSkillHooks({ ...start, hooks: skillStart().hooks });
+    runtime.recordProjectTrust("/router/work", false);
+
+    // act
+    const outcome = routing.startSkillHooks(start);
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "none", reason });
+    assert.deepStrictEqual(routedHooks(runtime), []);
+  });
+}
+
+test("D-RG10-01: a skill start through one runtime routes nothing in another", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const otherRuntime = createHooksRuntime();
+  const otherRouting = createHooksRouting(otherRuntime, { readHooksJson });
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+  otherRouting.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(routedHooks(otherRuntime), []);
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command }) => command),
+    ["skill-pre"],
+  );
+});
+
+test("D-RG10-03: routes no handler whose slot once spent, and the other handlers keep their slots", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const hooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [
+          { type: "command", command: "spent-pre" },
+          { type: "command", command: "kept-pre" },
+        ],
+      },
+      { matcher: "Read", hooks: [{ type: "command", command: "read-pre" }] },
+    ],
+  };
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(
+    skillStart({ hooks, spent: new Set(["PreToolUse|0|0"]) }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command, origin }) => ({ command, origin })),
+    [
+      {
+        command: "kept-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 1 },
+      },
+      {
+        command: "read-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 1, handler: 0 },
+      },
+    ],
+  );
 });
 
 test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a command name", () => {

@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import { homedir } from "node:os";
+import { describe, test } from "node:test";
+
+import { createRoutingStateOperations } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import {
+  skillHookOrigin,
+  storeSkillHooks,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+
+import type { SkillHookShare } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
+
+const PRE_TOOL_HOOKS = {
+  PreToolUse: [
+    {
+      matcher: "Bash",
+      hooks: [
+        { type: "command", command: "pre-one" },
+        { type: "command", command: "pre-two" },
+      ],
+    },
+  ],
+  Stop: [{ hooks: [{ type: "command", command: "stop" }] }],
+};
+
+function skillInput(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId: "demo",
+    skill: "review",
+    resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
+    options: resolveOptions(undefined),
+    hooks: PRE_TOOL_HOOKS,
+    cwd: "/work/project",
+    ...overrides,
+  };
+}
+
+function expectedShare(overrides: Partial<SkillHookShare> = {}): SkillHookShare {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId: "demo",
+    resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
+    config: PRE_TOOL_HOOKS,
+    ifPredicates: new Map(),
+    options: resolveOptions(undefined),
+    skill: "review",
+    start: 1,
+    spent: new Set(),
+    ...overrides,
+  };
+}
+
+describe("storeSkillHooks", () => {
+  test("D-RG10-03: stores a skill's share and reports its handler count", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+
+    // act
+    const outcome = storeSkillHooks(createRoutingStateOperations(runtime), skillInput());
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "registered", handlers: 3 });
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [expectedShare()]);
+  });
+
+  test("D-RG10-03: stores the spent slots of the input", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const spent = new Set(["PreToolUse|0|1"]);
+
+    // act
+    storeSkillHooks(createRoutingStateOperations(runtime), skillInput({ spent }));
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [
+      expectedShare({ spent: new Set(["PreToolUse|0|1"]) }),
+    ]);
+  });
+
+  test("D-RG10-03: compiles a handler's if rule with the start's directory and the home directory", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const hooks = {
+      PreToolUse: [
+        { matcher: "Read", hooks: [{ type: "command", command: "guarded", if: "Read(./src/**)" }] },
+      ],
+    };
+
+    // act
+    storeSkillHooks(createRoutingStateOperations(runtime), skillInput({ hooks }));
+    const predicates = Array.from(runtime.skillHookShares.values()).flatMap((share) =>
+      Array.from(share.ifPredicates, ([slot, predicate]) => ({
+        slot,
+        kind: predicate.kind,
+        base: predicate.kind === "path-tool" ? predicate.pathGlob.absoluteBase : undefined,
+        home: predicate.kind === "path-tool" ? predicate.homedir : undefined,
+      })),
+    );
+
+    // assert
+    assert.deepStrictEqual(predicates, [
+      { slot: "PreToolUse|0|0", kind: "path-tool", base: "/work/project", home: homedir() },
+    ]);
+  });
+
+  test("D-RG10-03: registers a project-scope start in a project that Pi trusts", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.recordProjectTrust("/work/project", true);
+
+    // act
+    const outcome = storeSkillHooks(
+      createRoutingStateOperations(runtime),
+      skillInput({ scope: "project" }),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "registered", handlers: 3 });
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [
+      expectedShare({ scope: "project" }),
+    ]);
+  });
+
+  test("D-RG10-03: registers a user-scope start whatever Pi says of the project", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.recordProjectTrust("/work/project", false);
+
+    // act
+    const outcome = storeSkillHooks(createRoutingStateOperations(runtime), skillInput());
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "registered", handlers: 3 });
+  });
+
+  test("D-RG10-02: a project-scope start in a project that Pi does not trust registers none and ends the earlier start", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routingState = createRoutingStateOperations(runtime);
+    runtime.recordProjectTrust("/work/project", true);
+    storeSkillHooks(routingState, skillInput({ scope: "project" }));
+    runtime.recordProjectTrust("/work/project", false);
+
+    // act
+    const outcome = storeSkillHooks(routingState, skillInput({ scope: "project" }));
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "none", reason: "Pi does not trust the project" });
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
+  });
+
+  for (const { title, hooks, reason } of [
+    {
+      title: "a value with no hook that runs from a skill",
+      hooks: { Notification: [{ hooks: [{ type: "command", command: "idle" }] }] },
+      reason: "no hook of the value runs from a skill",
+    },
+    {
+      title: "a value that is not a mapping",
+      hooks: "PreToolUse",
+      reason: "hooks: must be object",
+    },
+  ]) {
+    test(`D-RG10-02: a start of ${title} registers none and ends the earlier start`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const routingState = createRoutingStateOperations(runtime);
+      storeSkillHooks(routingState, skillInput());
+
+      // act
+      const outcome = storeSkillHooks(routingState, skillInput({ hooks }));
+
+      // assert
+      assert.deepStrictEqual(outcome, { kind: "none", reason });
+      assert.deepStrictEqual(Array.from(runtime.skillHookShares), []);
+    });
+  }
+
+  test("D-RG10-03: a second start of a skill replaces its share with a new start number, last in start order", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routingState = createRoutingStateOperations(runtime);
+    storeSkillHooks(routingState, skillInput());
+    storeSkillHooks(routingState, skillInput({ skill: "audit" }));
+
+    // act
+    storeSkillHooks(routingState, skillInput());
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [
+      expectedShare({ skill: "audit", start: 2 }),
+      expectedShare({ start: 3 }),
+    ]);
+  });
+
+  test("D-RG10-03: keeps the shares of the same skill name in another plugin, marketplace, and scope", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routingState = createRoutingStateOperations(runtime);
+    runtime.recordProjectTrust("/work/project", true);
+
+    // act
+    storeSkillHooks(routingState, skillInput());
+    storeSkillHooks(routingState, skillInput({ pluginId: "other" }));
+    storeSkillHooks(routingState, skillInput({ marketplace: "mirror" }));
+    storeSkillHooks(routingState, skillInput({ scope: "project" }));
+
+    // assert
+    assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), [
+      expectedShare(),
+      expectedShare({ pluginId: "other", start: 2 }),
+      expectedShare({ marketplace: "mirror", start: 3 }),
+      expectedShare({ scope: "project", start: 4 }),
+    ]);
+  });
+});
+
+describe("skillHookOrigin", () => {
+  test("D-RG10-03: names the skill, its start, and the slot of a handler", () => {
+    // arrange
+    const originOf = skillHookOrigin({ skill: "review", start: 7 });
+
+    // act
+    const origin = originOf(2, 1);
+
+    // assert
+    assert.deepStrictEqual(origin, {
+      kind: "skill",
+      skill: "review",
+      start: 7,
+      group: 2,
+      handler: 1,
+    });
+  });
+});

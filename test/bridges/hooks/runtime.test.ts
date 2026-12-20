@@ -17,6 +17,7 @@ import type {
   PendingFollowUpContext,
   PendingPromptContext,
   RoutingEntry,
+  SkillHookShare,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type {
   HooksRuntime,
@@ -208,6 +209,45 @@ test("keeps every state family isolated between runtime instances", () => {
     child: undefined,
   });
   assert.deepStrictEqual(calls, []);
+});
+
+test("D-RG10-03: numbers the skill hook starts of one load from 1, and of a new load from 1 again", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+
+  // act
+  const firstStarts = [
+    firstRuntime.nextSkillHookStart(),
+    firstRuntime.nextSkillHookStart(),
+    firstRuntime.nextSkillHookStart(),
+  ];
+  const secondStarts = [secondRuntime.nextSkillHookStart(), secondRuntime.nextSkillHookStart()];
+
+  // assert
+  assert.deepStrictEqual(
+    { firstStarts, secondStarts },
+    { firstStarts: [1, 2, 3], secondStarts: [1, 2] },
+  );
+});
+
+test("D-RG10-01: keeps the skill hook shares of one runtime out of another", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+  const share = {
+    ...cacheEntry("skill-plugin"),
+    skill: "review",
+    start: firstRuntime.nextSkillHookStart(),
+    spent: new Set<string>(),
+  } satisfies SkillHookShare;
+
+  // act
+  firstRuntime.skillHookShares.set("skill-key", share);
+
+  // assert
+  assert.deepStrictEqual(Array.from(firstRuntime.skillHookShares), [["skill-key", share]]);
+  assert.deepStrictEqual(Array.from(secondRuntime.skillHookShares), []);
 });
 
 test("preserves replacement order and returns collection snapshots", () => {

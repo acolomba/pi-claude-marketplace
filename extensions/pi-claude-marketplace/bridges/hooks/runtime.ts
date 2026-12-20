@@ -16,6 +16,7 @@ import type {
   PendingFollowUpContext,
   PendingPromptContext,
   RoutingEntry,
+  SkillHookShare,
 } from "./routing-state.ts";
 import type { StreamText } from "./stream-text.ts";
 
@@ -100,6 +101,14 @@ export interface HooksRuntime {
   readonly setParsedConfig: (key: string, entry: CacheEntry) => void;
   readonly deleteParsedConfig: (key: string) => void;
   readonly parsedConfigEntries: () => ReadonlyMap<string, CacheEntry>;
+  /** D-RG10-03: the skill hook shares of this load, in start order. */
+  readonly skillHookShares: Map<string, SkillHookShare>;
+  /**
+   * D-RG10-03: the start counter of this load. Each registered start takes
+   * the next number as its share's identity, so a run of an earlier start
+   * never matches a later one.
+   */
+  readonly nextSkillHookStart: () => number;
   readonly getRoutingBucket: (event: BucketAEvent) => readonly RoutingEntry[];
   readonly setRoutingBucket: (event: BucketAEvent, entries: readonly RoutingEntry[]) => void;
   readonly routingTableEntries: () => ReadonlyMap<BucketAEvent, readonly RoutingEntry[]>;
@@ -346,6 +355,8 @@ export function createHooksRuntime({
   claudeAgent,
 }: { readonly claudeAgent?: string | undefined } = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
+  const skillHookShares = new Map<string, SkillHookShare>();
+  let skillHookStarts = 0;
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
   const children = new Map<string, HooksRuntimeChildEntry>();
   const childOwners = new Map<string, ChildJournalOwner>();
@@ -422,6 +433,13 @@ export function createHooksRuntime({
 
     parsedConfigEntries(): ReadonlyMap<string, CacheEntry> {
       return new Map(parsedConfigCache);
+    },
+
+    skillHookShares,
+
+    nextSkillHookStart(): number {
+      skillHookStarts += 1;
+      return skillHookStarts;
     },
 
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {

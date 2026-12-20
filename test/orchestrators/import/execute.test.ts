@@ -200,11 +200,13 @@ for (const mode of ["json", "rpc"] as const) {
 }
 
 const completionCachesByRouting = new WeakMap<
-  HooksRouting,
+  TestImportOptions["hooksRouting"],
   ReturnType<typeof createCompletionCache>
 >();
 
-function completionCacheFor(hooksRouting: HooksRouting): ReturnType<typeof createCompletionCache> {
+function completionCacheFor(
+  hooksRouting: TestImportOptions["hooksRouting"],
+): ReturnType<typeof createCompletionCache> {
   let completionCache = completionCachesByRouting.get(hooksRouting);
   if (completionCache === undefined) {
     completionCache = createCompletionCache();
