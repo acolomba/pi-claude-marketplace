@@ -132,3 +132,68 @@ Feature: Skill hooks
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: The model's read of a skill that forks starts no hooks
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with the frontmatter "context: fork, background: false" and these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                              |
+      |       | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"} |
+      |       | bash | {"command": "echo from-model"}                                                         |
+      | Done. |      |                                                                                        |
+    When the user prompts "Use the fork skill."
+    Then the turn reports this warning diagnostic:
+      | header | The skill demo:fork ran in this session, not in a child. |
+      | line   | pi-subagents did not answer.                             |
+    Then the hooks record no runs
+
+  Scenario: The model's read of a skill it may not start starts no hooks
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with the frontmatter "disable-model-invocation: true" and these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                               |
+      |       | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md"} |
+      |       | bash | {"command": "echo from-model"}                                                          |
+      | Done. |      |                                                                                         |
+    When the user prompts "Use the guard skill."
+    Then the hooks record no runs
+
+  Scenario: A typed skill that forks starts no hooks
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with the frontmatter "context: fork, background: false" and these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "/skill:demo-fork"
+    Then the turn reports this warning diagnostic:
+      | header | The skill /skill:demo-fork ran in this session, not in a child. |
+      | line   | pi-subagents did not answer.                                    |
+    Then the hooks record no runs

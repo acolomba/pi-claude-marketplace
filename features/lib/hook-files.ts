@@ -725,19 +725,23 @@ export async function publishEntryRecordingHooks(
  * Writes the skill `skill` of the published plugin `plugin`, whose own
  * frontmatter declares `hooks` as one event map, and the scripts the table
  * writes (D-RG10-01). The map is JSON on the line of the `hooks` key, which
- * YAML reads as a flow mapping.
+ * YAML reads as a flow mapping. `frontmatter` holds more lines of the
+ * frontmatter, such as the `context: fork` of a skill that forks and so starts
+ * no hooks (D-RG10-01), written after the `hooks` line.
  */
 export async function publishSkillRecordingHooks(
   published: PublishedMarketplace,
   plugin: string,
   skill: string,
   hooks: readonly RecordingHook[],
+  frontmatter: readonly string[] = [],
 ): Promise<void> {
   const text = [
     "---",
     `name: ${skill}`,
     "description: Runs with its own hooks.",
     `hooks: ${JSON.stringify(recordingEventMap(hooks))}`,
+    ...frontmatter,
     "---",
     "",
     "Follow the task.",

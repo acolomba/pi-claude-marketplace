@@ -1601,6 +1601,34 @@ describe("stagedSkillStart", () => {
     assert.deepStrictEqual(start, { settings: undefined, hooks: undefined });
   });
 
+  test("D-RG10-01: neither a read nor a typed start of a skill whose frontmatter forks gives a hooks start, whatever hooks it holds", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "context: fork",
+        "background: false",
+        ...HOOKED_LINES,
+      ]),
+    };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, { settings: undefined, hooks: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      settings: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
   test("D-RG8-06: gives no start for a skill with disable-model-invocation: true, whatever settings and hooks it holds", async () => {
     // arrange
     const files = {

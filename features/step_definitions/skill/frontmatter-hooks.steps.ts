@@ -1,6 +1,7 @@
 /**
  * @fileoverview Steps about a skill's own hooks: the skill of a published
- * plugin whose frontmatter declares hooks that each record their runs.
+ * plugin whose frontmatter declares hooks that each record their runs, and
+ * may hold more keys.
  */
 
 import { type DataTable, Given } from "@cucumber/cucumber";
@@ -20,5 +21,27 @@ Given(
   ) {
     const hooks = parseRecordingHooks(table.raw());
     await publishSkillRecordingHooks(this.requirePublished(name), plugin, skill, hooks);
+  },
+);
+
+// Each item of the comma-separated list is one more line of the frontmatter.
+Given(
+  "the published plugin {string} of the marketplace {string} has the skill {string} with the frontmatter {string} and these hooks, each recording its runs:",
+  async function (
+    this: ScenarioWorld,
+    plugin: string,
+    name: string,
+    skill: string,
+    frontmatter: string,
+    table: DataTable,
+  ) {
+    const hooks = parseRecordingHooks(table.raw());
+    await publishSkillRecordingHooks(
+      this.requirePublished(name),
+      plugin,
+      skill,
+      hooks,
+      frontmatter.split(", "),
+    );
   },
 );
