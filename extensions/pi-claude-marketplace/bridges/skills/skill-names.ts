@@ -302,20 +302,32 @@ function withoutRecordNode(lines: readonly string[], blockEnd: number): readonly
 }
 
 /**
+ * The JSON text of `record`. JSON leaves out an undefined `hooks`, so a record
+ * without hooks keeps the line it had before D-RG10-02. A `hooks` value that
+ * JSON cannot write (one that refers to itself, or a BigInt) is left out too,
+ * so the install goes on and the skill starts no hooks (D-RG10-02).
+ */
+function recordJson(record: StoredSkillRecord): string {
+  const base = {
+    names: record.names,
+    pluginRoot: record.pluginRoot,
+    pluginData: record.pluginData,
+  };
+  try {
+    return JSON.stringify({ ...base, hooks: record.hooks });
+  } catch {
+    return JSON.stringify(base);
+  }
+}
+
+/**
  * D-CF2-02 / D-CF2-06: writes `record` into the frontmatter of `content` as
  * its last line, replacing any node of the record key, and leaves every other
  * line as it is. It re-parses the result and throws when the record it reads
  * back differs from the one it wrote (T-02-01).
  */
 export function writeSkillRecord(content: string, record: StoredSkillRecord): string {
-  // JSON leaves out an undefined `hooks`, so a record without hooks keeps the
-  // line it had before D-RG10-02.
-  const json = JSON.stringify({
-    names: record.names,
-    pluginRoot: record.pluginRoot,
-    pluginData: record.pluginData,
-    hooks: record.hooks,
-  });
+  const json = recordJson(record);
   const source = content.split("\n");
   const lines = withoutRecordNode(source, frontmatterBlockEnd(source));
   const closing = frontmatterBlockEnd(lines);

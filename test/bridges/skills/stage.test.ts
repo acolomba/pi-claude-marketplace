@@ -1646,6 +1646,29 @@ describe("prepareStageSkills", () => {
     assert.strictEqual(record.hooks, null);
   });
 
+  test("D-RG10-02: stages a skill whose hooks refer to themselves without hooks, and its later sibling with its own", async (t) => {
+    // act
+    const { prepared, pluginRoot, pluginDataDir } = await stageSkillFiles(t, {
+      "alpha/SKILL.md": "---\nname: alpha\ndescription: Loops\nhooks: &loop {Stop: *loop}\n---\n",
+      "beta/SKILL.md": "---\nname: beta\ndescription: Stops\nhooks: {Stop: []}\n---\n",
+    });
+
+    // assert
+    const staged = (directory: string): Promise<string> =>
+      readFile(path.join(prepared.stagingRoot, `acme-${directory}`, "SKILL.md"), "utf8");
+    assert.ok(
+      (await staged("alpha")).endsWith(
+        `\n${recordLine(["acme:alpha", "alpha"], pluginRoot, pluginDataDir)}---\n`,
+      ),
+    );
+    assert.deepStrictEqual(readSkillRecord(parseFrontmatter(await staged("beta")).frontmatter), {
+      names: ["acme:beta", "beta"],
+      pluginRoot,
+      pluginData: pluginDataDir,
+      hooks: { Stop: [] },
+    });
+  });
+
   test("D-RG10-02: stores no hooks for a skill whose frontmatter does not parse", async (t) => {
     // act
     const { stagedBytes } = await stageSingleSkill(

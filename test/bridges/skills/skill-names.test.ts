@@ -411,11 +411,21 @@ describe("the hooks member of the skill record (D-RG10-02)", () => {
     assert.strictEqual(Object.hasOwn(readBack, "hooks"), false);
   });
 
-  test("D-RG10-02: throws, writing nothing, when the hooks value refers to itself", () => {
-    // arrange
-    const { hooks } = parseFrontmatter("---\nhooks: &loop {Stop: *loop}\n---\n").frontmatter;
+  for (const { label, hooks } of [
+    {
+      label: "refers to itself",
+      hooks: parseFrontmatter("---\nhooks: &loop {Stop: *loop}\n---\n").frontmatter.hooks,
+    },
+    { label: "holds a BigInt", hooks: { Stop: [1n] } },
+  ]) {
+    test(`D-RG10-02: writes the record without hooks when the hooks value ${label}`, () => {
+      // act
+      const { line, readBack } = writtenRecord({ ...record, hooks });
 
-    // act & assert
-    assert.throws(() => writtenRecord({ ...record, hooks }), TypeError);
-  });
+      // assert
+      assert.strictEqual(line, recordText);
+      assert.ok(readBack !== undefined);
+      assert.strictEqual(Object.hasOwn(readBack, "hooks"), false);
+    });
+  }
 });
