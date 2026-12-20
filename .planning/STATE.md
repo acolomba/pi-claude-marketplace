@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 10
 current_phase_name: Skill Frontmatter Hooks
 status: executing
-stopped_at: Completed 10-04-PLAN.md
-last_updated: "2026-12-20T06:13:34.751Z"
+stopped_at: Completed 10-03-PLAN.md
+last_updated: "2026-12-20T06:51:43.445Z"
 last_activity: 2026-12-20
-last_activity_desc: Plan 10-04 complete (skill discovery moved to domain/, after the R23 fix that lets a skill with a hooks value JSON cannot hold install); plan 10-03 and the full check of wave 2 are next, and the human verification of Phase 6 is still open
-state_head: 7c4655dd049503cf8d8faee7e18de4bca28520a1
+last_activity_desc: Plan 10-03 complete (the skill hook overlay in the hooks runtime, dropped with its plugin; marketplace remove leaves a removed plugin's hooks routed until /reload); the full check of wave 2 and plan 10-05 are next, and the human verification of Phase 6 is still open
+state_head: 3076682a98a243a43d8720572f70ecddf9d0b6a7
 progress:
   total_phases: 17
   completed_phases: 8
   total_plans: 91
-  completed_plans: 79
+  completed_plans: 80
   percent: 47
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 10 — Skill Frontmatter Hooks
-Plan: 4 of 15
-Status: Executing (plans 10-01, 10-02, and 10-04 of 15 complete; 10-03 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-20 — Plan 10-04 complete: skill discovery and the skill source frontmatter parse moved to `domain/` with no behavior change (D-RG10-05); before the move, the R23 fix lets a skill whose `hooks` value JSON cannot hold install with no `hooks` member in its record (questionable decisions 10.19 to 10.21). Before that, plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
+Plan: 5 of 15
+Status: Executing (plans 10-01 to 10-04 of 15 complete; 10-05 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Plan 10-03 complete: the hooks runtime holds one share of hooks per started skill, read with Claude Code's 35-event table and routed after every plugin's own hooks with the number of its start (D-RG10-03, D-RG10-04, R20, R21); a skill's Notification, SessionStart, SubagentStart, and SubagentStop hooks never route; `removePluginConfigFromCache` drops a plugin's skill shares before each caller's rebuild (R2), and an untrusted project hydrate drops every project-scope share; nothing starts a share until 10-05. Found: `marketplace remove` (and apply's marketplace-remove step) leaves a removed plugin's hooks routed until /reload, which needs a decision before 10-05 ships (questionable decisions 10.22 to 10.30). Before that, plan 10-04 complete: skill discovery and the skill source frontmatter parse moved to `domain/` with no behavior change (D-RG10-05); before the move, the R23 fix lets a skill whose `hooks` value JSON cannot hold install with no `hooks` member in its record (questionable decisions 10.19 to 10.21). Before that, plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
 
 Progress: [█████░░░░░] 47%
 
@@ -898,6 +898,7 @@ archived milestone artifacts.
 | Phase 10 P01 | 12min | 1 tasks | 21 files |
 | Phase 10 P02 | 13min | 1 tasks | 4 files |
 | Phase 10 P04 | 25min | 2 tasks | 13 files |
+| Phase 10 P03 | 35min | 2 tasks | 14 files |
 
 ## Decisions
 
@@ -1315,6 +1316,8 @@ archived milestone artifacts.
 - [Phase 10]: D-RG10-02 applied in part: install writes the raw hooks value of a skill's source frontmatter, whatever it is, into the staged record as its last member; a skill without the key, a degraded skill, and an earlier record have none (questionable decisions 10.17, 10.18; waits for the maintainer)
 - [Phase 10]: R23 applied: a skill hooks value that JSON cannot hold (a value that refers to itself, a BigInt) is left out of the staged record; the skill stages with the record line of a skill without hooks and the install goes on (questionable decision 10.19; waits for the maintainer)
 - [Phase 10]: D-RG10-05 applied: skill discovery and the skill source frontmatter parse moved to domain/skill-discovery.ts and domain/skill-source-frontmatter.ts with no behavior change; bridges/skills/types.ts re-exports DiscoveredSkill (questionable decisions 10.20, 10.21; waits for the maintainer)
+- [Phase 10]: D-RG10-03 and D-RG10-04 applied: a skill's hooks route after every plugin's own hooks, in start order, read with Claude Code's 35-event table; SessionStart, SubagentStart, SubagentStop, and Notification never route from a skill; each registered start has its own number (R20), and a start that registers nothing ends the earlier one (R21) (questionable decisions 10.22 to 10.27; waits for the maintainer)
+- [Phase 10]: D-RG10-02 (R2) applied: removePluginConfigFromCache drops every skill share of the plugin, matched by the share's own fields, before each caller's rebuild; an untrusted project hydrate drops every project-scope skill share; marketplace remove still leaves a removed plugin's hooks routed until /reload (questionable decisions 10.28 to 10.30; waits for the maintainer)
 
 ### mcp-4 decisions
 
@@ -1727,11 +1730,12 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
   open below the gate in `01-SECURITY.md`; D-RG1-01 to D-RG1-03 wait for
   review.
+- Phase 10: marketplace remove (and apply's marketplace-remove step) unstages a marketplace's plugins without removePluginConfigFromCache or a rebuild, so a removed plugin's hooks stay routed until /reload, and its skill hooks would too once 10-05 starts them; decide before a skill start ships (10-03-SUMMARY Issues Encountered, questionable decision 10.30)
 
 ## Session Continuity
 
-Last session: 2026-12-20T06:13:30.329Z
-Stopped at: Completed 10-04-PLAN.md
+Last session: 2026-12-20T06:51:21.983Z
+Stopped at: Completed 10-03-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
