@@ -21,7 +21,7 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Previous Milestone: scope-isolation -- Scope Isolation (branch: features/scope-isolation, started 2026-12-17, completed 2026-12-19, no PR yet)
+## Previous Milestone: scope-isolation -- Scope Isolation (branch: features/scope-isolation, started 2026-12-17, completed 2026-12-19, PR #380)
 
 **Goal:** Keep user and project installations independent when two paths
 lead to the same directory. Preserve installed data and the workflow

@@ -2,7 +2,7 @@
 
 ## scope-isolation Scope Isolation (Shipped: 2026-12-19)
 
-**Branch:** `features/scope-isolation` (no PR yet, version not raised).
+**Branch:** `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380), version not raised).
 
 **Phases completed:** 2 phases, 24 plans
 

@@ -4,7 +4,7 @@
 
 ## Milestone: scope-isolation -- Scope Isolation
 
-**Completed:** 2026-12-19 on `features/scope-isolation` (no PR yet)
+**Completed:** 2026-12-19 on `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380))
 **Phases:** 2 | **Plans:** 24 | **Requirements:** 12/12 | **Audit:** `tech_debt`, no blockers (integration 7/7, flows 8/8)
 
 ### What Was Built

@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: scope-isolation
 milestone_name: Scope Isolation
 status: Awaiting next milestone
-stopped_at: "Milestone scope-isolation closed; no PR yet"
-last_updated: "2026-12-20T04:29:55.224Z"
-last_activity: 2026-12-19
-last_activity_desc: Milestone scope-isolation completed and archived
-state_head: 8ed8dddbc337ebb570f1293163ecf450486ee761
+stopped_at: "Milestone scope-isolation closed with PR #380 open"
+last_updated: "2026-12-20T14:28:45.000Z"
+last_activity: 2026-12-20
+last_activity_desc: "Recorded PR #380 for scope-isolation"
+state_head: f29e39bdf8afefddfec02dd5fe3985d480f2f107
 progress:
   total_phases: 2
   completed_phases: 2
@@ -27,14 +27,14 @@ See: .planning/PROJECT.md (updated 2026-12-19 when the scope-isolation milestone
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone scope-isolation complete; the pull request is next
+**Current focus:** PR #380 is open for the completed scope-isolation milestone.
 
 ## Current Position
 
 Phase: Milestone scope-isolation complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-19 — Milestone scope-isolation completed and archived
+Last activity: 2026-12-20 — Recorded PR #380 for scope-isolation
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
