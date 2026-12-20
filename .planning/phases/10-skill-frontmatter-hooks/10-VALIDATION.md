@@ -126,7 +126,7 @@ No task installs a framework. Each item lands with the task that first needs it:
 - [ ] `test/domain/components/hooks/claude-hook-events.test.ts`, `test/domain/skill-hooks.test.ts`, `test/bridges/hooks/skill-hook-overlay.test.ts` (10-03-T1)
 - [ ] `test/domain/skill-discovery.test.ts`, `test/domain/skill-source-frontmatter.test.ts`, moved from the bridge tests (10-04-T1)
 - [ ] `test/orchestrators/skill-hooks.test.ts` (10-05-T1)
-- [ ] `features/skill/hooks.feature`, `features/step_definitions/skill/hooks.steps.ts`, and `publishSkillRecordingHooks` in `features/lib/hook-files.ts` (10-06-T1)
+- [ ] `features/skill/hooks.feature`, `features/step_definitions/skill/frontmatter-hooks.steps.ts`, and `publishSkillRecordingHooks` in `features/lib/hook-files.ts` (10-06-T1)
 - [ ] `test/orchestrators/skill-hooks-entry.test.ts`, `test/edge/skill-hooks.test.ts` (10-11-T1)
 - [ ] `test/domain/skill-hooks-resolution.test.ts` (10-13-T1)
 - [ ] `docs/research/claude-skill-hooks.md`, the evidence page (10-15-T1)
