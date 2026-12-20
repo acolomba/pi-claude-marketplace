@@ -112,6 +112,15 @@ try {
   await browser.resize(32);
   await browser.wait("◍ review-kit");
 
+  const changes = start("changes", "changes");
+  await changes.wait("Apply all pending changes (3 of 3)");
+  await changes.press("Down", "Space");
+  await changes.wait("❯ [ ] Disable tool-10");
+  await changes.press("Home", "Enter");
+  await changes.wait("Applied 2 selected changes");
+  assert.match(changes.screen(), /❯ \[ \] Disable tool-10/);
+  assert.doesNotMatch(changes.screen(), /Install formatter|Disable formatter/);
+
   const messages = start("messages", "messages");
   await messages.wait("Messages (100+)");
   assert.equal(messages.info("#{mouse_any_flag}"), "1");
@@ -140,7 +149,7 @@ try {
   }
 
   process.stdout.write(
-    "PASS suspend/resume, keyboard, key release, install, disable, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
+    "PASS suspend/resume, keyboard, key release, install, disable, selective Apply, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
   );
 } finally {
   run("stop");

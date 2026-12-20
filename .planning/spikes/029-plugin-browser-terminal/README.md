@@ -36,8 +36,22 @@ Reference: https://xtermjs.org/docs/api/terminal/classes/terminal/ (2026-12-16).
 
 `node .planning/spikes/029-plugin-browser-terminal/terminal.mjs`
 
-Or run it in the terminal study of the TUI alignment skill, next to Claude Code.
-See Interactive use.
+To try selective Apply, open Changes with sample edits in both scopes.
+
+```sh
+node .planning/spikes/029-plugin-browser-terminal/terminal.mjs changes
+```
+
+Press ↓ to reach a change. Press Space or click its checkbox to leave it
+pending. Press Home to return to Apply, then Enter to apply the checked
+changes in the current scope filter. Ctrl+S cycles through All, Project and
+User. Each change keeps its checkmark when you switch scopes or tabs.
+
+Browse keeps a separate selection for `i` to install. Changes shows where
+the configuration and the installed plugins differ. The default example
+already calls for a Project install of `formatter@marketplace-01`.
+
+You can also run the prototype alongside Claude Code. See Interactive use.
 
 All operations use disposable in-memory fixtures. No real plugins are changed.
 
@@ -65,9 +79,9 @@ $study shot prototype tmp/tui-study/prototype-browse-100x32.png
 $study stop
 ```
 
-The last argument of `new-session` is the fixture: `mixed`, `messages`, `empty`, or
-`failure`. After Escape closes the prototype, `$study tmux respawn-pane -t prototype`
-starts it again. `$study stop` ends every session of the study, Claude Code included.
+The last argument of `new-session` selects the fixture. Choose `mixed`, `changes`,
+`messages`, `empty` or `failure`. After Escape closes the prototype,
+`$study tmux respawn-pane -t prototype` starts it again. `$study stop` ends every session of the study, Claude Code included.
 
 To try the same component inside Pi:
 
@@ -75,9 +89,9 @@ To try the same component inside Pi:
 pi -e .planning/spikes/029-plugin-browser-terminal/terminal.mjs
 ```
 
-Then run `/browser-prototype`. This command is a fixture and does not replace
-`/claude:plugin browse`. Its Reload action closes the fixture; it does not reload
-real plugins.
+Then run `/browser-prototype` or `/browser-prototype changes`. Both leave
+`/claude:plugin browse` unchanged. Reload closes the fixture and leaves
+real plugins alone.
 
 `$study start claude` starts Claude Code beside it, sandboxed and with a
 45-plugin local marketplace. The skill's
@@ -201,16 +215,19 @@ writes the selected declaring layer. Bulk Autoupdate can target both scopes and
 either all declaring configurations or Local only. Autoapply shows unset values,
 the effective value and its source. An untrusted project's values do not win.
 
-Pending opens a concrete plan. Apply reconciles the selected scope. Reset opens a
-Cancel-first preview and rebuilds retained declarations. Prune reports actual
-fixture orphan candidates and honors Dry run. Marketplace removal retains
-dependencies needed by surviving roots. These are in-memory examples, not proof
-of filesystem transactions or runtime activation.
+Changes lists pending operations below Apply. The prototype can apply a
+subset within one scope. The CLI accepts whole scopes only, so Messages
+omits the command when the selection covers part of a scope.
 
-The current suite contains 249 checks: 222 navigation/layout regressions, 19 review
-regressions and 8 support-fixture checks. A real Pi session loads the component,
-searches and opens details. It toggles a fixture plugin, cancels Clear messages
-with Escape, closes the overlay with Ctrl+R and opens it again. Reviewers
+Reset opens a preview with Cancel selected and rebuilds retained declarations
+after confirmation. Prune lists orphaned dependencies and honors Dry run.
+Marketplace removal retains dependencies that other plugins still need.
+These examples run in memory. They skip filesystem writes and runtime activation.
+
+The checks cover navigation, layout and plugin support. A real Pi session
+loads the component, searches and opens details. It toggles a fixture plugin,
+unchecks a pending change and cancels Clear messages with Escape. Then it
+closes the overlay with Ctrl+R and opens it again. Reviewers
 checked the layout, keyboard and mouse behavior. The compact Help view exposes all text
 through paging. Detail actions have a blank row above them at standard heights,
 and compact list summaries leave a cell before the scrollbar.

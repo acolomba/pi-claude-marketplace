@@ -78,7 +78,9 @@ try {
   await press("\x1b[C", "Actions ^A", "Installed for a fixture change");
   await press(" ", "Disabled formatter.", "disable in the fixture");
   await press("\x1b[C", "Add marketplace ^N", "Marketplaces after a change");
-  await press("\x1b[C", "Apply", "Changes after a change");
+  await press("\x1b[C", "[x] Install formatter", "inline plan in Changes");
+  await press("\x1b[B", "❯ [x] Install formatter", "focus the pending change");
+  await press(" ", "Apply selected changes (0 of 1)", "uncheck the only change");
   await press("\x1b[C", "Clear messages ^L", "fixture messages");
   await press("\x0c", "Clear all messages?", "Ctrl+L asks before clearing");
   await press("\x1b", "Clear messages ^L", "cancel clearing messages");
@@ -89,9 +91,9 @@ try {
     10000,
     "Ctrl+R closes the fixture overlay",
   );
-  tui.sendLine("/browser-prototype");
+  tui.sendLine("/browser-prototype changes");
   await tui.waitForScreen(
-    (lines) => lines.some((line) => line.includes("Search plugins")),
+    (lines) => lines.some((line) => line.includes("Apply all pending changes (3 of 3)")),
     10000,
     "Pi accepts another command after the overlay closes",
   );

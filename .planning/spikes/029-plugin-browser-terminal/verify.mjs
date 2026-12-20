@@ -1441,7 +1441,7 @@ test("help keeps each key with its meaning and lists the action keys", () => {
     "Ctrl+S next scope",
     "Ctrl+F filters",
     "Ctrl+B Bootstrap",
-    "i install the selection",
+    "i install the Browse selection",
     "Ctrl+R reload after changes",
     "Ctrl+C close",
     "← → or Tab tabs",
@@ -1796,7 +1796,7 @@ test("Changes with nothing pending says so and offers no plan to open", () => {
   a.dispose();
   const g = fixture("mixed", 80, 24);
   g.tab(4);
-  assert.match(g.text(), /❯ Pending/);
+  assert.match(g.text(), /❯ Apply Project changes/);
   g.app.dispose();
 });
 
@@ -1928,9 +1928,128 @@ test("Changes offers an apply only for a scope with a change", () => {
     a = f.app;
   a.openOperation("import", undefined, true);
   f.tab(4);
-  assert.match(f.text(), /Apply Project changes\s*\n\s*1 pending change · Pending shows the plan/);
+  assert.match(
+    f.text(),
+    /❯ Apply Project changes \(1 of 1\)\s*\n\s*\[x\] Install formatter@marketplace-01 \[project\]/,
+  );
   assert.doesNotMatch(f.text(), /Apply user changes|Apply all pending changes|change\(s\)/);
-  assert.deepEqual(a.pendingPlan(), ["[project]", "  Install formatter@marketplace-01"]);
+  assert.doesNotMatch(f.text(), /Pending/);
+  a.dispose();
+});
+
+test("Changes keeps its checkboxes separate from Browse and disables Apply at zero", () => {
+  for (const [width, height] of [
+    [60, 20],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", width, height);
+    const a = f.app;
+    f.key(" ");
+    const [picked] = a.selected;
+    assert.ok(picked);
+    f.tab(4);
+    assert.equal(a.activeItems.length, 2);
+    assert.match(f.text(), /Enter apply · ↓ review changes/);
+    assert.match(f.text(), /❯ Apply Project changes \(1 of 1\)/);
+    click(f, 5, rowOf(f, "[x] Install formatter"));
+    assert.match(f.text(), /❯ \[ \] Install formatter/);
+    assert.match(f.text(), /Apply selected changes \(0 of 1\)/);
+    assert.ok(a.activeItems[0].readOnly);
+    click(f, 6, rowOf(f, "Apply selected"));
+    assert.equal(a.reloadScopes.size, 0);
+    assert.equal(a.messages.length, 0);
+    f.tab(1);
+    assert.deepEqual([...a.selected], [picked]);
+    f.tab(4);
+    assert.match(f.text(), /❯ \[ \] Install formatter/);
+    f.key(" ");
+    assert.match(f.text(), /❯ \[x\] Install formatter/);
+    f.key("home");
+    f.key("enter");
+    assert.equal(a.messages[0].command, "/claude:plugin apply --scope project");
+    assert.match(f.text(), /No pending changes\./);
+    assert.match(f.text(), /❯ Reload now/);
+    assert.deepEqual([...a.selected], [picked]);
+    a.dispose();
+  }
+});
+
+test("Apply leaves unchecked changes pending across scopes and scope filters", () => {
+  const f = fixture("changes", 60, 20);
+  const a = f.app;
+  assert.match(f.text(), /❯ Apply all pending changes \(3 of 3\)/);
+  for (const k of ["down", " ", "scope"]) f.key(k);
+  assert.match(f.text(), /❯ \[ \] Disable tool-10/);
+  assert.match(f.text(), /Apply selected changes \(1 of 2\)/);
+  assert.doesNotMatch(f.text(), /\[user\]/);
+  for (const k of ["scope", "scope", "home", "enter"]) f.key(k);
+  assert.equal(a.installations.get("tool-10@marketplace-10:project").enabled, true);
+  assert.ok(a.installations.has("formatter@marketplace-01:project"));
+  assert.equal(a.installations.get("formatter@marketplace-01:user").enabled, false);
+  assert.deepEqual(a.pending, ["project"]);
+  assert.deepEqual([...a.reloadScopes], ["project", "user"]);
+  assert.equal(a.messages[0].command, "");
+  assert.match(f.text(), /Applied 2 selected changes/);
+  assert.match(f.text(), /❯ \[ \] Disable tool-10/);
+  for (const k of [" ", "home", "enter"]) f.key(k);
+  assert.equal(a.installations.get("tool-10@marketplace-10:project").enabled, false);
+  assert.deepEqual(a.pending, []);
+  a.dispose();
+});
+
+test("Apply skips unchecked removals and leaves hidden scopes alone", () => {
+  const f = fixture("changes");
+  const a = f.app;
+  const id = "tool-12@marketplace-12:project";
+  a.declarations.delete(id);
+  f.key("scope");
+  click(f, 5, rowOf(f, "[x] Uninstall tool-12"));
+  f.key("home");
+  f.key("enter");
+  assert.ok(a.installations.has(id));
+  assert.match(f.text(), /\[ \] Uninstall tool-12/);
+  assert.equal(a.installations.get("formatter@marketplace-01:user").enabled, true);
+  assert.deepEqual([...a.reloadScopes], ["project"]);
+  for (const k of [" ", "home", "enter"]) f.key(k);
+  assert.ok(!a.installations.has(id));
+  assert.deepEqual(a.pending, ["user"]);
+  a.dispose();
+});
+
+test("Apply uses the scope command only when every change in that scope is checked", () => {
+  const f = fixture("changes");
+  for (const k of ["end", " ", "home", "enter"]) f.key(k);
+  assert.equal(f.app.messages[0].command, "/claude:plugin apply --scope project");
+  assert.deepEqual(f.app.pending, ["user"]);
+  assert.deepEqual([...f.app.reloadScopes], ["project"]);
+  assert.match(f.text(), /\[ \] Disable formatter@marketplace-01 \[user\]/);
+  f.app.dispose();
+  const g = fixture("changes");
+  g.key("enter");
+  assert.equal(g.app.messages[0].command, "/claude:plugin apply");
+  assert.deepEqual(g.app.pending, []);
+  g.app.dispose();
+});
+
+test("Changes applies checked items on other pages and leaves the last install unchecked", () => {
+  const f = fixture("changes", 60, 20);
+  const a = f.app;
+  for (const plugin of a.plugins.slice(14)) {
+    a.declarations.set(a.pluginId(plugin) + ":" + plugin.scope, { ...plugin });
+  }
+  a.render();
+  f.key("end");
+  assert.ok(a.offset > 0);
+  const last = a.pendingPlan().at(-1);
+  f.key(" ");
+  assert.match(f.text(), /❯ \[ \] Install/);
+  f.key("home");
+  assert.match(f.text(), /❯ Apply selected changes \(19 of 20\)/);
+  f.key("enter");
+  assert.deepEqual(a.pendingPlan(), [last]);
+  assert.ok(!a.installations.has(last.id));
+  assert.match(f.text(), /❯ \[ \] Install/);
   a.dispose();
 });
 
@@ -3140,7 +3259,7 @@ test("an uninstall that keeps the plugin installed changes nothing that runs", (
     before,
   );
   // The configuration that is left enables it, so the change waits in Changes.
-  assert.ok(a.pendingPlan("user").includes("  Enable formatter@marketplace-01"));
+  assert.ok(a.pendingPlan("user").some(({ label }) => label === "Enable formatter@marketplace-01"));
   a.dispose();
 });
 
@@ -3226,11 +3345,16 @@ test("a reinstall and an update leave a pending change in Changes", () => {
   const id = "formatter@marketplace-01:user";
   a.declarations.get(id).enabled = false;
   if (!a.pending.includes("user")) a.pending.push("user");
-  assert.ok(a.pendingPlan("user").includes("  Disable formatter@marketplace-01"));
+  assert.ok(
+    a.pendingPlan("user").some(({ label }) => label === "Disable formatter@marketplace-01"),
+  );
   for (const op of ["reinstall", "update"]) {
     a.openOperation(op, a.pluginView(a.installations.get(id)));
     if (a.page === "operation") a.execute();
-    assert.ok(a.pendingPlan("user").includes("  Disable formatter@marketplace-01"), op);
+    assert.ok(
+      a.pendingPlan("user").some(({ label }) => label === "Disable formatter@marketplace-01"),
+      op,
+    );
   }
   a.dispose();
 });
@@ -4624,7 +4748,7 @@ test("a duplicate declaration or second scope keeps a marketplace excluded from 
 
 test("scope changes preserve visible Changes and Messages rows", () => {
   for (const [scenario, tab, keys, label] of [
-    ["mixed", 4, ["down"], /❯ Apply Project changes/],
+    ["mixed", 4, ["down"], /❯ \[x\] Install formatter/],
     ["messages", 5, ["down", "down"], /❯ ✓ Plugin operation completed 3 /],
   ]) {
     const f = fixture(scenario, 60, 20);
@@ -4884,25 +5008,13 @@ test("Open plugin in an earlier message reads the latest catalog inspection", ()
 
 test("Apply installs pending records without rolling back an unrelated update", () => {
   const f = fixture("mixed", 80, 24);
-  for (const k of [
-    "right",
-    "down",
-    "enter",
-    "down",
-    "enter",
-    "enter",
-    "escape",
-    "right",
-    "right",
-    "enter",
-  ])
+  for (const k of ["right", "down", "enter", "down", "enter", "enter", "escape", "right", "right"])
     f.key(k);
   assert.match(f.text(), /Install formatter/);
   const a = f.app;
   const id = "tool-10@marketplace-10:project";
   assert.equal(a.installations.get(id).version, "1.1.0");
-  for (const k of ["escape", "down", "enter", "left", "left", "tool-10", "enter", "enter"])
-    f.key(k);
+  for (const k of ["enter", "left", "left", "tool-10", "enter", "enter"]) f.key(k);
   assert.match(f.text(), /Version: +1\.1\.0/);
   assert.doesNotMatch(f.text(), /upgradable/);
   assert.ok(a.installations.has("formatter@marketplace-01:project"));
@@ -4927,7 +5039,7 @@ test("applying a pending disable preserves the latest version and components", (
   assert.equal(after.version, before.version);
   assert.equal(after.partial, before.partial);
   assert.deepEqual(after.components, before.components);
-  assert.equal(a.pendingCount("user"), 0);
+  assert.equal(a.pendingPlan("user").length, 0);
   f.app.dispose();
 });
 

@@ -387,4 +387,4 @@ in an untracked scratchpad.
 
 | # | Idea | Name | Type | Validates | Verdict | Tags |
 | --- | --- | --- | --- | --- | --- | --- |
-| 029 | plugin-browser-terminal | plugin-browser-terminal | standard | Real PTY and Pi-host input, cell layout, pagination, mouse controls and upstream design review | PARTIAL — mechanics verified; fixture operations, not production replacement | tui, prototype, claude-parity, xterm |
+| 029 | plugin-browser-terminal | plugin-browser-terminal | standard | Real PTY and Pi-host input, cell layout, pagination, mouse controls, inline selection of pending changes and upstream design review | PARTIAL — mechanics verified; fixture operations, not production replacement | tui, prototype, claude-parity, xterm |

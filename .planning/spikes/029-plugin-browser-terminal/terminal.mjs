@@ -269,6 +269,7 @@ export class BrowserPrototype {
     this.messages = [];
     this.nextMessage = 0;
     this.pending = ["project"];
+    this.excludedChanges = new Set();
     this.reloadScopes = new Set();
     this.autoapply = {};
     this.target = {
@@ -287,6 +288,12 @@ export class BrowserPrototype {
     this.failNext = false;
     this.events = [];
     this.logo = process.env.PI_BROWSER_LOGO === "octant" ? octants : braille;
+    if (scenario === "changes") {
+      this.tab = 3;
+      this.pending.push("user");
+      this.declarations.get("tool-10@marketplace-10:project").enabled = false;
+      this.declarations.get("formatter@marketplace-01:user").enabled = false;
+    }
     if (scenario === "messages") {
       this.tab = 4;
       this.messages = Array.from({ length: 105 }, (_, i) => ({
@@ -339,6 +346,12 @@ export class BrowserPrototype {
   }
   notify(text, error = false, command = "", intent = null) {
     this.dismissNotice();
+    // A change resolved elsewhere must start checked if it ever arises again.
+    if (this.excludedChanges.size) {
+      const pending = new Set(this.pendingPlan().map((change) => change.key));
+      for (const key of this.excludedChanges)
+        if (!pending.has(key)) this.excludedChanges.delete(key);
+    }
     text = this.nameScope(text);
     this.notice = {
       text: error && intent && !intent.noRetry ? `${text} See Messages.` : text,
@@ -1143,58 +1156,7 @@ export class BrowserPrototype {
           id: `${m.name}:${m.scope}`,
           descriptionIndent: 2,
         }));
-    if (this.tab === 3) {
-      // A scope with nothing to apply has no row: an Apply there would change nothing.
-      const scopes = this.pending.filter(
-        (scope) => ["all", scope].includes(this.scopes.Changes) && this.pendingCount(scope),
-      );
-      return [
-        ...(scopes.length
-          ? [
-              this.action(
-                "Pending",
-                () =>
-                  this.go("document", {
-                    title: "Pending",
-                    paragraphs: this.pendingPlan(
-                      this.scopes.Changes === "all" ? undefined : this.scopes.Changes,
-                    ),
-                  }),
-                "Show the plan before you apply it",
-              ),
-            ]
-          : []),
-        ...(scopes.length > 1
-          ? [
-              this.action("Apply all pending changes", () =>
-                this.openOperation("apply", undefined, true),
-              ),
-            ]
-          : []),
-        ...scopes.map((scope) => {
-          const count = this.pendingCount(scope);
-          return this.action(
-            `Apply ${this.scopeList([scope])} changes`,
-            () => {
-              this.target.scope = scope;
-              this.applyScope(scope);
-              this.notify(
-                `Applied the changes of ${this.scopeName(scope)}. Reload to activate.`,
-                false,
-                `/claude:plugin apply --scope ${scope}`,
-              );
-            },
-            `${count} pending change${count === 1 ? "" : "s"} · Pending shows the plan`,
-          );
-        }),
-        ...(this.reloadScopes.size
-          ? [
-              ...(scopes.length ? [] : [this.reference("No pending changes.")]),
-              this.action("Reload now", () => this.reload(), "Activate applied changes in Pi"),
-            ]
-          : []),
-      ].map((item) => ({ ...item, id: "change:" + item.label }));
-    }
+    if (this.tab === 3) return this.changeItems();
     if (this.tab === 4)
       return this.filtered(this.messages).map((m) => ({
         id: "message:" + m.id,
@@ -1369,10 +1331,6 @@ export class BrowserPrototype {
   /** A scope in the notation of the `list` command. A result for both scopes names both. */
   scopeTag(scope) {
     return scope === "all" ? "[project] [user]" : `[${scope}]`;
-  }
-  /** How many changes `apply` would make in a scope. */
-  pendingCount(scope) {
-    return this.pendingPlan(scope).filter((line) => line.startsWith("  ")).length;
   }
   /** The one Info view of a plugin, whichever page opens it. */
   pluginInfo(p) {
@@ -1866,7 +1824,8 @@ export class BrowserPrototype {
           "Ctrl+L clear messages",
         ]),
         this.keys("Actions", [
-          "i install the selection",
+          "i install the Browse selection",
+          "In Changes, Apply skips unchecked items",
           "Ctrl+R reload after changes",
           "? this help",
         ]),
@@ -2042,35 +2001,92 @@ export class BrowserPrototype {
     }
     return operation;
   }
-  pendingPlan(scope) {
-    const plan = (scope ? [scope] : ["project", "user"])
-      .filter((s) => this.pending.includes(s))
-      .map((s) => [
-        `[${s}]`,
-        ...[...this.declarations]
-          .filter(([, p]) => p.scope === s)
-          .flatMap(([id, p]) => {
-            const record = this.installations.get(id);
-            return !record
-              ? [`  Install ${this.pluginId(p)}`]
-              : record.enabled !== p.enabled
-                ? [`  ${p.enabled === false ? "Disable" : "Enable"} ${this.pluginId(p)}`]
-                : [];
-          }),
-        ...[...this.installations]
-          .filter(([id, p]) => p.scope === s && !this.declarations.has(id))
-          .map(([, p]) => `  Uninstall ${this.pluginId(p)}`),
-      ])
-      // A scope with no change has no heading.
-      .filter((lines) => lines.length > 1)
-      .flat();
-    return plan.length ? plan : ["No pending changes."];
+  /** A pending operation belongs to one installation in one scope. */
+  pendingPlan(scope = "all") {
+    const plan = [];
+    const add = (id, plugin, operation) =>
+      plan.push({
+        id,
+        key: `${operation}:${id}`,
+        scope: plugin.scope,
+        label: `${operation} ${this.pluginId(plugin)}`,
+      });
+    for (const s of ["project", "user"]) {
+      if (!this.pending.includes(s) || (scope !== "all" && scope !== s)) continue;
+      for (const [id, p] of this.declarations) {
+        if (p.scope !== s) continue;
+        const record = this.installations.get(id);
+        if (!record) add(id, p, "Install");
+        else if (record.enabled !== p.enabled) add(id, p, p.enabled ? "Enable" : "Disable");
+      }
+      for (const [id, p] of this.installations)
+        if (p.scope === s && !this.declarations.has(id)) add(id, p, "Uninstall");
+    }
+    return plan;
   }
-  applyScope(scope) {
+  changeItems() {
+    const plan = this.pendingPlan(this.scopes.Changes);
+    const selected = plan.filter(({ key }) => !this.excludedChanges.has(key));
+    const rows = [];
+    if (plan.length) {
+      const scopes = [...new Set(selected.map((change) => change.scope))];
+      const label =
+        selected.length < plan.length
+          ? "Apply selected changes"
+          : scopes.length === 1
+            ? `Apply ${this.scopeList(scopes)} changes`
+            : "Apply all pending changes";
+      const title = `${label} (${selected.length} of ${plan.length})`;
+      rows.push({
+        ...(selected.length
+          ? this.action(title, () => this.applySelectedChanges(plan, selected, scopes))
+          : { ...this.reference(title), dim: true }),
+        id: "change:apply",
+      });
+      for (const { key, label, scope } of plan) {
+        const checked = !this.excludedChanges.has(key);
+        rows.push({
+          ...this.action(`[${checked ? "x" : " "}] ${label} ${this.scopeTag(scope)}`, () => {
+            if (checked) this.excludedChanges.add(key);
+            else this.excludedChanges.delete(key);
+          }),
+          id: key,
+          checked,
+        });
+      }
+    }
+    if (this.reloadScopes.size) {
+      if (!plan.length) rows.push(this.reference("No pending changes."));
+      rows.push({
+        ...this.action("Reload now", () => this.reload(), "Activate applied changes in Pi"),
+        id: "change:reload",
+      });
+    }
+    return rows;
+  }
+  applySelectedChanges(plan, selected, scopes) {
+    const ids = new Set(selected.map(({ id }) => id));
+    const partial = plan.some(({ scope, id }) => scopes.includes(scope) && !ids.has(id));
+    if (!partial && scopes.length === 2) return this.openOperation("apply", undefined, true);
+    this.target.scope = scopes.length === 1 ? scopes[0] : undefined;
+    for (const scope of scopes) this.applyScope(scope, partial ? ids : undefined);
+    // The CLI can apply whole scopes only. A subset has no corresponding command.
+    const count = selected.length;
+    this.notify(
+      partial
+        ? `Applied ${count} selected change${count === 1 ? "" : "s"}. Reload to activate.`
+        : `Applied the changes of ${this.scopeName(scopes[0])}. Reload to activate.`,
+      false,
+      partial ? "" : `/claude:plugin apply --scope ${scopes[0]}`,
+    );
+  }
+  applyScope(scope, ids) {
+    const included = (id) => !ids || ids.has(id);
     for (const [id, record] of this.installations)
-      if (record.scope === scope && !this.declarations.has(id)) this.installations.delete(id);
+      if (record.scope === scope && included(id) && !this.declarations.has(id))
+        this.installations.delete(id);
     for (const [id, declaration] of this.declarations) {
-      if (declaration.scope !== scope) continue;
+      if (declaration.scope !== scope || !included(id)) continue;
       const current = this.installations.get(id);
       if (current) {
         // Configuration controls enablement. Updates and reinstalls own the running version.
@@ -2083,7 +2099,8 @@ export class BrowserPrototype {
         this.deselect([declaration]);
       }
     }
-    this.pending = this.pending.filter((s) => s !== scope);
+    if (!ids || !this.pendingPlan(scope).length)
+      this.pending = this.pending.filter((s) => s !== scope);
     this.reloadScopes.add(scope);
   }
   resetScopes() {
@@ -3331,6 +3348,10 @@ export class BrowserPrototype {
       row = `${arrows} · Space ${current.enabled ? "disable" : "enable"} · Enter ${wide ? "details" : "open"} · ${search}`;
     else if (root && this.tab === 2)
       row = `${arrows} · Enter ${wide ? "details" : "open"} · ${search}`;
+    else if (root && this.tab === 3 && current.toggle)
+      row = `${arrows} · Space ${current.checked ? "deselect" : "select"} · Home to top`;
+    else if (root && this.tab === 3 && current.id === "change:apply")
+      row = "Enter apply · ↓ review changes";
     else if (root && this.tab === 4) row = `${arrows} · Enter ${wide ? "details" : "open"}`;
     else if (current.toggle) row = `${arrows} · Space toggle`;
     else row = `${arrows} · Enter select`;
@@ -4229,7 +4250,7 @@ export class BrowserPrototype {
 export default function registerPrototype(pi) {
   pi.registerCommand("browser-prototype", {
     description: "Try the fixture plugin browser",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
       await ctx.ui.custom(
         (tui, theme, _keys, done) => {
           const app = new BrowserPrototype(
@@ -4239,7 +4260,7 @@ export default function registerPrototype(pi) {
               done();
             },
             () => ({ columns: tui.terminal.columns, rows: tui.terminal.rows }),
-            "mixed",
+            args.trim() || "mixed",
             themePalette(theme),
           );
           return app;
