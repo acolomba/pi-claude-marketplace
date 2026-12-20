@@ -154,14 +154,9 @@ function runIdleHooks(
     return;
   }
 
-  const bucket = deps.runtime.getRoutingBucket("Notification");
-  if (bucket.length === 0) {
-    return;
-  }
-
   collectBucketOutcomes(
     deps.runtime,
-    bucket,
+    deps.runtime.getRoutingBucket("Notification"),
     IDLE_EVENT,
     ctx,
     pi,
