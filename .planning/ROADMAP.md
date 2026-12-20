@@ -484,7 +484,7 @@ Plans:
 - [x] 10-07-PLAN.md — The model's read of a staged `SKILL.md` registers the hooks; a fork and a skill the model may not start register none (wave 5)
 - [x] 10-08-PLAN.md — A skill hook's environment without `CLAUDE_PLUGIN_DATA`, the refusal, and the dedupe with a plugin's copy (wave 6)
 - [x] 10-09-PLAN.md — `once`: removed after the first successful run, armed again by the next start (wave 7)
-- [ ] 10-10-PLAN.md — The limits of 1,024 hooks and 16,384 matcher characters for each plugin and session (wave 8)
+- [x] 10-10-PLAN.md — The limits of 1,024 hooks and 16,384 matcher characters for each plugin and session (wave 8)
 - [ ] 10-11-PLAN.md — The session entries and the replay at `/reload` (wave 9)
 - [ ] 10-12-PLAN.md — The lifetime scenarios: compaction, resume, fork, new session, disable, uninstall, update (wave 10)
 - [ ] 10-13-PLAN.md — A skill hook that cannot run makes the plugin need `--partial`; `info` lists it (wave 11)
@@ -722,7 +722,7 @@ Plans:
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
-| 10. Skill Frontmatter Hooks | 9/15 | In Progress | - |
+| 10. Skill Frontmatter Hooks | 10/15 | In Progress | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
