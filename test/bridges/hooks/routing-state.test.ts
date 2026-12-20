@@ -696,6 +696,7 @@ test("D-RG10-03: binds the skill hook shares and the start counter to the runtim
   const starts = [routingState.nextSkillHookStart(), runtime.nextSkillHookStart()];
 
   // assert
+  assert.strictEqual(routingState.skillHookChanges, runtime.skillHookChanges);
   assert.strictEqual(routingState.skillHookShares, runtime.skillHookShares);
   assert.deepStrictEqual(starts, [1, 2]);
 });

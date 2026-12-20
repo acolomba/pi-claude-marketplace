@@ -1,4 +1,5 @@
 import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { findMcpServer } from "./mcp-server-table.ts";
 
@@ -88,6 +89,22 @@ export interface StopReentryTransition {
   readonly notifyCap: boolean;
 }
 
+/** D-RG10-02: changes that the session records for a skill's hooks. */
+export type SkillHookChange = {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+} & (
+  | { readonly kind: "removed" }
+  | {
+      readonly kind: "spent";
+      readonly skill: string;
+      readonly event: BucketAEvent;
+      readonly group: number;
+      readonly handler: number;
+    }
+);
+
 /**
  * Owns all mutable state that lives for one hooks extension lifecycle.
  *
@@ -103,6 +120,11 @@ export interface HooksRuntime {
   readonly parsedConfigEntries: () => ReadonlyMap<string, CacheEntry>;
   /** D-RG10-03: the skill hook shares of this load, in start order. */
   readonly skillHookShares: Map<string, SkillHookShare>;
+  /** The session writer listens for changes to skill hooks. */
+  readonly skillHookChanges: {
+    listen(listener: (change: SkillHookChange) => void): void;
+    emit(change: SkillHookChange): void;
+  };
   /**
    * D-RG10-03: the start counter of this load. Each registered start takes
    * the next number as its share's identity, so a run of an earlier start
@@ -362,6 +384,7 @@ export function createHooksRuntime({
 }: { readonly claudeAgent?: string | undefined } = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();
+  let skillHookListener: ((change: SkillHookChange) => void) | undefined;
   let skillHookStarts = 0;
   let pluginHookDrops = 0;
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
@@ -443,6 +466,18 @@ export function createHooksRuntime({
     },
 
     skillHookShares,
+    skillHookChanges: {
+      listen(listener): void {
+        skillHookListener = listener;
+      },
+      emit(change): void {
+        try {
+          skillHookListener?.(change);
+        } catch {
+          hookDebugLog(`could not record skill hook change: ${change.kind}`, "skill-hooks");
+        }
+      },
+    },
 
     nextSkillHookStart(): number {
       skillHookStarts += 1;

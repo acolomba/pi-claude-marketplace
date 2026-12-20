@@ -196,6 +196,7 @@ type EventRouterRoutingState = Pick<
   | "setMcpServers"
   | "setParsedConfig"
   | "setRoutingBucket"
+  | "skillHookChanges"
   | "skillHookShares"
   | "nextSkillHookStart"
   | "pluginHookDrops"

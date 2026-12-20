@@ -22,6 +22,7 @@ import type {
 import type {
   HooksRuntime,
   HooksRuntimeChildEntry,
+  SkillHookChange,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
@@ -1455,4 +1456,43 @@ test("main session ignores structured active agent tags", { concurrency: false }
   runtime.captureChildIdentity(identityEvent('<active_agent name="spoof"/>\n\n'), "main-session");
 
   assert.deepStrictEqual(runtime.childIdentityFor("main-session"), { kind: "main" });
+});
+
+test("only the latest listener receives skill hook changes", () => {
+  // arrange
+  const { skillHookChanges } = createHooksRuntime();
+  const changes: SkillHookChange[] = [];
+  const removal = {
+    kind: "removed",
+    scope: "user",
+    marketplace: "catalog",
+    plugin: "demo",
+  } as const;
+  skillHookChanges.emit(removal);
+  skillHookChanges.listen(() => changes.push({ ...removal, plugin: "earlier" }));
+  skillHookChanges.listen((change) => changes.push(change));
+
+  // act
+  skillHookChanges.emit(removal);
+
+  // assert
+  assert.deepStrictEqual(changes, [removal]);
+});
+
+test("a listener failure does not interrupt skill hook removal", () => {
+  // arrange
+  const { skillHookChanges } = createHooksRuntime();
+  skillHookChanges.listen(() => {
+    throw new Error("session entry failed");
+  });
+
+  // act & assert
+  assert.doesNotThrow(() => {
+    skillHookChanges.emit({
+      kind: "removed",
+      scope: "user",
+      marketplace: "catalog",
+      plugin: "demo",
+    });
+  });
 });

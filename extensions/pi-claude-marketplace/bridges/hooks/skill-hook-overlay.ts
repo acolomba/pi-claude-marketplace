@@ -124,7 +124,7 @@ export function storeSkillHooks(
  * leave too.
  */
 export function dropPluginSkillHooks(
-  runtime: Pick<HooksRuntime, "skillHookShares" | "countPluginHookDrop">,
+  runtime: Pick<HooksRuntime, "skillHookChanges" | "skillHookShares" | "countPluginHookDrop">,
   scope: Scope,
   marketplace: string,
   pluginId: string,
@@ -135,6 +135,8 @@ export function dropPluginSkillHooks(
       runtime.skillHookShares.delete(key);
     }
   }
+
+  runtime.skillHookChanges.emit({ kind: "removed", scope, marketplace, plugin: pluginId });
 }
 
 /**
@@ -156,7 +158,7 @@ export function endSkillHookShares(
 
 /** D-RG10-03: drops every project-scope skill share, as for a project Pi does not trust. */
 export function dropProjectSkillHooks(
-  runtime: Pick<HooksRuntime, "skillHookShares" | "countPluginHookDrop">,
+  runtime: Pick<HooksRuntime, "skillHookChanges" | "skillHookShares" | "countPluginHookDrop">,
 ): void {
   runtime.countPluginHookDrop();
   for (const share of Array.from(runtime.skillHookShares.values())) {
@@ -208,7 +210,10 @@ function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
  * run's start, and the later start's hook stays armed (D-RG10-03).
  */
 export function spendOnceHooks(
-  runtime: Pick<HooksRuntime, "skillHookShares" | "getRoutingBucket" | "setRoutingBucket">,
+  runtime: Pick<
+    HooksRuntime,
+    "skillHookChanges" | "skillHookShares" | "getRoutingBucket" | "setRoutingBucket"
+  >,
   entry: DedupedRoutingEntry,
 ): void {
   for (const origin of onceCopiesOf(entry)) {
@@ -219,7 +224,10 @@ export function spendOnceHooks(
 // One start number belongs to one share, so a copy finds its own share by its
 // start, whichever install of the plugin the merged entry's fields name.
 function spendOnceCopy(
-  runtime: Pick<HooksRuntime, "skillHookShares" | "getRoutingBucket" | "setRoutingBucket">,
+  runtime: Pick<
+    HooksRuntime,
+    "skillHookChanges" | "skillHookShares" | "getRoutingBucket" | "setRoutingBucket"
+  >,
   event: RoutingEntry["claudeEvent"],
   origin: SkillHookOrigin,
 ): void {
@@ -237,6 +245,16 @@ function spendOnceCopy(
     event,
     runtime.getRoutingBucket(event).filter((routed) => !isSameSlot(routed.origin, origin)),
   );
+  runtime.skillHookChanges.emit({
+    kind: "spent",
+    scope: share.scope,
+    marketplace: share.marketplace,
+    plugin: share.pluginId,
+    skill: share.skill,
+    event,
+    group: origin.group,
+    handler: origin.handler,
+  });
 }
 
 /** D-RG10-03: the origin of each routed hook of `share`, by its slot. */

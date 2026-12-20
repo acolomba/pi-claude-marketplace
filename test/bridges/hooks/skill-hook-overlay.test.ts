@@ -24,7 +24,10 @@ import type {
   RoutingEntry,
   SkillHookShare,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  HooksRuntime,
+  SkillHookChange,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 
 const PRE_TOOL_HOOKS = {
@@ -281,11 +284,13 @@ function sharesUnderOpaqueKeys(shares: readonly SkillHookShare[]): Map<string, S
 /** A runtime view over `shares` that counts its plugin hook drops. */
 function countingRuntime(shares: readonly SkillHookShare[]): {
   readonly skillHookShares: Map<string, SkillHookShare>;
+  readonly skillHookChanges: HooksRuntime["skillHookChanges"];
   readonly countPluginHookDrop: () => void;
   readonly drops: () => number;
 } {
   let drops = 0;
   return {
+    skillHookChanges: createHooksRuntime().skillHookChanges,
     skillHookShares: sharesUnderOpaqueKeys(shares),
     countPluginHookDrop: () => {
       drops += 1;
@@ -308,10 +313,16 @@ describe("dropPluginSkillHooks", () => {
       ...kept,
     ]);
 
+    const changes: SkillHookChange[] = [];
+    runtime.skillHookChanges.listen((change) => changes.push(change));
+
     // act
     dropPluginSkillHooks(runtime, "user", "catalog", "demo");
 
     // assert
+    assert.deepStrictEqual(changes, [
+      { kind: "removed", scope: "user", marketplace: "catalog", plugin: "demo" },
+    ]);
     assert.deepStrictEqual(Array.from(runtime.skillHookShares.values()), kept);
   });
 
@@ -319,10 +330,16 @@ describe("dropPluginSkillHooks", () => {
     // arrange
     const runtime = countingRuntime([]);
 
+    const changes: SkillHookChange[] = [];
+    runtime.skillHookChanges.listen((change) => changes.push(change));
+
     // act
     dropPluginSkillHooks(runtime, "user", "catalog", "demo");
 
     // assert
+    assert.deepStrictEqual(changes, [
+      { kind: "removed", scope: "user", marketplace: "catalog", plugin: "demo" },
+    ]);
     assert.strictEqual(runtime.drops(), 1);
   });
 });
@@ -452,6 +469,32 @@ const SKILL_SETUP = { kind: "skill", skill: "review", start: 1, group: 0, handle
 const SKILL_GUARD = { kind: "skill", skill: "review", start: 1, group: 0, handler: 1 } as const;
 
 describe("spendOnceHooks", () => {
+  test("reports a spent slot only once", () => {
+    // arrange
+    const { runtime } = startedOnceRuntime();
+    const setup = routedHook(runtime, "setup");
+    const changes: SkillHookChange[] = [];
+    runtime.skillHookChanges.listen((change) => changes.push(change));
+
+    // act
+    spendOnceHooks(runtime, setup);
+    spendOnceHooks(runtime, setup);
+
+    // assert
+    assert.deepStrictEqual(changes, [
+      {
+        kind: "spent",
+        scope: "user",
+        marketplace: "catalog",
+        plugin: "demo",
+        skill: "review",
+        event: "PreToolUse",
+        group: 0,
+        handler: 0,
+      },
+    ]);
+  });
+
   test("D-RG10-03: spends the slot of a skill's once hook and takes only its entry out of the bucket", () => {
     // arrange
     const { runtime, routing } = startedOnceRuntime();
