@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
-import { readSkillHooks } from "../../extensions/pi-claude-marketplace/domain/skill-hooks.ts";
+import {
+  readSkillHooks,
+  skillHookCounts,
+  SKILL_HOOK_LIMITS,
+} from "../../extensions/pi-claude-marketplace/domain/skill-hooks.ts";
 
 import type { BucketAEvent } from "../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { ResolveHookIfContext } from "../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
@@ -195,4 +199,61 @@ test("D-RG10-03: compiles a handler's if rule with its event and the context", (
     new Map([["PreToolUse|0|1", "predicate of Bash(git *)"]]),
   );
   assert.deepStrictEqual(calls, [["Bash(git *)", "PreToolUse", IF_CTX]]);
+});
+
+describe("skillHookCounts", () => {
+  test("D-RG10-03: counts each known handler and its matcher even when the event never runs", () => {
+    // arrange
+    const hook = { type: "command", command: "check" };
+    const hooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [hook, hook] }],
+      SessionStart: [{ hooks: [hook] }],
+      NotAnEvent: [{ matcher: "x", hooks: [hook] }],
+      ["__proto__"]: [{ hooks: [hook] }],
+    };
+
+    // act
+    const counts = skillHookCounts(hooks);
+
+    // assert
+    assert.deepStrictEqual(counts, { hooks: 3, matcherCharacters: 8 });
+    assert.deepStrictEqual(SKILL_HOOK_LIMITS, { hooks: 1024, matcherCharacters: 16384 });
+  });
+
+  test("D-RG10-03: ignores inherited fields and malformed groups", () => {
+    // arrange
+    const hooks = {
+      __proto__: { Stop: [{ hooks: [{}] }] },
+      SessionStart: false,
+      PreToolUse: [
+        null,
+        [],
+        {},
+        { hooks: false },
+        { __proto__: { hooks: [{}] } },
+        { __proto__: { matcher: "Bash" }, hooks: [{}] },
+        { matcher: 1, hooks: [{}] },
+      ],
+    };
+
+    // act
+    const counts = skillHookCounts(hooks);
+
+    // assert
+    assert.deepStrictEqual(counts, { hooks: 2, matcherCharacters: 0 });
+  });
+
+  test("D-RG10-03: empty maps and non-mappings contribute nothing", () => {
+    // arrange
+    const inputs = [{}, null, [], "hooks"];
+
+    // act
+    const counts = inputs.map(skillHookCounts);
+
+    // assert
+    assert.deepStrictEqual(
+      counts,
+      inputs.map(() => ({ hooks: 0, matcherCharacters: 0 })),
+    );
+  });
 });

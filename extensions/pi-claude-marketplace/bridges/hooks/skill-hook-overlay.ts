@@ -8,7 +8,7 @@
 
 import { homedir } from "node:os";
 
-import { readSkillHooks } from "../../domain/skill-hooks.ts";
+import { readSkillHooks, SKILL_HOOK_LIMITS, skillHookCounts } from "../../domain/skill-hooks.ts";
 
 import { compileIfPredicate } from "./if-field/index.ts";
 
@@ -62,6 +62,32 @@ function handlerCount(config: HooksConfig): number {
     .reduce((count, group) => count + group.hooks.length, 0);
 }
 
+function exceededLimit(
+  shares: Iterable<SkillHookShare>,
+  input: SkillHooksInput,
+  counts: SkillHookShare["counts"],
+): string | undefined {
+  let { hooks, matcherCharacters } = counts;
+  for (const share of shares) {
+    if (
+      share.scope === input.scope &&
+      share.marketplace === input.marketplace &&
+      share.pluginId === input.pluginId
+    ) {
+      hooks += share.counts.hooks;
+      matcherCharacters += share.counts.matcherCharacters;
+    }
+  }
+
+  if (hooks > SKILL_HOOK_LIMITS.hooks) {
+    return "1,024 hooks";
+  }
+
+  return matcherCharacters > SKILL_HOOK_LIMITS.matcherCharacters
+    ? "16,384 matcher characters"
+    : undefined;
+}
+
 /**
  * Stores the share of one start of a skill's hooks, last in start order. The
  * skill's earlier share goes first on every path, so a start that registers
@@ -102,7 +128,15 @@ export function storeSkillHooks(
     return { kind: "none", reason: "no hook of the value runs from a skill" };
   }
 
+  const counts = skillHookCounts(input.hooks);
+  const limit = exceededLimit(routingState.skillHookShares.values(), input, counts);
+  if (limit !== undefined) {
+    const reason = `the skill registers none of its hooks because the plugin's skills would exceed ${limit}`;
+    return { kind: "none", reason };
+  }
+
   routingState.skillHookShares.set(key, {
+    counts,
     scope: input.scope,
     marketplace: input.marketplace,
     pluginId: input.pluginId,

@@ -251,6 +251,7 @@ test("D-RG10-01: keeps the skill hook shares of one runtime out of another", () 
   const secondRuntime = createHooksRuntime();
   const share = {
     ...cacheEntry("skill-plugin"),
+    counts: { hooks: 1, matcherCharacters: 0 },
     skill: "review",
     start: firstRuntime.nextSkillHookStart(),
     spent: new Set<string>(),

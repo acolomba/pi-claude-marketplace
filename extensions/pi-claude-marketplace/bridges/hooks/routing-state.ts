@@ -152,6 +152,7 @@ export interface CacheEntry {
  * that `once` used up, which the rebuild does not route.
  */
 export interface SkillHookShare extends CacheEntry {
+  readonly counts: { readonly hooks: number; readonly matcherCharacters: number };
   readonly skill: string;
   readonly start: number;
   readonly spent: ReadonlySet<string>;
