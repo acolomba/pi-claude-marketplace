@@ -60,10 +60,10 @@ created: "2026-12-18"
 
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
-| AR-01-01 | T-01-05 | The gate decides per command; a root that changes mid-command is the user's own act. `reset`, the one command that deletes a whole scope, rechecks under its lock. Residual: install, uninstall, apply, the background pass and an autoapply load check once and may run for minutes before they write (review IN-01); the reset loop sweeps the next scope after a `roots-changed` refusal, each sweep rechecking on its own (review IN-08). | gsd-autonomous run (pending operator review) | 2026-12-18 |
-| AR-01-02 | T-01-06 | About two realpath and two stat calls per command, no lock, no network. | gsd-autonomous run (pending operator review) | 2026-12-18 |
-| AR-01-03 | T-01-08 | Reads of a shared store may write the status cache once, as the user scope; the cache holds only rebuildable facts (D-PS-13) and no command's correctness depends on it. | gsd-autonomous run (pending operator review) | 2026-12-18 |
-| AR-01-04 | T-01-SC | No package installed or changed in this phase. | gsd-autonomous run (pending operator review) | 2026-12-18 |
+| AR-01-01 | T-01-05 | The gate decides per command; a root that changes mid-command is the user's own act. `reset`, the one command that deletes a whole scope, rechecks under its lock. Residual: install, uninstall, apply, the background pass and an autoapply load check once and may run for minutes before they write (review IN-01); the reset loop sweeps the next scope after a `roots-changed` refusal, each sweep rechecking on its own (review IN-08). | gsd-autonomous run; confirmed by the maintainer 2026-12-19 | 2026-12-18 |
+| AR-01-02 | T-01-06 | About two realpath and two stat calls per command, no lock, no network. | gsd-autonomous run; confirmed by the maintainer 2026-12-19 | 2026-12-18 |
+| AR-01-03 | T-01-08 | Reads of a shared store may write the status cache once, as the user scope; the cache holds only rebuildable facts (D-PS-13) and no command's correctness depends on it. | gsd-autonomous run; confirmed by the maintainer 2026-12-19 | 2026-12-18 |
+| AR-01-04 | T-01-SC | No package installed or changed in this phase. | gsd-autonomous run; confirmed by the maintainer 2026-12-19 | 2026-12-18 |
 
 *Accepted risks do not resurface in future audit runs.*
 

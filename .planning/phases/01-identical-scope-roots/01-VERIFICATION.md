@@ -56,6 +56,10 @@ human_verification:
   - test: "Run test/platform/directory-identity.test.ts and test/persistence/scope-roots.test.ts, then the symbolic-link scenarios of features/plugin/scope-roots.feature, on macOS and on Windows. Also compare a missing .pi folder spelled in two letter cases."
     expected: "Existing folders compare by device and inode and read as shared, whatever their letter case. Two missing folders compare by the device and inode of their nearest existing parents plus the missing part of each path, so two letter-case spellings of the missing part read as distinct until the folder exists. That is a known limit (the header of platform/directory-identity.ts, 01-04 flagged assumption, 01-VALIDATION.md manual row)."
     why_human: "This Linux host cannot exercise case folding or other file systems."
+audit_acknowledged:
+  milestone: scope-isolation
+  at: 2026-12-19
+  status: human_needed
 ---
 
 # Phase 1: Identical Scope Roots Verification Report

@@ -122,6 +122,10 @@ human_verification:
   - test: "On macOS or Windows (case-insensitive file systems), install a plugin whose workflow name differs only in case from a saved file the user placed (for example 'Demo:Hello.json' against 'demo:hello.json'), and compare the project and user saved folders when the path spellings differ only in case."
     expected: "The install is refused with {workflow name taken}, and the two folders count as one folder, so a project install is refused with {workflow folder shared}."
     why_human: "The check compares by existence and by device and inode, which should see through case folding, but no host here has a case-insensitive file system to measure it."
+audit_acknowledged:
+  milestone: scope-isolation
+  at: 2026-12-19
+  status: human_needed
 ---
 
 # Phase 2: Shared Workflow Directories Verification Report

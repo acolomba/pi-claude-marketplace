@@ -458,6 +458,8 @@ Phase 2 (scope-isolation) planning: the decision coverage gate (`check.decision-
 
 Phase 2 (scope-isolation) is `human_needed`, 10/10 truths, no gaps: hard-link refusal on Android/Termux or AFS, and workflow names or folders that differ only in letter case on macOS or Windows. No such host is available.
 
+Both phases close with a verification override (maintainer, 2026-12-19): the checks on macOS, Windows, Android and AFS above were not run.
+
 ## Deferred Items
 
 Items acknowledged and deferred at milestone close, most recent first.

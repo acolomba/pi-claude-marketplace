@@ -11,22 +11,18 @@ gaps:
   requirements: []
   integration: []
   flows: []
-pending_human:
+pending_human: []
+resolved_human:
   - id: "CR2-02"
-    phase: "02-shared-workflow-directories"
-    item: "While the other scope's records cannot be read, uninstall, disable, prune, marketplace remove, and the same steps of apply refuse an enabled plugin with workflows (changes D-SI-02). Confirm or reverse."
+    decision: "Confirmed by the maintainer 2026-12-19: the removals refuse while the other scope's records cannot be read."
   - id: "CR2-19"
-    phase: "02-shared-workflow-directories"
-    item: "In the same case, reset refuses a scope that has an enabled plugin with workflows, when even its tolerant reader cannot read the other record (changes D-SI-02). Confirm or reverse."
+    decision: "Confirmed by the maintainer 2026-12-19: reset refuses in the same case."
   - id: "P2-SEC-01"
-    phase: "02-shared-workflow-directories"
-    item: "The run accepted the risks AR-01-01 to AR-01-04 and AR-02-01 to AR-02-14. They wait for operator review."
-  - id: "01-human"
-    phase: "01-identical-scope-roots"
-    item: "Letter case of the scope folders on macOS or Windows. The report reads human_needed."
-  - id: "02-human"
-    phase: "02-shared-workflow-directories"
-    item: "Hard-link refusal on Android/Termux or AFS, and letter case of workflow names and folders on macOS or Windows. The report reads human_needed."
+    decision: "Accepted by the maintainer 2026-12-19: AR-01-01 to AR-01-04 and AR-02-01 to AR-02-14."
+  - id: "01-human, 02-human"
+    decision: "The maintainer chose to close with an override 2026-12-19. Letter case on macOS or Windows, and hard-link refusal on Android or AFS, were not tested."
+  - id: "CR2-30 (IN-10)"
+    decision: "Fixed in 7583380a at the maintainer's request: a project reset refuses while the user scope's record does not load."
 tech_debt:
   - phase: 01-identical-scope-roots
     items:
@@ -35,8 +31,7 @@ tech_debt:
       - "The reset loop sweeps the next scope after a sweep refused with roots-changed (IN-08). Six more info findings are open."
   - phase: 02-shared-workflow-directories
     items:
-      - "Six info findings are open: IN-04, IN-05, IN-06, IN-08, IN-09, IN-10."
-      - "A project reset drops the project's plugins while the user scope's record is of an earlier release or cannot be read (IN-10). Older than this milestone, documented."
+      - "Five info findings are open: IN-04, IN-05, IN-06, IN-08, IN-09."
       - "After a reset at home, a dropped project plugin stays declared until the user deletes its entry by hand (CR2-13)."
       - "The last fix round had no review agent. The orchestrator read its diff, and the phase verifier checked it."
   - phase: integration
@@ -80,6 +75,6 @@ All seven seams are wired: the one folder comparison under both phases, the orde
 
 All eight flows are wired in both scopes: install, update with reinstall, disable, enable, uninstall with prune and marketplace remove, reset, apply, and import.
 
-## What waits for the maintainer
+## Decisions of the maintainer (2026-12-19)
 
-REQUIREMENTS.md asks for a talk with the operator before a change of policy for ambiguous ownership. CR2-02 and CR2-19 change that policy, so the milestone is not closed yet.
+The maintainer confirmed CR2-02 and CR2-19, accepted the logged risks, and chose to close with an override for the systems that were not tested. The maintainer also asked for the fix of IN-10 (CR2-30) in this milestone: 7583380a. That commit edits files that both phase reports cover. It is checked by its own unit tests and three scenarios and by the full check of the combined tree. No review agent or verifier read it.

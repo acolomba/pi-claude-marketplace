@@ -29,7 +29,7 @@ findings:
     title: "Reset counts workflow names of a record from before 0.22.0, whose files were in another folder"
   - id: IN-10
     severity: info
-    disposition: open
+    disposition: fixed
     title: "A project `reset` loses its plugins while the user scope's record is of an earlier release or cannot be read"
   - id: CR-01
     severity: critical
@@ -83,7 +83,7 @@ findings:
     severity: info
     disposition: fixed
     title: "At home, an unscoped reset drops an earlier release's project plugin"
-open: 6
+open: 5
 total: 20
 recorded: 2026-12-19T20:05:56.160Z
 ---
@@ -98,7 +98,7 @@ recorded: 2026-12-19T20:05:56.160Z
 | IN-06 | info | open | - |
 | IN-08 | info | open | - |
 | IN-09 | info | open | - |
-| IN-10 | info | open | documentation narrowed (08234144); the code part stays open, older than this milestone |
+| IN-10 | info | fixed | 7583380a (user decision 2026-12-19); the docs part was 08234144 |
 | CR-01 | critical | fixed | 02-REVIEW-FIX.md (51969c33) (not in the current review) |
 | WR-01 | warning | fixed | 02-REVIEW-FIX.md (d5b75fdb) (not in the current review) |
 | WR-02 | warning | fixed | 02-REVIEW-FIX.md (90e62ac2) (not in the current review) |
