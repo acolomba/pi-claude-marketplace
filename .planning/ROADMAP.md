@@ -471,7 +471,7 @@ Plans:
   2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
   3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
   4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 5/15 plans executed
+**Plans**: 6/15 plans executed
 
 Plans:
 
@@ -480,7 +480,7 @@ Plans:
 - [x] 10-03-PLAN.md — The domain reader, Claude Code's event table, and the skill hook overlay in the hooks runtime, dropped with its plugin (wave 2)
 - [x] 10-04-PLAN.md — Skill discovery and the source frontmatter reader move to `domain/` (wave 2)
 - [x] 10-05-PLAN.md — A typed skill start registers the skill's hooks, with the fail-closed paths (wave 3)
-- [ ] 10-06-PLAN.md — The harness for a skill with recording hooks and the typed-start scenarios (wave 4)
+- [x] 10-06-PLAN.md — The harness for a skill with recording hooks and the typed-start scenarios (wave 4)
 - [ ] 10-07-PLAN.md — The model's read of a staged `SKILL.md` registers the hooks; a fork and a skill the model may not start register none (wave 5)
 - [ ] 10-08-PLAN.md — A skill hook's environment without `CLAUDE_PLUGIN_DATA`, the refusal, and the dedupe with a plugin's copy (wave 6)
 - [ ] 10-09-PLAN.md — `once`: removed after the first successful run, armed again by the next start (wave 7)
@@ -722,7 +722,7 @@ Plans:
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
-| 10. Skill Frontmatter Hooks | 5/15 | In Progress | - |
+| 10. Skill Frontmatter Hooks | 6/15 | In Progress | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |

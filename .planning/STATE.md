@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 10
 current_phase_name: Skill Frontmatter Hooks
 status: executing
-stopped_at: Completed 10-05-PLAN.md
-last_updated: "2026-12-20T08:08:50.930Z"
+stopped_at: Completed 10-06-PLAN.md
+last_updated: "2026-12-20T09:13:51.167Z"
 last_activity: 2026-12-20
-last_activity_desc: Plan 10-05 complete (a typed skill starts its frontmatter hooks; every start that cannot be decided registers nothing with one debug line; a plugin drop during the start's state read refuses it, R25); the full check of wave 3 and plan 10-06 are next, and the human verification of Phase 6 is still open
-state_head: 03d35cce31c772f3dd1a4908e1d1e6da832ef9cc
+last_activity_desc: Plan 10-06 complete (four scenarios in features/skill/hooks.feature prove the typed start of a skill's hooks, each red without the start call); the full check of wave 4 and plan 10-07 are next, and the human verification of Phase 6 is still open
+state_head: a2335a130ef01fa57ee6353ca5d2b82f1bc60589
 progress:
   total_phases: 17
   completed_phases: 8
   total_plans: 91
-  completed_plans: 81
+  completed_plans: 82
   percent: 47
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 10 — Skill Frontmatter Hooks
-Plan: 6 of 15
-Status: Executing (plans 10-01 to 10-05 of 15 complete; 10-06 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-20 — Plan 10-05 complete: a typed `/skill:<name>` starts the skill's frontmatter hooks in the alias `input` handler, after the line's own prompt hooks, on the branch with no fork; a pi-subagents child gets the no-op starter (D-RG10-01); every start the starter cannot decide registers nothing with one `skill-hooks` debug line, an old record's line names `/claude:plugin reinstall` and still ends the earlier start (R11, R21), and no failure reaches the typed line (NFR-2); the hooks runtime counts plugin drops and the routing refuses a start that a drop overlapped (R25). The factory's child arm has no case in `test/index.test.ts` (validation row; questionable decisions 10.35 to 10.48). Before that, ruling R24 applied: `marketplace remove` and apply's marketplace-remove step drop the removed plugins' hooks at once. Before that, plan 10-03 complete: the hooks runtime holds one share of hooks per started skill, read with Claude Code's 35-event table and routed after every plugin's own hooks with the number of its start (D-RG10-03, D-RG10-04, R20, R21); a skill's Notification, SessionStart, SubagentStart, and SubagentStop hooks never route; `removePluginConfigFromCache` drops a plugin's skill shares before each caller's rebuild (R2), and an untrusted project hydrate drops every project-scope share; nothing starts a share until 10-05. Found: `marketplace remove` (and apply's marketplace-remove step) leaves a removed plugin's hooks routed until /reload, which needs a decision before 10-05 ships (questionable decisions 10.22 to 10.30). Before that, plan 10-04 complete: skill discovery and the skill source frontmatter parse moved to `domain/` with no behavior change (D-RG10-05); before the move, the R23 fix lets a skill whose `hooks` value JSON cannot hold install with no `hooks` member in its record (questionable decisions 10.19 to 10.21). Before that, plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
+Plan: 7 of 15
+Status: Executing (plans 10-01 to 10-06 of 15 complete; 10-07 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Plan 10-06 complete: `features/skill/hooks.feature` holds four scenarios of the typed start, each red with the start call commented out: a typed skill's PreToolUse hook runs after the start (D-RG10-01); the starting line's own UserPromptSubmit and UserPromptExpansion hooks do not see the skill's hooks while the next prompt and the next typed line do (D-RG10-01, R22); the plugin's own blocking hook decides before the skill's, proven through the model's tool result because hooks of one event run at once (D-RG10-03); the skill's hooks stay over a later prompt (D-RG10-02). The step module is `skill/frontmatter-hooks.steps.ts`; every skill hook run row states today's `CLAUDE_PLUGIN_DATA`, which 10-08 drops (questionable decisions 10.52 to 10.58). Before that, plan 10-05 complete: a typed `/skill:<name>` starts the skill's frontmatter hooks in the alias `input` handler, after the line's own prompt hooks, on the branch with no fork; a pi-subagents child gets the no-op starter (D-RG10-01); every start the starter cannot decide registers nothing with one `skill-hooks` debug line, an old record's line names `/claude:plugin reinstall` and still ends the earlier start (R11, R21), and no failure reaches the typed line (NFR-2); the hooks runtime counts plugin drops and the routing refuses a start that a drop overlapped (R25). The factory's child arm has no case in `test/index.test.ts` (validation row; questionable decisions 10.35 to 10.48). Before that, ruling R24 applied: `marketplace remove` and apply's marketplace-remove step drop the removed plugins' hooks at once. Before that, plan 10-03 complete: the hooks runtime holds one share of hooks per started skill, read with Claude Code's 35-event table and routed after every plugin's own hooks with the number of its start (D-RG10-03, D-RG10-04, R20, R21); a skill's Notification, SessionStart, SubagentStart, and SubagentStop hooks never route; `removePluginConfigFromCache` drops a plugin's skill shares before each caller's rebuild (R2), and an untrusted project hydrate drops every project-scope share; nothing starts a share until 10-05. Found: `marketplace remove` (and apply's marketplace-remove step) leaves a removed plugin's hooks routed until /reload, which needs a decision before 10-05 ships (questionable decisions 10.22 to 10.30). Before that, plan 10-04 complete: skill discovery and the skill source frontmatter parse moved to `domain/` with no behavior change (D-RG10-05); before the move, the R23 fix lets a skill whose `hooks` value JSON cannot hold install with no `hooks` member in its record (questionable decisions 10.19 to 10.21). Before that, plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
 
 Progress: [█████░░░░░] 47%
 
@@ -900,6 +900,7 @@ archived milestone artifacts.
 | Phase 10 P04 | 25min | 2 tasks | 13 files |
 | Phase 10 P03 | 35min | 2 tasks | 14 files |
 | Phase 10 P05 | 25min | 2 tasks | 15 files |
+| Phase 10 P06 | 70min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -1322,6 +1323,7 @@ archived milestone artifacts.
 - [Phase 10]: D-RG10-02 / R25: the hooks runtime counts plugin drops; a skill hook start takes the count before its state read, and the routing refuses a start whose count moved, ending the skill's earlier start, whatever plugin the drop named
 - [Phase 10]: D-RG10-02 / R11: a skill that declares hooks its staged record does not hold registers none, ends its earlier start, and writes one debug line naming /claude:plugin reinstall or an update
 - [Phase 10]: NFR-2: a skill hook start that fails registers nothing and writes one debug line naming the error class only; nothing rejects into the typed line's input handler
+- [Phase 10]: D-RG10-03: the order of two hooks of one event is proven through the fold's decision (both block; the model gets the first reason in routing order), never through the run log, because the hooks of an event run at once (D-CF5-09); questionable 10.57
 
 ### mcp-4 decisions
 
@@ -1737,8 +1739,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-20T08:08:46.728Z
-Stopped at: Completed 10-05-PLAN.md
+Last session: 2026-12-20T09:13:47.011Z
+Stopped at: Completed 10-06-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
