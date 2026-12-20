@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 09
 current_phase_name: Idle Notification Hook
 status: executing
-stopped_at: Completed 09-06-PLAN.md
-last_updated: "2026-12-19T23:51:09.408Z"
-last_activity: 2026-12-19
-last_activity_desc: Plan 09-06 executed (the idle notification docs: evidence page, compatibility section, delay variable, catalog prose, research, and comparisons); the human verification of Phase 6 is still open
-state_head: 89354354a900cba4fb878a0798bd956f70298c7a
+stopped_at: Completed 09-07-PLAN.md
+last_updated: "2026-12-20T01:32:41.673Z"
+last_activity: 2026-12-20
+last_activity_desc: "Plan 09-07 executed (the records of the idle notification: D-RG9-01 to D-RG9-04 in PROJECT.md, the Phase 10 note, and the codebase maps); HEVT-09 stays open until the phase gates; the human verification of Phase 6 is still open"
+state_head: d073ec0444456ea2dc7b21b5dbf5452bdf7c3cd5
 progress:
   total_phases: 17
   completed_phases: 7
   total_plans: 76
-  completed_plans: 75
+  completed_plans: 76
   percent: 41
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 09 — Idle Notification Hook
-Plan: 6 of 7
-Status: Executing. Plans 09-01 to 09-06 are complete; 09-07 is next. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-19 — Plan 09-06 executed: the docs describe the `idle_prompt` `Notification` hook as built, with an evidence page, a `### Notification` section in the compatibility page, the delay variable in env-vars.md, the catalog prose, the event and parity research, and the comparisons; HEVT-09 stays open; D-RG9-01 to D-RG9-04 wait for the maintainer
+Plan: 7 of 7
+Status: Executing. Plans 09-01 to 09-07 are complete; the phase's review, security, validation, and verification gates follow, and HEVT-09 stays open until they pass. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Plan 09-07 executed: `.planning/PROJECT.md` has the rows D-RG9-01 to D-RG9-04, settled autonomously and pending the maintainer's review, the target-features note, and a last-updated line; the Phase 10 notes of ROADMAP.md carry the probe result on a skill's own `Notification` hook; the codebase maps describe the idle notification; HEVT-09 stays open
 
 Progress: [████░░░░░░] 41%
 
@@ -894,6 +894,7 @@ archived milestone artifacts.
 | Phase 09 P04 | 35min | 2 tasks | 13 files |
 | Phase 09 P05 | 50min | 3 tasks | 8 files |
 | Phase 09 P06 | 11min | 3 tasks | 10 files |
+| Phase 09 P07 | 25min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -1306,6 +1307,7 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-03: the upgrade sentence for Notification hooks names reinstall, and update to a new version, not reset, because the state generation did not change (questionable decision 9.38)
 - [Phase 09]: D-RG9-02: the handler types and the 600-second timeout of Notification stay on the evidence page and in the compatibility section, not in claude-hook-handler-types.md (questionable decision 9.39)
 - [Phase 09]: D-RG9-03: the output catalog changes prose only; the Notification note is quoted in the install and info prose and gets no block (questionable decision 9.40)
+- [Phase 09]: D-RG9-01 to D-RG9-04 recorded in PROJECT.md Key Decisions (three-cell rows, as built at ac140ddb); settled autonomously, pending the maintainer's review
 
 ### mcp-4 decisions
 
@@ -1721,8 +1723,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-19T23:51:06.080Z
-Stopped at: Completed 09-06-PLAN.md
+Last session: 2026-12-20T01:32:38.284Z
+Stopped at: Completed 09-07-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
