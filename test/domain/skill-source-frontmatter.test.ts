@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseSkillSourceFrontmatter } from "../../../extensions/pi-claude-marketplace/bridges/skills/source-frontmatter.ts";
+import { parseSkillSourceFrontmatter } from "../../extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts";
 
 test("parses a well-formed source without changing its bytes", () => {
   // arrange

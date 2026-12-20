@@ -15,7 +15,6 @@ import { createUnstagePluginSkills } from "./unstage.ts";
 import type { SkillsUnstageRemover } from "./unstage.ts";
 
 export { abortPreparedSkills, commitPreparedSkills, prepareStageSkills } from "./stage.ts";
-export { discoverPluginSkills } from "./discover.ts";
 
 export type { PreparedSkillsStaging } from "./types.ts";
 

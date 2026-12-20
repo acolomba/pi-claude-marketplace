@@ -26,9 +26,9 @@ import path from "node:path";
 
 import { discoverPluginAgents, listedToolNames } from "../../bridges/agents/index.ts";
 import { discoverPluginCommands } from "../../bridges/commands/index.ts";
-import { discoverPluginSkills } from "../../bridges/skills/index.ts";
 import { discoverPluginWorkflows } from "../../bridges/workflows/index.ts";
 import { declaredAgentName } from "../../domain/name.ts";
+import { discoverPluginSkills } from "../../domain/skill-discovery.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
 
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";

@@ -1,4 +1,4 @@
-// bridges/skills/source-frontmatter.ts
+// domain/skill-source-frontmatter.ts
 //
 // PARSE-01 / SKFM-01: the one reading of a skill's source frontmatter.
 //
@@ -6,8 +6,8 @@
 // staging reads the same frontmatter to write the staged `SKILL.md`. Both go
 // through this module, so the name discovery chose is the name staging reads.
 
-import { parseFrontmatter } from "../../platform/pi-api.ts";
-import { colonRepairTrigger, repairSingleLineScalars } from "../../shared/frontmatter-repair.ts";
+import { parseFrontmatter } from "../platform/pi-api.ts";
+import { colonRepairTrigger, repairSingleLineScalars } from "../shared/frontmatter-repair.ts";
 
 /** The frontmatter and body Pi's own `parseFrontmatter` yields for a skill source. */
 export type ParsedSkillFrontmatter = ReturnType<typeof parseFrontmatter>;

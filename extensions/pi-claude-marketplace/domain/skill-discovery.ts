@@ -1,4 +1,4 @@
-// bridges/skills/discover.ts
+// domain/skill-discovery.ts
 //
 // SK-5 / D-10: enumerate skill subdirs that contain `SKILL.md`.
 //
@@ -27,10 +27,10 @@
 //     item 1) equals the upstream name `<plugin>:<file basename>` of a
 //     top-level command of the same plugin is not discovered. Claude Code
 //     lets the command keep the name and hides the skill from the
-//     user and the model; this bridge skips it with a warning, in the style of
+//     user and the model; discovery skips it with a warning, in the style of
 //     the D-07 duplicate warning, so the user learns it was dropped. The skip
 //     comes before the generated-name dedup, so a shadowed skill claims no
-//     generated name. The command names come from this bridge's own name
+//     generated name. The command names come from this module's own name
 //     helpers, never from the commands bridge (fallow boundary zones).
 //
 //   - D-SKN-01: a skill is named in Pi as Pi names a skill, from the `name`
@@ -42,7 +42,7 @@
 //     skill took; such a skill keeps its folder name, without a warning. The
 //     folder names are all different, so every skill has its own Pi name.
 //     Claude Code loads two skills that share a `name` (`Qqn`), and
-//     so does this bridge.
+//     so does this module.
 //
 // SK-2 elision is delegated to `domain/name.ts::generatedSkillName`; this
 // module is purely the discovery/filter step.
@@ -50,16 +50,30 @@
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { assertSafeName, generatedSkillName } from "../../domain/name.ts";
-import { stripBom } from "../../shared/bom.ts";
-import { readDirEntriesTolerant } from "../../shared/fs-utils.ts";
+import { stripBom } from "../shared/bom.ts";
+import { commandMapKeyRefusal } from "../shared/command-map-key.ts";
+import { isPlainMarkdownFile, readDirEntriesTolerant } from "../shared/fs-utils.ts";
 
-import { commandUpstreamNames, skillIdentityName } from "./skill-names.ts";
-import { parseSkillSourceFrontmatter } from "./source-frontmatter.ts";
+import { assertSafeName, generatedCommandName, generatedSkillName } from "./name.ts";
+import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
 
-import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
-import type { DiscoveredSkill } from "./types.ts";
-import type { Dirent } from "node:fs";
+import type { CommandMapEntry, MaterializablePlugin } from "./resolver-types.ts";
+import type { Dirent, Stats } from "node:fs";
+
+/** A skill enumerated by `discoverPluginSkills` (one entry per source skill dir). */
+export interface DiscoveredSkill {
+  /** Directory name in the source plugin (e.g. `acme-knowledge`, `helper`). */
+  readonly sourceName: string;
+  /**
+   * D-SKN-01: the name of the skill in Pi, with SK-2 elision applied. It is
+   * `<plugin>-<name>` from the frontmatter `name` when that name is usable
+   * and no other skill of the plugin has it, and `<plugin>-<folder>`
+   * otherwise (e.g. `acme-knowledge`, `acme-helper`).
+   */
+  readonly generatedName: string;
+  /** Absolute path to the source skill directory. */
+  readonly skillDir: string;
+}
 
 /**
  * D-07 return shape: `{ discovered, warnings }`. Callers (the skills bridge
@@ -97,6 +111,152 @@ interface SkillDiscovery {
   readonly seenByGenerated: Map<string, AdmittedSkill>;
   readonly seenByDir: Set<string>;
   readonly warnings: string[];
+}
+
+/**
+ * D-CF2-02 item 1: the upstream name of the skill directory `directoryName`.
+ * Case is kept and nothing is elided.
+ */
+export function skillIdentityName(pluginName: string, directoryName: string): string {
+  return `${pluginName}:${directoryName.replaceAll(/[^a-zA-Z0-9_-]/g, "-")}`;
+}
+
+/**
+ * Whether `entry` is a command file. The commands bridge reads the same
+ * directory and reports a file it cannot inspect; such a file names no
+ * installed command, so it names none here either.
+ */
+async function isCommandFile(directory: string, entry: Dirent): Promise<boolean> {
+  try {
+    return await isPlainMarkdownFile(directory, entry);
+  } catch {
+    return false;
+  }
+}
+
+/** The `.md` basenames directly inside `directory`, without their extension. */
+async function directoryBasenames(directory: string): Promise<readonly string[]> {
+  const entries = await readDirEntriesTolerant(directory);
+  const verdicts = await Promise.all(entries.map((entry) => isCommandFile(directory, entry)));
+  return entries.filter((_, index) => verdicts[index]).map((entry) => entry.name.slice(0, -3));
+}
+
+/**
+ * `lstat` of `target`, or `undefined` when it cannot be inspected. A path the
+ * bridge cannot inspect names no installed command, as a missing one names none.
+ */
+async function lstatTolerant(target: string): Promise<Stats | undefined> {
+  try {
+    return await lstat(target);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether `stats` describes a regular, non-dot `.md` file at `target` (D-CF3-05). */
+function isDeclaredCommandFile(target: string, stats: Stats): boolean {
+  const name = path.basename(target);
+  return stats.isFile() && !name.startsWith(".") && name.endsWith(".md");
+}
+
+/**
+ * D-CF3-05: the basenames one declared `commands` path holds. A directory
+ * holds its top-level `.md` files, a regular `.md` file holds itself, and any
+ * other path, a symlink included, holds none.
+ */
+async function declaredBasenames(declared: string): Promise<readonly string[]> {
+  const stats = await lstatTolerant(declared);
+  if (stats === undefined) {
+    return [];
+  }
+
+  if (stats.isDirectory()) {
+    return directoryBasenames(declared);
+  }
+
+  return isDeclaredCommandFile(declared, stats) ? [path.basename(declared).slice(0, -3)] : [];
+}
+
+/**
+ * Whether `key` can name a command of `pluginName`: the commands bridge
+ * refuses the same keys (D-CF3-03).
+ */
+function isNameableMapKey(pluginName: string, key: string): boolean {
+  if (commandMapKeyRefusal(key) !== undefined) {
+    return false;
+  }
+
+  try {
+    generatedCommandName(pluginName, key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * D-CF3-03: the names one command map entry holds. A `source` that is a
+ * directory is a declared directory and its key is ignored; a `source` that
+ * is a command file, or a `content` entry of `plugin.json` (a marketplace
+ * entry's is dropped, D-CF3-04), is named after its key when the key is valid.
+ *
+ * This names `<plugin>:<key>` for every valid key. `bridges/commands/discover.ts`
+ * skips a key whose file an earlier command already loaded, or whose generated
+ * name repeats, so here a skill alias can be suppressed that no command
+ * replaces. That over-suppression is accepted: it can only hide a skill alias,
+ * never expose a skill that a command should hide.
+ */
+async function mapEntryNames(
+  pluginName: string,
+  pluginRoot: string,
+  mapEntry: CommandMapEntry,
+): Promise<readonly string[]> {
+  if ("content" in mapEntry) {
+    return mapEntry.origin === "manifest" && isNameableMapKey(pluginName, mapEntry.key)
+      ? [`${pluginName}:${mapEntry.key}`]
+      : [];
+  }
+
+  const sourceFile = path.resolve(pluginRoot, mapEntry.source);
+  const stats = await lstatTolerant(sourceFile);
+  if (stats === undefined) {
+    return [];
+  }
+
+  if (stats.isDirectory()) {
+    return (await directoryBasenames(sourceFile)).map((basename) => `${pluginName}:${basename}`);
+  }
+
+  return isDeclaredCommandFile(sourceFile, stats) && isNameableMapKey(pluginName, mapEntry.key)
+    ? [`${pluginName}:${mapEntry.key}`]
+    : [];
+}
+
+/**
+ * D-CF2-03: the upstream names of the commands of a plugin. A declared
+ * `commandPaths` entry, resolved against `pluginRoot` unless absolute, gives
+ * `<plugin>:<file basename>` for itself when it is a command file and for
+ * each top-level command file when it is a directory (D-CF3-05). Each valid
+ * `commandMap` key gives `<plugin>:<key>` (D-CF3-03). A nested command's name
+ * holds a `:` that no skill identity can hold, so only the top level is read.
+ * A missing path names none.
+ */
+export async function commandUpstreamNames(
+  pluginName: string,
+  pluginRoot: string,
+  commandPaths: readonly string[],
+  commandMap: readonly CommandMapEntry[] = [],
+): Promise<ReadonlySet<string>> {
+  const declared = await Promise.all(
+    commandPaths.map((commandPath) => declaredBasenames(path.resolve(pluginRoot, commandPath))),
+  );
+  const mapped = await Promise.all(
+    commandMap.map((mapEntry) => mapEntryNames(pluginName, pluginRoot, mapEntry)),
+  );
+  return new Set([
+    ...declared.flat().map((basename) => `${pluginName}:${basename}`),
+    ...mapped.flat(),
+  ]);
 }
 
 async function hasRegularSkillFile(skillDir: string): Promise<boolean> {

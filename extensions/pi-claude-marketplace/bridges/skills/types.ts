@@ -11,25 +11,13 @@
 // so orchestrators can populate state.json without re-discovering skills.
 
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
+import type { DiscoveredSkill } from "../../domain/skill-discovery.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
 
-/** A skill enumerated by `discoverPluginSkills` (one entry per source skill dir). */
-export interface DiscoveredSkill {
-  /** Directory name in the source plugin (e.g. `acme-knowledge`, `helper`). */
-  readonly sourceName: string;
-  /**
-   * D-SKN-01: the name of the skill in Pi, with SK-2 elision applied. It is
-   * `<plugin>-<name>` from the frontmatter `name` when that name is usable
-   * and no other skill of the plugin has it, and `<plugin>-<folder>`
-   * otherwise (e.g. `acme-knowledge`, `acme-helper`).
-   */
-  readonly generatedName: string;
-  /** Absolute path to the source skill directory. */
-  readonly skillDir: string;
-}
+export type { DiscoveredSkill };
 
 /** Input bundle for `prepareStageSkills`. */
 export interface StageSkillsInput {

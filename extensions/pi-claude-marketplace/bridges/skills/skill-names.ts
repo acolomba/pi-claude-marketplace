@@ -17,22 +17,13 @@
 // YAML flow syntax, so an author value with quotes, colons, or newlines stays
 // inside one JSON string and cannot form a new key (T-02-01).
 
-import { lstat } from "node:fs/promises";
-import path from "node:path";
-
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import { generatedCommandName } from "../../domain/name.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
-import { commandMapKeyRefusal } from "../../shared/command-map-key.ts";
 import { frontmatterBlockEnd, keyValueEnd } from "../../shared/frontmatter-repair.ts";
-import { isPlainMarkdownFile, readDirEntriesTolerant } from "../../shared/fs-utils.ts";
 
 import { topLevelNodeIndex } from "./frontmatter-scan.ts";
-
-import type { CommandMapEntry } from "../../domain/resolver-types.ts";
-import type { Dirent, Stats } from "node:fs";
 
 /** The longest frontmatter `name` Claude Code reads (`RI` in `SAt`). */
 const NAME_LIMIT = 256;
@@ -73,14 +64,6 @@ export interface SkillNameClaims {
    * claimed and that no command of the plugin is named, and claims those.
    */
   readonly claim: (identity: string, frontmatterAliases: readonly string[]) => readonly string[];
-}
-
-/**
- * D-CF2-02 item 1: the upstream name of the skill directory `directoryName`.
- * Case is kept and nothing is elided.
- */
-export function skillIdentityName(pluginName: string, directoryName: string): string {
-  return `${pluginName}:${directoryName.replaceAll(/[^a-zA-Z0-9_-]/g, "-")}`;
 }
 
 /**
@@ -153,144 +136,6 @@ export function createSkillNameClaims(
       return [identity, ...unclaimed];
     },
   };
-}
-
-/**
- * Whether `entry` is a command file. The commands bridge reads the same
- * directory and reports a file it cannot inspect; such a file names no
- * installed command, so it names none here either.
- */
-async function isCommandFile(directory: string, entry: Dirent): Promise<boolean> {
-  try {
-    return await isPlainMarkdownFile(directory, entry);
-  } catch {
-    return false;
-  }
-}
-
-/** The `.md` basenames directly inside `directory`, without their extension. */
-async function directoryBasenames(directory: string): Promise<readonly string[]> {
-  const entries = await readDirEntriesTolerant(directory);
-  const verdicts = await Promise.all(entries.map((entry) => isCommandFile(directory, entry)));
-  return entries.filter((_, index) => verdicts[index]).map((entry) => entry.name.slice(0, -3));
-}
-
-/**
- * `lstat` of `target`, or `undefined` when it cannot be inspected. A path the
- * bridge cannot inspect names no installed command, as a missing one names none.
- */
-async function lstatTolerant(target: string): Promise<Stats | undefined> {
-  try {
-    return await lstat(target);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether `stats` describes a regular, non-dot `.md` file at `target` (D-CF3-05). */
-function isDeclaredCommandFile(target: string, stats: Stats): boolean {
-  const name = path.basename(target);
-  return stats.isFile() && !name.startsWith(".") && name.endsWith(".md");
-}
-
-/**
- * D-CF3-05: the basenames one declared `commands` path holds. A directory
- * holds its top-level `.md` files, a regular `.md` file holds itself, and any
- * other path, a symlink included, holds none.
- */
-async function declaredBasenames(declared: string): Promise<readonly string[]> {
-  const stats = await lstatTolerant(declared);
-  if (stats === undefined) {
-    return [];
-  }
-
-  if (stats.isDirectory()) {
-    return directoryBasenames(declared);
-  }
-
-  return isDeclaredCommandFile(declared, stats) ? [path.basename(declared).slice(0, -3)] : [];
-}
-
-/**
- * Whether `key` can name a command of `pluginName`: the commands bridge
- * refuses the same keys (D-CF3-03).
- */
-function isNameableMapKey(pluginName: string, key: string): boolean {
-  if (commandMapKeyRefusal(key) !== undefined) {
-    return false;
-  }
-
-  try {
-    generatedCommandName(pluginName, key);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * D-CF3-03: the names one command map entry holds. A `source` that is a
- * directory is a declared directory and its key is ignored; a `source` that
- * is a command file, or a `content` entry of `plugin.json` (a marketplace
- * entry's is dropped, D-CF3-04), is named after its key when the key is valid.
- *
- * This names `<plugin>:<key>` for every valid key. `bridges/commands/discover.ts`
- * skips a key whose file an earlier command already loaded, or whose generated
- * name repeats, so here a skill alias can be suppressed that no command
- * replaces. That over-suppression is accepted: it can only hide a skill alias,
- * never expose a skill that a command should hide.
- */
-async function mapEntryNames(
-  pluginName: string,
-  pluginRoot: string,
-  mapEntry: CommandMapEntry,
-): Promise<readonly string[]> {
-  if ("content" in mapEntry) {
-    return mapEntry.origin === "manifest" && isNameableMapKey(pluginName, mapEntry.key)
-      ? [`${pluginName}:${mapEntry.key}`]
-      : [];
-  }
-
-  const sourceFile = path.resolve(pluginRoot, mapEntry.source);
-  const stats = await lstatTolerant(sourceFile);
-  if (stats === undefined) {
-    return [];
-  }
-
-  if (stats.isDirectory()) {
-    return (await directoryBasenames(sourceFile)).map((basename) => `${pluginName}:${basename}`);
-  }
-
-  return isDeclaredCommandFile(sourceFile, stats) && isNameableMapKey(pluginName, mapEntry.key)
-    ? [`${pluginName}:${mapEntry.key}`]
-    : [];
-}
-
-/**
- * D-CF2-03: the upstream names of the commands of a plugin. A declared
- * `commandPaths` entry, resolved against `pluginRoot` unless absolute, gives
- * `<plugin>:<file basename>` for itself when it is a command file and for
- * each top-level command file when it is a directory (D-CF3-05). Each valid
- * `commandMap` key gives `<plugin>:<key>` (D-CF3-03). A nested command's name
- * holds a `:` that no skill identity can hold, so only the top level is read.
- * A missing path names none.
- */
-export async function commandUpstreamNames(
-  pluginName: string,
-  pluginRoot: string,
-  commandPaths: readonly string[],
-  commandMap: readonly CommandMapEntry[] = [],
-): Promise<ReadonlySet<string>> {
-  const declared = await Promise.all(
-    commandPaths.map((commandPath) => declaredBasenames(path.resolve(pluginRoot, commandPath))),
-  );
-  const mapped = await Promise.all(
-    commandMap.map((mapEntry) => mapEntryNames(pluginName, pluginRoot, mapEntry)),
-  );
-  return new Set([
-    ...declared.flat().map((basename) => `${pluginName}:${basename}`),
-    ...mapped.flat(),
-  ]);
 }
 
 /** `lines` without the node of the record key inside the block that ends at `blockEnd`. */

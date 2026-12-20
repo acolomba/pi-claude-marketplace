@@ -10,8 +10,8 @@
 //   - D-08: substitution helper is `shared/vars.ts::substituteClaudeContent`
 //     (uniform across skills/commands/agents).
 //   - RN-6: two source skills that elide to the same generated name are a
-//     first-wins skip plus a warning, decided in `discover.ts` (D-141-04).
-//     Nothing here throws on a generated-name collision.
+//     first-wins skip plus a warning, decided in `domain/skill-discovery.ts`
+//     (D-141-04). Nothing here throws on a generated-name collision.
 //   - T-03-15 hardening: cp uses `verbatimSymlinks: true, dereference: false`
 //     so a plugin author cannot escape the source tree by planting a symlink.
 
@@ -23,7 +23,13 @@ import { descriptionFallback } from "../../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { assertSafeName } from "../../domain/name.ts";
+import {
+  commandUpstreamNames,
+  discoverPluginSkills,
+  skillIdentityName,
+} from "../../domain/skill-discovery.ts";
 import { rewriteSiblingSkillPaths } from "../../domain/skill-sibling-paths.ts";
+import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
@@ -35,7 +41,6 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
-import { discoverPluginSkills } from "./discover.ts";
 import {
   foldWhenToUse,
   setDescriptionScalar,
@@ -43,21 +48,14 @@ import {
   truncate1536,
 } from "./frontmatter-degrade.ts";
 import { rewriteFrontmatterName } from "./rewrite-frontmatter.ts";
-import {
-  commandUpstreamNames,
-  createSkillNameClaims,
-  frontmatterNameAliases,
-  skillIdentityName,
-  writeSkillRecord,
-} from "./skill-names.ts";
-import { parseSkillSourceFrontmatter } from "./source-frontmatter.ts";
+import { createSkillNameClaims, frontmatterNameAliases, writeSkillRecord } from "./skill-names.ts";
 
+import type { DiscoverPluginSkillsResult } from "../../domain/skill-discovery.ts";
+import type { ParsedSkillFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { ClaudeContentOptions, ClaudePluginVars } from "../../shared/vars.ts";
-import type { DiscoverPluginSkillsResult } from "./discover.ts";
 import type { SkillNameClaims } from "./skill-names.ts";
-import type { ParsedSkillFrontmatter } from "./source-frontmatter.ts";
 import type {
   DiscoveredSkill,
   PreparedSkillsStaging,
