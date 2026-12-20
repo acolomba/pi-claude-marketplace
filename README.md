@@ -198,10 +198,6 @@ The project scope inherits from the user scope. So you can install a plugin from
 
 You can also install the same plugin in both the user and project scopes. The user-scope plugin takes precedence.
 
-If this project's `.pi` folder is also the Pi agent folder, the two scopes use the same folder. This happens, for example, when `PI_CODING_AGENT_DIR` names this project's `.pi` folder, or when `.pi` is a link to the agent folder. The extension then shows a warning and lists the plugins of that folder once, under the user scope. It refuses every command that changes plugins or marketplaces, because such a change reaches both scopes. If the extension cannot tell whether the two are the same folder, for example because a link is broken, it does the same. To fix it, point `PI_CODING_AGENT_DIR` at a folder outside this project's `.pi` folder, or start Pi from another folder. Then run the command again.
-
-The two scopes can also share only the folder that holds saved workflows. This usually happens when you start Pi in your home folder, because there the project's `.pi/workflows` folder is your user workflow folder. The workflows in that folder show in every project. So, in the project scope, the extension then refuses to install, enable, or update a plugin that has workflows. Install the plugin with `--scope user`, or start Pi from the project's own folder. If that folder already holds project workflows, each load shows a warning that names their plugins. To fix it, uninstall those plugins in the project scope and install them in the user scope. For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
-
 ### Partially available plugins
 
 Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
