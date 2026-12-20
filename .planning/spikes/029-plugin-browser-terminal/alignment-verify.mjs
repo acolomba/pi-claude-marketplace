@@ -210,20 +210,29 @@ test("Reset previews affected scopes, defaults to Cancel, and rebuilds retained 
   a.incompatibleScopes.add("user");
   const user = a.pluginId(a.plugins[1]) + ":user";
   a.installations.delete(user);
-  a.openOperation("reset", undefined, true);
-  action(a, "Reset");
+  a.openOperation("reset");
+  assert.equal(
+    a.items().find((item) => a.text(item) === "All").description,
+    "Only User needs recovery",
+  );
+  action(a, "All");
   assert.equal(a.page, "removal");
   assert.equal(a.confirmRemoval, false);
   assert.match(a.removalPlan().lines.join("\n"), /^Scope: User\n/);
   a.render();
   a.handleInput("\r");
   assert.ok(!a.installations.has(user));
-  action(a, "Reset");
+  action(a, "All");
   a.render();
   a.handleInput("\x1b[C");
   a.handleInput("\r");
   assert.ok(a.installations.has(user));
   assert.equal(a.incompatibleScopes.size, 0);
+  assert.equal(a.messages[0].command, "/claude:plugin reset");
+  assert.equal(a.messages[0].scope, "user");
+  a.tab = 4;
+  a.scopes.Messages = "project";
+  assert.deepEqual(a.rootItems(), []);
   assert.deepEqual([...a.reloadScopes], ["user"]);
 });
 

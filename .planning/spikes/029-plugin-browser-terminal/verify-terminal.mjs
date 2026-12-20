@@ -135,10 +135,18 @@ try {
   assert.match(pending.screen(), /Project +Inherit +❯ Inherit/);
 
   await pending.press("Escape", "Down", "Enter");
-  await pending.wait("❯ Import from all scopes");
+  await pending.wait("❯ All");
   await pending.press("Down", "Enter");
   await pending.wait("Imported from Claude Code into Project scope.");
   assert.match(pending.screen(), /❯ Import\s*\n/);
+
+  await pending.press("Down", "Enter");
+  await pending.wait("❯ All");
+  await pending.press("Enter");
+  await pending.wait("Reset Project and User?");
+  assert.match(pending.screen(), /Delete saved plugin data before rebuilding/);
+  await pending.press("Enter");
+  await pending.wait("❯ All");
 
   const messages = start("messages", "messages");
   await messages.wait("Messages (100+)");
@@ -168,7 +176,7 @@ try {
   }
 
   process.stdout.write(
-    "PASS suspend/resume, keyboard, key release, install, disable, scoped Apply, Autoapply inheritance, Import, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
+    "PASS suspend/resume, keyboard, key release, install, disable, scoped Apply, Autoapply inheritance, Import, Reset, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
   );
 } finally {
   run("stop");

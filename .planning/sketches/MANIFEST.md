@@ -444,6 +444,13 @@ tool-11.` Only an operation on one named plugin is refused as a whole.
   all scopes, Project and User, with all scopes first. Enter runs the
   highlighted action. Escape goes back without importing. All scopes
   omits `--scope` and preserves each item's Claude Code scope.
+- TUI-S118: Extend TUI-S117 to Reset and bulk actions. Give each command
+  one entry. Where both scopes are supported, list All, Project, User
+  in that order and open on All. Scope filters use the same order and
+  keep the per-tab memory from TUI-S14. Reset previews the actual targets
+  and the effect on saved data, with Cancel selected. All follows the
+  unscoped reset command. It rebuilds the scopes that need recovery,
+  or both if neither does. Messages records the scopes affected.
 
 The separate agent's live observations, documentation references, coverage audit
 and recommendations are in `../spikes/029-plugin-browser-terminal/DESIGN-REVIEW.md`.

@@ -330,11 +330,11 @@ test("Import runs the chosen scope immediately and restores focus to Settings", 
     assert.match(f.text(), /❯ Import\s*\n\s*Add marketplaces and plugins from Claude Code/);
     for (const [index, scope] of ["all", "project", "user"].entries()) {
       f.key("enter");
-      assert.match(f.text(), /❯ Import from all scopes/);
+      assert.match(f.text(), /❯ All/);
       assert.match(f.text(), /Enter import/);
       assert.deepEqual(
         a.activeItems.map((item) => a.text(item)),
-        ["Import from all scopes", "Import from Project", "Import from User"],
+        ["Scope", "All", "Project", "User"],
       );
       assert.ok(a.activeItems.every((item) => !item.choice && !item.toggle));
       for (let i = 0; i < index; i++) f.key("down");
@@ -354,6 +354,73 @@ test("Import runs the chosen scope immediately and restores focus to Settings", 
   }
 });
 
+test("Reset previews each scope, keeps the data choice and requires confirmation", () => {
+  for (const [index, scope] of ["all", "project", "user"].entries()) {
+    const f = fixture("mixed", 60, 20);
+    const a = f.app;
+    f.tab(6);
+    assert.equal(a.activeItems.filter((item) => a.text(item).startsWith("Reset")).length, 1);
+    for (const k of ["down", "down", "enter"]) f.key(k);
+    assert.match(f.text(), /❯ All/);
+    assert.match(f.text(), /Enter preview/);
+    for (let i = 0; i < index; i++) f.key("down");
+    f.key("enter");
+    const targets = ["Project and User", "Project", "User"][index];
+    assert.equal(a.header(), "Reset " + targets + "?");
+    assert.match(f.text(), /Delete saved plugin data before rebuilding/);
+    assert.equal(a.confirmRemoval, false);
+    f.key("enter");
+    assert.equal(a.page, "operation");
+    assert.equal(a.messages.length, 0);
+    assert.equal(a.text(a.activeItems[a.cursor]), ["All", "Project", "User"][index]);
+    for (const k of ["end", " ", "home"]) f.key(k);
+    for (let i = 0; i < index; i++) f.key("down");
+    f.key("enter");
+    assert.match(f.text(), /Keep saved plugin data/);
+    assert.equal(a.confirmRemoval, false);
+    f.key("right");
+    f.key("enter");
+    assert.equal(a.page, "root");
+    assert.equal(
+      a.messages[0].command,
+      "/claude:plugin reset" + (index ? " --scope " + scope : "") + " --keep-data",
+    );
+    assert.equal(a.text(a.activeItems[a.cursor]), "Reset");
+    f.key("enter");
+    assert.match(f.text(), /❯ All/);
+    assert.match(f.text(), /\[ \] Keep data/);
+    a.dispose();
+  }
+});
+
+test("bulk action menus offer each command once and run the chosen scope", () => {
+  for (const [page, label, op] of [
+    ["bulk", "Update plugins", "update"],
+    ["bulk", "Reinstall plugins", "reinstall"],
+    ["bulk", "Fetch plugins", "fetch"],
+    ["market-bulk", "Update marketplaces", "marketplace update"],
+  ]) {
+    const f = fixture();
+    const a = f.app;
+    a.go(page);
+    const menu = a.items().filter((item) => a.text(item).startsWith(label.split(" ")[0]));
+    assert.deepEqual(
+      menu.map((item) => a.text(item)),
+      [label],
+    );
+    menu[0].run();
+    assert.match(f.text(), /❯ All/);
+    assert.deepEqual(
+      a.activeItems.slice(0, 4).map((item) => a.text(item)),
+      ["Scope", "All", "Project", "User"],
+    );
+    f.key("down");
+    f.key("enter");
+    assert.equal(a.messages[0].command, "/claude:plugin " + op + " --scope project");
+    a.dispose();
+  }
+});
+
 test("Escape cancels Import and a mouse choice runs only its scope", () => {
   const f = fixture();
   const a = f.app;
@@ -362,7 +429,7 @@ test("Escape cancels Import and a mouse choice runs only its scope", () => {
   assert.equal(a.page, "root");
   assert.equal(a.messages.length, 0);
   f.key("enter");
-  const y = rowOf(f, "Import from User");
+  const y = rowOf(f, "User");
   click(f, 6, y);
   assert.equal(a.messages.length, 0);
   click(f, 6, y);
@@ -800,14 +867,16 @@ test("bulk automatic update actions reflect all-off, mixed, all-on, and empty sc
     a = f.app;
   a.go("market-bulk");
   const menu = a.items().filter((item) => /[Aa]utoupdate/.test(a.text(item)));
-  assert.equal(menu.length, 2);
-  assert.ok(menu.some((item) => a.text(item).includes("both scopes")));
-  menu.find((item) => a.text(item) === "Autoupdate · one scope").run();
+  assert.equal(menu.length, 1);
+  menu[0].run();
   const labels = () =>
     a
       .items()
       .map((item) => a.text(item))
       .filter((label) => /^(Enable|Disable) autoupdate/.test(label));
+  assert.deepEqual(labels(), ["Enable autoupdate (31)"]);
+  assert.equal(a.text(a.items()[0]), "Scope: (x) All  ( ) Project  ( ) User");
+  a.items()[0].shift(-1);
   assert.deepEqual(labels(), ["Enable autoupdate (15)"]);
   a.markets.find((m) => m.scope === "user").auto = true;
   assert.deepEqual(labels(), ["Enable autoupdate (14)", "Disable autoupdate (1)"]);
@@ -819,9 +888,14 @@ test("bulk automatic update actions reflect all-off, mixed, all-on, and empty sc
   a.items()
     .find((item) => /Autoupdate/.test(a.text(item)))
     .run();
+  assert.equal(a.target.scope, undefined);
+  a.items()[0].pick("user");
   assert.deepEqual(labels(), ["Disable autoupdate (15)"]);
   a.target.scope = "project";
   assert.deepEqual(labels(), ["Enable autoupdate (16)"]);
+  a.items()[0].pick("all");
+  assert.deepEqual(labels(), ["Enable autoupdate (16)", "Disable autoupdate (15)"]);
+  a.items()[0].pick("project");
   a.markets = a.markets.filter((m) => m.scope !== "project");
   assert.deepEqual(labels(), []);
   assert.ok(a.items().some((item) => a.text(item) === "No marketplaces in this scope"));
@@ -1097,14 +1171,24 @@ test("source actions use only the selected marketplace and scope", () => {
   a.execute();
   assert.equal(a.messages[0].error, true);
   a.back();
-  warm.sourceType = "path";
+  // Leave only Project with sources to fetch.
+  for (const plugin of a.plugins.filter((p) => p.scope === "user")) {
+    plugin.sourceType = "path";
+    plugin.remote = false;
+  }
   a.target.scope = "user";
   a.go("bulk");
-  assert.ok(a.items().some((item) => a.text(item) === "Fetch plugins · one scope"));
+  assert.ok(a.items().some((item) => a.text(item) === "Fetch plugins"));
   a.openOperation("fetch");
-  assert.equal(a.target.scope, "project");
+  assert.equal(a.target.scope, undefined);
+  assert.ok(a.items().find((item) => a.text(item) === "User").readOnly);
   assert.match(a.header(), /^Fetch/);
-  a.execute();
+  a.render();
+  f.key("end");
+  assert.equal(a.text(a.activeItems[a.cursor]), "Project");
+  f.key("home");
+  f.key("enter");
+  assert.equal(a.messages[0].command, "/claude:plugin fetch");
   assert.equal(a.plugins[2].remote, false);
   assert.match(a.messages[0].text, /^Fetched \d+ plugins?\.$/);
   a.dispose();
@@ -3630,14 +3714,15 @@ test("a removal from one configuration names what it uninstalled", () => {
   a.dispose();
 });
 
-test("a form for one scope opens on the scope that holds something", () => {
+test("bulk marketplace update defaults to All even if only Project has marketplaces", () => {
   const f = fixture("empty", 100, 32),
     a = f.app;
   a.openOperation("marketplace add", "acme/tools");
   a.target.scope = "project";
   a.execute();
   a.openOperation("marketplace update");
-  assert.equal(a.target.scope, "project");
+  assert.equal(a.target.scope, undefined);
+  assert.match(f.text(), /❯ All/);
   a.dispose();
 });
 
@@ -5076,13 +5161,28 @@ test("a bulk autoupdate Retry disappears once all matching marketplaces agree", 
   a.dispose();
 });
 
+test("failed recovery returns to Cancel and records only the affected scope", () => {
+  const f = fixture("failure");
+  const a = f.app;
+  a.incompatibleScopes.add("project");
+  for (const k of ["left", "down", "down", "enter", "enter", "right", "enter"]) f.key(k);
+  assert.equal(a.confirmRemoval, false);
+  assert.equal(a.messages[0].scope, "project");
+  assert.equal(a.messages[0].command, "/claude:plugin reset");
+  assert.equal(a.messages[0].intent.target.scope, undefined);
+  f.key("enter");
+  assert.equal(a.page, "operation");
+  assert.equal(a.messages.length, 1);
+  assert.ok(a.incompatibleScopes.has("project"));
+  a.dispose();
+});
+
 test("confirming a retried Reset returns to Messages and keeps the result open", () => {
   const f = fixture("failure", 60, 20);
   for (const k of ["left", "down", "down"]) f.key(k);
-  assert.match(f.text(), /❯ Reset · affected scopes/);
+  assert.match(f.text(), /❯ Reset/);
   for (const k of [
     "enter",
-    "end",
     "enter",
     "right",
     "enter",

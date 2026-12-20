@@ -106,8 +106,13 @@ try {
   await press(" ", "Effective: On · [user] Base", "restore inheritance");
   await press("\x1b", "❯ Autoapply", "return to Settings");
   await press("\x1b[B", "❯ Import", "focus Import");
-  await press("\r", "❯ Import from all scopes", "open Import choices");
+  await press("\r", "❯ All", "open Import choices");
   await press("\r", "Imported from Claude Code into both scopes.", "run the default Import");
+  await press("\x1b[B", "❯ Reset", "focus Reset");
+  await press("\r", "❯ All", "open Reset choices");
+  await press("\x1b[B", "❯ Project", "choose Project");
+  await press("\r", "Reset Project?", "preview Reset");
+  await press("\r", "❯ Project", "cancel Reset");
   process.stdout.write(
     shot.lines.join("\n") + "\nPASS prototype loaded and navigated inside real Pi\n",
   );

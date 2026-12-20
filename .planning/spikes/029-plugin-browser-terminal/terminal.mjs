@@ -77,6 +77,14 @@ function wordEdge(parts, caret, forward) {
 }
 const SOURCE_HINT = "owner/repo, Git URL, catalog URL or local path";
 const SOURCE_REQUIRED = "Enter a marketplace source.";
+const scopeChoices = [
+  ["all", "All"],
+  ["project", "Project"],
+  ["user", "User"],
+];
+const scopeMenu = (op, subject) =>
+  !subject &&
+  ["import", "reset", "update", "fetch", "reinstall", "marketplace update"].includes(op);
 const tabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
 const official = "claude-plugins-official";
 const summaries = {
@@ -340,7 +348,7 @@ export class BrowserPrototype {
   settleNotice() {
     if (!this.notice?.error) this.dismissNotice();
   }
-  notify(text, error = false, command = "", intent = null) {
+  notify(text, error = false, command = "", intent = null, scope = this.target.scope ?? "all") {
     this.dismissNotice();
     text = this.nameScope(text);
     this.notice = {
@@ -351,7 +359,7 @@ export class BrowserPrototype {
       id: "result-" + this.nextMessage++,
       text,
       error,
-      scope: this.target.scope || "all",
+      scope,
       command,
       intent,
       time: new Date().toISOString(),
@@ -808,11 +816,7 @@ export class BrowserPrototype {
       );
     if (this.tab < 5 && this.tabHasData())
       result.push({
-        ...this.choice(`Scope ${hint("^S")}`, this.scopes, tabs[this.tab], [
-          ["all", "All"],
-          ["project", "Project"],
-          ["user", "User"],
-        ]),
+        ...this.choice(`Scope ${hint("^S")}`, this.scopes, tabs[this.tab], scopeChoices),
         key: "ctrl+s",
       });
     // With no marketplace the list is empty, so the control that fills it takes the keyboard.
@@ -870,7 +874,7 @@ export class BrowserPrototype {
       ? "project"
       : "user";
   }
-  openOperation(operation, subject, allScopes = false) {
+  openOperation(operation, subject, allScopes = scopeMenu(operation, subject)) {
     this.target = {
       scope: subject?.installed
         ? subject.scope
@@ -884,11 +888,11 @@ export class BrowserPrototype {
       prune: true,
       dry: false,
     };
-    if (["fetch", "info --fetch"].includes(operation))
+    if (allScopes) this.target.scope = undefined;
+    else if (["fetch", "info --fetch"].includes(operation))
       this.target.scope =
         subject?.scope || this.plugins.find((p) => this.sourceAction(p))?.scope || "user";
-    if (!subject && !["fetch", "info --fetch"].includes(operation))
-      this.target.scope = this.busyScope(operation);
+    else if (!subject) this.target.scope = this.busyScope(operation);
     if (operation === "install" && Array.isArray(subject)) {
       const held = (scope) =>
         subject.every((p) => this.installations.has(`${this.pluginId(p)}:${scope}`));
@@ -900,7 +904,6 @@ export class BrowserPrototype {
             ? "project"
             : "user";
     }
-    if (allScopes) this.target.scope = undefined;
     this.go("operation", { operation, subject, allScopes });
     const scopes = this.recordScopes();
     if (!allScopes && !scopes.includes(this.target.scope)) this.target.scope = scopes[0];
@@ -1177,14 +1180,9 @@ export class BrowserPrototype {
         "Add marketplaces and plugins from Claude Code",
       ),
       this.action(
-        "Reset · affected scopes",
-        () => this.openOperation("reset", undefined, true),
-        "Preview which scopes need recovery",
-      ),
-      this.action(
-        "Reset · one scope",
+        "Reset",
         () => this.openOperation("reset"),
-        "Remove generated state and rebuild the chosen scope",
+        "Preview a rebuild from the existing configuration",
       ),
       this.action(
         "Reload now",
@@ -1465,23 +1463,7 @@ export class BrowserPrototype {
       ];
     if (this.page === "operation") {
       const op = this.operation();
-      if (op === "import") {
-        const from = (label, scope, description) =>
-          this.action(
-            label,
-            () => {
-              this.target.scope = scope;
-              d.allScopes = scope === undefined;
-              this.execute();
-            },
-            description,
-          );
-        return [
-          from("Import from all scopes", undefined, "Keep each item in its Claude Code scope"),
-          from("Import from Project", "project"),
-          from("Import from User", "user"),
-        ];
-      }
+      const chooseScope = scopeMenu(op, d.subject);
       const fixed = op === "bootstrap";
       if (op === "install" && d.subject?.blocked)
         return [
@@ -1495,7 +1477,10 @@ export class BrowserPrototype {
       const keptInstalled = !!held && this.layers(held).length > 1;
       // A form that names no plugin covers both configurations, or Local alone.
       const bulkForm = ["update", "reinstall"].includes(op) && !d.subject?.market;
-      const noSources = ["fetch", "info --fetch"].includes(op) && !this.sourceTargets().length;
+      const noSources =
+        !chooseScope &&
+        ["fetch", "info --fetch"].includes(op) &&
+        !this.sourceTargets(this.target.scope).length;
       return [
         ...(op === "install"
           ? [
@@ -1513,18 +1498,11 @@ export class BrowserPrototype {
                 "Download the official catalog.",
               ),
             ]
-          : d.allScopes
-            ? [
-                this.reference(
-                  op === "reset"
-                    ? `Scope${this.resetScopes().length === 1 ? "" : "s"}: ${this.scopeList(this.resetScopes())}`
-                    : "Scopes: Project and User",
-                  op === "reset" ? "Reset scopes that need recovery." : "",
-                ),
-                ...(["update", "reinstall"].includes(op) ? [this.bulkLayers()] : []),
-              ]
-            : [
-                ...this.options(
+          : chooseScope
+            ? this.scopeActions(op)
+            : d.allScopes
+              ? [this.reference("Scopes: Project and User")]
+              : this.options(
                   ![
                     "fetch",
                     "info --fetch",
@@ -1535,9 +1513,9 @@ export class BrowserPrototype {
                   ].includes(op) && !bulkForm,
                   this.recordScopes(),
                   this.recordLayers(),
-                ),
-                ...(bulkForm ? [this.bulkLayers()] : []),
-              ]),
+                )),
+        ...(chooseScope && (bulkForm || op === "reset") ? [this.reference(" ")] : []),
+        ...(bulkForm ? [this.bulkLayers()] : []),
         ...(["install", "update"].includes(op)
           ? [
               this.toggle("Partial (omit unsupported components)", "partial"),
@@ -1558,17 +1536,19 @@ export class BrowserPrototype {
         ...(Array.isArray(d.subject)
           ? [this.action(`Selected plugins (${d.subject.length})`, () => this.go("targets", d))]
           : []),
-        ...(noSources
-          ? [{ ...this.action("No sources need fetching in this scope", () => {}), readOnly: true }]
-          : [
-              this.action(
-                `${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
-                () =>
-                  ["uninstall", "marketplace remove", "reset"].includes(op)
-                    ? this.go("removal", d)
-                    : this.execute(),
-              ),
-            ]),
+        ...(chooseScope
+          ? []
+          : noSources
+            ? [this.reference("No sources need fetching in this scope")]
+            : [
+                this.action(
+                  `${this.operationLabel(op)}${Array.isArray(d.subject) ? ` ${d.subject.length} plugin${d.subject.length === 1 ? "" : "s"}` : ""}`,
+                  () =>
+                    ["uninstall", "marketplace remove"].includes(op)
+                      ? this.go("removal", d)
+                      : this.execute(),
+                ),
+              ]),
       ];
     }
     if (this.page === "targets")
@@ -1596,31 +1576,17 @@ export class BrowserPrototype {
           "update",
           ...(this.plugins.some((p) => this.sourceAction(p)) ? ["fetch"] : []),
           "reinstall",
-        ].flatMap((op) => [
-          this.action(this.operationLabel(op) + " plugins · one scope", () =>
-            this.openOperation(op),
-          ),
-          this.action(this.operationLabel(op) + " all plugins · both scopes", () =>
-            this.openOperation(op, undefined, true),
-          ),
-        ]),
+        ].map((op) =>
+          this.action(this.operationLabel(op) + " plugins", () => this.openOperation(op)),
+        ),
         this.action("Prune unused dependencies", () => this.openOperation("prune")),
       ];
     if (this.page === "market-bulk")
       return [
-        this.action("Update marketplaces · one scope", () =>
-          this.openOperation("marketplace update"),
-        ),
-        this.action("Update all marketplaces · both scopes", () =>
-          this.openOperation("marketplace update", undefined, true),
-        ),
-        this.action("Autoupdate · one scope", () => {
-          this.target = { scope: this.busyScope("marketplace autoupdate"), local: false };
-          this.go("market-auto");
-        }),
-        this.action("Autoupdate · both scopes", () => {
+        this.action("Update marketplaces", () => this.openOperation("marketplace update")),
+        this.action("Autoupdate", () => {
           this.target = { scope: undefined, local: false };
-          this.go("market-auto", { allScopes: true });
+          this.go("market-auto");
         }),
       ];
     if (this.page === "market-auto") {
@@ -1634,11 +1600,8 @@ export class BrowserPrototype {
       const on = declarations.filter((m) => m.auto).length,
         off = declarations.length - on;
       return [
-        ...(d.allScopes ? [this.reference("Scopes: Project and User")] : this.options(false)),
-        this.choice("Configurations", this.target, "local", [
-          [false, "All"],
-          [true, "Local only"],
-        ]),
+        this.choice("Scope", this.scopeFilter(), "scope", scopeChoices),
+        this.bulkLayers(),
         ...[false, true].flatMap((enabled) => {
           const count = enabled ? on : off;
           return count
@@ -1918,12 +1881,53 @@ export class BrowserPrototype {
     if (plugin.remote) return "Fetch";
     return plugin.sourceType === "git" && !plugin.pinned ? "Fetch" : null;
   }
-  sourceTargets() {
+  // Autoupdate filters two actions with live counts. Only the command omits scope for All.
+  scopeFilter() {
+    const target = this.target;
+    return {
+      get scope() {
+        return target.scope ?? "all";
+      },
+      set scope(value) {
+        target.scope = value === "all" ? undefined : value;
+      },
+    };
+  }
+  scopeActions(op) {
+    const allHint =
+      op === "import"
+        ? "Keep each item in its Claude Code scope"
+        : op === "reset" && this.incompatibleScopes.size === 1
+          ? "Only " + this.scopeList([...this.incompatibleScopes]) + " needs recovery"
+          : "";
+    return [
+      this.heading("Scope"),
+      ...scopeChoices.map(([key, label]) => {
+        const scope = key === "all" ? undefined : key;
+        if (op === "fetch" && !this.sourceTargets(scope).length)
+          return this.reference(label, "No sources need fetching in this scope");
+        return {
+          ...this.action(
+            label,
+            () => {
+              this.target.scope = scope;
+              this.detail.allScopes = !scope;
+              if (op === "reset") this.go("removal", this.detail);
+              else this.execute();
+            },
+            scope ? "" : allHint,
+          ),
+          scopeAction: true,
+        };
+      }),
+    ];
+  }
+  sourceTargets(scope) {
     const subject = this.detail?.subject;
     return this.plugins.filter(
       (p) =>
         this.sourceAction(p) &&
-        (!this.target.scope || p.scope === this.target.scope) &&
+        (!scope || p.scope === scope) &&
         (!subject ||
           (subject.market
             ? this.pluginId(p) === this.pluginId(subject)
@@ -2195,13 +2199,13 @@ export class BrowserPrototype {
       return {
         lines: [
           `Scope${this.resetScopes().length === 1 ? "" : "s"}: ${this.scopeList(this.resetScopes())}`,
+          t.keep ? "Keep saved plugin data." : "Delete saved plugin data before rebuilding.",
           ...this.resetScopes().flatMap((scope) =>
             [...this.declarations.values()]
               .filter((p) => p.scope === scope)
               .map((p) => `  Rebuild ${this.pluginId(p)} [${scope}]`),
           ),
           "Remove generated plugin state and rebuild from the existing configuration. Keep plugin and marketplace declarations.",
-          t.keep ? "Keep saved plugin data." : "Delete saved plugin data before rebuilding.",
           ...(this.resetScopes().some((scope) =>
             [...this.declarations.values()].some((p) => p.scope === scope),
           )
@@ -2407,9 +2411,11 @@ export class BrowserPrototype {
     const names = (list) => list.map((p) => p.name).join(", ");
     const sourceOperation = ["fetch", "info --fetch"].includes(op);
     const resetScopes = op === "reset" ? this.resetScopes() : [];
+    // A recovery can affect just one scope even when the command omitted --scope.
+    const resultScope = resetScopes.length === 1 ? resetScopes[0] : (t.scope ?? "all");
     let added;
     let targets = sourceOperation
-      ? this.sourceTargets()
+      ? this.sourceTargets(this.target.scope)
       : Array.isArray(subject)
         ? subject
         : subject?.market
@@ -2472,6 +2478,7 @@ export class BrowserPrototype {
     }
     if (this.failNext) {
       this.failNext = false;
+      if (this.page === "removal") this.confirmRemoval = false;
       const name =
         subject?.name ?? (Array.isArray(subject) && subject.length === 1 ? subject[0].name : "");
       this.notify(
@@ -2479,6 +2486,7 @@ export class BrowserPrototype {
         true,
         command,
         intent,
+        resultScope,
       );
       return;
     }
@@ -2865,7 +2873,7 @@ export class BrowserPrototype {
     } else if (op === "apply") {
       for (const scope of t.scope ? [t.scope] : ["project", "user"]) this.applyScope(scope);
     } else if (op === "reset") {
-      const idle = this.resetScopes().every(
+      const idle = resetScopes.every(
         (scope) =>
           !this.incompatibleScopes.has(scope) &&
           !this.markets.some((m) => m.scope === scope) &&
@@ -2880,8 +2888,8 @@ export class BrowserPrototype {
       if (idle) note = "Reset: nothing to change.";
       else {
         const waiting = new Set(this.reloadScopes);
-        const plugins = this.resetScopes().filter(rebuilt);
-        for (const scope of this.resetScopes()) {
+        const plugins = resetScopes.filter(rebuilt);
+        for (const scope of resetScopes) {
           this.applyScope(scope);
           this.incompatibleScopes.delete(scope);
           // A marketplace record alone asks for no reload (TUI-S57).
@@ -3090,6 +3098,7 @@ export class BrowserPrototype {
       command,
       // The message of a result can open what it names.
       named?.name ? { ...intent, detail: { ...intent.detail, subject: named } } : null,
+      resultScope,
     );
   }
   /** What a finished operation says: what it did, and to what. */
@@ -3199,6 +3208,7 @@ export class BrowserPrototype {
       return this.marketLabel(this.detail.market, (this.width ?? 100) - 5);
     if (this.page === "removal") {
       if (this.detail.operation === "clear messages") return "Clear all messages?";
+      if (this.detail.operation === "reset") return `Reset ${this.scopeList(this.resetScopes())}?`;
       const what =
         this.detail.subject?.name ||
         (this.target.scope ? this.scopeName(this.target.scope) : "affected scopes");
@@ -3334,8 +3344,8 @@ export class BrowserPrototype {
     } else if (reading) row = paged ? scrolling : "";
     else if (current?.readOnly)
       row = wide ? "↑ ↓ scroll · Home/End bounds" : "↑↓ scroll · Home/End";
-    else if (this.page === "operation" && this.detail.operation === "import")
-      row = `${arrows} · Enter import`;
+    else if (current.scopeAction)
+      row = `${arrows} · Enter ${this.operation() === "reset" ? "preview" : this.operation().split(" ").at(-1)}`;
     else if (this.page === "autoapply") row = "↑ ↓ scope · ← → column · Space/Enter change";
     else if (current?.choice) row = `${arrows} · ← → choose · Space/Enter next`;
     else if (this.page === "filters")

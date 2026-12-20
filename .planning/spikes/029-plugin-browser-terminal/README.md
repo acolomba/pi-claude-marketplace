@@ -161,11 +161,24 @@ Known on/off states expose one action that changes the current state. Marketplac
 updates and plugin enablement recalculate that action when the target scope
 changes. Boolean options use one checkbox.
 
-Settings has one Import menu. Select the action for all scopes, Project
-or User and press Enter. Escape returns to Settings without importing.
-The default action uses `/claude:plugin import` and keeps each marketplace
-and plugin in its Claude Code scope. The other actions add `--scope project`
-or `--scope user`. The prototype records the command and simulates the result.
+When a command supports both scopes, its menu opens on All, followed by
+Project and User. All omits `--scope`. Project and User add `--scope project`
+and `--scope user`, respectively. Escape goes back without running the command.
+
+In Settings, Import runs as soon as you press Enter on a scope. All keeps
+each marketplace and plugin in its Claude Code scope.
+
+Settings has one Reset entry. To preserve saved plugin data, toggle Keep
+data with Space before choosing a scope. Press Enter on the scope to preview
+the rebuild. All targets both scopes unless one needs recovery. In that case,
+All targets only that scope. The preview names the scopes and says whether
+Reset will delete saved data. Cancel has focus. Press Right and Enter to
+confirm. The prototype simulates the command and records the result in Messages.
+
+Bulk Update, Fetch and Reinstall also run when you press Enter on a scope.
+Set any options below the scope list first. In marketplace Autoupdate, the
+scope filters the counts for Enable and Disable. Each tab remembers its
+own scope filter separately.
 
 In Settings, open Autoapply. The rows show User and Project. The columns
 show Base and Local. Use the arrow keys to move between cells. Press
