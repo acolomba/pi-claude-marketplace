@@ -5721,3 +5721,18 @@ choices the current configuration format cannot express.
 
 Today `apply` reconciles a whole scope or both scopes. Until the planner
 and the command support these choices, Pending shows a read-only plan.
+
+## AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply
+
+Noted 2026-12-20 during the [Autoapply matrix review](sketches/MANIFEST.md) (TUI-S116).
+
+Extend `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]`
+so the browser can restore inheritance in any of the four configuration files.
+Keep `on` and `off` as explicit boolean values. With `inherit`, remove only
+the `autoapply` key from the selected file. If the key is already absent,
+leave the file alone. With no value, continue to show the settings.
+
+Report the effective value and its source using the existing precedence
+and project trust rules. For example, if User Base is On and Project Local
+is Off, clearing Project Local restores On when the other files inherit.
+If all four files inherit, the default is Off.
