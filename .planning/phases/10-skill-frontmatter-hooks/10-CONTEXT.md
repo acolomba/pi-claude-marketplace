@@ -97,6 +97,12 @@ Settled autonomously; they wait for the maintainer's review.
 - **R21, what the replay may arm.** The replay at `/reload` arms a skill's hooks only when the skill's last start in this session registered them and nothing ended them since. A start that registers nothing, and a disable, uninstall, or update of the plugin, each end every earlier start of that skill or plugin in the session file, whether or not hooks were registered at that moment. A change made by another Pi process is seen only through R20's digest and through the plugin's state at the reload (gone, disabled, or not trusted registers none): a named limit.
 - **R22, the clauses of D-RG10-01 that no test reaches** (the active hooks do not run for a child's events; a skill that an agent preloads registers none) each get a unit case where the code decides them, or a row in the validation file's "Behaviors with no scenario" with the reason, and one sentence in the compatibility page.
 
+### Ruling after the record field was built (R23)
+
+Settled autonomously on 2026-12-20; it waits for the maintainer's review.
+
+- **R23, a `hooks` value that cannot be stored.** A value that JSON cannot write (one that refers to itself through a YAML anchor, for example) is not stored in the skill record, and the install goes on as it did before this phase. The skill then starts no hooks (R11's path), and the install line of R12 names the value as one that is not a usable mapping. An install never fails because of a skill's `hooks` value.
+
 </decisions>
 
 <canonical_refs>
