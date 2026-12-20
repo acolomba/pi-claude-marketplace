@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 10
 current_phase_name: Skill Frontmatter Hooks
 status: executing
-stopped_at: Completed 10-02-PLAN.md
-last_updated: "2026-12-20T05:34:27.530Z"
+stopped_at: Completed 10-04-PLAN.md
+last_updated: "2026-12-20T06:13:34.751Z"
 last_activity: 2026-12-20
-last_activity_desc: Plan 10-02 complete (the staged skill record keeps the raw hooks); the full check of wave 1 is next, then plans 10-03 and 10-04, and the human verification of Phase 6 is still open
-state_head: 82b07e511b6ad3642f88b129385138035f9d16ee
+last_activity_desc: Plan 10-04 complete (skill discovery moved to domain/, after the R23 fix that lets a skill with a hooks value JSON cannot hold install); plan 10-03 and the full check of wave 2 are next, and the human verification of Phase 6 is still open
+state_head: 7c4655dd049503cf8d8faee7e18de4bca28520a1
 progress:
   total_phases: 17
   completed_phases: 8
   total_plans: 91
-  completed_plans: 78
+  completed_plans: 79
   percent: 47
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 10 — Skill Frontmatter Hooks
-Plan: 3 of 15
-Status: Executing (plans 10-01 and 10-02 of 15 complete; 10-03 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-20 — Plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
+Plan: 4 of 15
+Status: Executing (plans 10-01, 10-02, and 10-04 of 15 complete; 10-03 is next). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Plan 10-04 complete: skill discovery and the skill source frontmatter parse moved to `domain/` with no behavior change (D-RG10-05); before the move, the R23 fix lets a skill whose `hooks` value JSON cannot hold install with no `hooks` member in its record (questionable decisions 10.19 to 10.21). Before that, plan 10-02 complete: install keeps the raw `hooks` value of a skill's source frontmatter as the last member of the staged skill record, read before the substitution; a skill without hooks keeps its record line (questionable decisions 10.17, 10.18). Before that, plan 10-01 complete: every routed hook entry carries a required origin, set to the plugin origin by the flatten, with no change in how a hook runs (57 scripted test insertions; three projections kept out by the type check). Before that, Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
 
 Progress: [█████░░░░░] 47%
 
@@ -897,6 +897,7 @@ archived milestone artifacts.
 | Phase 09 P07 | 25min | 2 tasks | 5 files |
 | Phase 10 P01 | 12min | 1 tasks | 21 files |
 | Phase 10 P02 | 13min | 1 tasks | 4 files |
+| Phase 10 P04 | 25min | 2 tasks | 13 files |
 
 ## Decisions
 
@@ -1312,6 +1313,8 @@ archived milestone artifacts.
 - [Phase 09]: D-RG9-01 to D-RG9-04 recorded in PROJECT.md Key Decisions (three-cell rows, as built at ac140ddb); settled autonomously, pending the maintainer's review
 - [Phase 10]: D-RG10-03 applied in part: every routed hook entry carries a required origin; the flatten sets the frozen plugin origin, and dedupeHooks keeps the first copy origin through its spread (questionable decisions 10.15, 10.16; waits for the maintainer)
 - [Phase 10]: D-RG10-02 applied in part: install writes the raw hooks value of a skill's source frontmatter, whatever it is, into the staged record as its last member; a skill without the key, a degraded skill, and an earlier record have none (questionable decisions 10.17, 10.18; waits for the maintainer)
+- [Phase 10]: R23 applied: a skill hooks value that JSON cannot hold (a value that refers to itself, a BigInt) is left out of the staged record; the skill stages with the record line of a skill without hooks and the install goes on (questionable decision 10.19; waits for the maintainer)
+- [Phase 10]: D-RG10-05 applied: skill discovery and the skill source frontmatter parse moved to domain/skill-discovery.ts and domain/skill-source-frontmatter.ts with no behavior change; bridges/skills/types.ts re-exports DiscoveredSkill (questionable decisions 10.20, 10.21; waits for the maintainer)
 
 ### mcp-4 decisions
 
@@ -1727,8 +1730,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-20T05:34:23.140Z
-Stopped at: Completed 10-02-PLAN.md
+Last session: 2026-12-20T06:13:30.329Z
+Stopped at: Completed 10-04-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes
