@@ -12,21 +12,34 @@
 // one debug line, which names the skill and a reason and never a command, and
 // no failure leaves the starter (NFR-2).
 
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
+import { assertSafeName } from "../domain/name.ts";
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../persistence/state-io.ts";
-import { getAgentDir } from "../platform/pi-api.ts";
+import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
+import { assertPathInside } from "../shared/path-safety.ts";
 
 import { stagedResourcesDir } from "./skill-alias-state.ts";
+import {
+  appendSkillHooksEntry,
+  skillHooksDigest,
+  liveSkillStarts,
+  removeSkillStarts,
+  skillStartKey,
+  skillHooksEntriesSinceBoundary,
+} from "./skill-hooks-entry.ts";
 
 import type { HooksRouting } from "../bridges/hooks/index.ts";
+import type { HooksRuntime } from "../bridges/hooks/runtime.ts";
 import type { PluginInstallRecord } from "../persistence/state-io.ts";
-import type { ExtensionContext } from "../platform/pi-api.ts";
+import type { ExtensionAPI, ExtensionContext, SessionStartEvent } from "../platform/pi-api.ts";
 import type { Scope } from "../shared/types.ts";
+import type { LiveSkillStart, SkillHooksEntry, SkillIdentity } from "./skill-hooks-entry.ts";
 
 /** What one start of a skill's hooks needs from the skill's staged file. */
 export interface SkillHooksStart {
@@ -73,10 +86,15 @@ export interface SkillHookDependencies {
       >
     >;
   }>;
+  readonly readFile: (file: string) => Promise<string>;
   readonly getAgentDir: () => string;
 }
 
-const DEFAULT_DEPENDENCIES: SkillHookDependencies = { loadState, getAgentDir };
+const DEFAULT_DEPENDENCIES: SkillHookDependencies = {
+  loadState,
+  getAgentDir,
+  readFile: (file) => readFile(file, "utf8"),
+};
 
 type SkillHookState = Awaited<ReturnType<SkillHookDependencies["loadState"]>>;
 
@@ -172,14 +190,22 @@ function failedReason(error: unknown): string {
   return `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
 }
 
-/** One start in a known scope; its answer is as `startOnce`'s. */
+type StartResult =
+  | string
+  | {
+      scope: Scope;
+      marketplace: string;
+      plugin: string;
+      outcome: ReturnType<HooksRouting["startSkillHooks"]>;
+    };
 async function startInScope(
   start: SkillHooksStart,
   found: FoundScope,
   ctx: StarterContext,
   routing: StarterRouting,
   dependencies: SkillHookDependencies,
-): Promise<string | undefined> {
+  replay?: LiveSkillStart,
+): Promise<StartResult> {
   const end = (reason: string): string => {
     routing.endSkillHooks(found.scope, start.skill);
     return reason;
@@ -198,6 +224,13 @@ async function startInScope(
     return end(`no plugin of the ${found.scope} scope lists it`);
   }
 
+  if (
+    replay !== undefined &&
+    (owner.marketplace !== replay.marketplace || owner.pluginId !== replay.plugin)
+  ) {
+    return "the recorded plugin no longer owns the skill";
+  }
+
   const plugin = `${owner.pluginId}@${owner.marketplace}`;
   if (isRecordedButDisabled(owner.plugin)) {
     return end(`its plugin ${plugin} is disabled`);
@@ -213,55 +246,146 @@ async function startInScope(
     hooks: start.hooks,
     cwd: ctx.cwd,
     drops,
+    ...(replay === undefined ? {} : { spent: replay.spent }),
   });
-  return outcomeReason(start, plugin, outcome);
+  return { scope: found.scope, marketplace: owner.marketplace, plugin: owner.pluginId, outcome };
 }
 
-/** One start; its answer is the reason it registered nothing, if one is to be written. */
-async function startOnce(
-  start: SkillHooksStart,
-  ctx: StarterContext,
-  routing: StarterRouting,
-  dependencies: SkillHookDependencies,
-): Promise<string | undefined> {
-  const found = scopeOf(start, ctx, dependencies);
-  if (found === undefined) {
-    // No scope is known, so no earlier start of the skill can be named.
-    return "its file lies under no scope's staged skills directory";
-  }
+export interface SkillHookSession {
+  readonly starter: SkillHookStarter;
+  readonly sessionStart: (
+    event: SessionStartEvent,
+    ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted"> & {
+      readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getBranch">;
+    },
+  ) => Promise<void>;
+}
 
-  try {
-    return await startInScope(start, found, ctx, routing, dependencies);
-  } catch (error) {
-    routing.endSkillHooks(found.scope, start.skill);
-    return failedReason(error);
+function report(skill: string, reason: string | undefined): void {
+  if (reason !== undefined) {
+    hookDebugLog(`skill ${skill} starts no hooks: ${reason}`, "skill-hooks");
   }
 }
 
-/**
- * D-RG10-01: the starter of a typed or read skill's hooks over the hooks
- * routing. The input it gives the routing names the plugin as the plugin's
- * own hooks hydrate does, so a dedupe sees the same plugin.
- */
-export function createSkillHookStarter(
+/** D-RG10-02: Pi restores the session before it discovers extension skills. */
+export function createSkillHookSession(
+  pi: Pick<ExtensionAPI, "appendEntry">,
   routing: Pick<HooksRouting, "startSkillHooks" | "endSkillHooks" | "pluginHookDrops">,
+  changes: Pick<HooksRuntime["skillHookChanges"], "listen">,
   dependencies: SkillHookDependencies = DEFAULT_DEPENDENCIES,
-): SkillHookStarter {
+): SkillHookSession {
+  const starts = new Map<string, SkillIdentity>();
+
+  function record(change: Extract<SkillHooksEntry, { kind: "spent" | "removed" }>): void {
+    try {
+      if (change.kind === "spent" || removeSkillStarts(starts, change)) {
+        appendSkillHooksEntry(pi, change);
+      }
+    } catch {
+      hookDebugLog(`could not record ${change.kind} skill hooks entry`, "skill-hooks");
+    }
+  }
+
+  changes.listen(record);
+
+  async function startLive(start: SkillHooksStart, ctx: StarterContext): Promise<StartResult> {
+    const found = scopeOf(start, ctx, dependencies);
+    if (found === undefined) {
+      return "its file lies under no scope's staged skills directory";
+    }
+
+    try {
+      return await startInScope(start, found, ctx, routing, dependencies);
+    } catch (error) {
+      routing.endSkillHooks(found.scope, start.skill);
+      return failedReason(error);
+    }
+  }
+
+  async function replay(entry: LiveSkillStart, ctx: StarterContext): Promise<void> {
+    const { scope, skill } = entry;
+    if (scope === "project" && !ctx.isProjectTrusted()) {
+      report(skill, "Pi does not trust the project");
+      return;
+    }
+
+    const root = scope === "user" ? dependencies.getAgentDir() : path.join(ctx.cwd, ".pi");
+    assertSafeName(skill);
+    const directory = stagedResourcesDir(root, "skill");
+    const file = path.join(directory, skill, "SKILL.md");
+    await assertPathInside(directory, file, "staged skill");
+    const { frontmatter } = parseFrontmatter(await dependencies.readFile(file));
+    const start = skillHooksStartOf(skill, file, frontmatter);
+    if (start === undefined || skillHooksDigest(start.hooks) !== entry.digest) {
+      report(skill, "the staged hooks changed");
+      return;
+    }
+
+    const result = await startInScope(start, { scope, root }, ctx, routing, dependencies, entry);
+    if (typeof result === "string") {
+      report(skill, result);
+    } else {
+      report(skill, outcomeReason(start, `${result.plugin}@${result.marketplace}`, result.outcome));
+    }
+  }
+
   return {
-    async start(start, ctx) {
-      if (start === undefined) {
+    starter: {
+      async start(start, ctx) {
+        if (start === undefined) {
+          return;
+        }
+
+        try {
+          const result = await startLive(start, ctx);
+          if (typeof result === "string") {
+            report(start.skill, result);
+            return;
+          }
+
+          const { outcome, ...owner } = result;
+          const identity = { ...owner, skill: start.skill };
+          if (outcome.kind === "none") {
+            record({ kind: "removed", ...identity });
+            report(
+              start.skill,
+              outcomeReason(start, `${owner.plugin}@${owner.marketplace}`, outcome),
+            );
+            return;
+          }
+
+          appendSkillHooksEntry(pi, {
+            kind: "started",
+            ...identity,
+            digest: skillHooksDigest(start.hooks),
+          });
+          starts.set(skillStartKey(identity), identity);
+        } catch (error) {
+          report(start.skill, failedReason(error));
+        }
+      },
+    },
+    async sessionStart(event, ctx) {
+      const entries: readonly SkillHooksEntry[] = skillHooksEntriesSinceBoundary(
+        ctx.sessionManager.getBranch(),
+      );
+      starts.clear();
+      if (event.reason !== "reload") {
+        if (entries.some((entry) => entry.kind === "started")) {
+          appendSkillHooksEntry(pi, { kind: "boundary" });
+        }
+
         return;
       }
 
-      let reason: string | undefined;
-      try {
-        reason = await startOnce(start, ctx, routing, dependencies);
-      } catch (error) {
-        reason = failedReason(error);
-      }
-
-      if (reason !== undefined) {
-        hookDebugLog(`skill ${start.skill} starts no hooks: ${reason}`, "skill-hooks");
+      for (const entry of liveSkillStarts(entries)) {
+        starts.set(skillStartKey(entry), entry);
+        try {
+          // eslint-disable-next-line no-await-in-loop -- replay in start order so limits and routing order agree
+          await replay(entry, ctx);
+        } catch (error) {
+          report(entry.skill, failedReason(error));
+        }
       }
     },
   };
