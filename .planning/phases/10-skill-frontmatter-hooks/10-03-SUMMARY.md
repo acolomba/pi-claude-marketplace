@@ -262,3 +262,44 @@ Appended to `tmp/runtime-gaps-questionable-decisions.md` as 10.22 to 10.30:
 - Created files exist: `claude-hook-events.ts`, `skill-hooks.ts`, `skill-hook-overlay.ts`, and their three tests.
 - Commits b9edeabb and 80179b00 are ancestors of HEAD.
 - Acceptance criteria of both tasks: re-checked (count gate 35, `parseHooksConfig` calls `parseHooksConfigValue(parsed, "standard-file", ...)`, `PLUGIN_HOOK_ORIGIN` declared with `satisfies HookOrigin`, the cases named above pass, direct coverage 100%, fallow exit 0).
+
+## Follow-up fix: marketplace remove drops hooks at once (R24)
+
+Commit c1653f9b (`fix(hooks): drop a removed marketplace's plugin hooks at once`), after the plan closed, under ruling R24.
+
+### What changed
+
+- `removeMarketplace` (`orchestrators/marketplace/remove.ts`) takes a required `hooksRouting: Pick<HooksRouting, "rebuildRoutingTables" | "removePluginConfigFromCache">`, typed from `bridges/hooks/index.ts` (no plugin ledger import, so the BLOCK C `MARKETPLACE_LEDGERS` zone holds; `remove.ts` stays outside `NETWORK_SEAMS`). The cascade loop records each plugin whose hooks slot ran (`outcome.dropped.hooks` not empty). After the state lock, in a `finally` that covers every exit, `dropRemovedHooks` calls `removePluginConfigFromCache` for each such plugin, then `rebuildRoutingTables` once. A remove that took no hooks config rebuilds nothing. A routing throw is caught with one debug line (NFR-2).
+- Callers traced: the edge handler `makeRemoveHandler(deps, hooksRouting)` (wired in `edge/register.ts`) and `apply`'s `applyMarketplaceRemoves` (passes `opts.hooksRouting`). `reset` keeps its own sweep and drop; the import flow does not call `removeMarketplace`.
+- Scenario `Removing a marketplace stops the hooks of its plugins at once`, at the end of `features/hook/lifecycle.feature` (line 113). The feature description now also names the marketplace remove (same three lines, so no line citation moved; no `docs/` or `PROJECT.md` cites this file by line).
+- Unit cases in `test/orchestrators/marketplace/remove.test.ts` (`D-RG10-02:` titles): every unstaged plugin's routes dropped, then one rebuild; a marketplace with no installed plugin changes no route; a failed unstage drops the routes of the plugins whose hooks config left and keeps the others; a failed state save still drops the routes; a routing failure leaves the outcome as it was. The other callers' tests (edge handler, two architecture tests, one integration test) pass a routing.
+- No `docs/` page says that hooks stop at a reload after a marketplace remove, so no docs text changed.
+
+### Red record
+
+On HEAD 6e974b82, the new scenario failed at `Then the hooks record no runs`: the removed plugin's `guard` hook recorded a PreToolUse run on `echo after-remove`, in the same session, after the remove. Every earlier step passed (the hook ran before the remove; the remove reported `demo` uninstalled; the model's second turn ran its bash call).
+
+### Guard mutation
+
+Copied `remove.ts` to `tmp/red-run/`, replaced the `removePluginConfigFromCache` call in `dropRemovedHooks` with a no-op: the scenario failed at `Then the hooks record no runs`, and three unit cases failed (every-plugin drop, failed-unstage drop, failed-save drop). Restored from the copy; `cmp -s` matched.
+
+### Verify
+
+Scenario passed five runs in a row (adapter profile; not an MCP scenario, so the builtin profile does not run it). The remove, edge remove, apply, register, two architecture, hooks-lifecycle, and layer-remove integration tests passed 691 of 691. Direct coverage for the four changed sources exited 0. `npm run typecheck`, `npm run lint`, `npm run fallow`, and `npm run check:features` exited 0. The commit hook's `npm run check:commit` passed.
+
+### Deviations
+
+None. The brief's "rebuilds nothing or once" is answered as nothing (questionable 10.33).
+
+### Threat Flags
+
+None -- no security-relevant surface outside the plan's `<threat_model>` was introduced. The fix closes the T-10-08 gap that Issues Encountered reported: a removed plugin's hooks, its skills' hooks included, no longer stay routed after `marketplace remove` or `apply`'s marketplace-remove step.
+
+### Questionable decisions
+
+Appended to `tmp/runtime-gaps-questionable-decisions.md` as 10.31 to 10.34:
+
+- 10.31 A plugin whose unstage failed after its hooks config left loses its routes too.
+- 10.32 The routes go also when the state save fails (the drop runs in a `finally`).
+- 10.33 A remove that took no hooks config rebuilds nothing.
+- 10.34 The scenario lives in the hook lifecycle feature, whose description now names the marketplace remove.

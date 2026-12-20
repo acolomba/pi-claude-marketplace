@@ -1730,7 +1730,6 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
   open below the gate in `01-SECURITY.md`; D-RG1-01 to D-RG1-03 wait for
   review.
-- Phase 10: marketplace remove (and apply's marketplace-remove step) unstages a marketplace's plugins without removePluginConfigFromCache or a rebuild, so a removed plugin's hooks stay routed until /reload, and its skill hooks would too once 10-05 starts them; decide before a skill start ships (10-03-SUMMARY Issues Encountered, questionable decision 10.30)
 
 ## Session Continuity
 
