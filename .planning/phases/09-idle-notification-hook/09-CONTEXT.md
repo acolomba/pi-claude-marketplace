@@ -30,6 +30,7 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - The delay is 60 seconds. Claude Code's setting for it is undocumented and lives in a file that this extension does not read. Code takes the delay and the timer as parameters, so a test does not wait.
 - The clock starts at the run's end, before the `StopFailure` hooks of a failed run, as Claude Code's does. A key typed while the run is still open does not cancel it: the probe did not verify that case.
 - A background child that never reports its end holds the clock for the rest of the load. No hook runs, which is the safe side.
+- Amended 2026-12-20 after the second code review: a background run that started before a `/reload`, a session switch, or a resume does not hold the notice, because pi-subagents does not report it to the new load's bus. It announces a run only at launch, and it reports the runs that its new load restores only in its RPC `status` answer, which nothing gives when pi-subagents is not installed and which can leave runs out (20 top-level runs at most, a workflow's child under its `workflowKey`). A named gap of the companion (D-RG-02: no change to pi-subagents is suggested). Settled autonomously 2026-12-20, pending the maintainer's review.
 - The timer never keeps Pi alive.
 
 ### What the hook gets and gives (D-RG9-02)
