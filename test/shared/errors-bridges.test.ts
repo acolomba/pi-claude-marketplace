@@ -11,6 +11,7 @@ import {
   McpServerKeyCollisionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
+  SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
   UnsetPluginOptionError,
   WorkflowsUnstageRefusedError,
@@ -859,6 +860,26 @@ describe("ShellFormOptionReferenceError", () => {
           "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh ${user_config.mode}",
         plugin: "demo@fixtures",
         command,
+      },
+    );
+  });
+});
+
+describe("SkillHookDataReferenceError", () => {
+  test("D-RG10-03: states Claude Code's refusal of a skill hook that names the plugin data directory, and keeps the plugin", () => {
+    // act
+    const error = new SkillHookDataReferenceError("demo@fixtures");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, plugin: error.plugin },
+      {
+        name: "SkillHookDataReferenceError",
+        message:
+          "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is " +
+          "available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).",
+        plugin: "demo@fixtures",
       },
     );
   });

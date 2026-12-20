@@ -39,7 +39,9 @@ export interface HookEnvContext {
  * It leaves `skillDir` unset, so `${CLAUDE_SKILL_DIR}` stays literal.
  * `CLAUDE_PLUGIN_DATA` is the plugin's one data folder,
  * `<dataRoot>/<marketplace>/<plugin>`, the folder its skills, commands,
- * agents and MCP servers get and uninstall removes (HOOKDATA-01).
+ * agents and MCP servers get and uninstall removes (HOOKDATA-01). A skill's
+ * hook gets no `CLAUDE_PLUGIN_DATA`, and `planSpawn` refuses one that names
+ * it, so its `pluginData` is never used (D-RG10-03).
  */
 export function hookPathVars(
   entry: RoutingEntry,
@@ -97,6 +99,10 @@ export function hookPathVars(
  *
  * D-RG1-01: `CLAUDE_CODE_SESSION_ATTENDED` is never set or removed here, so an
  * inherited value reaches the hook unchanged.
+ *
+ * D-RG10-03: a skill's hook gets no `CLAUDE_PLUGIN_DATA`, as in Claude Code:
+ * an inherited or lane value is removed, and the data folder is not asked
+ * for.
  */
 export async function prepareHookEnv(
   entry: RoutingEntry,
@@ -105,15 +111,13 @@ export async function prepareHookEnv(
   extra?: NodeJS.ProcessEnv,
 ): Promise<NodeJS.ProcessEnv> {
   const vars = hookPathVars(entry, transCtx, loc);
-  // The shared builder's name checks and containment guard this path, so a
-  // hook can never name a folder outside the scope's data root.
-  await loc.pluginDataDir(entry.marketplace, entry.pluginId);
+  const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
-    CLAUDE_PLUGIN_DATA: vars.pluginData,
+    CLAUDE_PLUGIN_DATA: pluginData,
     ...Object.fromEntries(
       Array.from(entry.options.values, ([key, value]) => [hookOptionVariableName(key), value]),
     ),
@@ -124,6 +128,10 @@ export async function prepareHookEnv(
     CLAUDE_CODE_CHILD_SESSION: "1",
     CLAUDE_PID: String(process.pid),
   };
+
+  if (pluginData === undefined) {
+    delete env.CLAUDE_PLUGIN_DATA;
+  }
 
   if (transCtx.effort === undefined) {
     delete env.CLAUDE_EFFORT;
@@ -138,4 +146,21 @@ export async function prepareHookEnv(
   }
 
   return env;
+}
+
+// The plugin data folder that a plugin's own hook gets; a skill's hook gets
+// none (D-RG10-03).
+async function pluginDataOf(
+  entry: RoutingEntry,
+  vars: ClaudePluginVars,
+  loc: ScopedLocations,
+): Promise<string | undefined> {
+  if (entry.origin.kind === "skill") {
+    return undefined;
+  }
+
+  // The shared builder's name checks and containment guard this path, so a
+  // hook can never name a folder outside the scope's data root.
+  await loc.pluginDataDir(entry.marketplace, entry.pluginId);
+  return vars.pluginData;
 }

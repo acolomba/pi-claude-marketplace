@@ -2127,6 +2127,98 @@ for (const { onFailure, outcome } of [
   });
 }
 
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+test("D-RG10-03: spawns a skill hook with the plugin root and the project directory and no inherited CLAUDE_PLUGIN_DATA", async (t) => {
+  // arrange
+  const previous = process.env.CLAUDE_PLUGIN_DATA;
+  t.after(() => {
+    if (previous === undefined) {
+      Reflect.deleteProperty(process.env, "CLAUDE_PLUGIN_DATA");
+    } else {
+      process.env.CLAUDE_PLUGIN_DATA = previous;
+    }
+  });
+  process.env.CLAUDE_PLUGIN_DATA = "/inherited/data";
+  const caseRoot = await makeCaseRoot(t, "dispatch-exec-skill-env-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const entry = { ...makeEntry(caseRoot, { command: "guard" }), origin: SKILL_ORIGIN };
+
+  // act
+  const pendingOutcome = dispatchHookExec(
+    entry,
+    { toolName: "bash", input: {} },
+    makeContext(caseRoot),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  const call = await processBoundary.spawned;
+  await processChild.close(0);
+  const hookOutcome = await pendingOutcome;
+
+  // assert
+  const environment = call.options.env ?? {};
+  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(
+    {
+      root: environment.CLAUDE_PLUGIN_ROOT,
+      projectDir: environment.CLAUDE_PROJECT_DIR,
+      data: Object.hasOwn(environment, "CLAUDE_PLUGIN_DATA"),
+    },
+    { root: path.join(caseRoot, "plugin"), projectDir: caseRoot, data: false },
+  );
+});
+
+const SKILL_DATA_REFUSAL_MESSAGE =
+  "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available " +
+  "for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).";
+
+test("D-RG10-03: fails a skill hook that names the plugin data directory as a run failure without spawning it", async (t) => {
+  // arrange
+  const caseRoot = await makeCaseRoot(t, "dispatch-exec-skill-data-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const entry = {
+    ...makeEntry(caseRoot, { command: 'echo "${CLAUDE_PLUGIN_DATA}"' }),
+    origin: SKILL_ORIGIN,
+  };
+
+  // act
+  const pendingOutcome = dispatchHookExec(
+    entry,
+    { toolName: "bash", input: {} },
+    makeContext(caseRoot),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  // A spawned child ends at once, so a wrong spawn fails the case and never hangs it.
+  const spawned = await Promise.race([
+    pendingOutcome.then(() => false),
+    processBoundary.spawned.then(() => true),
+  ]);
+  if (spawned) {
+    await processChild.close(0);
+  }
+
+  const hookOutcome = await pendingOutcome;
+
+  // assert
+  assert.deepStrictEqual(hookOutcome, {
+    kind: "noop",
+    failure: { kind: "run", error: SKILL_DATA_REFUSAL_MESSAGE },
+  });
+  assert.deepStrictEqual(processBoundary.calls, []);
+});
+
 test("blocks a hook that exits 1 when onFailure is block", async (t) => {
   // act
   const hookOutcome = await dispatchDriven(

@@ -13,6 +13,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HookDispatchContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { TestContext } from "node:test";
 
 test("applies every SessionStart environment precedence layer", async (t) => {
@@ -704,3 +705,81 @@ for (const { inherited, expected } of [
     assert.deepStrictEqual({ ...process.env }, processBefore);
   });
 }
+
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+for (const inherited of [undefined, "", "/inherited/data"]) {
+  test(`D-RG10-03: gives a skill hook the plugin root and the project directory but no CLAUDE_PLUGIN_DATA over inherited ${JSON.stringify(inherited)}`, async (t) => {
+    // arrange
+    inheritEnvironment(t, { CLAUDE_PLUGIN_DATA: inherited });
+    const processBefore = { ...process.env };
+    const entry = { ...optionEntry(resolveOptions(undefined)), origin: SKILL_ORIGIN };
+    const locations = locationsFor("project", "/scope/project-variables");
+
+    // act
+    const environment = await prepareHookEnv(entry, VARIABLE_CONTEXT, locations, {
+      CLAUDE_PLUGIN_DATA: "/lane/data",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      ownValues(environment, ["CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"]),
+      {
+        CLAUDE_PLUGIN_ROOT: "/plugins/plugin-options",
+        CLAUDE_PROJECT_DIR: "/work/project-variables",
+      },
+    );
+    assert.deepStrictEqual({ ...process.env }, processBefore);
+  });
+}
+
+test("D-RG10-03: asks for the plugin data directory of a plugin hook and not of a skill hook", async () => {
+  // arrange
+  const asked: string[][] = [];
+  const locations = {
+    ...locationsFor("project", "/scope/project-variables"),
+    pluginDataDir: (marketplace: string, plugin: string): Promise<string> => {
+      asked.push([marketplace, plugin]);
+      return Promise.resolve("/asked");
+    },
+  } satisfies ScopedLocations;
+  const pluginEntry = optionEntry(resolveOptions(undefined));
+
+  // act
+  const skillEnvironment = await prepareHookEnv(
+    { ...pluginEntry, origin: SKILL_ORIGIN },
+    VARIABLE_CONTEXT,
+    locations,
+  );
+  const askedForSkill = asked.length;
+  const pluginEnvironment = await prepareHookEnv(pluginEntry, VARIABLE_CONTEXT, locations);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      askedForSkill,
+      asked,
+      skillData: Object.hasOwn(skillEnvironment, "CLAUDE_PLUGIN_DATA"),
+      pluginData: pluginEnvironment.CLAUDE_PLUGIN_DATA,
+    },
+    {
+      askedForSkill: 0,
+      asked: [["catalog", "plugin-options"]],
+      skillData: false,
+      pluginData: path.join(
+        "/scope/project-variables",
+        ".pi",
+        "pi-claude-marketplace",
+        "data",
+        "catalog",
+        "plugin-options",
+      ),
+    },
+  );
+});

@@ -349,3 +349,21 @@ export class ShellFormOptionReferenceError extends Error {
     this.command = command;
   }
 }
+
+/**
+ * D-RG10-03: a skill hook's command or an argument of it names
+ * `${CLAUDE_PLUGIN_DATA}`, which only a plugin's own hooks get, so it is not
+ * run. `plugin` is `<plugin>@<marketplace>`. The text is Claude Code's
+ * 2.1.348, verbatim.
+ */
+export class SkillHookDataReferenceError extends Error {
+  readonly plugin: string;
+  constructor(plugin: string) {
+    super(
+      "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is " +
+        "available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).",
+    );
+    this.name = "SkillHookDataReferenceError";
+    this.plugin = plugin;
+  }
+}

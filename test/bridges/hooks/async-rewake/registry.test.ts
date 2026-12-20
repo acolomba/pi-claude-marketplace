@@ -3181,6 +3181,104 @@ test("spawns an async-rewake hook with Claude's path variables filled in", async
   }
 });
 
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+test("D-RG10-03: spawns a skill's async-rewake hook with the plugin root and the project directory and no inherited CLAUDE_PLUGIN_DATA", async (t) => {
+  // arrange
+  const previous = process.env.CLAUDE_PLUGIN_DATA;
+  t.after(() => {
+    if (previous === undefined) {
+      Reflect.deleteProperty(process.env, "CLAUDE_PLUGIN_DATA");
+    } else {
+      process.env.CLAUDE_PLUGIN_DATA = previous;
+    }
+  });
+  process.env.CLAUDE_PLUGIN_DATA = "/inherited/data";
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-skill-env-"));
+  shutdownInMemoryChildren(runtime);
+  const locations = locationsFor("project", root);
+  const entry = { ...createEntry(root), origin: SKILL_ORIGIN };
+  const context = createContext(root, "session-skill-env", true);
+  const pi = createPi();
+  const environments: NodeJS.ProcessEnv[] = [];
+  const spawnImpl = ((
+    _command: string,
+    _args: readonly string[],
+    options: SpawnOptions,
+  ): ChildProcess => {
+    environments.push(options.env ?? {});
+    throw new Error("the case stops at the spawn boundary");
+  }) as NonNullable<SpawnDeps["spawnImpl"]>;
+
+  try {
+    // act
+    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+      spawnImpl,
+      dispatchId: () => "dispatch-skill-env",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      environments.map((environment) => ({
+        root: environment.CLAUDE_PLUGIN_ROOT,
+        projectDir: environment.CLAUDE_PROJECT_DIR,
+        data: Object.hasOwn(environment, "CLAUDE_PLUGIN_DATA"),
+      })),
+      [{ root: path.join(root, "plugin-source"), projectDir: root, data: false }],
+    );
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data directory", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-skill-data-"));
+  shutdownInMemoryChildren(runtime);
+  const locations = locationsFor("project", root);
+  const entry = {
+    ...createEntry(root, {
+      handlerDecl: {
+        type: "command",
+        command: "${CLAUDE_PLUGIN_ROOT}/bin/scan",
+        args: ["--data=${CLAUDE_PLUGIN_DATA}"],
+        asyncRewake: true,
+      },
+    }),
+    origin: SKILL_ORIGIN,
+  };
+  const context = createContext(root, "session-skill-data", true);
+  const pi = createPi();
+  const spawnCalls: string[] = [];
+  const spawnImpl = ((command: string): ChildProcess => {
+    spawnCalls.push(command);
+    throw new Error("the case stops at the spawn boundary");
+  }) as NonNullable<SpawnDeps["spawnImpl"]>;
+
+  try {
+    // act
+    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+      spawnImpl,
+      dispatchId: () => "dispatch-skill-data",
+    });
+
+    // assert
+    assert.deepStrictEqual(spawnCalls, []);
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
 test(
   "keeps a main-session hook running when its PID table write fails",
   { concurrency: false },
