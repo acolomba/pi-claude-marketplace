@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
-import { type RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import {
+  PLUGIN_HOOK_ORIGIN,
+  type RoutingEntry,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   agentEndCacheHandler,
@@ -113,6 +116,7 @@ function stopEntry(pluginId: string, asyncRewake = false): RoutingEntry {
       ...(asyncRewake ? { asyncRewake: true } : {}),
     },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

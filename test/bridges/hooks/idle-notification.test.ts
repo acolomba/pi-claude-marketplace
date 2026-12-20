@@ -9,6 +9,7 @@ import {
   startUnrefIdleTimer,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { readHooksJson } from "../../../extensions/pi-claude-marketplace/bridges/hooks/stage.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
@@ -170,6 +171,7 @@ function notificationHook(rawMatcher: string, pluginId: string): RoutingEntry {
     scope: "user",
     handlerDecl: { type: "command", command: `notify-${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     resolvedSource: asAbsolutePluginRoot("/test/notify-root"),
     options: resolveOptions(undefined),
     ifPredicate: MATCH_ALL_IF,

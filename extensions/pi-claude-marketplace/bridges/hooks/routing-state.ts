@@ -87,7 +87,16 @@ export interface RoutingEntry {
    * `prepareHookEnv` exports as `CLAUDE_PLUGIN_OPTION_<KEY>`.
    */
   readonly options: ResolvedOptions;
+  /**
+   * D-RG10-03: where the hook was declared. A field of the entry, not a map
+   * beside it, because `dedupeHooks` builds new entries and its spread must
+   * carry the origin.
+   */
+  readonly origin: { readonly kind: "plugin" };
 }
+
+/** D-RG10-03: the origin of a hook that a plugin's hooks files declare. */
+export const PLUGIN_HOOK_ORIGIN: RoutingEntry["origin"] = Object.freeze({ kind: "plugin" });
 
 /**
  * One plugin's parsed hooks config as held in `parsedConfigCache`. Exported

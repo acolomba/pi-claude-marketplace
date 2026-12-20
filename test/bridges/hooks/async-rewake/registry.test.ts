@@ -23,6 +23,7 @@ import {
   spawnAndRegister,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import { buildPayload } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { buildTranslationContext } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -916,6 +917,7 @@ function createEntry(root: string, overrides: EntryOverrides = {}): RoutingEntry
         rewakeSummary: "scan complete",
       } satisfies RoutingEntry["handlerDecl"]),
     declarationIndex: 3,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;

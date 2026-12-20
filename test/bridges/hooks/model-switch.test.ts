@@ -9,6 +9,7 @@ import {
   modelSelectHandlerFor,
   resumeModelSwitchFor,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -124,6 +125,7 @@ function switchEntry(pluginId: string, rawMatcher = ""): RoutingEntry {
     rawMatcher,
     handlerDecl: { type: "command", command: `echo ${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

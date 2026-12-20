@@ -13,6 +13,7 @@ import {
   sendDueFollowUpContext,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -52,6 +53,7 @@ function guardEntry(): RoutingEntry {
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: GUARD_COMMAND },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

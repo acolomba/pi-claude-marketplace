@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -56,6 +57,7 @@ function routingEntry(pluginId: string, declarationIndex: number): RoutingEntry 
     rawMatcher: "",
     handlerDecl: { type: "command", command: `echo ${pluginId}` },
     declarationIndex,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };

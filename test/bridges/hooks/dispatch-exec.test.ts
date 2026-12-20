@@ -11,6 +11,7 @@ import { mock, verify } from "strong-mock";
 
 import { dispatchHookExec } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -171,6 +172,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
       asyncRewake: false,
     },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -539,6 +541,7 @@ function makeEntry(
     rawMatcher: "",
     handlerDecl,
     declarationIndex: 4,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

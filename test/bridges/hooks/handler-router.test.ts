@@ -8,6 +8,7 @@ import {
   routeHookHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { RUNNABLE_HANDLER_TYPES } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -35,6 +36,7 @@ function routingEntry(pluginId: string, handlerDecl: HookHandlerEntry): RoutingE
     rawMatcher: "",
     handlerDecl,
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

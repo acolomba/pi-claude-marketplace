@@ -110,6 +110,7 @@ import { claudeSessionStartSource } from "./payloads/session-start.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import {
   createRoutingStateOperations,
+  PLUGIN_HOOK_ORIGIN,
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
   type PendingPromptContext,
@@ -734,6 +735,7 @@ function pushGroupHandlers(
       rawMatcher,
       handlerDecl,
       declarationIndex,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: cacheEntry.ifPredicates.get(key) ?? MATCH_ALL_IF,
       options: cacheEntry.options,
     });

@@ -28,6 +28,7 @@ import { saveHookOutput } from "../../../extensions/pi-claude-marketplace/bridge
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { readHooksJson } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import {
+  PLUGIN_HOOK_ORIGIN,
   createRoutingStateOperations,
   type RoutingEntry,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -492,6 +493,7 @@ test(
       rawMatcher: "Bash",
       handlerDecl: { type: "command", command: "router-child", asyncRewake: true },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: MATCH_ALL_IF,
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -3014,6 +3016,7 @@ test("registered handlers give stop_hook_active to the Stop hooks of the woken r
       rawMatcher: "",
       handlerDecl: { type: "command", command: "stop-hook" },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: MATCH_ALL_IF,
       options: resolveOptions(undefined),
     },
@@ -3278,6 +3281,33 @@ test("rebuildRoutingTables ignores prompt and Stop matcher text on every rebuild
     ],
   ]);
   assert.deepStrictEqual(second, first);
+});
+
+test("names the plugin as the origin of each flattened hook (D-RG10-03)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const config: HooksConfig = {
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "pre" }] }],
+    Stop: [{ hooks: [{ type: "command", command: "stop" }] }],
+  };
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "demo",
+    asAbsolutePluginRoot("/router/user/demo"),
+    config,
+    new Map(),
+  );
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).rebuildRoutingTables();
+  const origins = (["PreToolUse", "Stop"] as const).map((event) =>
+    runtime.getRoutingBucket(event).map((entry) => entry.origin),
+  );
+
+  // assert
+  assert.deepStrictEqual(origins, [[{ kind: "plugin" }], [{ kind: "plugin" }]]);
 });
 
 test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a command name", () => {
@@ -4400,6 +4430,7 @@ test("separate runtimes keep their current callbacks live and route through thei
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: `run-${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   });
@@ -4477,6 +4508,7 @@ function setMatchAllToolBuckets(runtime: HooksRuntime, cwd: string): void {
         rawMatcher: "*",
         handlerDecl: { type: "command", command: "guard" },
         declarationIndex: 0,
+        origin: PLUGIN_HOOK_ORIGIN,
         ifPredicate: MATCH_ALL_IF,
         options: resolveOptions(undefined),
       },
@@ -7152,6 +7184,7 @@ function routeEntry(
     rawMatcher,
     handlerDecl: { type: "command", command: `run-${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };

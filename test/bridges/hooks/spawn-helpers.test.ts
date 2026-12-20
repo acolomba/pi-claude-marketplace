@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import {
   planSpawn,
   serializeWithTruncation,
@@ -34,6 +35,7 @@ function execEntry(command: string, args: readonly unknown[]): RoutingEntry {
     rawMatcher: "",
     handlerDecl: { type: "command", command, args: [...args] },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };
@@ -315,6 +317,7 @@ describe("planSpawn", () => {
         shell: "/bin/zsh",
       },
       declarationIndex: 4,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -346,6 +349,7 @@ describe("planSpawn", () => {
         args: [],
       },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -376,6 +380,7 @@ describe("planSpawn", () => {
         command: "printf '%s' \"$PROMPT\"",
       },
       declarationIndex: 2,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -407,6 +412,7 @@ describe("planSpawn", () => {
         shell: "/bin/bash",
       },
       declarationIndex: 7,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -436,6 +442,7 @@ describe("planSpawn", () => {
         type: "prompt",
       },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -467,6 +474,7 @@ describe("planSpawn", () => {
         args: ["--probe"],
       },
       declarationIndex: 9,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;

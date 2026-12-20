@@ -16,6 +16,7 @@ import {
   MATCH_ALL_IF,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   parseMatcher,
@@ -194,6 +195,7 @@ function createRoutingEntry(input: {
       asyncRewake: input.asyncRewake ?? false,
     },
     declarationIndex: input.declarationIndex,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: input.ifPredicate ?? MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -324,6 +326,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -343,6 +346,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(npm test)",
       },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(npm test)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -362,6 +366,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 2,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -381,6 +386,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 3,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;

@@ -5,6 +5,7 @@ import {
   onFailureBlock,
   type HookExitFacts,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/on-failure.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -40,6 +41,7 @@ function guardEntry(
     rawMatcher: "",
     handlerDecl: { type: "command", command: COMMAND, ...handler },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };

@@ -8,6 +8,7 @@ import {
   createForkHookObserver,
   runObservedSubagentStop,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -44,6 +45,7 @@ function runtimeOf(buckets: Partial<Record<ObservedEvent, readonly string[]>>): 
         rawMatcher: "",
         handlerDecl: { type: "command", command: `record ${pluginId}` },
         declarationIndex: 0,
+        origin: PLUGIN_HOOK_ORIGIN,
         ifPredicate: MATCH_ALL_IF,
         options: resolveOptions(undefined),
       })),

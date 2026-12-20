@@ -6,6 +6,7 @@ import {
   hookPathVars,
   prepareHookEnv,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/hook-env.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -66,6 +67,7 @@ test("applies every SessionStart environment precedence layer", async (t) => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 4,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -182,6 +184,7 @@ test("omits event-specific keys while preserving a user-scope inherited key", as
     rawMatcher: "shutdown",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 7,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -261,6 +264,7 @@ test("restores exact process properties after an unsafe plugin name is refused",
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 9,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -312,6 +316,7 @@ test("gives the three path values that the hook environment exports", async () =
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true", args: [] },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -361,6 +366,7 @@ test("names the session variables by the hook-facing session and the env file by
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -421,6 +427,7 @@ function optionEntry(options: RoutingEntry["options"]): RoutingEntry {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options,
   };
