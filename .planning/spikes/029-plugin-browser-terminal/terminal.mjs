@@ -77,7 +77,7 @@ function wordEdge(parts, caret, forward) {
 }
 const SOURCE_HINT = "owner/repo, Git URL, catalog URL or local path";
 const SOURCE_REQUIRED = "Enter a marketplace source.";
-const tabs = ["Browse", "Installed", "Marketplaces", "Changes", "Messages", "Settings"];
+const tabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
 const official = "claude-plugins-official";
 const summaries = {
   formatter: "Format files using project conventions.",
@@ -268,8 +268,6 @@ export class BrowserPrototype {
     this.selected = new Set();
     this.messages = [];
     this.nextMessage = 0;
-    this.pending = ["project"];
-    this.excludedChanges = new Set();
     this.reloadScopes = new Set();
     this.autoapply = {};
     this.target = {
@@ -288,9 +286,8 @@ export class BrowserPrototype {
     this.failNext = false;
     this.events = [];
     this.logo = process.env.PI_BROWSER_LOGO === "octant" ? octants : braille;
-    if (scenario === "changes") {
+    if (scenario === "pending" || scenario === "changes") {
       this.tab = 3;
-      this.pending.push("user");
       this.declarations.get("tool-10@marketplace-10:project").enabled = false;
       this.declarations.get("formatter@marketplace-01:user").enabled = false;
     }
@@ -320,7 +317,6 @@ export class BrowserPrototype {
       this.installations.clear();
       this.declarations.clear();
       this.selectedMarkets.clear();
-      this.pending = [];
     }
   }
   get query() {
@@ -346,12 +342,6 @@ export class BrowserPrototype {
   }
   notify(text, error = false, command = "", intent = null) {
     this.dismissNotice();
-    // A change resolved elsewhere must start checked if it ever arises again.
-    if (this.excludedChanges.size) {
-      const pending = new Set(this.pendingPlan().map((change) => change.key));
-      for (const key of this.excludedChanges)
-        if (!pending.has(key)) this.excludedChanges.delete(key);
-    }
     text = this.nameScope(text);
     this.notice = {
       text: error && intent && !intent.noRetry ? `${text} See Messages.` : text,
@@ -414,12 +404,13 @@ export class BrowserPrototype {
   }
   /** Whether the tab holds anything that a scope or a search could narrow. */
   tabHasData() {
+    if (this.tab === 3) return this.reloadScopes.size > 0 || this.pendingPlan().length > 0;
     return (
       [
         this.plugins.length,
         this.installations.size,
         this.markets.length,
-        this.pending.length + this.reloadScopes.size,
+        0,
         this.messages.length,
         1,
       ][this.tab] > 0
@@ -1156,7 +1147,7 @@ export class BrowserPrototype {
           id: `${m.name}:${m.scope}`,
           descriptionIndent: 2,
         }));
-    if (this.tab === 3) return this.changeItems();
+    if (this.tab === 3) return this.pendingItems();
     if (this.tab === 4)
       return this.filtered(this.messages).map((m) => ({
         id: "message:" + m.id,
@@ -1825,7 +1816,7 @@ export class BrowserPrototype {
         ]),
         this.keys("Actions", [
           "i install the Browse selection",
-          "In Changes, Apply skips unchecked items",
+          "Pending shows what Apply will change",
           "Ctrl+R reload after changes",
           "? this help",
         ]),
@@ -2001,92 +1992,63 @@ export class BrowserPrototype {
     }
     return operation;
   }
-  /** A pending operation belongs to one installation in one scope. */
+  /** Compare installed records with the merged declarations in each visible scope. */
   pendingPlan(scope = "all") {
     const plan = [];
-    const add = (id, plugin, operation) =>
-      plan.push({
-        id,
-        key: `${operation}:${id}`,
-        scope: plugin.scope,
-        label: `${operation} ${this.pluginId(plugin)}`,
-      });
-    for (const s of ["project", "user"]) {
-      if (!this.pending.includes(s) || (scope !== "all" && scope !== s)) continue;
+    const add = (plugin, operation) =>
+      plan.push({ scope: plugin.scope, label: `${operation} ${this.pluginId(plugin)}` });
+    for (const s of scope === "all" ? ["project", "user"] : [scope]) {
       for (const [id, p] of this.declarations) {
         if (p.scope !== s) continue;
         const record = this.installations.get(id);
-        if (!record) add(id, p, "Install");
-        else if (record.enabled !== p.enabled) add(id, p, p.enabled ? "Enable" : "Disable");
+        if (!record) add(p, "Install");
+        else if (record.enabled !== p.enabled) add(p, p.enabled ? "Enable" : "Disable");
       }
       for (const [id, p] of this.installations)
-        if (p.scope === s && !this.declarations.has(id)) add(id, p, "Uninstall");
+        if (p.scope === s && !this.declarations.has(id)) add(p, "Uninstall");
     }
     return plan;
   }
-  changeItems() {
-    const plan = this.pendingPlan(this.scopes.Changes);
-    const selected = plan.filter(({ key }) => !this.excludedChanges.has(key));
+  pendingItems() {
+    const plan = this.pendingPlan(this.scopes.Pending);
     const rows = [];
     if (plan.length) {
-      const scopes = [...new Set(selected.map((change) => change.scope))];
+      const scopes = [...new Set(plan.map((item) => item.scope))];
       const label =
-        selected.length < plan.length
-          ? "Apply selected changes"
-          : scopes.length === 1
-            ? `Apply ${this.scopeList(scopes)} changes`
-            : "Apply all pending changes";
-      const title = `${label} (${selected.length} of ${plan.length})`;
+        scopes.length === 1
+          ? `Apply ${this.scopeList(scopes)} changes`
+          : "Apply all pending changes";
       rows.push({
-        ...(selected.length
-          ? this.action(title, () => this.applySelectedChanges(plan, selected, scopes))
-          : { ...this.reference(title), dim: true }),
-        id: "change:apply",
+        ...this.action(label, () => {
+          if (scopes.length === 2) return this.openOperation("apply", undefined, true);
+          const [scope] = scopes;
+          this.target.scope = scope;
+          this.applyScope(scope);
+          this.notify(
+            `Applied the changes of ${this.scopeName(scope)}. Reload to activate.`,
+            false,
+            `/claude:plugin apply --scope ${scope}`,
+          );
+        }),
+        id: "pending:apply",
       });
-      for (const { key, label, scope } of plan) {
-        const checked = !this.excludedChanges.has(key);
-        rows.push({
-          ...this.action(`[${checked ? "x" : " "}] ${label} ${this.scopeTag(scope)}`, () => {
-            if (checked) this.excludedChanges.add(key);
-            else this.excludedChanges.delete(key);
-          }),
-          id: key,
-          checked,
-        });
-      }
+      for (const { label, scope } of plan)
+        rows.push(this.reference(`${label} ${this.scopeTag(scope)}`));
     }
     if (this.reloadScopes.size) {
-      if (!plan.length) rows.push(this.reference("No pending changes."));
+      if (!plan.length) rows.push(this.reference(this.emptyText()));
       rows.push({
         ...this.action("Reload now", () => this.reload(), "Activate applied changes in Pi"),
-        id: "change:reload",
+        id: "pending:reload",
       });
     }
     return rows;
   }
-  applySelectedChanges(plan, selected, scopes) {
-    const ids = new Set(selected.map(({ id }) => id));
-    const partial = plan.some(({ scope, id }) => scopes.includes(scope) && !ids.has(id));
-    if (!partial && scopes.length === 2) return this.openOperation("apply", undefined, true);
-    this.target.scope = scopes.length === 1 ? scopes[0] : undefined;
-    for (const scope of scopes) this.applyScope(scope, partial ? ids : undefined);
-    // The CLI can apply whole scopes only. A subset has no corresponding command.
-    const count = selected.length;
-    this.notify(
-      partial
-        ? `Applied ${count} selected change${count === 1 ? "" : "s"}. Reload to activate.`
-        : `Applied the changes of ${this.scopeName(scopes[0])}. Reload to activate.`,
-      false,
-      partial ? "" : `/claude:plugin apply --scope ${scopes[0]}`,
-    );
-  }
-  applyScope(scope, ids) {
-    const included = (id) => !ids || ids.has(id);
+  applyScope(scope) {
     for (const [id, record] of this.installations)
-      if (record.scope === scope && included(id) && !this.declarations.has(id))
-        this.installations.delete(id);
+      if (record.scope === scope && !this.declarations.has(id)) this.installations.delete(id);
     for (const [id, declaration] of this.declarations) {
-      if (declaration.scope !== scope || !included(id)) continue;
+      if (declaration.scope !== scope) continue;
       const current = this.installations.get(id);
       if (current) {
         // Configuration controls enablement. Updates and reinstalls own the running version.
@@ -2099,8 +2061,6 @@ export class BrowserPrototype {
         this.deselect([declaration]);
       }
     }
-    if (!ids || !this.pendingPlan(scope).length)
-      this.pending = this.pending.filter((s) => s !== scope);
     this.reloadScopes.add(scope);
   }
   resetScopes() {
@@ -2704,7 +2664,7 @@ export class BrowserPrototype {
       for (const p of plan.changed) {
         p.layers = this.layers(p).filter((layer) => layer !== plan.layer);
         // What runs stays as it is. The remaining configuration can hold another value, and
-        // that difference waits in Changes until it is applied.
+        // Pending shows that difference until it is applied.
         const declaration = structuredClone(p);
         if (p.enabledLayers) {
           delete p.enabledLayers[plan.layer];
@@ -2712,8 +2672,6 @@ export class BrowserPrototype {
           declaration.enabled = p.enabledLayers.local ?? p.enabledLayers.base ?? true;
         }
         this.declarations.set(`${this.pluginId(p)}:${t.scope}`, declaration);
-        if (declaration.enabled !== p.enabled && !this.pending.includes(t.scope))
-          this.pending.push(t.scope);
       }
       for (const p of plan.removed) {
         const id = `${this.pluginId(p)}:${t.scope}`;
@@ -2860,9 +2818,6 @@ export class BrowserPrototype {
             ? `Autoupdate for ${subject.name} is already ${on ? "on" : "off"} in Base.`
             : `${on ? "Enabled" : "Disabled"} ${where}.`) + ` Local keeps it ${on ? "off" : "on"}.`;
       }
-    } else if (op === "import") {
-      for (const scope of t.scope ? [t.scope] : ["project", "user"])
-        if (!this.pending.includes(scope)) this.pending.push(scope);
     } else if (op === "apply") {
       for (const scope of t.scope ? [t.scope] : ["project", "user"]) this.applyScope(scope);
     } else if (op === "reset") {
@@ -2913,7 +2868,7 @@ export class BrowserPrototype {
         command,
       );
       return;
-    } else if (!op.startsWith("marketplace")) {
+    } else if (op !== "import" && !op.startsWith("marketplace")) {
       for (const p of targets)
         for (const scope of t.scope ? [t.scope] : [p.scope]) {
           const id = `${this.pluginId(p)}:${scope}`,
@@ -3258,7 +3213,11 @@ export class BrowserPrototype {
     const inScope =
       scope && scope !== "all" && this.tabHasData() ? ` in ${this.scopeName(scope)}` : "";
     if (this.tab === 4) return `No messages${inScope}. Operation results appear here.`;
-    if (this.tab === 3) return `No pending changes${inScope}. Configuration edits appear here.`;
+    if (this.tab === 3)
+      return (
+        `No pending changes${inScope}.` +
+        (this.reloadScopes.size ? "" : " Configuration edits appear here.")
+      );
     if (this.tab > 2) return "Nothing to show.";
     if (!this.markets.length && this.tab === 0)
       return "No marketplaces. Run Bootstrap, or add one in Marketplaces.";
@@ -3348,10 +3307,12 @@ export class BrowserPrototype {
       row = `${arrows} · Space ${current.enabled ? "disable" : "enable"} · Enter ${wide ? "details" : "open"} · ${search}`;
     else if (root && this.tab === 2)
       row = `${arrows} · Enter ${wide ? "details" : "open"} · ${search}`;
-    else if (root && this.tab === 3 && current.toggle)
-      row = `${arrows} · Space ${current.checked ? "deselect" : "select"} · Home to top`;
-    else if (root && this.tab === 3 && current.id === "change:apply")
-      row = "Enter apply · ↓ review changes";
+    else if (root && this.tab === 3 && current.id === "pending:apply")
+      row = paged
+        ? "↑ ↓ scroll · Enter apply"
+        : this.reloadScopes.size
+          ? "↑ ↓ navigate · Enter apply"
+          : "Enter apply";
     else if (root && this.tab === 4) row = `${arrows} · Enter ${wide ? "details" : "open"}`;
     else if (current.toggle) row = `${arrows} · Space toggle`;
     else row = `${arrows} · Enter select`;

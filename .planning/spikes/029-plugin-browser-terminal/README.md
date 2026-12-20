@@ -36,19 +36,19 @@ Reference: https://xtermjs.org/docs/api/terminal/classes/terminal/ (2026-12-16).
 
 `node .planning/spikes/029-plugin-browser-terminal/terminal.mjs`
 
-To try selective Apply, open Changes with sample edits in both scopes.
+To open Pending with sample differences in both scopes, run
 
 ```sh
-node .planning/spikes/029-plugin-browser-terminal/terminal.mjs changes
+node .planning/spikes/029-plugin-browser-terminal/terminal.mjs pending
 ```
 
-Press ↓ to reach a change. Press Space or click its checkbox to leave it
-pending. Press Home to return to Apply, then Enter to apply the checked
-changes in the current scope filter. Ctrl+S cycles through All, Project and
-User. Each change keeps its checkmark when you switch scopes or tabs.
+Pending compares the installed plugins with the configuration. If they
+differ, Apply appears immediately before the list of proposed changes.
+Press Ctrl+S to switch between All, Project and User. Press Enter on Apply
+to make all the changes in the selected scope or scopes. On a long list,
+Home returns to Apply.
 
-Browse keeps a separate selection for `i` to install. Changes shows where
-the configuration and the installed plugins differ. The default example
+Browse keeps a separate selection for `i` to install. The default example
 already calls for a Project install of `formatter@marketplace-01`.
 
 You can also run the prototype alongside Claude Code. See Interactive use.
@@ -79,7 +79,7 @@ $study shot prototype tmp/tui-study/prototype-browse-100x32.png
 $study stop
 ```
 
-The last argument of `new-session` selects the fixture. Choose `mixed`, `changes`,
+The last argument of `new-session` selects the fixture. Choose `mixed`, `pending`,
 `messages`, `empty` or `failure`. After Escape closes the prototype,
 `$study tmux respawn-pane -t prototype` starts it again. `$study stop` ends every session of the study, Claude Code included.
 
@@ -89,7 +89,7 @@ To try the same component inside Pi:
 pi -e .planning/spikes/029-plugin-browser-terminal/terminal.mjs
 ```
 
-Then run `/browser-prototype` or `/browser-prototype changes`. Both leave
+Then run `/browser-prototype` or `/browser-prototype pending`. Both leave
 `/claude:plugin browse` unchanged. Reload closes the fixture and leaves
 real plugins alone.
 
@@ -215,9 +215,9 @@ writes the selected declaring layer. Bulk Autoupdate can target both scopes and
 either all declaring configurations or Local only. Autoapply shows unset values,
 the effective value and its source. An untrusted project's values do not win.
 
-Changes lists pending operations below Apply. The prototype can apply a
-subset within one scope. The CLI accepts whole scopes only, so Messages
-omits the command when the selection covers part of a scope.
+Pending shows a read-only plan. Once the records match, Apply disappears
+even if Pi still needs a reload. The [backlog](../../BACKLOG.md#reconui-01-fine-grained-reconciliation-of-installed-plugins-and-configuration)
+tracks individual choices and local overrides.
 
 Reset opens a preview with Cancel selected and rebuilds retained declarations
 after confirmation. Prune lists orphaned dependencies and honors Dry run.
@@ -226,7 +226,7 @@ These examples run in memory. They skip filesystem writes and runtime activation
 
 The checks cover navigation, layout and plugin support. A real Pi session
 loads the component, searches and opens details. It toggles a fixture plugin,
-unchecks a pending change and cancels Clear messages with Escape. Then it
+applies the pending plan and cancels Clear messages with Escape. Then it
 closes the overlay with Ctrl+R and opens it again. Reviewers
 checked the layout, keyboard and mouse behavior. The compact Help view exposes all text
 through paging. Detail actions have a blank row above them at standard heights,

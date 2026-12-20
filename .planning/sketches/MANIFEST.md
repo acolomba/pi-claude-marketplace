@@ -424,11 +424,17 @@ tool-11.` Only an operation on one named plugin is refused as a whole.
 - TUI-S113: When the last record leaves a searchable tab, clear its
   query with the field. A scope or filter that hides all matches keeps
   the query and field available.
-- TUI-S114: In the prototype, show each pending change directly below
+- TUI-S114 (superseded by TUI-S115): In the prototype, show each pending change directly below
   Apply. Start with all changes checked. Space or a checkbox click
   toggles one change. Apply skips unchecked changes and scopes hidden
   by the filter. Browse keeps its own install selection. Selective
   Apply within a scope remains a prototype experiment.
+- TUI-S115: Rename Changes to Pending. Show the plan directly as a
+  read-only list. When the selected scope or scopes have work to do,
+  put one Apply action immediately before the list and focus it on
+  entry. Apply the full plan for those scopes. Keep Reload available
+  independently. Individual decisions are deferred to RECONUI-01 in
+  the [backlog](../BACKLOG.md#reconui-01-fine-grained-reconciliation-of-installed-plugins-and-configuration).
 
 The separate agent's live observations, documentation references, coverage audit
 and recommendations are in `../spikes/029-plugin-browser-terminal/DESIGN-REVIEW.md`.

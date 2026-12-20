@@ -5702,3 +5702,22 @@ Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `
 ## ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog
 
 Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
+
+## RECONUI-01: fine-grained reconciliation of installed plugins and configuration
+
+Noted 2026-12-20 during the [plugin browser prototype](spikes/029-plugin-browser-terminal/README.md) review.
+
+When a shared project configuration changes, let users review each difference
+and decide whether to adopt it. For example, if a teammate removes a plugin,
+offer to uninstall it or keep it in the project's Local configuration
+(`.pi/claude-plugins.local.json`). Preserve the marketplace declaration if the
+plugin needs it. Leave the shared configuration unchanged.
+
+Distinguish deferring a change from keeping a local preference. A deferred
+change stays pending. A saved local preference must survive the next Apply
+and reload without prompting again. Cover additions, removals and enablement,
+including dependencies and the effect of Autoapply. Decide how to handle
+choices the current configuration format cannot express.
+
+Today `apply` reconciles a whole scope or both scopes. Until the planner
+and the command support these choices, Pending shows a read-only plan.

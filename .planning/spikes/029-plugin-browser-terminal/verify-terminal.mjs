@@ -112,14 +112,18 @@ try {
   await browser.resize(32);
   await browser.wait("◍ review-kit");
 
-  const changes = start("changes", "changes");
-  await changes.wait("Apply all pending changes (3 of 3)");
-  await changes.press("Down", "Space");
-  await changes.wait("❯ [ ] Disable tool-10");
-  await changes.press("Home", "Enter");
-  await changes.wait("Applied 2 selected changes");
-  assert.match(changes.screen(), /❯ \[ \] Disable tool-10/);
-  assert.doesNotMatch(changes.screen(), /Install formatter|Disable formatter/);
+  const pending = start("pending", "pending");
+  await pending.wait("❯ Apply all pending changes");
+  assert.match(pending.screen(), /Apply all pending changes\s*\n\s*Disable tool-10/);
+  await pending.press("C-s");
+  await pending.wait("❯ Apply Project changes");
+  assert.doesNotMatch(pending.screen(), /Disable formatter/);
+  await pending.press("Enter");
+  await pending.wait("No pending changes in Project scope.");
+  assert.doesNotMatch(pending.screen(), /Apply /);
+  await pending.press("C-s");
+  await pending.wait("Apply User changes");
+  assert.match(pending.screen(), /Disable formatter/);
 
   const messages = start("messages", "messages");
   await messages.wait("Messages (100+)");
@@ -149,7 +153,7 @@ try {
   }
 
   process.stdout.write(
-    "PASS suspend/resume, keyboard, key release, install, disable, selective Apply, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
+    "PASS suspend/resume, keyboard, key release, install, disable, scoped Apply, feedback, paging, one-row mouse arrow, thumb drag, resize guard in a real terminal\n",
   );
 } finally {
   run("stop");

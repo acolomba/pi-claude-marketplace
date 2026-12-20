@@ -182,19 +182,18 @@ test("Autoapply distinguishes unset and inherited values and respects project tr
   assert.equal(a.autoapply["user:false"], true);
 });
 
-test("Changes exposes the scoped plan and Apply reconciles only that declaration set", (t) => {
+test("Pending shows the scoped plan and Apply reconciles only that declaration set", (t) => {
   const a = fixture(t);
-  a.pending.push("user");
+  a.declarations.get("formatter@marketplace-01:user").enabled = false;
   a.switchTab(3);
-  a.scopes.Changes = "project";
-  assert.ok(!labels(a).includes("Apply all pending changes"));
+  a.scopes.Pending = "project";
   assert.deepEqual(labels(a), [
-    "Apply Project changes (1 of 1)",
-    "[x] Install formatter@marketplace-01 [project]",
+    "Apply Project changes",
+    "Install formatter@marketplace-01 [project]",
   ]);
-  action(a, "Apply Project changes (1 of 1)");
+  action(a, "Apply Project changes");
   assert.equal(a.pluginView(a.plugins[1], "project").installed, true);
-  assert.deepEqual(a.pending, ["user"]);
+  assert.deepEqual(a.pendingPlan(), [{ scope: "user", label: "Disable formatter@marketplace-01" }]);
   assert.ok(a.reloadScopes.has("project"));
 });
 
@@ -350,7 +349,6 @@ test("removing Local restores the surviving Base enablement through Apply", (t) 
   assert.deepEqual(p.enabledLayers, { base: false });
   // The command removes a declaration and changes nothing that runs. The difference waits.
   assert.equal(p.enabled, true);
-  assert.ok(a.pending.includes("user"));
   assert.ok(a.pendingPlan("user").some(({ label }) => label.startsWith("Disable ")));
   a.applyScope("user");
   assert.equal(a.pluginView(p).enabled, false);
