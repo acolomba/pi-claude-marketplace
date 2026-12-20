@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
-import { Given, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
 import { IDLE_WITNESS_EXTENSION, IDLE_WITNESS_LOG } from "../../lib/idle-witness.ts";
@@ -33,6 +33,7 @@ import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { awaitMarker } from "../../lib/running-tool-marker.ts";
 import { finishPromptTurn, readTurnStart } from "../../lib/scripted-model/rpc-turn.ts";
+import { modelCallsOf } from "../../lib/scripted-model/script.ts";
 import {
   BACKGROUND_RUN_LOG,
   SUBAGENT_BACKGROUND_RUN_STAND_IN_EXTENSION,
@@ -367,5 +368,29 @@ When(
     assert.strictEqual(disposition, "started", JSON.stringify(response));
     await awaitWitness(harness, start.lengths, prompt);
     this.recordTurn(await finishPromptTurn(this.pi, harness, prompt, disposition, start));
+  },
+);
+
+// A hook that wakes the model would add a call after the one the typed line
+// made, so the count shows that the idle hook's answer started no run.
+Then(
+  "the scripted model was called {int} time(s)",
+  function (this: ScenarioWorld, count: number): void {
+    assert.strictEqual(modelCallsOf(this.requireTurn().logs).length, count);
+  },
+);
+
+// The idle witness line ends the wait, so the screen shows what the hook's
+// answer left on it by then. The terminal is read as it stands.
+Then(
+  "pi's terminal shows none of these texts:",
+  function (this: ScenarioWorld, table: DataTable): void {
+    const [header = [], ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["text"]);
+    const screen = this.requireTuiSession().screenLines().join("\n");
+    for (const [text = ""] of rows) {
+      assert.ok(text !== "", "a stated text is empty");
+      assert.ok(!screen.includes(text), `pi's terminal shows "${text}"`);
+    }
   },
 );

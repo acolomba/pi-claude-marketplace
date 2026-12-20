@@ -299,3 +299,32 @@ Feature: Hook idle notification
     Then the hooks record these runs:
       | event        | session | message                          | notification type | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | Notification | first   | Claude is waiting for your input | idle_prompt       | {project dir} |                 | notice    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: What an idle_prompt Notification hook prints and exits with changes nothing the user or the model sees
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event        | matcher     | form   | exit code | stderr          | output                                                                                                                                                                         |
+      | notice | Notification | idle_prompt | script | 2         | idle-stderr-text | {"decision":"block","reason":"idle-block-text","systemMessage":"idle-message-text","hookSpecificOutput":{"hookEventName":"Notification","additionalContext":"idle-context-text"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+    Given the idle witness watches pi's terminal
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "hello" in pi's terminal and waits for 1 hook run and the idle witness
+    Then the hooks record these runs:
+      | event        | session | message                          | notification type | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | Notification | first   | Claude is waiting for your input | idle_prompt       | {project dir} |                 | notice    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the scripted model was called 1 time
+    Then pi's terminal shows none of these texts:
+      | text              |
+      | idle-stderr-text  |
+      | idle-block-text   |
+      | idle-message-text |
+      | idle-context-text |
