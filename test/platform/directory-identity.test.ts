@@ -57,6 +57,19 @@ async function createRoot(t: TestContext, label: string): Promise<string> {
 }
 
 describe("directoryIdentity", () => {
+  test("reports an uncertain identity for a regular file", async (t) => {
+    // arrange
+    const root = await createRoot(t, "regular-file");
+    const file = path.join(root, "agent");
+    await writeFile(file, "");
+
+    // act
+    const identity = await directoryIdentity(file);
+
+    // assert
+    assert.deepStrictEqual(identity, { kind: "uncertain", reason: "not a directory" });
+  });
+
   test("resolves an existing folder to its real path, device, and inode", async (t) => {
     // arrange
     const root = await createRoot(t, "exists");

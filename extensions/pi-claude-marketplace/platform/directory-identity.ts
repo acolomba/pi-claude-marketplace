@@ -91,7 +91,12 @@ async function resolveFrom(
 ): Promise<DirectoryIdentity> {
   try {
     const real = await realpath(current);
-    const { dev, ino } = await stat(real, { bigint: true });
+    const entry = await stat(real, { bigint: true });
+    if (!entry.isDirectory()) {
+      return { kind: "uncertain", reason: "not a directory" };
+    }
+
+    const { dev, ino } = entry;
     return tail.length > 0
       ? {
           kind: "missing",
