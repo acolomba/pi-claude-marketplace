@@ -451,6 +451,11 @@ tool-11.` Only an operation on one named plugin is refused as a whole.
   and the effect on saved data, with Cancel selected. All follows the
   unscoped reset command. It rebuilds the scopes that need recovery,
   or both if neither does. Messages records the scopes affected.
+- TUI-S119: Show Info inline on the single-plugin install form, including
+  a single checked plugin. Show the offered version and its compatibility
+  in the chosen scope. Keep the trust warning and choices visible while
+  Page Up, Page Down and the mouse wheel scroll Info. Preserve the focus
+  rule from TUI-S55. Under TUI-S111, show a failed inspection immediately.
 
 The separate agent's live observations, documentation references, coverage audit
 and recommendations are in `../spikes/029-plugin-browser-terminal/DESIGN-REVIEW.md`.

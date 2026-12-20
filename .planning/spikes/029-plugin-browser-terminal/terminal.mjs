@@ -1329,6 +1329,44 @@ export class BrowserPrototype {
       ],
     };
   }
+  /** Inspection ruled out an install. Replace the form so Escape returns to its caller. */
+  showInspection(plugin) {
+    this.page = "document";
+    this.detail = this.pluginInfo(plugin);
+    this.top();
+  }
+  /** The install form shares Info's local data. Keep the controls fixed while long text pages. */
+  installInfo(width, room) {
+    const { subject } = this.detail;
+    const plugin = Array.isArray(subject) ? subject[0] : subject;
+    // A second scope installs the offered version, which can differ from the installed one.
+    const candidate = {
+      ...plugin,
+      installed: false,
+      version: plugin.candidateVersion || plugin.version,
+      components: plugin.candidateComponents || plugin.components,
+      partial: this.needsPartial(plugin),
+      updateAvailable: false,
+      candidatePartial: false,
+    };
+    // Show what Partial drops before the supported components and the long description.
+    const support = supportInfo(candidate);
+    const issues = (line) => line.startsWith("⊖") || line.startsWith("{options not set}");
+    support.sort((a, b) => Number(issues(b)) - Number(issues(a)));
+    const rows = [
+      `${icon(candidate)} ${this.pluginId(candidate)}`,
+      `Status: ${supportStatus(candidate)} · Version: ${candidate.version || "unknown"}`,
+      ...support,
+      candidate.description || "No description provided.",
+    ].flatMap((text) => wrapTextWithAnsi(text, width - 7));
+    const offset = clamp(this.detail.infoOffset ?? 0, 0, Math.max(0, rows.length - room));
+    if (rows.length > room) this.infoWindow = { offset, size: room, total: rows.length };
+    return rows.slice(offset, offset + room);
+  }
+  scrollInfo(step) {
+    const { offset, size, total } = this.infoWindow;
+    this.detail.infoOffset = clamp(offset + step, 0, total - size);
+  }
   items() {
     const d = this.detail || {};
     if (this.page === "root") return this.rootItems();
@@ -1466,10 +1504,7 @@ export class BrowserPrototype {
       const chooseScope = scopeMenu(op, d.subject);
       const fixed = op === "bootstrap";
       if (op === "install" && d.subject?.blocked)
-        return [
-          this.reference("This plugin is unavailable."),
-          this.action("Info", () => this.go("document", this.pluginInfo(d.subject))),
-        ];
+        return [this.reference("This plugin is unavailable.")];
       const held =
         op === "uninstall" && d.subject?.market
           ? this.installations.get(`${this.pluginId(d.subject)}:${this.target.scope}`)
@@ -1488,7 +1523,7 @@ export class BrowserPrototype {
                 "⚠ Plugins can run code on your computer.",
                 "Install only plugins that you trust.",
               ),
-              this.reference(" "),
+              ...(Array.isArray(d.subject) ? [] : [this.reference(" ")]),
             ]
           : []),
         ...(fixed
@@ -1530,7 +1565,7 @@ export class BrowserPrototype {
           ? [this.toggle("Prune unused dependencies", "prune")]
           : []),
         ...(op === "prune" ? [this.toggle("Dry run", "dry")] : []),
-        ...(d.subject?.market && ["install", "update"].includes(op)
+        ...(d.subject?.market && op === "update"
           ? [this.action("Info", () => this.go("document", this.pluginInfo(d.subject)))]
           : []),
         ...(Array.isArray(d.subject)
@@ -2519,7 +2554,8 @@ export class BrowserPrototype {
     if (barred.length) {
       targets = targets.filter((p) => !p.blocked);
       if (!targets.length) {
-        this.back();
+        if (barred.length === 1) this.showInspection(barred[0]);
+        else this.back();
         this.notify(`Nothing installed. Unavailable: ${names(barred)}.`, true, command);
         return;
       }
@@ -2534,6 +2570,8 @@ export class BrowserPrototype {
     // A bulk update skips these and moves the others, as the command does (SEV-04).
     const bulkUpdate = op === "update" && !subject?.market;
     if (needing.length && !bulkUpdate && !partBatch) {
+      // Start at the compatibility details, including anything inspection just discovered.
+      if (op === "install") this.detail.infoOffset = 0;
       // The failure names its plugins, and only a row that the form has.
       const needingNames =
         needing
@@ -2542,8 +2580,9 @@ export class BrowserPrototype {
           .join(", ") + (needing.length > 3 ? ` and ${needing.length - 3} more` : "");
       this.notify(
         subject?.market
-          ? `${subject.name} needs Partial. Info lists what it omits.`
-          : `Needs Partial: ${needingNames}.${suffix}${Array.isArray(subject) ? " See Selected plugins." : ""}`,
+          ? `${subject.name} needs Partial.` +
+              (op === "install" ? "" : " Info lists what it omits.")
+          : `Needs Partial: ${needingNames}.${suffix}${Array.isArray(subject) && targets.length > 1 ? " See Selected plugins." : ""}`,
         true,
         command,
         // Its message opens the plugin. A retry would be refused again.
@@ -2552,8 +2591,11 @@ export class BrowserPrototype {
       return;
     }
     if (["install", "update"].includes(op) && targets.some((p) => p.blocked)) {
+      if (op === "install") this.showInspection(subject);
       this.notify(
-        "An unavailable plugin cannot be installed. Open Info for details.",
+        op === "install"
+          ? "This plugin is unavailable and cannot be installed."
+          : "An unavailable plugin cannot be installed. Open Info for details.",
         true,
         command,
       );
@@ -3379,6 +3421,7 @@ export class BrowserPrototype {
       this.page === "removal" && !this.removalPlan().error
         ? "Tab/←→ choose · Enter select · Esc back · ? help"
         : [
+            ...(this.infoWindow ? ["PgUp/PgDn info"] : []),
             ...(paged && !reading && !this.editing ? [wide ? "PgUp/PgDn page" : "PgUp/Dn"] : []),
             ...(root && !this.editing ? [wide ? "← → tabs" : "←→ tabs"] : []),
             ...(this.editing && this.cuts.length ? ["Ctrl+Y paste deleted text"] : []),
@@ -3577,7 +3620,7 @@ export class BrowserPrototype {
             ? ""
             : p.installed
               ? "Installed without its unsupported content; see Info."
-              : "Some content cannot be used; see Info before continuing.";
+              : "Install shows what Partial will omit.";
       // The actions keep their rows. The text takes the rows that are left, and a cut shows.
       const body = wrapTextWithAnsi(p.description || "", width - 3).filter(Boolean);
       const summary = componentSummary(p);
@@ -3634,7 +3677,6 @@ export class BrowserPrototype {
     // One feedback row is always reserved, so a result never moves the list.
     // A confirmation keeps two more rows, for the blank row and the choices under its text.
     const footerRows = 4 + (this.page === "removal" ? 2 : 0);
-    this.listTop = lines.length;
     this.activeItems = this.items().flatMap((item) => {
       if (!item.readOnly || !(item.description || item.entries)) return [item];
       return [
@@ -3684,6 +3726,25 @@ export class BrowserPrototype {
       height - lines.length - footerRows - 1 >= Math.min(4, this.items().length)
         ? 1
         : 0;
+    this.infoWindow = null;
+    if (
+      this.page === "operation" &&
+      this.detail.operation === "install" &&
+      (this.detail.subject?.market || this.detail.subject?.length === 1)
+    ) {
+      const room =
+        height -
+        lines.length -
+        footerRows -
+        noticeExtra -
+        rendered.reduce((sum, rows) => sum + rows.length, 0);
+      if (room > 0) {
+        const info = this.installInfo(width, room);
+        for (const row of info) put("  " + row);
+        if (room > info.length) put("");
+      }
+    }
+    this.listTop = lines.length;
     const available = Math.max(1, height - lines.length - footerRows - noticeExtra);
     const unit = rendered[0]?.length ?? 1;
     const spare =
@@ -3883,8 +3944,10 @@ export class BrowserPrototype {
     const data =
       (this.page === "root" && this.tab !== 3 && this.tab !== 5) ||
       ["market-plugins", "targets"].includes(this.page);
-    const range =
-      total > shown || (data && total)
+    const infoPage = this.infoWindow;
+    const range = infoPage
+      ? `Info ${infoPage.offset + 1}–${infoPage.offset + infoPage.size} of ${infoPage.total}`
+      : total > shown || (data && total)
         ? `${this.offset + 1}–${this.offset + shown} of ${total}`
         : "";
     const reload = "Changes applied. Reload now ^R";
@@ -3964,7 +4027,8 @@ export class BrowserPrototype {
     if (b !== 35) this.armed = null;
     if (b === 64 || b === 65) {
       this.drag = null;
-      this.scroll(b === 64 ? -1 : 1);
+      if (this.infoWindow) this.scrollInfo(b === 64 ? -1 : 1);
+      else this.scroll(b === 64 ? -1 : 1);
       return true;
     }
     if (this.drag && b === 32) {
@@ -4207,6 +4271,11 @@ export class BrowserPrototype {
       // A nested page keeps its place: only a root page switches tabs.
     } else if (matchesKey(data, "pageUp") || matchesKey(data, "pageDown")) {
       const up = matchesKey(data, "pageUp");
+      if (this.infoWindow) {
+        this.scrollInfo(up ? -this.infoWindow.size : this.infoWindow.size);
+        this.redraw();
+        return;
+      }
       const step = up ? -this.capacity : this.capacity;
       const target = clamp(this.cursor + step, 0, Math.max(0, this.activeItems.length - 1));
       const before = this.offset;

@@ -93,8 +93,10 @@ try {
   assert.match(browser.screen(), /Marketplace: /);
   await browser.press("Enter");
   await browser.wait("Scope:");
+  await browser.wait("lspServers · unsupported");
+  assert.doesNotMatch(browser.screen(), /^\s*Info\s*$/m);
   // Only Project scope has this marketplace, so the form opens on Configuration.
-  await browser.press("Down", "Space", "Down", "Down", "Down", "Enter");
+  await browser.press("Down", "Space", "Down", "Down", "Enter");
   await browser.wait("Installed review-kit.");
   assert.match(browser.screen(), /partially installed/);
   await browser.press("Escape");

@@ -161,6 +161,14 @@ Known on/off states expose one action that changes the current state. Marketplac
 updates and plugin enablement recalculate that action when the target scope
 changes. Boolean options use one checkbox.
 
+When you install one plugin, the form shows the offered version, status,
+components, requirements and description above the trust warning. This also
+works when you check one plugin and press `i`. Use Page Up, Page Down or the
+mouse wheel to read long details without moving the controls. Unsupported
+components and unset options come first. Displaying the form never fetches
+a remote source. If inspection later rules out installation, the form shows
+the reason immediately. For a batch, open Selected plugins to review each one.
+
 When a command supports both scopes, its menu opens on All, followed by
 Project and User. All omits `--scope`. Project and User add `--scope project`
 and `--scope user`, respectively. Escape goes back without running the command.

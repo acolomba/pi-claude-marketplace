@@ -1302,9 +1302,8 @@ test("Left, Right and Tab switch tabs only on a root page", () => {
   f.tab(1);
   a.openOperation("install", a.plugins[9]);
   a.render();
-  // The form opens on its action. Partial is three rows above it.
+  // The form opens on its action. Partial is two rows above it.
   assert.equal(a.text(a.activeItems[a.cursor]), "Install");
-  f.key("up");
   f.key("up");
   f.key("up");
   assert.match(a.text(a.activeItems[a.cursor]), /Partial/);
@@ -1954,10 +1953,103 @@ test("an installed partial plugin no longer says “before continuing”", () =>
   a.dispose();
 });
 
+test("Install pages all of Info without moving its warning, options or focus", () => {
+  for (const [width, height] of [
+    [60, 20],
+    [80, 24],
+    [100, 32],
+  ]) {
+    const f = fixture("mixed", width, height);
+    const a = f.app;
+    const plugin = a.plugins[0];
+    plugin.description = Array.from({ length: 37 }, (_, i) => `Detail ${i}.`).join("\n");
+    a.render();
+    f.key("enter");
+    f.key("enter");
+    assert.match(f.text(), /⊖ review-kit@community-tools/);
+    assert.match(f.text(), /lspServers · unsupported/);
+    assert.match(f.text(), /PgUp\/PgDn info/);
+    assert.ok(!a.items().some((item) => a.text(item) === "Info"));
+    const cursor = a.cursor;
+    const top = a.listTop;
+    const options = { ...a.target };
+    const first = f.text();
+    f.key("\x1b[<65;10;6M");
+    assert.equal(a.infoWindow.offset, 1);
+    f.key("previous");
+    assert.equal(f.text(), first);
+    let seen = "";
+    for (let i = 0; i < 50; i++) {
+      const screen = f.text();
+      seen += screen;
+      assert.match(screen, /⚠ Plugins can run code/);
+      assert.match(screen, /❯ Configuration/);
+      assert.match(screen, /\[ \] Partial/);
+      assert.equal(a.cursor, cursor);
+      assert.equal(a.listTop, top);
+      if (screen.includes("Detail 36.")) break;
+      f.key("next");
+    }
+    for (let i = 0; i < 37; i++) assert.ok(seen.includes(`Detail ${i}.`));
+    assert.match(seen, /Skills · supported/);
+    assert.match(seen, /requires pi-subagents/);
+    assert.deepEqual(a.target, options);
+    assert.equal(a.messages.length, 0);
+    f.size.columns = 60;
+    f.size.rows = 20;
+    assert.match(f.text(), /❯ Configuration/);
+    f.key("escape");
+    assert.equal(a.page, "plugin");
+    a.dispose();
+  }
+});
+
+test("a one-plugin selection shows local information without fetching a remote source", () => {
+  const f = fixture("mixed", 60, 20);
+  const a = f.app;
+  const remote = a.plugins[2];
+  a.selected.add(a.pluginId(remote));
+  f.key("i");
+  assert.match(f.text(), /research-tools@/);
+  assert.match(f.text(), /Status: remote/);
+  f.key("next");
+  assert.match(f.text(), /Compatibility unknown/);
+  assert.equal(remote.remote, true);
+  assert.equal(a.messages.length, 0);
+  assert.match(f.text(), /❯ Install 1 plugin/);
+  f.key("escape");
+  assert.equal(a.selected.size, 1);
+  a.dispose();
+});
+
+test("a compact single selection shows the reason for Partial alongside the chosen scope", () => {
+  for (const [index, reason] of [
+    [5, /workspace, apiToken/],
+    [7, /MCP server: events · unsupported/],
+  ]) {
+    const f = fixture("mixed", 60, 20);
+    const a = f.app;
+    a.selected.add(a.pluginId(a.plugins[index]));
+    f.key("i");
+    assert.match(f.text(), reason);
+    f.key("left");
+    assert.match(f.text(), /\(x\) Project/);
+    assert.doesNotMatch(f.text(), /\[user\]/);
+    f.key("next");
+    f.key("end");
+    f.key("enter");
+    assert.match(f.text(), reason);
+    assert.doesNotMatch(f.text(), /See Selected plugins/);
+    assert.equal(a.target.partial, false);
+    a.dispose();
+  }
+});
+
 test("the install form warns that plugins can run code", () => {
   const f = fixture("mixed", 80, 24),
     a = f.app;
   f.key("enter");
+  assert.match(f.text(), /Install shows what Partial will omit/);
   f.key("enter");
   assert.equal(a.page, "operation");
   assert.match(f.text(), /⚠ Plugins can run code on your computer\./);
@@ -2760,7 +2852,7 @@ test("a page with nothing to search offers no search, and says what to do", () =
   a.dispose();
 });
 
-test("a failure that needs Partial names its plugins and a row that the form has", () => {
+test("a Partial failure names the plugins and shows the omitted components inline", () => {
   const f = fixture("mixed", 100, 32),
     a = f.app;
   const partial = a.plugins.filter((p) => p.partial && !p.installed && !p.blocked).slice(0, 2);
@@ -2773,8 +2865,9 @@ test("a failure that needs Partial names its plugins and a row that the form has
   a.back();
   a.openOperation("install", partial[0]);
   a.execute();
-  assert.equal(a.messages[0].text, `${partial[0].name} needs Partial. Info lists what it omits.`);
-  assert.ok(a.items().some((item) => a.text(item) === "Info"));
+  assert.equal(a.messages[0].text, `${partial[0].name} needs Partial.`);
+  assert.match(f.text(), /lspServers · unsupported/);
+  assert.ok(!a.items().some((item) => a.text(item) === "Info"));
   a.dispose();
 });
 
@@ -3172,13 +3265,15 @@ test("a new record takes the catalog's content, and a selection installs what it
   const held = a.pluginView(a.plugins.find((x) => x.name === "tool-11"));
   assert.equal(held.scope, "user");
   a.openOperation("install", held);
-  a.target.scope = "project";
+  f.size.columns = 60;
+  f.size.rows = 20;
+  assert.match(f.text(), /Status: partially available · Version: 2.0.0/);
+  assert.match(f.text(), /lspServers · unsupported/);
+  assert.doesNotMatch(f.text(), /\[user\]|1\.0\.0/);
+  assert.equal(a.target.scope, "project");
   a.execute();
   assert.equal(a.messages[0].error, true);
-  assert.equal(
-    a.messages[0].text,
-    "tool-11 in Project scope needs Partial. Info lists what it omits.",
-  );
+  assert.equal(a.messages[0].text, "tool-11 in Project scope needs Partial.");
   a.target.partial = true;
   a.execute();
   const fresh = a.installations.get("tool-11@marketplace-11:project");
@@ -3980,6 +4075,9 @@ test("a selection installs what it can and drops a plugin that the install finds
   b.openOperation("install", b.selection());
   b.execute();
   assert.equal(b.messages[0].text, "Nothing installed. Unavailable: tool-19.");
+  assert.equal(b.page, "document");
+  assert.match(g.text(), /Invalid plugin.json/);
+  g.key("escape");
   assert.equal(b.messages[0].error, true);
   assert.equal(b.selected.size, 0);
   assert.equal(b.page, "root");
@@ -4056,7 +4154,7 @@ test("an install of several rows names its scope when a row shows the other scop
 
 test("an install reports every skipped plugin and the destination of the original selection", () => {
   for (const [numbers, scope, text] of [
-    [[5, 19], "user", "Needs Partial: tool-05. Unavailable: tool-19. See Selected plugins."],
+    [[5, 19], "user", "Needs Partial: tool-05. Unavailable: tool-19."],
     [[9, 19], "project", "Installed tool-09 in Project scope. Unavailable: tool-19."],
     [
       [5, 6, 19],
@@ -5318,7 +5416,7 @@ test("a bracketed paste with a trailing line ending fills a field without submit
   }
 });
 
-test("an inspection that rules out an install leaves Info as the next action", () => {
+test("a blocked install shows the inspection failure immediately and removes the install action", () => {
   for (const [w, h] of [
     [60, 20],
     [80, 24],
@@ -5327,13 +5425,14 @@ test("an inspection that rules out an install leaves Info as the next action", (
     const f = fixture("mixed", w, h);
     for (const k of ["tool-19", "enter", "enter", "enter", "enter"]) f.key(k);
     assert.match(f.text(), /cannot be installed/);
-    assert.match(f.text(), /❯ Info/);
-    assert.ok(!f.app.activeItems.some((item) => f.app.text(item) === "Install"));
-    f.key("enter");
+    assert.match(f.text(), /Invalid plugin.json/);
     assert.equal(f.app.page, "document");
+    assert.ok(f.app.activeItems.every((item) => item.readOnly));
+    f.key("enter");
     assert.equal(f.app.messages.length, 1);
     f.key("escape");
-    assert.match(f.text(), /❯ Info/);
+    assert.equal(f.app.page, "plugin");
+    assert.doesNotMatch(f.text(), /❯ Install/);
     f.app.dispose();
   }
 });

@@ -74,6 +74,8 @@ try {
   );
   const shot = await tui.snapshot();
   await writeFile("/private/tmp/prototype-in-pi.snapshot.json", JSON.stringify(shot));
+  await press("\r", "lspServers · unsupported", "inline compatibility details on Install");
+  await press("\x1b", "Marketplace: ", "return to plugin details");
   await press("\x1b", "1–1 of 1", "back to the filtered list");
   await press("\x1b[C", "Actions ^A", "Installed for a fixture change");
   await press(" ", "Disabled formatter.", "disable in the fixture");
