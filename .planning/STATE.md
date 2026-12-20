@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 09
-current_phase_name: Idle Notification Hook
-status: executing
-stopped_at: Completed 09-07-PLAN.md
-last_updated: "2026-12-20T01:32:41.673Z"
+current_phase: 10
+current_phase_name: Skill Frontmatter Hooks
+status: planning
+stopped_at: Phase 09 complete, ready to plan Phase 10
+last_updated: "2026-12-20T02:35:12.268Z"
 last_activity: 2026-12-20
-last_activity_desc: "Plan 09-07 executed (the records of the idle notification: D-RG9-01 to D-RG9-04 in PROJECT.md, the Phase 10 note, and the codebase maps); HEVT-09 stays open until the phase gates; the human verification of Phase 6 is still open"
-state_head: d073ec0444456ea2dc7b21b5dbf5452bdf7c3cd5
+last_activity_desc: Phase 09 complete and verified; Phase 10 is next, and the human verification of Phase 6 is still open
+state_head: a8ac946ca96ef41a25cfaeb88545c181a2ab949f
 progress:
   total_phases: 17
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 76
   completed_plans: 76
-  percent: 41
+  percent: 47
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-19 after runtime-gaps Phase 8)
+See: `.planning/PROJECT.md` (updated 2026-12-20 after runtime-gaps Phase 9)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 9 — Idle Notification Hook
+**Current focus:** Phase 10 — Skill Frontmatter Hooks
 
 ## Current Position
 
-Phase: 09 — Idle Notification Hook
-Plan: 7 of 7
-Status: Executing. Plans 09-01 to 09-07 are complete; the phase's review, security, validation, and verification gates follow, and HEVT-09 stays open until they pass. Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-20 — Plan 09-07 executed: `.planning/PROJECT.md` has the rows D-RG9-01 to D-RG9-04, settled autonomously and pending the maintainer's review, the target-features note, and a last-updated line; the Phase 10 notes of ROADMAP.md carry the probe result on a skill's own `Notification` hook; the codebase maps describe the idle notification; HEVT-09 stays open
+Phase: 10 — Skill Frontmatter Hooks
+Plan: Not started
+Status: Ready to plan (the context and the research of Phase 10 exist). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
 
-Progress: [████░░░░░░] 41%
+Progress: [█████░░░░░] 47%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -1724,7 +1724,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T01:32:38.284Z
-Stopped at: Completed 09-07-PLAN.md
+Stopped at: Phase 09 complete, ready to plan Phase 10
 Resume file: None
 
 ### Phase 2 completion-helper notes

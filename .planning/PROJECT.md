@@ -1453,6 +1453,15 @@ the 36 json-output requirements in
   start it; and an item that also has `disable-model-invocation: true` starts
   for nobody -- runtime-gaps Phase 8 (FMRUN-07, settled autonomously, pending
   the maintainer's review)
+- ✓ A `Notification` hook whose matcher admits `idle_prompt` runs once, a
+  fixed delay after a run ends in Pi's terminal, also after a failed run; the
+  first key after the run's end, a submitted line, a new run, `/reload`, a
+  session switch, and quitting cancel it; it waits while a background run of
+  pi-subagents runs, a workflow's child too; every output of the hook is
+  ignored; a matcher that cannot match `idle_prompt` shows `{hook matcher
+  mismatch}` and installs without `--partial`; one variable sets the delay;
+  and every other notification type stays a named Pi gap -- runtime-gaps
+  Phase 9 (HEVT-09, settled autonomously, pending the maintainer's review)
 - ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
   `subagent` tool with Claude Code's field names, and `SubagentStart` and
   `SubagentStop` run once for each child: in a background child with full
@@ -3303,3 +3312,5 @@ _Last updated: 2026-12-19 after D-RG8-06, settled autonomously after the code re
 _Last updated: 2026-12-19 after runtime-gaps Phase 8 completed. FMRUN-07 is verified, and Validated gains the Phase 8 entry. Phase 6 (FMRUN-04) still waits for its human verification, so Validated has no Phase 6 entry yet._
 
 _Last updated: 2026-12-20 after D-RG9-01 to D-RG9-04, settled autonomously and pending the maintainer's review, recorded the `idle_prompt` `Notification` hook: when the idle clock runs it and what cancels or holds it, its input and ignored output, its admission and matcher mismatch, and the delay variable._
+
+_Last updated: 2026-12-20 after runtime-gaps Phase 9 completed. HEVT-09 is verified, and Validated gains the Phase 9 entry. Phase 6 (FMRUN-04) still waits for its human verification, so Validated has no Phase 6 entry yet._

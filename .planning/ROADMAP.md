@@ -136,7 +136,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
 - [x] **Phase 7: Skill and Command Model** - A typed skill or command with `model` runs on the mapped Pi model, if the maintainer accepts it (completed 2026-12-19)
 - [x] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it (completed 2026-12-19)
-- [ ] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it
+- [x] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it (completed 2026-12-19)
 - [ ] **Phase 10: Skill Frontmatter Hooks** - A skill's own `hooks` become active when the skill is invoked, if the maintainer accepts it
 - [ ] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it
 - [ ] **Phase 12: Prompt Hooks** - A `prompt` hook asks a model and acts on its answer, if the maintainer accepts it
@@ -445,7 +445,7 @@ Plans:
   2. If accepted: after a run ends and the session stays idle for Claude Code's delay, a hook whose matcher admits `idle_prompt` runs exactly once.
   3. If accepted: new input, a new run, a session switch, or a running background child cancels the pending hook, and a print run exits on time.
   4. Every other notification type stays reported as unsupported. If accepted, each behavior has a cucumber scenario that fails without the change.
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 
 Plans:
 
@@ -703,7 +703,7 @@ Plans:
 | 6. Forked Skills | 10/10 | In Progress | - |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
-| 9. Idle Notification Hook | 7/7 | In Progress | - |
+| 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
 | 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |

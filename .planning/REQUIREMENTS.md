@@ -50,7 +50,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **HEVT-06**: A `SubagentStop` hook runs when a pi-subagents child finishes. Its stdin carries `agent_id`, `agent_type`, `stop_hook_active`, and, where a source exists, `last_assistant_message` and `agent_transcript_path`. A block keeps the child running in each run kind that allows it.
 - [x] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
 - [x] **HEVT-08**: The matcher and `agent_type` of the two subagent events use Claude Code's name for a plugin agent (`<plugin>:<agent>`), not the generated Pi agent name.
-- [ ] **HEVT-09**: A `Notification` hook whose matcher admits `idle_prompt` runs once after the run has ended and the session has stayed idle for Claude Code's delay. Input, a new run, a session switch, and a running background child cancel it. Every other notification type stays reported as unsupported. **[decision]**
+- [x] **HEVT-09**: A `Notification` hook whose matcher admits `idle_prompt` runs once after the run has ended and the session has stayed idle for Claude Code's delay. Input, a new run, a session switch, and a running background child cancel it. Every other notification type stays reported as unsupported. **[decision]**
 - [ ] **HEVT-10**: Whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!` is established by a probe. If it does, the hooks run on Pi's `user_bash` event. If it does not, the row closes with that evidence recorded. **[research]**
 
 ### Hook variables (HVAR)
@@ -140,7 +140,7 @@ Filled by the roadmap.
 | HEVT-06 | Phase 4 | Complete |
 | HEVT-07 | Phase 4 | Complete |
 | HEVT-08 | Phase 4 | Complete |
-| HEVT-09 | Phase 9 | Pending |
+| HEVT-09 | Phase 9 | Complete |
 | HEVT-10 | Phase 16 | Pending |
 | HVAR-01 | Phase 1 | Complete |
 | HVAR-02 | Phase 1 | Complete |
