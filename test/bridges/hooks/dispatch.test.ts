@@ -3893,6 +3893,63 @@ describe("hook dedupe (D-CF5-10)", () => {
       bucket.map((entry) => entry.handlerDecl),
     );
   });
+
+  test("D-RG10-03: runs a command that the plugin and its skill both declare once, with the skill copy's origin and fields", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const pluginCopy: RoutingEntry = {
+      ...hookEntry({ pluginId: "demo", rawMatcher: "Bash", declarationIndex: 0, timeout: 5 }),
+      handlerDecl: { type: "command", command: "guard ${CLAUDE_PLUGIN_DATA}", timeout: 5 },
+    };
+    const skillOrigin = { kind: "skill", skill: "guard", start: 1, group: 0, handler: 0 } as const;
+    const skillCopy: RoutingEntry = {
+      ...pluginCopy,
+      rawMatcher: "*",
+      matcher: parseMatcher("*"),
+      handlerDecl: { ...pluginCopy.handlerDecl, timeout: 9 },
+      origin: skillOrigin,
+    };
+    const other = hookEntry({
+      pluginId: "other",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+      timeout: 6,
+    });
+    const ran: Array<{ pluginId: string; rawMatcher: string; timeout: unknown; origin: unknown }> =
+      [];
+    const executor: HookExecutor = (entry) => {
+      ran.push({
+        pluginId: entry.pluginId,
+        rawMatcher: entry.rawMatcher,
+        timeout: entry.handlerDecl.timeout,
+        origin: entry.origin,
+      });
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const runBucket = (bucket: RoutingEntry[]): Promise<readonly unknown[]> =>
+      collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        createExtensionContext("/workspace/shared"),
+        undefined,
+        () => true,
+        executor,
+      );
+
+    // act
+    await runBucket([pluginCopy, other]);
+    await runBucket([pluginCopy, other, skillCopy]);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      { pluginId: "demo", rawMatcher: "Bash", timeout: 5, origin: PLUGIN_HOOK_ORIGIN },
+      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+      { pluginId: "demo", rawMatcher: "Bash", timeout: 9, origin: skillOrigin },
+      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+    ]);
+  });
 });
 
 /**

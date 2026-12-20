@@ -223,14 +223,21 @@ export interface BucketOutcome {
 /**
  * D-CF5-10: one entry per hook key. A Map keeps a key at the position it was
  * first set, so a copy stays at the first copy's position, with the handler
- * fields of the last copy.
+ * fields and the origin of the last copy. The rebuild flattens a skill's
+ * hooks after its plugin's, so a command that both declare runs once, as the
+ * skill's hook, with the skill's environment (D-RG10-03).
  */
 function dedupeHooks(entries: readonly RoutingEntry[]): RoutingEntry[] {
   const hooks = new Map<string, RoutingEntry>();
   for (const entry of entries) {
     const key = hookDedupeKey(entry);
     const first = hooks.get(key);
-    hooks.set(key, first === undefined ? entry : { ...first, handlerDecl: entry.handlerDecl });
+    hooks.set(
+      key,
+      first === undefined
+        ? entry
+        : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin },
+    );
   }
 
   return [...hooks.values()];
