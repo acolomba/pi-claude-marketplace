@@ -366,14 +366,18 @@ export function createSkillHookSession(
       },
     },
     async sessionStart(event, ctx) {
-      if (event.reason !== "reload") {
-        return;
-      }
-
       const entries: readonly SkillHooksEntry[] = skillHooksEntriesSinceBoundary(
         ctx.sessionManager.getBranch(),
       );
       starts.clear();
+      if (event.reason !== "reload") {
+        if (entries.some((entry) => entry.kind === "started")) {
+          appendSkillHooksEntry(pi, { kind: "boundary" });
+        }
+
+        return;
+      }
+
       for (const entry of liveSkillStarts(entries)) {
         starts.set(skillStartKey(entry), entry);
         try {
