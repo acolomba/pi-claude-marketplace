@@ -4,16 +4,16 @@ milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 10
 current_phase_name: Skill Frontmatter Hooks
-status: planning
-stopped_at: Phase 09 complete, ready to plan Phase 10
+status: executing
+stopped_at: Phase 10 planned (15 plans), ready to execute plan 10-01
 last_updated: "2026-12-20T02:35:12.268Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 09 complete and verified; Phase 10 is next, and the human verification of Phase 6 is still open
+last_activity_desc: Phase 10 planned in 15 plans and checked; plan 10-01 is next, and the human verification of Phase 6 is still open
 state_head: a8ac946ca96ef41a25cfaeb88545c181a2ab949f
 progress:
   total_phases: 17
   completed_phases: 8
-  total_plans: 76
+  total_plans: 91
   completed_plans: 76
   percent: 47
 ---
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 10 — Skill Frontmatter Hooks
-Plan: Not started
-Status: Ready to plan (the context and the research of Phase 10 exist). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
-Last activity: 2026-12-20 — Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
+Plan: 1 of 15
+Status: Ready to execute (15 plans in 13 waves, checked in two passes). Phase 6 is executed; its human verification is deferred (`/gsd-verify-work 6`)
+Last activity: 2026-12-20 — Phase 10 planned: the research was brought up to date, rulings R10 to R22 were settled autonomously and wait for the maintainer's review, and the plan check passed on its second pass. Before that, Phase 09 complete: two review and fix passes, 23 of 23 threats closed, validation with two gaps filled, and verification passed 15 of 15; HEVT-09 is complete, and D-RG9-01 to D-RG9-04 with seven accepted risks (AR-09-01 to AR-09-07) wait for the maintainer's review
 
 Progress: [█████░░░░░] 47%
 
@@ -1724,7 +1724,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T01:32:38.284Z
-Stopped at: Phase 09 complete, ready to plan Phase 10
+Stopped at: Phase 10 planned (15 plans), ready to execute plan 10-01
 Resume file: None
 
 ### Phase 2 completion-helper notes

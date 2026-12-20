@@ -89,6 +89,14 @@ The research was brought up to date with the code after Phases 5 to 9. These rul
 - **Claude Code's event names:** the repository has no list of them. One table of the 35 names, pinned to the docs page as read on 2026-12-19, goes in `domain/`. The four events that a skill never runs, and every admitted event, are tested against it.
 - **The requirement text:** FMRUN-06 and the Phase 10 success criterion 2 of the roadmap still name `run_plugin_command`. The last plan amends both to "typed, or the model's read of the staged `SKILL.md`", citing D-RG10-01.
 
+### Rulings after the plan check of 2026-12-20 (R20 to R22)
+
+Settled autonomously; they wait for the maintainer's review.
+
+- **R20, a `once` spend reaches only the hook that ran.** Each start of a skill gives its hooks an identity of their own. A run that ends after a later start of the skill, or after the plugin's hooks were dropped, spends nothing: the later start armed the hook again (D-RG10-03). In the session file, a start's entry holds a digest of the `hooks` value that the start read. At `/reload`, a skill whose staged record now holds another value registers none of its hooks and applies no spent mark: the next start of the skill arms the new hooks (R2). The replay never matches a spent mark by position against hooks that changed.
+- **R21, what the replay may arm.** The replay at `/reload` arms a skill's hooks only when the skill's last start in this session registered them and nothing ended them since. A start that registers nothing, and a disable, uninstall, or update of the plugin, each end every earlier start of that skill or plugin in the session file, whether or not hooks were registered at that moment. A change made by another Pi process is seen only through R20's digest and through the plugin's state at the reload (gone, disabled, or not trusted registers none): a named limit.
+- **R22, the clauses of D-RG10-01 that no test reaches** (the active hooks do not run for a child's events; a skill that an agent preloads registers none) each get a unit case where the code decides them, or a row in the validation file's "Behaviors with no scenario" with the reason, and one sentence in the compatibility page.
+
 </decisions>
 
 <canonical_refs>

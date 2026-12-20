@@ -471,7 +471,25 @@ Plans:
   2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
   3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
   4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: TBD
+**Plans**: 0/15 plans executed
+
+Plans:
+
+- [ ] 10-01-PLAN.md — Every routed hook entry carries a required origin; plugin hooks behave as before (wave 1)
+- [ ] 10-02-PLAN.md — A skill's raw `hooks` value is stored in its staged record (wave 1)
+- [ ] 10-03-PLAN.md — The domain reader, Claude Code's event table, and the skill hook overlay in the hooks runtime, dropped with its plugin (wave 2)
+- [ ] 10-04-PLAN.md — Skill discovery and the source frontmatter reader move to `domain/` (wave 2)
+- [ ] 10-05-PLAN.md — A typed skill start registers the skill's hooks, with the fail-closed paths (wave 3)
+- [ ] 10-06-PLAN.md — The harness for a skill with recording hooks and the typed-start scenarios (wave 4)
+- [ ] 10-07-PLAN.md — The model's read of a staged `SKILL.md` registers the hooks; a fork and a skill the model may not start register none (wave 5)
+- [ ] 10-08-PLAN.md — A skill hook's environment without `CLAUDE_PLUGIN_DATA`, the refusal, and the dedupe with a plugin's copy (wave 6)
+- [ ] 10-09-PLAN.md — `once`: removed after the first successful run, armed again by the next start (wave 7)
+- [ ] 10-10-PLAN.md — The limits of 1,024 hooks and 16,384 matcher characters for each plugin and session (wave 8)
+- [ ] 10-11-PLAN.md — The session entries and the replay at `/reload` (wave 9)
+- [ ] 10-12-PLAN.md — The lifetime scenarios: compaction, resume, fork, new session, disable, uninstall, update (wave 10)
+- [ ] 10-13-PLAN.md — A skill hook that cannot run makes the plugin need `--partial`; `info` lists it (wave 11)
+- [ ] 10-14-PLAN.md — The install lines for a skill's `hooks` and the fields that stay dropped (wave 12)
+- [ ] 10-15-PLAN.md — The evidence page, the compatibility pages, the decision rows, and the codebase maps (wave 13)
 
 #### Phase 11: HTTP Hooks
 
@@ -704,7 +722,7 @@ Plans:
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
-| 10. Skill Frontmatter Hooks | 0/0 | Not started | - |
+| 10. Skill Frontmatter Hooks | 0/15 | Planned | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
