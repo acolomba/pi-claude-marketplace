@@ -246,3 +246,66 @@ From Task 2:
 - FOUND: test/orchestrators/skill-hooks.test.ts
 - FOUND: `skillHooksStartOf` in `orchestrators/skill-invocation.ts`; `startHooks` in `edge/skill-aliases.ts`
 - FOUND: commits 84085f7b and 663ec03b are ancestors of HEAD
+
+## Follow-up fix: every start that registers nothing ends the earlier start (R21)
+
+Commit a492d14c, `fix(skills): end a skill's earlier hooks start on every refused start`, 08:11 to 08:23 UTC. It replaces decision 10.46 and the two items of "What the next plans must know" that cite it: a start that stops before the routing now ends the skill's earlier start in memory too.
+
+### The defect
+
+R21 says that a start that registers nothing ends every earlier start of that skill. As built, only a start that reached `startSkillHooks` did that, because the overlay deletes the skill's share first. The branches that return before the routing ended nothing: Pi does not trust the project, no plugin of the scope lists the skill, the plugin is disabled, and the start failed (a state read that rejects, or a throw). So when another Pi process disabled or removed the plugin, a later start of the skill in this session read the disabled record, wrote its line, and left the skill's earlier hooks routed. The red run below confirmed this on HEAD 3082b5f2.
+
+### What changed
+
+- `bridges/hooks/skill-hook-overlay.ts`: `endSkillHookShares(runtime, scope, skill)` deletes every share whose own `scope` and `skill` fields match, never by the map key's text. It counts no plugin drop: it ends one skill's start and changes no plugin, so R25's count stays as it was.
+- `bridges/hooks/event-router.ts`: `HooksRouting.endSkillHooks(scope, skill)` calls it and rebuilds the routing tables. The method holds two calls, so both complexity ceilings hold.
+- `orchestrators/skill-hooks.ts`: `startOnce` finds the scope. A file under no staged skills directory names no scope, so it ends nothing (a comment says so). Otherwise the start runs in `startInScope` inside a try. The untrusted, no-record, and disabled branches return through a local `end(reason)` that calls `routing.endSkillHooks(found.scope, start.skill)`. The catch calls it too, then returns `the start failed (<class>)`. The outer guard in `start` stays: if the end itself throws, the start writes one line, `the start failed (<class of the end's error>)`, and rejects nothing (NFR-2). Each outcome still writes one line at most.
+- Why scope and skill name are enough: the staged copy is `<staged skills>/<skill>/SKILL.md`, so one generated name names one directory of a scope. The PI-6 cross-plugin guard (`collectOwners` in `orchestrators/plugin/shared.ts`) refuses an install whose generated skill name another plugin of the scope owns, and `domain/skill-discovery.ts` keeps the first of two sources that generate one name within a plugin. So within a scope, the name names one plugin's skill, and the no-record and failed branches can end the share without knowing the plugin.
+
+### Red run
+
+On the source of 3082b5f2, with the new cases: 399 tests over `skill-hooks.test.ts`, `skill-hook-overlay.test.ts`, and `event-router.test.ts`, 9 failed:
+
+- `skill-hooks.test.ts`, four rows of `D-RG10-02: a start that <label> ends the skill's earlier start and leaves no hook of it in any bucket`, where label is `finds its plugin disabled`, `finds no plugin that lists the skill`, `finds that Pi does not trust the project` (a project-scope skill), and `cannot read its state`. Each one first starts the skill with hooks, then starts it again. Each failed because the earlier share stayed in `skillHookShares` and its `guard-pre` hook stayed routed.
+- `skill-hooks.test.ts`: both rows of `NFR-2 / T-10-12: a start whose routing throws ... and ends the skill's earlier start` failed (no end call recorded). `NFR-2: a start whose end of the skill's earlier start throws does not reject and writes one line` failed: the line named the routing's `TypeError`, because HEAD never called the end.
+- `event-router.test.ts`: `D-RG10-02: ending a skill's start takes its hooks out of every bucket and keeps the other skills' hooks` failed (`routing.endSkillHooks` is not a function).
+- `skill-hook-overlay.test.ts`: the file did not load (`does not provide an export named 'endSkillHookShares'`), so its new case `D-RG10-02: ends every share of the skill in the scope, by the share's own fields, and counts no plugin drop` was red.
+
+Green: 417 of 417 over the three files. `npm run test:coverage:direct` exits 0 for each of the three pairs (100% direct coverage of `skill-hooks.ts`, `skill-hook-overlay.ts`, and `event-router.ts`).
+
+### Guard mutations
+
+For each mutation, the script `/tmp/claude-1000/s/097340913929/scratchpad/10-05c-mutate.py` first copied the source to `tmp/red-run/10-05c-mut-<name>`. Then it mutated the source, ran the three test files, restored the source from the copy, and checked the restore with `cmp -s`. Every mutation turned cases red:
+
+| # | Mutation | Cases that failed |
+|---|----------|-------------------|
+| E1 | the untrusted branch does not end | the untrusted row |
+| E2 | the no-record branch does not end | the no-record row |
+| E3 | the disabled branch does not end | the disabled row |
+| E4 | the catch does not end | the state-read row, both routing-throw rows, the end-throws case |
+| E5 | `endSkillHooks` does not rebuild | the four starter rows, the router case |
+| E6 | the end ignores the scope | the overlay case |
+| E7 | the end ignores the skill | the overlay case, the router case |
+| E8 | no outer guard | the end-throws case |
+
+### Verification
+
+- `npm run typecheck`, `npm run lint`, `npm run fallow`: exit 0 before the commit.
+- `SKIP=npm-check pre-commit run --files <the six files>`: passed. The commit hook's `npm run check:commit` passed on its first pass.
+- No scenario is part of this fix. The typed-start scenarios come in the next plan. A disable by another Pi process cannot happen in one scenario without a second Pi, and the next plans' lifetime scenarios cover the paths within one process.
+
+### Deviations
+
+**1. [Design] One end call per branch plus one in the catch, not one shared call.** The brief asks for one guard mutation per branch, so each branch that returns early calls `end` itself. The catch covers the failed read and every throw after the scope is known, the routing's own throws included. A throw inside `startSkillHooks` after its share delete, before its rebuild, would otherwise have left the earlier hooks in the buckets.
+
+**2. [Tests] The routing-throw rows now record the end call.** Their titles gained `and ends the skill's earlier start`. The `T-10-12` marker case's stand-in routing gained a no-op `endSkillHooks`. `starterOver` in `skill-hooks.test.ts` now accepts an `undefined` state for a root, so one case can make the second read fail.
+
+### Threat Flags
+
+None -- no security-relevant surface outside the plan's `<threat_model>` was introduced. The fix closes the path where a hook could stay that 10.46 recorded. A plugin disabled or removed by another Pi process now loses the skill's earlier hooks at the skill's next start. Until that start, or a drop or `/reload` in this process, the hooks stay (R21's named cross-process limit).
+
+### Questionable decisions
+
+- **10.49** The end matches a share by scope and staged skill name only, not by plugin, and relies on one generated name per scope. Other option: end only where the plugin is known (the disabled branch).
+- **10.50** When the end itself throws, the one debug line names the end's error, not the first reason, and the earlier share may stay. Other option: two lines, or keep the first reason.
+- **10.51** `endSkillHooks` always rebuilds the routing tables, even when no share was removed. Other option: rebuild only after a delete.
