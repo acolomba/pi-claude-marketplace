@@ -37,7 +37,7 @@ async function stateFile(t: TestContext, text: string): Promise<string> {
   return stateJsonPath;
 }
 
-const REMEDY = "move state.json aside, then run /claude:plugin reset again";
+const REMEDY = "move state.json aside, then run /claude:plugin reset again with --keep-data";
 
 function schemaRefusal(stateJsonPath: string, detail: string): string {
   return `state.json at ${stateJsonPath} failed schema validation: ${detail}; ${REMEDY}`;
@@ -60,13 +60,18 @@ const SCHEMA_3_STATE = `{
           "resources": { "skills": ["demo-skill"], "workflows": ["fixtures-demo-hello"] }
         },
         "quiet": { "enabled": false, "provenance": "explicit", "resources": { "workflows": [] } },
-        "helper": { "version": 2, "enabled": true, "provenance": "dependency" },
+        "helper": {
+          "version": 2,
+          "enabled": true,
+          "provenance": "dependency",
+          "resources": { "workflows": ["fixtures-demo-hello"] }
+        },
         "held": {
           "version": "0.3.0",
           "enabled": false,
           "provenance": "explicit",
           "dependencyDisabled": true,
-          "resources": { "workflows": ["fixtures-demo-hello"] }
+          "resources": { "workflows": ["fixtures-demo-bye"] }
         }
       }
     },
@@ -91,15 +96,29 @@ function schema3View(): EarlierStateView {
             enabled: true,
             provenance: "explicit",
             dependencyDisabled: false,
+            workflows: ["fixtures-demo-hello"],
             version: "1.0.0",
           },
-          { name: "quiet", enabled: false, provenance: "explicit", dependencyDisabled: false },
-          { name: "helper", enabled: true, provenance: "dependency", dependencyDisabled: false },
+          {
+            name: "quiet",
+            enabled: false,
+            provenance: "explicit",
+            dependencyDisabled: false,
+            workflows: [],
+          },
+          {
+            name: "helper",
+            enabled: true,
+            provenance: "dependency",
+            dependencyDisabled: false,
+            workflows: ["fixtures-demo-hello"],
+          },
           {
             name: "held",
             enabled: false,
             provenance: "explicit",
             dependencyDisabled: true,
+            workflows: ["fixtures-demo-bye"],
             version: "0.3.0",
           },
         ],
@@ -108,7 +127,13 @@ function schema3View(): EarlierStateView {
         name: "tools",
         sourceText: "owner/tools",
         plugins: [
-          { name: "lint", enabled: true, provenance: "explicit", dependencyDisabled: false },
+          {
+            name: "lint",
+            enabled: true,
+            provenance: "explicit",
+            dependencyDisabled: false,
+            workflows: ["tools-lint-check"],
+          },
         ],
       },
     ],
@@ -130,7 +155,7 @@ function schema3Config(): ScopeConfig {
 }
 
 describe("readEarlierState", () => {
-  test("RST-06: reads the 0.23.0 shape in record order with each workflow name once", async (t) => {
+  test("RST-06 / D-SI-02: reads the 0.23.0 shape in record order, with each workflow name of an enabled record once", async (t) => {
     // arrange
     const stateJsonPath = await stateFile(t, SCHEMA_3_STATE);
 
@@ -172,9 +197,16 @@ describe("readEarlierState", () => {
               enabled: true,
               provenance: "explicit",
               dependencyDisabled: false,
+              workflows: [],
               version: "0.1.0",
             },
-            { name: "beta", enabled: true, provenance: "explicit", dependencyDisabled: false },
+            {
+              name: "beta",
+              enabled: true,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
           ],
         },
       ],
@@ -207,8 +239,20 @@ describe("readEarlierState", () => {
           name: "mid",
           sourceText: "owner/mid",
           plugins: [
-            { name: "on", enabled: true, provenance: "explicit", dependencyDisabled: false },
-            { name: "off", enabled: false, provenance: "explicit", dependencyDisabled: false },
+            {
+              name: "on",
+              enabled: true,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
+            {
+              name: "off",
+              enabled: false,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
           ],
         },
       ],
@@ -233,7 +277,13 @@ describe("readEarlierState", () => {
           name: "first",
           sourceText: "./first",
           plugins: [
-            { name: "one", enabled: true, provenance: "explicit", dependencyDisabled: false },
+            {
+              name: "one",
+              enabled: true,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
           ],
         },
       ],
@@ -295,8 +345,20 @@ describe("readEarlierState", () => {
           name: "kept",
           sourceText: "./kept",
           plugins: [
-            { name: "plain", enabled: true, provenance: "explicit", dependencyDisabled: false },
-            { name: "skills", enabled: true, provenance: "explicit", dependencyDisabled: false },
+            {
+              name: "plain",
+              enabled: true,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
+            {
+              name: "skills",
+              enabled: true,
+              provenance: "explicit",
+              dependencyDisabled: false,
+              workflows: [],
+            },
           ],
         },
       ],

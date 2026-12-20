@@ -9518,7 +9518,9 @@ test("WLIF-01: a replace-step failure leaves no workflows staging tree behind", 
 test("CR-02: a failed restore keeps the staging root holding the only copy", async (t) => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-workflows-retained-"));
+    const originalLink = retryFs.link.bind(retryFs);
     const originalRename = retryFs.rename.bind(retryFs);
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
     let renameMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange
@@ -9538,9 +9540,25 @@ test("CR-02: a failed restore keeps the staging root holding the only copy", asy
         workflows: [{ sourceName: "greet" }, { sourceName: "wave" }],
       });
       const wavePath = path.join(locations.workflowsSavedDir, "hello:wave.json");
-      // Refuse `wave`, then refuse the restore out of `.previous/`. The commit
-      // then reports it could not put the previous envelope back and KEEPS the
-      // staging root, because that directory now holds the only copy.
+      // Refuse `wave`, then refuse the restore out of `.previous/`, each as a
+      // link and as a rename (D-SI-02). The commit then reports it could not put
+      // the previous envelope back and KEEPS the staging root, because that
+      // directory now holds the only copy.
+      linkMock = t.mock.method(
+        retryFs,
+        "link",
+        async (...args: Parameters<typeof retryFs.link>) => {
+          if (String(args[1]) === wavePath) {
+            throw new Error("wave placement denied");
+          }
+
+          if (String(args[0]).includes(`${path.sep}.previous${path.sep}`)) {
+            throw new Error("previous envelope restore denied");
+          }
+
+          return originalLink(...args);
+        },
+      );
       renameMock = t.mock.method(
         retryFs,
         "rename",
@@ -9580,6 +9598,7 @@ test("CR-02: a failed restore keeps the staging root holding the only copy", asy
         envelopeBefore,
       );
     } finally {
+      linkMock?.mock.restore();
       renameMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });

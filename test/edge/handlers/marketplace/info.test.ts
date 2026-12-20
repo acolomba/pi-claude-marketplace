@@ -191,6 +191,26 @@ for (const { expectedMessage, flags, selection } of [
   });
 }
 
+for (const flags of ["", " --scope project"]) {
+  test(`reports the user scope alone under the read view for ${JSON.stringify(flags)} (ISO-01)`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "scope-view");
+    await seedBothScopes(workspace);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      reads: 1,
+      value: workspace.cwd,
+    });
+    const infoHandler = makeMarketplaceInfoHandler();
+
+    // act
+    await infoHandler(`alpha${flags}`, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message: USER_ALPHA_ROW }]);
+    verifyBoundary();
+  });
+}
+
 test("supplies the info usage block, shown when the name positional is missing", async (t) => {
   // arrange
   const workspace = await createHermeticWorkspace(t, "missing-name");

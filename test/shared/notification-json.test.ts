@@ -3142,6 +3142,40 @@ const RAW_CASES: {
       found: "3",
     },
   },
+  "scope-roots-shared": {
+    surface: { kind: "scope-roots-shared", relation: "shared" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+    },
+  },
+  "scope-roots-refused": {
+    surface: { kind: "scope-roots-refused", relation: "uncertain" },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-refused",
+      severity: "error",
+      needsReload: false,
+      relation: "uncertain",
+    },
+  },
+  "workflow-folder-shared": {
+    surface: { kind: "workflow-folder-shared", relation: "shared", plugins: ["a@m", "b@m"] },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "workflow-folder-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+      plugins: ["a@m", "b@m"],
+    },
+  },
   "mcp-config-notices": {
     surface: {
       kind: "mcp-config-notices",

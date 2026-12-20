@@ -59,6 +59,7 @@ import {
 } from "../../domain/components/hooks.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
   DEFAULT_STATE,
   isRecordedButDisabled,
@@ -120,6 +121,7 @@ import {
 } from "./settle.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type {
   AgentEndEvent,
   AgentMessage,
@@ -822,6 +824,14 @@ export interface RegisterHooksBridgeOptions {
    * `performance.timeOrigin`.
    */
   readonly processStartedAt?: number;
+  /**
+   * ISO-04 / D-SI-01: the relation of the two scope roots of a working
+   * folder. The factory hydrate takes the project scope of `cwd` only while
+   * the roots are distinct, and the `session_start` hydrate only while Pi
+   * also trusts the project, since the user scope already reads a shared
+   * store. Defaults to `scopeRootsRelation`.
+   */
+  readonly scopeRootsRelation?: (cwd: string) => Promise<ScopeRootsRelation>;
 }
 
 /** Hooks hydration operations bound to one required state reader. */
@@ -893,6 +903,10 @@ function bindRegistrationCallback<Args extends readonly unknown[], Result>(
  * OBS-01 seam) and the cache entry is omitted. Reconcile flips the plugin
  * to `(unavailable) {unsupported hooks}` on the next state read, so a
  * silent omission here is the correct factory-time disposition.
+ *
+ * ISO-04: while the project scope root of `opts.cwd` and the user scope root
+ * are not two folders, the project scope is skipped, so a shared store is
+ * hydrated, reaped, and swept once, as the user scope.
  */
 async function hydrateCacheFromDisk(
   opts: RegisterHooksBridgeOptions,
@@ -901,8 +915,14 @@ async function hydrateCacheFromDisk(
   generationIsCurrent: GenerationGuard,
 ): Promise<readonly HydratedScope[]> {
   const hydrated: HydratedScope[] = [];
+  const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
+  const projectLoads = (await relate(opts.cwd)).kind === "distinct";
 
   for (const scope of SCOPES) {
+    if (scope === "project" && !projectLoads) {
+      continue;
+    }
+
     const loc = locationsFor(scope, scope === "project" ? opts.cwd : homedir());
 
     let state: ExtensionState;
@@ -1679,14 +1699,19 @@ async function registerHooksBridgeWith(
         opts.executor,
       );
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
+      const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
       return async (event, ctx) => {
         try {
           requireNotificationMode(ctx.mode);
           try {
+            // ISO-04: a shared store is hydrated once, as the user scope, so
+            // its project orphans are not reaped under the project label.
+            const projectLoads =
+              ctx.isProjectTrusted() && (await relate(ctx.cwd)).kind === "distinct";
             await hydrateProjectScopeForCwdWith(
               reader,
               ctx.cwd,
-              ctx.isProjectTrusted(),
+              projectLoads,
               routingState,
               generationIsCurrent,
             );

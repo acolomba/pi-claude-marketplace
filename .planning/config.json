@@ -84,5 +84,8 @@
   "hooks": {
     "context_warnings": true
   },
-  "runtime": "codex"
+  "runtime": "claude",
+  "autopause": {
+    "enabled": true
+  }
 }

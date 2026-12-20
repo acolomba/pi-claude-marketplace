@@ -9,28 +9,22 @@ import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
 import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
-test("the reset context keeps apply's row policies under its own label, except that its uninstalled rows show their reasons", () => {
+test("the reset context shares apply's row policies under its own label", () => {
   // act
   const { Messaging, rowPolicies } = RESET_APPLIED_CONTEXT;
 
   // assert
   assert.deepStrictEqual(Messaging, { label: "Reset" });
-  assert.deepStrictEqual(
-    Object.keys(rowPolicies).sort(),
-    Object.keys(RECONCILE_APPLIED_CONTEXT.rowPolicies).sort(),
-  );
-  for (const [status, policy] of Object.entries(RECONCILE_APPLIED_CONTEXT.rowPolicies)) {
-    if (status !== "uninstalled") {
-      assert.strictEqual(rowPolicies[status as keyof typeof rowPolicies], policy, status);
-    }
-  }
-
-  assert.deepStrictEqual(rowPolicies.uninstalled, { markers: false, contentReasons: true });
+  assert.strictEqual(rowPolicies, RECONCILE_APPLIED_CONTEXT.rowPolicies);
 });
 
 for (const { reasons, line } of [
   { reasons: undefined, line: "○ alpha v1.0.0 (uninstalled)" },
   { reasons: ["data kept"], line: "○ alpha v1.0.0 (uninstalled) {data kept}" },
+  {
+    reasons: ["data kept", "workflow kept"],
+    line: "○ alpha v1.0.0 (uninstalled) {data kept, workflow kept}",
+  },
 ] as const satisfies readonly {
   readonly reasons: readonly ContentReason[] | undefined;
   readonly line: string;

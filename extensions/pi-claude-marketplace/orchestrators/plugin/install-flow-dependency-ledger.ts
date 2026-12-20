@@ -142,6 +142,8 @@ export interface InstallMissingDependencyOptions {
    * and its closure, as on `InstallPluginOptions`.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallPluginOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /** LAYER-07: the `marketplace add` seam, as on `InstallPluginOptions`. */
   readonly marketplaceAdd?: InstallLedgerOptions["marketplaceAdd"];
 }

@@ -27,9 +27,13 @@ const VALUES: ReadonlyMap<string, boolean> = new Map([
   ["off", false],
 ]);
 
-/** Builds the `autoapply` handler. */
+/**
+ * Builds the `autoapply` handler. Under the router's read view, which only a
+ * show gets, the project files are the user scope's own, so the show lists
+ * the user scope's files and takes its value from them alone (ISO-01).
+ */
 export function makeAutoapplyHandler(): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, view): Promise<void> => {
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE });
     if (localFlag === undefined) {
       return;
@@ -50,12 +54,13 @@ export function makeAutoapplyHandler(): SubcommandHandler {
       }
 
       // The runtime context is read only once the arguments are valid.
+      const scope = view?.scope ?? parsed.scope;
       const options = {
         ctx,
         run,
         cwd: ctx.cwd,
-        projectTrusted: ctx.isProjectTrusted(),
-        ...(parsed.scope !== undefined && { scope: parsed.scope }),
+        projectTrusted: view === undefined && ctx.isProjectTrusted(),
+        ...(scope !== undefined && { scope }),
         ...(localFlag.local && { local: true }),
       };
       await (enabled === undefined

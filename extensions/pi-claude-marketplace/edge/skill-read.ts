@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { fillSkillRead } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -59,17 +60,21 @@ export function registerSkillReadFill(
     requested: string,
   ): Promise<ToolResultEventResult | undefined> => {
     try {
-      const replaced = await fill({
+      const piTrusts = ctx.isProjectTrusted();
+      const request: Omit<SkillReadRequest, "projectTrusted"> = {
         commands: pi.getCommands(),
         file: readPath(requested, ctx.cwd, home()),
         text,
         offset: numberInput(event.input.offset),
         limit: numberInput(event.input.limit),
         cwd: ctx.cwd,
-        projectTrusted: ctx.isProjectTrusted(),
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
-      });
+      };
+      // ISO-04: a project of a shared store is not loaded, so its skills
+      // read as the user scope's.
+      const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
+      const replaced = await fill({ ...request, projectTrusted });
       return replaced === undefined || replaced === text
         ? undefined
         : { content: [{ type: "text", text: replaced }] };

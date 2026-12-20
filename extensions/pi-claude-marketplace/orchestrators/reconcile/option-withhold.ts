@@ -21,6 +21,10 @@
 // dropped comments (AFILE-04). The project scope waits for the load, as its
 // option variables do.
 //
+// ISO-04 / D-SI-01: while this project's `.pi` folder is, or may be, the Pi
+// agent folder, the factory's step writes nothing: the two scopes share one
+// store, and the load that follows reads it once and holds nothing back.
+//
 // GEN-02: a scope of another generation keeps its files. The step asks the
 // generation probe before it takes the scope's lock, as the agent grants step
 // does, so the release that wrote that scope can take the lock meanwhile.
@@ -29,6 +33,7 @@
 
 import { syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import { unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -36,6 +41,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { scopeRootsDistinct } from "../scope-roots.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
 import type { RecordedOptionsReading } from "../../bridges/mcp/index.ts";
@@ -92,17 +98,27 @@ export async function withholdUnreadableOptionServers(
 
 /**
  * D-PG10-25 / NFR-2: the user scope's step at extension load, outside a
- * pi-subagents child (D-MB-12). A failure is logged and never stops the load.
+ * pi-subagents child (D-MB-12) and only while the two scope roots of `cwd`
+ * are distinct (ISO-04). A failure is logged and never stops the load.
  */
 export async function withholdUserOptionServersAtStartup(
   cwd: string,
   env: SubagentChildEnv,
+  relate: typeof scopeRootsRelation = scopeRootsRelation,
 ): Promise<void> {
   if (isSubagentChild(env)) {
     return;
   }
 
   try {
+    if (!(await scopeRootsDistinct(cwd, relate))) {
+      hookDebugLog(
+        "plugin options: held-back servers not synced at load: this project's .pi folder is, or may be, the Pi agent folder",
+        "mcp",
+      );
+      return;
+    }
+
     await withholdUnreadableOptionServers({ scope: "user", cwd, notices: [] }, true);
   } catch (err) {
     hookDebugLog(

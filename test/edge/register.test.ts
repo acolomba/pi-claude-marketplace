@@ -1491,7 +1491,7 @@ for (const mode of ["json", "rpc"]) {
 
 for (const mode of ["json", "rpc"] as const) {
   for (const args of ["browse", "", " \t "]) {
-    test(`registered ${JSON.stringify(args)} refuses each browse invocation in ${mode} without UI access, reading state only for the generation check`, async (t) => {
+    test(`registered ${JSON.stringify(args)} refuses each browse invocation in ${mode} without UI access, reading state only for the gate checks`, async (t) => {
       // arrange
       const { cwd } = await createHermeticScope(t, "browse-refusal");
       const capture = createJsonCapture();
@@ -1506,7 +1506,8 @@ for (const mode of ["json", "rpc"] as const) {
       const ctx = {
         mode,
         hasUI: mode === "rpc",
-        // GEN-03: the generation check is the one reader of the working directory.
+        // ISO-03, GEN-03: the scope-roots check and the generation check are the
+        // readers of the working directory.
         get cwd(): string {
           cwdReads += 1;
           return cwd;
@@ -1536,7 +1537,7 @@ for (const mode of ["json", "rpc"] as const) {
           },
         })),
       );
-      assert.strictEqual(cwdReads, 2);
+      assert.strictEqual(cwdReads, 4);
       assert.deepStrictEqual(await retryTree(cwd), []);
       capture.assertValid();
       verifyRegistrar();
@@ -2186,12 +2187,13 @@ describe("registerClaudePluginCommand", () => {
       const untouchedState = await readFile(untouched.stateJsonPath, "utf8");
       const untouchedTree = await retryTree(untouched.scopeRoot);
       const lockSpy = t.mock.method(lockfile, "lock");
-      // GEN-03: the generation check reads the working directory, then the handler.
+      // ISO-03, GEN-03: the scope-roots check and the generation check read the
+      // working directory, then the handler.
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
         1,
         {
           value: cwd,
-          reads: 2,
+          reads: 3,
         },
         3,
       );
@@ -2252,10 +2254,11 @@ describe("registerClaudePluginCommand", () => {
       const userTree = await retryTree(user.scopeRoot);
       const projectTree = await retryTree(project.scopeRoot);
       const lockSpy = t.mock.method(lockfile, "lock");
-      // GEN-03: only the generation check reads the working directory.
+      // ISO-03, GEN-03: only the scope-roots check and the generation check read the
+      // working directory.
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
         1,
-        { value: cwd, reads: 1 },
+        { value: cwd, reads: 2 },
         3,
       );
       // One run per invocation, usage errors included; the usage error probes nothing.
@@ -2284,12 +2287,13 @@ describe("registerClaudePluginCommand", () => {
   test("shares the supplied lifecycle routing owner with registered import execution", async (t) => {
     // arrange
     const { cwd } = await createHermeticScope(t, "import-routing-owner");
-    // GEN-03: the generation check reads the working directory, then the handler.
+    // ISO-03, GEN-03: the scope-roots check and the generation check read the
+    // working directory, then the handler.
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
       0,
       {
         value: cwd,
-        reads: 2,
+        reads: 3,
       },
       2,
     );
@@ -2484,9 +2488,10 @@ describe("registerClaudePluginCommand", () => {
       const { cacheFolder, pluginRoot } = await seedFactsMarketplace(cwd);
       const first = registerCommandUnderTest({ runs: 1 });
       const second = registerCommandUnderTest({ runs: 1 });
-      // GEN-03: the generation check reads the working directory, then the handler.
-      const firstBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
-      const secondBoundary = createNotificationBoundary(1, { value: cwd, reads: 2 }, 3);
+      // ISO-03, GEN-03: the scope-roots check and the generation check read the
+      // working directory, then the handler.
+      const firstBoundary = createNotificationBoundary(1, { value: cwd, reads: 3 }, 3);
+      const secondBoundary = createNotificationBoundary(1, { value: cwd, reads: 3 }, 3);
 
       // act
       await first.registration.handler(`${verb} ${args}`, firstBoundary.ctx);
@@ -2517,9 +2522,11 @@ describe("registerClaudePluginCommand", () => {
     when(() => ctx.mode)
       .thenReturn("tui")
       .times(3);
+    // ISO-03, GEN-03: the scope-roots check and the generation check read the
+    // working directory, then the browser.
     when(() => ctx.cwd)
       .thenReturn(cwd)
-      .times(3);
+      .times(4);
     when(() => ctx.ui).thenReturn(ui);
     when(() => ui.custom(picker)).thenResolve(null);
 
@@ -2594,10 +2601,11 @@ describe("registerClaudePluginCommand", () => {
     const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
     const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
     const notifications: Notification[] = [];
-    // GEN-03: the generation check reads the working directory, then the handler.
+    // ISO-03, GEN-03: the scope-roots check and the generation check read the
+    // working directory, then the handler.
     when(() => ctx.cwd)
       .thenReturn(cwd)
-      .times(2);
+      .times(3);
     when(() => ctx.mode)
       .thenReturn("tui")
       .times(3);
@@ -2715,10 +2723,11 @@ test("a registered marketplace add drops the cache of its marketplace, and the n
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2791,10 +2800,11 @@ test("a registered marketplace remove drops the cache of its marketplace, and a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2870,10 +2880,11 @@ test("a registered marketplace update drops the cache of its marketplace, and th
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -2995,10 +3006,11 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3069,10 +3081,11 @@ test("a registered install drops the cache of its marketplace, and the next comp
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3188,10 +3201,11 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3276,10 +3290,11 @@ test("a registered reinstall drops the cache of its marketplace, and the next co
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3370,10 +3385,11 @@ test("a registered uninstall drops the cache of its marketplace, and the next co
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // GEN-03: the generation check reads the working directory, then the handler.
+  // ISO-03, GEN-03: the scope-roots check and the generation check read the
+  // working directory, then the handler.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(2);
+    .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(3);
@@ -3712,12 +3728,17 @@ describe("registerClaudeMarketplaceTools", () => {
  */
 const SCOPELESS_VERBS = new Set(["bootstrap", "browse", "reload", "help", "marketplace help"]);
 
-// GEN-03: the way out runs with no generation check, so it reads no working
-// directory; every other verb's check reads it once before the handler runs.
-const GENERATION_EXEMPT_VERBS = new Set(["reset", "reload", "help", "marketplace help"]);
+// ISO-03, GEN-03: help and reload run with no gate check, so they read no
+// working directory. Every other verb's scope-roots check reads it once before
+// the handler runs, and so does its generation check, which reset skips.
+const UNGATED_VERBS = new Set(["reload", "help", "marketplace help"]);
 
-function generationCheckCwd(verb: string, cwd: string): { value: string; reads: number } {
-  return { value: cwd, reads: GENERATION_EXEMPT_VERBS.has(verb) ? 0 : 1 };
+function gateChecksCwd(verb: string, cwd: string): { value: string; reads: number } {
+  if (UNGATED_VERBS.has(verb)) {
+    return { value: cwd, reads: 0 };
+  }
+
+  return { value: cwd, reads: verb === "reset" ? 1 : 2 };
 }
 
 /** Complete public spellings with independently stated argument and error contracts. */
@@ -3941,7 +3962,7 @@ for (const {
         const { cwd } = await createHermeticScope(t, "reject-arguments");
         const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
           1,
-          generationCheckCwd(verb, cwd),
+          gateChecksCwd(verb, cwd),
           3,
         );
         if (hostReads > 0) {
@@ -3981,7 +4002,7 @@ for (const { verb, aliases = [], operand, usage } of COMMAND_ARGUMENT_CASES.filt
         const { cwd } = await createHermeticScope(t, "reject-empty-scope");
         const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
           1,
-          generationCheckCwd(verb, cwd),
+          gateChecksCwd(verb, cwd),
           3,
         );
         // One run per invocation, usage errors included; the usage error probes nothing.

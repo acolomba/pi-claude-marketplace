@@ -700,6 +700,32 @@ describe("withParsedArgs", () => {
     verify(operation);
   });
 
+  test("passes the router's read view to the operation as its fourth argument (ISO-01)", async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+    const run = runWithNothingLoaded();
+    const operation = mock<PreludeOperation<PluginMarketplaceRef>>({
+      exactParams: true,
+      name: "plugin operation",
+    });
+    when(() =>
+      operation({ marketplace: "official", plugin: "alpha" }, ctx, run, { scope: "user" }),
+    ).thenResolve(undefined);
+    const handler = withParsedArgs(
+      () => ({ marketplace: "official", plugin: "alpha" }),
+      INSTALL_USAGE,
+      operation,
+    );
+
+    // act
+    await handler("alpha@official", ctx, run, { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    verifyBoundary();
+    verify(operation);
+  });
+
   test("hands the raw argument string to the supplied parse function", async () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
@@ -837,6 +863,27 @@ describe("withScopeOnlyArgs", () => {
 
       // act
       await handler(args, ctx, run);
+
+      // assert
+      assert.deepStrictEqual(notifications, []);
+      verifyBoundary();
+      verify(operation);
+    });
+  }
+
+  for (const args of ["", "--scope project"]) {
+    test(`passes the router's read view to the operation for ${JSON.stringify(args)} (ISO-01)`, async () => {
+      // arrange
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+      const run = runWithNothingLoaded();
+      const operation = mock<ScopeOnlyOperation>({ exactParams: true, name: "scope operation" });
+      when(() =>
+        operation(args === "" ? undefined : "project", ctx, run, { scope: "user" }),
+      ).thenResolve(undefined);
+      const handler = withScopeOnlyArgs(APPLY_USAGE, operation);
+
+      // act
+      await handler(args, ctx, run, { scope: "user" });
 
       // assert
       assert.deepStrictEqual(notifications, []);

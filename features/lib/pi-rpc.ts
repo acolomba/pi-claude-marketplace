@@ -22,7 +22,7 @@
 // `PI_SUBAGENT_CHILD` when its profile sets it (D-BG-10). The shell's `TMPDIR` and marker are never inherited.
 // `--no-extensions` is never passed, because it also removes `builtin:mcp`.
 import { spawn } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,21 @@ export interface RpcSandbox {
   readonly home: string;
   readonly agentDir: string;
   readonly cwd: string;
+  /**
+   * Passes `agentDir` to Pi as spelled, such as through a symbolic link, so a
+   * scenario reaches the scope-roots check with each spelling of one folder
+   * (ISO-02). The spelling may name a folder that does not exist yet, and it
+   * may be relative to `cwd`, where Pi runs (D-SI-01).
+   */
+  readonly keepAgentDirSpelling?: true;
+  /**
+   * Leaves PI_CODING_AGENT_DIR out of Pi's environment, so Pi derives its
+   * agent folder and its workflow folder from HOME, the sandbox home, as for
+   * a user who never set the variable. At home, the user's saved workflow
+   * folder is then the home project's (WISO-01, D-SI-02). `agentDir` names the
+   * folder Pi derives, for the scope steps and the run tokens.
+   */
+  readonly agentDirVariable?: "unset";
 }
 
 /**
@@ -252,6 +267,28 @@ async function resolveLocation(location: string): Promise<string> {
   }
 }
 
+// Returns the nearest path at or above `location` that exists, a link
+// included, so a spelling of a folder that does not exist yet is checked by
+// the folder it would be made in.
+async function nearestExistingPath(location: string): Promise<string> {
+  let current = location;
+  for (;;) {
+    try {
+      await lstat(current);
+      return current;
+    } catch (error: unknown) {
+      const parent = path.dirname(current);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === current) {
+        throw new Error(`runRpcSession: sandbox location ${location} does not exist`, {
+          cause: error,
+        });
+      }
+
+      current = parent;
+    }
+  }
+}
+
 // The real HOME, agent dir and project must stay out of the child's reach.
 // Pi reads and writes project state under `<cwd>/.pi/`, so `cwd` is checked
 // too. Each location is compared by its realpath, so a symlink under the temp
@@ -259,11 +296,17 @@ async function resolveLocation(location: string): Promise<string> {
 // ones the child receives, so nothing can swap a location after the check.
 // Pi asks for project trust in every directory under the repository, and the
 // session cancels every dialog, so a location there is refused by name.
+// A kept agent-folder spelling (ISO-02) is the one path the child receives
+// unresolved: it must be normalized, a relative one names the folder it
+// reaches from the child's working folder, as it does for Pi (D-SI-01), and
+// the realpath of its nearest existing folder gets the same checks, so it
+// still lands inside the temp directory, among the run's own folders.
+// `agentDirVariable` passes through, and the checked HOME keeps the folder Pi
+// derives without the variable in the temp directory too.
 export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox> {
   const repoRoot = await realpath(REPO_ROOT);
   const tmpRoot = await realpath(tmpdir());
-  const resolve = async (location: string): Promise<string> => {
-    const resolved = await resolveLocation(location);
+  const check = (location: string, resolved: string): string => {
     if (isInside(resolved, repoRoot)) {
       throw new Error(
         `runRpcSession: sandbox location ${location} is inside the repository ${repoRoot}, ` +
@@ -278,10 +321,30 @@ export async function resolveRpcSandbox(sandbox: RpcSandbox): Promise<RpcSandbox
     return resolved;
   };
 
+  const resolve = async (location: string): Promise<string> =>
+    check(location, await resolveLocation(location));
+  const home = await resolve(sandbox.home);
+  const cwd = await resolve(sandbox.cwd);
+  const keepSpelling = async (location: string): Promise<string> => {
+    if (path.normalize(location) !== location) {
+      throw new Error(`runRpcSession: kept agent folder ${location} is not a normalized path`);
+    }
+
+    const reached = path.resolve(cwd, location);
+    check(location, await resolveLocation(await nearestExistingPath(reached)));
+    return location;
+  };
+
   return {
-    home: await resolve(sandbox.home),
-    agentDir: await resolve(sandbox.agentDir),
-    cwd: await resolve(sandbox.cwd),
+    home,
+    agentDir:
+      sandbox.keepAgentDirSpelling === true
+        ? await keepSpelling(sandbox.agentDir)
+        : await resolve(sandbox.agentDir),
+    cwd,
+    ...(sandbox.agentDirVariable === undefined
+      ? {}
+      : { agentDirVariable: sandbox.agentDirVariable }),
   };
 }
 
@@ -307,7 +370,8 @@ const OPTIONAL_GIT_VARIABLES = [
  * Returns the allowlist environment of every Pi child, plus `git` and the
  * profile's `TMPDIR`, background-child marker, hook gate, and adapter
  * credential store when given. The `PATH` of a given `git` replaces the
- * worker's.
+ * worker's. A sandbox with `agentDirVariable: "unset"` gets no
+ * PI_CODING_AGENT_DIR, so the worker's value never reaches Pi either.
  */
 export function rpcChildEnvironment(
   sandbox: RpcSandbox,
@@ -317,7 +381,7 @@ export function rpcChildEnvironment(
   const environment: NodeJS.ProcessEnv = {
     ...hostVariables(["PATH"]),
     HOME: sandbox.home,
-    PI_CODING_AGENT_DIR: sandbox.agentDir,
+    ...(sandbox.agentDirVariable === "unset" ? {} : { PI_CODING_AGENT_DIR: sandbox.agentDir }),
     PI_OFFLINE: "1",
   };
   if (git !== undefined) {

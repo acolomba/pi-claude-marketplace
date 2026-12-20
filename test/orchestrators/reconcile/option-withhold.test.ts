@@ -3,6 +3,8 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
+import { mock, verify, when } from "strong-mock";
+
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   withholdUnreadableOptionServers,
@@ -16,6 +18,7 @@ import {
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
+import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type {
   ExtensionState,
   PluginInstallRecord,
@@ -229,6 +232,55 @@ describe("withholdUserOptionServersAtStartup", () => {
       "[mcp] plugin options of the user scope skipped: its state.json is of another generation",
     ]);
     assert.strictEqual(await readFile(adapterPath, "utf8"), text);
+  });
+
+  for (const relation of [
+    { kind: "shared" },
+    { kind: "uncertain", reason: "project scope root: ELOOP" },
+  ] satisfies ScopeRootsRelation[]) {
+    test(`ISO-04: writes nothing while the scope roots are ${relation.kind}`, async (t) => {
+      // arrange
+      const { cwd, adapterPath } = await userScope(t);
+      const text = configText({ bad: entry("bad") });
+      await writeFile(adapterPath, text);
+      const debugLines = captureDebugLog(t);
+      const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+        exactParams: true,
+        name: "relate",
+      });
+      when(() => relate(cwd)).thenResolve(relation);
+
+      // act
+      await withholdUserOptionServersAtStartup(cwd, {}, relate);
+
+      // assert
+      assert.strictEqual(await readFile(adapterPath, "utf8"), text);
+      assert.deepStrictEqual(
+        debugLines.filter((line) => line.startsWith("[mcp]")),
+        [
+          "[mcp] plugin options: held-back servers not synced at load: this project's .pi folder is, or may be, the Pi agent folder",
+        ],
+      );
+      verify(relate);
+    });
+  }
+
+  test("ISO-04: holds back as before while the scope roots are distinct", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await userScope(t);
+    await writeFile(adapterPath, configText({ bad: entry("bad") }));
+    const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+      exactParams: true,
+      name: "relate",
+    });
+    when(() => relate(cwd)).thenResolve({ kind: "distinct" });
+
+    // act
+    await withholdUserOptionServersAtStartup(cwd, {}, relate);
+
+    // assert
+    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({ bad: entry("bad", {}) }));
+    verify(relate);
   });
 
   test("D-MB-12: writes nothing in a pi-subagents child", async (t) => {

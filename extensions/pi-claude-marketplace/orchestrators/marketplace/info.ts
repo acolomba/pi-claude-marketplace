@@ -203,11 +203,14 @@ export async function getMarketplaceInfo(opts: GetMarketplaceInfoOptions): Promi
   // does not poison the fan-out -- the other scope still renders.
   const outcomes: NotificationMessage[] = [];
   for (const f of found) {
+    // ISO-01: the scope the record was read from, which a store that both
+    // scopes share can hold under the other scope's name.
+    const record = { ...f.record, scope: f.scope };
     try {
       // eslint-disable-next-line no-await-in-loop -- at most two scopes, one manifest block each
-      outcomes.push(await buildBlock(f.record, f.autoupdate));
+      outcomes.push(await buildBlock(record, f.autoupdate));
     } catch (err) {
-      outcomes.push(buildManifestFailureMessage(f.record, narrowProbeError(err), f.autoupdate));
+      outcomes.push(buildManifestFailureMessage(record, narrowProbeError(err), f.autoupdate));
     }
   }
 

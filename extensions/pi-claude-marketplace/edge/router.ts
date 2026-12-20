@@ -35,13 +35,24 @@ import type { NotificationRun } from "../shared/notification-run.ts";
 import type { SessionHost } from "../shared/session-host.ts";
 
 /**
+ * ISO-01: the scope a read-only handler reads while the scope roots are shared
+ * or uncertain. The project scope is then the user scope or may be, so the
+ * handler reads the user scope only.
+ */
+export interface ScopeReadView {
+  readonly scope: "user";
+}
+
+/**
  * One subcommand handler: the argument text after the subcommand, the Pi
- * command context, and the command's notification run.
+ * command context, the command's notification run, and, for a read-only
+ * command while the scope roots are not two folders, the scope it reads.
  */
 export type SubcommandHandler = (
   args: string,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
+  view?: ScopeReadView,
 ) => Promise<void>;
 
 export interface SubcommandHandlers {
@@ -295,10 +306,14 @@ export async function routeClaudePlugin(
   handlers: SubcommandHandlers,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
+  view?: ScopeReadView,
 ): Promise<void> {
   const route = typeof args === "string" ? selectClaudePluginRoute(args, handlers, ctx) : args;
   if ("handler" in route) {
-    return route.handler(route.args, ctx, run);
+    // ISO-01: a handler gets a view only from a command that has one.
+    return view === undefined
+      ? route.handler(route.args, ctx, run)
+      : route.handler(route.args, ctx, run, view);
   }
 
   notifyUsageError(ctx, run, { message: route.message, usage: route.usage });

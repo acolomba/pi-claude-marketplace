@@ -48,6 +48,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import {
   MarketplaceNotFoundError,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -2493,6 +2494,170 @@ for (const { title, plugins, shape, unstaged, remaining, expectedMessage } of [
     notification.verifyInteractions();
   });
 }
+
+test("WISO-04: a remove hands its working folder to the removal of each plugin and dependency", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: ALPHA_DECLARED, local: BETA_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord(), lib: dependencyRecord() },
+  );
+  const folders: [plugin: string, cwd: string][] = [];
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: (plugin, _marketplace, _locations, _record, commandCwd) => {
+      folders.push([plugin, commandCwd]);
+      return Promise.resolve({ ok: true, dropped: emptyDropped() });
+    },
+    declarationIndex: syntheticIndex({
+      "alpha@tools": ["lib@tools"],
+      "beta@tools": [],
+      "lib@tools": [],
+    }),
+  });
+
+  // assert
+  assert.deepStrictEqual(folders, [
+    ["alpha", cwd],
+    ["lib", cwd],
+  ]);
+  notification.verifyInteractions();
+});
+
+/** A cascade that keeps a workflow of each `keepers` plugin and fails the `failing` one. */
+function keepingCascade(keepers: readonly string[], failing?: string): typeof cascadeUnstagePlugin {
+  const unstage = recordingCascade([], failing);
+  return async (plugin, ...rest) => {
+    const outcome = await unstage(plugin, ...rest);
+    return keepers.includes(plugin) ? { ...outcome, keptWorkflows: [`${plugin}:greet`] } : outcome;
+  };
+}
+
+const ALPHA_NEEDS_LIB = syntheticIndex({
+  "alpha@tools": ["lib@tools"],
+  "beta@tools": [],
+  "lib@tools": [],
+});
+
+test("WISO-04: a clean remove names a kept workflow on the row of each plugin and dependency that kept one, and stays info", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: TOOLS_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord(), lib: dependencyRecord() },
+  );
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: keepingCascade(["alpha", "lib"]),
+    declarationIndex: ALPHA_NEEDS_LIB,
+  });
+
+  // assert
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message:
+        "● tools [project] (removed)\n  ○ alpha (uninstalled) {workflow kept}\n  ○ beta (uninstalled)\n  ○ lib (uninstalled) {workflow kept}\n\n/reload to pick up changes",
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
+test("WISO-04: a partial remove names a kept workflow on the unstaged plugin's row and not on the failed one", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: TOOLS_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord() },
+  );
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: keepingCascade(["alpha"], "beta"),
+    declarationIndex: unbuildableIndex,
+  });
+
+  // assert
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message:
+        "Some operations have failed.\n\n⊘ tools [project] (failed)\n  ○ alpha (uninstalled) {workflow kept}\n  ⊘ beta (failed) {permission denied}\n    cause: beta denied\n\n/reload to pick up changes",
+      severity: "error",
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
+for (const { status, failing, rest } of [
+  { status: "removed", failing: undefined, rest: { unstaged: ["alpha", "beta"] } },
+  {
+    status: "partial",
+    failing: "beta",
+    rest: { unstaged: ["alpha"], failed: [{ name: "beta", reason: "permission denied" }] },
+  },
+]) {
+  test(`WISO-04: an orchestrated remove that ends ${status} names the plugins that kept a workflow`, async (testContext) => {
+    // arrange
+    const { cwd } = await dependencyCase(
+      testContext,
+      { base: TOOLS_DECLARED },
+      { alpha: pluginRecord(), beta: pluginRecord() },
+    );
+    const notification = notificationBoundary(0);
+
+    // act
+    const outcome = await removeToolsWith(cwd, notification, {
+      cascade: keepingCascade(["alpha"], failing),
+      declarationIndex: unbuildableIndex,
+      orchestrated: true,
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      status,
+      name: "tools",
+      ...rest,
+      workflowKept: ["alpha"],
+    });
+    assert.deepStrictEqual(notification.calls, []);
+    notification.verifyInteractions();
+  });
+}
+
+test("D-SI-02: an orchestrated remove carries the refusal of the plugin whose workflows could not be removed", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: TOOLS_DECLARED },
+    { alpha: pluginRecord(), beta: pluginRecord() },
+  );
+  const refusal = new WorkflowClaimsUnreadableError("user");
+  const unstage = recordingCascade([]);
+  const notification = notificationBoundary(0);
+
+  // act
+  const outcome = await removeToolsWith(cwd, notification, {
+    cascade: (plugin, ...rest) =>
+      plugin === "beta"
+        ? Promise.resolve({ ok: false, dropped: emptyDropped(), cause: refusal })
+        : unstage(plugin, ...rest),
+    declarationIndex: unbuildableIndex,
+    orchestrated: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "partial",
+    name: "tools",
+    unstaged: ["alpha"],
+    failed: [{ name: "beta", reason: "unreadable", refusal }],
+  });
+  notification.verifyInteractions();
+});
 
 for (const { holder, title } of [
   { holder: "beta@tools", title: "a plugin the other file declares" },

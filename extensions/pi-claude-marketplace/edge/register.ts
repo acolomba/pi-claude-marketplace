@@ -90,13 +90,15 @@ import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
+import { generationProbeFor, runThroughScopeRootsGate } from "./scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
 import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { CompletionCache } from "../shared/completion-cache.ts";
-import type { SubcommandHandlers } from "./router.ts";
+import type { NotificationRun } from "../shared/notification-run.ts";
+import type { SelectedCommandRoute, SubcommandHandlers } from "./router.ts";
 import type { EdgeDeps } from "./types.ts";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
@@ -134,6 +136,29 @@ async function reloadWhenRequested(
   if (requests.delete(ctx)) {
     await ctx.reload();
   }
+}
+
+/**
+ * ISO-01, ISO-03, GEN-03: runs `route` through the scope-roots gate, then the
+ * state generation gate, so a shared store of another generation reports the
+ * overlap first. The view the first gate gives a read-only command reaches
+ * the generation probe and the handler.
+ */
+function routeThroughGates(
+  route: SelectedCommandRoute,
+  handlers: SubcommandHandlers,
+  ctx: ExtensionCommandContext,
+  run: NotificationRun,
+): Promise<void> {
+  return runThroughScopeRootsGate(route, ctx, run, (view) =>
+    runThroughStateGenerationGate(
+      route,
+      ctx,
+      run,
+      () => routeClaudePlugin(route, handlers, ctx, run, view),
+      generationProbeFor(view),
+    ),
+  );
 }
 
 /**
@@ -221,8 +246,8 @@ export function registerClaudePluginCommand(
     description: COMMAND_DESCRIPTION,
     // D-05 / D-07: one notification run per command invocation, opened
     // before routing, so every emission of the command reads one snapshot.
-    // A usage error opens its run too. GEN-03: the route runs through the
-    // state generation gate inside that run, so a refusal is the command's
+    // A usage error opens its run too. ISO-03, GEN-03: the route runs
+    // through both gates inside that run, so a refusal is the command's
     // outcome.
     handler: (args, ctx) => {
       requireNotificationMode(ctx.mode);
@@ -232,10 +257,7 @@ export function registerClaudePluginCommand(
           pi,
           ctx,
           route.commandId,
-          (run) =>
-            runThroughStateGenerationGate(route, ctx, run, () =>
-              routeClaudePlugin(route, handlers, ctx, run),
-            ),
+          (run) => routeThroughGates(route, handlers, ctx, run),
           { createInvocationId, createRecoveryId, openRun: openNotificationRun },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));

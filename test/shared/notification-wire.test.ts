@@ -757,6 +757,148 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
+const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
+
+function scopeRootsRefusedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin install", invocationId: "install-run" },
+    kind: "scope-roots-refused",
+    severity: "error",
+    needsReload: false,
+    relation: "shared",
+  };
+}
+
+for (const relation of ["shared", "uncertain"]) {
+  test(`ISO-03: accepts a command-origin scope-roots-refused payload with relation ${relation}`, () => {
+    // arrange
+    const payload = { ...scopeRootsRefusedPayload(), relation };
+
+    // act
+    const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(valid, true);
+  });
+}
+
+test("ISO-03: rejects a scope-roots-refused payload with a third relation", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), relation: "distinct" };
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
+test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a path", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), path: "/home/user/project/.pi" };
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [
+    { keyword: "boolean", instancePath: "/path" },
+    { keyword: "additionalProperties", instancePath: "" },
+  ]);
+  assert.strictEqual(valid, false);
+});
+
+const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
+
+function scopeRootsSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "scope-roots-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "uncertain",
+  };
+}
+
+test("ISO-01: accepts a load-origin scope-roots-shared payload", () => {
+  // arrange
+  const payload = scopeRootsSharedPayload();
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
+  // arrange
+  const { relation: _relation, ...payload } = scopeRootsSharedPayload();
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
+const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
+
+function workflowFolderSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "workflow-folder-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "shared",
+    plugins: ["a@m", "b@m"],
+  };
+}
+
+test("WISO-05: accepts a load-origin workflow-folder-shared payload", () => {
+  // arrange
+  const payload = workflowFolderSharedPayload();
+
+  // act
+  const errors = leafErrors(WORKFLOW_FOLDER_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+for (const { title, payload } of [
+  {
+    title: "without plugins",
+    payload: (({ plugins: _plugins, ...rest }) => rest)(workflowFolderSharedPayload()),
+  },
+  {
+    title: "with a third relation",
+    payload: { ...workflowFolderSharedPayload(), relation: "distinct" },
+  },
+  {
+    title: "with a path",
+    payload: { ...workflowFolderSharedPayload(), path: "/home/user/.pi/workflows" },
+  },
+]) {
+  test(`WISO-05 / D-SI-02: rejects a workflow-folder-shared payload ${title}`, () => {
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, false);
+  });
+}
+
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
     schemaVersion: 1,
@@ -1052,6 +1194,20 @@ test("D-PG10-06: accepts the options not set reason on a partially-available row
   // assert
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
+
+for (const reason of ["workflow folder shared", "workflow name taken", "workflow kept"]) {
+  test(`D-SI-02: accepts the ${reason} reason`, () => {
+    // arrange
+    const payload = cascadePayloadWith({ ...failedRow(), reasons: [reason] });
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(payload);
+
+    // assert
+    assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+  });
+}
 
 for (const status of ["will add", "will remove"]) {
   test(`D-20: accepts a pending cascade whose marketplace status is ${status}`, () => {

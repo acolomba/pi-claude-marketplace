@@ -1,42 +1,40 @@
 ---
 gsd_state_version: "1.0"
-milestone: plugin-search
-milestone_name: Plugin Search
+milestone: scope-isolation
+milestone_name: Scope Isolation
+status: Awaiting next milestone
+stopped_at: "Milestone scope-isolation closed with PR #380 open"
+last_updated: "2026-12-20T14:28:45.000Z"
+last_activity: 2026-12-20
+last_activity_desc: "Recorded PR #380 for scope-isolation"
+state_head: f29e39bdf8afefddfec02dd5fe3985d480f2f107
+progress:
+  total_phases: 2
+  completed_phases: 2
+  total_plans: 24
+  completed_plans: 24
+  percent: 100
 current_phase: null
 current_phase_name: null
-status: Awaiting next milestone
-stopped_at: "Milestone plugin-search closed; PR #374 merged"
-last_updated: "2026-12-16T12:00:00.000Z"
-last_activity: 2026-12-16
-last_activity_desc: Milestone plugin-search completed and archived
-state_head: 210f51b3a2ed1e1a6e0df62c8c7a8863555df141
-progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 35
-  completed_plans: 35
-  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16 when the plugin-search milestone closed)
+See: .planning/PROJECT.md (updated 2026-12-19 when the scope-isolation milestone closed)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Milestone plugin-search complete; awaiting the next milestone
+**Current focus:** PR #380 is open for the completed scope-isolation milestone.
 
 ## Current Position
 
-Phase: Milestone plugin-search complete
+Phase: Milestone scope-isolation complete
 Plan: —
-Status: Awaiting next milestone; PR #374 (`features/plugin-search`) merged to main 2026-12-16 as squash `7d82fec3`
-Last activity: 2026-12-16 — Milestone plugin-search completed and archived (audit `tech_debt`, no blocker)
-
-Progress: [██████████] 100%
+Status: Awaiting next milestone
+Last activity: 2026-12-20 — Recorded PR #380 for scope-isolation
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -444,12 +442,26 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
 injected collaborator honoring a prose-only contract that nothing type-enforces.**
 `IN-01` and `IN-04` are also open by choice but carry no comparable risk.
 
+## Deferred Verification
+
+No phase is open. The notes below are from the closed scope-isolation milestone.
+
+Phase 1 (scope-isolation) is `human_needed`, 5/5 truths, no gaps, verified again after phase 2: only the letter-case check of the scope folders on macOS or Windows is left. The released Pi start with a dangling agent folder and the reset race were settled in that run.
+
+Phase 2 (scope-isolation) planning: the decision coverage gate (`check.decision-coverage-plan`) returned `could-not-parse` because 02-CONTEXT.md lists its decisions as untagged bullets. Override: proceeded; plan-checker iteration 3 confirmed every CONTEXT decision is covered by the 16 plans. verify-phase should re-check decision coverage by hand.
+
+Phase 2 (scope-isolation) is `human_needed`, 10/10 truths, no gaps: hard-link refusal on Android/Termux or AFS, and workflow names or folders that differ only in letter case on macOS or Windows. No such host is available.
+
+Both phases close with a verification override (maintainer, 2026-12-19): the checks on macOS, Windows, Android and AFS above were not run.
+
 ## Deferred Items
 
 Items acknowledged and deferred at milestone close, most recent first.
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
+| verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | quick_tasks | 261207-tjb: remove the unreachable earlier-release agent conversion (precondition failed: the paths are the ordinary agent regeneration; nothing executed) | acknowledged — dropped by the user | 2026-12-08 | new-backwards-compatibility |
 | verification_gaps | 01, 02, 03, 04, 05, 06, 06.1 VERIFICATION.md: `stale` digests only (later phases edited covered files); combined-tree gate passed at `b9c0a04` | acknowledged | 2026-11-23 | integration-rescope |
 | verification_gaps | 05/05-VERIFICATION.md: `human_needed`, A9 (start-failure notice not run on Node 24; closes with the PR's CI `behavioral` job) | acknowledged | 2026-11-17 | parity-gaps |
@@ -664,10 +676,7 @@ archived milestone artifacts.
 
 ## Operator Next Steps
 
-
-
-- Start the next milestone with `/new-gsd-milestone <name>`.
-
+- Start the next milestone with /gsd-new-milestone
 
 ## Performance Metrics
 
@@ -675,12 +684,77 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
+| Phase 01 P01 | 34 min | 2 tasks | 24 files |
+| Phase 01 P02 | 63min | 2 tasks | 17 files |
+| Phase 1 P03 | 70min | 3 tasks | 29 files |
+| Phase 01 P04 | 35min | 2 tasks | 5 files |
+| Phase 01 P05 | 67min | 2 tasks | 20 files |
+| Phase 01 P06 | 22min | 2 tasks | 6 files |
+| Phase 01 P07 | 41min | 3 tasks | 17 files |
+| Phase 01 P08 | 3min | 2 tasks | 8 files |
+| Phase 02 P01 | 26min | 2 tasks | 13 files |
+| Phase 02 P02 | 33 min | 1 tasks | 24 files |
+| Phase 02 P03 | 25 min | 1 tasks | 5 files |
+| Phase 02 P04 | 28min | 1 tasks | 15 files |
+| Phase 02 P05 | 40min | 2 tasks | 9 files |
+| Phase 02 P06 | 62min | 3 tasks | 17 files |
+| Phase 02 P07 | 43min | 2 tasks | 17 files |
+| Phase 02 P08 | 70min | 2 tasks | 19 files |
+| Phase 02 P09 | 36min | 2 tasks | 9 files |
+| Phase 02 P10 | 47min | 2 tasks | 10 files |
+| Phase 02 P11 | 50min | 2 tasks | 18 files |
+| Phase 02 P12 | 50min | 3 tasks | 11 files |
+| Phase 02 P13 | 41min | 2 tasks | 20 files |
+| Phase 02 P14 | 62min | 2 tasks | 4 files |
+| Phase 02 P15 | 52min | 2 tasks | 15 files |
+| Phase 02 P16 | 42min | 3 tasks | 14 files |
 
 ## Decisions
 
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
+- [Phase 01]: formatRawSurface routes both scope-roots kinds through one relation guard before its switch, to stay within fallow's cyclomatic limit of 20 while ESLint keeps the switch exhaustive
+- [Phase 01]: The scope-roots wire members share one SCOPE_ROOTS_RELATION union and are appended after state-generation-refused, so earlier anyOf indexes stay put
+- [Phase 01]: The cucumber world reads an aliased Pi's first session before remembering scope files, because Pi writes auth.json and models-store.json into its agent folder after start; the full project byte check stays (ISO-03)
+- [Phase 01]: routeClaudePlugin passes a fourth handler argument only when the scope-roots gate gives a read-only view (ISO-01)
+- [Phase 1]: Under the read view, plugin info reads no project record (readsProjectScope: false), and marketplace list/info label a record with the scope it was read from (ISO-01)
+- [Phase 01]: The home-folder list control expects both installations under the user marketplace header, the list's CMC-21/D-13-17 rule
+- [Phase 01]: [scope-isolation] ISO-04: index.ts computes the scope-roots relation once per resources_discover (a throw counts as uncertain); the project scope loads only when trusted and distinct
+- [Phase 01]: [scope-isolation] ISO-04: writers that run without a command (agent grants, factory MCP hold-back, background pass) take the relation through a defaulted parameter and stand down unless distinct; the hooks bridge takes it as an option defaulted from persistence
+- [Phase 01]: Reset sweeps recheck the scope roots as their first statement, under the scope lock or before the unlocked removals, and refuse the scope with ScopeRootsChangedError (ISO-05)
+- [Phase 01]: Shared-store skills and commands are classified user-first; distinct roots never match both paths (ISO-01, D-SI-01)
+- [Phase 01]: Event-time readers (aliases, /skill:, typed command, command tool, skill read fill, typed expansion) ask projectScopeLoads instead of Pi's bare trust (ISO-04)
+- [Phase 01]: D-SI-01 recorded in PROJECT.md: two scope roots that reach one folder are one store, read once as the user scope, every write refused; amends NFR-2 and the Scope model, mirrored in AGENTS.md
+- [Phase 02]: D-SI-02 recorded: a project placement into a saved workflow folder shared with the user's is refused, and neither scope replaces or removes a workflow the other scope's records claim
+- [Phase 02]: workflow-folder-shared stays out of the jq outcome lists of docs/json-output.md, because it is never a command outcome
+- [Phase 02]: notifyWorkflowFolderShared is bridged by an ignoreExports entry only, not by making notification-dispatch.ts an entry, which would exempt all its exports; 02-15 removes it
+- [Phase 02]: Harness: the Given quotes the variable name, with the environment variable "PI_CODING_AGENT_DIR" unset, because check:features refuses upper-case step text outside quotes; later plans must use the quoted step
+- [Phase 02]: Harness: the two home steps share the private helper assertHomeScopeRoots, because fallow dupes fails on the repeated assertions
+- [Phase 02]: directoryRelation takes its two folders as a function, so scopeRootsRelation still never throws when a folder path cannot be worked out
+- [Phase 02]: sameDirectory is private to platform/directory-identity.ts, because no other production module uses it
+- [Phase 02]: Update and reinstall failure rows carry a refused workflow placement as their cause, so a WorkflowPlacementRefusedError message must hold no absolute path (WISO-01)
+- [Phase 02]: The enable row reads a refused workflow placement's reason in narrowEnableFailure of enable-disable.messaging.ts, because an enable's ledger failure never reaches classifyTransactionThrow
+- [Phase 02]: apply's refused install and enable rows carry the WorkflowPlacementRefusedError as their cause, so the user sees the way out
+- [Phase 02]: A taken workflow name is refused with its holder: this scope's enabled records are checked first, and the other scope's claims are read without its lock, only when the two workflow folders are not distinct (D-SI-02)
+- [Phase 02]: An unreadable other scope answers the holder unknown; the refusal of a placement for it comes with 02-08
+- [Phase 02]: A user placement into a shared workflow folder is refused with {unreadable} while the project's records cannot be read; with distinct folders those records are never read (D-SI-02, WISO-02)
+- [Phase 02]: A workflow is published with link(2), which fails when the name is taken, or with a check and a rename where hard links do not work; a target that another file took is named in the error but left out of onPlaced, because callers remove by name what onPlaced reports
+- [Phase 02]: An enable leaves out of its previous names each recorded workflow name that the other scope claims, so the commit refuses it as taken and names the holder instead of moving the file aside (D-SI-02, WISO-03)
+- [Phase 02]: workflowKeepFor keeps every name when the folders or the other scope's claims cannot be read, and reads nothing of the other scope while the folders are distinct (D-SI-02, WISO-06)
+- [Phase 02]: An update or a reinstall is refused whole while the other scope claims a workflow of the installed record too, before staging and again under the state lock (D-SI-02, WISO-04)
+- [Phase 02]: A phase-3 update row reads {workflow name taken} only when the refusal is the one failure and its undo restored everything; otherwise it keeps {rollback partial}
+- [Phase 02]: A removal or a rollback keeps every workflow file the other scope claims, and every file when those claims cannot be read (D-SI-02, WISO-04)
+- [Phase 02]: The removal of a disabled record unlinks no workflow and reads no claims, because a disabled record holds no file (D-SI-02, ENBL-18)
+- [Phase 02]: A removal that leaves a workflow file in place says {workflow kept} last on its row, and the token changes no severity (D-SI-02, WISO-04)
+- [Phase 02]: An orchestrated disable returns workflowKept although it hides the lingering command, because a reload does not change a kept file (D-SI-02, WLIF-06)
+- [Phase 02]: Apply's (uninstalled) row shows its reasons, so that {workflow kept} is visible there (D-SI-02, WISO-04)
+- [Phase 02]: A reset keeps each workflow name an enabled record of the other scope claims, and every name when that scope's state.json cannot be read (D-SI-02, WISO-04)
+- [Phase 02]: A folder that another process makes during the folder check is resolved again, and one path that is missing for one check and there for the other counts as shared (D-SI-02)
+- [Phase 02]: The load sends the workflow folder warning after the generation warnings and before autoapply, so it names the plugins that were there when the load started (WISO-05)
+- [Phase 02]: An autoapply load that itself places the first project workflow warns at the next load (WISO-05)
+- [Phase 02]: The docs state that an update whose new workflow name is taken is refused after its other components were replaced, and promise no change to that (D-SI-02)
+- [Phase 02]: The docs name only a user-scope install or a start from the project's own folder as the way out of a shared workflow folder (D-SI-02)
 
-## Current Verification Checkpoint
+## Earlier Verification Checkpoint
 
 Phase 6 implements all four plans. CR-01 is fixed by `e7a8182f`, `6680ff1b`,
 and `045f53cd`. The independent review is clean and all fifteen declared
@@ -708,6 +782,8 @@ The root dependency advisory and optional-peer integration skip remain recorded
 in the phase deferred items. The milestone remains open for audit and archival.
 
 ## Accumulated Context
+
+Also planned: Phase 2 (Shared Workflow Directories) — 16 plans
 
 ### Roadmap Evolution
 
@@ -941,8 +1017,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-16T12:00:00.000Z
-Stopped at: Milestone plugin-search closed and archived; PR #374 merged
+Last session: 2026-12-19T14:32:28.033Z
+Stopped at: Completed 02-16-PLAN.md
 Resume file: None
 
 ### Phase 2 completion-helper notes

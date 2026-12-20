@@ -232,6 +232,33 @@ for (const { label, args, rows } of delegatingCases) {
   });
 }
 
+for (const args of ["review", "review --scope project"]) {
+  test(`ISO-01: searches the user scope alone under the read view for ${JSON.stringify(args)}`, async (t) => {
+    // arrange
+    const cwd = await seedSearchableScopes(t);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: cwd,
+      reads: 1,
+    });
+    const searchHandler = makeSearchHandler();
+
+    // act
+    await searchHandler(args, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "○ reviewer@extras [user] v1.0.0 (available)",
+          "",
+          "Plugin search: 1 matched",
+        ].join("\n"),
+      },
+    ]);
+    verifyBoundary();
+  });
+}
+
 test("SCACHE-01: a search keeps the facts of a cloned marketplace in the cache of its handler, for another handler", async (t) => {
   // arrange
   const url = "https://example.com/tools.git";

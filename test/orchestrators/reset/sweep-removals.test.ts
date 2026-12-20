@@ -213,12 +213,38 @@ describe("removeRecordedWorkflows", () => {
     });
 
     // act
-    const failure = await removeRecordedWorkflows(locations, ["acme:deploy", "beta:status"]);
+    const failure = await removeRecordedWorkflows(
+      locations,
+      ["acme:deploy", "beta:status"],
+      new Set(),
+    );
 
     // assert
     assert.strictEqual(failure, undefined);
     assert.deepStrictEqual(await filesUnder(locations.workflowsSavedDir), {
       "other:keep.json": '{"name":"other:keep"}\n',
+    });
+  });
+
+  test("WISO-04: keeps the file of a recorded name the other scope holds", async (t) => {
+    // arrange
+    const locations = await createScope(t, "workflows-kept");
+    await writeUnder(locations.workflowsSavedDir, {
+      "acme:deploy.json": '{"name":"acme:deploy"}\n',
+      "beta:status.json": '{"name":"beta:status"}\n',
+    });
+
+    // act
+    const failure = await removeRecordedWorkflows(
+      locations,
+      ["acme:deploy", "beta:status"],
+      new Set(["beta:status"]),
+    );
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual(await filesUnder(locations.workflowsSavedDir), {
+      "beta:status.json": '{"name":"beta:status"}\n',
     });
   });
 
@@ -228,7 +254,7 @@ describe("removeRecordedWorkflows", () => {
     await writeUnder(locations.workflowsSavedDir, { "other:keep.json": "{}" });
 
     // act
-    const failure = await removeRecordedWorkflows(locations, []);
+    const failure = await removeRecordedWorkflows(locations, [], new Set());
 
     // assert
     assert.strictEqual(failure, undefined);
@@ -248,7 +274,7 @@ describe("removeRecordedWorkflows", () => {
     const denialB = await unlinkDenial(path.join(locations.workflowsSavedDir, "acme:b.json"));
 
     // act
-    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"]);
+    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"], new Set());
     await chmod(locations.workflowsSavedDir, 0o755);
 
     // assert
@@ -273,7 +299,7 @@ describe("removeRecordedWorkflows", () => {
     );
 
     // act
-    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"]);
+    const failure = await removeRecordedWorkflows(locations, ["acme:a", "acme:b"], new Set());
 
     // assert
     assert.strictEqual(failure?.basename, "acme:a");

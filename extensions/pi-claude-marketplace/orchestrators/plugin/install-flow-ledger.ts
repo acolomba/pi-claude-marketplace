@@ -22,6 +22,7 @@ import { companionSeverity, malformedReasonsForKinds } from "../../shared/notify
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../marketplace/shared.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { filledCommitCopy } from "./clone-cache.ts";
@@ -259,6 +260,8 @@ export interface InstallPluginOptions {
    * probes once. `createInstallPlugin` makes one when the caller gives none.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -664,7 +667,16 @@ async function installPluginWithTransaction(
   const disableCascade = composeInstallDisableCascade({
     hooksRouting,
     now: () => new Date().toISOString(),
-    unstagePlugin: cascadeUnstagePlugin,
+    unstagePlugin: (name, owner, pluginLocations, record) =>
+      cascadeUnstagePlugin(
+        name,
+        owner,
+        pluginLocations,
+        record,
+        cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
   });
 
   // Captured-on-throw context for the catch block (populated by

@@ -100,7 +100,7 @@ import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
 import {
   notify,
   notifyDiagnostic,
@@ -186,6 +186,7 @@ import type {
   PluginUpdateOutcome,
   ScopeDependencyInstallFn,
 } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type {
   PerEntryOutcome,
   PluginConvergedOutcome,
@@ -224,7 +225,21 @@ type ApplyRunOptions = ApplyReconcileOptions & {
    * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
    */
   readonly installAsDeclared?: boolean;
+  /**
+   * D-SI-02: how every placement and removal of the run reads the workflow
+   * names that the other claimants hold. The reset rebuild passes reset's own
+   * reader, because the other record can be of an earlier release. The `apply`
+   * command leaves it unset, so `otherScopeWorkflowClaims` reads them.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 };
+
+/** The run's reader of the other claimants' workflow names, spread only when set (D-SI-02). */
+function claimsReaderOf(opts: ApplyRunOptions): Pick<ApplyRunOptions, "readWorkflowClaims"> {
+  return opts.readWorkflowClaims === undefined
+    ? {}
+    : { readWorkflowClaims: opts.readWorkflowClaims };
+}
 
 /**
  * Apply one plan's marketplacesToRemove bucket. NO outer lock around the
@@ -276,6 +291,38 @@ async function applyMarketplaceRemoves(
 }
 
 /**
+ * D-22-02: one `plugin-uninstalled` per plugin a marketplace remove unstaged.
+ * D-SI-02 / WISO-04: the plugins the remove names in `workflowKept` left a
+ * workflow file in place, so their rows say so.
+ */
+function unstagedPluginOutcomes(
+  result: {
+    readonly unstaged: readonly string[];
+    readonly workflowKept?: readonly string[];
+  },
+  scope: Scope,
+  marketplace: string,
+): readonly PerEntryOutcome[] {
+  return result.unstaged.map((plugin) => ({
+    kind: "plugin-uninstalled",
+    scope,
+    marketplace,
+    plugin,
+    ...(result.workflowKept?.includes(plugin) === true && { workflowKept: true as const }),
+  }));
+}
+
+/**
+ * D-SI-02 / WISO-04: lifts an uninstall's or a disable's `workflowKept` onto
+ * the outcome built from it. An absent member stays absent (NREG-01).
+ */
+function carriedWorkflowKept(result: { readonly workflowKept?: true }): {
+  readonly workflowKept?: true;
+} {
+  return result.workflowKept === undefined ? {} : { workflowKept: result.workflowKept };
+}
+
+/**
  * I1 / PR #51: fold a `RemoveMarketplaceOutcome` (orchestrated mode) into
  * the per-entry outcome stream. Extracted from `applyMarketplaceRemoves` to
  * keep its cognitive complexity inside the project's lint budget. Handles
@@ -299,11 +346,12 @@ function foldRemoveOutcome(
     // them -- no double-billing). Fold `result.unstaged` into the outcome
     // stream so D-22-02 (one indented `(uninstalled)` row per unstaged
     // plugin) holds on the reconcile surface too.
-    for (const plugin of result.unstaged) {
-      outcomes.push({ kind: "plugin-uninstalled", scope, marketplace, plugin });
-    }
-
-    outcomes.push({ kind: "mp-removed", scope, marketplace, ...carriedMcpConfigNotices(result) });
+    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace), {
+      kind: "mp-removed",
+      scope,
+      marketplace,
+      ...carriedMcpConfigNotices(result),
+    });
     return;
   }
 
@@ -311,9 +359,7 @@ function foldRemoveOutcome(
     // I1 / PR #51: the cascade unstaged some plugins AND failed others.
     // Render one row per unstaged plugin (○ uninstalled), one row per
     // failed plugin (⊘ {reason}), plus a bare `(failed)` mp header.
-    for (const plugin of result.unstaged) {
-      outcomes.push({ kind: "plugin-uninstalled", scope, marketplace, plugin });
-    }
+    outcomes.push(...unstagedPluginOutcomes(result, scope, marketplace));
 
     for (const f of result.failed) {
       outcomes.push({
@@ -322,6 +368,7 @@ function foldRemoveOutcome(
         marketplace,
         plugin: f.name,
         reason: f.reason,
+        ...(f.refusal !== undefined && { cause: f.refusal }),
       });
     }
 
@@ -437,6 +484,7 @@ async function applyOnePluginUninstall(
         marketplace: op.marketplace,
         plugin: op.plugin,
         ...(result.version !== undefined && { version: result.version }),
+        ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
       };
     }
@@ -447,10 +495,11 @@ async function applyOnePluginUninstall(
       marketplace: op.marketplace,
       plugin: op.plugin,
       reason: result.reason,
-      // D-05-16: only a refusal carries its cause onto the reconcile row.
-      // Every other failed uninstall keeps the cause-less row, so no errno
+      // D-05-16 / D-SI-02: only a refusal carries its cause onto the reconcile
+      // row. Every other failed uninstall keeps the cause-less row, so no errno
       // message ever reaches this surface.
-      ...(result.error instanceof UninstallRefusedError && { cause: result.error }),
+      ...((result.error instanceof UninstallRefusedError ||
+        result.error instanceof WorkflowPlacementRefusedError) && { cause: result.error }),
       // AFILE-04: a failed uninstall can still have rewritten the MCP config.
       ...carriedMcpConfigNotices(result),
     };
@@ -623,6 +672,7 @@ async function applyPluginInstalls(
       // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
       ...(op.configSource === "local" && { local: true }),
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const landed = pushInstallOutcomes(opts, op, result, transportContext.notes, outcomes);
     installed ||= landed;
@@ -840,6 +890,7 @@ async function applyDependencyInstalls(
       declarers: op.declarers,
       ...(op.requirers !== undefined && { requirers: op.requirers }),
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const { notes } = transportContext;
 
@@ -998,13 +1049,15 @@ function installedRowDegradation(
 }
 
 /**
- * The cause and undo steps of a failed enable's row. An enable that left
+ * The cause and undo steps of a failed enable or disable row. An enable that left
  * rollback partials carries its redacted chain and the redacted phases
  * (MIM-03, D-PL6-12). Otherwise an enable whose re-clone failed on a git
  * command carries the git failure's redacted chain, so the row shows the
- * remedy and git's output (D-SG-31), and any other failure carries neither.
+ * remedy and git's output (D-SG-31), a refused workflow placement carries the
+ * refusal, which names the way out (D-SI-02), and any other failure carries
+ * neither. A failed disable carries only a refusal.
  */
-function enableFailureFields(result: {
+function toggleFailureFields(result: {
   readonly error: Error;
   readonly rollbackPartials?: readonly { readonly phase: string; readonly cause?: Error }[];
 }): {
@@ -1018,7 +1071,10 @@ function enableFailureFields(result: {
     };
   }
 
-  const cause = redactedGitFailure(result.error);
+  const cause =
+    result.error instanceof WorkflowPlacementRefusedError
+      ? result.error
+      : redactedGitFailure(result.error);
   return cause === undefined ? {} : { cause };
 }
 
@@ -1070,6 +1126,7 @@ async function applyPluginToggles(
       scope: op.scope,
       notifications: { mode: "orchestrated" },
       transportContext,
+      ...claimsReaderOf(opts),
     });
     const clone = cloneNoteOf(transportContext.notes, `${op.plugin}@${op.marketplace}`);
 
@@ -1090,7 +1147,11 @@ async function applyPluginToggles(
         }),
         ...carriedMcpConfigNotices(result),
         // D-PL1-09: a disable stages nothing, so only the enable arm carries them.
-        ...(result.status === "enabled" ? carriedStagingWarnings(result) : {}),
+        // D-SI-02: an enable removes nothing, so only the disable arm can keep
+        // a workflow.
+        ...(result.status === "enabled"
+          ? carriedStagingWarnings(result)
+          : carriedWorkflowKept(result)),
         ...clone,
       });
     } else if (result.status === "failed") {
@@ -1101,7 +1162,7 @@ async function applyPluginToggles(
           plugin: op.plugin,
           reason: result.reason,
         }),
-        ...(axes.enable && enableFailureFields(result)),
+        ...toggleFailureFields(result),
         // AFILE-04: a toggle that failed after its cascade rewrote the MCP
         // config still reports the rewrite.
         ...carriedMcpConfigNotices(result),
@@ -1209,12 +1270,14 @@ async function applyDependencyDisables(
       enable: false,
       scope: op.scope,
       notifications: { mode: "orchestrated" },
+      ...claimsReaderOf(opts),
     });
 
     if (result.status === "disabled") {
       transitioned.push(op);
       outcomes.push({
         ...disabledOutcome(op, result.version),
+        ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
       });
     } else if (result.status === "failed") {
@@ -1224,6 +1287,7 @@ async function applyDependencyDisables(
         marketplace: op.marketplace,
         plugin: op.plugin,
         reason: result.reason,
+        ...toggleFailureFields(result),
         ...carriedMcpConfigNotices(result),
       });
     }
@@ -1860,6 +1924,7 @@ async function runStep(
     // WR-3: a held-down record's clones are collected once its enable is known.
     ...(step.enable !== undefined && { cleanupClones: deferCollection(collect) }),
     transportContext,
+    ...claimsReaderOf(opts),
   });
   const clone = cloneNoteOf(transportContext.notes, pluginKey(move));
   const enable = step.enable;
@@ -2569,12 +2634,17 @@ export function createApplyReconcile(
  * notification: the caller reports through `reportApplyPasses`. Its installs
  * install as declared and write no config (RST-07). A throw reaches the
  * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
- * The caller passes the run's one transport context in `opts` (D-SG-18).
+ * The caller passes the run's one transport context in `opts` (D-SG-18), and the
+ * reader of the other claimants' workflow names (D-SI-02). That reader lies
+ * behind the reset boundary (RMV-07), so this module cannot import it.
  */
 export function createRebuildScopePass(
   composition: ReconcileStateReader & { readonly restoreDeferredPin?: DeferredPinRestore },
 ): (
-  opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+  opts: ApplyReconcileOptions & {
+    readonly transportContext: PluginTransportContext;
+    readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+  },
   scope: Scope,
   accumulators: ScopePassAccumulators,
 ) => Promise<void> {

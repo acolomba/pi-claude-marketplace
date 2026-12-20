@@ -100,7 +100,7 @@ function emptyCapture(): InstallFailureCapture {
   return { rollbackPartials: [], version: undefined };
 }
 
-test("D-P3-11, D-SG-18: builds member ledger options from shared and member inputs, gating consent on the run's MCP implementation", () => {
+test("D-P3-11, D-SG-18, D-SI-02: builds member ledger options from shared and member inputs, gating consent on the run's MCP implementation", () => {
   // arrange
   const { ctx, run } = makeCtx({ mcpImplementation: "builtin" });
   const transportContext = defaultPluginTransportContext({});
@@ -113,6 +113,7 @@ test("D-P3-11, D-SG-18: builds member ledger options from shared and member inpu
   const cloneCandidates = new Set<string>();
   const directoryPin = { range: "^1", declared: "^1", requiredBy: ["app@mp"] };
   const addedMarketplaces: AddedMarketplaces = [];
+  const readWorkflowClaims = () => Promise.resolve({ kind: "unreadable" as const });
 
   // act
   const options = buildInstallLedgerOptions(
@@ -123,6 +124,7 @@ test("D-P3-11, D-SG-18: builds member ledger options from shared and member inpu
       partial: true,
       transportContext,
       cloneCacheSeam,
+      readWorkflowClaims,
     },
     {},
     {
@@ -165,6 +167,7 @@ test("D-P3-11, D-SG-18: builds member ledger options from shared and member inpu
     removalOps: REMOVAL_OPS,
     env: {},
     transportContext,
+    readWorkflowClaims,
     marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
     addedMarketplaces,
   });

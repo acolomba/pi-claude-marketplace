@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 open_count: 37
-waived_count: 55
-fixed_count: 58
-total_count: 150
-last_updated: 2026-12-01T20:18:59.798Z
+waived_count: 58
+fixed_count: 59
+total_count: 154
+last_updated: 2026-12-19T20:15:05.557Z
 ---
 
 # Broken Windows Ledger
@@ -165,6 +165,10 @@ last_updated: 2026-12-01T20:18:59.798Z
 | 148 | 7 | unrun-verify | .planning/phases/07-submodules-and-marketplace-pins/07-VERIFICATION.md |  | [system-git] Deferred to the PR: SG-SUB-01 a non-GnuTLS or other-distribution git on the refused submodule URL cases (cells pin Ubuntu git 2.43 wording) | open |  | 2026-11-30T09:04:41.412Z |  |
 | 149 | 8 | unrun-verify | README.es.md |  | [system-git] Deferred to the PR: SG-CLS-03 a human read of the Spanish README text the milestone added (git prerequisite, GitHub transport paragraph, Variables de entorno) | open |  | 2026-11-30T11:55:57.336Z |  |
 | 150 | 261120-i6p | unrun-verify | test/bridges/hooks/dispatch-exec.test.ts |  | [quick] the env -i runs of the portable dispatch case and of the integration hook and fork tests were not run: the session's permission classifier denied env -i | waived | [quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show | 2026-12-01T19:28:13.846Z | 2026-12-01T20:13:51.367Z |
+| 151 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts |  | [scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say | waived | The reason is computed in narrowEnableFailure, one module away from where the plans placed it. The behavior is the planned one, with scenarios; verified in 02-VERIFICATION.md. | 2026-12-19T06:03:19.794Z | 2026-12-19T20:15:04.960Z |
+| 152 | 02 | deviation | extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts |  | [scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase | fixed |  | 2026-12-19T06:48:43.784Z | 2026-12-19T09:28:57.704Z |
+| 153 | 02 | deviation | extensions/pi-claude-marketplace/bridges/workflows/stage.ts |  | [scope-isolation] A workflow target that another file took during a commit is named in the error text only, not in onPlaced as 02-08-PLAN.md truth 4 reads, because the install undo removes by name what onPlaced reports | waived | Naming the target in onPlaced would let the install undo delete another owner's file. The error text names it instead; verified in 02-VERIFICATION.md. | 2026-12-19T08:02:09.026Z | 2026-12-19T20:15:05.261Z |
+| 154 | 02 | deviation | features/step_definitions/workflow/storage.steps.ts |  | [scope-isolation] 02-09 added a step outside the plan's file list that compares a saved workflow file's whole text, because no Given may follow a When | waived | One extra test step in the suite's own step module. No product code is affected. | 2026-12-19T08:40:53.025Z | 2026-12-19T20:15:05.557Z |
 
 ````json
 [
@@ -2060,6 +2064,58 @@ last_updated: 2026-12-01T20:18:59.798Z
     "reason": "[quick] Maintainer waived: the classifier blocked the env -i cross-check, and the full-environment gate plus a case with an extra 20,000-character variable cover what it was meant to show",
     "recorded_at": "2026-12-01T19:28:13.846Z",
     "resolved_at": "2026-12-01T20:13:51.367Z",
+    "milestone": null
+  },
+  {
+    "id": 151,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts",
+    "line": null,
+    "description": "[scope-isolation] The enable refusal reason is in narrowEnableFailure, not in classifyTransactionThrow as 02-06-PLAN.md and 02-09-PLAN.md line 84 say",
+    "status": "waived",
+    "reason": "The reason is computed in narrowEnableFailure, one module away from where the plans placed it. The behavior is the planned one, with scenarios; verified in 02-VERIFICATION.md.",
+    "recorded_at": "2026-12-19T06:03:19.794Z",
+    "resolved_at": "2026-12-19T20:15:04.960Z",
+    "milestone": null
+  },
+  {
+    "id": 152,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts",
+    "line": null,
+    "description": "[scope-isolation] An update whose workflow name is occupied reads {rollback partial}, not {workflow name taken} as 02-10-PLAN.md requires, because its workflows commit fails in the third phase",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-19T06:48:43.784Z",
+    "resolved_at": "2026-12-19T09:28:57.704Z",
+    "milestone": null
+  },
+  {
+    "id": 153,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "extensions/pi-claude-marketplace/bridges/workflows/stage.ts",
+    "line": null,
+    "description": "[scope-isolation] A workflow target that another file took during a commit is named in the error text only, not in onPlaced as 02-08-PLAN.md truth 4 reads, because the install undo removes by name what onPlaced reports",
+    "status": "waived",
+    "reason": "Naming the target in onPlaced would let the install undo delete another owner's file. The error text names it instead; verified in 02-VERIFICATION.md.",
+    "recorded_at": "2026-12-19T08:02:09.026Z",
+    "resolved_at": "2026-12-19T20:15:05.261Z",
+    "milestone": null
+  },
+  {
+    "id": 154,
+    "kind": "deviation",
+    "phase": "02",
+    "file": "features/step_definitions/workflow/storage.steps.ts",
+    "line": null,
+    "description": "[scope-isolation] 02-09 added a step outside the plan's file list that compares a saved workflow file's whole text, because no Given may follow a When",
+    "status": "waived",
+    "reason": "One extra test step in the suite's own step module. No product code is affected.",
+    "recorded_at": "2026-12-19T08:40:53.025Z",
+    "resolved_at": "2026-12-19T20:15:05.557Z",
     "milestone": null
   }
 ]

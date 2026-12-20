@@ -76,6 +76,7 @@ test("removes the recorded envelopes in order and preserves foreign bytes", asyn
   await writeFile(foreignEnvelopePath, '{"name":"other:keep"}\n');
   const expectedUnstagedWorkflows: UnstageWorkflowsResult = {
     removedNames: ["acme:status", "acme:deploy"],
+    keptNames: [],
     warnings: [],
     failed: [],
   };
@@ -89,6 +90,7 @@ test("removes the recorded envelopes in order and preserves foreign bytes", asyn
   // assert
   assert.deepStrictEqual(unstagedWorkflows, expectedUnstagedWorkflows);
   assert.strictEqual(Object.isFrozen(unstagedWorkflows.removedNames), true);
+  assert.strictEqual(Object.isFrozen(unstagedWorkflows.keptNames), true);
   assert.strictEqual(Object.isFrozen(unstagedWorkflows.warnings), true);
   assert.strictEqual(Object.isFrozen(unstagedWorkflows.failed), true);
   assert.deepStrictEqual(await readdir(savedDirectory), ["other:keep.json"]);
@@ -108,7 +110,12 @@ test("returns an empty result when no workflow names were recorded", async (t) =
   });
 
   // assert
-  assert.deepStrictEqual(unstagedWorkflows, { removedNames: [], warnings: [], failed: [] });
+  assert.deepStrictEqual(unstagedWorkflows, {
+    removedNames: [],
+    keptNames: [],
+    warnings: [],
+    failed: [],
+  });
   assert.deepStrictEqual(await readdir(savedDirectory), ["other:keep.json"]);
   assert.strictEqual(await readFile(foreignEnvelopePath, "utf8"), '{"name":"other:keep"}\n');
 });
@@ -131,11 +138,44 @@ test("makes repeated unstaging a missing-envelope fixed point", async (t) => {
   // assert
   assert.deepStrictEqual(firstUnstage, {
     removedNames: ["acme:once"],
+    keptNames: [],
     warnings: [],
     failed: [],
   });
-  assert.deepStrictEqual(replayedUnstage, { removedNames: [], warnings: [], failed: [] });
+  assert.deepStrictEqual(replayedUnstage, {
+    removedNames: [],
+    keptNames: [],
+    warnings: [],
+    failed: [],
+  });
   assert.deepStrictEqual(await readdir(savedDirectory), []);
+});
+
+test("D-SI-02: leaves the file of a kept name in place, reports the name as kept, and removes the others", async (t) => {
+  // arrange
+  const { savedDirectory, locations } = await createWorkflowScope(t, "workflows-unstage-kept-");
+  const keptEnvelopePath = path.join(savedDirectory, "acme:kept.json");
+  await writeFile(path.join(savedDirectory, "acme:first.json"), '{"name":"acme:first"}\n');
+  await writeFile(keptEnvelopePath, '{"name":"acme:kept"}\n');
+  await writeFile(path.join(savedDirectory, "acme:last.json"), '{"name":"acme:last"}\n');
+
+  // act
+  const unstagedWorkflows = await unstagePluginWorkflows({
+    locations,
+    previousWorkflowNames: ["acme:first", "acme:kept", "acme:last"],
+    keep: new Set(["acme:kept", "acme:unrecorded"]),
+  });
+
+  // assert
+  assert.deepStrictEqual(unstagedWorkflows, {
+    removedNames: ["acme:first", "acme:last"],
+    keptNames: ["acme:kept"],
+    warnings: [],
+    failed: [],
+  });
+  assert.strictEqual(Object.isFrozen(unstagedWorkflows.keptNames), true);
+  assert.deepStrictEqual(await readdir(savedDirectory), ["acme:kept.json"]);
+  assert.strictEqual(await readFile(keptEnvelopePath, "utf8"), '{"name":"acme:kept"}\n');
 });
 
 test("records an unremovable name and still removes the names after it", async (t) => {
@@ -164,6 +204,7 @@ test("records an unremovable name and still removes the names after it", async (
   // assert
   assert.deepStrictEqual(unstagedWorkflows, {
     removedNames: ["acme:later"],
+    keptNames: [],
     warnings: [],
     failed: [expectedFailure],
   });
@@ -192,6 +233,7 @@ test("records a recorded name carrying a path separator and removes the names af
   // assert
   assert.deepStrictEqual(unstagedWorkflows, {
     removedNames: ["acme:later"],
+    keptNames: [],
     warnings: [],
     failed: [expectedFailure],
   });
@@ -256,6 +298,7 @@ test("removes a user name from the user saved directory alone", async (t) => {
   // assert
   assert.deepStrictEqual(unstagedWorkflows, {
     removedNames: ["acme:deploy"],
+    keptNames: [],
     warnings: [],
     failed: [],
   });

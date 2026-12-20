@@ -7,7 +7,11 @@
 // names no git surface.
 
 import { loadState } from "../../persistence/state-io.ts";
-import { composeErrorWithCauseChain, rethrowInvalidGitHubBaseUrl } from "../../shared/errors.ts";
+import {
+  composeErrorWithCauseChain,
+  rethrowInvalidGitHubBaseUrl,
+  WorkflowPlacementRefusedError,
+} from "../../shared/errors.ts";
 import { mcpConfigNoticesMember } from "../marketplace/shared.ts";
 
 import { DEFAULT_PACKAGE_INSTALL_OPS, installUpdatedPackages } from "./package-install.ts";
@@ -230,7 +234,8 @@ async function swapAfterSettle(
       name: args.plugin,
       fromVersion: preflight.fromVersion,
       notes: [composeErrorWithCauseChain(err)],
-      reasons: [],
+      // D-SI-02: a refused placement names its own reason.
+      reasons: err instanceof WorkflowPlacementRefusedError ? [err.reason] : [],
       cause: err as Error,
       ...dependencyRowsMember(settled),
       declaresAgents: false,

@@ -100,10 +100,11 @@ function limitOf(limitValues: readonly (string | undefined)[]): number {
 
 /**
  * Factory: returns the handler, which forwards the router's command run (D-05).
- * With a cache, the rows come from the facts that it holds (SCACHE-01).
+ * With a cache, the rows come from the facts that it holds (SCACHE-01). Under
+ * the router's read view, the search reads the user scope only (ISO-01).
  */
 export function makeSearchHandler(completionCache?: CompletionCache): SubcommandHandler {
-  return withParsedArgs(parseArgs, SEARCH_USAGE, async (parsed, ctx, run): Promise<void> => {
+  return withParsedArgs(parseArgs, SEARCH_USAGE, async (parsed, ctx, run, view): Promise<void> => {
     const { terms, filterFlags, unknownFlags, limitValues } = scanSearchTokens(parsed.positional);
     if (rejectUnknownFlag(unknownFlags, { ctx, run, usage: SEARCH_USAGE })) {
       return;
@@ -121,6 +122,7 @@ export function makeSearchHandler(completionCache?: CompletionCache): Subcommand
       return;
     }
 
+    const scope = view?.scope ?? parsed.scope;
     await searchPlugins({
       ctx,
       run,
@@ -129,7 +131,7 @@ export function makeSearchHandler(completionCache?: CompletionCache): Subcommand
       terms,
       limit: limitOf(limitValues),
       filters: statusFilterOptions(filterFlags),
-      ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      ...(scope !== undefined && { scope }),
     });
   });
 }

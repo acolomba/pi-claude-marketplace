@@ -89,6 +89,7 @@ import type {
   PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  ScopeRootsOverlap,
   StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
@@ -127,9 +128,12 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "autoapply-status":
     case "reload-started":
     case "state-generation-refused":
+    case "scope-roots-refused":
     case "internal-error":
       return true;
     case "diagnostic":
+    case "scope-roots-shared":
+    case "workflow-folder-shared":
     case "reconcile-aborted":
     case "plugin-path-skipped":
     case "state-generation-skipped":
@@ -371,6 +375,52 @@ export function notifyStateGenerationRefused(
   finding: StateGenerationFinding,
 ): void {
   emitPresentation(ctx, run, resolveRawSurface({ ...finding, kind: "state-generation-refused" }));
+}
+
+/**
+ * ISO-03 / D-SI-01: sends the outcome of a command that refused, and changed
+ * nothing, because this project's `.pi` folder is, or may be, the Pi agent
+ * folder.
+ */
+export function notifyScopeRootsRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-refused", relation }));
+}
+
+/**
+ * ISO-01: warns that the project scope is read as the user scope, or skipped,
+ * because this project's `.pi` folder is, or may be, the Pi agent folder. A
+ * read-only command sends it before its own outcome, which it never counts as,
+ * and the load sends it as a load entry.
+ */
+export function notifyScopeRootsShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-shared", relation }));
+}
+
+/**
+ * WISO-05 / D-SI-02: warns that the listed project plugins keep workflows in
+ * this project's `.pi/workflows` folder, which is, or may be, the user workflow
+ * folder, so those workflows show in every project. The load sends it; it is
+ * never a command's outcome.
+ */
+export function notifyWorkflowFolderShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+  plugins: readonly string[],
+): void {
+  emitPresentation(
+    ctx,
+    run,
+    resolveRawSurface({ kind: "workflow-folder-shared", relation, plugins }),
+  );
 }
 
 /**

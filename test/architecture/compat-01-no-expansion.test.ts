@@ -320,6 +320,14 @@ const EXPECTED_REASONS = [
   "options not set",
   // D-SG-07: a git-source operation found no usable git on PATH.
   "git missing",
+  // D-SI-02 / WISO-01: a project placement refused because the saved workflow folder is, or may
+  // be, the user's.
+  "workflow folder shared",
+  // D-SI-02 / WISO-02: a placement refused because the target name holds a file this
+  // installation does not own.
+  "workflow name taken",
+  // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
+  "workflow kept",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

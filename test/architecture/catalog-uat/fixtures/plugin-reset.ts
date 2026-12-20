@@ -146,7 +146,7 @@ export const PLUGIN_RESET_FIXTURES: FixtureMap = {
       ...resetSeam([
         stateJsonRefused(
           "unreadable",
-          "state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again",
+          "state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data",
         ),
       ]),
     },

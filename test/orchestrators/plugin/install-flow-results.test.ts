@@ -38,6 +38,7 @@ import {
 import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import { makeCtx } from "./install-flow-fixture.ts";
 import { seedMarketplaceRecord } from "./marketplace-seed.ts";
@@ -668,6 +669,63 @@ describe("promotion", () => {
     );
     assert.strictEqual(promotion?.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
+  });
+
+  test("D-SI-02: re-materializes a disabled dependency with the caller's reader of the other claims, and keeps the workflow it finds claimed", async (t) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    const { home } = await createHermeticEnvironment(t, "install-results-promotion-claims-");
+    delete process.env.PI_CODING_AGENT_DIR;
+    const locations = locationsFor("project", home);
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ provenance: "dependency", enabled: false });
+    record.resources.workflows = ["app:greet"];
+    record.resolvedSource = path.join(home, "market", "plugins", "app");
+    const marketplace = await seedMarketplaceRecord({
+      cwd: home,
+      marketplace: "market",
+      plugins: { app: record },
+      scope: "project",
+    });
+    const claimedPath = await locations.workflowArtifactPath("app:greet");
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    await writeFile(claimedPath, "claimed bytes\n");
+
+    // act
+    const promotion = await promoteDependencyRecord({
+      opts: {
+        ctx,
+        run,
+        scope: "project",
+        cwd: home,
+        marketplace: "mp",
+        plugin: "app",
+        notifications: { mode: "orchestrated" },
+        readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["app:greet"]) }),
+      },
+      state: {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: { mp: { ...marketplace, name: "mp" } },
+      },
+      locations,
+      orchestrated: true,
+      config: {
+        current: { schemaVersion: 1 },
+        other: { schemaVersion: 1 },
+        targetIsLocal: false,
+      },
+      capture: { rollbackPartials: [], version: undefined },
+      transaction: { runPhases, withLockedStateTransaction },
+      sink: { mcpConfigNotices: [] },
+      env: {},
+      removalOps: REMOVAL_OPS,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      promotion?.materialized.map(({ key }) => key),
+      ["app@mp"],
+    );
+    assert.strictEqual(await readFile(claimedPath, "utf8"), "claimed bytes\n");
   });
 
   test("D-P3-13 / D-MB-06: re-materializes a disabled dependency with an sse server under Pi's built-in MCP without --partial", async (t) => {

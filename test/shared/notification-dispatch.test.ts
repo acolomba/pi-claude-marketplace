@@ -22,12 +22,15 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
+  notifyScopeRootsShared,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyAutoapplyStatus,
   notifyUsageInfo,
+  notifyWorkflowFolderShared,
 } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { CENTRAL_ROW_POLICY } from "../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import {
@@ -550,6 +553,13 @@ for (const { kind, outcome, emit } of [
     },
   },
   {
+    kind: "scope-roots-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyScopeRootsRefused(ctx, run, "shared");
+    },
+  },
+  {
     kind: "internal-error",
     outcome: true,
     emit: (ctx, run) => {
@@ -562,6 +572,20 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyDiagnostic(ctx, run, "Warning.", ["Detail."]);
+    },
+  },
+  {
+    kind: "scope-roots-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyScopeRootsShared(ctx, run, "shared");
+    },
+  },
+  {
+    kind: "workflow-folder-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyWorkflowFolderShared(ctx, run, "shared", ["a@m"]);
     },
   },
   {
@@ -7604,6 +7628,228 @@ test("GEN-03: a state-generation refusal is the command's outcome in json", () =
     settled: false,
     delivery: "open",
   });
+});
+
+test("ISO-03: notifyScopeRootsRefused emits one error naming the shared folder and the way out", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsRefused(ctx, runWithNothingLoaded(), "shared");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("ISO-03: an uncertain scope-roots refusal is the command's outcome in json and carries only its relation", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsRefused(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "scope-roots-refused",
+        severity: "error",
+        needsReload: false,
+        relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-01: notifyScopeRootsShared emits one warning that only the user scope is read", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsShared(ctx, runWithNothingLoaded(), "uncertain");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("ISO-01: a scope-roots warning goes out before the command's cascade, which is the outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "shared");
+  notify(ctx, run, { kind: "cascade", marketplaces: [] });
+
+  // assert
+  assert.deepStrictEqual(capture.entries[0], {
+    customType: "claude-plugin",
+    payload: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+    },
+  });
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => {
+      assert.ok(
+        entry.payload !== null && typeof entry.payload === "object" && "kind" in entry.payload,
+      );
+      return entry.payload.kind;
+    }),
+    ["scope-roots-shared", "cascade"],
+  );
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-01: notifyScopeRootsShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "scope-roots-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
+});
+
+test("WISO-05: notifyWorkflowFolderShared emits one warning that names the plugins and the fix", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyWorkflowFolderShared(ctx, runWithNothingLoaded(), "shared", ["a@m", "b@m"]);
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m, b@m. To fix it, uninstall them at project scope and install them at user scope.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("WISO-05: notifyWorkflowFolderShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyWorkflowFolderShared(ctx, run, "uncertain", ["a@m"]);
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "workflow-folder-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+        plugins: ["a@m"],
+      },
+    },
+  ]);
+  capture.assertValid();
 });
 
 test("notifyBackgroundUpdate names the updated plugins at info severity", (t) => {
