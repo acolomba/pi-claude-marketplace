@@ -373,32 +373,6 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
   return { agentDir, cwd, home };
 }
 
-/**
- * Run the factory against a strict Pi mock and the shared notification boundary,
- * and hand back everything it registered. Every expectation states its event,
- * command or tool name by hand and captures only the callback, so
- * `verifyBoundary()` fails a registration under any other name, an extra
- * registration, and a missing one alike. It verifies this Pi mock beside the
- * notification boundary.
- *
- * `probes` counts the soft-dependency snapshots the case's roots take. Each
- * `resources_discover` pass that reaches the reconcile takes one, and so does
- * each registered-command invocation (D-05, D-07); `expectSoftDepProbes` states
- * the Pi reads one snapshot makes. A pass that stops before the reconcile and a
- * case that dispatches no command take none. A count of 0 states no expectation
- * rather than `times(0)`, so the first unwanted read fails where it happens.
- * `modeReads` defaults to a case whose probes are all discover passes; a case
- * that dispatches a command states it.
- *
- * `trustReads` counts the `ctx.isProjectTrusted()` calls the case promises. A
- * trust read is one question to Pi whether it trusts the project: each
- * `resources_discover` pass asks twice (the load preparation, then the
- * discovery, D-LOC-01), and each project-scope gate that asks Pi adds one. It
- * defaults to a case whose probes are all discover passes that use this
- * context. A case that hands the extension its own context, or wraps this one
- * to answer the trust reads itself, states 0, which states no expectation, so
- * the first unwanted read fails where it happens.
- */
 // D-RG9-01: the four listeners of the idle clock, which the hooks bridge
 // registers after its `session_start` one outside a pi-subagents child, and
 // none in a child.
@@ -432,6 +406,32 @@ function expectIdleClockListeners(pi: ExtensionAPI): void {
     .times(1);
 }
 
+/**
+ * Run the factory against a strict Pi mock and the shared notification boundary,
+ * and hand back everything it registered. Every expectation states its event,
+ * command or tool name by hand and captures only the callback, so
+ * `verifyBoundary()` fails a registration under any other name, an extra
+ * registration, and a missing one alike. It verifies this Pi mock beside the
+ * notification boundary.
+ *
+ * `probes` counts the soft-dependency snapshots the case's roots take. Each
+ * `resources_discover` pass that reaches the reconcile takes one, and so does
+ * each registered-command invocation (D-05, D-07); `expectSoftDepProbes` states
+ * the Pi reads one snapshot makes. A pass that stops before the reconcile and a
+ * case that dispatches no command take none. A count of 0 states no expectation
+ * rather than `times(0)`, so the first unwanted read fails where it happens.
+ * `modeReads` defaults to a case whose probes are all discover passes; a case
+ * that dispatches a command states it.
+ *
+ * `trustReads` counts the `ctx.isProjectTrusted()` calls the case promises. A
+ * trust read is one question to Pi whether it trusts the project: each
+ * `resources_discover` pass asks twice (the load preparation, then the
+ * discovery, D-LOC-01), and each project-scope gate that asks Pi adds one. It
+ * defaults to a case whose probes are all discover passes that use this
+ * context. A case that hands the extension its own context, or wraps this one
+ * to answer the trust reads itself, states 0, which states no expectation, so
+ * the first unwanted read fails where it happens.
+ */
 async function loadExtension(
   emissions: number,
   probes: number,
