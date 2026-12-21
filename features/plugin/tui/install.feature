@@ -1,0 +1,316 @@
+Feature: Plugin TUI install
+
+  An install runs once after confirmation and leaves both scopes unchanged on cancellation.
+  Local marketplaces provide skills and an MCP server for an isolated Pi session.
+
+  Scenario: Add a local marketplace and install through a resized browser
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name                                | version |
+      | formatter-with-a-long-readable-name | 1.0.0   |
+      | lint                                | 2.0.0   |
+    Given the marketplace "user-tools" is published as a dir source
+    Given the marketplace "user-tools" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the browser terminal loads the plugin registry probe
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/extras --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● extras [project] (added)
+      """
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name   | source                     |
+      | extras | {home}/marketplaces/extras |
+    When the user installs "lint@extras" version "2.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ❯ ○ lint (available)  @extras  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Up" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ○ lint (available)  @extras  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lint
+      Status:       ○ available
+      Marketplace:  extras
+      Version:      2.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · lint
+      ○ lint@extras
+      Status: available · Version: 2.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lint
+      Status:       ● installed
+      Marketplace:  extras
+      Scope:        project
+      Version:      2.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed lint.
+      Run /reload after closing.
+      """
+    Then the git host receives no request
+    Then the installation record of the project scope holds these plugins:
+      | id          | version | enabled |
+      | lint@extras | 2.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id          |
+      | lint@extras |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the staged skills directory of the project scope holds these files:
+      | file                | text |
+      | lint-skill/         |      |
+      | lint-skill/SKILL.md | ---\nname: lint-skill\ndescription: A skill of lint 2.0.0.\npi-claude-marketplace: {"names":["lint:lint-skill","lint-skill"],"pluginRoot":"{home}/marketplaces/extras/plugins/lint","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/extras/lint"}\n---\n\nVersion 2.0.0.\n |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lint@extras [project]
+      Version: 2.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Run /reload after closing.
+      """
+    When the user presses "Escape Escape Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● lint (installed)  @extras  [project]
+      1\u20131 of 1   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then pi's terminal shows this result of the command:
+      """
+      ● extras [project]
+        ● lint v2.0.0 (installed)
+
+      ● user-tools [user]
+
+      Plugin list: 1 success
+      """
+    Then the plugin picker is closed without a duplicate notice
+    Then the browser and typed installations match before and after reload
+
+  Scenario: Repeated confirmation installs the plugin once
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name                                | version |
+      | formatter-with-a-long-readable-name | 1.0.0   |
+      | lint                                | 2.0.0   |
+    Given the marketplace "user-tools" is published as a dir source
+    Given the marketplace "user-tools" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the marketplace "extras" is added to the project scope
+    Given pi traces plugin picker file operations
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "lint@extras" version "2.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ❯ ○ lint (available)  @extras  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Up" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ○ lint (available)  @extras  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lint
+      Status:       ○ available
+      Marketplace:  extras
+      Version:      2.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · lint
+      ○ lint@extras
+      Status: available · Version: 2.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user confirms "Install" twice in one burst in the plugin picker
+    Then the plugin browser shows these rows:
+      """
+      ‹ lint
+      Status:       ● installed
+      Marketplace:  extras
+      Scope:        project
+      Version:      2.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed lint.
+      Run /reload after closing.
+      """
+    Then the git host receives no request
+    Then the installation record of the project scope holds these plugins:
+      | id          | version | enabled |
+      | lint@extras | 2.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id          |
+      | lint@extras |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the staged skills directory of the project scope holds these files:
+      | file                | text |
+      | lint-skill/         |      |
+      | lint-skill/SKILL.md | ---\nname: lint-skill\ndescription: A skill of lint 2.0.0.\npi-claude-marketplace: {"names":["lint:lint-skill","lint-skill"],"pluginRoot":"{home}/marketplaces/extras/plugins/lint","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/extras/lint"}\n---\n\nVersion 2.0.0.\n |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lint@extras [project]
+      Version: 2.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Run /reload after closing.
+      """
+    When the user presses "Escape Escape Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● lint (installed)  @extras  [project]
+      1\u20131 of 1   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then pi's terminal shows this result of the command:
+      """
+      ● extras [project]
+        ● lint v2.0.0 (installed)
+
+      ● user-tools [user]
+
+      Plugin list: 1 success
+      """
+    Then the plugin picker is closed without a duplicate notice
+    Then the browser and typed installations match before and after reload
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+  Scenario: Cancelling at the install form leaves both scopes unchanged
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | lint | 2.0.0 |
+    Given the marketplace "extras" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Up Right Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lint
+      Status:       ○ available
+      Marketplace:  extras
+      Version:      2.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
+
+  @mcp
+  Scenario: An installed server is available through the active MCP implementation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the stub mcp server "stub"
+    Given the marketplace "tools" is added to the user scope
+    Given the browser terminal uses the active mcp implementation
+    When the user installs "app@tools" version "1.0.0" in the user scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the browser saves the stub server for the active mcp implementation
+    Then the browser and typed installations match before and after reload
+
+  Scenario: Closing during installation lets the real command finish once
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the pending browser read finishes
+    When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the plugin picker is closed without a duplicate notice
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation

@@ -63,6 +63,11 @@ the final comparison.
 Phase 1 establishes both forms of evidence. Each phase must extend them
 to every branch it delivers before that phase can pass.
 
+- Work one functional area at a time (D-PBT-04). Start with executable
+  scenarios in `features/plugin/tui/`. Run the shared behavior on the
+  pinned prototype first, then Pi, before changing production code.
+  Record the first failing assertion, correct its cause, rerun the
+  scenarios and check real effects. Keep the visual comparison separate.
 - In each plan, map the active decisions, routes and options to cases by
   input, initial state, scope, layer and outcome. Link each case to its
   feature path, scenario title, example row if applicable, expected effect
@@ -84,7 +89,7 @@ to every branch it delivers before that phase can pass.
   on the combined tree at each post-merge wave, phase and merge gate,
   including both MCP profiles and 100% direct coverage for each source pair.
 
-As the picker changes, adapt [the browse scenarios](../features/plugin/browse.feature)
+As the picker changes, adapt [the browse scenarios](../features/plugin/tui/)
 and [the terminal replay](../scripts/tui-verify.mjs) in the same phase.
 Replace the empty-list exit and close-before-dispatch behavior. Keep the
 proofs of argument and non-TUI refusal, requested width and resize, scoped

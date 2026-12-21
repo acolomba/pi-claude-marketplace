@@ -46,7 +46,7 @@ Record uncertain implementation decisions in tmp/plugin-browser-tui-decisions.md
 <specifics>
 ## Specific Ideas
 
-Reuse spike 029, FLOW-COVERAGE.md and the later amendments in sketches/MANIFEST.md. Compare 60×20, 80×24, 100×32 and below-minimum recovery. Preserve targeted installs and cancellation in features/plugin/browse.feature.
+Reuse spike 029, FLOW-COVERAGE.md and the later amendments in sketches/MANIFEST.md. Compare 60×20, 80×24, 100×32 and below-minimum recovery. Preserve targeted installs and cancellation under `features/plugin/tui/`.
 
 </specifics>
 

@@ -174,6 +174,14 @@ export function tuiNoticeTexts(terminalOutput: string): readonly string[] {
   return [...new Set(notices)];
 }
 
+/** Checks that Pi started and finished the latest redraw after the output mark. */
+export function hasTuiFrame(output: string, mark: number): boolean {
+  // A PTY read can end between rows. Pi brackets each redraw with
+  // synchronized output sequences, even when only the cursor changes.
+  const start = output.lastIndexOf("\x1b[?2026h");
+  return start >= mark && output.lastIndexOf("\x1b[?2026l") > start;
+}
+
 /** One Pi TUI whose stdio is a real pseudoterminal. */
 export class PiTuiSession {
   private readonly child: TuiChild;
@@ -181,6 +189,7 @@ export class PiTuiSession {
   private readonly readyText: string;
   private readonly screen: TuiScreen;
   private output = "";
+  private parsedLength = 0;
   private bridgeOutput = "";
   private bridgeReady = false;
   private exited = false;
@@ -203,6 +212,7 @@ export class PiTuiSession {
     child.stdout.on("data", (chunk: string) => {
       this.output += chunk;
       void this.screen.write(chunk).then(() => {
+        this.parsedLength += chunk.length;
         this.changed();
       });
     });
@@ -304,8 +314,12 @@ export class PiTuiSession {
     return this.screen.lines();
   }
 
-  /** Resizes the emulator and waits for PTY acknowledgement, not an application redraw. */
-  async resize(columns: number, rows: number): Promise<void> {
+  /** Waits for PTY acknowledgement and, on request, Pi's full redraw at the new size. */
+  async resize(
+    columns: number,
+    rows: number,
+    options: { waitForRedraw?: boolean } = {},
+  ): Promise<void> {
     validateTuiSize(columns, rows);
     const current = await this.screen.snapshot();
     if (current.columns === columns && current.rows === rows) {
@@ -313,6 +327,7 @@ export class PiTuiSession {
     }
 
     await this.screen.resize(columns, rows);
+    const outputMark = this.markOutput();
     const mark = this.bridgeOutput.length;
     this.child.stdin.write(`${JSON.stringify({ type: "resize", columns, rows })}\n`);
     await this.waitFor(
@@ -320,6 +335,16 @@ export class PiTuiSession {
       DEFAULT_READY_MS,
       "PTY resize acknowledgement",
     );
+    if (options.waitForRedraw) {
+      // Pi clears the screen on a size change. A cursor update alone
+      // can come from a render queued before the resize.
+      await this.waitForScreen(
+        (_lines, output) =>
+          hasTuiFrame(output, outputMark) && output.includes("\x1b[2J", outputMark),
+        DEFAULT_READY_MS,
+        "Pi redraw after resize",
+      );
+    }
   }
 
   /** Captures parsed state and the output, input, and resize events that produced it. */
@@ -347,13 +372,17 @@ export class PiTuiSession {
     await this.waitFor(() => this.text.includes(text), timeoutMs, `terminal text ${text}`);
   }
 
-  /** Waits until `condition` holds for the terminal's current screen. */
+  /** Tests the current screen with only the output that the emulator has parsed. */
   async waitForScreen(
-    condition: (lines: readonly string[]) => boolean,
+    condition: (lines: readonly string[], output: string) => boolean,
     timeoutMs: number,
     description: string,
   ): Promise<void> {
-    await this.waitFor(() => condition(this.screenLines()), timeoutMs, description);
+    await this.waitFor(
+      () => condition(this.screenLines(), this.output.slice(0, this.parsedLength)),
+      timeoutMs,
+      description,
+    );
   }
 
   /**

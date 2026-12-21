@@ -18,6 +18,17 @@ in those reviews are historical. Reuse this evidence throughout the milestone.
 
 Each phase must supply both kinds of evidence for the behavior it delivers.
 
+Write the behavior scenarios first. For each shared interaction, specify the
+marketplaces, offers, scoped installations, Base and Local declarations and
+settings that make the action possible. Prove the expected result on the
+pinned prototype before using that scenario to drive Pi. Check the initial
+state on both sides. When they disagree, check the fixture before diagnosing
+the implementation. Keep the scenario's expected behavior independent of
+what Pi currently does. Prove a missing behavior fails at the intended step
+before implementing it. For existing behavior, exercise the corresponding
+negative control. Keep production-only assertions for effects and failures
+that a simulated interaction cannot establish.
+
 1. **Compare the real Pi browser with the prototype.** Reproduce the same
    data in isolated homes, replay the same keys, mouse events and resizes,
    and compare corresponding frames after each meaningful transition.
@@ -45,6 +56,14 @@ prototype sequence or a reason the prototype cannot model the case. Check
 all active TUI decisions, command routes and options against this inventory.
 Every functional case needs a regression-sensitive scenario. Keep this
 inventory current as each phase lands. No unmapped cases at milestone close.
+
+Report the first divergence and its evidence for each example. A setup
+or driver failure leaves the behavior unverified. A hidden control has
+an owner and expiry in the phase inventory. A different label, order or
+layout is a UI mismatch. A wrong action, decision, outcome or safety
+check is a functional defect. Test the action and its result separately
+when both differ. Never infer what an unexecuted step would have done.
+Both unapproved UI mismatches and functional defects require resolution.
 
 Production handlers and planners determine real effects. For behavior that
 the prototype simulates or omits, such as slow I/O, cancellation, imports,
@@ -125,7 +144,7 @@ The production extension must work independently of files in `.planning/`.
 
 ## Verification and delivery
 
-- Adapt [the existing browse scenarios](../features/plugin/browse.feature)
+- Adapt [the existing browse scenarios](../features/plugin/tui/)
   and [terminal replay](../scripts/tui-verify.mjs) as the picker changes.
   Preserve non-TUI refusal, scope isolation and no-write-on-cancel checks.
   Every phase plan identifies scenario titles, paths and what each proves.
