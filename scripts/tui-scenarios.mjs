@@ -701,6 +701,7 @@ function checkLayerChange(app, text, argument, before) {
     }
   } else if (
     ![
+      "the user starts tracing the confirmation",
       "the user quits pi after browsing",
       "the plugin picker attempts to lock the project scope 1 time during confirmation",
       'the staged project skill of "app" is unchanged',

@@ -224,6 +224,7 @@ Feature: Plugin TUI uninstall
       Cancel    Uninstall
       """
     Then the removal question highlights "Cancel"
+    When the user starts tracing the confirmation
     When the user presses "Right Enter" in the plugin browser
     Then only the project "Base" declaration of "app@tools" changes to removed
     Then the installation record of the project scope holds these plugins:
@@ -303,6 +304,7 @@ Feature: Plugin TUI uninstall
       Cancel    Uninstall
       """
     Then the removal question highlights "Cancel"
+    When the user starts tracing the confirmation
     When the user presses "Right Enter" in the plugin browser
     Then only the project "Local" declaration of "app@tools" changes to removed
     Then the installation record of the project scope holds these plugins:

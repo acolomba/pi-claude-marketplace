@@ -309,6 +309,7 @@ Feature: Plugin TUI installed
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"
     Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the staged project app skill is remembered
     Given the user has run "/claude:plugin <prepare> app@tools --scope project --local"
     Given a config in scope project and layer base, with these plugins:
       | marketplace | plugin | enabled |
@@ -331,6 +332,7 @@ Feature: Plugin TUI installed
       ❯ <before>  @tools  [project]
       1\u20131 of 1
       """
+    When the user starts tracing the confirmation
     When the user presses "Space" in the plugin browser
     Then only the project "<layer>" declaration of "app@tools" changes to <enabled>
     Then the installation record of the project scope holds these plugins:
@@ -366,6 +368,7 @@ Feature: Plugin TUI installed
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"
     Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the staged project app skill is remembered
     Given the user has run "/claude:plugin <prepare> app@tools --scope project --local"
     Given a config in scope project and layer base, with these plugins:
       | marketplace | plugin | enabled |
@@ -392,6 +395,7 @@ Feature: Plugin TUI installed
       """
     When the user presses "Escape" in the plugin browser
     Then both scopes' declarations and staged files are unchanged
+    When the user starts tracing the confirmation
     When the user presses "Enter End Enter" in the plugin browser
     Then only the project "<layer>" declaration of "app@tools" changes to <enabled>
     Then the installation record of the project scope holds these plugins:

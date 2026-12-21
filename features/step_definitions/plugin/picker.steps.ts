@@ -32,6 +32,7 @@ interface PickerWorld extends ScenarioWorld {
   server?: boolean;
   checkInstall?: () => Promise<void>;
   saved?: Awaited<ReturnType<typeof savedFiles>>;
+  installedSkill?: string;
   releaseRead?: () => Promise<void>;
   repair?: () => Promise<void>;
   previousInvocationId?: string;
@@ -119,8 +120,18 @@ When("the user repairs the unreadable configuration", async function (this: Pick
   await this.repair();
 });
 
-Given("pi traces plugin picker file operations", function (this: PickerWorld) {
-  this.confirmation = { start: traceTime(), end: Infinity };
+Given("the staged project app skill is remembered", async function (this: PickerWorld) {
+  this.installedSkill = await readFile(
+    path.join(
+      this.scopeRoot("project"),
+      "pi-claude-marketplace/resources/skills/app-skill/SKILL.md",
+    ),
+    "utf8",
+  );
+  assert.match(this.installedSkill, /name: app-skill/u);
+});
+
+Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable(
     "NODE_OPTIONS",
     "--trace-event-categories=node.fs.async --trace-event-file-pattern=picker-trace.json",
@@ -140,6 +151,10 @@ When(
     await openPickerInTerminal(this, command, columns);
   },
 );
+
+When("the user starts tracing the confirmation", function (this: PickerWorld) {
+  this.confirmation = { start: traceTime(), end: Infinity };
+});
 
 When(
   "the user presses {string} in the plugin browser",
@@ -417,6 +432,8 @@ Then(
 Then(
   "only the project {string} declaration of {string} changes to {word}",
   async function (this: PickerWorld, layer: string, id: string, change: string) {
+    assert.ok(this.confirmation);
+    this.confirmation = { start: this.confirmation.start, end: traceTime() };
     assert.ok(this.saved);
     assert.ok(layer === "Base" || layer === "Local");
     assert.ok(change === "true" || change === "false" || change === "removed");
@@ -441,11 +458,8 @@ Then(
       const skill = "pi-claude-marketplace/resources/skills/app-skill/SKILL.md";
       if (change === "true") {
         assert.ok(!expected.project.has(skill));
-        const source = path.join(
-          this.requirePublished("tools").root,
-          "plugins/app/skills/app-skill/SKILL.md",
-        );
-        expected.project.set(skill, await readFile(source, "utf8"));
+        assert.ok(this.installedSkill);
+        expected.project.set(skill, this.installedSkill);
       } else {
         assert.ok(expected.project.delete(skill));
       }
