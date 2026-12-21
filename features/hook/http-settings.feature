@@ -223,6 +223,25 @@ Feature: Hook HTTP settings
         | name | version |
         | demo | 1.0.0   |
 
+    Scenario: Pi refuses port zero before it checks the headers even when the URL matches exactly
+      Given pi runs with the scripted model
+      Given the published plugin "demo" of the marketplace "fixtures" checks bash on port zero with an invalid header
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "http://127.0.0.1:0/"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the user sees this http hook refusal:
+        """
+        PreToolUse:Bash hook error: HTTP hook blocked: port 0 is not a valid destination
+        """
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+
     Scenario: A link-local metadata address is refused before a request
       Given pi runs with the scripted model and refuses all nonlocal requests without a proxy
       Given the published plugin "demo" of the marketplace "fixtures" checks bash at the metadata address "169.254.169.254"

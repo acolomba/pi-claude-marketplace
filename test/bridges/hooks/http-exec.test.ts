@@ -494,6 +494,44 @@ test("redacts a connection error in the result and debug log", async (t) => {
   assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP hook request failed"]);
 });
 
+for (const scheme of ["http", "https"]) {
+  test(`refuses ${scheme} port zero before reading header variables`, async () => {
+    // arrange
+    const url = `${scheme}://localhost:0/`;
+    const handlerDecl = { type: "http", url, headers: { X: "$A" }, allowedEnvVars: ["A"] };
+    const actions: string[] = [];
+
+    // act
+    const decision = await dispatch(
+      url,
+      (input) => {
+        actions.push(input.url.href);
+        return Promise.resolve({ status: 200, body: "" });
+      },
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      {
+        handlerDecl,
+        env: {
+          get A(): string {
+            actions.push("read A");
+            return "value";
+          },
+        },
+        readHttpLists: () => Promise.resolve({ status: "read", urls: [url] }),
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error: "HTTP hook blocked: port 0 is not a valid destination" },
+    });
+    assert.deepStrictEqual(actions, []);
+  });
+}
+
 test("rejects an unmatched URL before reading header variables", async () => {
   // arrange
   const url = "http://local.test/";

@@ -151,6 +151,22 @@ Given(
   },
 );
 
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash on port zero with an invalid header",
+  async function (this: ScenarioWorld, plugin: string, name: string) {
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      {
+        name: "check",
+        event: "PreToolUse",
+        matcher: "Bash",
+        type: "http",
+        url: "http://127.0.0.1:0/",
+        headers: { "bad header": "invalid" },
+      },
+    ]);
+  },
+);
+
 Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
   await assertInterceptorReady(this);
 });
