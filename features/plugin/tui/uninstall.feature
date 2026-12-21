@@ -178,6 +178,164 @@ Feature: Plugin TUI uninstall
       | file      | text    |
       | notes.txt | Keep me |
 
+  Scenario: Removing Base keeps the Local installation
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | later  | false   |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | other  | true    |
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      Uninstall
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Remove only this declaration. The other configuration still declares this plugin; its installation and saved
+      data remain. Pruning is skipped.
+      Will retain:
+      app@tools
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then only the project "Base" declaration of "app@tools" changes to removed
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the staged project skill of "app" is unchanged
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project (Local)
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Uninstall
+      Info
+      ⊘ app stays installed: uninstall it from Local too.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+  Scenario: Removing Local keeps the Base installation
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | later  | false   |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | other  | true    |
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      Uninstall
+      """
+    When the user presses "Right End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Local · app
+      Applies to this repository. User installations are unchanged.
+      Remove only this declaration. The other configuration still declares this plugin; its installation and saved
+      data remain. Pruning is skipped.
+      Will retain:
+      app@tools
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then only the project "Local" declaration of "app@tools" changes to removed
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the staged project skill of "app" is unchanged
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Uninstall
+      Info
+      ⊘ app stays installed: uninstall it from Base too.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
   Scenario: Repeated arrows select a fixed removal choice
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
