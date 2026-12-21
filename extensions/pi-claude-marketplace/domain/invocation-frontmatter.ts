@@ -1,5 +1,6 @@
 import { showHiddenCharacters } from "../shared/hidden-characters.ts";
 
+import { parseHooksValue } from "./components/hooks.ts";
 import { parseSkillEffort } from "./run-settings.ts";
 import { runnableSkillHooks, skillHookEventClass } from "./skill-hooks.ts";
 
@@ -54,17 +55,21 @@ function skillHookWarnings(
   sourceName: string,
   frontmatter: Readonly<Record<string, unknown>>,
 ): readonly string[] {
-  const hooks = Object.hasOwn(frontmatter, "hooks") ? frontmatter.hooks : undefined;
-  if (typeof hooks !== "object" || hooks === null || Array.isArray(hooks)) {
+  if (!Object.hasOwn(frontmatter, "hooks")) {
     return [];
   }
 
-  // A mapping always yields a mapping, even when no events survive.
-  const runnable = runnableSkillHooks(hooks) as object;
+  const { hooks } = frontmatter;
+  const parsed = parseHooksValue(runnableSkillHooks(hooks), "inline");
+  if (!parsed.ok) {
+    return [`[${sourceName}] hooks${showHiddenCharacters(parsed.reason)}`];
+  }
+
+  // The inline parser accepts only mappings. The filter passes other values through.
   const names: string[] = [];
   let more = 0;
-  for (const name of Object.keys(hooks)) {
-    if (Object.hasOwn(runnable, name)) {
+  for (const name of Object.keys(hooks as object)) {
+    if (Object.hasOwn(parsed.events, name)) {
       continue;
     }
 
@@ -90,7 +95,8 @@ function skillHookWarnings(
  * frontmatter sets, in frontmatter key order, then the D-RG5-06 line for an
  * own `effort` value that does not apply, then the D-RG6-07 line for an own
  * `context` value other than `fork`, under which the body runs in the main
- * session. The last line names events that do not run from a skill (D-RG10-04).
+ * session. The last line explains why skill hooks failed to parse or names
+ * events that do not run from a skill (D-RG10-04).
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
  * and Pi runs every tool without asking. D-CF1-01 and D-CF1-02 honor

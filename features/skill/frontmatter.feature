@@ -466,3 +466,24 @@ Feature: Skill frontmatter
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: A skill whose hooks value is not a mapping installs with a note giving the reason
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with this skill file:
+      """
+      ---
+      name: watch
+      description: Watches the change.
+      hooks: run-checks.sh
+      ---
+
+      Watch the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                         |
+      | cascade    | info     | true         |                                                                     |                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [watch] hooks: must be object |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

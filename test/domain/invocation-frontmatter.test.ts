@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { parseHooksValue } from "../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import {
   invocationFieldWarnings,
   type InvocationKind,
@@ -116,6 +117,21 @@ const DROPPED_ROWS: readonly WarningRow[] = [
       "disable-model-invocation": true,
     },
     warnings: [],
+  },
+  {
+    kind: "skill",
+    behavior: "reports a skipped hook separately from dropped paths",
+    frontmatter: { paths: "src/**", hooks: { Notification: [] } },
+    warnings: [
+      "[greet] dropped fields: paths",
+      "[greet] hooks: Notification hooks do not run from a skill",
+    ],
+  },
+  {
+    kind: "command",
+    behavior: "lists paths and hooks together even for a Notification hook",
+    frontmatter: { paths: "src/**", hooks: { Notification: [] } },
+    warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
     kind: "skill",
@@ -365,4 +381,49 @@ test("D-RG10-04: counts events beyond the first ten names", () => {
   assert.deepStrictEqual(warnings, [
     '[greet] hooks: "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", and 2 more hooks do not run from a skill',
   ]);
+});
+
+for (const { label, hooks } of [
+  { label: "a string", hooks: "run-checks.sh" },
+  { label: "a list", hooks: [] },
+  { label: "null", hooks: null },
+  {
+    label: "a malformed event beside a skipped event",
+    hooks: { PreToolUse: "x", Notification: [] },
+  },
+]) {
+  test(`D-RG10-04: gives only the inline parser's reason for ${label}`, () => {
+    // arrange
+    const parsed = parseHooksValue(hooks, "inline");
+    assert.ok(!parsed.ok);
+
+    // act
+    const warnings = invocationFieldWarnings("greet", { hooks }, "skill");
+
+    // assert
+    assert.deepStrictEqual(warnings, [`[greet] hooks${parsed.reason}`]);
+  });
+}
+
+test("FMRUN-08: repeated reads keep the hooks line last", () => {
+  // arrange
+  const frontmatter = {
+    hooks: { Notification: [] },
+    context: "inline",
+    effort: "turbo",
+    paths: "src/**",
+  };
+
+  // act
+  const first = invocationFieldWarnings("s", frontmatter, "skill");
+  const second = invocationFieldWarnings("s", frontmatter, "skill");
+
+  // assert
+  assert.deepStrictEqual(first, [
+    "[s] dropped fields: paths",
+    `[s] unknown effort value "turbo" -- the session's thinking level applies`,
+    `[s] unknown context value "inline" -- the body runs in the main session`,
+    "[s] hooks: Notification hooks do not run from a skill",
+  ]);
+  assert.deepStrictEqual(second, first);
 });
