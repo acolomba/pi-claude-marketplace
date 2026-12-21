@@ -26,7 +26,9 @@
 // carrier can share one wording.
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
+import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { HookFailure } from "./exec-result.ts";
 
@@ -51,6 +53,32 @@ const PROMPT_STOPPED = "Operation stopped by hook";
 // D-PG5-11: the em dash of Claude Code's missing-script notice. It
 // stays escaped because the fix-unicode-dashes hook rewrites a literal one.
 const MISSING_SCRIPT_DASH = "\u2014";
+
+const REDACTED_URL = "[redacted URL]";
+
+/** Redacts the declared URL and other credentials before a notice cuts the line. */
+export function redactHttpHookText(text: string, url: unknown): string {
+  if (typeof url !== "string" || url === "") {
+    return redactShownText(text);
+  }
+
+  // The shared redactor matches scheme:// spellings on one line at a time.
+  if (!/^https?:\/\//i.test(url) || /[\r\n]/.test(url) || !URL.canParse(url)) {
+    return redactShownText(text.replaceAll(url, REDACTED_URL));
+  }
+
+  return redactShownText(text, [url]);
+}
+
+/** Names a hook by its declared command or its URL without credentials. */
+export function hookDisplayName(decl: HookHandlerEntry): string {
+  if (decl.type !== "http") {
+    return decl.command ?? "";
+  }
+
+  const url = decl.url;
+  return typeof url === "string" && url !== "" ? redactHttpHookText(url, url) : REDACTED_URL;
+}
 
 /**
  * D-CF5-11: the label Claude Code gives a hook outcome: `<Event>`, or
@@ -192,7 +220,10 @@ function failureLine(text: string): string {
 
 // D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
-function failureMessage(failure: Exclude<HookFailure, { kind: "missing-script" }>): string {
+function failureMessage(
+  failure: Exclude<HookFailure, { kind: "missing-script" }>,
+  url: unknown,
+): string {
   switch (failure.kind) {
     case "exit": {
       const stderr = failure.stderr.trim();
@@ -203,12 +234,15 @@ function failureMessage(failure: Exclude<HookFailure, { kind: "missing-script" }
       return `${NON_BLOCKING_PREFIX}Error occurred while executing hook command: ${failure.error}`;
     case "run":
       return `Failed to run: ${failure.error}`;
+    case "http":
+      return redactHttpHookText(failure.error, url);
   }
 }
 
 /** The hook a failure notice names: its declared command and its plugin. */
 export interface FailedHook {
   readonly command: string;
+  readonly url?: unknown;
   readonly plugin: string;
   readonly marketplace: string;
   readonly scope: Scope;
@@ -240,7 +274,7 @@ export function hookFailureText(label: string, failure: HookFailure, hook: Faile
     return `${label} hook error: ${missingScriptMessage(failure.stderr, hook)}`;
   }
 
-  return `${label} hook error: ${failureLine(failureMessage(failure))}`;
+  return `${label} hook error: ${failureLine(failureMessage(failure, hook.url))}`;
 }
 
 /**

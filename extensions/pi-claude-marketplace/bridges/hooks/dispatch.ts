@@ -92,6 +92,7 @@ import {
 import { hookDedupeKey, routeHookHandler } from "./handler-router.ts";
 import {
   compactionBlockedText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookFailureText,
@@ -665,11 +666,12 @@ function modelSwitchBlockNotices(label: string, outcomes: readonly BucketOutcome
  * passes it.
  */
 function displayCommand(entry: RoutingEntry): string {
-  const { command, args } = entry.handlerDecl;
-  const words = Array.isArray(args)
-    ? args.map((arg: unknown) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
-    : [];
-  return [command ?? "", ...words].join(" ");
+  const { type, args } = entry.handlerDecl;
+  const words =
+    type === "command" && Array.isArray(args)
+      ? args.map((arg: unknown) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
+      : [];
+  return [hookDisplayName(entry.handlerDecl), ...words].join(" ");
 }
 
 /**
@@ -707,15 +709,14 @@ function postCompactNotices(
   return [lines.join("\n")];
 }
 
-// Each blocking outcome, in routing order, with the hook's declared command,
-// empty when the hook declares none, as the adapters name it.
+// Each blocking outcome in routing order, with its command or safe URL.
 function blocks(outcomes: readonly BucketOutcome[]): HookBlock[] {
   return outcomes.flatMap(({ entry, result }) =>
     result.kind === "block"
       ? [
           {
             reason: result.reason,
-            command: entry.handlerDecl.command ?? "",
+            command: hookDisplayName(entry.handlerDecl),
             fromStderr: result.fromStderr === true,
             ...(result.suppressOriginalPrompt === true ? { suppressOriginalPrompt: true } : {}),
           },
@@ -752,7 +753,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
 // keys it: the event, a colon, and the declared command with the
 // plugin root filled in.
 function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): string {
-  const command = (entry.handlerDecl.command ?? "").replaceAll(
+  const command = hookDisplayName(entry.handlerDecl).replaceAll(
     /\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT\b/g,
     () => entry.resolvedSource,
   );
@@ -768,18 +769,17 @@ export interface HookNotice {
   readonly startFailureKey?: string;
 }
 
-// D-PG5-12: a failed exit and a missing script show on every event, and a
-// hook that cannot start shows once for each event and resolved command in a
-// bridge load.
+// D-PG5-12: only command start failures show once per event and resolved
+// command in a bridge load. HTTP failures show each time (D-RG11-04).
 function failureNotice(
   claudeEvent: FailureNoticeEvent,
   entry: RoutingEntry,
   failure: HookFailure,
   text: string,
 ): HookNotice {
-  return failure.kind === "exit" || failure.kind === "missing-script"
-    ? { text }
-    : { text, startFailureKey: startFailureKey(claudeEvent, entry) };
+  return failure.kind === "spawn" || failure.kind === "run"
+    ? { text, startFailureKey: startFailureKey(claudeEvent, entry) }
+    : { text };
 }
 
 /**
@@ -806,7 +806,8 @@ export function failureNotices(
     }
 
     const text = hookFailureText(label, result.failure, {
-      command: entry.handlerDecl.command ?? "",
+      command: hookDisplayName(entry.handlerDecl),
+      url: entry.handlerDecl.url,
       plugin: entry.pluginId,
       marketplace: entry.marketplace,
       scope: entry.scope,

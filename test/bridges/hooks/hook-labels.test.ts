@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   compactionBlockedText,
   hookBlockingErrorText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookFailureText,
@@ -32,6 +33,50 @@ const FAILED_HOOK = {
 // fix-unicode-dashes hook rewrites a literal one.
 const EM_DASH = "\u2014";
 const MISSING_STDERR = "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory";
+
+describe("hookDisplayName", () => {
+  for (const { name, decl, expected } of [
+    {
+      name: "the exact command",
+      decl: { type: "command", command: GUARD_COMMAND },
+      expected: GUARD_COMMAND,
+    },
+    { name: "no text for a missing command", decl: { type: "command" }, expected: "" },
+    {
+      name: "the HTTP path without credentials",
+      decl: { type: "http", url: "https://name:pass@hooks.example/api/guard?trace=hidden#private" },
+      expected: "https://hooks.example/api/guard",
+    },
+    { name: "a missing URL", decl: { type: "http" }, expected: "[redacted URL]" },
+    { name: "an empty URL", decl: { type: "http", url: "" }, expected: "[redacted URL]" },
+    {
+      name: "a relative URL",
+      decl: { type: "http", url: "bad?hidden" },
+      expected: "[redacted URL]",
+    },
+    {
+      name: "a malformed host",
+      decl: { type: "http", url: "http://[bad" },
+      expected: "[redacted URL]",
+    },
+    {
+      name: "a multiline URL",
+      decl: { type: "http", url: "http://a/\n?hidden" },
+      expected: "[redacted URL]",
+    },
+  ]) {
+    test(`shows ${name}`, () => {
+      // arrange
+      const handler = { ...decl };
+
+      // act
+      const label = hookDisplayName(handler);
+
+      // assert
+      assert.strictEqual(label, expected);
+    });
+  }
+});
 
 describe("hookEventLabel", () => {
   for (const { name, claudeEvent, piToolName, label } of [
@@ -318,6 +363,36 @@ describe("postCompactLineText", () => {
 });
 
 describe("hookFailureText", () => {
+  test("limits an HTTP error without a URL to 200 characters", () => {
+    // arrange
+    const error = "x".repeat(201);
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "http", error }, FAILED_HOOK);
+
+    // assert
+    assert.strictEqual(notice, `Stop hook error: ${"x".repeat(200)}…`);
+  });
+
+  test("redacts the HTTP error before cutting its first line", () => {
+    // arrange
+    const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+    const error = `HTTP 500 from ${url} /home/private/file ${"x".repeat(144)} ghp_${"z".repeat(24)}\nnext`;
+
+    // act
+    const notice = hookFailureText(
+      "PreToolUse:Bash",
+      { kind: "http", error },
+      { ...FAILED_HOOK, url },
+    );
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `PreToolUse:Bash hook error: HTTP 500 from https://hooks.example/guard file ${"x".repeat(144)} ***`,
+    );
+  });
+
   for (const { name, label, failure, text } of [
     {
       name: "a failed exit with its stderr",

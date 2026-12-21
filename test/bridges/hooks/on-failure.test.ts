@@ -215,6 +215,69 @@ describe("onFailureBlock with onFailure block", () => {
   });
 });
 
+describe("onFailureBlock for HTTP hooks", () => {
+  const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+
+  for (const { flag, timedOut, stderr, reason } of [
+    {
+      flag: "async",
+      timedOut: false,
+      stderr: `HTTP 500 from ${url}`,
+      reason:
+        '[https://hooks.example/guard]: failed; blocking because onFailure is "block"\nHTTP 500 from https://hooks.example/guard',
+    },
+    {
+      flag: "asyncRewake",
+      timedOut: true,
+      stderr: "",
+      reason: '[https://hooks.example/guard]: timed out; blocking because onFailure is "block"',
+    },
+  ]) {
+    test(`blocks a failed HTTP hook even with ${flag}`, () => {
+      // arrange
+      const entry = guardEntry({ type: "http", url, onFailure: "block", [flag]: true });
+      const facts = { ...CLEAN_EXIT, exitCode: null, timedOut, stderr };
+      const answer = {
+        kind: "noop",
+        failure: { kind: "http", error: stderr },
+      } satisfies HookExecResult;
+
+      // act
+      const block = onFailureBlock(entry, facts, answer);
+
+      // assert
+      assert.deepStrictEqual(block, { kind: "block", reason, suppressOriginalPrompt: true });
+    });
+  }
+
+  for (const event of ["Stop", "SubagentStop"] as const) {
+    test(`ignores onFailure on an HTTP ${event} hook`, () => {
+      // arrange
+      const entry = guardEntry({ type: "http", url, onFailure: "block" }, event);
+      const facts = { ...CLEAN_EXIT, exitCode: 1 };
+
+      // act
+      const block = onFailureBlock(entry, facts, NOOP);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+
+  test("keeps an explicit HTTP block reason", () => {
+    // arrange
+    const entry = guardEntry({ type: "http", url, onFailure: "block" });
+    const facts = { ...CLEAN_EXIT, exitCode: 1 };
+    const deny = { kind: "block", reason: "denied" } satisfies HookExecResult;
+
+    // act
+    const block = onFailureBlock(entry, facts, deny);
+
+    // assert
+    assert.strictEqual(block, undefined);
+  });
+});
+
 describe("onFailureBlock without onFailure block", () => {
   for (const { name, handler } of [
     { name: "no onFailure", handler: {} },

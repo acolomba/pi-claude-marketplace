@@ -5798,6 +5798,55 @@ async function promptNotices(
   return host.capture.entries;
 }
 
+describe("HTTP failure notices", () => {
+  const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+  const text = "UserPromptSubmit hook error: HTTP 500 from https://hooks.example/guard";
+
+  test("shows the HTTP failure on each prompt", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const entries = promptEntries(["guard"]).map((entry) => ({
+      ...entry,
+      handlerDecl: { type: "http", url },
+    }));
+    runtime.setRoutingBucket("UserPromptSubmit", entries);
+    const guard = {
+      kind: "noop",
+      failure: { kind: "http", error: `HTTP 500 from ${url}` },
+    } satisfies HookExecResult;
+
+    // act
+    const notices = await promptNotices(runtime, { guard }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [hookNoticeEntry(text), hookNoticeEntry(text)]);
+  });
+
+  test("shows duplicate HTTP outcomes once per hook on the same event", () => {
+    // arrange
+    const entry = createRoutingEntry({
+      pluginId: "guard",
+      claudeEvent: "UserPromptSubmit",
+      rawMatcher: "",
+      declarationIndex: 0,
+    });
+    const outcome = {
+      entry: { ...entry, handlerDecl: { type: "http", url } },
+      result: {
+        kind: "noop",
+        failure: { kind: "http", error: `HTTP 500 from ${url}` },
+      } satisfies HookExecResult,
+    };
+
+    // act
+    const notices = failureNotices("UserPromptSubmit", "UserPromptSubmit", [outcome, outcome]);
+
+    // assert
+    assert.deepStrictEqual(notices, [{ text }]);
+  });
+});
+
 describe("start failure notices (D-PG5-12)", () => {
   test("shows a hook that cannot start on the first event and not on the second", async () => {
     // arrange
@@ -6234,6 +6283,37 @@ describe("PostCompact notices (D-BG-501 / D-BG-502 / D-BG-504)", () => {
     // assert
     assert.deepStrictEqual(host.capture.entries, []);
     assert.deepStrictEqual(debugLines(), []);
+  });
+
+  test("names a PostCompact HTTP hook by its safe URL alone", async () => {
+    // arrange
+    const host = createNoticeHost("/workspace/post-compact-http");
+    const entries = routedEntries("PostCompact", ["guard"]).map((entry) => ({
+      ...entry,
+      handlerDecl: {
+        type: "http",
+        url: "https://hooks.example/guard?trace=secret",
+        args: ["private"],
+      },
+    }));
+    const handler = postCompactHandler(
+      entries,
+      host.pi,
+      createRecordingExecutor(
+        {
+          guard: { kind: "noop", postCompactRun: { succeeded: false, output: "timeout" } },
+        },
+        [],
+      ),
+    );
+
+    // act
+    await handler(MANUAL, host.context);
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry("PostCompact [https://hooks.example/guard] failed: timeout"),
+    ]);
   });
 
   test("names each hook by its command and exec-form arguments", async () => {

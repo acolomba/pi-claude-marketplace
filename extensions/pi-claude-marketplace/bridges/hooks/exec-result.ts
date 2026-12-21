@@ -72,13 +72,14 @@ export interface PostCompactRun {
  * `missing-script` holds the stderr of an exit 2 that names a missing script
  * file (D-PG5-08); `spawn` and `run` hold the error text, with absolute paths
  * redacted, of a command that cannot be spawned and of an exception in the
- * runner.
+ * runner. An HTTP failure holds the error text for the request.
  */
 export type HookFailure =
   | { readonly kind: "exit"; readonly stderr: string }
   | { readonly kind: "missing-script"; readonly stderr: string }
   | { readonly kind: "spawn"; readonly error: string }
-  | { readonly kind: "run"; readonly error: string };
+  | { readonly kind: "run"; readonly error: string }
+  | { readonly kind: "http"; readonly error: string };
 
 /**
  * D-60-01: four-arm discriminated outcome type. Every wire-protocol parse
