@@ -84,7 +84,7 @@ to every branch it delivers before that phase can pass.
   on the combined tree at each post-merge wave, phase and merge gate,
   including both MCP profiles and 100% direct coverage for each source pair.
 
-As the picker changes, adapt [the browse scenarios](../features/plugin/browse.feature)
+As the picker changes, adapt [the browse scenarios](../features/plugin/tui/)
 and [the terminal replay](../scripts/tui-verify.mjs) in the same phase.
 Replace the empty-list exit and close-before-dispatch behavior. Keep the
 proofs of argument and non-TUI refusal, requested width and resize, scoped

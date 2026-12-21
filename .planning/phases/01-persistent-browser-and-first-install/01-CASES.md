@@ -16,12 +16,30 @@ Use [the manifest](../../sketches/MANIFEST.md) through TUI-S119, then the execut
 
 Use one small neutral fixture per example. Start each side in a different temporary home. Seed real local directories, manifests, skills and records through production commands. Seed only corresponding facts in the reference empty fixture. The typed twin gets a third home when comparing mutations. Use User and Project with distinct sentinel files, unrelated declarations and prior bytes where relevant. Unless stated otherwise both layers start without the target plugin. Use `app@tools` 1.0.0 from User/Base, `lint@extras` 2.0.0 from Project/Base, a long formatter sibling and a versioned skill with exact body. A second source named tools can offer app 2.0.0. No service may contact the public network. Separate permissible completion-cache churn from the durable footprint.
 
-All rows below use **features/plugin/browse.feature** unless another path is stated. Titles are literal. A slash between targets denotes scope and configuration. Comma-separated examples enumerate distinct rows. Where only two variants share a title, keep them as separate explicitly named scenarios or consecutive independent entries in one journey, following the Cucumber three-row outline rule. Standard checks apply to every row.
+The feature index below maps each case to its production scenarios. Titles are literal. A slash between targets denotes scope and configuration. Comma-separated examples enumerate distinct rows. Where only two variants share a title, keep them as separate explicitly named scenarios or consecutive independent entries in one journey, following the Cucumber three-row outline rule. Standard checks apply to every row.
 
 - **Read** means inspect the full visible state, available actions, order, selected values and cursor. Assert no network for discovery and no changes to either durable footprint.
 - **Write** means compare the exact typed invocation in the separate home and independently assert expected Base and Local files, marketplace and plugin keys, unrelated keys, state, version, enabled value, actual staged resource contents and the other scope's bytes. Check the command's public list and effective activation after leaving and reloading Pi where applicable. Preserve a lexical pluginRoot and canonical project pluginData. Require precisely one result with the correct severity, recipient and activation need, updated detail and lists, and no duplicate editor notice. Never infer an effect from the displayed command.
 - **Cancel** means remember both scopes, issue the indicated keys, prove correct destination and compare config, Local, state and materialized resource bytes or absence after a settled editor command. No dispatch, automatic retry or network.
 - **B** means open bare `/claude:plugin`. **X** means open `/claude:plugin browse`. Both correspond to opening the reference BrowserPrototype with the same fixture. **D(id)** means move by Up or Down from the recorded starting focus to the named row and Enter. **F** means Enter on Install. **S(value)** and **L(value)** mean navigate by arrows from the current action to its Scope or Configuration row, select by Left or Right, check the selected value and return by arrows to Install. A fixed choice is read as text. **Go** means Enter once on the focused Install action. **T** is Right from Browse to Installed. **Back** is one Escape. **Exit** means Back to root then Escape. **Compare** includes all intermediate frames, recording the concrete key bytes and selected items once and replaying the identical sequence on each side. Never search for different keys to make the implementations agree.
+
+### Production feature files
+
+Each file groups the scenarios for one part of the browser. Run both profiles against `features/plugin/tui` to include every file. The case IDs below also cover the companion scenarios named under A6, R5, K4 and M3.
+
+| Feature | Cases |
+| --- | --- |
+| [entry.feature](../../../features/plugin/tui/entry.feature) | A1, A2, A3, A4, A5, A6 |
+| [browse.feature](../../../features/plugin/tui/browse.feature) | E1, E2, E3, E4, C1, C3 |
+| [catalog-text.feature](../../../features/plugin/tui/catalog-text.feature) | C5, C6, C7 |
+| [navigation.feature](../../../features/plugin/tui/navigation.feature) | K2, K3, K6, K8, K9 |
+| [terminal.feature](../../../features/plugin/tui/terminal.feature) | E5, K4, K5 |
+| [install.feature](../../../features/plugin/tui/install.feature) | I1, I10, R1, K1, K7 |
+| [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | I3, I4, I5, I7 |
+| [install-configuration.feature](../../../features/plugin/tui/install-configuration.feature) | I2, I6, I8, I9, R5 |
+| [install-results.feature](../../../features/plugin/tui/install-results.feature) | R2, R3, R4, R6, R7, R8, R9, R10 |
+| [installed.feature](../../../features/plugin/tui/installed.feature) | C2, C4, M1, M2 |
+| [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | M3 |
 
 ### A. Admission and aliases
 

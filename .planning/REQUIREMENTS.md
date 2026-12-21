@@ -125,7 +125,7 @@ The production extension must work independently of files in `.planning/`.
 
 ## Verification and delivery
 
-- Adapt [the existing browse scenarios](../features/plugin/browse.feature)
+- Adapt [the existing browse scenarios](../features/plugin/tui/)
   and [terminal replay](../scripts/tui-verify.mjs) as the picker changes.
   Preserve non-TUI refusal, scope isolation and no-write-on-cancel checks.
   Every phase plan identifies scenario titles, paths and what each proves.

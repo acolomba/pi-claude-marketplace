@@ -21,9 +21,9 @@ Run an owner test or a focused scenario as behavior changes. Run the commit hook
 
 | Behavior | Requirement | Risk to detect | Automated command | Status |
 | --- | --- | --- | --- | --- |
-| Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature` | Pending |
+| Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Pending |
 | Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Pending |
-| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile builtin features/plugin/browse.feature` | Pending |
+| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile builtin features/plugin/tui` | Pending |
 | Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and independent replay from the plan | Pending |
 | Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Pending |
 
@@ -34,14 +34,14 @@ The linked plans list every command and the observable result that makes it fail
 | Task | Wave | Behavior | First check | Status |
 | --- | --- | --- | --- | --- |
 | [01-01-01](01-01-PLAN.md) | 1 | Install one local skill without dismissing Pi’s browser | `npm run test:tui` | Passed |
-| [01-01-02](01-01-PLAN.md) | 1 | Prove repeated input, mode refusals and editor recovery through Pi | `npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature` | Passed |
+| [01-01-02](01-01-PLAN.md) | 1 | Prove repeated input, mode refusals and editor recovery through Pi | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Passed |
 | [01-02-01](01-02-PLAN.md) | 1 | Launch the pinned fixture and the production extension in isolated Pi terminals | `node scripts/tui-reference.mjs --probe` | Passed |
 | [01-02-02](01-02-PLAN.md) | 1 | Detect a one-cell change and retain both frames | `node scripts/tui-compare.mjs --self-test` | Passed |
 | [01-03-01](01-03-PLAN.md) | 2 | Open scoped Browse and Installed lists and install from the live detail page | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts test/edge/handlers/plugin/browse.test.ts test/edge/register.test.ts` | Passed |
 | [01-03-02](01-03-PLAN.md) | 2 | Move all picker scenarios and the production replay to browser keys | `npm run check:features` | Passed |
 | [01-03-03](01-03-PLAN.md) | 2 | Keep hostile labels inert and prevent activation of hidden or stale actions | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Passed |
 | [01-04-01](01-04-PLAN.md) | 3 | Inspect the selected offer and admit only valid scope and layer choices | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Passed |
-| [01-04-02](01-04-PLAN.md) | 3 | Compare real installations, companion files and activation with typed commands | `npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature --name 'The browser installs&#124;A second install&#124;A pending declaration&#124;An installed server'` | Passed |
+| [01-04-02](01-04-PLAN.md) | 3 | Compare real installations, companion files and activation with typed commands | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --name 'The browser installs&#124;A second install&#124;A pending declaration&#124;An installed server'` | Passed |
 | [01-04-03](01-04-PLAN.md) | 3 | Report partial outcomes and safely dismiss a busy browser | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Passed |
 | [01-05-01](01-05-PLAN.md) | 4 | Replay every implemented transition against the immutable reference | `node scripts/tui-compare.mjs --self-test` | Pending |
 | [01-05-02](01-05-PLAN.md) | 4 | Prove the production branch inventory can detect wrong effects and publish the supported routes | `npm run check:features` | Pending |
