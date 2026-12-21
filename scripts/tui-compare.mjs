@@ -1059,6 +1059,27 @@ assert.ok(
 );
 const folder = await mkdtemp(path.join(tmpdir(), "pi-tui-compare-"));
 if (mode === "--self-test") {
+  test("every visual route has a complete replay matrix", () => {
+    for (const [group, count] of Object.entries({ E: 5, C: 7, I: 10, R: 10, K: 9, M: 3 })) {
+      for (let number = 1; number <= count; number++) {
+        const route = group + number;
+        const examples = cases.filter(({ id }) => id.split("-")[0] === route);
+        assert.ok(examples.length, `missing route ${route}`);
+        for (const example of examples) {
+          const matrix = [...journeys(example, true)];
+          for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+            for (const theme of ["dark", "light", "mono"]) {
+              const matches = matrix.filter(
+                (cell) => sizeKey(cell) === size && (cell.noColor ? "mono" : cell.theme) === theme,
+              );
+              assert.equal(matches.length, 1, `${example.id} ${size} ${theme}`);
+              assert.ok(matches[0].events.length, "empty journey");
+            }
+          }
+        }
+      }
+    }
+  });
   test("focus styling on identical text changes the comparison", async (context) => {
     context.diagnostic(`Control artifacts: ${folder}`);
     await withReference((source) => selfTest(folder, source, context));
