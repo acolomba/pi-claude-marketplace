@@ -10,6 +10,7 @@ import { isDeepStrictEqual as equal } from "node:util";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
+import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
 import { withPair, withReference } from "./tui-reference.mjs";
@@ -137,7 +138,7 @@ function inputFor(step, reference) {
 async function send(tui, input, unchanged = false) {
   const mark = tui.markOutput();
   if (input.kind === "resize") {
-    await tui.resize(input.columns, input.rows);
+    await tui.resize(input.columns, input.rows, { waitForRedraw: true });
   } else {
     tui.typeText(input.text);
   }
@@ -145,10 +146,20 @@ async function send(tui, input, unchanged = false) {
   // A key release can be consumed by Pi without a repaint. The next
   // snapshot must still match the preceding frame on each side.
   if (!unchanged) {
-    await tui.waitForScreen(() => tui.markOutput() > mark, deadline, "post-input redraw");
+    // A quiet PTY can still be waiting for file I/O. Ignore progress only
+    // in the feedback slot. The same text can be a real plugin description.
+    const opening = input.kind === "input" && input.text.startsWith("/");
+    await tui.waitForScreen(
+      (lines, output) =>
+        hasTuiFrame(output, mark) &&
+        (!opening || lines[1]?.startsWith("  Plugins  ")) &&
+        lines.at(-4)?.trim() !== "Working…",
+      deadline,
+      "complete browser redraw after input",
+    );
   }
 
-  await tui.waitForQuiet(200, deadline);
+  await tui.waitForQuiet(unchanged ? 200 : 75, deadline);
 }
 
 async function capture(tui, step, index, reference) {
