@@ -2,6 +2,8 @@
 //
 // The command owns outstanding work even after Pi dismisses the view.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
   loadVisibleMarketplaces,
@@ -15,8 +17,10 @@ import {
   notifyUsageError,
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
+import { parseArgs } from "../../args.ts";
 import {
   PluginBrowser,
+  type OfferCheck,
   type MarketplaceEntry,
   type BrowserResult,
   type PickerResult,
@@ -24,7 +28,7 @@ import {
 import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
-import { rejectArguments } from "./shared.ts";
+import { parsePluginRef, rejectArguments } from "./shared.ts";
 
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
@@ -44,7 +48,7 @@ const USAGE = "Usage: /claude:plugin browse";
 export interface BrowseActionHandlers {
   readonly install: SubcommandHandler;
   readonly uninstall: SubcommandHandler;
-  readonly pluginInfo: SubcommandHandler;
+  readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
 }
@@ -131,19 +135,36 @@ async function runSelection(
   selection: PickerResult,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
+  offerOnly = false,
 ): Promise<readonly TuiPresentation[]> {
   const { action, plugin, marketplace } = selection;
-  const handler = action === "info" ? handlers.pluginInfo : handlers[action];
+  const handler: SubcommandHandler =
+    action === "info"
+      ? (input, context, capture) => handlers.pluginInfo(input, context, capture, offerOnly)
+      : handlers[action];
   const args = actionArgs(selection);
   return captureTuiPresentations(ctx, run, async (derived) => {
     // The parser splits on the first @ and treats quotes and spaces as syntax.
     if (
       !plugin ||
       !marketplace ||
-      plugin.includes("@") ||
       marketplace.includes("@") ||
       plugin.startsWith("-") ||
       /[\s"'\p{Cc}\p{Bidi_Control}]/u.test(plugin + marketplace)
+    ) {
+      notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
+      return;
+    }
+
+    const parsed = parseArgs(args);
+    const token = plugin + "@" + marketplace;
+    const ref = parsePluginRef(token, ctx, derived, USAGE);
+    const expected = selection.local ? [token, "--local"] : [token];
+    if (
+      ref?.plugin !== plugin ||
+      ref.marketplace !== marketplace ||
+      parsed.scope !== selection.scope ||
+      !isDeepStrictEqual(parsed.positional, expected)
     ) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
@@ -160,7 +181,12 @@ async function runSelection(
 
 function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): BrowserResult {
   const outcome = items.find((item) => item.isOutcome)?.presentation;
-  const info = outcome?.kind === "plugin-info" ? outcome.message.plugin : undefined;
+  const info =
+    outcome?.kind === "plugin-info" &&
+    outcome.message.marketplaceScope === selection.scope &&
+    outcome.message.marketplaceName === selection.marketplace
+      ? outcome.message.plugin
+      : undefined;
   const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
   if (outcome?.kind === "internal-error") {
     return { text, info, success: false, reload: false, internalError: true };
@@ -186,6 +212,39 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
     success: changed && !outcome.envelope.noOp && items.every((item) => item.severity === "info"),
     reload: outcome.envelope.needsReload,
   };
+}
+
+async function checkTarget(
+  cwd: string,
+  selection: PickerResult,
+  check: OfferCheck,
+): Promise<string | undefined> {
+  const { marketplace, plugin } = selection;
+  const { source, target } = check;
+  const [records, layers] = await Promise.all([
+    loadVisibleMarketplaces({ cwd }),
+    loadTargetLayers({ cwd, scope: target, local: false }),
+  ]);
+  if (layers.kind === "unreadable") {
+    return "Cannot read " + target + " configuration.";
+  }
+
+  const own = records.find((m) => m.scope === target && m.record.name === marketplace);
+  const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
+  if (own && Object.hasOwn(own.record.plugins, plugin)) {
+    return "Already installed in " + target + " scope: " + plugin + ".";
+  }
+
+  const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
+  if (
+    resolved?.scope !== source.scope ||
+    sourceLogical(resolved.record.source as ParsedSource) !== source.source ||
+    current !== (own ? source.layer : "")
+  ) {
+    return "The marketplace changed. Check the offer again.";
+  }
+
+  return undefined;
 }
 
 /**
@@ -249,7 +308,36 @@ export function makeBrowseHandler(
             theme,
             marketplaces,
             refresh,
-            async perform(selection) {
+            async perform(selection, check) {
+              if (check) {
+                const lookup: PickerResult = {
+                  action: "info",
+                  scope: check.source.scope,
+                  plugin: selection.plugin,
+                  marketplace: selection.marketplace,
+                };
+                const read = resultFor(
+                  lookup,
+                  await runSelection(handlers, lookup, ctx, run, true),
+                );
+                if (!read.info || read.info.status === "failed") {
+                  return read;
+                }
+
+                const problem = await checkTarget(cwd, selection, check);
+                if (problem) {
+                  return { ...read, info: undefined, text: problem };
+                }
+
+                if (!check.confirmed) {
+                  return read;
+                }
+
+                if (!isDeepStrictEqual(check.confirmed, read.info)) {
+                  return { ...read, info: undefined, text: "The offer changed. Check it again." };
+                }
+              }
+
               return resultFor(selection, await runSelection(handlers, selection, ctx, run));
             },
             exit: () => {

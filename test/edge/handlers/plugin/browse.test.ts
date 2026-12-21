@@ -754,3 +754,92 @@ test("keeps command ownership of a failed install after dismissal", async (t) =>
   // assert
   await assert.rejects(browser.command, /internal|unexpected/i);
 });
+
+for (const [fault, message] of [
+  ["layers", "Cannot read project configuration."],
+  ["declaration", "The marketplace changed. Check the offer again."],
+  ["installed", "Already installed in project scope: alpha."],
+  ["version", "The offer changed. Check it again."],
+  ["silent", "The command reported no outcome."],
+] as const) {
+  test("refuses the old confirmation after a change to " + fault, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    let changed = false;
+    const browser = await mount(cwd, {
+      async pluginInfo(args, ctx, run) {
+        if (changed && fault === "version") {
+          notify(ctx, run, {
+            kind: "plugin-info",
+            marketplaceName: "official",
+            marketplaceScope: "project",
+            marketplaceDetails: { autoupdate: false },
+            plugin: {
+              name: "alpha",
+              status: "available",
+              version: "2",
+              componentsResolved: true,
+              components: {},
+            },
+          });
+        } else if (!changed || fault !== "silent") {
+          await inspect(args, ctx, run);
+        }
+      },
+    });
+    await browser.choose();
+    await browser.choose();
+    changed = true;
+    if (fault === "layers" || fault === "declaration") {
+      await writeFile(
+        locationsFor("project", cwd).localConfigJsonPath,
+        fault === "layers" ? "{" : JSON.stringify({ marketplaces: { official: { source: cwd } } }),
+      );
+    } else if (fault === "installed") {
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    }
+
+    // act
+    const screen = await browser.choose();
+    // assert
+    assert.ok(screen.join(" ").includes(message), screen.join("\n"));
+    await browser.close();
+  });
+}
+
+test("checks the User catalog again for a Project installation without a Project marketplace", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+  await mkdir(user.extensionRoot, { recursive: true });
+  await mergeMarketplaceIntoState(user.extensionRoot, "official", { ...record, scope: "user" });
+  await rm(path.join(project.extensionRoot, "state.json"));
+  const reads: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo(args, ctx, run) {
+      reads.push(args);
+      notify(ctx, run, {
+        kind: "plugin-info",
+        marketplaceName: "official",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: { name: "alpha", status: "available", componentsResolved: true, components: {} },
+      });
+      return Promise.resolve();
+    },
+  });
+  await browser.choose();
+  await browser.choose();
+  // act
+  browser.press("\x1b[A", "\x1b[A");
+  const screen = await browser.choose();
+  // assert
+  assert.ok(
+    screen.some((row) => row.startsWith("❯ Scope: (x) Project")),
+    screen.join("\n"),
+  );
+  assert.deepStrictEqual(reads, Array<string>(3).fill("alpha@official --scope user"));
+  await browser.close();
+});

@@ -733,3 +733,59 @@ test("cannot submit a previous scope while the next offer awaits repaint", async
   );
   assert.match(view.screen(), /❯ Scope: \(x\) Project/u);
 });
+
+test("keeps the installed version on its own page after a second install", async () => {
+  // arrange
+  const first = market([installed({ scope: "user" })], { scope: "user" });
+  const view = setup([first], {
+    refresh: () => Promise.resolve([first, market([installed({ version: "2" })])]),
+    perform: (selection) =>
+      Promise.resolve(
+        outcome({
+          info: {
+            name: selection.plugin,
+            status: "available",
+            version: "2",
+            componentsResolved: true,
+            components: {},
+          },
+        }),
+      ),
+  });
+  // act
+  const form = await view.press(right, enter, down, down, enter);
+  const after = await view.press(enter);
+  // assert
+  assert.match(form, /Status: available · Version: 2/u);
+  assert.match(after, /Scope: +user\nVersion: +1/u);
+  assert.match(after, /❯ Info\n✓ Installed fmt in Project scope\./u);
+});
+
+test("restores Base after a scope with only a Local configuration", async () => {
+  // arrange
+  const view = setup([
+    market([plugin()], { layer: " (Local)" }),
+    market([plugin({ scope: "user" })], { scope: "user" }),
+  ]);
+  // act
+  const fixed = await view.press(enter, enter, home, right);
+  const back = await view.press(left);
+  // assert
+  assert.match(fixed, /❯ Scope: \(x\) Project.*\nConfiguration: Local\nInstall/u);
+  assert.match(back, /Configuration: \(x\) Base {2}\( \) Local/u);
+});
+
+test("names User after installing from a Project record", async () => {
+  // arrange
+  const first = market([installed()]);
+  const second = market([plugin({ scope: "user" })], { scope: "user" });
+  const view = setup([first, second], {
+    refresh: () =>
+      Promise.resolve([first, market([installed({ scope: "user" })], { scope: "user" })]),
+  });
+  // act
+  const after = await view.press(right, enter, down, down, enter, enter);
+  // assert
+  assert.match(after, /Scope: +project/u);
+  assert.match(after, /❯ Info\n✓ Installed fmt in User scope\./u);
+});

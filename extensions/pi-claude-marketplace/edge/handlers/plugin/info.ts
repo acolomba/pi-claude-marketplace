@@ -30,7 +30,16 @@ const ACCEPTED_FLAGS = parseFlagNames("info");
  * D-MB-09). `register.ts` wires this into the `SubcommandHandlers` map under
  * the `pluginInfo` key.
  */
-export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHandler {
+export function makePluginInfoHandler(
+  mcpStatus: McpStatusReaders,
+): (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void> {
+  return (args, ctx, run, offerOnly) => infoHandler(mcpStatus, offerOnly)(args, ctx, run);
+}
+
+function infoHandler(
+  mcpStatus: McpStatusReaders,
+  offerOnly: boolean | undefined,
+): SubcommandHandler {
   return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run): Promise<void> => {
     // FTCH-03: `info` accepts the single boolean `--fetch` flag (the catalog-owned
     // accepted set); every other long flag is rejected inline.
@@ -74,6 +83,7 @@ export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHa
       run,
       mcpStatus,
       projectTrusted: ctx.isProjectTrusted(),
+      offerOnly,
       marketplace: ref.marketplace,
       plugin: ref.plugin,
       cwd: ctx.cwd,

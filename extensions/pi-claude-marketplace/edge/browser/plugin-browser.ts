@@ -62,6 +62,13 @@ export interface BrowserResult {
   readonly internalError?: boolean;
 }
 
+/** The source may belong to User even when Project owns the new installation. */
+export interface OfferCheck {
+  readonly target: Scope;
+  readonly source: MarketplaceEntry;
+  readonly confirmed?: PluginInfoRow;
+}
+
 export interface PluginBrowserOptions {
   readonly tui: {
     readonly terminal: { readonly rows: number; readonly columns: number };
@@ -70,7 +77,7 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
-  readonly perform: (selection: PickerResult) => Promise<BrowserResult>;
+  readonly perform: (selection: PickerResult, offer?: OfferCheck) => Promise<BrowserResult>;
   readonly exit: () => void;
 }
 
@@ -291,11 +298,11 @@ export class PluginBrowser {
       this.position = previous;
     }
   }
-  private inspect(plugin: PluginEntry, open: (detail: Detail) => void): void {
+  private inspect(plugin: PluginEntry, open: (detail: Detail) => void, offer?: OfferCheck): void {
     const epoch = ++this.epoch;
     this.reading = true;
     void this.options
-      .perform(keyFor(plugin, "info"))
+      .perform(keyFor(plugin, "info"), offer)
       .then(({ info, text }) => {
         if (epoch !== this.epoch) {
           return;
@@ -446,15 +453,36 @@ export class PluginBrowser {
 
     const p = form.detail.plugin;
     const source = this.find(p, form.scope) ?? p;
-    this.inspect(source, (detail) => {
-      if (detail.info.status !== "available") {
-        this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
-        return;
-      }
+    this.inspect(
+      source,
+      (detail) => {
+        if (detail.info.status !== "available") {
+          this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
+          return;
+        }
 
-      const next = { ...form, detail };
-      this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
-    });
+        const next = {
+          ...form,
+          detail: {
+            ...detail,
+            plugin: {
+              ...source,
+              status: "available" as const,
+              version: detail.info.version ?? source.version,
+            },
+          },
+        };
+        this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
+      },
+      this.offerCheck(source, form.scope),
+    );
+  }
+  private offerCheck(plugin: PluginEntry, target: Scope): OfferCheck {
+    const source = this.markets.find(
+      (m) => m.name === plugin.marketplace && m.scope === plugin.scope,
+    );
+    assert.ok(source);
+    return { target, source };
   }
   private localOnly(form: Form): boolean {
     return this.markets.some(
@@ -540,7 +568,7 @@ export class PluginBrowser {
       local: form.local || this.localOnly(form),
     };
     this.writing = true;
-    this.pending = this.mutate(selection, operation).finally(() => {
+    this.pending = this.mutate(selection, form).finally(() => {
       this.items = [];
       this.writing = false;
       if (this.isOpen()) {
@@ -553,8 +581,13 @@ export class PluginBrowser {
       }
     });
   }
-  private async mutate(selection: PickerResult, operation: Operation): Promise<void> {
-    const result = await this.options.perform(selection);
+  private async mutate(selection: PickerResult, form: Form): Promise<void> {
+    const { operation, detail } = form;
+    const check =
+      operation === "install"
+        ? { ...this.offerCheck(detail.plugin, form.scope), confirmed: detail.info }
+        : undefined;
+    const result = await this.options.perform(selection, check);
     if (this.closed) {
       if (result.internalError) {
         throw new Error(result.text);
@@ -564,13 +597,18 @@ export class PluginBrowser {
     }
 
     this.reload ||= result.reload;
+    const other = this.find(detail.plugin, selection.scope === "project" ? "user" : "project");
+    const where =
+      operation === "install" && other?.installed
+        ? " in " + caption(selection.scope) + " scope"
+        : "";
     this.notice = result.success
-      ? "✓ " + past[operation] + " " + clean(selection.plugin) + "."
+      ? "✓ " + past[operation] + " " + clean(selection.plugin) + where + "."
       : "⊘ " + clean(result.text);
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
-        this.reconcile(markets, selection, result.success);
+        this.reconcile(markets, selection, result.success, detail);
       }
     } catch {
       this.markets = [];
@@ -586,6 +624,7 @@ export class PluginBrowser {
     markets: readonly MarketplaceEntry[],
     selection: PickerResult,
     success: boolean,
+    inspected: Detail,
   ): void {
     const original = this.stack.find((entry) => entry.page.kind === "detail")?.page as
       Detail | undefined;
@@ -613,7 +652,7 @@ export class PluginBrowser {
       return;
     }
 
-    const detail = { ...original, plugin: current };
+    const detail = { ...(p.installed ? original : inspected), plugin: current };
     this.push(
       detail,
       success && selection.action === "install" ? this.detailItems(detail).length - 1 : 0,
@@ -827,6 +866,11 @@ export class PluginBrowser {
     const lines = this.document(infoRows(form.detail, true), space, true);
     if (lines.length < space) {
       lines.push("");
+    }
+
+    if (form.scopes.length > 1 && fixed.length) {
+      buttons.splice(-1, 0, ...fixed);
+      return [...lines, ...trust, ...buttons];
     }
 
     return [...lines, ...trust, ...fixed, ...buttons];

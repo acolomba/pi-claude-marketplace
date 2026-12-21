@@ -1,11 +1,13 @@
 /** @fileoverview Browser commands, keyboard input and visible rows in a real Pi terminal. */
 
 import assert from "node:assert/strict";
-import { rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
+import { writeMarketplace } from "../../lib/path-marketplace.ts";
 import {
   pressPickerKey,
   sendIgnoredInput,
@@ -20,6 +22,7 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 interface PickerWorld extends ScenarioWorld {
+  repair?: () => Promise<void>;
   previousInvocationId?: string;
   confirmation?: Awaited<ReturnType<typeof confirmPickerTwice>>;
 }
@@ -56,6 +59,39 @@ Given(
     await rename(path.join(root, "app-skill"), path.join(root, "extras-skill"));
   },
 );
+
+Given(
+  "the separate source {string} offers app version {string} with a command",
+  async function (this: ScenarioWorld, directory: string, version: string) {
+    assert.equal(path.basename(directory), directory);
+    const root = path.join(this.marketplacesRoot, directory);
+    const commands = path.join(root, "plugins", "app", "commands");
+    await writeMarketplace(
+      root,
+      "tools",
+      [{ name: "app", version, description: "Project app." }],
+      path.join(root, ".claude-plugin", "marketplace.json"),
+    );
+    await mkdir(commands, { recursive: true });
+    await writeFile(path.join(commands, "check.md"), "Check the project.");
+  },
+);
+
+When(
+  "the {word} file {string} becomes unreadable",
+  async function (this: PickerWorld, scope: string, file: string) {
+    assert.ok(["claude-plugins.json", "claude-plugins.local.json"].includes(file));
+    const target = path.join(this.scopeRoot(scope), file);
+    const previous = existsSync(target) ? await readFile(target) : undefined;
+    this.repair = () => (previous ? writeFile(target, previous) : rm(target));
+    await writeFile(target, "{");
+  },
+);
+
+When("the user repairs the unreadable configuration", async function (this: PickerWorld) {
+  assert.ok(this.repair);
+  await this.repair();
+});
 
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable(
