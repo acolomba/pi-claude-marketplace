@@ -29,6 +29,42 @@ async function guardSkill(t: TestContext, hooks: unknown) {
   };
 }
 
+test("collects only the distinct HTTP hosts of eligible skills and preserves plugin hooks", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PreToolUse: [{ hooks: [{ type: "http", url: "https://localhost:8443/private" }] }],
+    SessionStart: [{ hooks: [{ type: "http", url: "http://localhost:9999/" }] }],
+  });
+  plugin.resolution.hooksValue = { Stop: groups };
+  plugin.resolution.componentPaths.skills.unshift("more");
+  for (const [dir, url, context] of [
+    ["more/guard", "http://localhost:9998/", ""],
+    ["skills/broken", "http://[broken/", ""],
+    ["skills/fork", "http://localhost:9997/", "context: fork\n"],
+    ["skills/other", "https://LOCALHOST:8443/?secret", ""],
+    ["skills/third", "http://localhost:9001/", ""],
+  ] as const) {
+    const folder = path.join(plugin.pluginRoot, dir);
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, "SKILL.md"),
+      `---\n${context}hooks:\n  Stop:\n    - hooks: [{type: http, url: '${url}'}]\n---\n`,
+    );
+  }
+
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    skillHttpHookHosts: ["localhost:8443", "localhost:9001"],
+  });
+});
+
 test("records an event that Claude Code runs from a skill and pi cannot run", async (t) => {
   // arrange
   const plugin = await guardSkill(t, unsupported);

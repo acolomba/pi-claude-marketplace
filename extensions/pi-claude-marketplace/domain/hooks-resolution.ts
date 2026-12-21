@@ -20,6 +20,8 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * reinstall stage this value.
    */
   hooksValue?: HooksConfig;
+  /** Info lists these hosts separately from the hooks that the plugin stages. */
+  skillHttpHookHosts?: string[];
   /**
    * HSRC-05: the declared events of a plugin whose composed hooks stage
    * nothing, so info still shows each one. Absent when `hooksValue` is set.

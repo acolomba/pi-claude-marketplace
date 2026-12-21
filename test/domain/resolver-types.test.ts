@@ -107,6 +107,10 @@ void (unavailableWithExtraField satisfies ResolvedPlugin);
 // D-CF1-06: a materializable arm may name the folders a declaration leaves unread.
 void ({ ...installableExample, shadowedFolders: ["commands"] } satisfies ResolvedPlugin);
 void ({ ...partialExample, shadowedFolders: ["agents", "workflows"] } satisfies ResolvedPlugin);
+void ({ ...installableExample, skillHttpHookHosts: ["localhost:8080"] } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillHttpHookHosts: ["localhost"] } satisfies ResolvedPlugin);
+// @ts-expect-error The list holds host names, never handler objects.
+void ({ ...partialExample, skillHttpHookHosts: [{ type: "http" }] } satisfies ResolvedPlugin);
 // D-CF1-06: the schema's folder kinds are exactly the component path kinds.
 type ShadowedFolderKindsMatch = AssertTrue<
   [NonNullable<MaterializablePlugin["shadowedFolders"]>[number]] extends [ComponentPathKind]

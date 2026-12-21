@@ -218,6 +218,8 @@ interface MaterializableFields {
   // source, present when it holds at least one event. It is staged, never
   // saved in the installation record.
   hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
+  // Info reads only the hosts of eligible skill hooks. The record omits this list.
+  skillHttpHookHosts: Type.TOptional<Type.TArray<Type.TString>>;
   // HSRC-05: the declared events of a plugin whose composed hooks stage
   // nothing, for the info hooks line. Absent when `hooksValue` is present.
   hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
