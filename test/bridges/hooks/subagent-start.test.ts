@@ -153,23 +153,42 @@ test("HEVT-05: an exit 2 shows its stderr as a hook error and adds no context", 
   host.capture.assertValid();
 });
 
-test("HEVT-05: the exit 2 notice of a hook that declares no command names an empty command", async () => {
+test("names the HTTP endpoint in a child stderr notice and suppresses a JSON block", async () => {
   // arrange
   const runtime = runtimeWith([
-    { ...startEntry("remote"), handlerDecl: { type: "http", url: "http://127.0.0.1:1/start" } },
+    {
+      ...startEntry("remote"),
+      handlerDecl: {
+        type: "http",
+        url: "https://user:pass@hooks.example/start?key=hidden#private",
+      },
+    },
+    {
+      ...startEntry("silent"),
+      resolvedSource: asAbsolutePluginRoot("/test/silent"),
+      handlerDecl: { type: "http", url: "https://hooks.example/silent" },
+    },
   ]);
-  const { executor } = recordingExecutor({
+  const { executor, calls } = recordingExecutor({
     remote: { kind: "block", reason: "not now", fromStderr: true },
+    silent: { kind: "block", reason: "ignored" },
   });
   const host = noticeHost();
 
   // act
-  await runSubagentStart(runtime, host.pi, host.context, executor, START);
+  const contexts = await runSubagentStart(runtime, host.pi, host.context, executor, START);
 
   // assert
+  assert.deepStrictEqual(contexts, []);
   assert.deepStrictEqual(noticeTexts(host.capture), [
-    "SubagentStart:demo:runner hook error: []: not now",
+    "SubagentStart:demo:runner hook error: [https://hooks.example/start]: not now",
   ]);
+  const event = { agent_id: "child-session", agent_type: "demo:runner" };
+  assert.deepStrictEqual(calls, [
+    { pluginId: "remote", event },
+    { pluginId: "silent", event },
+  ]);
+  host.capture.assertValid();
 });
 
 test("HEVT-05: a JSON block and a continue false show nothing and write one debug line", async (t) => {
