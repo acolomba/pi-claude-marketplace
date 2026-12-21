@@ -2,14 +2,13 @@
 //
 // The command owns outstanding work even after Pi dismisses the view.
 
-import { matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-
 import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
   loadVisibleMarketplaces,
   recordedManifestPath,
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
+import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
 import {
   captureTuiPresentations,
   notify,
@@ -18,9 +17,8 @@ import {
 } from "../../../shared/notification-dispatch.ts";
 import {
   PluginBrowser,
-  type BrowserTui,
   type MarketplaceEntry,
-  type PluginBrowserOptions,
+  type BrowserResult,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
@@ -28,17 +26,11 @@ import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import { rejectArguments } from "./shared.ts";
 
-import type {
-  ActiveMcpImplementation,
-  ExtensionCommandContext,
-  Theme,
-} from "../../../platform/pi-api.ts";
+import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
-import type {
-  PluginFailedMessage,
-  PluginNotificationMessage,
-} from "../../../shared/notification-types.ts";
+import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
+import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE = "Usage: /claude:plugin browse";
@@ -57,60 +49,70 @@ export interface BrowseActionHandlers {
   readonly disable: SubcommandHandler;
 }
 
-/**
- * Eager marketplace-row projection. `loadVisibleMarketplaces` returns the
- * persistence-tier record verbatim, and each catalog is counted through the
- * shared `offeredPluginCount` (D-BG-1201, NFR-5, NFR-8); the browse handler
- * only needs the display fields to seed the picker's first screen.
- */
-async function loadMarketplaceEntries(cwd: string): Promise<readonly MarketplaceEntry[]> {
-  const visible = await loadVisibleMarketplaces({ cwd });
+type Layers = Extract<TargetLayers, { kind: "loaded" }>;
+
+function layer(base: object | undefined, local: object | undefined, key: string) {
+  if (!Object.hasOwn(local ?? {}, key)) {
+    return "";
+  }
+
+  return Object.hasOwn(base ?? {}, key) ? " (Base, Local)" : " (Local)";
+}
+
+async function readScope(
+  ctx: ExtensionCommandContext,
+  cwd: string,
+  scope: Scope,
+  run: NotificationRun,
+  completionCache: CompletionCache | undefined,
+): Promise<MarketplaceEntry[]> {
+  const [visible, blocks, layers] = await Promise.all([
+    loadVisibleMarketplaces({ cwd, scope }),
+    loadPluginListPayload({
+      ctx,
+      cwd,
+      scope,
+      mcpImplementation: run.softDeps.mcpImplementation,
+      completionCache,
+    }),
+    loadTargetLayers({ cwd, scope, local: false }),
+  ]);
+  if (layers.kind === "unreadable") {
+    throw new Error("Cannot read " + scope + " configuration.");
+  }
+
   return Promise.all(
-    visible.map(async ({ scope, record }): Promise<MarketplaceEntry> => {
+    visible.map(async ({ record }) => {
+      const { name } = record;
       const source = record.source as ParsedSource;
+      const pluginCount = await offeredPluginCount(name, source, recordedManifestPath(record));
+      const rows = blocks
+        .filter((b) => b.name === name && b.scope === scope)
+        .flatMap((b) => b.plugins);
       return {
-        name: record.name,
+        name,
         scope,
-        pluginCount: await offeredPluginCount(record.name, source, recordedManifestPath(record)),
-        installedCount: Object.keys(record.plugins).length,
+        pluginCount,
         source: sourceLogical(source),
+        installedCount: Object.keys(record.plugins).length,
+        layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
+        plugins: rows.map((row) => ({
+          name: row.name,
+          marketplace: name,
+          scope,
+          status: row.status,
+          version: row.version,
+          description: row.description,
+          installed: Object.hasOwn(record.plugins, row.name),
+          layer: pluginLayer(layers, row.name + "@" + name),
+        })),
       };
     }),
   );
 }
 
-/**
- * Build the per-marketplace plugin loader the browser injects. It asks
- * `loadPluginListPayload` for the chosen marketplace in that row's own scope
- * (SC-6 / LST-05), so the rows come from that scope's record and catalog
- * alone and agree with the row's counts (D-BG-1201). They never include the
- * project rows that the unfiltered list folds under a user header (D-13-17),
- * because marketplaces render per scope on every surface except the plugin
- * list (CMC-21). When no block matches, the loader returns no rows. The
- * browser projects the raw `PluginNotificationMessage` rows onto its display
- * entries. The loader changes no installation state and prints nothing, so it
- * takes no notification run, only the browse command's MCP implementation,
- * whose view the rows show (MREC-03). With a cache, the rows come from its
- * facts, and the loader can write its file (SCACHE-01).
- */
-function makePluginLoader(
-  ctx: ExtensionCommandContext,
-  cwd: string,
-  mcpImplementation: ActiveMcpImplementation,
-  completionCache: CompletionCache | undefined,
-): (marketplace: MarketplaceEntry) => Promise<readonly PluginNotificationMessage[]> {
-  return async (mp): Promise<readonly PluginNotificationMessage[]> => {
-    const payload = await loadPluginListPayload({
-      ctx,
-      cwd,
-      scope: mp.scope,
-      marketplace: mp.name,
-      mcpImplementation,
-      completionCache,
-    });
-    const block = payload.find((b) => b.name === mp.name && b.scope === mp.scope);
-    return block?.plugins ?? [];
-  };
+function pluginLayer({ current, other }: Layers, key: string): string {
+  return layer(current.plugins, other.plugins, key);
 }
 
 /**
@@ -136,9 +138,12 @@ async function runSelection(
   return captureTuiPresentations(ctx, run, async (derived) => {
     // The parser splits on the first @ and treats quotes and spaces as syntax.
     if (
+      !plugin ||
+      !marketplace ||
       plugin.includes("@") ||
+      marketplace.includes("@") ||
       plugin.startsWith("-") ||
-      /[\s"'\p{Cc}]/u.test(plugin + marketplace)
+      /[\s"'\p{Cc}\p{Bidi_Control}]/u.test(plugin + marketplace)
     ) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
@@ -153,183 +158,33 @@ async function runSelection(
   });
 }
 
-interface Feedback {
-  readonly selection: PickerResult;
-  readonly items: readonly TuiPresentation[];
-  readonly refreshFailed: boolean;
-}
-
-function safeLine(line: string): string {
-  return line.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
-}
-
-function feedbackLines(feedback: Feedback, width: number, theme: Theme): string[] {
-  const { selection, items, refreshFailed } = feedback;
-  const { action, plugin, marketplace, scope } = selection;
-  const config = selection.local ? "/local" : "/base";
-  const layer = action === "install" ? config : "";
-  const title = `${action.charAt(0).toUpperCase()}${action.slice(1)} ${plugin}@${marketplace} [${scope}${layer}]`;
-  const border = theme.fg("accent", "─".repeat(width));
-  const lines = [theme.bold(safeLine(title))];
-  for (const item of items) {
-    const { severity } = item;
-    for (const line of item.text?.split("\n") ?? []) {
-      const text = safeLine(line);
-      lines.push(severity === "info" ? text : theme.fg(severity, text));
-    }
+function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): BrowserResult {
+  const outcome = items.find((item) => item.isOutcome)?.presentation;
+  const info = outcome?.kind === "plugin-info" ? outcome.message.plugin : undefined;
+  const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
+  if (outcome?.kind === "internal-error") {
+    return { text, info, success: false, reload: false, internalError: true };
   }
 
-  if (!items.some((item) => item.isOutcome)) {
-    lines.push("The command reported no outcome.");
+  if (outcome?.kind !== "cascade") {
+    return { text, info, success: false, reload: false };
   }
 
-  if (refreshFailed) {
-    lines.push("Could not refresh the browser. Close it and try again.", "esc close");
-  } else if (action === "info") {
-    lines.push("esc back");
-  } else {
-    lines.push("→ Info", "enter info • esc back");
-  }
-
-  return [border, ...lines.flatMap((line) => wrapTextWithAnsi(line, width)), border];
-}
-
-interface SessionOptions {
-  readonly ctx: ExtensionCommandContext;
-  readonly run: NotificationRun;
-  readonly handlers: BrowseActionHandlers;
-  readonly marketplaces: readonly MarketplaceEntry[];
-  readonly pluginLoader: ReturnType<typeof makePluginLoader>;
-  readonly tui: BrowserTui;
-  readonly theme: Theme;
-  readonly done: (response: null) => void;
-}
-
-function createSession(options: SessionOptions) {
-  const { ctx, run, handlers, theme, tui, pluginLoader, done } = options;
-  let closed = false;
-  let generation = 0;
-  let pending: Promise<void> | undefined;
-  let feedback: Feedback | undefined;
-  let browser = new PluginBrowser(pickerOptions(options.marketplaces));
-
-  function dispose(): void {
-    closed = true;
-    generation++;
-  }
-
-  function exit(): void {
-    if (closed) {
-      return;
-    }
-
-    dispose();
-    done(null);
-  }
-
-  function pickerOptions(marketplaces: readonly MarketplaceEntry[]): PluginBrowserOptions {
-    const epoch = generation;
-    return {
-      theme,
-      marketplaces,
-      pluginLoader,
-      tui: {
-        requestRender() {
-          if (epoch === generation) {
-            tui.requestRender();
-          }
-        },
-      },
-      onSelect: select,
-      onCancel: exit,
-    };
-  }
-
-  async function perform(selection: PickerResult, epoch: number): Promise<void> {
-    const items = await runSelection(handlers, selection, ctx, run);
-    let refreshed: readonly MarketplaceEntry[];
-    try {
-      refreshed = closed ? [] : await loadMarketplaceEntries(ctx.cwd);
-    } catch {
-      // Keep the action's outcome, but never offer stale rows for a second action.
-      refreshed = [];
-    }
-
-    if (epoch !== generation) {
-      const failure = items.find((item) => item.presentation.kind === "internal-error");
-      if (failure !== undefined) {
-        throw new Error(failure.text);
-      }
-
-      return;
-    }
-
-    if (refreshed.length > 0) {
-      browser = new PluginBrowser(pickerOptions(refreshed));
-    }
-
-    feedback = { selection, items, refreshFailed: refreshed.length === 0 };
-    tui.requestRender();
-    pending = undefined;
-  }
-
-  function select(selection: PickerResult): void {
-    const epoch = ++generation;
-    pending = Promise.resolve().then(() => perform(selection, epoch));
-    // A host failure closes the view. The command still awaits the rejected promise.
-    void pending.catch(exit);
-  }
-
-  function handleInput(key: string): void {
-    if (closed) {
-      return;
-    }
-
-    if (matchesKey(key, "ctrl+c")) {
-      exit();
-      return;
-    }
-
-    if (pending !== undefined) {
-      return;
-    }
-
-    if (feedback === undefined) {
-      browser.handleInput(key);
-    } else if (matchesKey(key, "escape")) {
-      if (feedback.refreshFailed) {
-        exit();
-        return;
-      }
-
-      feedback = undefined;
-      tui.requestRender();
-    } else if (
-      !feedback.refreshFailed &&
-      feedback.selection.action !== "info" &&
-      matchesKey(key, "enter")
-    ) {
-      select({ ...feedback.selection, action: "info", local: false });
-    }
-  }
-
+  const changed = outcome.marketplaces.some(
+    (block) =>
+      block.name === selection.marketplace &&
+      block.scope === selection.scope &&
+      block.plugins.some(
+        (row) =>
+          row.name === selection.plugin &&
+          ["installed", "disabled", "uninstalled", "partially-installed"].includes(row.status),
+      ),
+  );
   return {
-    handleInput,
-    dispose,
-    async settle() {
-      dispose();
-      await pending;
-    },
-    invalidate() {
-      browser.invalidate();
-    },
-    render(width: number) {
-      if (closed) {
-        return [];
-      }
-
-      return feedback === undefined ? browser.render(width) : feedbackLines(feedback, width, theme);
-    },
+    text,
+    info,
+    success: changed && !outcome.envelope.noOp && items.every((item) => item.severity === "info"),
+    reload: outcome.envelope.needsReload,
   };
 }
 
@@ -358,11 +213,18 @@ export function makeBrowseHandler(
       return;
     }
 
-    // Eager marketplace load. The plugins for a marketplace load lazily
-    // inside the browser when the marketplace is opened.
+    const cwd = ctx.cwd;
+    async function refresh() {
+      const [project, user] = await Promise.all([
+        readScope(ctx, cwd, "project", run, completionCache),
+        readScope(ctx, cwd, "user", run, completionCache),
+      ]);
+      return [...project, ...user];
+    }
+
     let marketplaces;
     try {
-      marketplaces = await loadMarketplaceEntries(ctx.cwd);
+      marketplaces = await refresh();
     } catch (err) {
       const failedRow: PluginFailedMessage = {
         status: "failed",
@@ -373,44 +235,44 @@ export function makeBrowseHandler(
         needsReload: false,
       };
       notify(ctx, run, {
-        marketplaces: [
-          {
-            name: "(browse)",
-            scope: "user",
-            plugins: [failedRow],
-          },
-        ],
+        marketplaces: [{ name: "(browse)", scope: "user", plugins: [failedRow] }],
       });
       return;
     }
 
-    if (marketplaces.length === 0) {
-      notify(ctx, run, { marketplaces: [] });
-      return;
-    }
-
-    const pluginLoader = makePluginLoader(
-      ctx,
-      ctx.cwd,
-      run.softDeps.mcpImplementation,
-      completionCache,
-    );
-
-    let session: ReturnType<typeof createSession> | undefined;
+    let session: PluginBrowser | undefined;
     try {
-      await ctx.ui.custom<null>((tui, theme, _kb, done) => {
-        session = createSession({
-          ctx,
-          run,
-          handlers,
-          marketplaces,
-          pluginLoader,
-          tui,
-          theme,
-          done,
-        });
-        return session;
-      });
+      await ctx.ui.custom<null>(
+        (tui, theme, _kb, done) => {
+          const browser = new PluginBrowser({
+            tui,
+            theme,
+            marketplaces,
+            refresh,
+            async perform(selection) {
+              return resultFor(selection, await runSelection(handlers, selection, ctx, run));
+            },
+            exit: () => {
+              done(null);
+            },
+          });
+          session = browser;
+          return {
+            capturesViewportInput: browser.capturesViewportInput,
+            render: (width: number) => browser.render(width),
+            handleInput: (key: string) => {
+              browser.handleInput(key);
+            },
+            invalidate: () => {
+              browser.invalidate();
+            },
+            dispose: () => {
+              browser.dispose();
+            },
+          };
+        },
+        { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
+      );
     } finally {
       await session?.settle();
     }

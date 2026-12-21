@@ -10,6 +10,18 @@ const local = {
   ],
 };
 
+const offers = {
+  ...empty,
+  markets: [
+    { name: "extras", scope: "project" },
+    { name: "tools", scope: "user" },
+  ],
+  plugins: [
+    { market: "extras", name: "lint", version: "2.0.0" },
+    { market: "tools", name: "app", version: "1.0.0" },
+  ],
+};
+
 const browse = "/claude:plugin browse";
 const installed = { name: "Installed", text: "\x1b[C" };
 const back = { name: "Back", text: "\x1b" };
@@ -25,6 +37,36 @@ export const cases = [
       installed,
       exit,
     ]),
+  },
+  {
+    id: "E2",
+    fixture: offers,
+    events: ["/claude:plugin", browse].flatMap((open) => [{ name: "Browse", open }, exit]),
+  },
+  {
+    id: "E5",
+    fixture: local,
+    events: [
+      { name: "Browse", open: browse },
+      { name: "Reflow", columns: 240, rows: 24 },
+      exit,
+      { name: "Reopen", open: browse },
+      exit,
+    ],
+  },
+  {
+    id: "K3",
+    fixture: offers,
+    events: [
+      { name: "Browse", open: browse },
+      { name: "Focus app", text: "\x1b[B" },
+      { name: "App details", text: "\r" },
+      { name: "Focus Info", text: "\x1b[B" },
+      { name: "Read Info", text: "\r" },
+      back,
+      back,
+      exit,
+    ],
   },
   {
     id: "I1",

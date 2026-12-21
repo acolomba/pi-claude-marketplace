@@ -1,28 +1,16 @@
-/**
- * @fileoverview Steps about the plugin picker in a real terminal: opening it,
- * the rows of each screen, choosing a row, and cancelling it.
- *
- * The steps read the picker from the terminal's current screen, so a row the
- * picker redrew reads as its last value.
- *
- * The picker cuts a row at the terminal's right edge. A row that names a path
- * of the sandbox is as long as the system's temporary folder makes it, which
- * is long on macOS, so a scenario with such a row opens the picker in a
- * terminal of a width it states, wide enough to show the row whole.
- */
+/** @fileoverview Browser commands, keyboard input and visible rows in a real Pi terminal. */
 
 import assert from "node:assert/strict";
+import { rename } from "node:fs/promises";
+import path from "node:path";
 
-import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
+import { Given, Then, When } from "@cucumber/cucumber";
 
 import {
-  cancelPicker,
+  pressPickerKey,
   checkPickerClosed,
   confirmPickerTwice,
-  focusPickerRow,
-  pickerResult,
   projectLockAttempts,
-  choosePickerRow,
   currentPickerScreen,
   openPicker,
 } from "../../lib/plugin-picker.ts";
@@ -60,6 +48,14 @@ async function openPickerInTerminal(
   await openPicker(tui, expandTokens(command, world.tokens));
 }
 
+Given(
+  "the marketplace {string} gives its app skill a distinct directory",
+  async function (this: ScenarioWorld, name: string) {
+    const root = path.join(this.requirePublished(name).root, "plugins", "app", "skills");
+    await rename(path.join(root, "app-skill"), path.join(root, "extras-skill"));
+  },
+);
+
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable(
     "NODE_OPTIONS",
@@ -82,30 +78,13 @@ When(
 );
 
 When(
-  "the user chooses {string} in the plugin picker",
-  async function (this: ScenarioWorld, label: string): Promise<void> {
-    await choosePickerRow(this.requireTuiSession(), label);
-  },
-);
+  "the user presses {string} in the plugin browser",
+  async function (this: ScenarioWorld, keys: string) {
+    for (const key of keys.split(" ")) {
+      // Each key acts on the frame left by its predecessor.
 
-When(
-  "the user opens the selected plugin in the picker and sees {string}",
-  async function (this: ScenarioWorld, title: string): Promise<void> {
-    const tui = this.requireTuiSession();
-    tui.typeText("\r");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.trim() === title),
-      20_000,
-      "selected plugin action screen",
-    );
-    await tui.waitForQuiet(500, 20_000);
-  },
-);
-
-When(
-  "the user focuses {string} in the plugin picker",
-  async function (this: ScenarioWorld, label: string) {
-    await focusPickerRow(this.requireTuiSession(), label);
+      await pressPickerKey(this.requireTuiSession(), key);
+    }
   },
 );
 
@@ -131,10 +110,6 @@ When("the user notes the browse invocation id", function (this: PickerWorld) {
   this.previousInvocationId = browseInvocation(this);
 });
 
-When("the user cancels the plugin picker", async function (this: ScenarioWorld): Promise<void> {
-  await cancelPicker(this.requireTuiSession());
-});
-
 When("the user quits pi after browsing", async function (this: ScenarioWorld) {
   await this.requireTuiSession().stop();
 });
@@ -156,16 +131,13 @@ Then(
 );
 
 Then(
-  "the plugin picker shows the screen {string} with these rows:",
-  function (this: ScenarioWorld, title: string, table: DataTable): void {
-    const screen = currentPickerScreen(this.requireTuiSession());
-    const rows = screen.rows.map((row) => [
-      row.label,
-      projectTokens("", row.description, this.tokens),
-    ]);
+  "the plugin browser shows these rows:",
+  async function (this: ScenarioWorld, expected: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForQuiet(250, 20000);
     assert.deepStrictEqual(
-      { title: screen.title, rows: [["label", "description"], ...rows] },
-      { title, rows: table.raw() },
+      currentPickerScreen(tui).map((line) => projectTokens("", line, this.tokens)),
+      expected.replaceAll("\\u2013", "\u2013").split("\n"),
     );
   },
 );
@@ -202,10 +174,6 @@ Then(
     this.markResultsCompared();
   },
 );
-
-Then("the plugin picker shows this result:", function (this: ScenarioWorld, expected: string) {
-  assert.equal(pickerResult(this.requireTuiSession()), expected);
-});
 
 Then("the plugin picker is closed without a duplicate notice", function (this: ScenarioWorld) {
   checkPickerClosed(this.requireTuiSession());

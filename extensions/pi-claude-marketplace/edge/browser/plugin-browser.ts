@@ -1,49 +1,21 @@
-// edge/browser/plugin-browser.ts
-//
-// Interactive SelectList browser for `/claude:plugin browse`. Four screens:
-//   marketplaces -> plugins -> actions -> install scope
-// mirrors Claude Code's `/plugin` picker UX on top of pi-tui `SelectList` +
-// `DynamicBorder` (tui.md Pattern 1).
-//
-// Pure UI: data loading is injected via `pluginLoader` so the component has
-// no dependency on `ctx` / `pi` / orchestrators. The browse handler supplies
-// a loader that wraps `loadPluginListPayload`; tests and the standalone demo
-// supply canned data. The chosen action is returned to the caller (the browse
-// handler), which dispatches to the existing install/uninstall/info/enable/
-// disable handlers.
-//
-// BLOCK C: imports only from shared/ (types), platform/ (Theme + DynamicBorder
-// chokepoint), the `@earendil-works/pi-tui` peer dep, which the Pi peer
-// chokepoint does not restrict, and `edge/marketplace-counts.ts`, the
-// D-BG-1201 row wording this picker shares with the list tool. No direct
-// orchestrators/ or domain/ import -- this file is pure UI.
+/** @fileoverview Pi owns the viewport. Only the current page may accept a completed read. */
+import assert from "node:assert/strict";
 
 import {
-  Container,
-  matchesKey,
-  SelectList,
-  Text,
-  type SelectItem,
-  type SelectListTheme,
+  isKeyRelease,
+  parseKey,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
-import { DynamicBorder, type Theme } from "../../platform/pi-api.ts";
-import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage } from "../../shared/errors.ts";
-import {
-  pluginScopeOrFallback,
-  pluginVersion,
-  type PluginNotificationMessage,
-} from "../../shared/notification-types.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
+import type { Theme } from "../../platform/pi-api.ts";
+import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
-// ─── public types ─────────────────────────────────────────────────────────
-
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
-
-/** Action chosen by the user; the browse handler dispatches it. */
 export interface PickerResult {
   readonly action: PickerAction;
   readonly plugin: string;
@@ -52,484 +24,1058 @@ export interface PickerResult {
   readonly local?: boolean;
 }
 
-/** One marketplace row on the first screen. */
+const marks = {
+  available: "○",
+  remote: "◌",
+  "partially-available": "⊖",
+  unavailable: "⊘",
+  installed: "●",
+  disabled: "◍",
+  upgradable: "●",
+  "partially-installed": "◉",
+  "partially-upgradable": "●",
+};
+export interface PluginEntry {
+  readonly name: string;
+  readonly marketplace: string;
+  readonly scope: Scope;
+  readonly layer: string;
+  readonly version: string | undefined;
+  readonly description: string | undefined;
+  readonly status: keyof typeof marks;
+  readonly installed: boolean;
+}
 export interface MarketplaceEntry {
   readonly name: string;
   readonly scope: Scope;
-  /**
-   * The plugin entries of the marketplace's catalog, installed or not, or
-   * undefined when the catalog cannot be read (D-BG-1201).
-   */
-  readonly pluginCount: number | undefined;
-  /** The plugins the marketplace's installation record holds in its scope (D-BG-1201). */
-  readonly installedCount: number;
+  readonly layer: string;
   readonly source: string;
+  readonly pluginCount: number | undefined;
+  readonly installedCount: number;
+  readonly plugins: readonly PluginEntry[];
 }
-
-// ─── internal types ───────────────────────────────────────────────────────
-
-interface PluginEntry {
-  readonly name: string;
-  readonly status: PluginNotificationMessage["status"];
-  readonly scope: Scope;
-  readonly version?: string;
-}
-
-/**
- * Structural surface of `TUI` the browser uses. Declared locally (not
- * imported from `@earendil-works/pi-tui`) so the type does not depend on
- * WHICH `pi-tui` copy resolves -- the peer dep nests its own, and the two
- * `TUI` declarations are nominally distinct. `requestRender` is the only
- * method the browser calls. Exported because the exported
- * `PluginBrowserOptions` references it (fallow private-type-leak rule).
- */
-export interface BrowserTui {
-  requestRender(): void;
+export interface BrowserResult {
+  readonly text: string;
+  readonly info: PluginInfoRow | undefined;
+  readonly success: boolean;
+  readonly reload: boolean;
+  readonly internalError?: boolean;
 }
 
 export interface PluginBrowserOptions {
-  readonly tui: BrowserTui;
-  readonly theme: Theme;
+  readonly tui: {
+    readonly terminal: { readonly rows: number; readonly columns: number };
+    requestRender(): void;
+  };
+  readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
-  /**
-   * Lazy plugin loader for the opened marketplace. Returns the raw
-   * `PluginNotificationMessage` rows; the browser projects them onto its
-   * display `PluginEntry`. Injected so the component stays free of ctx/pi/
-   * orchestrator dependencies (tests + the standalone demo inject canned
-   * data).
-   */
-  readonly pluginLoader: (
-    marketplace: MarketplaceEntry,
-  ) => Promise<readonly PluginNotificationMessage[]>;
-  readonly onSelect: (result: PickerResult) => void;
-  readonly onCancel: () => void;
+  readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
+  readonly perform: (selection: PickerResult) => Promise<BrowserResult>;
+  readonly exit: () => void;
 }
 
-const MAX_VISIBLE = 12;
+type Operation = Exclude<PickerAction, "info">;
+interface Detail {
+  readonly kind: "detail";
+  readonly plugin: PluginEntry;
+  readonly info: PluginInfoRow;
+}
+interface Form {
+  readonly kind: "form" | "remove";
+  readonly operation: Operation;
+  readonly detail: Detail;
+  readonly scopes: readonly Scope[];
+  scope: Scope;
+  local: boolean;
+}
+type Page =
+  | { kind: "root" }
+  | { kind: "market" | "catalog"; market: MarketplaceEntry }
+  | Detail
+  | Form
+  | { kind: "document"; lines: string[] };
+interface Position {
+  readonly page: Page;
+  cursor: number;
+  offset: number;
+}
+interface Item {
+  readonly label: string;
+  readonly run: () => void;
+  readonly choice?: boolean;
+  readonly plugin?: PluginEntry;
+  readonly description?: string;
+}
+const tabs = ["Browse", "Installed", "Marketplaces"];
+const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
+const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
+const past = {
+  install: "Installed",
+  enable: "Enabled",
+  disable: "Disabled",
+  uninstall: "Uninstalled",
+};
 
-// ─── display helpers ──────────────────────────────────────────────────────
-
-function capitalize(s: string): string {
-  // `charAt` (not `s[0]`) so `noUncheckedIndexedAccess` keeps the result
-  // `string` rather than `string | undefined`.
-  return s.charAt(0).toUpperCase() + s.slice(1);
+function at<T>(items: readonly T[], index: number): T {
+  const item = items.at(index);
+  assert.ok(item !== undefined, "expected a visible entry at index " + String(index));
+  return item;
 }
 
-type RowStatus = PluginNotificationMessage["status"];
-
-// D-15: each status table is a TOTAL map over the status union, so a new
-// status fails to compile until every table classifies it. A switch naming all
-// twenty statuses would exceed the cyclomatic ceiling.
-const STATUS_TAG = {
-  installed: "[installed]",
-  upgradable: "[upgradable]",
-  available: "[available]",
-  remote: "[remote]",
-  "partially-available": "[partial]",
-  "partially-installed": "[partial]",
-  "partially-upgradable": "[partial]",
-  unavailable: "[unavailable]",
-  disabled: "[disabled]",
-  updated: "",
-  reinstalled: "",
-  uninstalled: "",
-  failed: "",
-  skipped: "",
-  "manual recovery": "",
-  "will install": "",
-  "will uninstall": "",
-  "will enable": "",
-  "will disable": "",
-  "will update": "",
-} as const satisfies Record<RowStatus, string>;
-
-const STATUS_DESCRIPTION = {
-  installed: "installed",
-  upgradable: "update available",
-  available: "not installed",
-  remote: "not fetched",
-  "partially-available": "partially installable",
-  "partially-installed": "partially installed",
-  "partially-upgradable": "partial update available",
-  unavailable: "not installable",
-  disabled: "disabled",
-  updated: "",
-  reinstalled: "",
-  uninstalled: "",
-  failed: "",
-  skipped: "",
-  "manual recovery": "",
-  "will install": "",
-  "will uninstall": "",
-  "will enable": "",
-  "will disable": "",
-  "will update": "",
-} as const satisfies Record<RowStatus, string>;
-
-const INSTALL_ACTIONS: readonly PickerAction[] = ["install"];
-const INSTALLED_ACTIONS: readonly PickerAction[] = ["uninstall", "disable"];
-const DISABLED_ACTIONS: readonly PickerAction[] = ["enable"];
-const NO_ACTIONS: readonly PickerAction[] = [];
-
-/**
- * The actions offered ahead of `info`, by list-surface status. `info` is
- * always available; install/uninstall/enable/disable are gated by what the
- * status makes meaningful (matches the typed subcommands' preconditions).
- */
-const STATUS_ACTIONS = {
-  available: INSTALL_ACTIONS,
-  remote: INSTALL_ACTIONS,
-  "partially-available": INSTALL_ACTIONS,
-  installed: INSTALLED_ACTIONS,
-  upgradable: INSTALLED_ACTIONS,
-  "partially-installed": INSTALLED_ACTIONS,
-  "partially-upgradable": INSTALLED_ACTIONS,
-  disabled: DISABLED_ACTIONS,
-  unavailable: NO_ACTIONS,
-  updated: NO_ACTIONS,
-  reinstalled: NO_ACTIONS,
-  uninstalled: NO_ACTIONS,
-  failed: NO_ACTIONS,
-  skipped: NO_ACTIONS,
-  "manual recovery": NO_ACTIONS,
-  "will install": NO_ACTIONS,
-  "will uninstall": NO_ACTIONS,
-  "will enable": NO_ACTIONS,
-  "will disable": NO_ACTIONS,
-  "will update": NO_ACTIONS,
-} as const satisfies Record<RowStatus, readonly PickerAction[]>;
-
-function statusTag(status: RowStatus): string {
-  return STATUS_TAG[status];
+function clean(value: string): string {
+  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ").trim();
 }
 
-function statusDescription(status: RowStatus): string {
-  return STATUS_DESCRIPTION[status];
+function cut(value: string, width: number): string {
+  return truncateToWidth(value, width, "…");
 }
 
-/** Actions offered for a plugin, filtered by its list-surface status. */
-function availableActions(status: RowStatus): readonly PickerAction[] {
-  return [...STATUS_ACTIONS[status], "info"];
+function same(a: PluginEntry, b: PluginEntry): boolean {
+  return a.name === b.name && a.marketplace === b.marketplace;
 }
 
-function makeSelectListTheme(theme: Theme): SelectListTheme {
-  const accent = (t: string): string => theme.fg("accent", t);
+function caption(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function kinds(info: PluginInfoRow): string[] {
+  return info.componentsResolved
+    ? Object.entries(info.components)
+        .filter(([, values]) => values.length)
+        .map(([key]) => (key === "mcp" ? "MCP servers" : caption(key)))
+    : [];
+}
+
+function status(p: PluginEntry): string {
+  return p.status.replaceAll("-", " ");
+}
+
+function id(p: PluginEntry): string {
+  return clean(p.name) + "@" + clean(p.marketplace);
+}
+
+function infoRows({ plugin: p, info }: Detail, install: boolean): string[] {
+  const version = "Version: " + clean(p.version ?? "unknown");
+  const state = "Status: " + status(p);
+  const title = marks[p.status] + " " + id(p);
+  const description = clean(info.description ?? p.description ?? "") || "No description provided.";
+  const support = kinds(info).map((kind) => kind + " · supported");
+  for (const note of info.notes ?? []) {
+    support.push(clean(note));
+  }
+
+  if (p.status === "remote") {
+    support.push("Compatibility unknown until the source is fetched.");
+  }
+
+  return install
+    ? [title, state + " · " + version, ...support, description]
+    : [title + " [" + p.scope + "]", version, state, description, ...support];
+}
+
+function sortedPlugins(a: PluginEntry, b: PluginEntry): number {
+  return (
+    a.name.localeCompare(b.name) ||
+    a.scope.localeCompare(b.scope) ||
+    a.marketplace.localeCompare(b.marketplace)
+  );
+}
+
+function offer(p: PluginEntry): boolean {
+  return ["available", "partially-available", "remote"].includes(p.status);
+}
+
+function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
+  return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
+}
+
+function currentRows(markets: readonly MarketplaceEntry[], installed: boolean) {
+  const all = markets.flatMap((m) => m.plugins);
+  const records = all.filter((p) => p.installed);
+  if (installed) {
+    return records.sort(sortedPlugins);
+  }
+
+  const taken = new Set(records.map((p) => JSON.stringify([p.name, p.marketplace])));
+  return all.filter((p) => offer(p) && !taken.has(JSON.stringify([p.name, p.marketplace])));
+}
+
+function choice(name: string, selected: boolean): string {
+  return (selected ? "(x) " : "( ) ") + name;
+}
+
+function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
+  const head = marks[p.status] + " ";
+  const room = width - 9;
+  const scope = "  [" + p.scope + "]";
+  const raw = clean(p.name);
+  const market = clean(p.marketplace);
+  const space = room - visibleWidth(head + raw + "  @" + scope);
+  const limit = room - visibleWidth(head + scope + "  @") - 4;
+  const marketWidth = space >= 8 ? space : limit;
+  const tail = showMarket ? "  @" + cut(market, marketWidth) + scope : scope;
+  const word = " (" + p.status + ")";
+  const show = width >= 80 && visibleWidth(head + raw + word + tail) <= room;
   return {
-    // Both accent roles render identically, and the installed pi-tui calls
-    // only `selectedText`; one function covers both rather than leaving a
-    // second, identical body that nothing can reach.
-    selectedPrefix: accent,
-    selectedText: accent,
-    description: (t: string) => theme.fg("muted", t),
-    scrollInfo: (t: string) => theme.fg("dim", t),
-    noMatch: (t: string) => theme.fg("warning", t),
+    head,
+    name: cut(raw, room - visibleWidth(head + tail)),
+    suffix: (show ? word : "") + tail,
   };
 }
 
-// ─── component ────────────────────────────────────────────────────────────
+function newPosition(page: Page, cursor = 0): Position {
+  return { page, cursor, offset: 0 };
+}
 
-/**
- * Multi-screen SelectList browser. The `ctx.ui.custom` factory constructs one
- * instance and delegates the `Component` surface (`render` / `invalidate` /
- * `handleInput`) to it. Esc walks back one screen (install scope -> actions ->
- * plugins -> marketplaces -> cancel); Enter descends or commits.
- */
+/** The control callbacks hold raw scoped records, never labels recovered from cells. */
 export class PluginBrowser {
-  private readonly tui: BrowserTui;
-  private readonly theme: Theme;
-  private readonly marketplaces: readonly MarketplaceEntry[];
-  private readonly pluginLoader: (
-    marketplace: MarketplaceEntry,
-  ) => Promise<readonly PluginNotificationMessage[]>;
-  private readonly onSelect: (result: PickerResult) => void;
-  private readonly onCancel: () => void;
+  readonly capturesViewportInput = true;
+  private readonly options: PluginBrowserOptions;
+  private markets: readonly MarketplaceEntry[];
+  private position = newPosition({ kind: "root" });
+  private readonly stack: Position[] = [];
+  private tab = 0;
+  private width = 0;
+  private height = 0;
+  private closed = false;
+  private epoch = 0;
+  private reading = false;
+  private writing = false;
+  private pending: Promise<void> | undefined;
+  private notice = "";
+  private reload = false;
+  private items: Item[] = [];
+  private capacity = 1;
+  private range = "";
+  private documentEnd = 0;
+  private infoSize = 0;
 
-  private readonly container = new Container();
-  private list: SelectList | null = null;
-  private loadEpoch = 0;
-  private plugins: readonly PluginEntry[] = [];
-  // Name -> entry index so the SelectList `onSelect` correlates a picked
-  // item back to its `PluginEntry` without a `.plugins.find(... .name ===)`
-  // scan (the manifest-lookup-drift architecture gate flags that pattern).
-  private readonly pluginsByName = new Map<string, PluginEntry>();
-
-  constructor(opts: PluginBrowserOptions) {
-    this.tui = opts.tui;
-    this.theme = opts.theme;
-    this.marketplaces = opts.marketplaces;
-    this.pluginLoader = opts.pluginLoader;
-    this.onSelect = opts.onSelect;
-    this.onCancel = opts.onCancel;
-    this.showMarketplaces();
+  constructor(options: PluginBrowserOptions) {
+    this.options = options;
+    this.markets = options.marketplaces;
   }
-
-  // --- framed-layout helpers (tui.md Pattern 1: DynamicBorder + title +
-  //     body + hint + DynamicBorder) ---
-
-  private border(): DynamicBorder {
-    return new DynamicBorder((s: string) => this.theme.fg("accent", s));
+  invalidate(): void {
+    // No cached lines. Pi supplies the current dimensions on its next render.
   }
-
-  private title(text: string): Text {
-    return new Text(this.theme.fg("accent", this.theme.bold(text)), 1, 0);
+  dispose(): void {
+    this.closed = true;
+    this.epoch++;
   }
-
-  private hint(text: string): Text {
-    return new Text(this.theme.fg("dim", text), 1, 0);
+  async settle(): Promise<void> {
+    this.dispose();
+    await this.pending;
   }
-
-  private listTheme(): SelectListTheme {
-    return makeSelectListTheme(this.theme);
+  private isOpen(): boolean {
+    return !this.closed;
   }
-
-  private rebuild(titleText: string, hintText: string): void {
-    this.container.clear();
-    this.container.addChild(this.border());
-    this.container.addChild(this.title(titleText));
-    if (this.list !== null) {
-      this.container.addChild(this.list);
+  private close(): void {
+    this.dispose();
+    this.options.exit();
+  }
+  private get page() {
+    return this.position.page;
+  }
+  private push(page: Page, cursor = 0): void {
+    this.items = [];
+    this.stack.push(this.position);
+    this.position = newPosition(page, cursor);
+  }
+  private back(): void {
+    this.epoch++;
+    this.reading = false;
+    this.items = [];
+    const previous = this.stack.pop();
+    if (previous === undefined) {
+      this.close();
+    } else {
+      this.position = previous;
     }
-
-    this.container.addChild(this.hint(hintText));
-    this.container.addChild(this.border());
   }
+  private inspect(plugin: PluginEntry, open: (detail: Detail) => void): void {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    void this.options
+      .perform(keyFor(plugin, "info"))
+      .then(({ info, text }) => {
+        if (epoch !== this.epoch) {
+          return;
+        }
 
-  // --- screen: marketplaces ---
-
-  private showMarketplaces(): void {
-    ++this.loadEpoch;
-    const items: SelectItem[] = this.marketplaces.map((m) => ({
-      value: `${m.scope}:${m.name}`,
-      label: `${m.name} [${m.scope}]`,
-      description: marketplaceDescription(m),
-    }));
-    const list = new SelectList(items, Math.min(items.length, MAX_VISIBLE), this.listTheme());
-    list.onSelect = (item) => {
-      const mp = this.marketplaces.find((m) => `${m.scope}:${m.name}` === item.value);
-      if (mp !== undefined) {
-        this.showPlugins(mp);
-      }
-    };
-
-    list.onCancel = () => {
-      this.onCancel();
-    };
-
-    this.list = list;
-    this.rebuild("Browse Claude Plugin Marketplaces", "↑↓ navigate • enter open • esc cancel");
-  }
-
-  // --- screen: plugins (lazy-loaded) ---
-
-  private showPlugins(mp: MarketplaceEntry): void {
-    this.plugins = [];
-    this.pluginsByName.clear();
-    this.list = null;
-    this.rebuild(`Plugins in ${mp.name} [${mp.scope}]`, "loading…");
-    void this.loadPlugins(mp);
-  }
-
-  private async loadPlugins(mp: MarketplaceEntry): Promise<void> {
-    const epoch = ++this.loadEpoch;
-    try {
-      const rows = await this.pluginLoader(mp);
-      if (epoch !== this.loadEpoch) {
-        return;
-      }
-
-      this.plugins = rows.map((p): PluginEntry => {
-        const version = pluginVersion(p);
-        const scope = pluginScopeOrFallback(p, mp.scope);
-        return version !== undefined
-          ? { name: p.name, status: p.status, scope, version }
-          : { name: p.name, status: p.status, scope };
+        if (info?.name !== plugin.name || info.status === "failed") {
+          this.position = newPosition({ kind: "document", lines: [text] });
+        } else {
+          open({ kind: "detail", plugin, info });
+        }
+      })
+      .catch(() => {
+        if (epoch === this.epoch) {
+          this.position = newPosition({
+            kind: "document",
+            lines: ["⊘ Cannot inspect this plugin."],
+          });
+        }
+      })
+      .finally(() => {
+        if (epoch === this.epoch) {
+          this.reading = false;
+          this.options.tui.requestRender();
+        }
       });
-      this.pluginsByName.clear();
-      for (const entry of this.plugins) {
-        this.pluginsByName.set(entry.name, entry);
-      }
-
-      this.buildPluginsList(mp);
-    } catch (err) {
-      hookDebugLog(
-        `plugin load failed for ${mp.name} [${mp.scope}]: ${errorMessage(err)}`,
-        "browser",
-      );
-      if (epoch !== this.loadEpoch) {
-        return;
-      }
-
-      this.list = null;
-      this.rebuild(
-        `Plugins in ${mp.name} [${mp.scope}]`,
-        "Failed to load plugins • esc to go back",
-      );
+  }
+  private pluginItem(plugin: PluginEntry): Item {
+    return {
+      label: plugin.name,
+      plugin,
+      description: clean(plugin.description ?? ""),
+      run: () => {
+        this.push({ kind: "document", lines: [] });
+        this.inspect(plugin, (detail) => {
+          this.position = newPosition(detail);
+        });
+      },
+    };
+  }
+  private rootItems(): Item[] {
+    if (this.tab !== 2) {
+      return currentRows(this.markets, this.tab === 1).map((p) => this.pluginItem(p));
     }
 
-    this.tui.requestRender();
+    return [...this.markets]
+      .sort((a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope))
+      .map((market) => ({
+        label: clean(market.name) + " [" + market.scope + "]",
+        description: clean(marketplaceDescription(market)),
+        run: () => {
+          this.push({ kind: "market", market });
+        },
+      }));
   }
-
-  private buildPluginsList(mp: MarketplaceEntry): void {
-    const items: SelectItem[] = this.plugins.map((p) => {
-      // The status phrase is what the column describes; a version is a display
-      // override on top of it. Reading the phrase for every row rather than
-      // only for the rows without a version keeps the two halves of the column
-      // independent -- `updated` is the one status that always carries a
-      // version, so short-circuiting is the difference between a status switch
-      // that answers for the whole union and one that never answers for it.
-      const described = statusDescription(p.status);
-      return {
-        value: p.name,
-        label: `${statusTag(p.status)} ${p.name}`,
-        description: p.version ?? described,
-      };
-    });
-    if (items.length === 0) {
-      this.list = null;
-      this.rebuild(`Plugins in ${mp.name} [${mp.scope}]`, "(no plugins) • esc to go back");
-      return;
-    }
-
-    const list = new SelectList(items, Math.min(items.length, MAX_VISIBLE), this.listTheme());
-    list.onSelect = (item) => {
-      const plugin = this.pluginsByName.get(item.value);
-      if (plugin !== undefined) {
-        this.showActions(mp, plugin);
-      }
-    };
-
-    list.onCancel = () => {
-      this.showMarketplaces();
-    };
-
-    this.list = list;
-    this.rebuild(`Plugins in ${mp.name} [${mp.scope}]`, "↑↓ navigate • enter select • esc back");
-  }
-
-  // --- screen: actions ---
-
-  private showActions(mp: MarketplaceEntry, plugin: PluginEntry): void {
-    const actions = availableActions(plugin.status);
-    const items: SelectItem[] = actions.map((a) => ({
-      value: a,
-      label: capitalize(a),
-      description:
-        a === "install"
-          ? `install ${plugin.name}@${mp.name} (choose scope next)`
-          : `${a} ${plugin.name}@${mp.name} --scope ${plugin.scope}`,
-    }));
-    const list = new SelectList(items, Math.min(items.length, MAX_VISIBLE), this.listTheme());
-    list.onSelect = (item) => {
-      // Every item value above comes from `availableActions`.
-      const action = item.value as PickerAction;
-      if (action === "install") {
-        this.showInstallScope(mp, plugin);
-        return;
-      }
-
-      this.onSelect({
-        action,
-        plugin: plugin.name,
-        marketplace: mp.name,
-        scope: plugin.scope,
-      });
-    };
-
-    list.onCancel = () => {
-      this.buildPluginsList(mp);
-    };
-
-    this.list = list;
-    this.rebuild(`Action: ${plugin.name} @ ${mp.name}`, "↑↓ navigate • enter select • esc back");
-  }
-
-  // --- screen: install scope ---
-
-  private showInstallScope(mp: MarketplaceEntry, plugin: PluginEntry): void {
-    const items: SelectItem[] = [
+  private marketItems(market: MarketplaceEntry): Item[] {
+    const items: Item[] = [
       {
-        value: "project-local",
-        label: "Project local",
-        description:
-          "Install in the local config (.pi/claude-plugins.local.json, gitignored, this repo only)",
-      },
-      {
-        value: "project",
-        label: "Project",
-        description:
-          "Install in the base config (.pi/claude-plugins.json, for all collaborators on this repo)",
-      },
-      {
-        value: "user",
-        label: "User (global)",
-        description:
-          "Install in the user scope's base config (~/.pi/agent/claude-plugins.json, all projects)",
+        label: "Browse plugins",
+        run: () => {
+          this.push({ kind: "catalog", market });
+        },
       },
     ];
-    const list = new SelectList(items, items.length, this.listTheme());
-    list.onSelect = (item) => {
-      if (item.value === "project-local") {
-        this.onSelect({
-          action: "install",
-          plugin: plugin.name,
-          marketplace: mp.name,
-          scope: "project",
-          local: true,
-        });
-      } else if (item.value === "project") {
-        this.onSelect({
-          action: "install",
-          plugin: plugin.name,
-          marketplace: mp.name,
-          scope: "project",
-        });
-      } else {
-        this.onSelect({
-          action: "install",
-          plugin: plugin.name,
-          marketplace: mp.name,
-          scope: "user",
-        });
+    if (visibleWidth(clean(market.source)) > this.width - 17) {
+      items.push({
+        label: "Info",
+        run: () => {
+          this.push({ kind: "document", lines: [market.source] });
+        },
+      });
+    }
+
+    return items;
+  }
+  private targets(plugin: PluginEntry): Scope[] {
+    const targets: Scope[] = [];
+    const user = this.find(plugin, "user");
+    const project = this.markets.some((m) => m.name === plugin.marketplace && m.scope === "project")
+      ? this.find(plugin, "project")
+      : user;
+    if (project?.status === "available" || (project === user && user?.installed)) {
+      targets.push("project");
+    }
+
+    if (user?.status === "available") {
+      targets.push("user");
+    }
+
+    return targets;
+  }
+  private find(plugin: PluginEntry, scope: Scope): PluginEntry | undefined {
+    return this.markets
+      .find((m) => m.name === plugin.marketplace && m.scope === scope)
+      ?.plugins.find((p) => same(plugin, p));
+  }
+  private detailItems(detail: Detail): Item[] {
+    const { plugin: p } = detail;
+    const items: Item[] = [];
+    if (p.installed) {
+      const action = p.status === "disabled" ? "enable" : "disable";
+      items.push(
+        this.operation(detail, action, caption(action) + " plugin", [p.scope]),
+        this.operation(detail, "uninstall", "Uninstall", [p.scope]),
+      );
+    }
+
+    const targets = this.targets(p);
+    if (targets.length && (p.installed || p.status === "available")) {
+      const label = p.installed ? "Install in " + caption(at(targets, 0)) : "Install";
+      items.push(this.operation(detail, "install", label, targets));
+    }
+
+    items.push({
+      label: "Info",
+      run: () => {
+        this.push({ kind: "document", lines: infoRows(detail, false) });
+      },
+    });
+    return items;
+  }
+  private operation(detail: Detail, operation: Operation, label: string, scopes: Scope[]): Item {
+    return {
+      label,
+      run: () => {
+        const scope = at(scopes, -1);
+        const form: Form = {
+          kind: "form",
+          scope,
+          scopes,
+          operation,
+          detail,
+          local: operation !== "install" && detail.plugin.layer === " (Local)",
+        };
+        if (operation === "install") {
+          this.inspectOffer(form);
+        } else {
+          this.push(form);
+        }
+      },
+    };
+  }
+  private inspectOffer(form: Form, changing = false): void {
+    if (!changing) {
+      this.push({ kind: "document", lines: [] });
+    }
+
+    const p = form.detail.plugin;
+    const source = this.find(p, form.scope) ?? p;
+    this.inspect(source, (detail) => {
+      if (detail.info.status !== "available") {
+        this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
+        return;
       }
-    };
 
-    list.onCancel = () => {
-      this.showActions(mp, plugin);
-    };
-
-    this.list = list;
-    this.rebuild(
-      `Install ${plugin.name} @ ${mp.name}: Select Scope`,
-      "↑↓ navigate • enter install • esc back",
+      const next = { ...form, detail };
+      this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
+    });
+  }
+  private localOnly(form: Form): boolean {
+    return this.markets.some(
+      (m) =>
+        m.name === form.detail.plugin.marketplace &&
+        m.scope === form.scope &&
+        m.layer === " (Local)",
     );
   }
+  private formItems(form: Form): Item[] {
+    const { operation, scope, scopes } = form;
+    const items: Item[] = [];
+    if (scopes.length === 2) {
+      items.push({
+        label: "Scope: " + scopes.map((s) => choice(scopeNames[s], s === scope)).join("  "),
+        choice: true,
+        run: () => {
+          const next = scope === "user" ? "project" : "user";
+          this.inspectOffer({ ...form, scope: next }, true);
+        },
+      });
+    }
 
-  // --- Component surface (delegated by the ctx.ui.custom factory) ---
+    if (operation === "install" && !this.localOnly(form)) {
+      items.push({
+        label: "Configuration: " + choice("Base", !form.local) + "  " + choice("Local", form.local),
+        choice: true,
+        run: () => {
+          form.local = !form.local;
+        },
+      });
+    }
 
-  handleInput(data: string): void {
-    if (this.list === null) {
-      if (matchesKey(data, "escape")) {
-        this.showMarketplaces();
+    items.push({
+      label: caption(operation),
+      run: () => {
+        if (operation === "uninstall") {
+          this.push({ ...form, kind: "remove" });
+        } else {
+          this.submit(form);
+        }
+      },
+    });
+    return items;
+  }
+  private actions(page: Page): Item[] {
+    switch (page.kind) {
+      case "root":
+        return this.rootItems();
+      case "catalog":
+        return page.market.plugins.map((p) => this.pluginItem(p));
+      case "market":
+        return this.marketItems(page.market);
+      case "document":
+        return [];
+      case "detail":
+        return this.detailItems(page);
+      case "form":
+        return this.formItems(page);
+      case "remove":
+        return [
+          {
+            label: "Cancel",
+            run: () => {
+              this.back();
+            },
+          },
+          {
+            label: "Uninstall",
+            run: () => {
+              this.submit(page);
+            },
+          },
+        ];
+    }
+  }
+
+  private submit(form: Form): void {
+    const { operation, scope, detail } = form;
+    const selection = {
+      ...keyFor(detail.plugin, operation),
+      scope,
+      local: form.local || this.localOnly(form),
+    };
+    this.writing = true;
+    this.pending = this.mutate(selection, operation).finally(() => {
+      this.writing = false;
+      if (this.isOpen()) {
+        this.options.tui.requestRender();
+      }
+    });
+    void this.pending.catch(() => {
+      if (this.isOpen()) {
+        this.close();
+      }
+    });
+  }
+  private async mutate(selection: PickerResult, operation: Operation): Promise<void> {
+    const result = await this.options.perform(selection);
+    if (this.closed) {
+      if (result.internalError) {
+        throw new Error(result.text);
       }
 
-      this.tui.requestRender();
       return;
     }
 
-    this.list.handleInput(data);
-    // SelectList mutates selection state internally; request a re-render so
-    // the highlight moves (tui.md key rule 3).
-    this.tui.requestRender();
+    this.reload ||= result.reload;
+    this.notice = result.success
+      ? "✓ " + past[operation] + " " + clean(selection.plugin) + "."
+      : "⊘ " + clean(result.text);
+    try {
+      const markets = await this.options.refresh();
+      if (this.isOpen()) {
+        this.reconcile(markets, selection, result.success);
+      }
+    } catch {
+      this.markets = [];
+      this.stack.length = 0;
+      this.position = newPosition({
+        kind: "document",
+        lines: [result.text, "Could not refresh the browser. Close it and try again."],
+      });
+      this.notice = "";
+    }
+  }
+  private reconcile(
+    markets: readonly MarketplaceEntry[],
+    selection: PickerResult,
+    success: boolean,
+  ): void {
+    const original = this.stack.find((entry) => entry.page.kind === "detail")?.page as
+      Detail | undefined;
+    const root = at(this.stack, 0);
+    const before = currentRows(this.markets, this.tab === 1)[root.cursor];
+    this.items = [];
+    this.markets = markets;
+    this.stack.length = 0;
+    this.position = root;
+    const after = currentRows(markets, this.tab === 1);
+    const index = after.findIndex(
+      (p) => before !== undefined && same(p, before) && p.scope === before.scope,
+    );
+    if (index >= 0) {
+      root.cursor = index;
+    }
+
+    if (!original) {
+      return;
+    }
+
+    const p = original.plugin;
+    const current = this.find(p, p.installed ? p.scope : selection.scope);
+    if (!current || (selection.action === "uninstall" && !current.installed)) {
+      return;
+    }
+
+    const detail = { ...original, plugin: current };
+    this.push(
+      detail,
+      success && selection.action === "install" ? this.detailItems(detail).length - 1 : 0,
+    );
+  }
+  private undersized(): boolean {
+    const { terminal } = this.options.tui;
+    return this.width < 60 || this.height < 20 || terminal.columns < 60 || terminal.rows < 20;
+  }
+  handleInput(data: string): void {
+    if (this.closed || isKeyRelease(data)) {
+      return;
+    }
+
+    const key = parseKey(data);
+    if (key === "ctrl+c" || (this.undersized() && key === "escape")) {
+      this.close();
+      return;
+    }
+
+    if (this.undersized() || this.writing) {
+      return;
+    }
+
+    this.notice = "";
+    if (key === "escape") {
+      this.back();
+    } else if (!this.reading) {
+      this.navigate(key);
+    }
+
+    if (this.isOpen()) {
+      this.options.tui.requestRender();
+    }
+  }
+  private navigate(key: string | undefined): void {
+    const pos = this.position;
+    const horizontal = key === "right" || key === "left";
+
+    if (horizontal && pos.page.kind === "root") {
+      this.items = [];
+      this.tab = (this.tab + (key === "right" ? 1 : 2)) % 3;
+      this.position = newPosition({ kind: "root" });
+    } else if (pos.page.kind === "remove" && (horizontal || key === "tab")) {
+      pos.cursor = 1 - pos.cursor;
+    } else {
+      this.select(key, horizontal);
+    }
+  }
+  private select(key: string | undefined, horizontal: boolean): void {
+    const pos = this.position;
+    const item = this.items[pos.cursor];
+    if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
+      item?.run();
+    } else if (key === "space" && this.tab === 1 && pos.page.kind === "root" && item?.plugin) {
+      this.toggle(item.plugin);
+    } else {
+      this.move(key);
+    }
+  }
+  private toggle(p: PluginEntry): void {
+    this.push({ kind: "document", lines: [] });
+    this.inspect(p, (detail) => {
+      this.position = newPosition(detail);
+      this.submit({
+        kind: "form",
+        detail,
+        operation: p.status === "disabled" ? "enable" : "disable",
+        scope: p.scope,
+        scopes: [p.scope],
+        local: p.layer === " (Local)",
+      });
+    });
+  }
+  private move(key: string | undefined): void {
+    const pos = this.position;
+    const step = this.infoSize || this.capacity;
+    const deltas: Record<string, number> = {
+      down: 1,
+      up: -1,
+      pagedown: step,
+      pageup: -step,
+      home: -Infinity,
+      end: Infinity,
+    };
+    const delta = deltas[key ?? ""] ?? 0;
+    if (this.page.kind === "document" || (this.infoSize && Math.abs(delta) === step)) {
+      pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
+    } else if (this.page.kind !== "remove") {
+      pos.cursor = Math.max(0, Math.min(this.items.length - 1, pos.cursor + delta));
+    }
   }
 
-  // pi-tui 1.6.0 returns `readonly string[]` from `Container.render` and
-  // declares it on `Component`, while 1.5.1 declares `string[]`. A mutable
-  // copy satisfies both.
+  private accent(value: string): string {
+    return this.options.theme.fg("accent", value);
+  }
+  private muted(value: string): string {
+    return this.options.theme.fg("muted", value);
+  }
+  private header(): string[] {
+    const theme = this.options.theme;
+    const tab = at(tabs, this.tab);
+    const strip =
+      this.width < 80
+        ? " " +
+          this.muted("‹ ") +
+          theme.inverse(tab) +
+          " " +
+          String(this.tab + 1) +
+          "/3" +
+          this.muted(" ›")
+        : tabs.map((t) => (t === tab ? theme.inverse(" " + t + " ") : " " + t + " ")).join("");
+    const lines = ["", "  " + theme.bold("Plugins") + " " + strip, ""];
+    if (this.width >= 80 && this.width < 88) {
+      return lines;
+    }
+
+    return lines.map(
+      (line, i) =>
+        line + " ".repeat(this.width - 9 - visibleWidth(line)) + this.accent(at(logo, i)),
+    );
+  }
+  private title(page: Exclude<Page, { kind: "root" }>): string {
+    switch (page.kind) {
+      case "document":
+        return "Info";
+      case "detail":
+        return clean(page.plugin.name);
+      case "market":
+      case "catalog":
+        return clean(page.market.name) + " [" + page.market.scope + "]" + page.market.layer;
+      case "form":
+        return caption(page.operation) + " · " + clean(page.detail.plugin.name);
+      case "remove":
+        return "Uninstall " + clean(page.detail.plugin.name) + "?";
+    }
+  }
+  private fields(rows: [string, string][]): string[] {
+    const lead = Math.max(...rows.map(([name]) => name.length)) + 3;
+    return rows.map(
+      ([name, value]) =>
+        "  " +
+        this.options.theme.bold(name + ":") +
+        " ".repeat(lead - name.length - 1) +
+        clean(value),
+    );
+  }
+  private details(detail: Detail, space: number): string[] {
+    const { plugin: p, info } = detail;
+    const fields: [string, string][] = [
+      ["Status", marks[p.status] + " " + status(p)],
+      ["Marketplace", p.marketplace],
+    ];
+    if (p.installed) {
+      fields.push(["Scope", p.scope + p.layer]);
+    }
+
+    fields.push(["Version", p.version ?? "unknown"]);
+    const lines = this.fields(fields);
+    const summary = kinds(info).join(", ");
+    if (summary) {
+      lines.push("", "  " + (p.installed ? "Installed components: " : "Components: ") + summary);
+    }
+
+    const description = clean(info.description ?? p.description ?? "");
+    if (description) {
+      lines.push("", "    " + description);
+    }
+
+    return [...lines.slice(0, space - this.items.length - 1), ""];
+  }
+  private document(lines: string[], room: number, install = false): string[] {
+    const all = lines.flatMap((line) => wrapTextWithAnsi(clean(line), this.width - 7));
+    this.documentEnd = Math.max(0, all.length - room);
+    const offset = Math.min(this.position.offset, this.documentEnd);
+    this.position.offset = offset;
+    if (this.documentEnd) {
+      this.range =
+        (install ? "Info " : "") +
+        String(offset + 1) +
+        "\u2013" +
+        String(offset + room) +
+        " of " +
+        String(all.length);
+      this.infoSize = room;
+    }
+
+    return all.slice(offset, offset + room).map((line) => "    " + line);
+  }
+  private form(form: Form, room: number): string[] {
+    const fixed: string[] = [];
+    if (form.scopes.length === 1) {
+      fixed.push("    Scope: " + scopeNames[form.scope]);
+    }
+
+    if (form.operation !== "install" || this.localOnly(form)) {
+      fixed.push("    Configuration: " + (form.local || this.localOnly(form) ? "Local" : "Base"));
+    }
+
+    const buttons = this.buttons();
+    if (form.operation !== "install") {
+      return [...fixed, ...buttons];
+    }
+
+    const trust = [
+      "    " + this.options.theme.bold("⚠ Plugins can run code on your computer."),
+      "      Install only plugins that you trust.",
+      "",
+    ];
+    const space = room - trust.length - fixed.length - buttons.length;
+    const lines = this.document(infoRows(form.detail, true), space, true);
+    if (lines.length < space) {
+      lines.push("");
+    }
+
+    return [...lines, ...trust, ...fixed, ...buttons];
+  }
+  private buttons(): string[] {
+    return this.items.flatMap(({ label }, index) => {
+      const selected = index === this.position.cursor;
+      const pieces =
+        label.startsWith("Scope:") && visibleWidth(label) > this.width - 9
+          ? label.replace("  (", "\n       (").split("\n")
+          : [label];
+      return pieces.map((text, i) =>
+        selected && i === 0 ? "  " + this.accent("❯ " + text) : "    " + text,
+      );
+    });
+  }
+  private body(page: Page, space: number): string[] {
+    switch (page.kind) {
+      case "root":
+      case "catalog":
+        return this.list(space);
+      case "document":
+        return this.document(page.lines, space);
+      case "detail":
+        return [...this.details(page, space), ...this.buttons()];
+      case "market":
+        return [
+          ...this.fields([
+            ["Source", page.market.source],
+            ["Available", String(page.market.pluginCount ?? "unknown")],
+            [
+              "Installed",
+              page.market.plugins
+                .filter((p) => p.installed)
+                .map((p) => p.name)
+                .join(", ") || "none",
+            ],
+          ]),
+          "",
+          ...this.buttons(),
+        ];
+      case "form":
+        return this.form(page, space);
+      case "remove": {
+        const confirm = this.position.cursor === 1;
+        const theme = this.options.theme;
+        return [
+          "    Uninstall " + id(page.detail.plugin) + " [" + page.scope + "].",
+          "",
+          "   " +
+            (confirm ? " Cancel " : theme.inverse(" Cancel ")) +
+            "  " +
+            (confirm ? theme.inverse(" Uninstall ") : " Uninstall "),
+        ];
+      }
+    }
+  }
+
+  private empty(): string[] {
+    if (this.page.kind === "catalog") {
+      return ["No plugins in this marketplace."];
+    }
+
+    if (this.tab === 1) {
+      return ["No plugins installed. Install one from Browse."];
+    }
+
+    if (!this.markets.length) {
+      return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
+    }
+
+    return [
+      this.markets.some((m) => m.plugins.length)
+        ? "No plugins to install. See Installed."
+        : "No plugins in your marketplaces. See Installed.",
+    ];
+  }
+  private itemLines(item: Item, selected: boolean): string[] {
+    const prefix = selected ? "  " + this.accent("❯ ") : "    ";
+    const focus = (text: string) => (selected ? this.accent(text) : text);
+    const lines: string[] = [];
+    if (item.plugin) {
+      const { head, name, suffix } = labelFor(item.plugin, this.width, this.page.kind === "root");
+      lines.push(prefix + head + focus(name) + this.muted(suffix));
+    } else {
+      lines.push(prefix + focus(cut(item.label, this.width - 9)));
+    }
+
+    if (item.description) {
+      lines.push("      " + this.muted(cut(item.description, this.width - 11)));
+    }
+
+    return lines;
+  }
+  private list(space: number): string[] {
+    if (!this.items.length) {
+      return this.empty().map((line) => "  " + this.muted("  " + line));
+    }
+
+    const lines = this.height >= 24 ? [""] : [];
+    const room = space - lines.length;
+    const pos = this.position;
+    const size = (item: Item) => (item.description ? 2 : 1);
+    pos.offset = Math.min(pos.offset, pos.cursor);
+    let used = size(at(this.items, pos.cursor));
+    for (let index = pos.cursor - 1; index >= pos.offset; index--) {
+      used += size(at(this.items, index));
+      if (used > room) {
+        pos.offset = index + 1;
+        break;
+      }
+    }
+
+    let index = pos.offset;
+    for (const item of this.items.slice(index)) {
+      if (lines.length + size(item) > space) {
+        break;
+      }
+
+      lines.push(...this.itemLines(item, index === pos.cursor));
+      index++;
+    }
+
+    this.capacity = index - pos.offset;
+    this.range =
+      String(pos.offset + 1) + "\u2013" + String(index) + " of " + String(this.items.length);
+    return lines;
+  }
+  private hint(): string {
+    const wide = this.width >= 70;
+    const arrows = wide ? "↑ ↓ navigate" : "↑↓ move";
+    const current = this.items[this.position.cursor];
+    if (this.page.kind === "remove") {
+      return "";
+    }
+
+    if (!current) {
+      if (!this.infoSize) {
+        return "";
+      }
+
+      return wide
+        ? "↑ ↓ scroll · PgUp/PgDn page · Home/End"
+        : "↑↓ scroll · PgUp/Dn page · Home/End";
+    }
+
+    if (current.choice) {
+      return arrows + " · ← → choose · Space/Enter next";
+    }
+
+    if (this.page.kind !== "root" && this.page.kind !== "catalog") {
+      return arrows + " · Enter select";
+    }
+
+    const verb = current.plugin?.status === "disabled" ? "enable" : "disable";
+    const toggle = this.tab === 1 ? " · Space " + verb : "";
+    return arrows + toggle + " · Enter " + (wide ? "details" : "open");
+  }
+  private footer(): string[] {
+    const wide = this.width >= 70;
+    const help: string[] = [];
+    if (this.infoSize && this.page.kind === "form") {
+      help.push("PgUp/PgDn info");
+    }
+
+    if (this.items.length > this.capacity) {
+      help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
+    }
+
+    if (this.page.kind === "root") {
+      help.push(wide ? "← → tabs" : "←→ tabs");
+    }
+
+    if (this.page.kind === "remove") {
+      help.push("Tab/←→ choose", "Enter select");
+    }
+
+    help.push(this.page.kind === "root" ? "Esc close" : "Esc back");
+    const notice = this.feedback();
+    const gap = this.range ? "   " : "";
+    const reload = this.reload ? gap + this.accent("Run /reload after closing.") : "";
+    return [
+      notice,
+      "  " + this.muted(this.range) + reload,
+      "  " + this.muted(this.hint()),
+      "  " + this.muted(help.join(" · ")),
+    ];
+  }
+  private feedback(): string {
+    if (this.reading || this.writing) {
+      return "  Working…";
+    }
+
+    if (this.notice) {
+      return (
+        "  " + this.options.theme.fg(this.notice.startsWith("✓") ? "accent" : "error", this.notice)
+      );
+    }
+
+    if (this.page.kind === "root" && this.tab !== 2) {
+      const broken = this.markets.find((m) => m.pluginCount === undefined);
+      if (broken) {
+        return (
+          "  " +
+          this.options.theme.fg(
+            "error",
+            "⊘ Cannot read " + clean(broken.name) + " [" + broken.scope + "].",
+          )
+        );
+      }
+    }
+
+    return "";
+  }
   render(width: number): string[] {
-    return [...this.container.render(width)];
-  }
+    if (this.closed) {
+      return [];
+    }
 
-  invalidate(): void {
-    this.container.invalidate();
+    this.width = width;
+    const height = this.options.tui.terminal.rows;
+    this.height = height;
+    if (this.undersized()) {
+      return [
+        "",
+        "  " + this.accent("Plugin browser"),
+        "  Resize to at least 60 columns × 20 rows.",
+        "  Current: " + String(width) + " × " + String(height) + ". Escape closes.",
+      ]
+        .slice(height > 3 ? 0 : 1, height > 3 ? 4 : 1 + height)
+        .map((line) => cut(line, width));
+    }
+
+    const page = this.page;
+    const lines = this.header();
+    if (page.kind !== "root") {
+      lines.push("  " + this.accent("‹ " + this.title(page)));
+      if (height >= 24) {
+        lines.push("");
+      }
+    }
+
+    this.range = "";
+    this.infoSize = 0;
+    this.items = this.actions(page);
+    this.capacity = this.items.length;
+    this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
+    lines.push(...this.body(page, height - lines.length - 4));
+    while (lines.length < height - 4) {
+      lines.push("");
+    }
+
+    return [...lines, ...this.footer()].map((line) => cut(line, width - 1));
   }
 }

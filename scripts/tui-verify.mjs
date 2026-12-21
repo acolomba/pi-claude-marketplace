@@ -6,8 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
-  cancelPicker,
-  choosePickerRow,
+  pressPickerKey,
+  checkPickerClosed,
   currentPickerScreen,
   openPicker,
 } from "../features/lib/plugin-picker.ts";
@@ -42,72 +42,60 @@ async function verify(theme) {
     );
     await capture("added-120x40");
     await openPicker(tui, "/claude:plugin browse");
-    assert.deepStrictEqual(
-      currentPickerScreen(tui).rows.map((row) => ({ label: row.label, selected: row.selected })),
-      [{ label: "inspection-tools [project]", selected: true }],
-    );
-    await capture("marketplaces-120x40");
-    await choosePickerRow(tui, "inspection-tools [project]");
+    const formatter = "○ formatter-with-a-long-readable-name";
+    const lint = "○ lint (available)  @inspection-tools  [project]";
+    const key = async (name) => pressPickerKey(tui, name);
+    const screen = () => currentPickerScreen(tui);
+    assert.deepStrictEqual(screen(), [
+      "❯ " + formatter + " (available)  @inspection-tools  [project]",
+      lint,
+      "1\u20132 of 2",
+    ]);
     await capture("plugins-120x40");
     await tui.resize(80, 24);
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] lint  ")),
-      20_000,
-      "lint focused after resize",
-    );
-    tui.typeText("\u001b[A");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] formatter-with-a-l  ")),
-      20_000,
-      "formatter focused after resize",
-    );
+    await tui.waitForQuiet(250, 20000);
+    const first = formatter + "  @inspection-tools  [project]";
+    await key("Down");
+    assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
+    await key("Up");
+    assert.deepStrictEqual(screen(), ["❯ " + first, lint, "1\u20132 of 2"]);
     await capture("plugins-80x24");
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] lint  ")),
-      20_000,
-      "lint focused",
-    );
+    await key("Down");
+    assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
     await capture("focus-80x24");
-    await choosePickerRow(tui, "[available] lint");
-    await choosePickerRow(tui, "Install");
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ Project  ")),
-      20_000,
-      "Project focused",
-    );
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-2), ["❯ Install", "Info"]);
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-5), [
+      "⚠ Plugins can run code on your computer.",
+      "Install only plugins that you trust.",
+      "Scope: Project (this repository)",
+      "Configuration: (x) Base  ( ) Local",
+      "❯ Install",
+    ]);
     await capture("scope-80x24");
-    await choosePickerRow(tui, "Project");
-    const screen = currentPickerScreen(tui);
-    assert.equal(screen.title, "Install lint@inspection-tools [project/base]");
-    assert.deepStrictEqual(
-      screen.rows.filter((row) => row.selected).map((row) => row.label),
-      ["Info"],
-    );
-    const installedLine = "● lint v2.0.0 (installed)";
-    assert.deepStrictEqual(
-      tui
-        .screenLines()
-        .map((line) => line.trim())
-        .filter((line) => line === installedLine),
-      [installedLine],
-    );
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-5), [
+      "Disable plugin",
+      "Uninstall",
+      "❯ Info",
+      "✓ Installed lint.",
+      "Run /reload after closing.",
+    ]);
     await capture("installed-80x24");
-    tui.typeText("\u001b");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.trim() === "Browse Claude Plugin Marketplaces"),
-      20_000,
-      "back to refreshed marketplaces",
-    );
-    await choosePickerRow(tui, "inspection-tools [project]");
-    assert.deepStrictEqual(
-      currentPickerScreen(tui).rows.map((row) => row.label),
-      ["[available] formatter-with-a-l", "[installed] lint"],
-    );
-    await cancelPicker(tui);
-    assert.ok(!tui.screenLines().some((line) => line.includes(installedLine)));
+    await key("Enter");
+    assert.equal(screen()[0], "‹ Info");
+    await key("Escape");
+    assert.ok(screen().includes("❯ Info"));
+    await key("Escape");
+    assert.deepStrictEqual(screen(), ["❯ " + first, "1\u20131 of 1   Run /reload after closing."]);
+    await key("Right");
+    assert.deepStrictEqual(screen(), [
+      "❯ ● lint (installed)  @inspection-tools  [project]",
+      "1\u20131 of 1   Run /reload after closing.",
+    ]);
+    await key("Escape");
+    checkPickerClosed(tui);
     const mark = tui.markOutput();
     tui.sendLine("/claude:plugin list --installed");
     await tui.waitForScreen(
