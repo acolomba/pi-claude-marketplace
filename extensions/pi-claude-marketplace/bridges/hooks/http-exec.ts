@@ -184,6 +184,11 @@ function authorize(entry: HookInvocation, lists: HttpHookLists, env: NodeJS.Proc
     return httpFailure(entry, "Unsupported HTTP hook protocol");
   }
 
+  // Node sends port zero requests to the protocol's default port.
+  if (url.port === "0") {
+    return httpFailure(entry, "HTTP hook blocked: port 0 is not a valid destination");
+  }
+
   if (!allowsHttpHook(url, lists.urls)) {
     const refusal = `HTTP hook blocked: ${declared} does not match any pattern in allowedHttpHookUrls`;
     return httpFailure(entry, refusal);

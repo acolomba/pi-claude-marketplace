@@ -165,6 +165,41 @@ test("blocks every request when the URL list is empty", async (t) => {
   assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
 });
 
+const REFUSAL =
+  "HTTP hook blocked: http://localhost/path does not match any pattern in allowedHttpHookUrls";
+for (const { onFailure, expected } of [
+  { onFailure: "continue", expected: { kind: "noop", failure: { kind: "http", error: REFUSAL } } },
+  {
+    onFailure: "block",
+    expected: {
+      kind: "block",
+      reason: '[http://localhost/path]: failed; blocking because onFailure is "block"\n' + REFUSAL,
+      suppressOriginalPrompt: true,
+    },
+  },
+]) {
+  test(`hides credentials after an extra slash when a refused hook asks to ${onFailure}`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const url = "http:///alice:pw@localhost/path";
+    const handlerDecl = { type: "http", url, onFailure };
+
+    // act
+    const decision = await dispatch(
+      url,
+      () => assert.fail("unexpected request"),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { handlerDecl, readHttpLists: () => Promise.resolve({ status: "read", urls: [] }) },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, expected);
+    assert.deepStrictEqual(diagnostics, [`[hooks] http: ${REFUSAL}`]);
+  });
+}
+
 test("skips a request when the hook generation changes during the settings read", async () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -458,6 +493,44 @@ test("redacts a connection error in the result and debug log", async (t) => {
   });
   assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP hook request failed"]);
 });
+
+for (const scheme of ["http", "https"]) {
+  test(`refuses ${scheme} port zero before reading header variables`, async () => {
+    // arrange
+    const url = `${scheme}://localhost:0/`;
+    const handlerDecl = { type: "http", url, headers: { X: "$A" }, allowedEnvVars: ["A"] };
+    const actions: string[] = [];
+
+    // act
+    const decision = await dispatch(
+      url,
+      (input) => {
+        actions.push(input.url.href);
+        return Promise.resolve({ status: 200, body: "" });
+      },
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      {
+        handlerDecl,
+        env: {
+          get A(): string {
+            actions.push("read A");
+            return "value";
+          },
+        },
+        readHttpLists: () => Promise.resolve({ status: "read", urls: [url] }),
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error: "HTTP hook blocked: port 0 is not a valid destination" },
+    });
+    assert.deepStrictEqual(actions, []);
+  });
+}
 
 test("rejects an unmatched URL before reading header variables", async () => {
   // arrange

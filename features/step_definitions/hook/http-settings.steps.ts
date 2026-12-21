@@ -1,6 +1,7 @@
 /** @fileoverview HTTP hook policies in the scenario's configs and their refusal notices, proxy and request guards. */
 
 import assert from "node:assert/strict";
+import { symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -137,6 +138,39 @@ Given(
     await publishRecordingHooks(this.requirePublished(name), plugin, hooks);
   },
 );
+
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash with an extra slash before the credentials {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, credentials: string) {
+    assert.ok(this.httpHookServer);
+    const origin = new URL(this.httpHookServer.origin);
+    const url = `http:///${credentials}@${origin.host}/Check`;
+    assert.strictEqual(new URL(url).origin, origin.origin);
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      { name: "check", event: "PreToolUse", matcher: "Bash", type: "http", url },
+    ]);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash on port zero with an invalid header",
+  async function (this: ScenarioWorld, plugin: string, name: string) {
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      {
+        name: "check",
+        event: "PreToolUse",
+        matcher: "Bash",
+        type: "http",
+        url: "http://127.0.0.1:0/",
+        headers: { "bad header": "invalid" },
+      },
+    ]);
+  },
+);
+
+Given("the user's local config links to a missing file", async function (this: ScenarioWorld) {
+  await symlink("missing.json", path.join(this.scopeRoot("user"), "claude-plugins.local.json"));
+});
 
 Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
   await assertInterceptorReady(this);

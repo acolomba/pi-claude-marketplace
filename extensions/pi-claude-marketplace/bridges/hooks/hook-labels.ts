@@ -27,6 +27,7 @@
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
+import { safeUrlForm } from "../../shared/redact-credentials.ts";
 
 import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -63,11 +64,16 @@ export function redactHttpHookText(text: string, url: unknown): string {
   }
 
   // The shared redactor matches scheme:// spellings on one line at a time.
-  if (!/^https?:\/\//i.test(url) || /[\r\n]/.test(url) || !URL.canParse(url)) {
+  if (!/^https?:\/\//i.test(url) || /[\r\n]/.test(url)) {
     return redactShownText(text.replaceAll(url, REDACTED_URL));
   }
 
-  return redactShownText(text, [url]);
+  // Node accepts extra slashes before credentials that the spelling check misses.
+  const safe = safeUrlForm(url);
+  return redactShownText(
+    text.replaceAll(url, () => safe),
+    [url],
+  );
 }
 
 /** Names a hook by its declared command or its URL without credentials. */
