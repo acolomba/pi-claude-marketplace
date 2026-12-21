@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 1
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Install and reference harness verified. Replace the picker in plan 01-03.
-last_updated: "2026-12-21T03:41:28.017769+00:00"
+stopped_at: Overlay verified. Continue with the scope and recovery tests in plan 01-04.
+last_updated: "2026-12-21T04:32:59.619703+00:00"
 last_activity: 2026-12-20
-last_activity_desc: Combined install and replay checks passed at 2a5cf59ef
-state_head: 2a5cf59ef2a9ea7c8acd66658113b056cdb420f7
+last_activity_desc: Combined browser checks passed at 6470251fe
+state_head: 6470251fe493b52bba8ca44d15a7d3ce4c7503c2
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 2
-  percent: 40
+  completed_plans: 3
+  percent: 60
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 1 (Persistent Browser and First Install) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Executing Phase 1
-Last activity: 2026-12-20 — Combined install and replay checks passed at 2a5cf59ef
+Last activity: 2026-12-20 — Combined browser checks passed at 6470251fe
 
-Progress: [████░░░░░░] 40% of Phase 1
+Progress: [██████░░░░] 60% of Phase 1
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Install and reference harness verified. Replace the picker in plan 01-03.
+Stopped at: Overlay verified. Continue with the scope and recovery tests in plan 01-04.
 Resume file: None
 
 ### Phase 2 completion-helper notes

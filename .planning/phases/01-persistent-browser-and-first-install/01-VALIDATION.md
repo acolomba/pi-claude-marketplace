@@ -37,9 +37,9 @@ The linked plans list every command and the observable result that makes it fail
 | [01-01-02](01-01-PLAN.md) | 1 | Prove repeated input, mode refusals and editor recovery through Pi | `npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature` | Passed |
 | [01-02-01](01-02-PLAN.md) | 1 | Launch the pinned fixture and the production extension in isolated Pi terminals | `node scripts/tui-reference.mjs --probe` | Passed |
 | [01-02-02](01-02-PLAN.md) | 1 | Detect a one-cell change and retain both frames | `node scripts/tui-compare.mjs --self-test` | Passed |
-| [01-03-01](01-03-PLAN.md) | 2 | Open scoped Browse and Installed lists and install from the live detail page | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts test/edge/handlers/plugin/browse.test.ts test/edge/register.test.ts` | Pending |
-| [01-03-02](01-03-PLAN.md) | 2 | Move all picker scenarios and the production replay to browser keys | `npm run check:features` | Pending |
-| [01-03-03](01-03-PLAN.md) | 2 | Keep hostile labels inert and prevent activation of hidden or stale actions | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Pending |
+| [01-03-01](01-03-PLAN.md) | 2 | Open scoped Browse and Installed lists and install from the live detail page | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts test/edge/handlers/plugin/browse.test.ts test/edge/register.test.ts` | Passed |
+| [01-03-02](01-03-PLAN.md) | 2 | Move all picker scenarios and the production replay to browser keys | `npm run check:features` | Passed |
+| [01-03-03](01-03-PLAN.md) | 2 | Keep hostile labels inert and prevent activation of hidden or stale actions | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Passed |
 | [01-04-01](01-04-PLAN.md) | 3 | Inspect the selected offer and admit only valid scope and layer choices | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Pending |
 | [01-04-02](01-04-PLAN.md) | 3 | Compare real installations, companion files and activation with typed commands | `npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature --name 'The browser installs&#124;A second install&#124;A pending declaration&#124;An installed server'` | Pending |
 | [01-04-03](01-04-PLAN.md) | 3 | Report partial outcomes and safely dismiss a busy browser | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Pending |
@@ -64,3 +64,4 @@ None planned. Record any behavior that cannot be automated as a verification gap
 ## Combined verification
 
 - Wave 1 at `2a5cf59ef`, Node v26.15.1 on macOS. `npm run check` with the canonical temporary directory exited 0. Cucumber passed 2,661 adapter and 249 built-in scenarios. The seven Linux-only hook cases skipped on macOS. The direct coverage report contains 408 records. Both old-picker opening frames still differ from the prototype as documented in 01-02-SUMMARY.md. Recheck after the replacement in 01-03.
+- Wave 2 at 6470251fe, Node v26.15.1 on macOS. The combined npm run check exited 0. Cucumber passed 2,682 adapter and 249 built-in scenarios with seven Linux-only skips. All 408 direct coverage records passed. See 01-03-SUMMARY.md for the 35 paired transitions.
