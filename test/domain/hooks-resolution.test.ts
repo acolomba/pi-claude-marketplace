@@ -2,7 +2,53 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { resolveHooks } from "../../extensions/pi-claude-marketplace/domain/hooks-resolution.ts";
+import {
+  httpHookHosts,
+  resolveHooks,
+} from "../../extensions/pi-claude-marketplace/domain/hooks-resolution.ts";
+
+test("HTTP hook hosts omit credentials, paths and default ports across events", () => {
+  // arrange
+  const hooks = {
+    Stop: [
+      {
+        hooks: [
+          { type: "http", url: "https://usr:pass@LOCALHOST:443/private?token=x#secret" },
+          { type: "command", command: "true", url: "http://localhost:1234/" },
+        ],
+      },
+      { hooks: [{ type: "http", url: "http://localhost:80/" }] },
+    ],
+    PreToolUse: [{ hooks: [{ type: "http", url: "http://[::1]:8443/check" }] }],
+  };
+
+  // act
+  const hosts = httpHookHosts(hooks);
+
+  // assert
+  assert.deepStrictEqual(hosts, ["localhost", "[::1]:8443"]);
+});
+
+test("HTTP hook hosts redact malformed legacy URLs and omit other protocols", () => {
+  // arrange
+  const hooks = {
+    Stop: [
+      {
+        hooks: [
+          { type: "http", url: "ftp://localhost:2121/private" },
+          { type: "http", url: "http://[broken/private" },
+          { type: "http", url: 42 },
+        ],
+      },
+    ],
+  };
+
+  // act
+  const hosts = httpHookHosts(hooks);
+
+  // assert
+  assert.deepStrictEqual(hosts, ["[redacted URL]"]);
+});
 
 function emptyResolution() {
   return {

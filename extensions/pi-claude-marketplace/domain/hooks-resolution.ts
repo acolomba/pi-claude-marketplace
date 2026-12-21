@@ -60,6 +60,27 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
   declaresHookModule?: boolean;
 }
 
+/** Lists distinct destinations of admitted HTTP hooks without retaining URL secrets. */
+export function httpHookHosts(config: HooksConfig): string[] {
+  const hosts = new Set<string>();
+  for (const group of Object.values(config).flat()) {
+    for (const handler of group.hooks) {
+      if (handler.type !== "http") {
+        continue;
+      }
+
+      const url = typeof handler.url === "string" ? URL.parse(handler.url) : null;
+      if (url === null) {
+        hosts.add("[redacted URL]");
+      } else if (url.protocol === "http:" || url.protocol === "https:") {
+        hosts.add(url.host);
+      }
+    }
+  }
+
+  return [...hosts];
+}
+
 function hasOrphanRewake(config: HooksConfig): boolean {
   for (const groups of Object.values(config)) {
     for (const group of groups) {

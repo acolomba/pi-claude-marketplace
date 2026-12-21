@@ -52,6 +52,7 @@ import {
   type DeclaredDependency,
 } from "../../domain/dependencies.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
+import { httpHookHosts } from "../../domain/hooks-resolution.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
@@ -1156,6 +1157,7 @@ async function previewFileAdvisories(
       readonly workflows: readonly string[];
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+    readonly hooksValue?: MaterializablePlugin["hooksValue"];
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
     readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
     readonly hooksEntryFormRefused?: true;
@@ -1171,6 +1173,7 @@ async function previewFileAdvisories(
     resolved.componentPaths.agents,
     workflows.discovered,
   );
+  const hosts = httpHookHosts(resolved.hooksValue ?? {}).sort(compareComponentNames);
   return {
     workflows: workflows.names,
     notes: [
@@ -1185,6 +1188,7 @@ async function previewFileAdvisories(
       ...distinctMatchers(resolved.hookMatcherMismatches).map((hook) =>
         hookMatcherMismatchText(hook),
       ),
+      ...(hosts.length === 0 ? [] : [`HTTP hook hosts: ${hosts.map(forMessage).join(", ")}`]),
     ],
   };
 }

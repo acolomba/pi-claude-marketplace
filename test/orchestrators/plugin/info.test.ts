@@ -12651,6 +12651,42 @@ test("info keeps an earlier partial installation when the current hooks are supp
   });
 });
 
+for (const { plugin, seed } of [
+  { plugin: "p", seed: seedInstalledHooksPlugin },
+  { plugin: "gplug", seed: seedInstalledGitHooksPlugin },
+]) {
+  test(`info shows the current HTTP host and keeps the earlier partial installation of ${plugin}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seed(
+        home,
+        cwd,
+        { PreToolUse: [{ hooks: [{ type: "http", url: "https://LOCALHOST:8443/private" }] }] },
+        ["hooks"],
+      );
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath, "utf8");
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin, scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            `  ◉ ${plugin} v1.0.0 (partially-installed) {unsupported hooks}`,
+            `    skills: ${plugin}-skill`,
+            "    note: HTTP hook hosts: localhost:8443",
+          ].join("\n"),
+        },
+      ]);
+      assert.strictEqual(await readFile(statePath, "utf8"), before);
+    });
+  });
+}
+
 test("INFO-05 / NFR-5: info on an installed git plugin with no cached clone notes no hook and clones nothing", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
