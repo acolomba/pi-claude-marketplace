@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { describe, test, type TestContext } from "node:test";
 
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
 import {
+  type HandlerExecutor,
   hookDedupeKey,
   routeHookHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts";
@@ -13,8 +17,9 @@ import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/br
 import { RUNNABLE_HANDLER_TYPES } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { makeCtx } from "../../platform/mock-pi.ts";
 
-import type { dispatchHookExec } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { RunnableHandlerType } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
@@ -73,11 +78,21 @@ function observeHookDebug(t: TestContext): () => string[] {
 }
 
 describe("routeHookHandler", () => {
-  test("keeps HTTP outside the runnable handler set", async (t) => {
+  test("returns the HTTP endpoint's decision when no executor is given", async (t) => {
     // arrange
-    const readDiagnostics = observeHookDebug(t);
-    const entry = routingEntry("guard", { type: "http", url: "http://127.0.0.1/" });
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "ctx" });
+    const { cwd } = await createHermeticEnvironment(t, "router-http-");
+    const server = createServer((request, response) => {
+      request.resume();
+      response.end('{"decision":"block","reason":"denied by guard"}');
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server[Symbol.asyncDispose]());
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/`;
+    const entry = routingEntry("guard", { type: "http", url });
+    const ctx = { ...makeCtx(cwd).ctx, sessionManager: SessionManager.inMemory(cwd) };
 
     // act
     const routed = await routeHookHandler(
@@ -89,11 +104,7 @@ describe("routeHookHandler", () => {
     );
 
     // assert
-    assert.deepStrictEqual(routed, { kind: "noop" });
-    assert.deepStrictEqual(readDiagnostics(), [
-      '[hooks] routeHookHandler: no executor for handler type "http" on guard/PreToolUse; skipping',
-    ]);
-    verify(ctx);
+    assert.deepStrictEqual(routed, { kind: "block", reason: "denied by guard" });
   });
 
   for (const { outcome, result } of [
@@ -119,10 +130,13 @@ describe("routeHookHandler", () => {
       const ctx = mock<ExtensionContext>({ name: "ctx" });
       const pi = mock<ExtensionAPI>({ name: "pi" });
       const runtime = createHooksRuntime();
-      const command = t.mock.fn<typeof dispatchHookExec>(() => Promise.resolve(result));
+      const command = t.mock.fn<HandlerExecutor>(() => Promise.resolve(result));
 
       // act
-      const routed = await routeHookHandler(entry, event, ctx, pi, runtime, { command });
+      const routed = await routeHookHandler(entry, event, ctx, pi, runtime, {
+        command,
+        http: () => assert.fail("unexpected HTTP dispatch"),
+      });
 
       // assert
       assert.strictEqual(routed, result);
@@ -140,7 +154,7 @@ describe("routeHookHandler", () => {
       // arrange
       const ran: string[] = [];
       const recordAs =
-        (name: string): typeof dispatchHookExec =>
+        (name: string): HandlerExecutor =>
         () => {
           ran.push(name);
           return Promise.resolve({ kind: "noop" });
@@ -148,8 +162,12 @@ describe("routeHookHandler", () => {
 
       const executors = {
         command: recordAs("command"),
-      } satisfies Record<RunnableHandlerType, typeof dispatchHookExec>;
-      const entry = routingEntry("typed-plugin", { type, command: "guard" });
+        http: recordAs("http"),
+      } satisfies Record<RunnableHandlerType, HandlerExecutor>;
+      const entry = routingEntry(
+        "typed-plugin",
+        type === "command" ? { type, command: "guard" } : { type, url: "http://127.0.0.1/" },
+      );
 
       // act
       await routeHookHandler(
@@ -171,7 +189,7 @@ describe("routeHookHandler", () => {
     const readDiagnostics = observeHookDebug(t);
     const entry = routingEntry("prompt-plugin", { type: "prompt", prompt: "Is this safe?" });
     const ctx = mock<ExtensionContext>({ name: "ctx" });
-    const command = t.mock.fn<typeof dispatchHookExec>(() => Promise.resolve({ kind: "noop" }));
+    const command = t.mock.fn<HandlerExecutor>(() => Promise.resolve({ kind: "noop" }));
 
     // act
     const routed = await routeHookHandler(
@@ -180,7 +198,7 @@ describe("routeHookHandler", () => {
       ctx,
       undefined,
       createHooksRuntime(),
-      { command },
+      { command, http: () => assert.fail("unexpected HTTP dispatch") },
     );
 
     // assert
@@ -219,6 +237,29 @@ describe("routeHookHandler", () => {
 });
 
 describe("hookDedupeKey", () => {
+  for (const { fields, key } of [
+    { fields: {}, key: '["/plugins/demo","http","http://LOCALHOST:80/guard?q=%41",""]' },
+    {
+      fields: { if: "Bash(ls)", headers: { "X-Check": "last" }, timeout: 5 },
+      key: '["/plugins/demo","http","http://LOCALHOST:80/guard?q=%41","Bash(ls)"]',
+    },
+  ]) {
+    test(`keys HTTP by root, type, raw URL and condition with ${JSON.stringify(fields)}`, () => {
+      // arrange
+      const entry = routingEntry("demo", {
+        type: "http",
+        url: "http://LOCALHOST:80/guard?q=%41",
+        ...fields,
+      });
+
+      // act
+      const dedupeKey = hookDedupeKey(entry);
+
+      // assert
+      assert.strictEqual(dedupeKey, key);
+    });
+  }
+
   for (const { fields, key } of [
     {
       fields: {},

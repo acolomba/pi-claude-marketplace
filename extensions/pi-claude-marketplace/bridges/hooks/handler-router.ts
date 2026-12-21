@@ -27,7 +27,8 @@ import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
-type HandlerExecutor = (
+/** Runs one matched declaration with the event and current hook runtime. */
+export type HandlerExecutor = (
   entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
@@ -62,11 +63,12 @@ const HTTP_PORTS: HttpPorts = {
   proxyEnv: process.env,
 };
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "http", HandlerSpec>> = {
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
   http: {
     execute: dispatchHttpHook(HTTP_PORTS),
-    dedupeKey: commandDedupeKey,
+    dedupeKey: ({ resolvedSource, handlerDecl }) =>
+      JSON.stringify([resolvedSource, handlerDecl.type, handlerDecl.url, handlerDecl.if ?? ""]),
   },
 };
 
@@ -89,7 +91,7 @@ export function routeHookHandler(
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
   runtime: HooksRuntime,
-  executors?: Readonly<Record<RunnableHandlerType, typeof dispatchHookExec>>,
+  executors?: Readonly<Record<RunnableHandlerType, HandlerExecutor>>,
 ): Promise<HookExecResult> {
   const type = entry.handlerDecl.type;
   if (!isRunnable(type)) {

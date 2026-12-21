@@ -44,7 +44,10 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
 };
 
 /** The handler types that this extension runs (HTYP-01). */
-export const RUNNABLE_HANDLER_TYPES = ["command"] as const satisfies readonly ClaudeHandlerType[];
+export const RUNNABLE_HANDLER_TYPES = [
+  "command",
+  "http",
+] as const satisfies readonly ClaudeHandlerType[];
 
 /** A hook handler type that this extension runs. */
 export type RunnableHandlerType = (typeof RUNNABLE_HANDLER_TYPES)[number];

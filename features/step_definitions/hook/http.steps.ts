@@ -46,12 +46,33 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     const server = this.httpHookServer;
     assert.ok(server, "no step started the http hook server");
-    const rows = server.requests.map(({ method, path, headers, bytes }) => [
-      method,
-      path,
-      JSON.stringify(headers).replaceAll(new URL(server.origin).host, "{http hook host}"),
-      projectTokens("text", bytes.toString("utf8"), this.tokens),
-    ]);
+    const tools = new Map<string, string>();
+    let session: string | undefined;
+    const rows = server.requests.map(({ method, path, headers, bytes }) => {
+      assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
+      const projectedHeaders = { ...headers, "content-length": ["{body bytes}"] };
+      const body = projectTokens("text", bytes.toString("utf8"), this.tokens)
+        .replace(/"session_id":"([0-9a-f-]{36})"/u, (field: string, id: string) => {
+          session ??= id;
+          return id === session ? '"session_id":"{session id}"' : field;
+        })
+        .replace(/"tool_use_id":"(tool:[^"]+)"/u, (_field: string, id: string) => {
+          if (!tools.has(id)) {
+            tools.set(id, `{tool use ${tools.size + 1}}`);
+          }
+
+          return `"tool_use_id":"${tools.get(id)}"`;
+        });
+      return [
+        method,
+        path,
+        JSON.stringify(projectedHeaders).replaceAll(
+          new URL(server.origin).host,
+          "{http hook host}",
+        ),
+        body,
+      ];
+    });
     assert.deepStrictEqual([["method", "path and query", "headers", "body"], ...rows], table.raw());
   },
 );
