@@ -961,7 +961,7 @@ export class PluginBrowser {
         "Will uninstall:",
         "  " + id(plugin),
         "Any plugins that require this plugin will be disabled on the next load.",
-        "Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from both Base and Local.",
+        "Leave unused dependency installations in place.",
         "Reload after removal to update the active session.",
       );
     }

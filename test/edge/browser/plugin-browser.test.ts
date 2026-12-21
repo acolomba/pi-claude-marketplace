@@ -393,6 +393,8 @@ test("defaults removal to Cancel and retains the other installation after confir
   const remaining = await view.press(enter, "\t", left, right, enter);
   // assert
   assert.match(question, /Project \/ Base · fmt[\s\S]*Will uninstall:\nfmt@tools/u);
+  assert.match(question, /Leave unused dependency installations in place\.\nReload after removal/u);
+  assert.doesNotMatch(question, /Prune unused/u);
   assert.match(cancelled, /Configuration: Base\n❯ Uninstall/u);
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
@@ -879,7 +881,11 @@ test("selects the Local declaration when both configurations declare an installa
 
 test("scrolls the removal warning while Cancel remains selected", async () => {
   // arrange
-  const view = setup([market([installed()])]);
+  const name = "formatter-for-project-configuration-files-v1";
+  const view = setup([market([installed({ name })])], {
+    perform: () =>
+      Promise.resolve(outcome({ info: { name, status: "available", componentsResolved: false } })),
+  });
   view.terminal.columns = 60;
   view.terminal.rows = 20;
 
