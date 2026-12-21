@@ -989,9 +989,9 @@ Each plugin's skills share a limit of 1,024 hooks and 16,384 matcher characters 
 
 #### Install and info
 
-A `hooks` value that is not a map registers nothing. Install reports the parser's reason, for example `[watch] hooks: must be object`. An unknown event or one of the four excluded events loses only its own entry. Install names the events together, for example `[watch] hooks: Notification, "FooEvent" hooks do not run from a skill`. Neither case makes the plugin partial (D-RG10-04, `features/skill/frontmatter.feature:470`, `features/skill/frontmatter.feature:454`, `features/skill/hooks.feature:773`).
+A `hooks` value that is not a map registers nothing. Install reports the parser's reason, for example `[watch] hooks: must be object`. An unknown event or one of the four excluded events loses only its own entry. Install names the events together, for example `[watch] hooks: Notification, "FooEvent" hooks do not run from a skill`. Neither case makes the plugin partial (D-RG10-04, `features/skill/frontmatter.feature:470`, `features/skill/frontmatter.feature:454`, `features/skill/hooks.feature:790`).
 
-A skill hook that Claude Code would run but Pi cannot run makes the plugin partially available. Install, reinstall and update then need `--partial`. The hook breakdown in `info` lists the dropped skill hooks only (D-RG10-05, `features/skill/hooks.feature:703`, `features/skill/hooks.feature:752`, `features/skill/hooks.feature:725`).
+A skill hook that Claude Code would run but Pi cannot run makes the plugin partially available. Install, reinstall and update then need `--partial`. The hook breakdown in `info` lists the dropped skill hooks only (D-RG10-05, `features/skill/hooks.feature:703`, `features/skill/hooks.feature:769`, `features/skill/hooks.feature:742`). Hooks on a skill with `context: fork` never run and do not require `--partial` (`features/skill/hooks.feature:725`).
 
 #### Differences from Claude Code
 
