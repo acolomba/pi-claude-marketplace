@@ -241,6 +241,13 @@ const controls = [
     find: " Pending  Messages (1)  Settings",
     line: 1,
   },
+  {
+    due: 2,
+    label: "Pending, Messages (2), Settings",
+    find: " Pending  Messages (2)  Settings",
+    line: 1,
+  },
+  { due: 3, label: "Messages (2)", find: "  Messages (2)", line: 1 },
   { due: 3, label: "Messages (1)", find: "  Messages (1)", line: 1 },
   { due: 2, label: "Compact tab count", find: "/6 ›", replacement: "/3 ›", line: 1 },
   { due: 2, label: "Type to search", find: " · type to search", line: -2 },
@@ -313,6 +320,8 @@ const hiddenRows = [
   [4, "    [ ] Map model (Claude to Pi)"],
   [5, "    Update now"],
   [5, "    Reinstall"],
+  [5, "    [ ] Keep data"],
+  [5, "    [x] Prune unused dependencies"],
   [5, "    Update plugins"],
   [5, "    Reinstall plugins"],
   [2, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
@@ -795,6 +804,38 @@ async function record(side, step, index, reference, host) {
   return result;
 }
 
+function checkStop(frame, label, phase) {
+  assert.ok(phase < 5, "expired removal controls");
+  const lines = frame.rows.map(rowText);
+  assert.equal(lines[3], "  ‹ Uninstall · app");
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("  ❯ ")),
+    ["  ❯ " + label],
+    "unexpected target",
+  );
+}
+
+async function removalStops(folder, scenario, index, pair, host, original, report) {
+  const step = { name: "Down", text: "\x1b[B" };
+  let frame = original;
+  const stops = [];
+  for (const [n, label] of ["[ ] Keep data", "[x] Prune unused dependencies"].entries()) {
+    checkStop(frame.normalized, label, scenario.phase);
+    stops.push({ decision, control: label, due: 5, frame });
+    frame = await record(pair.expected, step, index, true, host);
+    await save(folder, index + "-arrow-" + n, frame);
+    assert.equal(checkTransition(frame, step, index, true), undefined);
+  }
+
+  checkStop(frame.normalized, "Uninstall", scenario.phase);
+  report.arrows = {
+    index,
+    stops: stops.map(({ frame, ...rest }) => ({ ...rest, input: frame.input })),
+    destination: "Uninstall",
+  };
+  return frame;
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -814,6 +855,16 @@ async function live(folder, scenario, pair, report) {
       record(actual, step, index, false, rightHost),
     ]);
     await pairEvidence(folder, index, a, b);
+    if (
+      scenario.id.startsWith("M3") &&
+      step.name === "Enter" &&
+      scenario.events[index - 1].name === "Up"
+    ) {
+      assert.equal(checkTransition(a, step, index, true), undefined);
+      const end = await removalStops(folder, scenario, index, pair, leftHost, a, report);
+      a.normalized = end.normalized;
+    }
+
     left.push(a);
     right.push(b);
     const result = compareStep(scenario, index, left, right);
@@ -1025,12 +1076,19 @@ async function runGroup(queue, run) {
 async function runCases(root, source, id) {
   const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
   checkMatrix(cases, matrix);
-  const selected = id === undefined ? matrix : matrix.filter((c) => cellId(c) === id);
-  if (id && !selected.length) {
-    for (const scenario of cases.filter((c) => c.id === id)) {
-      selected.push(...journeys(scenario, false));
-    }
-  }
+  const selected =
+    id === undefined
+      ? matrix
+      : id.split(",").map((name) => {
+          const cell = matrix.find((c) => cellId(c) === name);
+          if (cell) {
+            return cell;
+          }
+
+          const scenario = cases.find((c) => c.id === name);
+          assert.ok(scenario, "unknown case " + name);
+          return journeys(scenario, false).next().value;
+        });
 
   assert.ok(selected.length, "unknown or empty browser case selection");
   const phase = await currentPhase();
@@ -1402,6 +1460,15 @@ if (mode === "--negative") {
       () => checkMatrix(cases, matrix.with(0, { ...matrix[0], events: matrix[0].events.slice(1) })),
       /missing transition/,
     );
+  });
+  test("removal arrows cannot cross a visible action or an expired stop", () => {
+    const frame = {
+      rows: ["", "", "", "  ‹ Uninstall · app", "  ❯ Uninstall"].map((line) => ({
+        cells: [...line].map((c) => [c]),
+      })),
+    };
+    assert.throws(() => checkStop(frame, "[ ] Keep data", 1), /unexpected target/);
+    assert.throws(() => checkStop(frame, "Uninstall", 5), /expired/);
   });
   test("every visual route has a complete replay matrix", () => {
     for (const [group, count] of Object.entries({ E: 5, C: 7, I: 10, R: 10, K: 9, M: 3 })) {

@@ -414,7 +414,7 @@ export class PluginBrowser {
 
     const targets = this.targets(p);
     if (targets.length && (p.installed || p.status === "available")) {
-      const label = p.installed ? "Install in " + caption(at(targets, 0)) : "Install";
+      const label = p.installed ? "Install in " + caption(at(targets, 0)) + " scope" : "Install";
       items.push(this.operation(detail, "install", label, targets));
     }
 
@@ -441,6 +441,8 @@ export class PluginBrowser {
         };
         if (operation === "install") {
           this.inspectOffer(form);
+        } else if (operation !== "uninstall" && detail.plugin.layer !== " (Base, Local)") {
+          this.submit(form);
         } else {
           this.push(form);
         }
@@ -493,6 +495,11 @@ export class PluginBrowser {
         m.layer === " (Local)",
     );
   }
+  private chooseLayer(form: Form): boolean {
+    return form.operation === "install"
+      ? !this.localOnly(form)
+      : form.detail.plugin.layer === " (Base, Local)";
+  }
   private formItems(form: Form): Item[] {
     const { operation, scope, scopes } = form;
     const items: Item[] = [];
@@ -507,7 +514,7 @@ export class PluginBrowser {
       });
     }
 
-    if (operation === "install" && !this.localOnly(form)) {
+    if (this.chooseLayer(form)) {
       items.push({
         label: "Configuration: " + choice("Base", !form.local) + "  " + choice("Local", form.local),
         choice: true,
@@ -566,7 +573,7 @@ export class PluginBrowser {
     const selection = {
       ...keyFor(detail.plugin, operation),
       scope,
-      local: form.local || this.localOnly(form),
+      local: form.local || (operation === "install" && this.localOnly(form)),
     };
     this.writing = true;
     this.pending = this.mutate(selection, form).finally(() => {
@@ -601,10 +608,8 @@ export class PluginBrowser {
 
     this.reload ||= result.reload;
     const other = this.find(detail.plugin, selection.scope === "project" ? "user" : "project");
-    const where =
-      operation === "install" && other?.installed
-        ? " in " + caption(selection.scope) + " scope"
-        : "";
+    const preposition = operation === "uninstall" ? " from " : " in ";
+    const where = other?.installed ? preposition + caption(selection.scope) + " scope" : "";
     const prefix = result.declaration ? "✓ " : "⊘ ";
     const summary = result.success
       ? "✓ " + past[operation] + " " + clean(selection.plugin) + where + "."
@@ -635,8 +640,10 @@ export class PluginBrowser {
     success: boolean,
     inspected: Detail,
   ): void {
-    const original = this.stack.find((entry) => entry.page.kind === "detail")?.page as
-      Detail | undefined;
+    const original =
+      this.page.kind === "detail"
+        ? this.page
+        : this.stack.find((entry) => entry.page.kind === "detail")?.page;
     const root = at(this.stack, 0);
     const before = currentRows(this.markets, this.tab === 1)[root.cursor];
     this.items = [];
@@ -651,7 +658,7 @@ export class PluginBrowser {
       root.cursor = index;
     }
 
-    if (!original) {
+    if (original?.kind !== "detail") {
       return;
     }
 
@@ -725,7 +732,6 @@ export class PluginBrowser {
   private toggle(p: PluginEntry): void {
     this.push({ kind: "document", lines: [] });
     this.inspect(p, (detail) => {
-      this.position = newPosition(detail);
       this.submit({
         kind: "form",
         detail,
@@ -748,9 +754,13 @@ export class PluginBrowser {
       end: Infinity,
     };
     const delta = deltas[key] ?? 0;
-    if (this.page.kind === "document" || (this.infoSize && Math.abs(delta) === step)) {
+    if (
+      this.page.kind === "document" ||
+      this.page.kind === "remove" ||
+      (this.infoSize && Math.abs(delta) === step)
+    ) {
       pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
-    } else if (this.page.kind !== "remove") {
+    } else {
       pos.cursor = Math.max(0, Math.min(this.items.length - 1, pos.cursor + delta));
     }
   }
@@ -857,8 +867,11 @@ export class PluginBrowser {
       fixed.push("    Scope: " + scopeNames[form.scope]);
     }
 
-    if (form.operation !== "install" || this.localOnly(form)) {
-      fixed.push("    Configuration: " + (form.local || this.localOnly(form) ? "Local" : "Base"));
+    if (!this.chooseLayer(form)) {
+      fixed.push(
+        "    Configuration: " +
+          (form.local || (form.operation === "install" && this.localOnly(form)) ? "Local" : "Base"),
+      );
     }
 
     const buttons = this.buttons();
@@ -896,6 +909,51 @@ export class PluginBrowser {
       );
     });
   }
+  private removal(form: Form, room: number): string[] {
+    const plugin = form.detail.plugin;
+    const lines = [
+      caption(form.scope) + (form.local ? " / Local · " : " / Base · ") + clean(plugin.name),
+      form.scope === "project"
+        ? "Applies to this repository. User installations are unchanged."
+        : "Applies to all projects using this User installation. Project installations are unchanged.",
+    ];
+    if (plugin.layer === " (Base, Local)") {
+      lines.push(
+        "Remove only this declaration. The other configuration still declares this plugin\u003b its installation and saved data remain. Pruning is skipped.",
+        "Will retain:",
+        "  " + id(plugin),
+      );
+    } else {
+      lines.push(
+        "Delete saved plugin data.",
+        "Will uninstall:",
+        "  " + id(plugin),
+        "Any plugins that require this plugin will be disabled on the next load.",
+        "Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from both Base and Local.",
+        "Reload after removal to update the active session.",
+      );
+    }
+
+    const rows = lines.flatMap((line) => wrapTextWithAnsi(line, this.width - 9));
+    this.documentEnd = Math.max(0, rows.length - room);
+    const offset = Math.min(this.position.offset, this.documentEnd);
+    this.position.offset = offset;
+    if (!this.documentEnd) {
+      return rows.map((line) => "    " + line);
+    }
+
+    this.infoSize = room;
+    this.range =
+      String(offset + 1) + "\u2013" + String(offset + room) + " of " + String(rows.length);
+    const size = Math.max(1, Math.floor(((room - 2) * room) / rows.length));
+    const start = 1 + Math.round((offset / this.documentEnd) * (room - 2 - size));
+    return rows.slice(offset, offset + room).map((line, i) => {
+      const middle = i === room - 1 ? "↓" : "│";
+      const track = i === 0 ? "↑" : middle;
+      const bar = i >= start && i < start + size ? "┃" : this.options.theme.fg("dim", track);
+      return "    " + line + " ".repeat(this.width - 8 - visibleWidth(line)) + bar;
+    });
+  }
   private body(page: Page, space: number): string[] {
     switch (page.kind) {
       case "root":
@@ -927,7 +985,7 @@ export class PluginBrowser {
         const confirm = this.position.cursor === 1;
         const theme = this.options.theme;
         return [
-          "    Uninstall " + id(page.detail.plugin) + " [" + page.scope + "].",
+          ...this.removal(page, space - 2),
           "",
           "   " +
             (confirm ? " Cancel " : theme.inverse(" Cancel ")) +
@@ -1012,11 +1070,7 @@ export class PluginBrowser {
     const wide = this.width >= 70;
     const arrows = wide ? "↑ ↓ navigate" : "↑↓ move";
     const current = this.items[this.position.cursor];
-    if (this.page.kind === "remove") {
-      return "";
-    }
-
-    if (!current) {
+    if (!current || this.page.kind === "remove") {
       if (!this.infoSize) {
         return "";
       }
