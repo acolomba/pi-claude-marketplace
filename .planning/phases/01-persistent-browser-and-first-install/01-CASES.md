@@ -1,6 +1,6 @@
 # Phase 1 browser cases and evidence contract
 
-These are planned checks. COVERED in the source audit means a plan owns the work. Record actual red and green results during execution. The December 17 comparison and spike tests are design inputs only.
+COVERED in the source audit identifies the plan that owns each check. The replay and production evidence below record execution results. The December 17 comparison and spike tests are design inputs only.
 
 ## Execution rules for every plan
 
@@ -116,7 +116,7 @@ R2–R8, R10 and K7–K9 use the shared reference prefix and compare the next re
 
 | ID | Scenario title | Initial facts, keys and observable result |
 | --- | --- | --- |
-| M1 | The installed detail keeps its scoped actions | Seed enabled fmt@extras in Project and disabled app@tools in User. B → T → D(each) → Back. Read. Enabled actions include Disable, Uninstall and Info. Disabled exposes Enable and Info with the correct scope. |
+| M1 | The installed detail keeps its scoped actions | Seed enabled lint@extras in Project and disabled app@tools in User. B → T → D(each) → Back. Read. Enabled actions include Disable, Uninstall and Info. Disabled exposes Enable and Info with the correct scope. |
 | M2 | Changing an installed plugin acts on its own record | X → T → D → existing Disable or Enable action → Back. For each direction assert typed-equivalent write, scoped refresh and no accidental install. Use an unambiguous single declaration. |
 | M3 | Leaving the removal question preserves the installation | X → T → D → Uninstall → cancel first → Back. Cancel. In the separate scenario “Removing one installed plugin leaves its other scope intact” exercise the existing confirmed path against an isolated two-scope seed. Verify exact typed effect and return to the surviving list. |
 
@@ -211,7 +211,7 @@ The prohibition review keeps product-specific safety and disclosure constraints 
 
 ## Replay findings for 01-05
 
-Acceptance remains blocked. The run used Node v26.15.1 and Pi 1.9.1. The production revision was `2f8e2e111`. The driver was the worktree change committed in `925a081a3`. A formatter required the en dash in the Info range to use a Unicode escape. The two literals have identical values. The subsequent change in `18e515e58` affects only the self-test and negative-control reports. The production extension and prototype stayed unchanged.
+The first sweep stopped at a decision checkpoint. This section preserves that baseline. The run used Node v26.15.1 and Pi 1.9.1. The production revision was `2f8e2e111`. The driver was the worktree change committed in `925a081a3`. A formatter required the en dash in the Info range to use a Unicode escape. The two literals have identical values. The subsequent change in `18e515e58` affects only the self-test and negative-control reports. The production extension and prototype stayed unchanged.
 
 ### V1 controls
 
@@ -257,9 +257,9 @@ These examples failed on the same input at every size. The two indexes are zero-
 | Up | 3 / 9 | `I8-user-base`, `I2-user-local`, `I8-project-base`, `I2-project-local`, `I3`, `I4`, `I6`, `R5-local`, `K1` | 144 |
 | Down | 3 / 9 | `C4`, `M3`, `M3-confirm` | 48 |
 
-### Differences that need the owning browser plans
+### First differences in the initial sweep
 
-These are failures. None authorizes a new allowance. The first differing cell can move with wrapping. Read the raw pair, the staged comparison and the input together.
+These failures blocked the initial sweep. None authorizes a new allowance. The first differing cell can move with wrapping. Read the raw pair, the staged comparison and the input together.
 
 | Example to reproduce with `--case` | First unresolved behavior | Owning work |
 | --- | --- | --- |
@@ -277,4 +277,35 @@ A shortcut that lands on a hidden control needs a comparison rule that preserves
 
 The initial browser checks ran with `npm run test:cucumber:profile -- --profile PROFILE features/plugin/browse.feature --parallel 2 --format message:REPORT --format summary`. Adapter passed all 77 scenarios and 1,528 steps. Builtin passed both selected scenarios and 31 steps. The two selected titles are I10 and R6. The messages are in the worktree's ignored `.gsd/tdd-evidence/01-05/{adapter,builtin}.ndjson`. The separate `npm run test:tui -- .gsd/tdd-evidence/01-05/production` run passed I1 in both themes, including Project files, active terminal input and unchanged User files.
 
-The `productionOnly` field names the part of each fixture that needs public evidence. A1 through A6 have no reference parser. The reference does not prove corrupt file handling, unsafe text rejection, conflicting sources, pending declarations, MCP activation, dependency diagnostics, failed writes, locking, interleaved operations, delayed responses or host reload. A passing shared prefix proves only the compared transitions. The V3 branch and negative-evidence audit is pending. No requirement is closed by this record.
+The `productionOnly` field names the part of each fixture that needs public evidence. A1 through A6 have no reference parser. The reference does not prove corrupt file handling, unsafe text rejection, conflicting sources, pending declarations, MCP activation, dependency diagnostics, failed writes, locking, interleaved operations, delayed responses or host reload. A passing shared prefix proves only the compared transitions. The initial run did not include the V3 branch and negative-evidence audit.
+
+## Paired replay after D-PBT-04
+
+The reference stayed at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Run `node scripts/tui-scenarios.mjs` to replay 39 parsed Gherkin examples on that archive alone. An optional title expression narrows the selection. For example, `node scripts/tui-scenarios.mjs '^Changing an installed|^Space changes'` selects M2. The tests read the offers, market scopes, configuration layers, installed copies, enablement and display text from the feature steps. The runner checks ordered rows, selected actions, sizes and exits. It refuses an empty selection and expires the interim layout at Phase 2. V2 checks every cell independently.
+
+Use `export TMPDIR=$(realpath "$TMPDIR")` before terminal runs. Run the same examples with `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2 --name 'EXPRESSION'`. Replace `EXPRESSION` with the same title expression. Cucumber checks actual files, typed results, concurrency and reload. The temporary report names below are under `.gsd/tdd-evidence/01-05/`. They are local evidence. Reproduce them with `--format message:PATH.ndjson --format junit:PATH.xml --format summary`.
+
+| Area and cases | First failing observation on Pi | Resolution and checks |
+| --- | --- | --- |
+| Installed, M1, M2, M2-space, M3, M3-confirm, C2, C4, R10 | Both M2 cases passed on the pin. Pi opened a second form with a fixed scope and layer. Space omitted Project from the result. The expanded run also caught the shortened second-scope label, missing removal consequences and unscoped removal result. | `69f63b0f4` and `af2cd4339`. TUI-S37, S51, S74 and S76 apply. Both homes have an enabled Project and User copy before M2. Enter and Space each change only the selected copy. `redm` failed 2 of 2 and `reda` failed 5 of 7. The seven shared examples passed on the pin. `greena` passed 8 scenarios and 163 steps, including the real no-op. |
+| Catalog, C1, C3, C5, C6 and C7 | C3 and C6 passed on the pin. Pi omitted the plugin count from the action, omitted the autoupdate field and put Components before the description. Both failed at the row assertion in `redc`. | `3040969e7` restores the order, count, actual setting and wrapping. `greenc2` passed 11 scenarios and 247 steps. C5 and C7 exercise raw untrusted data only in Pi. The pin receives the neutral equivalent of the C7 control-only label. |
+| Installation, I1 through I10, K1 and R5 | All 13 shared target, MCP and cancel examples passed on the pin. Pi failed 2 of 19 in `redi`. It put Commands and MCP servers before Skills. | `41e740038` puts Skills first as in the pinned support fixtures. `greeni` passed 19 scenarios and 385 steps. I4 compares the shared form before a scope change. Only Pi reads the other source and must display its version, description and components before writing. |
+| Entry, navigation, resize and burst | The initial reference-only adapter used marketplace insertion order for the two offers. The fixture now supplies Project before User, as in E2 and K3. | E1 to E3, E5, C7, K3 to K5 and the R1 prefix added 15 passing examples. R1 compares the synchronous path in V2. The public case sends the double confirmation and counts the real write. K4 checks Enter and Up while hidden and the recovered form. K5 checks both the key release and secondary mouse event. |
+
+### Exact interim differences
+
+The original identical-input traces remain in the initial sweep above. Home selects the first editable choice. On a two-choice form, Down then selects Configuration. End selects Install. End then Up on an eligible installed detail selects the other scope. End selects Info for C4. These paths send identical bytes to both terminals. A different destination fails before the next key.
+
+Only M3 and M3-confirm use extra reference inputs. Enter opens the Uninstall form with focus on `[ ] Keep data` on the pin. Two Down keys must reach `[x] Prune unused dependencies` and then `Uninstall`, with exactly one focus mark and the original title. The comparison retains the first frame as `N-expected.json`, the two inputs and frames in `N-arrow-0.json` and `N-arrow-1.json`, and the stop log in `run.json`. The destination is compared before Enter. Cancel, confirmation, scope, result and dispatch have no exemption. This path expires at Phase 5.
+
+The control table above governs the other changes. In particular, removing the selection checkbox also removes the four-column gutter beside installed catalog entries. Omitting Partial and Map model frees room for offer text on short forms, including the C6 description and the I10 support rows. These adjustments expire at Phase 4. Omitting Reinstall leaves room for the gap above installed components at 60×20 until Phase 5. The checks require the specific source rows, sizes and displacements. Any other difference fails the cell comparison.
+
+### V1 and V2 results after the corrections
+
+Node v26.15.1, commit `e40e9dbdd`, 2026-12-21. The commands below ran in this worktree. Directory names are relative to the canonical temporary directory. They identify local diagnostics and change on each run.
+
+- `node scripts/tui-reference.mjs --probe` passed the wrapper, fresh scoped result and live empty and populated checks. The archive checks the bytes of the seven pinned runtime files. The only link into the checkout is for the locked dependencies. `node scripts/tui-scenarios.mjs` passed all 39 shared examples on the pin.
+- `node scripts/tui-compare.mjs --self-test` passed five checks, including 25 control frames in `pi-tui-compare-YoowCf`. Separate `--negative focus`, `--negative control` and `--negative missing-transition` runs each returned 1. The saved pairs show the missing marker at 7:3 in `pi-tui-compare-lp6Vmv`, the changed E at 39:33 in `pi-tui-compare-TaUuwp` and 11 of 12 frames in `pi-tui-compare-4UFUdC`. Both sides retained the input and screen for each fault.
+- `node scripts/tui-compare.mjs --all` returned 0. `pi-tui-compare-vVYfa6/matrix.json` records 1,051 passing runs, 66 visual examples and 8,820 paired transitions. A second pass over the files verified the set of case, size and theme combinations, distinct homes, commands, input bytes, resizes and dimensions on both sides. All 1,868 pairs without staged differences matched. The remaining 6,952 matched with only the exact dispositions above. Their logs identify 15,868 individual changes due in Phase 2, 1,500 in Phase 3, 7,736 in Phase 4, 2,888 in Phase 5, 2,774 in Phase 6 and 6,952 in Phase 8. A pair can have several changes. All 64 extra Down frames belonged to M3 and M3-confirm. There were no unresolved differences or missing transitions.
+
+The first corrected sweep at `41e740038` passed 1,042 runs. Eight frames still showed Working… and one still showed the editor. The driver tests in `a0ba48caa` and fix in `548bf73e2` require a complete redraw and settled result. All nine then passed. Subsequent partial sweeps exposed slow startup, an early fixture read and a 10-second timeout on three real installs. `ed47554c8`, `50ec3f071` and `e40e9dbdd` allow more time for startup and Enter, verify the requested marketplace, scope and status, and limit paired workers to four. Pi can repaint only the scope on the second install. The driver rejects the previous scope and accepts that partial repaint only after the whole frame arrives. The 34 transitions in the affected install runs passed before the final sweep. None of the partial runs contributes to the final counts.
