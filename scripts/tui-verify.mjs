@@ -1,11 +1,16 @@
 /** @fileoverview Replays the local marketplace and browser journeys with visual artifacts. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { choosePickerRow, currentPickerScreen, openPicker } from "../features/lib/plugin-picker.ts";
+import {
+  cancelPicker,
+  choosePickerRow,
+  currentPickerScreen,
+  openPicker,
+} from "../features/lib/plugin-picker.ts";
 import { captureTui } from "../features/lib/tui-capture.ts";
 import { startTuiFixture } from "../features/lib/tui-fixture.ts";
 import { readTextIfPresent } from "../features/lib/turn-records.ts";
@@ -75,13 +80,48 @@ async function verify(theme) {
     );
     await capture("scope-80x24");
     await choosePickerRow(tui, "Project");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.trim() === "● lint v2.0.0 (installed)"),
-      20_000,
-      "installed notice",
+    const screen = currentPickerScreen(tui);
+    assert.equal(screen.title, "Install lint@inspection-tools [project/base]");
+    assert.deepStrictEqual(
+      screen.rows.filter((row) => row.selected).map((row) => row.label),
+      ["Info"],
+    );
+    const installedLine = "● lint v2.0.0 (installed)";
+    assert.deepStrictEqual(
+      tui
+        .screenLines()
+        .map((line) => line.trim())
+        .filter((line) => line === installedLine),
+      [installedLine],
     );
     await capture("installed-80x24");
-    const projectRoot = path.join(sandbox.cwd, ".pi");
+    tui.typeText("\u001b");
+    await tui.waitForScreen(
+      (lines) => lines.some((line) => line.trim() === "Browse Claude Plugin Marketplaces"),
+      20_000,
+      "back to refreshed marketplaces",
+    );
+    await choosePickerRow(tui, "inspection-tools [project]");
+    assert.deepStrictEqual(
+      currentPickerScreen(tui).rows.map((row) => row.label),
+      ["[available] formatter-with-a-l", "[installed] lint"],
+    );
+    await cancelPicker(tui);
+    assert.ok(!tui.screenLines().some((line) => line.includes(installedLine)));
+    const mark = tui.markOutput();
+    tui.sendLine("/claude:plugin list --installed");
+    await tui.waitForScreen(
+      (lines) =>
+        lines.some(
+          (line) =>
+            line.includes("lint") &&
+            line.includes("(installed)") &&
+            tui.textAfter(mark).includes(line.trim()),
+        ),
+      20_000,
+      "installed plugins in the editor",
+    );
+    const projectRoot = path.join(await realpath(sandbox.cwd), ".pi");
     const [config, local, state] = await scopeFiles(projectRoot);
     assert.equal(local, undefined);
     assert.deepStrictEqual(JSON.parse(config), {
