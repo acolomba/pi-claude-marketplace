@@ -1172,11 +1172,13 @@ async function stagedControls(folder, scenario, frames) {
 }
 
 async function failureControls(folder, source, scenario, frames) {
+  const baseline = path.join(folder, "control.json");
+  const before = await readFile(baseline, "utf8");
   const mutate = (name, change, kind = "cell") =>
     mutation(folder, scenario, frames, 0, name, change, kind);
   const first = frames[0].raw.rows;
   const focus = first.findIndex((row) => rowText(row).includes("❯"));
-  await mutate("control", ({ normalized }) => {
+  await mutate("changed-control", ({ normalized }) => {
     const label = normalized.rows.at(-2);
     const column = rowText(label).indexOf("Enter details");
     assert.ok(column >= 0);
@@ -1268,6 +1270,7 @@ async function failureControls(folder, source, scenario, frames) {
   assert.equal(checkRun(source, { events: [] }, [], []).kind, "empty run");
   assert.equal(checkRun({ ...source, pin: "" }, scenario, frames, frames).kind, "revision");
   assert.equal(compareStep(scenario, 0, frames, []).failure.kind, "missing side");
+  assert.ok((await readFile(baseline, "utf8")) === before, "lost the clean control recording");
 }
 
 async function widthControls() {
@@ -1378,7 +1381,8 @@ if (mode === "--negative") {
       journeys(local, false).next().value,
     );
     await failureControls(folder, source, scenario, frames);
-    const result = JSON.parse(await readFile(path.join(folder, id + ".json"), "utf8"));
+    const name = id === "control" ? "changed-control" : id;
+    const result = JSON.parse(await readFile(path.join(folder, name + ".json"), "utf8"));
     const failure = result.failure ?? result;
     const expected = id === "missing-transition" ? "frame count" : "cell";
     assert.equal(failure.kind, expected);
