@@ -68,6 +68,7 @@
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   declaredNeedersByLayer,
@@ -193,6 +194,19 @@ export type UninstallPluginOutcome =
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     };
 
+/** The target and effects the user confirmed in one browser invocation. */
+export interface RemovalExpectation {
+  readonly marketplace: string;
+  readonly plugin: string;
+  readonly scope: Scope;
+  readonly local: boolean;
+  /** An installed dependency can have no declaration in either layer. */
+  readonly declared: boolean;
+  readonly retainedBy: "base" | "local" | null;
+  readonly keepData: boolean;
+  readonly prune: boolean;
+}
+
 /**
  * PU-1..8 options bundle. `scope` + `cwd` together resolve a `ScopedLocations`
  * via `locationsFor`. `marketplace` + `plugin` identify the (mp, plugin) tuple
@@ -203,6 +217,7 @@ export type UninstallPluginOutcome =
  * for PU-7 coverage; forced all-empty dropped for PU-8 zero-dropped coverage).
  */
 export interface UninstallPluginOptions {
+  readonly expectedRemoval?: RemovalExpectation;
   readonly ctx: NotificationContext;
   /** The command run. D-05: every emission renders from its one soft-dep snapshot. */
   readonly run: NotificationRun;
@@ -537,6 +552,9 @@ type RemovalDecision =
  * leaves before the cascade, `--prune`, and the save.
  */
 async function decideRemoval(args: {
+  readonly expectedRemoval: RemovalExpectation | undefined;
+  readonly keepData: boolean;
+  readonly prune: boolean;
   readonly transaction: UninstallTransaction;
   readonly layers: Extract<UninstallLayers, { kind: "readable" }>;
   readonly layerPaths: UninstallLayerPaths;
@@ -549,6 +567,27 @@ async function decideRemoval(args: {
 }): Promise<RemovalDecision> {
   const { transaction, layers, layerPaths, locations, local, marketplace, plugin } = args;
   const otherLayer = checkOtherLayerDeclaration(layers, { local, marketplace, plugin });
+  // Both branches can write. Check the same locked verdict that selects the
+  // branch, including a declaration that vanished while the question was open.
+  if (args.expectedRemoval) {
+    const removal: RemovalExpectation = {
+      marketplace,
+      plugin,
+      scope: locations.scope,
+      local,
+      declared: ownValue(layers.target.plugins, `${plugin}@${marketplace}`) !== undefined,
+      retainedBy: otherLayer ?? null,
+      keepData: otherLayer !== undefined || args.keepData,
+      prune: args.prune,
+    };
+    if (!layers.other || !isDeepStrictEqual(args.expectedRemoval, removal)) {
+      throw new UninstallRefusedError(
+        "concurrently updated",
+        "Uninstall preview changed. Review it again.",
+      );
+    }
+  }
+
   if (otherLayer !== undefined) {
     await deleteTargetDeclaration(transaction, layerPaths, locations, { plugin, marketplace });
     return {
@@ -1449,6 +1488,20 @@ async function uninstallPluginWithTransaction(
   return orchestrated ? outcome : undefined;
 }
 
+function resolveUninstallTarget(opts: UninstallPluginOptions) {
+  // ATTR-04 / SCOPE-01 / M3 / M4: the discriminated cross-scope resolver
+  // distinguishes "marketplace container absent" (loud `{marketplace not added}`) from
+  // "container present, plugin row absent" (silent PU-5 converge, reached via
+  // the `resolved` arm's downstream `installed === undefined` branch).
+  const explicitScope = opts.scope ?? opts.expectedRemoval?.scope;
+  return resolveCrossScopePluginTarget({
+    cwd: opts.cwd,
+    marketplace: opts.marketplace,
+    plugin: opts.plugin,
+    ...(explicitScope !== undefined && { explicitScope }),
+  });
+}
+
 /**
  * The whole uninstall body, always answering with a typed
  * `UninstallPluginOutcome`. Standalone mode emits its notify() rows on the way
@@ -1466,16 +1519,7 @@ async function runUninstallOutcome(
   const { ctx, run, cwd, marketplace, plugin } = opts;
   const cascade = opts.cascade ?? transaction.cascadeUnstagePlugin;
 
-  // ATTR-04 / SCOPE-01 / M3 / M4: the discriminated cross-scope resolver
-  // distinguishes "marketplace container absent" (loud `{marketplace not added}`) from
-  // "container present, plugin row absent" (silent PU-5 converge, reached via
-  // the `resolved` arm's downstream `installed === undefined` branch).
-  const resolution = await resolveCrossScopePluginTarget({
-    cwd,
-    marketplace,
-    plugin,
-    ...(opts.scope !== undefined && { explicitScope: opts.scope }),
-  });
+  const resolution = await resolveUninstallTarget(opts);
 
   // SCOPE-01: the two misses make DIFFERENT claims and must not share a row.
   // `other-scope` means the marketplace exists, just not at the requested
@@ -1554,6 +1598,7 @@ async function runUninstallOutcome(
   // arms and the success emission can all report them.
   const mcpConfigNotices: McpConfigNotice[] = [];
   const keepData = opts.keepData ?? false;
+  const prune = opts.prune === true && !orchestrated;
 
   try {
     // WR-04: explicit-save transaction so the abort arms
@@ -1600,6 +1645,9 @@ async function runUninstallOutcome(
       // LAYER-05 / LAYER-08 / D-MF-03: a skipped decision is the whole
       // uninstall: no cascade, no prune, and no save.
       const decision = await decideRemoval({
+        expectedRemoval: opts.expectedRemoval,
+        keepData,
+        prune,
         transaction,
         layers,
         layerPaths,
@@ -1661,7 +1709,7 @@ async function runUninstallOutcome(
       // standalone mode only: the orchestrated outcome carries no member rows
       // to report a sweep, and the reconcile caller never sets the option
       // (D-05-08).
-      if (opts.prune === true && !orchestrated) {
+      if (prune) {
         prunedMembers.push(
           ...(await sweepOrphans({
             snapshot,

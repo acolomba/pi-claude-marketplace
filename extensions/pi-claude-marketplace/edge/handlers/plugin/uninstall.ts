@@ -15,7 +15,10 @@ import { extractLocalFlag } from "../shared.ts";
 
 import { parseRequiredPluginMarketplaceRef } from "./shared.ts";
 
-import type { UninstallHooksRouting } from "../../../orchestrators/plugin/uninstall.ts";
+import type {
+  RemovalExpectation,
+  UninstallHooksRouting,
+} from "../../../orchestrators/plugin/uninstall.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
@@ -30,12 +33,16 @@ const USAGE =
 // long or short -- is rejected before any state-changing work runs.
 const CONSUMED_FLAGS = { consumeLongFlags: passThroughFlagNames("uninstall") };
 
+export type UninstallHandler = (
+  ...params: [...Parameters<SubcommandHandler>, RemovalExpectation?]
+) => Promise<void>;
+
 export function makeUninstallHandler(
   hooksRouting: UninstallHooksRouting,
   completionCache: CompletionCache,
-): SubcommandHandler {
+): UninstallHandler {
   const uninstallPlugin = createUninstallOperation(hooksRouting, completionCache);
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, expectedRemoval): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts.
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (localFlag === undefined) {
@@ -50,6 +57,7 @@ export function makeUninstallHandler(
     await uninstallPlugin({
       ctx,
       run,
+      ...(expectedRemoval !== undefined && { expectedRemoval }),
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
       cwd: ctx.cwd,
       marketplace: parsed.marketplace,

@@ -733,6 +733,83 @@ for (const both of [false, true]) {
   );
 }
 
+test("identifies a marketplace declared in both layers independently of its plugins", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "market-layers");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const paths = locationsFor("project", cwd);
+  const config = JSON.stringify({ marketplaces: { official: { source: cwd } } });
+  await writeFile(paths.baseConfigJsonPath, config);
+  await writeFile(paths.localConfigJsonPath, config);
+  const browser = await mount(cwd);
+
+  // act
+  browser.press(right, right, enter);
+  const detail = browser.view.render(240).join("\n");
+
+  // assert
+  assert.ok(detail.includes("official [project] (Base, Local)"), detail);
+  await browser.close();
+});
+
+for (const layer of ["neither", "base", "local", "both"] as const) {
+  test("passes the confirmed removal when declarations are in " + layer, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "removal");
+    await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    const paths = locationsFor("project", cwd);
+    const config = JSON.stringify({ plugins: { "alpha@official": {} } });
+    if (layer === "base" || layer === "both") {
+      await writeFile(paths.baseConfigJsonPath, config);
+    }
+
+    if (layer === "local" || layer === "both") {
+      await writeFile(paths.localConfigJsonPath, config);
+    }
+
+    const removals: unknown[] = [];
+    const browser = await mount(cwd, {
+      pluginInfo: inspect,
+      uninstall: (args, _ctx, _run, expectedRemoval) => {
+        removals.push({ args, expectedRemoval });
+        return Promise.resolve();
+      },
+    });
+    browser.press(right);
+    await browser.choose();
+    browser.press(down, enter);
+    if (layer === "both") {
+      browser.press(down);
+    }
+
+    const question = browser.press(enter);
+
+    // act
+    await writeFile(paths.localConfigJsonPath, layer === "both" ? "{}" : config);
+    browser.press(right);
+    await browser.choose();
+
+    // assert
+    assert.ok(question.includes(layer === "both" ? "Will retain:" : "Will uninstall:"));
+    assert.deepStrictEqual(removals, [
+      {
+        args: "alpha@official --scope project" + (layer === "local" ? " --local" : ""),
+        expectedRemoval: {
+          marketplace: "official",
+          plugin: "alpha",
+          scope: "project",
+          local: layer === "local",
+          declared: layer !== "neither",
+          retainedBy: layer === "both" ? "local" : null,
+          keepData: layer === "both",
+          prune: false,
+        },
+      },
+    ]);
+    await browser.close();
+  });
+}
+
 test("keeps command ownership of a failed install after dismissal", async (t) => {
   // arrange
   const started = deferred<undefined>();

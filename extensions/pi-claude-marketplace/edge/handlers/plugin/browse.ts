@@ -2,6 +2,7 @@
 //
 // The command owns outstanding work even after Pi dismisses the view.
 
+import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
@@ -39,6 +40,7 @@ import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
+import type { UninstallHandler } from "./uninstall.ts";
 
 const USAGE = "Usage: /claude:plugin browse";
 
@@ -50,7 +52,7 @@ const USAGE = "Usage: /claude:plugin browse";
  */
 export interface BrowseActionHandlers {
   readonly install: SubcommandHandler;
-  readonly uninstall: SubcommandHandler;
+  readonly uninstall: UninstallHandler;
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
@@ -122,8 +124,13 @@ async function readScope(
   );
 }
 
-function pluginLayer({ current, other }: Layers, key: string): string {
-  return layer(current.plugins, other.plugins, key);
+function pluginLayer({ current, other }: Layers, key: string) {
+  const base = ownValue(current.plugins, key) !== undefined;
+  if (ownValue(other.plugins, key) !== undefined) {
+    return base ? "both" : "local";
+  }
+
+  return base ? "base" : "none";
 }
 
 /**
@@ -136,6 +143,25 @@ function actionArgs(result: PickerResult): string {
   return `${result.plugin}@${result.marketplace} --scope ${result.scope}${local}`;
 }
 
+function selectedHandler(
+  handlers: BrowseActionHandlers,
+  selection: PickerResult,
+  offerOnly: boolean,
+): SubcommandHandler {
+  if (selection.action === "info") {
+    return (input, context, capture) => handlers.pluginInfo(input, context, capture, offerOnly);
+  }
+
+  if (selection.action === "uninstall") {
+    return (input, context, capture) => {
+      assert(selection.expectedRemoval);
+      return handlers.uninstall(input, context, capture, selection.expectedRemoval);
+    };
+  }
+
+  return handlers[selection.action];
+}
+
 /** Runs the same handler and generation check as a typed command. */
 async function runSelection(
   handlers: BrowseActionHandlers,
@@ -145,10 +171,7 @@ async function runSelection(
   offerOnly = false,
 ): Promise<readonly TuiPresentation[]> {
   const { action, plugin, marketplace } = selection;
-  const handler: SubcommandHandler =
-    action === "info"
-      ? (input, context, capture) => handlers.pluginInfo(input, context, capture, offerOnly)
-      : handlers[action];
+  const handler = selectedHandler(handlers, selection, offerOnly);
   const args = actionArgs(selection);
   return captureTuiPresentations(ctx, run, async (derived) => {
     // The parser splits on the first @ and treats quotes and spaces as syntax.

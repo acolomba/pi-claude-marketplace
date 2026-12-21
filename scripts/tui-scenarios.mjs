@@ -238,6 +238,11 @@ async function replay(Browser, scenario) {
   }
 
   const fixture = fixtureFor(setup);
+  const race = scenario.name.startsWith("Uninstall stops when");
+  if (race || scenario.name.startsWith("Cancelling a layered")) {
+    checkLayers(fixture, !scenario.name.endsWith("adds a retaining layer"), true);
+  }
+
   if (fixture.installations.some((p) => p.autoInstalled)) {
     await checkPruneDefault(Browser, fixture, size);
   }
@@ -250,6 +255,41 @@ async function replay(Browser, scenario) {
       start = end;
     }
   }
+
+  // Pi alone handles the competing command and refusal. Replay the new
+  // question independently, starting with a fresh reference browser.
+  if (race) {
+    const added = scenario.name.endsWith("adds a retaining layer");
+    const next = fixtureFor(added ? [...setup, steps.find((s) => s.text === addLocal)] : setup);
+    if (!added) {
+      // Removing the plugin declaration leaves Local's marketplace in place.
+      next.installations[0].layers = ["base"];
+    }
+
+    checkLayers(next, added, false);
+    const again = steps.findIndex((s) => s.text.startsWith("the browser reports ")) + 1;
+    assert.ok(again > first);
+    const route = steps.slice(again);
+    assert.equal(route[0].text, 'the user presses "End Up Enter" in the plugin browser');
+    route.unshift({ text: 'the user presses "Right Enter" in the plugin browser' });
+    await replayEntry(Browser, next, size, route, setup);
+  }
+}
+
+const addLocal = 'the user has run "/claude:plugin install app@tools --scope project --local"';
+const dropLocal =
+  'the user has run "/claude:plugin uninstall app@tools --scope project --local", which warned';
+
+function checkLayers(fixture, dual, initial) {
+  const layers = dual ? ["base", "local"] : ["base"];
+  assert.deepEqual(fixture.installations, [
+    { name: "app", market: "tools", scope: "project", local: false, enabled: true, layers },
+  ]);
+  assert.deepEqual(fixture.markets, [
+    { name: "tools", scope: "project", layers: initial ? layers : ["base", "local"] },
+    { name: "spare", scope: "user" },
+  ]);
+  assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
 }
 
 // Preserve the checked default and its simulated effect in a separate run.
@@ -377,6 +417,11 @@ function ignoredInput(app, text) {
 }
 
 function productionBoundary(fixture, setup, text, keys, checked) {
+  if (text === dropLocal || text === addLocal) {
+    assert.equal(checked, 3, "check the form, disclosure and Cancel before the competing command");
+    return true;
+  }
+
   // The prototype cannot read the other checkout on a scope change.
   if (
     fixture.markets.some((m) => m.scope === "project") &&
@@ -473,12 +518,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 44, "missing shared example");
+    assert.equal(selected.length, 47, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -494,6 +539,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 function install(fixture, command) {
   const [, action, plugin, market, scope, flags] = command;
+  const record = fixture.installations.find(
+    (p) => p.name === plugin && p.market === market && p.scope === scope,
+  );
   if (action === "install") {
     if (!fixture.markets.some((m) => m.name === market && m.scope === scope)) {
       assert.ok(
@@ -502,17 +550,26 @@ function install(fixture, command) {
       fixture.markets.push({ name: market, scope });
     }
 
+    const source = fixture.markets.find((m) => m.name === market && m.scope === scope);
+    if (record) {
+      assert.equal(flags, " --local");
+      assert.deepEqual(record.layers, ["base"]);
+      record.layers = ["base", "local"];
+      source.layers = record.layers;
+      return;
+    }
+
+    const layers = [flags.includes("--local") ? "local" : "base"];
+    source.layers ??= layers;
     fixture.installations.push({
       name: plugin,
       market,
       scope,
+      layers,
       local: flags.includes("--local"),
       enabled: true,
     });
   } else {
-    const record = fixture.installations.find(
-      (p) => p.name === plugin && p.market === market && p.scope === scope,
-    );
     assert.ok(record);
     record.enabled = false;
   }
@@ -524,7 +581,7 @@ function pressKeys(app, sequence, isClosed) {
     app.handleInput(keys[key]);
     app.render();
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
-      assert.ok(sequence.startsWith("Right Enter End Up Enter "));
+      assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);
       assert.equal(key, "Enter");
       for (const step of removalPath) {
         checkRemovalForm(
