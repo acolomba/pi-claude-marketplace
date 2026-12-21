@@ -75,8 +75,9 @@
   ["K4-59x20-Exit","adapter","65b006e0ed2e7710a9a892a0ee9c60546f88d29231a8c805692b1b982d4da492",14,"the plugin picker is closed without a duplicate notice","lingering overlay","plugin/picker.steps.ts:224",19],
   ["K4-60x19-Interrupt","adapter","9440d4f45ea32e896cae5ee49cae3b4fa268bc2eb0faa9b0b11b43de17526174",14,"the plugin picker is closed without a duplicate notice","lingering overlay","plugin/picker.steps.ts:224",19],
   ["K5","adapter","61b1be3704b31a80f5ccd6e3e662b005a8c69d24f381633ffea615ff2a2e35f6",13,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:184",21],
-  ["M3","adapter","ff62bd0b49e0c273a4989ce9a28df3b03b2cf06f3064c063c62bbb22b95586fe",17,"the config and installation record bytes of the project scope are unchanged","write on cancel","config.steps.ts:275",17],
+  ["M3","adapter","d4ee28fe1bb6d07a79a1abfe68332f3e3e4455fe975865f21122aa1f053d0101",17,"the config and installation record bytes of the project scope are unchanged","write on cancel","config.steps.ts:275",17],
   ["M3-confirm","adapter","f2d604ad22ce90d4445976023e85b70ddab4bad8d7cefb6103e30c75f4f6554d",11,"the installation record of the user scope holds these plugins:","lost sibling","plugin/installation.steps.ts:526",12],
+  ["M3-orphan","adapter","da6f6e5e43892e84611fc8280430b2ff798f4f0811ac5e8fd118f9ec22d00799",16,"the installation record of the project scope holds these plugins:","pruned dependency","plugin/installation.steps.ts:526",22],
   ["R6","builtin","8bb03d22547a96f74740907fb627cc4c9e748075690b071d6d7273cee6100ef5",8,"the browser reports \"Install failed for app\" and \"EISDIR\" without reload","lost result","plugin/picker.steps.ts:369",14],
   ["I10","builtin","86a875539e272f06ef39f03c11f4339e11779238d6f8c633e7e2cc71d9168cd7",16,"the browser saves the stub server for the active mcp implementation","absent server","plugin/picker.steps.ts:307",17]
 ]

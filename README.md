@@ -453,7 +453,7 @@ Plugins can run code on your computer. Only install plugins you trust. Open a pl
 
 If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
 
-Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**.
+Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**. The browser leaves unused dependencies installed. To remove them too, use the [uninstall command](#plugin-uninstall) with `--prune`.
 
 Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser lets a confirmed operation finish. If Pi prompts you to reload, run `/reload` after closing the browser.
 

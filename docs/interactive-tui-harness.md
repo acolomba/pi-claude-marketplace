@@ -38,11 +38,27 @@ node scripts/tui-compare.mjs --case M2
 node scripts/tui-compare.mjs --all
 ```
 
-The first command after setup runs shared Gherkin examples on the archived renderer alone. Pass a title expression such as `'^Changing an installed'` to narrow it. The probe checks the archived files against Git and opens independent Pi terminals. The comparison drives the prototype and the production extension with the same fixture facts and separate homes. It covers dark, light and monochrome terminals, including resize and recovery. The opening commands differ. Only the removal form needs extra reference keys. Each Down key must cross a named control before Phase 5. The destination must match before confirmation.
+The first command after setup runs shared Gherkin examples on the archived renderer alone. Pass a title expression such as `'^Changing an installed'` to narrow it. The probe checks the archived files against Git and opens independent Pi terminals. The comparison drives the prototype and the production extension with the same fixture facts and separate homes. It covers dark, light and monochrome terminals, including resize and recovery. The opening commands differ.
 
-The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start with `matrix.json`. Use the failed folder name as the argument to `--case` to replay that size and theme. Read its `run.json` for revisions, ordered inputs, matched steps and the first difference. Compare `N-expected.json` with `N-actual.json` at that step. They retain the input, events, screen and raw cells. `hosts.json` records the underlying Pi screens. Extra removal frames have names such as `N-arrow-0.json`.
+The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start with `matrix.json`. Use the failed folder name as the argument to `--case` to replay that size and theme. Read its `run.json` for revisions, ordered inputs, matched steps and the first difference. Compare `N-expected.json` with `N-actual.json` at that step. They retain the input, events, screen and raw cells. `hosts.json` records the underlying Pi screens.
 
 After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
+
+### Check what Uninstall keeps
+
+Run these commands in order. The first runs the shared scenario on the pin and prints the path to `checked.json`. That separate control records the default preview, keys, raw rows and simulated removal of both Project plugins. The second command checks real Pi files. The third compares both terminals, including Cancel and a second visit to the preview.
+
+```sh
+node scripts/tui-scenarios.mjs '^Removing a plugin leaves'
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui/uninstall.feature --parallel 2
+node scripts/tui-compare.mjs --case M3,M3-confirm,M3-orphan,M3-orphan-60x20-light-color
+```
+
+The fixture installs `app@tools` in both scopes. Only the dependency on `lib` installs `lib@tools`. Cancel must leave both scopes unchanged. After confirmation the Project record and staged files must contain only `lib@tools` and its skill. Both User installations stay in place.
+
+Pi leaves unused dependencies installed while the Prune option is hidden. The pin starts with Prune checked. Only on the reference, Down moves from Keep data to Prune, Space clears it and Down selects Uninstall. The driver checks the full Project/Base form before each key and checks the destination before Enter. Both sides then receive the same keys. The comparison uses the actual unchecked preview and result. It never substitutes preview text.
+
+For each removal form, `N-expected.json` shows the initial checked value. `N-removal-0.json` through `N-removal-2.json` record the three inputs and resulting frames. The `removal` entry in `run.json` links each input to its before and after frames. Retire these extra keys when the option ships in Phase 5. Check both choices then, with Prune on by default.
 
 ## Check production outcomes
 

@@ -453,7 +453,7 @@ Los complementos pueden ejecutar código en tu equipo. Instala solo complementos
 
 Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
 
-En **Installed**, comprueba el ámbito antes de pulsar la barra espaciadora para activar o desactivar un complemento. Abre los detalles para consultar **Info** o elegir **Uninstall**.
+En **Installed**, comprueba el ámbito antes de pulsar la barra espaciadora para activar o desactivar un complemento. Abre los detalles para consultar **Info** o elegir **Uninstall**. El navegador deja instaladas las dependencias que ya no se usan. Para eliminarlas también, usa el [comando de desinstalación](#plugin-uninstall) con `--prune`.
 
 Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador, las operaciones que ya hayas confirmado siguen hasta terminar. Si Pi te pide que recargues, ejecuta `/reload` después de cerrar el explorador.
 
