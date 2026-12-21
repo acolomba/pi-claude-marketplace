@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -13,12 +15,19 @@ import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { requestHttpHook } from "../../../extensions/pi-claude-marketplace/platform/http-hook-request.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { makeCtx } from "../../platform/mock-pi.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSignal) {
+function dispatch(
+  url: string,
+  request: typeof requestHttpHook,
+  signal?: AbortSignal,
+  cwd = "/project",
+  runtime = createHooksRuntime(),
+) {
   const entry: RoutingEntry = {
     scope: "user",
     marketplace: "example",
@@ -34,8 +43,8 @@ function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSi
     options: resolveOptions(undefined),
   };
   const ctx: ExtensionContext = {
-    ...makeCtx("/project").ctx,
-    sessionManager: SessionManager.inMemory("/project", { id: "session" }),
+    ...makeCtx(cwd).ctx,
+    sessionManager: SessionManager.inMemory(cwd, { id: "session" }),
     signal,
   };
   const execute = dispatchHttpHook({
@@ -49,8 +58,56 @@ function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSi
     toolCallId: "example-call",
     input: { command: "date" },
   };
-  return execute(entry, event, ctx, undefined, createHooksRuntime());
+  return execute(entry, event, ctx, undefined, runtime);
 }
+
+test("blocks a request when the user configuration is unreadable", async (t) => {
+  // arrange
+  const { agentDir } = await createHermeticEnvironment(t, "http-unreadable-");
+  await writeFile(join(agentDir, "claude-plugins.local.json"), "{secret");
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const decision = await dispatch("http://local.test/", () => assert.fail("unexpected request"));
+
+  // assert
+  const error = "HTTP hook blocked: cannot read user claude-plugins.local.json";
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
+test("checks the project configuration only while Pi trusts this directory", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "http-trust-");
+  await mkdir(join(cwd, ".pi"));
+  await writeFile(join(cwd, ".pi", "claude-plugins.json"), '{"httpHookAllowedEnvVars":false}');
+  const runtime = createHooksRuntime();
+  const url = "http://local.test/";
+
+  // act
+  const allowed = await dispatch(
+    url,
+    () => Promise.resolve({ status: 200, body: "{}" }),
+    undefined,
+    cwd,
+    runtime,
+  );
+  runtime.recordProjectTrust(cwd, true);
+  const blocked = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    cwd,
+    runtime,
+  );
+
+  // assert
+  assert.deepStrictEqual(allowed, { kind: "noop" });
+  assert.deepStrictEqual(blocked, {
+    kind: "noop",
+    failure: { kind: "http", error: "HTTP hook blocked: cannot read project claude-plugins.json" },
+  });
+});
 
 test("posts one translated tool call and returns the loopback denial", async (t) => {
   // arrange

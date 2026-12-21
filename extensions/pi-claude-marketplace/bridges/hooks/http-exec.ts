@@ -2,6 +2,8 @@ import {
   hookDestination,
   resolvedAddressRefusal,
 } from "../../domain/components/hooks/http-address.ts";
+import { loadHttpHookLists } from "../../persistence/config-merge.ts";
+import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
@@ -62,6 +64,11 @@ function responseObject(body: string): object {
   return parsed;
 }
 
+function policyFailure(error: string): HookExecResult {
+  hookDebugLog(`http: ${error}`);
+  return { kind: "noop", failure: { kind: "http", error } };
+}
+
 /** Builds the blocking HTTP executor with an explicit request adapter and resolver. */
 export function dispatchHttpHook(ports: HttpPorts) {
   return async (
@@ -74,6 +81,14 @@ export function dispatchHttpHook(ports: HttpPorts) {
     // The hook schema requires a string URL for HTTP handlers.
     const declared = entry.handlerDecl.url as string;
     try {
+      const lists = await loadHttpHookLists(
+        locationsFor("user", ctx.cwd),
+        runtime.isProjectTrusted(ctx.cwd) ? locationsFor("project", ctx.cwd) : undefined,
+      );
+      if (lists.status === "unreadable") {
+        return policyFailure(`HTTP hook blocked: cannot read ${lists.scope} ${lists.file}`);
+      }
+
       const url = new URL(declared);
       const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
       const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
