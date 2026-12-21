@@ -6375,9 +6375,12 @@ async function mixedSession(t: TestContext) {
   const runtime = createHooksRuntime();
   const command = pluginCommand(runtime);
   const { pi, registrations } = makeRecordingPi();
-  const context = makeContext(cwd, root);
+  const host = Object.assign(pi, {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel: "faux-1" }),
+  });
+  let context = makeContext(cwd, root);
   const dispatched: string[] = [];
-  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(host, {
     cwd,
     executor: (entry) => {
       dispatched.push(`${entry.claudeEvent} ${entry.handlerDecl.type}`);
@@ -6394,13 +6397,34 @@ async function mixedSession(t: TestContext) {
     "catalog",
     "demo",
     asAbsolutePluginRoot(root),
-    { SessionEnd: [{ hooks }] },
+    { SessionEnd: [{ hooks }], PostModelSwitch: [{ hooks }] },
     new Map(),
   );
   return {
     dispatched,
-    start: (reason: SessionStartEvent["reason"]) =>
-      registeredHandler(registrations, "session_start")({ type: "session_start", reason }, context),
+    async start(reason: SessionStartEvent["reason"]) {
+      if (reason === "resume") {
+        context = restoredOnOpus(context, root);
+      }
+
+      await registeredHandler(registrations, "session_start")(
+        { type: "session_start", reason },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
+    async selectModel() {
+      await registeredHandler(registrations, "model_select")(
+        {
+          type: "model_select",
+          source: "set",
+          previousModel: fauxModel("claude-opus-4-6"),
+          model: fauxModel("faux-1"),
+        },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
     turn: () => registeredHandler(registrations, "before_agent_start")(PROMPT_TURN, context),
     command: (args: string) => command.handler(args, context),
     shutdown: (reason = "quit") =>
@@ -6453,7 +6477,43 @@ test("plugin commands before and after a turn preserve both shutdown hooks", asy
   assert.deepStrictEqual(session.dispatched, ["SessionEnd command", "SessionEnd http"]);
 });
 
-for (const reason of ["new", "resume", "fork"] as const) {
+test("restoring a model and quitting without a turn runs only command hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("resume");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["PostModelSwitch command", "SessionEnd command"]);
+});
+
+test("an explicit switch and a turn after resume enable both HTTP hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+  await session.start("resume");
+
+  // act
+  await session.selectModel();
+  await session.turn();
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, [
+    "PostModelSwitch command",
+    "PostModelSwitch command",
+    "PostModelSwitch http",
+    "SessionEnd command",
+    "SessionEnd http",
+  ]);
+});
+
+for (const [reason, onStart] of [
+  ["new", []],
+  ["resume", ["PostModelSwitch command"]],
+  ["fork", []],
+] as const) {
   test(`session_start with reason ${reason} clears the previous session's turn`, async (t) => {
     // arrange
     const session = await mixedSession(t);
@@ -6469,6 +6529,7 @@ for (const reason of ["new", "resume", "fork"] as const) {
     assert.deepStrictEqual(session.dispatched, [
       "SessionEnd command",
       "SessionEnd http",
+      ...onStart,
       "SessionEnd command",
     ]);
   });
