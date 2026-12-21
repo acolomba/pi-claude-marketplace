@@ -6,7 +6,12 @@ import { findMcpServer } from "./mcp-server-table.ts";
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { AssistantMessage, BeforeAgentStartEvent } from "../../platform/pi-api.ts";
+import type {
+  AssistantMessage,
+  BeforeAgentStartEvent,
+  ExtensionContext,
+  SessionStartEvent,
+} from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
@@ -26,6 +31,13 @@ import type { StreamText } from "./stream-text.ts";
  * blocking outcome is overridden; settle passes this value to the warning.
  */
 export const STOP_OVERRIDE_CAP = 8;
+
+// Pi reloads the extension modules but keeps the session manager. Weak keys
+// let Pi discard a manager even if the new extension fails to load.
+const RELOAD_KEY = Symbol.for("pi-claude-marketplace.session-turn.v1");
+const host: typeof globalThis & { [RELOAD_KEY]?: WeakMap<object, string> } = globalThis;
+const reloadTurns = host[RELOAD_KEY] ?? new WeakMap<object, string>();
+host[RELOAD_KEY] = reloadTurns;
 
 /** One runtime's journal identity, fixed at its first child spawn in a session. */
 export interface ChildJournalOwner {
@@ -266,8 +278,15 @@ export interface HooksRuntime {
    * leaves the Stop re-entry flag and the STOP-07 cap as they are.
    */
   readonly recordRunStart: (startedByRewake: boolean) => void;
-  /** Keeps HTTP SessionEnd hooks offline until the new session starts a turn. */
-  readonly resetSessionTurn: () => void;
+  /** Passes a real turn to the next runtime on reload. */
+  readonly saveTurnForReload: (
+    manager: Pick<ExtensionContext["sessionManager"], "getSessionId">,
+  ) => void;
+  /** Keeps HTTP SessionEnd hooks offline until this session starts a turn. */
+  readonly startSession: (
+    manager: Pick<ExtensionContext["sessionManager"], "getSessionId">,
+    reason: SessionStartEvent["reason"],
+  ) => void;
   readonly resetChildIdentity: () => void;
   readonly captureChildIdentity: (event: BeforeAgentStartEvent, sessionId: string) => void;
   readonly childIdentityFor: (sessionId: string) => ChildIdentity;
@@ -675,8 +694,16 @@ export function createHooksRuntime({
       }
     },
 
-    resetSessionTurn(): void {
-      sessionHadTurn = false;
+    saveTurnForReload(manager): void {
+      if (sessionHadTurn) {
+        reloadTurns.set(manager, manager.getSessionId());
+      }
+    },
+
+    startSession(manager, reason): void {
+      const previous = reloadTurns.get(manager);
+      reloadTurns.delete(manager);
+      sessionHadTurn = reason === "reload" && previous === manager.getSessionId();
     },
 
     resetChildIdentity(): void {

@@ -19,7 +19,7 @@ Given(
     skill: string,
     table: DataTable,
   ) {
-    const hooks = parseRecordingHooks(table.raw());
+    const hooks = parseRecordingHooks(table.raw(), this.httpHookServer?.origin);
     await publishSkillRecordingHooks(this.requirePublished(name), plugin, skill, hooks);
   },
 );

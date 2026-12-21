@@ -65,6 +65,23 @@ Feature: Hook HTTP sessions
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                     |
         | POST   | /end           | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"SessionEnd","reason":"other"} |
 
+    Scenario: Reloading after a turn keeps the final HTTP event for quit
+      Given the scripted model plays these steps:
+        | reply |
+        | Done. |
+      Given the user has prompted "finish"
+      When the user reloads pi
+      Then the session reports no results
+      Then the http hook server receives no session requests
+      When the user reloads pi
+      Then the session reports no results
+      Then the http hook server receives no session requests
+      When the user closes pi without another turn
+      Then the session end command records only "other"
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                   | body                                                                                                                     |
+        | POST   | /end           | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"SessionEnd","reason":"other"} |
+
     Scenario: A failed HTTP hook cannot block the next session
       Given the http hook server returns an error at "/end"
       Given the scripted model plays these steps:
@@ -90,6 +107,68 @@ Feature: Hook HTTP sessions
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                     |
         | POST   | /end           | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"SessionEnd","reason":"clear"} |
+
+  Rule: Only an explicit model change sends an HTTP event
+
+    Scenario: Restoring the saved model runs the command hook and sends no second request
+      Given the user's pi settings name "faux-1" as the default model
+      Given pi runs with the scripted model and the extra model "claude-opus-4-6" and saves its session
+      Given the http hook server accepts session events at "/switch"
+      Given the marketplace "fixtures" is published as a dir source
+      Given the marketplace "fixtures" offers these plugins:
+        | name | version |
+        | demo | 1.0.0   |
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name   | event           | matcher | type    | url                       |
+        | remote | PostModelSwitch | *       | http    | {http hook server}/switch |
+        | switch | PostModelSwitch | *       | command |                           |
+      Given the marketplace "fixtures" is added to the project scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope project"
+      Given the user has reloaded pi
+      Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+      Given the scripted model plays these steps:
+        | reply  | context tokens |
+        | Hello. | 1000           |
+      Given the user has prompted "hello"
+      When the user starts pi again, continues the last session on its model, and waits for 1 hook run
+      Then the hooks record these runs:
+        | event           | session | source | from model | to model        | requested model | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+        | PostModelSwitch | first   | resume | faux-1     | claude-opus-4-6 | claude-opus-4-6 | 1000           | {project dir} | {session file}  | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      When the user closes pi without another turn
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                                                                |
+        | POST   | /switch        | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"{session file}","cwd":"{project dir}","hook_event_name":"PostModelSwitch","from_model":"faux-1","to_model":"claude-opus-4-6","requested_model":"claude-opus-4-6","source":"sdk","context_tokens":0} |
+
+  Rule: Only plugin hooks send idle notifications
+
+    Scenario: The plugin sends the idle notification while its skill stays silent
+      Given pi runs with the scripted model
+      Given the http hook server accepts session events at "/plugin"
+      Given the marketplace "fixtures" is published as a dir source
+      Given the marketplace "fixtures" offers these plugins:
+        | name | version |
+        | demo | 1.0.0   |
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name   | event        | matcher     | type | url                       |
+        | notice | Notification | idle_prompt | http | {http hook server}/plugin |
+      Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+        | name         | event        | matcher     | type | url                      |
+        | skill-notice | Notification | idle_prompt | http | {http hook server}/skill |
+      Given the marketplace "fixtures" is added to the project scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+      Given the scripted model plays these steps:
+        | reply |
+        | Done. |
+      Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+      Given the idle witness watches pi's terminal
+      Given the user has started pi in the terminal with the scripted model
+      When the user types "/skill:demo-watch" in pi's terminal and waits for 0 hook runs and the idle witness
+      Then the model receives these calls:
+        | call | role | text                                                                                                                                                                                                                                             |
+        | 1    | user | <skill name="demo-watch" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-watch/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-watch.\n\nFollow the task.\n</skill> |
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                     |
+        | POST   | /plugin        | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"} |
 
   @mcp
   Rule: A background child sends only allowed tool events

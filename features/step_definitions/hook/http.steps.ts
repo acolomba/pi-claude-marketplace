@@ -7,6 +7,7 @@ import { type DataTable, Given, Then } from "@cucumber/cucumber";
 import { parseRecordingHooks, publishRecordingHooks } from "../../lib/hook-files.ts";
 import { startHttpHookServer } from "../../lib/http-hook-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
+import { projectSessionFile } from "../../lib/saved-sessions.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -46,10 +47,23 @@ function requestRows(world: ScenarioWorld): string[][] {
   assert.ok(server, "no step started the http hook server");
   const tools = new Map<string, string>();
   let session: string | undefined;
-  const rows = server.requests.map(({ method, path, headers, bytes }) => {
+  const rows = server.requests.map(({ method, path, headers, bytes, json }) => {
     assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
     const projectedHeaders = { ...headers, "content-length": ["{body bytes}"] };
-    const body = projectTokens("text", bytes.toString("utf8"), world.tokens)
+    let text = bytes.toString("utf8");
+    if (
+      typeof json === "object" &&
+      json !== null &&
+      "transcript_path" in json &&
+      "session_id" in json
+    ) {
+      const file = projectSessionFile(json.transcript_path, json.session_id, world.tokens);
+      if (file !== json.transcript_path) {
+        text = text.replace(JSON.stringify(json.transcript_path), JSON.stringify(file));
+      }
+    }
+
+    const body = projectTokens("text", text, world.tokens)
       .replace(/"duration_ms":\d+(?=\}$)/u, '"duration_ms":{milliseconds}')
       .replace(/"session_id":"([0-9a-f-]{36})"/u, (field: string, id: string) => {
         session ??= id;

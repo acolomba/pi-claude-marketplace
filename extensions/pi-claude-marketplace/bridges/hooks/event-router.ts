@@ -1685,7 +1685,12 @@ function sessionShutdownCallback(
         return undefined;
       }
 
-      if (event.reason === "reload" || !dispatchesInCurrentSession("SessionEnd")) {
+      if (event.reason === "reload") {
+        runtime.saveTurnForReload(ctx.sessionManager);
+        return undefined;
+      }
+
+      if (!dispatchesInCurrentSession("SessionEnd")) {
         return undefined;
       }
 
@@ -1941,9 +1946,7 @@ async function registerHooksBridgeWith(
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
       return async (event, ctx) => {
         try {
-          if (event.reason !== "reload") {
-            runtime.resetSessionTurn();
-          }
+          runtime.startSession(ctx.sessionManager, event.reason);
 
           requireNotificationMode(ctx.mode);
           try {
