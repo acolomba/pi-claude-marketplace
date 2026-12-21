@@ -1,8 +1,8 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: validated
-nyquist_compliant: true
+status: partial
+nyquist_compliant: false
 wave_0_complete: true
 created: "2026-12-20"
 ---
@@ -56,9 +56,9 @@ None planned. Record any behavior that cannot be automated as a verification gap
 
 ## Validation Sign-Off
 
-- [x] All tasks have executable checks and direct coverage.
+- [ ] All tasks have executable checks and direct coverage.
 - [x] The scenario inventory matches both Cucumber profiles.
-- [x] The independent comparison covers all required sizes and themes.
+- [ ] The independent comparison covers all required sizes and themes.
 - [x] The merged tree passed the full check.
 
 ## Combined verification
@@ -88,3 +88,7 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+## Coverage gaps from independent review
+
+The passing results above describe the original cases. The [review](01-REVIEW.md) identified untested inputs and outcomes in CR-01 through CR-11 and WR-01. CR-12 requires a deterministic signal for completion of the old read. CR-13 needs a full comparison of the changed declaration file, including sibling settings. Count closure only after proving each behavior on the appropriate fixture and rerunning the audit.
