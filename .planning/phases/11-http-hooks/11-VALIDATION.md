@@ -1,9 +1,9 @@
 ---
 phase: "11"
 slug: "http-hooks"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-21"
 ---
 
@@ -26,7 +26,7 @@ Allow about 25 minutes for a full check.
 
 ## Requirement checks
 
-| Req ID | Behavior | Test Type | Automated Command | File Exists? |
+| Req ID | Behavior | Test Type | Automated Command | At planning time |
 |--------|----------|-----------|-------------------|-------------|
 | HTYP-03 | POST of the JSON input; default headers; hook headers override; Content-Length dropped | unit | `node --import ... --test test/platform/http-hook-request.test.ts` | ❌ Wave 2 |
 | HTYP-03 | answer table (empty, `{}`, decision JSON, non-JSON, non-2xx, refused, reset, timeout, abort) | unit | `--test test/bridges/hooks/http-exec.test.ts` | ❌ |
@@ -53,17 +53,17 @@ Allow about 25 minutes for a full check.
 
 ## Test support to build
 
-- [ ] `features/lib/http-hook-server.ts`: loopback stand-in (arms: status, body, hold open, destroy; optional TLS with the run certificate), request log
-- [ ] `features/lib/hook-files.ts`: an `http` row form with `url`, `headers`, `allowedEnvVars`, `onFailure`, `timeout`
-- [ ] Step definitions for "the http hook server answers ..." and "the http hook server received ..." (`features/step_definitions/hook/`)
-- [ ] A test helper for an injected `dns.lookup` double (name -> address list) for the name-rule tests
+- [x] `features/lib/http-hook-server.ts`: loopback stand-in (arms: status, body, hold open, destroy; optional TLS with the run certificate), request log
+- [x] `features/lib/hook-files.ts`: an `http` row form with `url`, `headers`, `allowedEnvVars`, `onFailure`, `timeout`
+- [x] Step definitions for "the http hook server answers ..." and "the http hook server received ..." (`features/step_definitions/hook/`)
+- [x] A test helper for an injected `dns.lookup` double (name -> address list) for the name-rule tests
 
 ## Sign-off
 
-- [ ] Each task maps to an automated check or a documented manual check.
-- [ ] All test support exists.
-- [ ] Each wave passes the combined check.
-- [ ] The phase meets HTYP-03 and HTYP-04.
+- [x] Each task maps to an automated check or a documented manual check.
+- [x] All test support exists.
+- [x] Each wave passes the combined check.
+- [x] The phase meets HTYP-03 and HTYP-04.
 
 ## Offline behavior and hook sources
 
@@ -72,3 +72,21 @@ Allow about 25 minutes for a full check.
   must send none, including a resume that triggers PostModelSwitch.
 - Test plugin Notification separately from the skill event filter. Verify
   support, consent and dispatch for each source and the SessionStart exclusion.
+
+## Validation audit
+
+HTYP-03 has request, header, timeout, failure and response coverage in
+`http-hook-request.test.ts`, `http-headers.test.ts`, `http-exec.test.ts`
+and the HTTP feature files. HTYP-04 has import controls, address checks,
+trusted settings, TLS, proxy and offline tests. All 16 summaries record
+the task checks.
+
+The audit found two gaps. At `272692d9`, the local server recorded no request
+on a restored model switch and one on an explicit switch. The idle test
+observed only the plugin's Notification request after loading a skill.
+The session suite also covers repeated reload and shutdown after a turn.
+
+The combined `npm run check` exited 0 at `07b993e8` on Node v26.15.1.
+All 3,283 scenarios passed. Direct coverage produced 469 records.
+The standard builtin profile filters by MCP tags. Focused HTTP runs used
+a temporary profile copy without that filter, as recorded in the summaries.
