@@ -779,6 +779,8 @@ Pi reads `claude-plugins.json` and `claude-plugins.local.json` under `~/.pi/agen
 
 Pi matches the normalized URL, including the query. Scheme and host ignore case, and a final dot on the host makes no difference. Pi normalizes default ports and resolves dot segments in the target path before comparison. Paths keep their case. `%6B` differs from `k`. Only `*` matches arbitrary text, even across slashes. A mismatch gives `HTTP hook blocked: <url> does not match any pattern in allowedHttpHookUrls`.
 
+Do not rely on a wildcard in the host to restrict destinations. For example, `https://*.example.test/*` also matches `https://other.test/hooks.example.test/submit`. The first `*` matches `other.test/hooks`, so the path supplies the domain suffix. To restrict destinations, specify each scheme, host and nondefault port without wildcards. Use wildcards only in the path, as in `https://hooks.example.test/*`.
+
 The address rules depend on how the connection reaches the destination (D-RG11-03, D-RG11-05).
 
 | Route                               | Rule and refusal                                                                                                                                                                                                                               |

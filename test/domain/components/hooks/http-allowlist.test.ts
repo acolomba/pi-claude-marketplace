@@ -37,6 +37,18 @@ for (const { name, url, patterns, allowed } of [
     allowed: true,
   },
   {
+    name: "allows a host wildcard to match a domain suffix in another host's path",
+    url: "https://other.test/hooks.example.test/submit",
+    patterns: ["https://*.example.test/*"],
+    allowed: true,
+  },
+  {
+    name: "rejects a literal host that appears only in the path",
+    url: "https://other.test/hooks.example.test/submit",
+    patterns: ["https://hooks.example.test/*"],
+    allowed: false,
+  },
+  {
     name: "accepts ordered segments and a final suffix",
     url: "https://local.test/a/b/c/b/c",
     patterns: ["*/a*b*/c"],
