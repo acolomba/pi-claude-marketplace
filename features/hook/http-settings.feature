@@ -18,15 +18,15 @@ Feature: Hook HTTP settings
       | tally failures | 2                            |
       | tally warnings | 0                            |
     Then the result lists these plugins:
-      | marketplace name          | marketplace scope | marketplace status | marketplace reasons | id                                                  | name                      | status | reasons          | scope   | cause chain                              | cause truncated | leaks | rollback partial |
-      | claude-plugins.local.json | project           | failed             | invalid manifest    | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | invalid manifest | project | schema validation failed: /<key><detail> | false           |       |                  |
+      | marketplace name          | marketplace scope | marketplace status | marketplace reasons | id                                                  | name                      | status | reasons          | scope   | cause chain                        | cause truncated | leaks | rollback partial |
+      | claude-plugins.local.json | project           | failed             | invalid manifest    | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | invalid manifest | project | schema validation failed: <detail> | false           |       |                  |
     Then the "claude-plugins.local.json" file of the project scope holds this text:
       """
       { "<key>": <value> }
       """
 
     Examples:
-      | key                    | value        | detail             |
-      | allowedHttpHookUrls    | null         | : must be array    |
-      | httpHookAllowedEnvVars | "TOKEN"      | : must be array    |
-      | httpHookAllowedEnvVars | ["TOKEN", 1] | /1: must be string |
+      | key                    | value        | detail                                 |
+      | allowedHttpHookUrls    | null         | /allowedHttpHookUrls: must be array    |
+      | httpHookAllowedEnvVars | "TOKEN"      | /httpHookAllowedEnvVars: must be array |
+      | httpHookAllowedEnvVars | ["TOKEN", 1] | 1: must be string                      |
