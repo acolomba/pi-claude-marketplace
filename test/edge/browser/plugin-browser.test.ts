@@ -313,6 +313,22 @@ test("shows remote source warnings without offering to fetch", async () => {
   assert.equal(view.calls.length, 1);
 });
 
+test("shows the scroll range and the end of a clipped source", async () => {
+  // arrange
+  const source = "https://***@example.test/" + "a".repeat(700) + "?token=***";
+  const view = setup([market([], { source })]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const first = await view.press(right, right, enter, end, enter);
+  const last = view.key(end);
+
+  // assert
+  assert.match(first, /tools \[project\] +↑[\s\S]*1\u201312 of 17/u);
+  assert.match(last, /\?token=\*\*\* +↓\n6\u201317 of 17/u);
+});
+
 test("paginates long Info without displacing the install warning or buttons", async () => {
   // arrange
   const view = setup([
@@ -689,6 +705,61 @@ test("preserves the action result on an unrelated terminal report", async () => 
   // assert
   assert.match(detail, /✓ Disabled fmt\./u);
   assert.equal(rows, detail);
+});
+
+test("compacts spaces only in the catalog list", async () => {
+  // arrange
+  const description = "Example       ❯ Install";
+  const view = setup([market([plugin({ description })])]);
+
+  // act
+  const list = view.screen();
+  const detail = await view.press(enter);
+  const info = await view.press(end, enter);
+
+  // assert
+  assert.ok(list.includes("Example ❯ Install"));
+  assert.ok(detail.includes(description));
+  assert.ok(info.includes(description));
+});
+
+test("quotes a marker after controls and wraps the extra cells without losing text", async () => {
+  // arrange
+  const description = "\u202e\t✓ " + "界".repeat(24) + "a";
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const list = view.screen();
+  const detail = await view.press(enter);
+  const form = await view.press(enter);
+  const info = await view.press(escape, end, enter);
+
+  // assert
+  assert.match(stripVTControlCharacters(list), /│ ✓ 界+…/u);
+  assert.ok(detail.includes("│ ✓ " + "界".repeat(24) + "a"));
+  assert.ok(form.includes("│ ✓ " + "界".repeat(24) + "a"));
+  assert.ok(info.includes("│ ✓ " + "界".repeat(23) + "\n界a"));
+});
+
+test("keeps the component summary below a visibly clipped description", async () => {
+  // arrange
+  const description = "東京 é ".repeat(70) + "finish";
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const detail = await view.press(enter);
+  const info = await view.press(end, enter, end);
+
+  // assert
+  assert.match(
+    stripVTControlCharacters(detail),
+    /…\nComponents: Skills, MCP servers\n❯ Install\nInfo/u,
+  );
+  assert.match(info, /finish/u);
 });
 
 test("keeps long grapheme clusters intact and leaves the action gutter empty", async () => {

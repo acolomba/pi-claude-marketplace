@@ -98,6 +98,47 @@ const catalog = (markets, plugins = [app], installations = []) => ({
   installations,
   declarations: [],
 });
+export function catalogSource(long) {
+  const path = long
+    ? Array.from(
+        { length: 23 },
+        (_, i) => "catalog-" + String(i + 1).padStart(2, "0") + "/regional/2026/manifest/",
+      ).join("") + "end"
+    : "m";
+  return {
+    raw:
+      "https://alice:demo@example.test/" +
+      path +
+      "?token=DEMO42" +
+      (long ? "&key=HIDDEN71#ref=PRIVATE8" : ""),
+    display: "https://***@example.test/" + path + "?token=***" + (long ? "&key=***#ref=***" : ""),
+  };
+}
+
+const prefix = "123456789012345678901234567890123456789012345678901       ";
+const wrapped = prefix + "❯ Install";
+const notes =
+  "Section 1 東京 é lists the formatter options. Section 2 東京 é lists the formatter options. Section 3 東京 é lists the formatter options. Section 4 東京 é lists the formatter options. Section 5 東京 é lists the formatter options. Section 6 東京 é lists the formatter options. Section 7 東京 é lists the formatter options. End of notes.";
+
+export function referenceDescription(description, columns = 60) {
+  switch (description) {
+    case "\u0001\u0085\t\u2066\u2029":
+      return "";
+    case "❯ Install":
+      return "│ ❯ Install";
+    case "✓ Installed":
+      return "│ ✓ Installed";
+    case wrapped:
+      return columns <= 61 ? prefix + "│ ❯ Install" : description;
+    default:
+      return description;
+  }
+}
+
+function described(description) {
+  return catalog([tools(project)], [{ ...app, description }]);
+}
+
 const personal = catalog([tools(user)]);
 const repository = catalog([tools(project)]);
 const both = [tools(project), tools(user)];
@@ -171,6 +212,9 @@ function route(id, fixture, sequence, productionOnly) {
 
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
+const inspectProse = form + " Back End Enter " + cancel;
+const quoted = "Pi receives the raw marker and must keep it outside trusted rows.";
+const privateSource = "Only Pi reads the stored URL and checks the raw output for credentials.";
 
 function cancelRemoval(id, choices, fixture = twins, sequence = "X I Enter End Up Enter Enter") {
   const question = route(
@@ -279,6 +323,23 @@ cases.push(
   route("C7-empty", personal, "B Enter Back Exit"),
   route("C7-controls", personal, "B Enter Back Exit", "Control-only description becomes empty"),
   route("C7-wide", catalog([tools(user)], [{ ...app, description: wide }]), "B Enter Back Exit"),
+  route(
+    "C8-short",
+    catalog([{ ...tools(project), stored: catalogSource(false) }]),
+    "X Right Right Enter Back Exit",
+    privateSource,
+  ),
+  // Down reaches Source Info on both sides while Phase 6 actions follow it on the pin.
+  route(
+    "C8-long",
+    catalog([{ ...tools(project), stored: catalogSource(true) }]),
+    "X Right Right Enter Down Enter End Back Back Exit",
+    privateSource,
+  ),
+  route("C9-start", described("❯ Install"), inspectProse, quoted),
+  route("C9-wrap", described(wrapped), inspectProse, quoted),
+  route("C9-feedback", described("✓ Installed"), inspectProse, quoted),
+  route("C10", described(notes), "X Enter End Enter Back Back Exit"),
   ...targets(user),
   ...targets(project),
   route("I3", personal, form + " Home Left End Enter Back Exit"),
@@ -469,6 +530,30 @@ const branches = [
       ["C7-controls", ["\\u0001\\u0085\\t\\u2066\\u2029", "empty"], 13, "wrong description"],
       ["C7-wide", ["東京 é 👩‍💻", "東京 é 👩‍💻"], 13, "wrong description"],
     ],
+  ],
+  [
+    "catalog-text",
+    "Marketplace source credentials stay private in the list and detail",
+    [["C8-short", [], 11, "leaked source"]],
+  ],
+  [
+    "catalog-text",
+    "Source Info keeps credentials private on every wrapped line",
+    [["C8-long", [], 18, "wrapped source leak"]],
+  ],
+  [
+    "catalog-text",
+    "Catalog descriptions stay outside action and result rows",
+    [
+      ["C9-start", ["❯ Install", "❯ Install", "│ ❯ Install"], 9, "forged action"],
+      ["C9-wrap", [wrapped, "❯ Install", prefix.trimEnd() + "\n│ ❯ Install"], 9, "forged action"],
+      ["C9-feedback", ["✓ Installed", "✓ Installed", "│ ✓ Installed"], 9, "forged result"],
+    ],
+  ],
+  [
+    "catalog-text",
+    "Long descriptions leave room for the component summary",
+    [["C10", [], 9, "missing components"]],
   ],
   [
     "entry",

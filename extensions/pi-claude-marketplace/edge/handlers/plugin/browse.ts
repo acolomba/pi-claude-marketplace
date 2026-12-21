@@ -20,6 +20,7 @@ import {
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
 import { ownValue } from "../../../shared/own-key.ts";
+import { redactCredentials } from "../../../shared/redact-credentials.ts";
 import { parseArgs } from "../../args.ts";
 import {
   PluginBrowser,
@@ -74,6 +75,7 @@ async function readScope(
   scope: Scope,
   run: NotificationRun,
   completionCache: CompletionCache | undefined,
+  identities: WeakMap<MarketplaceEntry, string>,
 ): Promise<MarketplaceEntry[]> {
   const [visible, blocks, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd, scope }),
@@ -97,7 +99,8 @@ async function readScope(
       const pluginCount = await offeredPluginCount(name, source, recordedManifestPath(record));
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
-      return {
+      const identity = sourceLogical(source);
+      const entry: MarketplaceEntry = {
         name,
         scope,
         pluginCount,
@@ -106,7 +109,7 @@ async function readScope(
           (ownValue(layers.other.marketplaces, name) ?? ownValue(layers.current.marketplaces, name))
             ?.autoupdate,
         ),
-        source: sourceLogical(source),
+        source: redactCredentials(identity),
         installedCount: Object.keys(record.plugins).length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => ({
@@ -120,6 +123,8 @@ async function readScope(
           layer: pluginLayer(layers, row.name + "@" + name),
         })),
       };
+      identities.set(entry, identity);
+      return entry;
     }),
   );
 }
@@ -319,6 +324,7 @@ async function checkTarget(
   cwd: string,
   selection: PickerResult,
   check: OfferCheck,
+  sourceIdentities: WeakMap<MarketplaceEntry, string>,
 ): Promise<string | undefined> {
   const { marketplace, plugin } = selection;
   const { source, target } = check;
@@ -339,7 +345,7 @@ async function checkTarget(
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
   if (
     resolved?.scope !== source.scope ||
-    sourceLogical(resolved.record.source as ParsedSource) !== source.source ||
+    sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source) ||
     current !== (own ? source.layer : "")
   ) {
     return "The marketplace changed. Check the offer again.";
@@ -374,11 +380,14 @@ export function makeBrowseHandler(
     }
 
     const cwd = ctx.cwd;
+    let sourceIdentities: WeakMap<MarketplaceEntry, string>;
     async function refresh() {
+      const identities = new WeakMap<MarketplaceEntry, string>();
       const [project, user] = await Promise.all([
-        readScope(ctx, cwd, "project", run, completionCache),
-        readScope(ctx, cwd, "user", run, completionCache),
+        readScope(ctx, cwd, "project", run, completionCache, identities),
+        readScope(ctx, cwd, "user", run, completionCache, identities),
       ]);
+      sourceIdentities = identities;
       return [...project, ...user];
     }
 
@@ -425,7 +434,7 @@ export function makeBrowseHandler(
                   return read;
                 }
 
-                const problem = await checkTarget(cwd, selection, check);
+                const problem = await checkTarget(cwd, selection, check, sourceIdentities);
                 if (problem) {
                   return { ...read, info: undefined, text: problem };
                 }

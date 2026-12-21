@@ -17,11 +17,15 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  readMarketplaceRecord,
+  rewriteMarketplaceRecord,
+} from "../features/lib/installation-record.ts";
 import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
 
-import { cases } from "./tui-browser-cases.mjs";
+import { cases, referenceDescription } from "./tui-browser-cases.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -120,9 +124,9 @@ export function checkRemovalForm(lines, { focus, prune }, phase) {
 }
 
 export function seed(app, fixture) {
-  app.markets = fixture.markets.map((market) => ({
+  app.markets = fixture.markets.map(({ stored, ...market }) => ({
     ...market,
-    source: path.join(fixture.marketRoot, market.name),
+    source: stored?.display ?? path.join(fixture.marketRoot, market.name),
     auto: false,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));
@@ -355,6 +359,13 @@ async function setup({ tui, sandbox }, fixture) {
       market.name,
       market.scope,
     );
+    if (market.stored) {
+      assert.equal(market.scope, "project");
+      const root = path.join(sandbox.cwd, ".pi");
+      const source = { kind: "url", raw: market.stored.raw };
+      await rewriteMarketplaceRecord(root, market.name, (record) => ({ ...record, source }));
+      assert.deepEqual((await readMarketplaceRecord(root, market.name)).source, source);
+    }
   }
 
   await installFixtures(fixture.installations, command, sandbox, flags);
@@ -386,7 +397,17 @@ export function withPair(source, fixture, options, run) {
     temporary(path.join(source.root, "expected-"), async (root) => {
       // The source label is fixture data. Only production reads that directory.
       const marketRoot = path.join(actualRoot, "home", "marketplaces");
-      await writeFile(path.join(root, "fixture.json"), JSON.stringify({ ...fixture, marketRoot }));
+      const plugins = fixture.plugins.map((plugin) => ({
+        ...plugin,
+        description: referenceDescription(plugin.description, options.columns),
+      }));
+      const markets = fixture.markets.map(({ stored, ...market }) =>
+        stored ? { ...market, stored: { display: stored.display } } : market,
+      );
+      await writeFile(
+        path.join(root, "fixture.json"),
+        JSON.stringify({ ...fixture, plugins, markets, marketRoot }),
+      );
       return terminal(root, { ...options, reference: "browser" }, (expected) =>
         terminal(actualRoot, options, async (actual) => {
           assert.notEqual(expected.sandbox.home, actual.sandbox.home);
