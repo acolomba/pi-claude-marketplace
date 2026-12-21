@@ -309,3 +309,112 @@ Node v26.15.1, commit `e40e9dbdd`, 2026-12-21. The commands below ran in this wo
 - `node scripts/tui-compare.mjs --all` returned 0. `pi-tui-compare-vVYfa6/matrix.json` records 1,051 passing runs, 66 visual examples and 8,820 paired transitions. A second pass over the files verified the set of case, size and theme combinations, distinct homes, commands, input bytes, resizes and dimensions on both sides. All 1,868 pairs without staged differences matched. The remaining 6,952 matched with only the exact dispositions above. Their logs identify 15,868 individual changes due in Phase 2, 1,500 in Phase 3, 7,736 in Phase 4, 2,888 in Phase 5, 2,774 in Phase 6 and 6,952 in Phase 8. A pair can have several changes. All 64 extra Down frames belonged to M3 and M3-confirm. There were no unresolved differences or missing transitions.
 
 The first corrected sweep at `41e740038` passed 1,042 runs. Eight frames still showed Working… and one still showed the editor. The driver tests in `a0ba48caa` and fix in `548bf73e2` require a complete redraw and settled result. All nine then passed. Subsequent partial sweeps exposed slow startup, an early fixture read and a 10-second timeout on three real installs. `ed47554c8`, `50ec3f071` and `e40e9dbdd` allow more time for startup and Enter, verify the requested marketplace, scope and status, and limit paired workers to four. Pi can repaint only the scope on the second install. The driver rejects the previous scope and accepts that partial repaint only after the whole frame arrives. The 34 transitions in the affected install runs passed before the final sweep. None of the partial runs contributes to the final counts.
+
+### Final comparison on the audit revision
+
+`node scripts/tui-compare.mjs --all` ran again at `89b2d9bfe` and exited 0. `$TMPDIR/pi-tui-compare-nFqiIY/matrix.json` contains the 1,051 completed rows. The independent file check verified all 8,820 transition pairs, every planned input and size, distinct homes and all 64 interim arrow frames. The counts by control and expiry match the earlier run at `e40e9dbdd` exactly. The final probe, five self-tests and 39 reference-only examples also passed.
+
+## V3 production proofs
+
+Node v26.15.1, Pi 1.9.1, code revision `89b2d9bfe`. Use the [reproduction instructions](../../../docs/interactive-tui-harness.md#check-production-outcomes). The [inventory](../../../scripts/tui-browser-cases.mjs) names each feature, exact title, complete example values and one-based outcome step. The [proofs](../../../scripts/tui-browser-evidence.json) bind those values and the ordered Gherkin steps, tables, strings and tags to each result. The IDs on I7 denote the original installation. For example, I7-project-base adds User/Local. I8 denotes the pending declaration. Each A6 row identifies both the mode and argument.
+
+`node --test-reporter=tap scripts/tui-browser-cases.mjs --test-audit` first failed on 66 visual IDs for 78 production examples (`1f6d4bb8e`). The twelve admission cases have no reference parser. The checker now resolves the two tag expressions with Cucumber, compares the actual selected IDs in each profile and rejects an empty selection, duplicate, stale title, changed profile, absent example or hollow case. Both checker tests pass. In the disposable copy, removing the Project/Local row of I2 made `--audit-cases` exit 1 with `missing example: I2-project-local`. Restoring exactly that row brought the exit code back to 0.
+
+### Negative and passing runs
+
+The commands in the guide ran with two workers and canonical TMPDIR. This worktree retained messages, JUnit and console output in `.gsd/tdd-evidence/01-05/proofs/{red,green}-{adapter,builtin}.{ndjson,xml,log}`. Each negative run exited 1. Each scenario changed one observation after its real action in a disposable home. Screen changes lasted only for the named assertion. File faults changed the saved result on disk. A second lock attempt was inserted into the recorded trace for R1 and K7. The expectation and the action sequence stayed fixed. The passing run used new homes and no fault.
+
+`node scripts/tui-browser-cases.mjs --audit-cases .gsd/tdd-evidence/01-05/proofs` accepted all 80 paired results. Each negative had exactly one failed Gherkin assertion, at the step marked below. Setup and cleanup passed. The ordinary reruns completed every step. The checker rejected trial evidence that changed a later step in C3 and an ineffective I9 fault that removed an empty row. The final I9 faults remove the configuration diagnostic. A setup error or an unrun assertion cannot serve as proof.
+
+Without the proof import, `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2` passed 78 scenarios and 1,569 steps. The corresponding builtin command passed both selected MCP scenarios and 37 steps. The optional import adds one hook per case. Cucumber counts scenario hooks in those totals. The last column below counts only the 1,335 adapter and 31 builtin Gherkin steps. Assertion paths are relative to `features/step_definitions/`.
+
+| Case | Profile | Injected fault | Failed step | Assertion | Steps passed on rerun |
+| --- | --- | --- | --- | --- | --- |
+| E1 | adapter | lost row | 8 | `plugin/picker.steps.ts:184` | 13 |
+| E2 | adapter | lost row | 14 | `plugin/picker.steps.ts:184` | 19 |
+| E3 | adapter | lost row | 5 | `plugin/picker.steps.ts:184` | 10 |
+| E4 | adapter | lost row | 12 | `plugin/picker.steps.ts:184` | 19 |
+| C1 | adapter | order | 16 | `plugin/picker.steps.ts:184` | 26 |
+| C3 | adapter | order | 21 | `plugin/picker.steps.ts:184` | 25 |
+| C5 | adapter | forged success | 16 | `plugin/picker.steps.ts:264` | 22 |
+| C6 | adapter | missing skill | 22 | `plugin/installation.steps.ts:609` | 23 |
+| C7-empty | adapter | wrong description | 13 | `plugin/picker.steps.ts:295` | 19 |
+| C7-controls | adapter | wrong description | 13 | `plugin/picker.steps.ts:295` | 19 |
+| C7-wide | adapter | wrong description | 13 | `plugin/picker.steps.ts:295` | 19 |
+| A1 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
+| A2 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
+| A3 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
+| A4 | adapter | wrong message | 15 | `command.steps.ts:266` | 19 |
+| A5 | adapter | printed notice | 13 | `command.steps.ts:258` | 16 |
+| A6-terminal-extra | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
+| A6-terminal-scope | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
+| A6-terminal-bogus | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
+| A6-json-extra | adapter | wrong message | 8 | `plugin/picker.steps.ts:210` | 11 |
+| A6-json-bogus | adapter | wrong message | 8 | `plugin/picker.steps.ts:210` | 11 |
+| A6-print-extra | adapter | printed notice | 8 | `plugin/picker.steps.ts:204` | 11 |
+| A6-print-bogus | adapter | printed notice | 8 | `plugin/picker.steps.ts:204` | 11 |
+| I2-user-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
+| I2-user-local | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
+| I2-project-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
+| I2-project-local | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
+| I6 | adapter | wrong layer | 15 | `config.steps.ts:154` | 17 |
+| I6-local | adapter | wrong layer | 11 | `config.steps.ts:154` | 13 |
+| I8-user-base | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
+| I8-user-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
+| I8-project-base | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
+| I8-project-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
+| I9-user-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:184` | 16 |
+| I9-user-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:184` | 16 |
+| I9-project-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:184` | 16 |
+| I9-project-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:184` | 16 |
+| R5-local | adapter | lost declaration | 11 | `plugin/picker.steps.ts:449` | 13 |
+| R5-base | adapter | lost declaration | 11 | `plugin/picker.steps.ts:449` | 13 |
+| R2 | adapter | lost result | 10 | `plugin/picker.steps.ts:369` | 14 |
+| R3 | adapter | lost result | 11 | `plugin/picker.steps.ts:369` | 16 |
+| R4 | adapter | lost result | 9 | `plugin/picker.steps.ts:369` | 12 |
+| R10 | adapter | lost result | 10 | `plugin/picker.steps.ts:369` | 13 |
+| R7 | adapter | lost result | 9 | `plugin/picker.steps.ts:369` | 12 |
+| R9 | adapter | lost result | 9 | `plugin/picker.steps.ts:369` | 12 |
+| R6 | adapter | lost result | 8 | `plugin/picker.steps.ts:369` | 14 |
+| R8 | adapter | lost result | 9 | `plugin/picker.steps.ts:369` | 18 |
+| I3 | adapter | disabled | 16 | `plugin/installation.steps.ts:526` | 17 |
+| I4 | adapter | stale offer | 13 | `plugin/picker.steps.ts:184` | 19 |
+| I5 | adapter | wrong scope | 9 | `plugin/picker.steps.ts:184` | 16 |
+| I7-user-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
+| I7-user-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
+| I7-project-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
+| I7-project-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
+| I1 | adapter | missing skill | 28 | `plugin/installation.steps.ts:609` | 38 |
+| R1 | adapter | double lock | 39 | `plugin/picker.steps.ts:170` | 39 |
+| K1 | adapter | write on cancel | 21 | `plugin/picker.steps.ts:359` | 21 |
+| I10 | adapter | absent server | 16 | `plugin/picker.steps.ts:307` | 17 |
+| K7 | adapter | double lock | 18 | `plugin/picker.steps.ts:170` | 18 |
+| C2 | adapter | stale offer | 17 | `plugin/picker.steps.ts:184` | 20 |
+| C4 | adapter | stale offer | 16 | `plugin/picker.steps.ts:184` | 21 |
+| M1 | adapter | order | 12 | `plugin/picker.steps.ts:184` | 17 |
+| M2 | adapter | unchanged enabled | 13 | `plugin/installation.steps.ts:526` | 21 |
+| M2-space | adapter | changed sibling | 12 | `plugin/installation.steps.ts:526` | 18 |
+| K6 | adapter | lingering overlay | 8 | `plugin/picker.steps.ts:224` | 13 |
+| K8 | adapter | lingering overlay | 11 | `plugin/picker.steps.ts:224` | 13 |
+| K9 | adapter | lost result | 9 | `plugin/picker.steps.ts:369` | 13 |
+| K2 | adapter | write on cancel | 18 | `plugin/picker.steps.ts:359` | 18 |
+| K3 | adapter | lost focus | 14 | `plugin/picker.steps.ts:184` | 20 |
+| E5 | adapter | wrong width | 12 | `plugin/picker.steps.ts:178` | 15 |
+| K4-59x20 | adapter | lost focus | 15 | `plugin/picker.steps.ts:184` | 23 |
+| K4-60x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:184` | 23 |
+| K4-59x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:184` | 23 |
+| K4-59x20-Exit | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:224` | 19 |
+| K4-60x19-Interrupt | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:224` | 19 |
+| K5 | adapter | lost focus | 13 | `plugin/picker.steps.ts:184` | 21 |
+| M3 | adapter | write on cancel | 17 | `config.steps.ts:275` | 17 |
+| M3-confirm | adapter | lost sibling | 11 | `plugin/installation.steps.ts:526` | 12 |
+| R6 | builtin | lost result | 8 | `plugin/picker.steps.ts:369` | 14 |
+| I10 | builtin | absent server | 16 | `plugin/picker.steps.ts:307` | 17 |
+
+### Effects and isolation
+
+The I1, I2, I3, I4, I6, I7, I8, I10, R1, R2 and R3 examples run the typed installation in a separate home. They compare the saved scope, declarations and resources, check the registry before and after reload and exercise the stub server where applicable. The other rows check independent observations such as declaration bytes, post-action scope, failure notices, lock attempts, retained records and a usable terminal. I9 and the cancellation cases check that an operation cannot write through a blocked or abandoned form. K8 closes the browser, reloads Pi, reopens the browser and runs a command after exit.
+
+`npm run check:features`, `node scripts/tui-browser-cases.mjs --audit-cases` and the two direct coverage checks for `test/edge/browser/plugin-browser.test.ts` and `test/edge/handlers/plugin/browse.test.ts` passed. `npm run test:tui` passed in dark and light in the worktree and in `$TMPDIR/pi-tui-clean-38j8wB`. The copy contained the tracked files and task additions except `.planning/`, no `.git/`, the identical lockfile and a link to the installed dependencies. The screenshot replay checked the real Project declaration, enabled installation, staged skill text, unchanged User files and terminal input after exit. All 13 JSON requests from the harness guide passed. English and Spanish instructions cover the same commands, choices, trust warning, exit and activation steps. No release files changed.
+
+The post-merge `npm run check` gate belongs to the orchestrator on the combined tree.
