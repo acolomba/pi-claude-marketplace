@@ -86,7 +86,7 @@ export async function withReference(run) {
   });
 }
 
-function seed(app, fixture) {
+export function seed(app, fixture) {
   app.markets = fixture.markets.map((market) => ({
     ...market,
     source: path.join(fixture.marketRoot, market.name),
@@ -107,7 +107,17 @@ function seed(app, fixture) {
   }));
   app.installations = new Map(
     fixture.installations.map((record) => {
-      const plugin = app.plugins.find((p) => p.market === record.market && p.name === record.name);
+      const offers = app.plugins.filter(
+        (p) => p.market === record.market && p.name === record.name,
+      );
+      const plugin =
+        offers.find((p) => p.scope === record.scope) ??
+        offers.find(
+          (p) =>
+            !fixture.plugins.some(
+              (entry) => entry.market === p.market && entry.name === p.name && entry.scope,
+            ),
+        );
       assert.ok(plugin);
       return [
         record.name + "@" + record.market + ":" + record.scope,

@@ -2,6 +2,7 @@
   "entry": ["extensions/pi-claude-marketplace/index.ts"],
   "supportEntry": [
     "scripts/tui-reference.mjs",
+    "scripts/tui-scenarios.mjs",
     "scripts/tui-browser-cases.mjs",
     "scripts/tui-compare.mjs"
   ],

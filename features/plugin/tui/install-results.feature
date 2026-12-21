@@ -69,7 +69,7 @@ Feature: Plugin TUI install results
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Enter" in the plugin browser
+    When the user presses "Right Enter" in the plugin browser
     When the user has run "/claude:plugin disable app@tools --scope project"
     When both scopes' declarations and staged files are remembered
     When the user presses "Enter" in the plugin browser

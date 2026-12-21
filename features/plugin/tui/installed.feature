@@ -14,7 +14,6 @@ Feature: Plugin TUI installed
       | name | version |
       | app | 2.0.0 |
     Given the marketplace "extras" is added to the project scope
-    Given the user has run "/claude:plugin install app@tools --scope project"
     Given the marketplace "extras" gives its app skill a distinct directory
     Given the published plugin "app" of the marketplace "extras" has the skill "extras-skill" with this skill file:
       """
@@ -25,6 +24,7 @@ Feature: Plugin TUI installed
       App.
       """
     Given the user has run "/claude:plugin install app@extras --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -93,7 +93,7 @@ Feature: Plugin TUI installed
       Uninstall
       Info
       """
-    When the user presses "Down Down Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -117,7 +117,7 @@ Feature: Plugin TUI installed
       Uninstall
       Info
       """
-    When the user presses "Down Down Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -157,7 +157,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Enable plugin
       Uninstall
-      Install in Project
+      Install in Project scope
       Info
       """
     When the user presses "Escape Down Enter" in the plugin browser
@@ -186,14 +186,62 @@ Feature: Plugin TUI installed
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the user has run "/claude:plugin install app@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Enter Enter" in the plugin browser
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Enable plugin
+      Uninstall
+      Info
+      ✓ Disabled app in Project scope.
+      Run /reload after closing.
+      """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
       | app@tools | 1.0.0 | false |
     Then the installation record of the user scope holds these plugins:
       | id | version | enabled |
       | app@tools | 1.0.0 | true |
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Info
+      ✓ Enabled app in Project scope.
+      Run /reload after closing.
+      """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
       | app@tools | 1.0.0 | true |
@@ -201,5 +249,52 @@ Feature: Plugin TUI installed
       | id | version | enabled |
       | app@tools | 1.0.0 | true |
     When the user presses "Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Space changes only the selected installation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◍ app (disabled)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      ✓ Disabled app in Project scope.
+      1\u20132 of 2   Run /reload after closing.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id | version | enabled |
+      | app@tools | 1.0.0 | false |
+    Then the installation record of the user scope holds these plugins:
+      | id | version | enabled |
+      | app@tools | 1.0.0 | true |
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      ✓ Enabled app in Project scope.
+      1\u20132 of 2   Run /reload after closing.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id | version | enabled |
+      | app@tools | 1.0.0 | true |
+    Then the installation record of the user scope holds these plugins:
+      | id | version | enabled |
+      | app@tools | 1.0.0 | true |
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

@@ -108,7 +108,7 @@ const held = (scope, local = false, plugin = app, enabled = true) => ({
   market: plugin.market,
   enabled,
 });
-const twins = catalog(both, [app], [held(project), held(user)]);
+const twins = catalog([tools(user)], [app], [held(project), held(user)]);
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -123,6 +123,8 @@ const keys = {
   Down: { name: "Down", text: "\x1b[B" },
   Right: { name: "Right", text: "\x1b[C" },
   Left: { name: "Left", text: "\x1b[D" },
+  Home: { name: "Home", text: "\x1b[H" },
+  End: { name: "End", text: "\x1b[F" },
   Space: { name: "Space", text: " " },
   Interrupt: { name: "Interrupt", text: "\x03", exit: true },
   Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
@@ -230,8 +232,8 @@ cases.push(
   ),
   route(
     "C4",
-    catalog(both, [app], [held(project), held(user, false, app, false)]),
-    "X I Enter Down Down Enter Ignore Back Back Down Enter Down Down Enter Ignore Back Back Exit",
+    catalog([tools(user)], [app], [held(project), held(user, false, app, false)]),
+    "X I Enter End Enter Ignore Back Back Down Enter End Enter Ignore Back Back Exit",
   ),
   route("C5", personal, form + " " + cancel, "Unsafe metadata and terminal escape rejection"),
   route("C6", catalog([tools(user)], clipped), "X Down Enter Enter Enter Back Exit"),
@@ -338,10 +340,10 @@ cases.push(
     ]),
     "B I Enter Back Down Enter Back Exit",
   ),
-  route("M2", twins, "X I Enter Enter Enter Enter Enter Back Exit"),
+  route("M2", twins, "X I Enter Enter Enter Back Exit"),
   route("M2-space", twins, "X I Space Space Exit"),
-  route("M3", twins, "X I Enter Down Enter Enter Enter Back Back Exit"),
-  route("M3-confirm", twins, "X I Enter Down Enter Enter Right Enter Exit"),
+  route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
+  route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
 );
 
 const viewports = [

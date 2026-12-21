@@ -901,7 +901,7 @@ const lengths = {
   C1: 10,
   C2: 8,
   C3: 18,
-  C4: 18,
+  C4: 16,
   C5: 6,
   C6: 7,
   "C7-empty": 4,
@@ -939,10 +939,10 @@ const lengths = {
   K8: 5,
   K9: 7,
   M1: 8,
-  M2: 9,
+  M2: 7,
   "M2-space": 5,
-  M3: 10,
-  "M3-confirm": 9,
+  M3: 11,
+  "M3-confirm": 10,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 9],
