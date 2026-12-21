@@ -168,7 +168,7 @@ test("distinguishes empty, unreadable and uninstalled catalogs", async () => {
   assert.match(empty, /No plugins installed/u);
   assert.match(details, /Available:\s+unknown\nInstalled:\s+none/u);
   assert.match(catalog, /No plugins in this marketplace/u);
-  assert.match(source, /‹ Info\n\/long/u);
+  assert.match(source, /‹ Info\ntools \[project\]\nSource:\n\/long/u);
 });
 
 test("keeps a missing source in Installed and in its scoped marketplace", async () => {
@@ -890,4 +890,37 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
   // assert
   assert.match(first, /1\u201310 of 12/u);
   assert.match(last, /Reload after removal[\s\S]*Cancel {4}Uninstall/u);
+});
+
+test("names the only plugin and shows the complete source in Info", async () => {
+  // arrange
+  const source = "/catalog/" + "a".repeat(86);
+  const view = setup([market([plugin()], { autoupdate: true, source })]);
+
+  // act
+  const details = await view.press(right, right, enter);
+  const info = await view.press(down, enter);
+
+  // assert
+  assert.match(
+    details,
+    /Available: +1 plugin\nInstalled: +none\nAutoupdate: +on\n❯ Browse plugins \(1\)\nInfo/u,
+  );
+  assert.ok(info.includes("tools [project]"));
+  assert.ok(info.replaceAll("\n", "").includes(source));
+});
+
+test("wraps a long result without repeating the success mark", async () => {
+  // arrange
+  const note = "This plugin needs another step before you can use it.";
+  const view = setup(undefined, {
+    perform: () => Promise.resolve(outcome({ notes: [note] })),
+  });
+  view.terminal.columns = 60;
+
+  // act
+  const lines = await view.press(enter, enter, enter);
+
+  // assert
+  assert.ok(lines.includes("✓ Installed fmt. " + note.replace(" you", "\nyou")));
 });

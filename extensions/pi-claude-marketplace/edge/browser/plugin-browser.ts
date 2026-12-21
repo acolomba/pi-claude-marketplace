@@ -52,6 +52,7 @@ export interface MarketplaceEntry {
   readonly source: string;
   readonly pluginCount: number | undefined;
   readonly installedCount: number;
+  readonly autoupdate?: boolean;
   readonly plugins: readonly PluginEntry[];
 }
 export interface BrowserResult {
@@ -363,17 +364,24 @@ export class PluginBrowser {
   private marketItems(market: MarketplaceEntry): Item[] {
     const items: Item[] = [
       {
-        label: "Browse plugins",
+        label:
+          market.pluginCount === undefined
+            ? "Browse plugins"
+            : "Browse plugins (" + String(market.pluginCount) + ")",
         run: () => {
           this.push({ kind: "catalog", market });
         },
       },
     ];
-    if (visibleWidth(clean(market.source)) > this.width - 17) {
+    const title = clean(market.name) + " [" + market.scope + "]" + market.layer;
+    if (
+      visibleWidth(clean(market.source)) > this.width - 16 ||
+      visibleWidth(title) > this.width - 5
+    ) {
       items.push({
         label: "Info",
         run: () => {
-          this.push({ kind: "document", lines: [market.source] });
+          this.push({ kind: "document", lines: [title, "Source: " + market.source] });
         },
       });
     }
@@ -819,6 +827,17 @@ export class PluginBrowser {
         clean(value),
     );
   }
+  private packed(fields: [string, string][], first: number, second: number): string {
+    return (
+      "  " +
+      [first, second]
+        .map((index) => {
+          const [name, value] = at(fields, index);
+          return this.options.theme.bold(name + ":") + " " + clean(value);
+        })
+        .join(" · ")
+    );
+  }
   private details(detail: Detail, space: number): string[] {
     const { plugin: p, info } = detail;
     const fields: [string, string][] = [
@@ -830,15 +849,27 @@ export class PluginBrowser {
     }
 
     fields.push(["Version", p.version ?? "unknown"]);
-    const lines = this.fields(fields);
-    const summary = kinds(info).join(", ");
-    if (summary) {
-      lines.push("", "  " + (p.installed ? "Installed components: " : "Components: ") + summary);
+    const description = clean(info.description ?? p.description ?? "");
+    const room = space - this.items.length - 1;
+    const packed = p.installed && description && room < 8;
+    const lines = packed
+      ? [this.packed(fields, 0, 3), this.packed(fields, 1, 2)]
+      : this.fields(fields);
+    if (description) {
+      if (!packed) {
+        lines.push("");
+      }
+
+      lines.push(...wrapTextWithAnsi(description, this.width - 3).map((line) => "  " + line));
     }
 
-    const description = clean(info.description ?? p.description ?? "");
-    if (description) {
-      lines.push("", "    " + description);
+    const summary = kinds(info).join(", ");
+    if (summary) {
+      if (!packed && room > lines.length + 1) {
+        lines.push("");
+      }
+
+      lines.push("  " + (p.installed ? "Installed components: " : "Components: ") + summary);
     }
 
     return [...lines.slice(0, space - this.items.length - 1), ""];
@@ -963,11 +994,13 @@ export class PluginBrowser {
         return this.document(page.lines, space);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
-      case "market":
+      case "market": {
+        const count = page.market.pluginCount;
+        const noun = count === 1 ? " plugin" : " plugins";
         return [
           ...this.fields([
             ["Source", page.market.source],
-            ["Available", String(page.market.pluginCount ?? "unknown")],
+            ["Available", count === undefined ? "unknown" : String(count) + noun],
             [
               "Installed",
               page.market.plugins
@@ -975,10 +1008,13 @@ export class PluginBrowser {
                 .map((p) => p.name)
                 .join(", ") || "none",
             ],
+            ["Autoupdate", page.market.autoupdate ? "on" : "off"],
           ]),
           "",
           ...this.buttons(),
         ];
+      }
+
       case "form":
         return this.form(page, space);
       case "remove": {
@@ -1122,31 +1158,34 @@ export class PluginBrowser {
       "  " + this.muted(help.join(" · ")),
     ];
   }
-  private feedback(): string {
+  private feedback(): string[] {
     if (this.reading || this.writing) {
-      return "  Working…";
+      return ["  Working…"];
     }
 
     if (this.notice) {
-      return (
-        "  " + this.options.theme.fg(this.notice.startsWith("✓") ? "accent" : "error", this.notice)
+      const color = this.notice.startsWith("✓") ? "accent" : "error";
+      return wrapTextWithAnsi(this.notice.slice(2), this.width - 5).map(
+        (line, i) =>
+          "  " + this.options.theme.fg(color, (i === 0 ? this.notice.slice(0, 2) : "  ") + line),
       );
     }
 
     if (this.page.kind === "root" && this.tab !== 2) {
       const broken = this.markets.find((m) => m.pluginCount === undefined);
       if (broken) {
-        return (
+        return wrapTextWithAnsi(
           "  " +
-          this.options.theme.fg(
-            "error",
-            "⊘ Cannot read " + clean(broken.name) + " [" + broken.scope + "].",
-          )
+            this.options.theme.fg(
+              "error",
+              "⊘ Cannot read " + clean(broken.name) + " [" + broken.scope + "].",
+            ),
+          this.width - 2,
         );
       }
     }
 
-    return "";
+    return [""];
   }
   render(width: number): string[] {
     if (this.closed) {
@@ -1181,7 +1220,7 @@ export class PluginBrowser {
     this.items = this.actions(page);
     this.capacity = this.items.length;
     this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
-    const notices = wrapTextWithAnsi(this.feedback(), width - 2).slice(0, Math.min(6, height - 17));
+    const notices = this.feedback().slice(0, Math.min(6, height - 17));
 
     const bottom = height - notices.length - 3;
     lines.push(...this.body(page, bottom - lines.length));

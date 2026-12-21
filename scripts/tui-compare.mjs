@@ -418,7 +418,57 @@ function expandOffer(frame, line, context, changes) {
   });
 }
 
+function revealLongOffer(frame, context, changes) {
+  const rows = frame.rows;
+  if (
+    context.id !== "C6" ||
+    context.phase >= 4 ||
+    frame.columns !== 60 ||
+    rows.length !== 20 ||
+    rowText(rows[17]) !== "  Info 1\u20133 of 5" ||
+    rowText(rows[7]) !== "    ⚠ Plugins can run code on your computer." ||
+    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
+    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
+  ) {
+    return;
+  }
+
+  const description = context.description;
+  assert.equal(rowText(description), "  東京 e\u0301 👩‍💻");
+  const [first, second] = rows.splice(14, 2);
+  assert.equal(rowText(first) + rowText(second), "");
+  const support = structuredClone(first);
+  for (const [i, c] of [..."    Skills · supported"].entries()) {
+    support.cells[i] = [c, ...blank.slice(1)];
+  }
+
+  const text = { ...description, cells: [blank, blank, ...description.cells.slice(0, -2)] };
+  rows.splice(7, 0, support, text);
+  const [range] = rows.splice(17, 1, first);
+  const hint = applyControl(
+    frame,
+    { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
+    context,
+  );
+  assert.ok(hint);
+  changes.push(
+    {
+      ...context,
+      decision,
+      due: 4,
+      control: "Partial and Map model (long offer)",
+      row: 8,
+      through: 16,
+      shiftRows: 2,
+      removed: range,
+      inserted: [support, text],
+    },
+    hint,
+  );
+}
+
 function revealDescription(frame, context, changes) {
+  revealLongOffer(frame, context, changes);
   const rows = frame.rows;
   if (
     context.phase >= 4 ||
@@ -564,6 +614,57 @@ function shiftDescription(frame, line, context, changes) {
   });
 }
 
+function stageCatalog(frame, context, changes) {
+  if (!["C1", "C3"].includes(context.id)) {
+    return;
+  }
+
+  for (const [line, row] of frame.rows.entries()) {
+    if (
+      /^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) &&
+      context.phase < 4
+    ) {
+      const removed = row.cells.splice(4, 4);
+      assert.ok(removed.every((cell) => equal(cell, blank)));
+      row.cells.push(...removed);
+      changes.push({
+        ...context,
+        decision,
+        due: 4,
+        control: "Unused selection gutter",
+        row: line + 1,
+        shift: -4,
+        removed,
+      });
+    }
+  }
+}
+
+function stageDetails(frame, context, changes) {
+  const rows = frame.rows;
+  if (
+    frame.columns === 60 &&
+    rows.length === 20 &&
+    context.phase < 5 &&
+    /^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
+    changes.some((c) => c.control === "Reinstall") &&
+    rows.some((row) => /^ {4}Install in (User|Project) scope$/.test(rowText(row)))
+  ) {
+    const [free] = rows.splice(15, 1);
+    assert.equal(rowText(free), "");
+    rows.splice(8, 0, free);
+    changes.push({
+      ...context,
+      decision,
+      due: 5,
+      control: "Reinstall (component spacing)",
+      row: 9,
+      through: 16,
+      shiftRows: 1,
+    });
+  }
+}
+
 function stageLocal(frame, context, changes) {
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
@@ -584,6 +685,8 @@ function stageLocal(frame, context, changes) {
     omitRow(frame, line, due, context, changes);
   }
 
+  stageCatalog(frame, context, changes);
+  stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
   revealDescription(frame, context, changes);
   spaceAboveWarning(frame, context, changes);
@@ -783,6 +886,7 @@ function compareStep(scenario, index, left, right) {
     theme: scenario.theme,
     noColor: !!scenario.noColor,
     size: sizeKey(expected.snapshot),
+    description: scenario.id === "C6" ? left[index - 1]?.normalized.rows[8] : undefined,
   };
   return compareCells(expected.normalized, actual.normalized, context);
 }

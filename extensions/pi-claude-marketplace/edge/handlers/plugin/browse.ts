@@ -4,6 +4,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 
+import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
 import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
   loadVisibleMarketplaces,
@@ -17,6 +18,7 @@ import {
   notifyUsageError,
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
+import { ownValue } from "../../../shared/own-key.ts";
 import { parseArgs } from "../../args.ts";
 import {
   PluginBrowser,
@@ -91,13 +93,17 @@ async function readScope(
       const { name } = record;
       const source = record.source as ParsedSource;
       const pluginCount = await offeredPluginCount(name, source, recordedManifestPath(record));
-      const rows = blocks
-        .filter((b) => b.name === name && b.scope === scope)
-        .flatMap((b) => b.plugins);
+      const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
+      const rows = scoped.flatMap((b) => b.plugins);
       return {
         name,
         scope,
         pluginCount,
+        autoupdate: effectiveMarketplaceAutoupdate(
+          name,
+          (ownValue(layers.other.marketplaces, name) ?? ownValue(layers.current.marketplaces, name))
+            ?.autoupdate,
+        ),
         source: sourceLogical(source),
         installedCount: Object.keys(record.plugins).length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),

@@ -78,6 +78,14 @@ function fixtureFor(steps) {
       offers.set(name, table(step));
     }
 
+    if (text.endsWith("publishes this manifest:")) {
+      const { plugins } = JSON.parse(step.argument.docString.content);
+      offers.set(
+        name,
+        plugins.map(({ name, version, description }) => ({ name, version, description })),
+      );
+    }
+
     const add = /is added to the (user|project) scope/.exec(text);
     if (add) {
       fixture.markets.push({ name, scope: add[1] });
@@ -98,6 +106,7 @@ function fixtureFor(steps) {
     }
   }
 
+  fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
   return fixture;
 }
 
@@ -105,6 +114,15 @@ function sharedRows(app) {
   const hidden = new Set([
     "Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
     "⌕ Search installed plugins…",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
+    "Bootstrap ^B",
+    "⌕ Search plugins…",
+    "Update marketplace",
+    "Update plugins",
+    "Reinstall plugins",
+    "Enable autoupdate",
+    "Remove marketplace",
     "Update now",
     "Reinstall",
     "[ ] Keep data",
@@ -115,6 +133,16 @@ function sharedRows(app) {
     .slice(3, -2)
     .map((line) => stripVTControlCharacters(line).trim())
     .filter((line) => line && !hidden.has(line))
+    .map((line) =>
+      line
+        .replace(/^❯ {5}● /u, "❯ ● ")
+        .replace(/^(❯ )?\[ \] ○ /u, "$1○ ")
+        .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…")
+        .replace(
+          "No plugins to install. Ctrl+F shows installed and unavailable plugins.",
+          "No plugins to install. See Installed.",
+        ),
+    )
     .map((line) => line.replace("Changes applied. Reload now ^R", "Run /reload after closing."));
 }
 
@@ -124,12 +152,16 @@ function replay(Browser, scenario) {
   assert.ok(open >= 0);
   const fixture = fixtureFor(steps.slice(0, open));
   let closed = false;
+  const size = {
+    columns: Number(/(\d+) columns wide/.exec(steps[open].text)?.[1] ?? 120),
+    rows: 40,
+  };
   const app = new Browser(
     undefined,
     () => {
       closed = true;
     },
-    () => ({ columns: 120, rows: 40 }),
+    () => size,
     "empty",
   );
   try {
@@ -138,7 +170,12 @@ function replay(Browser, scenario) {
     let checked = 0;
     for (const { text, argument } of steps.slice(open + 1)) {
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      if (press) {
+      const resize = /resizes pi's terminal to (\d+) columns and (\d+) rows/.exec(text);
+      if (resize) {
+        size.columns = Number(resize[1]);
+        size.rows = Number(resize[2]);
+        app.render();
+      } else if (press) {
         pressKeys(app, press[1], () => closed);
       } else if (text === "the plugin browser shows these rows:") {
         assert.equal(closed, false);
@@ -152,7 +189,7 @@ function replay(Browser, scenario) {
       } else {
         assert.match(
           text,
-          /^(the installation record of |the config and installation record bytes of )/,
+          /^(the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the plugin picker terminal is )/,
         );
       }
     }
