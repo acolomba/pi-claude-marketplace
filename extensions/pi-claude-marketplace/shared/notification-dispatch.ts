@@ -54,6 +54,7 @@ import {
   presentUpdateNoOp,
 } from "./notification-present.ts";
 import {
+  RAW_SURFACE_SEVERITY,
   mcpConfigNoticeSurfaces,
   resolveRawSurface,
   terminalSafeHookNotice,
@@ -89,11 +90,78 @@ import type {
   PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  Severity,
   StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
 import type { Scope } from "./types.ts";
+
+/** One browser action emission, with the same wording as the typed command. */
+export interface TuiPresentation {
+  readonly presentation: NotificationPresentation | ResolvedRawSurface | CommandErrorPresentation;
+  readonly isOutcome: boolean;
+  readonly severity: Severity;
+  readonly text: string | undefined;
+}
+
+const CAPTURE = Symbol();
+
+interface ActionRun extends NotificationRun {
+  readonly [CAPTURE]?: (item: TuiPresentation) => void;
+}
+
+/** Collects only the TUI command emissions of this call, including any failure after partial work. */
+export async function captureTuiPresentations(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  action: (run: NotificationRun) => Promise<void>,
+): Promise<readonly TuiPresentation[]> {
+  switch (run.origin.kind) {
+    case "load":
+    case "hook":
+      await action(run);
+      return [];
+    case "command":
+      break;
+  }
+
+  const items: TuiPresentation[] = [];
+  let open = true;
+  const derived: ActionRun = {
+    ...run,
+    [CAPTURE]: (item) => {
+      if (open) {
+        items.push(item);
+      }
+    },
+  };
+  try {
+    await action(derived);
+  } catch (cause: unknown) {
+    switch (requireNotificationMode(ctx.mode)) {
+      case "tui": {
+        const presentation = resolveCommandError(cause, run.commandState?.needsReload ?? false);
+        items.push({
+          presentation,
+          isOutcome: true,
+          text: presentation.summary,
+          severity: presentation.severity,
+        });
+        break;
+      }
+
+      case "print":
+      case "json":
+      case "rpc":
+        throw cause;
+    }
+  } finally {
+    open = false;
+  }
+
+  return items;
+}
 
 function isCommandOutcome(
   presentation: NotificationPresentation | ResolvedRawSurface | CommandErrorPresentation,
@@ -632,12 +700,34 @@ function emitText(
   }
 }
 
+function capturePresentation(
+  presentation: NotificationPresentation | ResolvedRawSurface,
+  reload: ReloadCommand | undefined,
+): TuiPresentation {
+  const isOutcome = isCommandOutcome(presentation);
+  if ("envelope" in presentation) {
+    const [text] = formatEnvelopeArguments(
+      presentation.envelope,
+      formatPresentationBody(presentation),
+      reload,
+    );
+    return { presentation, isOutcome, text, severity: presentation.envelope.severity };
+  }
+
+  return {
+    presentation,
+    isOutcome,
+    text: formatRawSurface(presentation, reload)?.[0],
+    severity: RAW_SURFACE_SEVERITY[presentation.kind],
+  };
+}
+
 /**
  * MODE-01: selects transport from the live context for each presentation.
  */
 function emitPresentation(
   ctx: NotificationContext,
-  run: NotificationRun,
+  run: ActionRun,
   presentation: NotificationPresentation | ResolvedRawSurface,
 ): void {
   const state = commandStateFor(run);
@@ -651,10 +741,22 @@ function emitPresentation(
 
   const mode = requireNotificationMode(ctx.mode);
   switch (mode) {
-    case "tui":
-    case "print":
+    case "tui": {
+      const reload = reloadCommandFor(mode, ctx);
+      if (run[CAPTURE] !== undefined) {
+        run[CAPTURE](capturePresentation(presentation, reload));
+      } else {
+        emitText(ctx, presentation, reload);
+      }
+
+      return;
+    }
+
+    case "print": {
       emitText(ctx, presentation, reloadCommandFor(mode, ctx));
       return;
+    }
+
     case "json":
     case "rpc": {
       const isOutcome = isCommandOutcome(presentation);

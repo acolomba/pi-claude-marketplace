@@ -1,23 +1,8 @@
 // edge/handlers/plugin/browse.ts
 //
-// Thin-shim handler factory for `/claude:plugin browse` -- the interactive
-// SelectList browser over configured marketplaces and their plugins.
-//
-// TUI-only: `ctx.mode === "tui"` guards `ctx.ui.custom` (a terminal
-// component). Non-TUI modes receive a refusal naming the `list` command.
-//
-// No load changes installation state (`loadMarketplaceEntries` ->
-// `loadVisibleMarketplaces` and each catalog counted through the shared
-// `edge/marketplace-counts.ts`, NFR-5 / NFR-8, and the per-marketplace
-// `pluginLoader` -> `loadPluginListPayload`, which can write the status cache,
-// SCACHE-01). The chosen action is dispatched to the existing
-// install/uninstall/info/enable/disable handlers with a constructed
-// `<plugin>@<marketplace> --scope <scope>` arg string, so arg-parsing, usage
-// errors, and notify surfaces stay byte-identical with the typed subcommands.
-//
-// IL-2: no direct `ctx.ui.notify` -- the action handlers route through
-// shared/notify.ts themselves. BLOCK C: imports from picker/ (sibling),
-// orchestrators/, domain/, shared/ (types), platform/ (types).
+// The command owns outstanding work even after Pi dismisses the view.
+
+import { matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
@@ -25,17 +10,29 @@ import {
   recordedManifestPath,
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
-import { notify, notifyUsageError } from "../../../shared/notification-dispatch.ts";
+import {
+  captureTuiPresentations,
+  notify,
+  notifyUsageError,
+  type TuiPresentation,
+} from "../../../shared/notification-dispatch.ts";
 import {
   PluginBrowser,
+  type BrowserTui,
   type MarketplaceEntry,
+  type PluginBrowserOptions,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
+import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import { rejectArguments } from "./shared.ts";
 
-import type { ActiveMcpImplementation, ExtensionCommandContext } from "../../../platform/pi-api.ts";
+import type {
+  ActiveMcpImplementation,
+  ExtensionCommandContext,
+  Theme,
+} from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type {
@@ -126,28 +123,214 @@ function actionArgs(result: PickerResult): string {
   return `${result.plugin}@${result.marketplace} --scope ${result.scope}${local}`;
 }
 
-/**
- * Dispatch the picker result to the matching typed subcommand handler.
- */
-async function dispatch(
+/** Runs the same handler and generation check as a typed command. */
+async function runSelection(
   handlers: BrowseActionHandlers,
-  result: PickerResult,
+  selection: PickerResult,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
-): Promise<void> {
-  const args = actionArgs(result);
-  switch (result.action) {
-    case "install":
-      return handlers.install(args, ctx, run);
-    case "uninstall":
-      return handlers.uninstall(args, ctx, run);
-    case "info":
-      return handlers.pluginInfo(args, ctx, run);
-    case "enable":
-      return handlers.enable(args, ctx, run);
-    case "disable":
-      return handlers.disable(args, ctx, run);
+): Promise<readonly TuiPresentation[]> {
+  const { action, plugin, marketplace } = selection;
+  const handler = action === "info" ? handlers.pluginInfo : handlers[action];
+  const args = actionArgs(selection);
+  return captureTuiPresentations(ctx, run, async (derived) => {
+    // The parser splits on the first @ and treats quotes and spaces as syntax.
+    if (
+      plugin.includes("@") ||
+      plugin.startsWith("-") ||
+      /[\s"'\p{Cc}]/u.test(plugin + marketplace)
+    ) {
+      notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
+      return;
+    }
+
+    await runThroughStateGenerationGate(
+      { commandId: `plugin ${action}`, handler, args },
+      ctx,
+      derived,
+      () => handler(args, ctx, derived),
+    );
+  });
+}
+
+interface Feedback {
+  readonly selection: PickerResult;
+  readonly items: readonly TuiPresentation[];
+  readonly refreshFailed: boolean;
+}
+
+function safeLine(line: string): string {
+  return line.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
+}
+
+function feedbackLines(feedback: Feedback, width: number, theme: Theme): string[] {
+  const { selection, items, refreshFailed } = feedback;
+  const { action, plugin, marketplace, scope } = selection;
+  const config = selection.local ? "/local" : "/base";
+  const layer = action === "install" ? config : "";
+  const title = `${action.charAt(0).toUpperCase()}${action.slice(1)} ${plugin}@${marketplace} [${scope}${layer}]`;
+  const border = theme.fg("accent", "─".repeat(width));
+  const lines = [theme.bold(safeLine(title))];
+  for (const item of items) {
+    const { severity } = item;
+    for (const line of item.text?.split("\n") ?? []) {
+      const text = safeLine(line);
+      lines.push(severity === "info" ? text : theme.fg(severity, text));
+    }
   }
+
+  if (!items.some((item) => item.isOutcome)) {
+    lines.push("The command reported no outcome.");
+  }
+
+  if (refreshFailed) {
+    lines.push("Could not refresh the browser. Close it and try again.", "esc close");
+  } else if (action === "info") {
+    lines.push("esc back");
+  } else {
+    lines.push("→ Info", "enter info • esc back");
+  }
+
+  return [border, ...lines.flatMap((line) => wrapTextWithAnsi(line, width)), border];
+}
+
+interface SessionOptions {
+  readonly ctx: ExtensionCommandContext;
+  readonly run: NotificationRun;
+  readonly handlers: BrowseActionHandlers;
+  readonly marketplaces: readonly MarketplaceEntry[];
+  readonly pluginLoader: ReturnType<typeof makePluginLoader>;
+  readonly tui: BrowserTui;
+  readonly theme: Theme;
+  readonly done: (response: null) => void;
+}
+
+function createSession(options: SessionOptions) {
+  const { ctx, run, handlers, theme, tui, pluginLoader, done } = options;
+  let closed = false;
+  let generation = 0;
+  let pending: Promise<void> | undefined;
+  let feedback: Feedback | undefined;
+  let browser = new PluginBrowser(pickerOptions(options.marketplaces));
+
+  function dispose(): void {
+    closed = true;
+    generation++;
+  }
+
+  function exit(): void {
+    if (closed) {
+      return;
+    }
+
+    dispose();
+    done(null);
+  }
+
+  function pickerOptions(marketplaces: readonly MarketplaceEntry[]): PluginBrowserOptions {
+    const epoch = generation;
+    return {
+      theme,
+      marketplaces,
+      pluginLoader,
+      tui: {
+        requestRender() {
+          if (epoch === generation) {
+            tui.requestRender();
+          }
+        },
+      },
+      onSelect: select,
+      onCancel: exit,
+    };
+  }
+
+  async function perform(selection: PickerResult, epoch: number): Promise<void> {
+    const items = await runSelection(handlers, selection, ctx, run);
+    let refreshed: readonly MarketplaceEntry[];
+    try {
+      refreshed = closed ? [] : await loadMarketplaceEntries(ctx.cwd);
+    } catch {
+      // Keep the action's outcome, but never offer stale rows for a second action.
+      refreshed = [];
+    }
+
+    if (epoch !== generation) {
+      const failure = items.find((item) => item.presentation.kind === "internal-error");
+      if (failure !== undefined) {
+        throw new Error(failure.text);
+      }
+
+      return;
+    }
+
+    if (refreshed.length > 0) {
+      browser = new PluginBrowser(pickerOptions(refreshed));
+    }
+
+    feedback = { selection, items, refreshFailed: refreshed.length === 0 };
+    tui.requestRender();
+    pending = undefined;
+  }
+
+  function select(selection: PickerResult): void {
+    const epoch = ++generation;
+    pending = Promise.resolve().then(() => perform(selection, epoch));
+    // A host failure closes the view. The command still awaits the rejected promise.
+    void pending.catch(exit);
+  }
+
+  function handleInput(key: string): void {
+    if (closed) {
+      return;
+    }
+
+    if (matchesKey(key, "ctrl+c")) {
+      exit();
+      return;
+    }
+
+    if (pending !== undefined) {
+      return;
+    }
+
+    if (feedback === undefined) {
+      browser.handleInput(key);
+    } else if (matchesKey(key, "escape")) {
+      if (feedback.refreshFailed) {
+        exit();
+        return;
+      }
+
+      feedback = undefined;
+      tui.requestRender();
+    } else if (
+      !feedback.refreshFailed &&
+      feedback.selection.action !== "info" &&
+      matchesKey(key, "enter")
+    ) {
+      select({ ...feedback.selection, action: "info", local: false });
+    }
+  }
+
+  return {
+    handleInput,
+    dispose,
+    async settle() {
+      dispose();
+      await pending;
+    },
+    invalidate() {
+      browser.invalidate();
+    },
+    render(width: number) {
+      if (closed) {
+        return [];
+      }
+
+      return feedback === undefined ? browser.render(width) : feedbackLines(feedback, width, theme);
+    },
+  };
 }
 
 /**
@@ -213,34 +396,23 @@ export function makeBrowseHandler(
       completionCache,
     );
 
-    const result = await ctx.ui.custom<PickerResult | null>((tui, theme, _kb, done) => {
-      const browser = new PluginBrowser({
-        tui,
-        theme,
-        marketplaces,
-        pluginLoader,
-        onSelect: (r) => {
-          done(r);
-        },
-        onCancel: () => {
-          done(null);
-        },
+    let session: ReturnType<typeof createSession> | undefined;
+    try {
+      await ctx.ui.custom<null>((tui, theme, _kb, done) => {
+        session = createSession({
+          ctx,
+          run,
+          handlers,
+          marketplaces,
+          pluginLoader,
+          tui,
+          theme,
+          done,
+        });
+        return session;
       });
-      return {
-        render: (w: number) => browser.render(w),
-        invalidate: () => {
-          browser.invalidate();
-        },
-        handleInput: (data: string) => {
-          browser.handleInput(data);
-        },
-      };
-    });
-
-    if (result === null) {
-      return;
+    } finally {
+      await session?.settle();
     }
-
-    await dispatch(handlers, result, ctx, run);
   };
 }

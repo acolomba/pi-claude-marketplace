@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, type TestContext, type Mock } from "node:test";
+import { describe, test, type TestContext, type Mock } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
@@ -8,6 +8,7 @@ import {
   UnsupportedModeError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
+  captureTuiPresentations,
   emitContextCascade,
   emitPluginSearchContext,
   emitReconcileAppliedContextCascade,
@@ -71,6 +72,188 @@ function createContext(t: TestContext): NotificationContext {
     ui: { notify: t.mock.fn((_message: string, _severity?: "info" | "warning" | "error") => {}) },
   };
 }
+
+describe("captureTuiPresentations", () => {
+  test("keeps equal rows and later diagnostics in order and leaves concurrent notices alone", async (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const run = runWithNothingLoaded();
+    let captured = run;
+
+    // act
+    const items = await captureTuiPresentations(ctx, run, async (derived) => {
+      captured = derived;
+      notify(ctx, derived, reloadingCascade());
+      notifyUsageInfo(ctx, run, "unrelated");
+      await Promise.resolve();
+      notify(ctx, derived, reloadingCascade());
+      notifyDiagnostic(ctx, derived, "Skipped", ["hook"]);
+    });
+    notifyUsageInfo(ctx, captured, "late");
+
+    // assert
+    const installed =
+      "● official [user]\n  ● alpha v1.0.0 (installed)\n\n/reload to pick up changes";
+    assert.deepStrictEqual(
+      items.map(({ presentation, isOutcome, severity, text }) => [
+        presentation.kind,
+        isOutcome,
+        severity,
+        text,
+      ]),
+      [
+        ["cascade", true, "info", installed],
+        ["cascade", true, "info", installed],
+        ["diagnostic", false, "warning", "Skipped\n\nhook"],
+      ],
+    );
+    assert.deepStrictEqual(items[2]?.presentation, {
+      kind: "diagnostic",
+      header: "Skipped",
+      lines: ["hook"],
+    });
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [["unrelated", "info"]],
+    );
+    assert.notStrictEqual(captured, run);
+    assert.strictEqual(captured.origin, run.origin);
+    assert.strictEqual(captured.entrySink, run.entrySink);
+    assert.strictEqual(captured.softDeps, run.softDeps);
+    assert.strictEqual(captured.commandState, run.commandState);
+    assert.deepStrictEqual(run.commandState, {
+      delivery: "open",
+      hasOutcome: false,
+      needsReload: true,
+      settled: false,
+    });
+  });
+
+  test("reports a thrown action after its partial outcome without displaying its cause", async (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const run = runWithNothingLoaded();
+
+    // act
+    const items = await captureTuiPresentations(ctx, run, (derived) => {
+      notify(ctx, derived, reloadingCascade());
+      return Promise.reject(new Error("private"));
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      items.map(({ presentation }) => presentation.kind),
+      ["cascade", "internal-error"],
+    );
+    assert.deepStrictEqual(items[1], {
+      presentation: {
+        kind: "internal-error",
+        severity: "error",
+        needsReload: true,
+        summary: "Command failed unexpectedly.",
+        cause: { causeChain: ["private"], truncated: false },
+      },
+      text: "Command failed unexpectedly.",
+      severity: "error",
+      isOutcome: true,
+    });
+    assert.deepStrictEqual(ctx.ui.notify.mock.calls, []);
+  });
+
+  test("checks live delivery for each message and keeps silent reload facts", async (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const capture = createJsonCapture();
+    const run = {
+      ...runWithNothingLoaded(),
+      commandState: createCommandRunState(),
+      entrySink: capture.entrySink,
+    };
+
+    // act
+    const items = await captureTuiPresentations(ctx, run, (derived) => {
+      notifyReloadStarted(ctx, derived);
+      ctx.mode = "print";
+      notifyUsageInfo(ctx, derived, "print");
+      ctx.mode = "json";
+      notifyUsageInfo(ctx, derived, "json");
+      ctx.mode = "rpc";
+      notifyUsageInfo(ctx, derived, "rpc");
+      ctx.mode = "tui";
+      run.commandState.settled = true;
+      notifyUsageInfo(ctx, derived, "closed");
+      return Promise.resolve();
+    });
+
+    // assert
+    assert.deepStrictEqual(items, [
+      {
+        presentation: { kind: "reload-started" },
+        text: undefined,
+        isOutcome: true,
+        severity: "info",
+      },
+    ]);
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [["print", "info"]],
+    );
+    assert.deepStrictEqual(capture.entries, [faultUsage("json"), faultUsage("rpc")]);
+  });
+
+  for (const kind of ["load", "hook"] as const) {
+    test(`leaves ${kind} delivery on the host`, async (t) => {
+      // arrange
+      const ctx = createContext(t);
+      const run = { ...runWithNothingLoaded(), origin: { kind } };
+
+      // act
+      const items = await captureTuiPresentations(ctx, run, (derived) => {
+        notifyUsageInfo(ctx, derived, kind);
+        return Promise.resolve();
+      });
+
+      // assert
+      assert.deepStrictEqual(items, []);
+      assert.deepStrictEqual(
+        ctx.ui.notify.mock.calls.map((call) => call.arguments),
+        [[kind, "info"]],
+      );
+    });
+  }
+
+  test("a command with no run state reports failure without a reload", async (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const { origin, softDeps, entrySink } = runWithNothingLoaded();
+
+    // act
+    const items = await captureTuiPresentations(ctx, { origin, softDeps, entrySink }, () =>
+      Promise.reject(new Error("failed")),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      items.map(
+        ({ presentation }) => presentation.kind === "internal-error" && presentation.needsReload,
+      ),
+      [false],
+    );
+  });
+
+  test("propagates one-shot host errors", async (t) => {
+    // arrange
+    const ctx = createContext(t);
+    ctx.mode = "print";
+    const failure = new Error("print failed");
+
+    // act & assert
+    await assert.rejects(
+      captureTuiPresentations(ctx, runWithNothingLoaded(), () => Promise.reject(failure)),
+      failure,
+    );
+  });
+});
 
 function faultUsage(usage: string) {
   return {
