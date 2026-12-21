@@ -27,6 +27,8 @@
 
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { hookDisplayName, redactHttpHookText } from "./hook-labels.ts";
+
 import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 
@@ -96,6 +98,10 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
     return entry.claudeEvent;
   }
 
+  if (entry.handlerDecl.type !== "command") {
+    return undefined;
+  }
+
   const { async: background, asyncRewake } = entry.handlerDecl;
   return background === true || asyncRewake === true ? "an async hook" : undefined;
 }
@@ -138,8 +144,11 @@ export function onFailureBlock(
   }
 
   const outcome = facts.timedOut ? "timed out" : "failed";
-  const head = `[${entry.handlerDecl.command ?? ""}]: ${outcome}; blocking because onFailure is "block"`;
-  const stderr = facts.stderr.trim();
+  const decl = entry.handlerDecl;
+  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because onFailure is "block"`;
+  const stderr = (
+    decl.type === "http" ? redactHttpHookText(facts.stderr, decl.url) : facts.stderr
+  ).trim();
   return {
     kind: "block",
     reason: stderr === "" ? head : `${head}\n${stderr}`,

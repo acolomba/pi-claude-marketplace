@@ -71,6 +71,9 @@ void ({
   failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
 } satisfies HookExecResult);
 void ({ kind: "noop", failure: { kind: "run", error: "bad root" } } satisfies HookExecResult);
+void ({ kind: "noop", failure: { kind: "http", error: "HTTP 500" } } satisfies HookExecResult);
+// @ts-expect-error an HTTP failure carries the error text
+void ({ kind: "http" } satisfies HookFailure);
 void ({ kind: "exit", stderr: "" } satisfies HookFailure);
 void ({
   kind: "noop",
