@@ -489,7 +489,7 @@ Plans:
 - [x] 10-12-PLAN.md — The lifetime scenarios: compaction, resume, fork, new session, disable, uninstall, update (wave 10)
 - [x] 10-13-PLAN.md — A skill hook that cannot run makes the plugin need `--partial`; `info` lists it (wave 11)
 - [x] 10-14-PLAN.md — The install lines for a skill's `hooks` and the fields that stay dropped (wave 12)
-- [ ] 10-15-PLAN.md — The evidence page, the compatibility pages, the decision rows, and the codebase maps (wave 13)
+- [x] 10-15-PLAN.md — The evidence page, the compatibility pages, the decision rows, and the codebase maps (wave 13)
 
 #### Phase 11: HTTP Hooks
 
@@ -722,7 +722,7 @@ Plans:
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
-| 10. Skill Frontmatter Hooks | 14/15 | In Progress | - |
+| 10. Skill Frontmatter Hooks | 15/15 | In Progress | - |
 | 11. HTTP Hooks | 0/0 | Not started | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
