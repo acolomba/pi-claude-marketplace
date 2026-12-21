@@ -381,6 +381,56 @@ for (const action of ["enable", "disable"] as const) {
   });
 }
 
+for (const { title, keys, choices } of [
+  { title: "Left keeps Cancel selected", keys: [left], choices: ["Cancel"] },
+  {
+    title: "repeated arrows select the same removal choice",
+    keys: [right, right, left, left],
+    choices: ["Uninstall", "Uninstall", "Cancel", "Cancel"],
+  },
+  {
+    title: "Tab cycles through both choices",
+    keys: ["\t", "\t"],
+    choices: ["Uninstall", "Cancel"],
+  },
+  {
+    title: "Shift+Tab cycles through both choices",
+    keys: ["\x1b[Z", "\x1b[Z"],
+    choices: ["Uninstall", "Cancel"],
+  },
+]) {
+  test(title, async () => {
+    // arrange
+    const view = setup([market([installed()])], {
+      theme: {
+        fg: (_color, text) => text,
+        bold: (text) => text,
+        inverse: (text) => "<inverse>" + text + "</inverse>",
+      },
+    });
+    const question = await view.press(right, enter, down, enter, enter);
+
+    // act
+    const frames = [question, ...keys.map((input) => view.key(input))];
+    const form = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(
+      frames.map((frame) =>
+        ["Cancel", "Uninstall"].filter((label) =>
+          frame.includes("<inverse> " + label + " </inverse>"),
+        ),
+      ),
+      ["Cancel", ...choices].map((choice) => [choice]),
+    );
+    assert.match(form, /Configuration: Base\n❯ Uninstall/u);
+    assert.deepStrictEqual(
+      view.calls.map((call) => call.action),
+      ["info"],
+    );
+  });
+}
+
 test("defaults removal to Cancel and retains the other installation after confirmation", async () => {
   // arrange
   const user = market([installed({ scope: "user" })], { scope: "user" });
@@ -390,7 +440,7 @@ test("defaults removal to Cancel and retains the other installation after confir
   // act
   const question = await view.press(right, enter, down, enter, enter);
   const cancelled = await view.press(down, enter);
-  const remaining = await view.press(enter, "\t", left, right, enter);
+  const remaining = await view.press(enter, right, right, enter);
   // assert
   assert.match(question, /Project \/ Base · fmt[\s\S]*Will uninstall:\nfmt@tools/u);
   assert.match(question, /Leave unused dependency installations in place\.\nReload after removal/u);
