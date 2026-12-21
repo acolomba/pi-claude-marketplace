@@ -785,7 +785,21 @@ and `RUNNABLE_HANDLER_TYPES = ["command", "http"]`. `routeHookHandler`'s optiona
 | A8 | The hook-state catalog (348 states) location and recount | Q5 | A stale count in docs |
 | A9 | Body bound = the command lane's ceiling; upstream behavior above 12 MiB is unknown | Don't Hand-Roll | Memory use on a huge answer; upstream may cut earlier |
 
-## Open Questions
+## Resolved research questions
+
+The following rulings supersede the original recommendations below. They
+remain subject to maintainer review.
+
+1. R1 grants the request module the sole new exemption in `no-network-modules`.
+2. R1 includes DNS imports in that rule.
+3. R4 permits Basic authentication from the URL. Hide user information in diagnostics.
+4. R9 requires update or reinstall to activate previously skipped HTTP hooks.
+5. R8 does not impersonate the upstream HTTP client.
+6. D-RG11-04 follows the measured HTTP response table in `11-UPSTREAM-PROBE.md` line 81. A string in `continue` is a validation error. Apply the HTTP failure policy. Leave command hook parsing unchanged.
+7. R8 retains paths in error text. Document that secrets in paths may appear.
+8. R5 ignores project lists until Pi trusts the project.
+
+### Original questions and recommendations
 
 1. **Which rule holds the exemption.**
    - What we know: `fetch` cannot pin the address (D-RG11-03), so the module imports `node:http`/`node:https`, which `no-network-modules` bans; `fetch-chokepoint` bans only calls of `fetch`.
