@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 
+import { visibleWidth } from "@earendil-works/pi-tui";
+
 import {
   PluginBrowser,
   type BrowserResult,
@@ -487,7 +489,12 @@ for (const reject of [false, true]) {
         const root = view.screen();
         view.key(enter);
         view.key(down);
-        view.key(close ? "\x03" : escape);
+        if (close) {
+          view.browser.dispose();
+        } else {
+          view.key(escape);
+        }
+
         const frames = view.frames();
         // act
         if (reject) {
@@ -616,4 +623,113 @@ test("never activates a previous tab's selection before repaint", () => {
   // assert
   assert.deepStrictEqual(view.calls, []);
   assert.match(view.screen(), /No plugins installed/u);
+});
+
+test("preserves the action result on an unrelated terminal report", async () => {
+  // arrange
+  const view = setup([market([installed()])]);
+  const detail = await view.press(right, enter, enter, enter);
+
+  // act
+  const rows = view.key("\x1b[<2;4;8M");
+
+  // assert
+  assert.match(detail, /✓ Disabled fmt\./u);
+  assert.equal(rows, detail);
+});
+
+test("keeps long grapheme clusters intact and leaves the action gutter empty", async () => {
+  // arrange
+  const description = "東京 é 👩‍💻 ".repeat(32);
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const rows = view.browser.render(60).map(stripVTControlCharacters);
+  const detail = await view.press(enter, enter);
+
+  // assert
+  assert.equal(rows.length, 20);
+  for (const line of rows) {
+    assert.ok(visibleWidth(line) <= 60, line);
+  }
+
+  assert.deepStrictEqual(
+    rows.filter((line) => line.includes("…")),
+    ["      東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é …"],
+  );
+  assert.match(
+    detail,
+    /⚠ Plugins can run code on your computer.\nInstall only plugins that you trust.[\s\S]*❯ Install/u,
+  );
+});
+
+test("keeps canonically equivalent identities separate after clipping the marketplace", async () => {
+  // arrange
+  const marketplace = "catalog".repeat(18);
+  const first = plugin({ marketplace, name: "é" });
+  const second = plugin({ marketplace, name: "é" });
+  const view = setup([market([first, second], { name: marketplace })], {
+    perform: ({ plugin: name }) =>
+      Promise.resolve(outcome({ info: { name, status: "available", componentsResolved: false } })),
+  });
+  view.terminal.columns = 60;
+
+  // act
+  const rows = stripVTControlCharacters(view.screen());
+  await view.press(down, enter, enter, enter);
+
+  // assert
+  assert.match(rows, /❯ ○ é {2}@catalog[a-z]+… {2}\[project\]/u);
+  assert.deepStrictEqual(view.calls.at(-1), {
+    action: "install",
+    plugin: "é",
+    marketplace,
+    scope: "project",
+    local: false,
+  });
+});
+
+test("checks the live viewport between renders and restores the focused choice", async () => {
+  // arrange
+  const view = setup();
+  const focused = await view.press(enter, enter, up);
+  view.terminal.rows = 19;
+
+  // act
+  view.browser.handleInput(enter);
+  view.terminal.rows = 32;
+  const recovered = view.screen();
+  view.browser.render(59);
+  view.browser.handleInput(enter);
+
+  // assert
+  assert.equal(recovered, focused);
+  assert.match(recovered, /❯ Configuration: \(x\) Base/u);
+  assert.equal(view.screen(), focused);
+  assert.equal(view.calls.length, 2);
+});
+
+test("cannot submit a previous scope while the next offer awaits repaint", async () => {
+  // arrange
+  const view = setup([market(), market([plugin({ scope: "user" })], { scope: "user" })]);
+  await view.press(enter, enter, home);
+  view.key(left);
+  await setImmediate();
+
+  // act
+  view.browser.handleInput(end);
+  view.browser.handleInput(enter);
+
+  // assert
+  assert.deepStrictEqual(
+    view.calls.map((call) => [call.action, call.scope]),
+    [
+      ["info", "project"],
+      ["info", "user"],
+      ["info", "project"],
+    ],
+  );
+  assert.match(view.screen(), /❯ Scope: \(x\) Project/u);
 });

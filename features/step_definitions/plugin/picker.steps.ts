@@ -8,6 +8,7 @@ import { Given, Then, When } from "@cucumber/cucumber";
 
 import {
   pressPickerKey,
+  sendIgnoredInput,
   checkPickerClosed,
   confirmPickerTwice,
   projectLockAttempts,
@@ -178,3 +179,81 @@ Then(
 Then("the plugin picker is closed without a duplicate notice", function (this: ScenarioWorld) {
   checkPickerClosed(this.requireTuiSession());
 });
+
+When("the terminal sends enter and up to the hidden form", async function (this: ScenarioWorld) {
+  await sendIgnoredInput(this.requireTuiSession(), "\r\x1b[A");
+});
+
+When(
+  "the terminal sends an enter release and a secondary mouse button report",
+  async function (this: ScenarioWorld) {
+    const tui = this.requireTuiSession();
+    await sendIgnoredInput(tui, "\x1b[13;1:3u");
+    await sendIgnoredInput(tui, "\x1b[<2;4;8M");
+  },
+);
+
+Then(
+  "the browser shows the resize message for {int} columns and {int} rows",
+  async function (this: ScenarioWorld, columns: number, rows: number) {
+    const tui = this.requireTuiSession();
+    await tui.waitForQuiet(250, 20000);
+    assert.deepStrictEqual(
+      tui
+        .screenLines()
+        .slice(0, 4)
+        .map((line) => line.trim()),
+      [
+        "",
+        "Plugin browser",
+        "Resize to at least 60 columns × 20 rows.",
+        "Current: " + String(columns) + " × " + String(rows) + ". Escape closes.",
+      ],
+    );
+  },
+);
+
+Then(
+  "the catalog controls are absent from the terminal output",
+  async function (this: ScenarioWorld) {
+    const { events, lines } = await this.requireTuiSession().snapshot();
+    assert.equal(lines.filter((line) => line.startsWith("  ❯ ")).length, 1);
+    assert.ok(lines.every((line) => !line.startsWith("  ✓ ")));
+    const bytes = events.flatMap((event) => (event.kind === "output" ? [event.text] : [])).join("");
+    assert.ok(bytes.includes("CAT"));
+    for (const token of [
+      "\x1b[38;5;123mALOG",
+      "\x1b]0;c5-title",
+      "Installed\u009b",
+      "\u202e",
+      "\u2028",
+      "\u2029",
+      "title\r\n",
+      "Install\t✓",
+    ]) {
+      assert.equal(bytes.includes(token), false, "catalog control " + JSON.stringify(token));
+    }
+  },
+);
+
+Then(
+  "the browser shows its {word} header and the {string} description",
+  async function (this: ScenarioWorld, layout: string, description: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForQuiet(250, 20000);
+    const { columns, lines } = await tui.snapshot();
+    const compact = layout === "compact";
+    assert.equal(columns, compact ? 79 : 80);
+    assert.equal(
+      lines[1]?.trim(),
+      compact
+        ? "Plugins  ‹ Browse 1/3 ›" + " ".repeat(45) + "⡇⠶⢿⡾⢷⡿⠉⢸"
+        : "Plugins  Browse  Installed  Marketplaces",
+    );
+    assert.deepStrictEqual(currentPickerScreen(tui), [
+      compact ? "❯ ○ app  @tools  [project]" : "❯ ○ app (available)  @tools  [project]",
+      ...(description === "empty" ? [] : [description]),
+      "1\u20131 of 1",
+    ]);
+  },
+);

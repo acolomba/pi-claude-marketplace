@@ -317,6 +317,8 @@ export class PluginBrowser {
       })
       .finally(() => {
         if (epoch === this.epoch) {
+          // Pi can deliver another key before repainting the new scope.
+          this.items = [];
           this.reading = false;
           this.options.tui.requestRender();
         }
@@ -539,6 +541,7 @@ export class PluginBrowser {
     };
     this.writing = true;
     this.pending = this.mutate(selection, operation).finally(() => {
+      this.items = [];
       this.writing = false;
       if (this.isOpen()) {
         this.options.tui.requestRender();
@@ -631,7 +634,7 @@ export class PluginBrowser {
       return;
     }
 
-    if (this.undersized() || this.writing) {
+    if (key === undefined || this.undersized() || this.writing) {
       return;
     }
 
@@ -646,7 +649,7 @@ export class PluginBrowser {
       this.options.tui.requestRender();
     }
   }
-  private navigate(key: string | undefined): void {
+  private navigate(key: string): void {
     const pos = this.position;
     const horizontal = key === "right" || key === "left";
 
@@ -660,7 +663,7 @@ export class PluginBrowser {
       this.select(key, horizontal);
     }
   }
-  private select(key: string | undefined, horizontal: boolean): void {
+  private select(key: string, horizontal: boolean): void {
     const pos = this.position;
     const item = this.items[pos.cursor];
     if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
@@ -685,7 +688,7 @@ export class PluginBrowser {
       });
     });
   }
-  private move(key: string | undefined): void {
+  private move(key: string): void {
     const pos = this.position;
     const step = this.infoSize || this.capacity;
     const deltas: Record<string, number> = {
@@ -696,7 +699,7 @@ export class PluginBrowser {
       home: -Infinity,
       end: Infinity,
     };
-    const delta = deltas[key ?? ""] ?? 0;
+    const delta = deltas[key] ?? 0;
     if (this.page.kind === "document" || (this.infoSize && Math.abs(delta) === step)) {
       pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
     } else if (this.page.kind !== "remove") {

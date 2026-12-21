@@ -124,3 +124,9 @@ export function checkPickerClosed(tui: PiTuiSession): void {
     [],
   );
 }
+
+/** Pi may discard the report before requesting any redraw. */
+export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promise<void> {
+  tui.typeText(input);
+  await tui.waitForQuiet(300, deadline);
+}
