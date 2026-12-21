@@ -1,12 +1,15 @@
 /**
  * @fileoverview Writes the hooks of a published plugin from one table: a
- * `hooks/hooks.json` whose hooks each run the hook recorder, and the script
+ * `hooks/hooks.json` whose command hooks run the hook recorder, and the script
  * of every hook that runs one (HAR-04, D-CF1-08, D-CF5-26).
  *
  * The hooks table starts with the columns `name`, `event`, and `matcher`. Any
  * of the optional columns below may follow, in any order, and an empty cell
  * leaves its column unset for that row. An unknown or repeated column, or a
  * malformed cell, throws.
+ *
+ * An HTTP row names the scenario's server in `url`. Its optional `headers`
+ * and `allowed env vars` hold a JSON string map and a JSON string array.
  *
  * `form` says how the hook declares its command:
  *
@@ -104,8 +107,8 @@ import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 
 import type { PublishedMarketplace } from "./published-marketplace.ts";
 
-/** The handler type of a hook: a command, or a prompt that never records a run. */
-export type RecordingHookType = "command" | "prompt";
+/** The handler type of a published hook. */
+export type RecordingHookType = "command" | "prompt" | "http";
 
 /** How a hook declares its command. */
 export type RecordingHookForm = "shell" | "exec" | "script" | "exec script" | "missing";
@@ -119,6 +122,9 @@ export interface RecordingHook {
   readonly event: string;
   readonly matcher: string;
   readonly type?: RecordingHookType;
+  readonly url?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly allowedEnvVars?: readonly string[];
   readonly form?: RecordingHookForm;
   readonly arguments?: readonly string[];
   readonly output?: string;
@@ -146,7 +152,17 @@ export interface RecordingHook {
 
 const REQUIRED_COLUMNS = ["name", "event", "matcher"] as const;
 
-const TYPES: readonly RecordingHookType[] = ["command", "prompt"];
+const TYPES: readonly RecordingHookType[] = ["command", "prompt", "http"];
+const HTTP_ONLY = new Set(["url", "headers", "allowed env vars"]);
+const HTTP_COLUMNS = new Set([
+  ...HTTP_ONLY,
+  "type",
+  "timeout",
+  "if",
+  "on failure",
+  "once",
+  "async",
+]);
 
 // The columns a prompt hook can set besides the required ones (HTYP-01).
 const PROMPT_COLUMNS: ReadonlySet<string> = new Set(["type", "timeout"]);
@@ -215,13 +231,31 @@ function parseName(cell: string): string {
   return cell;
 }
 
-function parseArguments(cell: string): readonly string[] {
+function parseStrings(cell: string, field: string): readonly string[] {
   const value: unknown = JSON.parse(cell);
   if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
-    throw new Error(`a hook's arguments are a JSON array of strings: ${cell}`);
+    throw new Error(`a hook's ${field} are a JSON array of strings: ${cell}`);
   }
 
   return value;
+}
+
+function parseHeaders(cell: string): Readonly<Record<string, string>> {
+  const value: unknown = JSON.parse(cell);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("a hook's headers must be a JSON object");
+  }
+
+  const entries: Array<[string, unknown]> = Object.entries(value);
+  return Object.fromEntries(
+    entries.map(([name, text]) => {
+      if (typeof text !== "string") {
+        throw new Error(`the header ${name} must hold a string`);
+      }
+
+      return [name, text];
+    }),
+  );
 }
 
 function parseExitCode(cell: string): number {
@@ -256,7 +290,10 @@ function parseBoolean(cell: string, what: string): boolean {
 const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<RecordingHook>>> = {
   type: (cell) => ({ type: oneOf(cell, TYPES, "a hook type") }),
   form: (cell) => ({ form: oneOf(cell, FORMS, "a hook form") }),
-  arguments: (cell) => ({ arguments: parseArguments(cell) }),
+  arguments: (cell) => ({ arguments: parseStrings(cell, "arguments") }),
+  url: (cell) => ({ url: cell }),
+  headers: (cell) => ({ headers: parseHeaders(cell) }),
+  "allowed env vars": (cell) => ({ allowedEnvVars: parseStrings(cell, "allowed env vars") }),
   output: (cell) => ({ output: cell }),
   "when old string": (cell) => ({ whenOldString: cell }),
   "when last message": (cell) => ({ whenLastMessage: cell }),
@@ -335,10 +372,25 @@ function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): vo
   }
 }
 
+function httpHook(hook: RecordingHook, columns: readonly string[], origin?: string): RecordingHook {
+  const token = "{http hook server}";
+  const invalid = columns.find((column) => !HTTP_COLUMNS.has(column));
+  if (invalid !== undefined) {
+    throw new Error(`the http hook ${hook.name} cannot set ${invalid}`);
+  }
+
+  if (origin === undefined || !hook.url?.startsWith(`${token}/`)) {
+    throw new Error(`the http hook ${hook.name} needs a url starting with ${token}/`);
+  }
+
+  return { ...hook, url: origin + hook.url.slice(token.length) };
+}
+
 // Reads one row: the required cells, then each optional cell that is not empty.
 function parseRow(
   row: readonly string[],
   parsers: ReadonlyArray<readonly [string, (cell: string) => Partial<RecordingHook>]>,
+  origin?: string,
 ): RecordingHook {
   const [name, event, matcher, ...cells] = row;
   if (
@@ -360,6 +412,14 @@ function parseRow(
     }
   }
 
+  if (hook.type === "http") {
+    return httpHook(hook, columns, origin);
+  }
+
+  if (columns.some((column) => HTTP_ONLY.has(column))) {
+    throw new Error(`the hook ${hook.name} sets a column that needs an http hook`);
+  }
+
   checkPromptColumns(hook, columns);
   checkBehavior(hook);
   return hook;
@@ -370,14 +430,17 @@ function parseRow(
  * unknown, or repeated column, a malformed cell, a `meets` that names no hook
  * of the table, or an empty table.
  */
-export function parseRecordingHooks(rows: readonly (readonly string[])[]): RecordingHook[] {
+export function parseRecordingHooks(
+  rows: readonly (readonly string[])[],
+  origin?: string,
+): RecordingHook[] {
   const [header, ...body] = rows;
   const parsers = columnParsers(header);
   if (body.length === 0) {
     throw new Error("the hooks table lists no hook");
   }
 
-  const hooks = body.map((row) => parseRow(row, parsers));
+  const hooks = body.map((row) => parseRow(row, parsers, origin));
   const names = new Set(hooks.map((hook) => hook.name));
   for (const hook of hooks) {
     if (hook.meets !== undefined && !names.has(hook.meets)) {
@@ -569,15 +632,18 @@ function promptHandler(hook: RecordingHook): Record<string, unknown> {
   };
 }
 
-// The handler of `hook`: its command and the handler fields its row sets.
+// Only command hooks start the recorder.
 function recordingHandler(hook: RecordingHook): Record<string, unknown> {
   if (hook.type === "prompt") {
     return promptHandler(hook);
   }
 
+  const handler =
+    hook.type === "http"
+      ? { type: "http", url: hook.url, headers: hook.headers, allowedEnvVars: hook.allowedEnvVars }
+      : { type: "command", ...handlerCommand(hook) };
   return {
-    type: "command",
-    ...handlerCommand(hook),
+    ...handler,
     ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
     ...(hook.if === undefined ? {} : { if: hook.if }),
     ...(hook.onFailure === undefined ? {} : { onFailure: hook.onFailure }),

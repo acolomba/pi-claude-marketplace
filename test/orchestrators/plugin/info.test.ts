@@ -12497,10 +12497,9 @@ test("HTYP-01 / HSRC-02: an unavailable plugin gets no hook type note, only the 
   });
 });
 
-/** An http hook on PreToolUse: Claude Code runs it, and this extension drops it. */
-const HTTP_PRE_TOOL_USE_GROUP = {
+const MCP_TOOL_PRE_TOOL_USE_GROUP = {
   matcher: "Bash",
-  hooks: [{ type: "http", url: "https://example.com/hook" }],
+  hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }],
 };
 const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
 
@@ -12598,7 +12597,7 @@ test("HTYP-01: info on a partially installed plugin notes only its mismatched ho
       home,
       cwd,
       {
-        PreToolUse: [HTTP_PRE_TOOL_USE_GROUP],
+        PreToolUse: [MCP_TOOL_PRE_TOOL_USE_GROUP],
         SessionStart: [{ hooks: [PROMPT_HANDLER] }],
       },
       ["hooks"],
@@ -12619,6 +12618,36 @@ test("HTYP-01: info on a partially installed plugin notes only its mismatched ho
         ].join("\n"),
       },
     ]);
+  });
+});
+
+test("info keeps an earlier partial installation when the current hooks are supported", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledHooksPlugin(
+      home,
+      cwd,
+      { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "true" }] }] },
+      ["hooks"],
+    );
+    const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+    const before = await readFile(statePath, "utf8");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
+          "    skills: p-skill",
+        ].join("\n"),
+      },
+    ]);
+    assert.strictEqual(await readFile(statePath, "utf8"), before);
   });
 });
 
@@ -12684,7 +12713,7 @@ test("RSTA-04 / D-78-04: a warm installed git plugin that resolves partially-ava
       home,
       cwd,
       {
-        PreToolUse: [HTTP_PRE_TOOL_USE_GROUP],
+        PreToolUse: [MCP_TOOL_PRE_TOOL_USE_GROUP],
         SessionStart: [{ hooks: [PROMPT_HANDLER] }],
       },
       ["hooks"],

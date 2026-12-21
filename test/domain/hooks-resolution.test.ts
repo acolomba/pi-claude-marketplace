@@ -377,12 +377,14 @@ test("HTYP-01: keeps a command hook supported beside a type mismatch", async () 
   });
 });
 
-test("HTYP-01: reports a dropped http hook as unsupported and still records the type mismatch", async () => {
+test("reports a dropped mcp_tool hook as unsupported and still records the type mismatch", async () => {
   // arrange
   const resolution = emptyResolution();
   const contents = JSON.stringify({
     SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
-    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url: "http://127.0.0.1:9/hook" }] }],
+    PreToolUse: [
+      { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
+    ],
   });
 
   // act
@@ -397,7 +399,9 @@ test("HTYP-01: reports a dropped http hook as unsupported and still records the 
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
+    droppedHooks: [
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
+    ],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
     hooksDeclaredEvents: ["SessionStart", "PreToolUse"],
   });
