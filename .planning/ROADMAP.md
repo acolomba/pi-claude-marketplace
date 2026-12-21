@@ -530,15 +530,29 @@ Plans:
 **Depends on**: Phase 1
 **Requirements**: HTYP-05
 **Decision first**: Yes. Do `prompt` hooks ship? If so: the model for the call in a main session and in a pi-subagents child, the call's place in the network policy, and a `pi-ai-chokepoint` rule that bans `@earendil-works/pi-ai` in the extension.
-**Research first**: Yes. Read the system prompt, the answer schema, and the outcome of a malformed answer from the 2.1.346 binary, and confirm that `ctx.modelRegistry.complete()` works from an event handler in print, json, and rpc modes.
+**Research first**: Yes. Read the system prompt, the answer schema, and the outcome of a malformed answer from the 2.1.348 probe, and confirm that `ctx.modelRegistry.streamSimple(...).result()` works from an event handler in print, json, and rpc modes.
 **Research flag**: Yes. SUMMARY.md: the model rule, the system prompt, and the malformed-answer outcome.
-**Notes**: The call uses `ctx.modelRegistry.complete()`, typed in `platform/pi-api.ts`, and pi-ai stays a dev dependency (SUMMARY.md, disagreement 1). At most 12 prompt hooks run at a time. The cucumber suite needs a separate scripted model for the hook call. If declined, HTYP-05 closes in state 2.
+**Notes**: The call uses `ctx.modelRegistry.streamSimple(...).result()`, typed in `platform/pi-api.ts`, and pi-ai stays a dev dependency (SUMMARY.md, disagreement 1). At most 12 prompt hooks run at a time. The cucumber suite needs a separate scripted model for the hook call. If declined, HTYP-05 closes in state 2.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and HTYP-05 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: a `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to the model that the recorded rule picks, in a main session and in a pi-subagents child.
   3. If accepted: `ok: false` acts for each event as in Claude Code, `continueOnBlock` included, and a malformed answer acts as the evidence shows.
   4. If accepted: each behavior has a cucumber scenario on a scripted model that fails without the change.
-**Plans**: TBD
+**Plans**: 0/13 plans executed
+
+- [ ] 12-01-PLAN.md — Record the model request policy and upstream observations (wave 1)
+- [ ] 12-02-PLAN.md — Enforce the Pi model registry boundary (wave 2)
+- [ ] 12-03-PLAN.md — Show safe verdicts and end blocked calls (wave 2)
+- [ ] 12-04-PLAN.md — Isolate scripted calls and preserve mismatch coverage (wave 2)
+- [ ] 12-05-PLAN.md — Limit concurrent calls and skip observer-only children (wave 3)
+- [ ] 12-06-PLAN.md — Select models and record bounded calls and usage (wave 3)
+- [ ] 12-07-PLAN.md — Select Stop history and apply event verdicts (wave 4)
+- [ ] 12-08-PLAN.md — Enable prompt hooks and verify installation and recovery (wave 5)
+- [ ] 12-09-PLAN.md — Test tool denials, model choice, usage and concurrency (wave 6)
+- [ ] 12-10-PLAN.md — Test prompt and tool result outcomes (wave 6)
+- [ ] 12-11-PLAN.md — Test Stop and child feedback (wave 6)
+- [ ] 12-12-PLAN.md — Test deadlines, failures and protected offline operations (wave 6)
+- [ ] 12-13-PLAN.md — Document compatibility and audit coverage (wave 7)
 
 #### Phase 13: Agent Hooks
 
@@ -741,7 +755,7 @@ Plans:
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
-| 12. Prompt Hooks | 0/0 | Not started | - |
+| 12. Prompt Hooks | 0/13 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |

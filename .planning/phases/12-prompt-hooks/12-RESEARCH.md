@@ -646,7 +646,15 @@ The user message is `{ role: "user", content: [{ type: "text", text }], timestam
 | A13 | An `error` message can carry non-zero usage | Pitfalls | under-counted cost |
 | A14 | The user message shape | Code Examples | compile error caught by the type check |
 
-## Open Questions
+## Research resolutions
+
+The CONTEXT rulings supersede the recommendations below. R1 chooses the
+registry's streamSimple for virtual models. R3 adds a notice for a missing
+verdict. R5 gives the model post-tool feedback without aborting the session.
+R6 skips observer-only child calls. R7 handles an unavailable session model
+with the R3 notice. R2 replaces the earlier no-retry recommendation.
+
+### Original questions
 
 1. **`complete()` or `streamSimple(...).result()`**
    - What we know: D-RG12-01 names `complete()`. `complete()` cannot run a virtual model and leaves reasoning to each provider's default; `streamSimple` does both and is on the same registry, with the same key and provider.
