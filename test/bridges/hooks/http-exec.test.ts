@@ -27,11 +27,11 @@ function dispatch(
   signal?: AbortSignal,
   cwd = "/project",
   runtime = createHooksRuntime(),
-  settings: Pick<HookInvocation, "readHttpLists"> & { scope?: HookInvocation["scope"] } = {},
+  settings: Partial<HookInvocation> & { env?: NodeJS.ProcessEnv } = {},
 ) {
+  const { env = {}, ...overrides } = settings;
   const entry: HookInvocation = {
     scope: "user",
-    ...settings,
     marketplace: "example",
     pluginId: "policy",
     resolvedSource: asAbsolutePluginRoot("/plugins/policy"),
@@ -43,6 +43,7 @@ function dispatch(
     origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
+    ...overrides,
   };
   const ctx: ExtensionContext = {
     ...makeCtx(cwd).ctx,
@@ -51,7 +52,7 @@ function dispatch(
   };
   const execute = dispatchHttpHook({
     request,
-    proxyEnv: {},
+    proxyEnv: env,
     resolve: () => Promise.resolve([{ address: "127.0.0.1", family: 4 }]),
   });
   const event = {
@@ -62,6 +63,39 @@ function dispatch(
   };
   return execute(entry, event, ctx, undefined, runtime);
 }
+
+test("fills only headers allowed by the hook and the configuration", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const sent: unknown[] = [];
+  const handlerDecl = {
+    type: "http",
+    url,
+    headers: { Token: "$A-$B" },
+    allowedEnvVars: ["A", "B"],
+  };
+
+  // act
+  const decision = await dispatch(
+    url,
+    ({ headers }) => {
+      sent.push({ ...headers });
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      handlerDecl,
+      env: { A: "alpha", B: "hidden" },
+      readHttpLists: () => Promise.resolve({ status: "read", envVars: ["A"] }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, [{ token: "alpha-" }]);
+});
 
 test("blocks a request when the user configuration is unreadable", async (t) => {
   // arrange
@@ -237,7 +271,7 @@ test("skips a request cancelled while reading settings", async () => {
   assert.deepStrictEqual(decision, { kind: "noop" });
 });
 
-test("posts one translated tool call and returns the loopback denial", async (t) => {
+test("posts one translated tool call with explicit headers and returns the loopback denial", async (t) => {
   // arrange
   const calls: unknown[] = [];
   const server = createServer((incoming, response) => {
@@ -246,7 +280,19 @@ test("posts one translated tool call and returns the loopback denial", async (t)
       chunks.push(chunk);
     });
     incoming.on("end", () => {
-      calls.push(JSON.parse(Buffer.concat(chunks).toString()));
+      const body = Buffer.concat(chunks);
+      calls.push(
+        JSON.parse(body.toString()),
+        incoming.headers["content-length"] === String(body.length),
+        {
+          host: incoming.headers.host,
+          type: incoming.headers["content-type"],
+          agent: incoming.headers["user-agent"],
+          auth: incoming.headers.authorization,
+          transfer: incoming.headers["transfer-encoding"],
+        },
+      );
+      response.setHeader("content-type", "text/plain");
       response.end(
         '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"restricted"}}',
       );
@@ -261,7 +307,28 @@ test("posts one translated tool call and returns the loopback denial", async (t)
   assert.ok(address && typeof address !== "string");
 
   // act
-  const decision = await dispatch(`http://local.test:${address.port}/`, requestHttpHook);
+  const url = `http://u:p@local.test:${address.port}/`;
+  const decision = await dispatch(
+    url,
+    requestHttpHook,
+    undefined,
+    "/prøject",
+    createHooksRuntime(),
+    {
+      handlerDecl: {
+        type: "http",
+        url,
+        async: true,
+        headers: {
+          Host: "hook.test",
+          "CONTENT-TYPE": "custom",
+          "User-Agent": "declared",
+          "Content-Length": "1",
+          "Transfer-Encoding": "chunked",
+        },
+      },
+    },
+  );
 
   // assert
   assert.deepStrictEqual(decision, { kind: "block", reason: "restricted" });
@@ -270,10 +337,18 @@ test("posts one translated tool call and returns the loopback denial", async (t)
       hook_event_name: "PreToolUse",
       session_id: "session",
       transcript_path: "",
-      cwd: "/project",
+      cwd: "/prøject",
       tool_name: "Bash",
       tool_input: { command: "date" },
       tool_use_id: "example-call",
+    },
+    true,
+    {
+      host: "hook.test",
+      type: "custom",
+      agent: "declared",
+      auth: "Basic dTpw",
+      transfer: undefined,
     },
   ]);
 });
@@ -306,7 +381,7 @@ for (const body of ["text", "null", "[]", "true", '{"continue":"yes"}']) {
     // assert
     assert.deepStrictEqual(decision, {
       kind: "noop",
-      failure: { kind: "run", error: "Invalid HTTP hook response" },
+      failure: { kind: "http", error: "Invalid HTTP hook response" },
     });
   });
 }
@@ -321,7 +396,7 @@ test("discards a denial on HTTP 500", async () => {
   // assert
   assert.deepStrictEqual(decision, {
     kind: "noop",
-    failure: { kind: "run", error: "HTTP 500 from http://local.test/" },
+    failure: { kind: "http", error: "HTTP 500 from http://local.test/" },
   });
 });
 
@@ -335,7 +410,7 @@ test("reports an unsupported protocol without sending a request", async () => {
   // assert
   assert.deepStrictEqual(decision, {
     kind: "noop",
-    failure: { kind: "run", error: "Unsupported HTTP hook protocol" },
+    failure: { kind: "http", error: "Unsupported HTTP hook protocol" },
   });
 });
 
@@ -353,7 +428,7 @@ test("passes the address guard to the sender", async () => {
   assert.deepStrictEqual(decision, {
     kind: "noop",
     failure: {
-      kind: "run",
+      kind: "http",
       error:
         "HTTP hook blocked: 169.254.169.254 is a link-local, cloud metadata or reserved address. Use 127.0.0.1 or ::1 for a local server.",
     },
@@ -368,14 +443,121 @@ test("redacts a connection error in the result and debug log", async (t) => {
   // act
   const decision = await dispatch(
     url,
-    () => Promise.reject(new Error(`Connection refused at ${url}`)),
+    ({ headers }) => Promise.reject(new Error(`Connection refused at ${url} ${headers["token"]}`)),
     new AbortController().signal,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl: { type: "http", url, headers: { token: "reflected" } } },
   );
 
   // assert
-  assert.strictEqual(decision.kind, "noop");
-  assert.strictEqual(decision.failure?.kind, "run");
-  assert.match(decision.failure.error, /Connection refused at .*local\.test/);
-  assert.doesNotMatch(decision.failure.error, /password|secret/);
-  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${decision.failure.error}`]);
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "HTTP hook request failed" },
+  });
+  assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP hook request failed"]);
+});
+
+test("rejects an unmatched URL before reading header variables", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const handlerDecl = { type: "http", url, headers: { X: "$A" }, allowedEnvVars: ["A"] };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      handlerDecl,
+      env: {
+        get A(): string {
+          return assert.fail("unexpected read");
+        },
+      },
+      readHttpLists: () => Promise.resolve({ status: "read", urls: [] }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "http",
+      error:
+        "HTTP hook blocked: http://local.test/ does not match any pattern in allowedHttpHookUrls",
+    },
+  });
+});
+
+for (const { url, headers, error } of [
+  {
+    url: "http://local.test/",
+    headers: { X: null },
+    error: "Invalid HTTP hook headers or allowedEnvVars",
+  },
+  { url: "http://user:secret@", headers: {}, error: "Invalid HTTP hook URL" },
+  { url: null, headers: {}, error: "Invalid HTTP hook URL" },
+]) {
+  test(`does not send malformed declarations for ${url}`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const decision = await dispatch(
+      "http://local.test/",
+      () => assert.fail("unexpected request"),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { handlerDecl: { type: "http", url, headers } },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+    assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+  });
+}
+
+for (const error of [
+  "Invalid HTTP hook proxy configuration",
+  "HTTP hook proxy tunnel failed",
+  "HTTP hook response exceeded the text limit",
+  "socket hang up",
+]) {
+  test(`reports the transport failure "${error}"`, async () => {
+    // arrange
+    const url = "http://local.test/";
+
+    // act
+    const decision = await dispatch(url, () => Promise.reject(new Error(error)));
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error },
+    });
+  });
+}
+
+test("reports the checked DNS refusal", async () => {
+  // arrange
+  const url = "https://local.test/";
+
+  // act
+  const decision = await dispatch(url, ({ refusal }) =>
+    Promise.reject(new Error(refusal("local.test", "10.1.2.3"))),
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "http",
+      error:
+        "HTTP hook blocked: local.test resolves to 10.1.2.3 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev.",
+    },
+  });
 });
