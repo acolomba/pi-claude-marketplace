@@ -1,10 +1,11 @@
 import { promises as dns } from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
+import { addAbortSignal } from "node:stream";
 import { urlToHttpOptions } from "node:url";
 
 import type { LookupAddress, LookupAllOptions } from "node:dns";
-import type { LookupFunction } from "node:net";
+import type { LookupFunction, Socket } from "node:net";
 
 /** One hook POST, including the policy and stream reader for this dispatch. */
 export interface HttpHookRequest {
@@ -83,15 +84,25 @@ function send(input: HttpHookRequest, agent: http.Agent): Promise<HttpHookReply>
     ...input.headers,
     "content-length": Buffer.byteLength(body),
   };
-  const request = transport.request(url, {
+  const options: https.RequestOptions = {
     method: "POST",
     agent,
     signal,
     lookup: guardedLookup(input),
+    rejectUnauthorized: true,
+    // An explicit Host header must not change the TLS identity. Node uses
+    // an empty server name to suppress SNI for IP literals.
+    servername: /^(?:\[|\d+\.\d+\.\d+\.\d+$)/.test(url.hostname) ? "" : url.hostname,
     headers,
-  });
+  };
+  const request = transport.request(url, options);
   return new Promise<HttpHookReply>((resolve, reject) => {
-    request.on("error", reject);
+    request.on("error", (error: NodeJS.ErrnoException) => {
+      // Node includes the proxy URL and the proxy's status text in this error.
+      reject(
+        error.code === "ERR_PROXY_TUNNEL" ? new Error("HTTP hook proxy tunnel failed") : error,
+      );
+    });
     // Node hands an upgraded socket to the client outside the agent pool.
     request.once("upgrade", (response, socket) => {
       socket.destroy();
@@ -110,6 +121,7 @@ function send(input: HttpHookRequest, agent: http.Agent): Promise<HttpHookReply>
         limit: input.limit,
         onLimit: () => {
           reject(new Error("HTTP hook response exceeded the text limit"));
+          response.destroy();
         },
       });
       response.once("end", () => {
@@ -167,10 +179,21 @@ function hookAgent(input: HttpHookRequest): http.Agent {
     }
 
     if (refusal === undefined || usesProxy(url, proxy, exclusions)) {
-      return new Agent({
+      const agent = new Agent({
         keepAlive: false,
         proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: exclusions },
       });
+      if (agent instanceof https.Agent) {
+        // CONNECT runs before the request or agent pool owns the socket.
+        // The native HTTPS agent always returns that socket synchronously.
+        agent.createConnection = (options, callback) =>
+          addAbortSignal(
+            input.signal,
+            https.Agent.prototype.createConnection.call(agent, options, callback) as Socket,
+          );
+      }
+
+      return agent;
     }
   } catch {
     throw new Error("Invalid HTTP hook proxy configuration");

@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { once, getEventListeners, EventEmitter } from "node:events";
-import { createServer, type RequestListener } from "node:http";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, type RequestListener, type Server } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { getDefaultAutoSelectFamily, setDefaultAutoSelectFamily, Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { TLSSocket } from "node:tls";
+import { promisify } from "node:util";
 
 import { collectStreamText } from "../../extensions/pi-claude-marketplace/bridges/hooks/stream-text.ts";
 import { hookDestination } from "../../extensions/pi-claude-marketplace/domain/components/hooks/http-address.ts";
@@ -11,10 +18,16 @@ import {
   type HttpHookRequest,
 } from "../../extensions/pi-claude-marketplace/platform/http-hook-request.ts";
 
-async function listen(t: TestContext, respond: RequestListener, host = "127.0.0.1"): Promise<URL> {
-  const server = createServer(respond);
+async function start(t: TestContext, server: Server, host = "127.0.0.1"): Promise<URL> {
+  const sockets = new Set<Socket>();
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+  });
   t.after(async () => {
-    server.closeAllConnections();
+    for (const socket of sockets) {
+      socket.destroy();
+    }
+
     await server[Symbol.asyncDispose]();
   });
   server.listen(0, host);
@@ -22,6 +35,10 @@ async function listen(t: TestContext, respond: RequestListener, host = "127.0.0.
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   return new URL(`http://127.0.0.1:${address.port}/hook?q=1#fragment`);
+}
+
+function listen(t: TestContext, respond: RequestListener, host?: string): Promise<URL> {
+  return start(t, createServer(respond), host);
 }
 
 const LOOPBACK = { address: "127.0.0.1", family: 4 };
@@ -334,6 +351,267 @@ for (const proxy of ["http://user:secret@", "socks://user:secret@127.0.0.1"]) {
   });
 }
 
+const EXEC_FILE = promisify(execFile);
+
+async function tlsFixture(t: TestContext) {
+  const directory = await mkdtemp(join(tmpdir(), "hook-tls-"));
+  t.after(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+  const ca = join(directory, "cert.pem");
+  const key = join(directory, "key.pem");
+  await EXEC_FILE(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:prime256v1",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      ca,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=hook.test",
+      "-addext",
+      "subjectAltName=DNS:hook.test",
+    ],
+    { env: { PATH: process.env.PATH } },
+  );
+  const server = createHttpsServer(
+    { key: await readFile(key), cert: await readFile(ca) },
+    (incoming, response) => {
+      assert.ok(incoming.socket instanceof TLSSocket);
+      response.end(`${incoming.socket.servername} ${incoming.headers.host}`);
+    },
+  );
+  const url = await start(t, server);
+  url.protocol = "https:";
+  url.hostname = "hook.test";
+  return { server, url, ca };
+}
+
+// Node reads NODE_EXTRA_CA_CERTS at startup. Give the child only its test
+// certificate and the isolated homes that the test runner uses.
+async function trustedRequest(url: URL, ca: string, proxy = "", host = ""): Promise<unknown> {
+  const script = `
+    import { requestHttpHook } from "./extensions/pi-claude-marketplace/platform/http-hook-request.ts";
+    import { collectStreamText } from "./extensions/pi-claude-marketplace/bridges/hooks/stream-text.ts";
+    const names = [];
+    const options = {
+      url: new URL(process.argv[1]), body: "{}", headers: process.argv[3] ? { host: process.argv[3] } : {}, limit: 256,
+      signal: AbortSignal.timeout(5000), proxyEnv: { HTTPS_PROXY: process.argv[2] },
+      destination: () => ({ loopback: false }), refusal: () => undefined,
+      resolve: async (name) => {
+        names.push(name);
+        return [{ address: "127.0.0.1", family: 4 }];
+      },
+      collect: collectStreamText,
+    };
+    try {
+      const reply = await requestHttpHook(options);
+      process.stdout.write(JSON.stringify({ reply, names }));
+    } catch (error) {
+      process.stdout.write(JSON.stringify({ code: error.code, names }));
+    }
+  `;
+  const { stdout } = await EXEC_FILE(
+    process.execPath,
+    ["--input-type=module", "--eval", script, url.href, proxy, host],
+    {
+      env: {
+        HOME: process.env.HOME,
+        PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
+        CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+        NODE_EXTRA_CA_CERTS: ca,
+      },
+      timeout: 10000,
+    },
+  );
+  return JSON.parse(stdout);
+}
+
+test("rejects a self-signed certificate without the test CA", async (t) => {
+  // arrange
+  const { url } = await tlsFixture(t);
+
+  // act & assert
+  await assert.rejects(requestHttpHook(request(url)), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+});
+
+test("preserves the TLS name and port when pinned to loopback", async (t) => {
+  // arrange
+  const { url, ca } = await tlsFixture(t);
+
+  // act
+  const exchange = await trustedRequest(url, ca);
+
+  // assert
+  assert.deepStrictEqual(exchange, {
+    reply: { status: 200, body: `hook.test ${url.host}` },
+    names: ["hook.test"],
+  });
+});
+
+test("keeps the TLS identity when the hook overrides Host", async (t) => {
+  // arrange
+  const { url, ca } = await tlsFixture(t);
+
+  // act
+  const exchange = await trustedRequest(url, ca, "", "alias.test");
+
+  // assert
+  assert.deepStrictEqual(exchange, {
+    reply: { status: 200, body: "hook.test alias.test" },
+    names: ["hook.test"],
+  });
+});
+
+test("rejects the wrong name on a trusted listener", async (t) => {
+  // arrange
+  const { url, ca } = await tlsFixture(t);
+  url.hostname = "other.test";
+
+  // act
+  const exchange = await trustedRequest(url, ca);
+
+  // assert
+  assert.deepStrictEqual(exchange, { code: "ERR_TLS_CERT_ALTNAME_INVALID", names: ["other.test"] });
+});
+
+test("keeps the TLS identity through CONNECT without a local lookup", async (t) => {
+  // arrange
+  const { url, ca, server } = await tlsFixture(t);
+  const proxy = createServer();
+  const targets: string[] = [];
+  proxy.on("connect", (incoming, socket) => {
+    targets.push(String(incoming.url));
+    socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    server.emit("connection", socket);
+  });
+  const address = await start(t, proxy);
+
+  // act
+  const exchange = await trustedRequest(url, ca, address.origin);
+
+  // assert
+  assert.deepStrictEqual(exchange, {
+    reply: { status: 200, body: `hook.test ${url.host}` },
+    names: [],
+  });
+  assert.deepStrictEqual(targets, [url.host]);
+});
+
+test("hides the proxy address when CONNECT fails without a retry", async (t) => {
+  // arrange
+  const targets: string[] = [];
+  const server = createServer();
+  server.on("connect", (incoming, socket) => {
+    targets.push(String(incoming.url));
+    socket.end("HTTP/1.1 502 secret\r\n\r\n");
+  });
+  const proxy = await start(t, server);
+  proxy.username = "user";
+  proxy.password = "password";
+
+  // act & assert
+  await assert.rejects(
+    requestHttpHook({
+      ...request(new URL("https://hook.test/")),
+      proxyEnv: { HTTPS_PROXY: proxy.href },
+      resolve: () => assert.fail("unexpected lookup"),
+    }),
+    { message: "HTTP hook proxy tunnel failed" },
+  );
+  assert.deepStrictEqual(targets, ["hook.test:443"]);
+});
+
+test("closes a pending CONNECT when cancelled", { timeout: 5000 }, async (t) => {
+  // arrange
+  const controller = new AbortController();
+  const events = new EventEmitter();
+  const closed = once(events, "closed");
+  const server = createServer();
+  server.on("connect", (_, socket) => {
+    socket.once("end", () => {
+      socket.end();
+    });
+    socket.once("close", () => {
+      events.emit("closed");
+    });
+    socket.resume();
+    controller.abort();
+  });
+  const proxy = await start(t, server);
+
+  // act
+  const pending = requestHttpHook({
+    ...request(new URL("https://hook.test/")),
+    signal: controller.signal,
+    proxyEnv: { https_proxy: proxy.origin },
+    resolve: () => assert.fail("unexpected lookup"),
+  });
+
+  // assert
+  await assert.rejects(pending, { name: "AbortError" });
+  await closed;
+  assert.deepStrictEqual(getEventListeners(controller.signal, "abort"), []);
+});
+
+test(
+  "discards a decision when a timeout races with the first response",
+  { timeout: 5000 },
+  async (t) => {
+    // arrange
+    const controller = new AbortController();
+    const events = new EventEmitter();
+    const closed = once(events, "closed");
+    const url = await listen(t, (incoming, response) => {
+      incoming.socket.once("close", () => {
+        events.emit("closed");
+      });
+      controller.abort(new DOMException("Expired", "TimeoutError"));
+      response.end('{"decision":"block"}');
+    });
+
+    // act
+    const pending = requestHttpHook({ ...request(url), signal: controller.signal });
+
+    // assert
+    await assert.rejects(pending, { name: "AbortError", code: "ABORT_ERR" });
+    await closed;
+    assert.deepStrictEqual(getEventListeners(controller.signal, "abort"), []);
+  },
+);
+
+test("retains explicit headers and sends no ambient credentials", async (t) => {
+  // arrange
+  const url = await listen(t, (incoming, response) => {
+    response.end(JSON.stringify(incoming.headers));
+  });
+
+  // act
+  const reply = await requestHttpHook({
+    ...request(url),
+    headers: { accept: "application/json", "x-key": "key" },
+  });
+
+  // assert
+  assert.deepStrictEqual(JSON.parse(reply.body), {
+    host: url.host,
+    accept: "application/json",
+    "content-type": "application/json",
+    "content-length": "14",
+    "x-key": "key",
+    connection: "close",
+  });
+});
+
 test("rejects a protocol other than HTTP or HTTPS", async () => {
   // arrange
   const url = new URL("ftp://127.0.0.1/");
@@ -420,6 +698,49 @@ test("returns the lookup error when resolution throws", async () => {
   );
 });
 
+async function splitReply(t: TestContext, limit: number): Promise<HttpHookRequest> {
+  const bytes = Buffer.from("a🌊");
+  const events = new EventEmitter();
+  const url = await listen(t, (_, response) => {
+    events.once("received", () => {
+      response.end(bytes.subarray(3));
+    });
+    response.write(bytes.subarray(0, 3));
+  });
+  return {
+    ...request(url),
+    limit,
+    collect: (stream, onError, bound) => {
+      const reader = collectStreamText(stream, onError, bound);
+      stream.once("data", () => {
+        events.emit("received");
+      });
+      return reader;
+    },
+  };
+}
+
+test("reads a split UTF-8 character at the text limit", async (t) => {
+  // arrange
+  const options = await splitReply(t, 3);
+
+  // act
+  const reply = await requestHttpHook(options);
+
+  // assert
+  assert.deepStrictEqual(reply, { status: 200, body: "a🌊" });
+});
+
+test("rejects a split UTF-8 character across the text limit", async (t) => {
+  // arrange
+  const options = await splitReply(t, 2);
+
+  // act & assert
+  await assert.rejects(requestHttpHook(options), {
+    message: "HTTP hook response exceeded the text limit",
+  });
+});
+
 test("rejects a valid prefix of an oversized answer", async (t) => {
   // arrange
   const url = await listen(t, (_, response) => {
@@ -458,6 +779,9 @@ test("ends the exchange when cancelled during the body", async (t) => {
         const reader = collectStreamText(stream, onError, bound);
         stream?.once("data", () => {
           controller.abort();
+          setImmediate(() => {
+            stream.emit("error", new Error("late reset"));
+          });
         });
         return reader;
       },
