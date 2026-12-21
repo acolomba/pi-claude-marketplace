@@ -81,6 +81,7 @@ import { currentRun } from "./pi-process.ts";
 import type { CompanionName } from "../lib/companions.ts";
 import type { GitPluginRepository } from "../lib/git-plugin.ts";
 import type { HookGate } from "../lib/hook-files.ts";
+import type { HttpHookServer } from "../lib/http-hook-server.ts";
 import type {
   GitHostRequestHeaders,
   GitHostTraffic,
@@ -475,6 +476,7 @@ export class ScenarioWorld extends World {
   requestWindow: RequestWindow | undefined = undefined;
   // What the last one-shot Pi in print mode left, which a print-mode `Then` reads.
   printModeRun: OneShotOutput | undefined = undefined;
+  httpHookServer: HttpHookServer | undefined = undefined;
   // The npm registry this scenario started, which only a scenario that ships plugin packages needs.
   npmRegistry: NpmRegistry | undefined = undefined;
   // The npm registry's log length when the last `When` step started; `support/npm-registry.ts` sets it.
