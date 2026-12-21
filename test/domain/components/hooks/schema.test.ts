@@ -36,6 +36,21 @@ void ({ PreToolUse: [{ matcher: "Edit" }] } satisfies HooksConfig);
 void ({ PreToolUse: [{ matcher: 1, hooks: [] }] } satisfies HooksConfig);
 
 describe("HOOKS_VALIDATOR", () => {
+  test("reports the HTTP handler location without exposing the invalid URL", () => {
+    // arrange
+    const handler = { type: "http", url: "https://user:secret@[::broken]/?key=canary" };
+    const config = { Stop: [{ hooks: [handler] }] };
+
+    // act
+    const errors = HOOKS_VALIDATOR.Errors(config);
+
+    // assert
+    assert.deepStrictEqual(
+      errors.map(({ instancePath, message }) => ({ instancePath, message })),
+      [{ instancePath: "/Stop/0/hooks/0", message: "url must be a valid URL" }],
+    );
+  });
+
   for (const { role, config } of [
     { role: "an empty configuration", config: {} },
     { role: "an empty event", config: { SessionStart: [] } },
@@ -74,6 +89,27 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "an http handler with a url (HTYP-01)",
       config: { PreToolUse: [{ hooks: [{ type: "http", url: "https://hooks.invalid/" }] }] },
+    },
+    {
+      role: "a parseable HTTP hook URL with a protocol checked at dispatch",
+      config: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: "http",
+                url: "ftp://hooks.invalid/",
+                headers: { "X-Token": "$TOKEN" },
+                allowedEnvVars: ["TOKEN"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      role: "a non-HTTP handler with an unrelated url field",
+      config: { Stop: [{ hooks: [{ type: "future", url: 1 }] }] },
     },
     {
       role: "a prompt handler with a prompt (HTYP-01)",
@@ -156,6 +192,14 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "a command handler with a non-string command",
       config: { PreToolUse: [{ hooks: [{ type: "command", command: 1 }] }] },
+    },
+    {
+      role: "an HTTP handler with a relative URL",
+      config: { Stop: [{ hooks: [{ type: "http", url: "/relative" }] }] },
+    },
+    {
+      role: "an HTTP handler with a malformed IPv6 address",
+      config: { Stop: [{ hooks: [{ type: "http", url: "https://[::broken]/" }] }] },
     },
     {
       role: "an http handler without a url (HTYP-01)",

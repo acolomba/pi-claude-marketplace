@@ -4,6 +4,10 @@ import { Compile } from "typebox/compile";
 export interface HookHandlerEntry {
   type: string;
   command?: string;
+  // Only HTTP hooks require a URL. Other handlers can use these fields freely.
+  url?: unknown;
+  headers?: unknown;
+  allowedEnvVars?: unknown;
   readonly if?: string;
   shell?: unknown;
   args?: unknown;
@@ -55,7 +59,6 @@ const HOOK_HANDLER_SCHEMA = Type.Unsafe<HookHandlerEntry>({
   },
   allOf: [
     requiredStringFields("command", ["command"]),
-    requiredStringFields("http", ["url"]),
     requiredStringFields("mcp_tool", ["server", "tool"]),
     requiredStringFields("prompt", ["prompt"]),
     requiredStringFields("agent", ["prompt"]),
@@ -64,7 +67,14 @@ const HOOK_HANDLER_SCHEMA = Type.Unsafe<HookHandlerEntry>({
 
 const HOOK_ENTRY_SCHEMA = Type.Object({
   matcher: Type.Optional(Type.String()),
-  hooks: Type.Array(HOOK_HANDLER_SCHEMA),
+  hooks: Type.Array(
+    Type.Refine(
+      HOOK_HANDLER_SCHEMA,
+      (handler) =>
+        handler.type !== "http" || (typeof handler.url === "string" && URL.canParse(handler.url)),
+      () => "url must be a valid URL",
+    ),
+  ),
   statusMessage: Type.Optional(Type.Unknown()),
   once: Type.Optional(Type.Unknown()),
   async: Type.Optional(Type.Unknown()),
