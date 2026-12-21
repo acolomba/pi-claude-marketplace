@@ -190,3 +190,73 @@ The 23 probe rows map to 21 explicit edge criteria in plan truths and two flagge
 - **Flagged unresolved assumption, PBO-07, unclassified.** The probe supplied no edge family. Exercise late work, interruptions, disposal and restored editor via K1–K9. Check host limitations explicitly.
 
 The prohibition review keeps product-specific safety and disclosure constraints in the plans. They remain flagged unverified judgment items until reviewed. Standard injection, path traversal and terminal-control risks belong to `$gsd-secure-phase`, the STRIDE rows and ESLint. No invented check descriptors.
+
+## Replay findings for 01-05
+
+Acceptance remains blocked. The run used Node v26.15.1 and Pi 1.9.1. The production revision was `2f8e2e111`. The driver was the worktree change committed in `925a081a3`. A formatter required the en dash in the Info range to use a Unicode escape. The two literals have identical values. The subsequent change in `18e515e58` affects only the self-test and negative-control reports. The production extension and prototype stayed unchanged.
+
+### V1 controls
+
+`node scripts/tui-reference.mjs --probe` passed both tests. `node scripts/tui-compare.mjs --self-test` passed all three tests, including 25 clean frames. The checks rejected a missing example, dropped size, absent theme, missing step, incorrect input order, missing side, stale frame, expired exception and adjacent cell change. Run the negative controls separately. Each returned 1 for its intended difference. Each directory below is under `$TMPDIR` and contains the original 12-step `control.json`, ordered input events and both frame records.
+
+| Argument after `node scripts/tui-compare.mjs --negative` | Observation | Directory |
+| --- | --- | --- |
+| `focus` | The marker vanished at row 7, column 3. | `pi-tui-compare-H3xL2x` |
+| `control` | The `E` in `Enter details` changed at row 39, column 33. | `pi-tui-compare-LpwX2e` |
+| `missing-transition` | The second sequence ended after 11 frames. The last recorded indexes were 11 and 10. | `pi-tui-compare-cGIFLH` |
+
+### V2 paired terminals
+
+`node scripts/tui-compare.mjs --all` exited 1. The full report is `$TMPDIR/pi-tui-compare-b8ndHk/matrix.json`. Each run creates a fresh directory. Use `node scripts/tui-compare.mjs --case I2-user-local-60x20-light-color` to reproduce one cell, or pass the example ID alone for its initial size. Each subdirectory contains `hosts.json`, `run.json` and the zero-based `N-expected.json` and `N-actual.json`. The event sequence includes the entry command. After entry, both sides received identical input bytes and resizes up to the first difference. No further shortcuts went to a mismatched screen.
+
+The matrix ran all 1,051 pairs. All runs matched in 38 examples (603 pairs). The remaining 28 examples failed in every environment (448 pairs). Of 8,868 scheduled transitions, 1,436 matched without control changes and 4,440 matched after the recorded omissions. The 448 first differences left 2,544 later inputs unsent. A separate read of all 6,324 frame pairs verified the scenario, size, theme, distinct homes, recorded input and both raw frame dimensions. Every failure is a cell mismatch.
+
+Each example ran at 60×20, 61×21, 79×24, 80×24 and 100×32 in dark, light and dark with `NO_COLOR=1`. Except for the five K4 size checks, each also ran at 120×40 in dark. The 60×20 runs check 59×20 and 60×19, ignored keys and recovery after entry. K4 covers the three small sizes in the form, including 59×19, recovery and exits.
+
+For each accepted change, `run.json` records the input index, theme, size, decision, exact control, location, displacement and expiry. The tab strip, scope, search and filter hints expire in Phase 2. Message counts and reload guidance expire in Phase 3. Checkboxes, clipped names, description indentation, Space select, Partial and Map model expire in Phase 4. At the terminal floor, the omitted toggles also release space for the fourth Info line and remove its paging hint when all four lines fit. Installed maintenance expires in Phase 5. Marketplace controls and Bootstrap expire in Phase 6. Help expires in Phase 8. The resize warning itself has no exception. After exit, the checker compares host cells against the prior idle screen at the same size.
+
+### Outcomes by example
+
+The table counts matched transitions through the end of each modeled sequence. For a simulated operation this can be only the shared prefix.
+
+| Examples with no differences left after approved changes | Runs | Matched transitions |
+| --- | --- | --- |
+| `E1`, `E2`, `E5`, `E3`, `E4` | 80 | 459 |
+| `C2`, `C5`, `C7-empty`, `C7-controls` | 64 | 424 |
+| `I1`, `I9-user-base`, `I9-user-local`, `I2-project-base`, `I9-project-base`, `I8-project-local`, `I9-project-local`, `I5` | 128 | 1185 |
+| `R1`, `R3`, `R4`, `R5-base`, `R6`, `R7`, `R8`, `R9`, `R10` | 144 | 770 |
+| `K3`, `K2`, `K4-59x20`, `K4-60x19`, `K4-59x19`, `K4-59x20-Exit`, `K4-60x19-Interrupt`, `K5`, `K6`, `K7`, `K8`, `K9` | 187 | 1350 |
+
+These examples failed on the same input at every size. The two indexes are zero-based. The second includes six extra events for the 60×20 resize checks.
+
+| First difference | Index / at 60×20 | Examples | Failed runs |
+| --- | --- | --- | --- |
+| Enter | 1 / 7 | `C7-wide`, `I10` | 32 |
+| Enter | 2 / 8 | `C3`, `C6`, `I7-user-base`, `I7-user-local`, `I7-project-base`, `I7-project-local`, `M1` | 112 |
+| Enter | 3 / 9 | `I2-user-base`, `I8-user-local`, `I6-local`, `R2`, `M2` | 80 |
+| Enter | 5 / 11 | `C1` | 16 |
+| Space | 2 / 8 | `M2-space` | 16 |
+| Up | 3 / 9 | `I8-user-base`, `I2-user-local`, `I8-project-base`, `I2-project-local`, `I3`, `I4`, `I6`, `R5-local`, `K1` | 144 |
+| Down | 3 / 9 | `C4`, `M3`, `M3-confirm` | 48 |
+
+### Differences that need the owning browser plans
+
+These are failures. None authorizes a new allowance. The first differing cell can move with wrapping. Read the raw pair, the staged comparison and the input together.
+
+| Example to reproduce with `--case` | First unresolved behavior | Owning work |
+| --- | --- | --- |
+| `C1` | The marketplace page changes field alignment, shortens `1 plugin` to `1` and drops the count from Browse plugins. | 01-03, catalog detail |
+| `C3`, `I2-user-base`, `I7-project-base` | The action to install in the other scope loses the word `scope` in both directions. | 01-03 and 01-04, scoped actions |
+| `C6`, `C7-wide` | The prototype puts the description before Components. Pi indents it and places it after Components. | 01-03, detail layout |
+| `M2` | With a single configuration the prototype disables the plugin on Enter. Pi opens a second form. See TUI-S37 and TUI-S51. | 01-03, existing actions |
+| `M2-space` | With both scopes installed, the Pi result omits the affected scope. See TUI-S74 and TUI-S76. | 01-03, existing actions |
+| `I10` | The reference fixture lists Skills before MCP servers. Pi lists MCP servers first. Verify the intended order independently. | 01-04, component order |
+| `I3`, `K1`, `C4`, `M3` | Up lands on Map model in the pinned form and Configuration in Pi. Down reaches Update now in the installed detail and Uninstall in Pi. Hiding the controls is approved, but the same next byte can invoke a different action. | Comparison policy for Phase 4 and 5 focus stops |
+
+A shortcut that lands on a hidden control needs a comparison rule that preserves the original input and raw frames. This run did not send extra keys to one side, change the prototype, suppress focus differences or claim the unreachable suffix matched.
+
+### Public evidence for simulated operations
+
+The initial browser checks ran with `npm run test:cucumber:profile -- --profile PROFILE features/plugin/browse.feature --parallel 2 --format message:REPORT --format summary`. Adapter passed all 77 scenarios and 1,528 steps. Builtin passed both selected scenarios and 31 steps. The two selected titles are I10 and R6. The messages are in the worktree's ignored `.gsd/tdd-evidence/01-05/{adapter,builtin}.ndjson`. The separate `npm run test:tui -- .gsd/tdd-evidence/01-05/production` run passed I1 in both themes, including Project files, active terminal input and unchanged User files.
+
+The `productionOnly` field names the part of each fixture that needs public evidence. A1 through A6 have no reference parser. The reference does not prove corrupt file handling, unsafe text rejection, conflicting sources, pending declarations, MCP activation, dependency diagnostics, failed writes, locking, interleaved operations, delayed responses or host reload. A passing shared prefix proves only the compared transitions. The V3 branch and negative-evidence audit is pending. No requirement is closed by this record.
