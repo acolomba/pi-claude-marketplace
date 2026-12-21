@@ -39,7 +39,7 @@ Each file groups the scenarios for one part of the browser. Run both profiles ag
 | [install-configuration.feature](../../../features/plugin/tui/install-configuration.feature) | I2, I6, I8, I9, R5 |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | R2, R3, R4, R6, R7, R8, R9, R10 |
 | [installed.feature](../../../features/plugin/tui/installed.feature) | C2, C4, M1, M2 |
-| [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | M3 |
+| [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | M3, M3-confirm, M3-orphan |
 
 ### A. Admission and aliases
 
@@ -119,6 +119,7 @@ R2–R8, R10 and K7–K9 use the shared reference prefix and compare the next re
 | M1 | The installed detail keeps its scoped actions | Seed enabled lint@extras in Project and disabled app@tools in User. B → T → D(each) → Back. Read. Enabled actions include Disable, Uninstall and Info. Disabled exposes Enable and Info with the correct scope. |
 | M2 | Changing an installed plugin acts on its own record | X → T → D → existing Disable or Enable action → Back. For each direction assert typed-equivalent write, scoped refresh and no accidental install. Use an unambiguous single declaration. |
 | M3 | Leaving the removal question preserves the installation | X → T → D → Uninstall → cancel first → Back. Cancel. In the separate scenario “Removing one installed plugin leaves its other scope intact” exercise the existing confirmed path against an isolated two-scope seed. Verify exact typed effect and return to the surviving list. |
+| M3-orphan | Removing a plugin leaves its unused dependency installed as promised | Install app@tools from User/Base in User and Project. Only app depends on lib. X → T → Project app → Uninstall → preview → Cancel → preview → Right → confirm → Exit. Cancel preserves both scopes. Only lib@tools and its skill remain in Project. The User records and skills survive. |
 
 Preserve these existing routes through the same handler map. Do not add a new management workflow, automatic action or unapproved key. Use the approved controls relevant to those routes and record any differences before acceptance.
 
@@ -143,6 +144,7 @@ The user approved hiding unfinished controls on 2026-12-20. This applies only to
 | Plugin details, marketplace actions and results | Fetch, Fetch plugins, Messages count and Changes applied. Reload now ^R | 3 |
 | C and I offer rows, details and install form | Selection checkbox, Space select, i install, Selected plugins, Partial (omit unsupported components), Map model (Claude to Pi) | 4 |
 | M and I returning to an installed record | Actions ^A on Installed, Update now, Reinstall, Keep data, Prune unused dependencies, Update plugins and Reinstall plugins. Preserve existing Enable plugin or Disable plugin, Uninstall, eligible second install and Info. | 5 |
+| M3, M3-confirm and M3-orphan | TUI-S06 starts Prune on with an opt-out. While Pi hides that choice, use the unchecked value. Leave unused dependency installations in place. Keep the same confirmation and typed default. When the choice ships, retire the reference-only keys, default the browser to checked and test both settings. | 5 |
 | E and C roots, market details and empty text | Bootstrap ^B, Add marketplace ^N, marketplace Actions ^A, Update marketplace, Enable or Disable autoupdate, Remove marketplace. Preserve Browse plugins and conditional source Info. | 6 |
 | Every applicable footer | ? help and the command reference | 8 |
 
@@ -281,7 +283,7 @@ The `productionOnly` field names the part of each fixture that needs public evid
 
 ## Paired replay after D-PBT-04
 
-The reference stayed at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Run `node scripts/tui-scenarios.mjs` to replay 39 parsed Gherkin examples on that archive alone. An optional title expression narrows the selection. For example, `node scripts/tui-scenarios.mjs '^Changing an installed|^Space changes'` selects M2. The tests read the offers, market scopes, configuration layers, installed copies, enablement and display text from the feature steps. The runner checks ordered rows, selected actions, sizes and exits. It refuses an empty selection and expires the interim layout at Phase 2. V2 checks every cell independently.
+The reference stayed at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Run `node scripts/tui-scenarios.mjs` to replay 40 parsed Gherkin examples on that archive alone. An optional title expression narrows the selection. For example, `node scripts/tui-scenarios.mjs '^Changing an installed|^Space changes'` selects M2. The tests read the offers, market scopes, configuration layers, installed copies, enablement and display text from the feature steps. The runner checks ordered rows, selected actions, sizes and exits. It refuses an empty selection and expires the interim layout at Phase 2. V2 checks every cell independently.
 
 Use `export TMPDIR=$(realpath "$TMPDIR")` before terminal runs. Run the same examples with `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2 --name 'EXPRESSION'`. Replace `EXPRESSION` with the same title expression. Cucumber checks actual files, typed results, concurrency and reload. The temporary report names below are under `.gsd/tdd-evidence/01-05/`. They are local evidence. Reproduce them with `--format message:PATH.ndjson --format junit:PATH.xml --format summary`.
 
@@ -296,7 +298,9 @@ Use `export TMPDIR=$(realpath "$TMPDIR")` before terminal runs. Run the same exa
 
 The original identical-input traces remain in the initial sweep above. Home selects the first editable choice. On a two-choice form, Down then selects Configuration. End selects Install. End then Up on an eligible installed detail selects the other scope. End selects Info for C4. These paths send identical bytes to both terminals. A different destination fails before the next key.
 
-Only M3 and M3-confirm use extra reference inputs. Enter opens the Uninstall form with focus on `[ ] Keep data` on the pin. Two Down keys must reach `[x] Prune unused dependencies` and then `Uninstall`, with exactly one focus mark and the original title. The comparison retains the first frame as `N-expected.json`, the two inputs and frames in `N-arrow-0.json` and `N-arrow-1.json`, and the stop log in `run.json`. The destination is compared before Enter. Cancel, confirmation, scope, result and dispatch have no exemption. This path expires at Phase 5.
+Only M3, M3-confirm and M3-orphan use extra reference inputs. The original checked trace with two Down keys remains in `pi-tui-compare-nFqiIY`. It matched the wording on screen but the fixture had no orphan. That comparison could not prove the effect.
+
+The current reference path starts on `[ ] Keep data`. Down must reach `[x] Prune unused dependencies`, Space must produce `[ ] Prune unused dependencies` at the same focus, and Down must select `Uninstall`. Each input requires the exact title, Project scope, Base configuration, checkboxes, action order and a single focused target. The opening frame is `N-expected.json`. The three frames and input events are `N-removal-0.json` to `N-removal-2.json`. The `removal` entry in `run.json` links each pair, records the checked default, the staged unchecked value and expiry at Phase 5. Compare the surviving form before Enter. The preview, Cancel, retry, confirmation, scope, result and dispatch have no exemption. Retire the path as soon as users can opt out.
 
 The control table above governs the other changes. In particular, removing the selection checkbox also removes the four-column gutter beside installed catalog entries. Omitting Partial and Map model frees room for offer text on short forms, including the C6 description and the I10 support rows. These adjustments expire at Phase 4. Omitting Reinstall leaves room for the gap above installed components at 60×20 until Phase 5. The checks require the specific source rows, sizes and displacements. Any other difference fails the cell comparison.
 
@@ -310,23 +314,58 @@ Node v26.15.1, commit `e40e9dbdd`, 2026-12-21. The commands below ran in this wo
 
 The first corrected sweep at `41e740038` passed 1,042 runs. Eight frames still showed Working… and one still showed the editor. The driver tests in `a0ba48caa` and fix in `548bf73e2` require a complete redraw and settled result. All nine then passed. Subsequent partial sweeps exposed slow startup, an early fixture read and a 10-second timeout on three real installs. `ed47554c8`, `50ec3f071` and `e40e9dbdd` allow more time for startup and Enter, verify the requested marketplace, scope and status, and limit paired workers to four. Pi can repaint only the scope on the second install. The driver rejects the previous scope and accepts that partial repaint only after the whole frame arrives. The 34 transitions in the affected install runs passed before the final sweep. None of the partial runs contributes to the final counts.
 
-### Final comparison on the audit revision
+### Earlier comparison on the first audit revision
 
 `node scripts/tui-compare.mjs --all` ran again at `89b2d9bfe` and exited 0. `$TMPDIR/pi-tui-compare-nFqiIY/matrix.json` contains the 1,051 completed rows. The independent file check verified all 8,820 transition pairs, every planned input and size, distinct homes and all 64 interim arrow frames. The counts by control and expiry match the earlier run at `e40e9dbdd` exactly. The final probe, five self-tests and 39 reference-only examples also passed.
 
+### Uninstall and the orphan dependency
+
+The original M3 fixture installed only app. The paired terminals agreed that removal would prune dependencies. The parent then published a local app that depends on lib. The pin removed both with Prune checked. Pi left `lib@tools` and `lib-skill` because the command has no `--prune` flag. This was a functional defect in the preview introduced by `af2cd4339`. The staged choice is off until users can opt out. The handler stays unchanged.
+
+Use [Check what Uninstall keeps](../../../docs/interactive-tui-harness.md#check-what-uninstall-keeps) to repeat M3, M3-confirm and M3-orphan. The original `prune-prototype.mjs`, `prune-prototype.log`, `pruning.feature` and `prune-pi.log` remain in the parent's `tmp/tui-evidence/01-05/`. The following reports are under `.gsd/tdd-evidence/01-05/no-prune/` in this worktree unless marked as temporary.
+
+- The pin passed all three uninstall scenarios before the fix. The checked control in `$TMPDIR/pi-prune-default-Lstdgk/checked.json` retains raw rows, input bytes and simulated installations. Confirmation removed both Project plugins. With Prune cleared, the shared scenario checked Cancel, the new preview on retry through the paired terminals, and the surviving Project lib and User copies. Only Pi proves file effects.
+- The first sandbox launch failed to bind the local fixture service. It ran zero scenarios. With loopback available, `final-preview.xml` failed M3 and M3-orphan on the exact preview rows. The latter reached step 11 after the two-record assertion. GSD accepted `final-preview.json` as RED. The raw pair at `$TMPDIR/pi-tui-compare-LH4FY3` differs at row 12, column 5 in M3-orphan. At 60×20 the longer warning also added a scrollbar.
+- `4a7e662c0` added the regression. `7546dd10b` changed the preview to “Leave unused dependency installations in place.” All three Pi scenarios passed 60 steps. Cancel preserved both scopes' files. Confirming removed app and its skill from Project, retained the enabled lib record and exact skill body, and preserved the User config, record bytes and both skills.
+- In a disposable copy, `forced.patch` supplied `--prune` to the uninstall handler. The same keys, including Cancel and explicit confirmation, failed at step 16 on the missing lib record (`forced.xml`). Restoring the file byte for byte passed all 22 scenario steps (`restored.xml`). The repeatable V3 fault removes the record and staged skill after the real operation.
+- The initial report in `$TMPDIR/pi-tui-compare-1FRJq2` named the wrong focus on taller forms. A blank row follows the title. `ac13d34a8` records the verified label at the focus marker. The control test covers both layouts, a skipped target, a wrong scope, an unchanged checkbox and expiry. The four focused runs at `$TMPDIR/pi-tui-compare-9ffaWL` passed all 51 transitions with 12 extra reference frames.
+
+### Final comparison with Prune off
+
+At `cf8f4557d`, `node scripts/tui-scenarios.mjs` passed 40 shared examples on the unchanged pin. `node scripts/tui-reference.mjs --probe` passed three checks. `node scripts/tui-compare.mjs --self-test` passed five checks, including 25 control frames in `$TMPDIR/pi-tui-compare-nlZb7O`. Each separate negative returned 1 and saved both sides under `$TMPDIR`.
+
+| Negative | Failure | Directory |
+| --- | --- | --- |
+| `--negative focus` | Lost focus at row 7, column 3 | `pi-tui-compare-L4iLez` |
+| `--negative control` | Replaced E at row 39, column 33 | `pi-tui-compare-DYMVK0` |
+| `--negative missing-transition` | 11 frames for 12 planned inputs | `pi-tui-compare-NAhwUd` |
+
+`node scripts/tui-compare.mjs --all` exited 0. `$TMPDIR/pi-tui-compare-6U8QZO/matrix.json` contains all 1,067 runs for 67 examples. A second check read both files for each of the 9,030 transitions and verified the full inventory, revisions, separate homes, dimensions, input bytes and resizes. 1,896 pairs matched directly. The other 7,134 matched with only the recorded differences. Each change has a decision and expiry. Some pairs contain more than one change.
+
+| Expiry phase | Recorded changes |
+| --- | --- |
+| 2 | 16,212 |
+| 3 | 1,525 |
+| 4 | 7,736 |
+| 5 | 3,080 |
+| 6 | 2,796 |
+| 8 | 7,134 |
+
+Across 48 removal runs, all 144 reference-only inputs had the expected starting and ending control. Both terminals showed the unchecked preview with Cancel selected on 64 visits and Uninstall selected after Right on 32. M3-orphan passed 210 transitions in 16 runs. Those runs covered 60×20, 61×21, 79×24, 80×24 and 100×32 in dark, light and monochrome, plus 120×40 in dark. Both sides returned to the same scoped list after confirmation. The only Project entry was lib. User still had app and lib. There were no missing or unexplained transitions.
+
 ## V3 production proofs
 
-Node v26.15.1, Pi 1.9.1, code revision `89b2d9bfe`. Use the [reproduction instructions](../../../docs/interactive-tui-harness.md#check-production-outcomes). The [inventory](../../../scripts/tui-browser-cases.mjs) names each feature, exact title, complete example values and one-based outcome step. The [proofs](../../../scripts/tui-browser-evidence.json) bind those values and the ordered Gherkin steps, tables, strings and tags to each result. The IDs on I7 denote the original installation. For example, I7-project-base adds User/Local. I8 denotes the pending declaration. Each A6 row identifies both the mode and argument.
+Node v26.15.1, Pi 1.9.1, production revision `7546dd10b`, evidence revision `cf8f4557d`. Use the [reproduction instructions](../../../docs/interactive-tui-harness.md#check-production-outcomes). The [inventory](../../../scripts/tui-browser-cases.mjs) names each feature, exact title, complete example values and one-based outcome step. The [proofs](../../../scripts/tui-browser-evidence.json) bind those values and the ordered Gherkin steps, tables, strings and tags to each result. The IDs on I7 denote the original installation. For example, I7-project-base adds User/Local. I8 denotes the pending declaration. Each A6 row identifies both the mode and argument.
 
 `node --test-reporter=tap scripts/tui-browser-cases.mjs --test-audit` first failed on 66 visual IDs for 78 production examples (`1f6d4bb8e`). The twelve admission cases have no reference parser. The checker now resolves the two tag expressions with Cucumber, compares the actual selected IDs in each profile and rejects an empty selection, duplicate, stale title, changed profile, absent example or hollow case. Both checker tests pass. In the disposable copy, removing the Project/Local row of I2 made `--audit-cases` exit 1 with `missing example: I2-project-local`. Restoring exactly that row brought the exit code back to 0.
 
 ### Negative and passing runs
 
-The commands in the guide ran with two workers and canonical TMPDIR. This worktree retained messages, JUnit and console output in `.gsd/tdd-evidence/01-05/proofs/{red,green}-{adapter,builtin}.{ndjson,xml,log}`. Each negative run exited 1. Each scenario changed one observation after its real action in a disposable home. Screen changes lasted only for the named assertion. File faults changed the saved result on disk. A second lock attempt was inserted into the recorded trace for R1 and K7. The expectation and the action sequence stayed fixed. The passing run used new homes and no fault.
+The commands in the guide ran with two workers and canonical TMPDIR. This worktree retained messages, JUnit and console output in `.gsd/tdd-evidence/01-05/no-prune/proofs/{red,green}-{adapter,builtin}.{ndjson,xml,log}`. Each negative run exited 1. Each scenario changed one observation after its real action in a disposable home. Screen changes lasted only for the named assertion. File faults changed the saved result on disk. A second lock attempt was inserted into the recorded trace for R1 and K7. The expectation and the action sequence stayed fixed. The passing run used new homes and no fault.
 
-`node scripts/tui-browser-cases.mjs --audit-cases .gsd/tdd-evidence/01-05/proofs` accepted all 80 paired results. Each negative had exactly one failed Gherkin assertion, at the step marked below. Setup and cleanup passed. The ordinary reruns completed every step. The checker rejected trial evidence that changed a later step in C3 and an ineffective I9 fault that removed an empty row. The final I9 faults remove the configuration diagnostic. A setup error or an unrun assertion cannot serve as proof.
+`node scripts/tui-browser-cases.mjs --audit-cases .gsd/tdd-evidence/01-05/no-prune/proofs` accepted all 81 paired results. Each negative had exactly one failed Gherkin assertion, at the step marked below. Setup and cleanup passed. The ordinary reruns completed every step. The checker rejected trial evidence that changed a later step in C3 and an ineffective I9 fault that removed an empty row. The final I9 faults remove the configuration diagnostic. A setup error or an unrun assertion cannot serve as proof. The original 80 proofs at `89b2d9bfe` remain in `.gsd/tdd-evidence/01-05/proofs/`.
 
-Without the proof import, `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2` passed 78 scenarios and 1,569 steps. The corresponding builtin command passed both selected MCP scenarios and 37 steps. The optional import adds one hook per case. Cucumber counts scenario hooks in those totals. The last column below counts only the 1,335 adapter and 31 builtin Gherkin steps. Assertion paths are relative to `features/step_definitions/`.
+Without the proof import, `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2` passed 79 scenarios and 1,594 steps. The corresponding builtin command passed both selected MCP scenarios and 37 steps. The optional import adds one hook per case. Cucumber counts scenario hooks in those totals. The last column below counts only the 1,357 adapter and 31 builtin Gherkin steps. Assertion paths are relative to `features/step_definitions/`.
 
 | Case | Profile | Injected fault | Failed step | Assertion | Steps passed on rerun |
 | --- | --- | --- | --- | --- | --- |
@@ -408,6 +447,7 @@ Without the proof import, `npm run test:cucumber:profile -- --profile adapter fe
 | K5 | adapter | lost focus | 13 | `plugin/picker.steps.ts:184` | 21 |
 | M3 | adapter | write on cancel | 17 | `config.steps.ts:275` | 17 |
 | M3-confirm | adapter | lost sibling | 11 | `plugin/installation.steps.ts:526` | 12 |
+| M3-orphan | adapter | pruned dependency | 16 | `plugin/installation.steps.ts:526` | 22 |
 | R6 | builtin | lost result | 8 | `plugin/picker.steps.ts:369` | 14 |
 | I10 | builtin | absent server | 16 | `plugin/picker.steps.ts:307` | 17 |
 
@@ -416,5 +456,7 @@ Without the proof import, `npm run test:cucumber:profile -- --profile adapter fe
 The I1, I2, I3, I4, I6, I7, I8, I10, R1, R2 and R3 examples run the typed installation in a separate home. They compare the saved scope, declarations and resources, check the registry before and after reload and exercise the stub server where applicable. The other rows check independent observations such as declaration bytes, post-action scope, failure notices, lock attempts, retained records and a usable terminal. I9 and the cancellation cases check that an operation cannot write through a blocked or abandoned form. K8 closes the browser, reloads Pi, reopens the browser and runs a command after exit.
 
 `npm run check:features`, `node scripts/tui-browser-cases.mjs --audit-cases` and the two direct coverage checks for `test/edge/browser/plugin-browser.test.ts` and `test/edge/handlers/plugin/browse.test.ts` passed. `npm run test:tui` passed in dark and light in the worktree and in `$TMPDIR/pi-tui-clean-38j8wB`. The copy contained the tracked files and task additions except `.planning/`, no `.git/`, the identical lockfile and a link to the installed dependencies. The screenshot replay checked the real Project declaration, enabled installation, staged skill text, unchanged User files and terminal input after exit. All 13 JSON requests from the harness guide passed. English and Spanish instructions cover the same commands, choices, trust warning, exit and activation steps. No release files changed.
+
+After the Uninstall correction the same direct checks reached 100% coverage. Both audit self-tests passed. Removing M3-orphan from a disposable inventory produced `missing example: M3-orphan`. The full inventory and fresh messages passed. The first sandbox launch of Chromium failed before replay. With local launch access, `npm run test:tui` passed dark and light again in this worktree and in a clean archive of `cf8f4557d` without Git or planning files. The new logs are `no-prune/worktree-replay.log` and `no-prune/clean-replay.log` under `.gsd/tdd-evidence/01-05/`.
 
 The post-merge `npm run check` gate belongs to the orchestrator on the combined tree.
