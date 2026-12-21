@@ -40,6 +40,7 @@ import {
   resolveContainedComponentPath,
 } from "../../domain/component-paths.ts";
 import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
+import { isClaudeHookEvent } from "../../domain/components/hooks/claude-hook-events.ts";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import {
   hookSummaryEntriesFromPersisted,
@@ -968,8 +969,14 @@ async function hookSummaryEntriesOf(
     ];
   }
 
-  if (resolved.hooksDeclaredEvents !== undefined) {
-    return lenientHookEntries(resolved.hooksDeclaredEvents);
+  // D-RG10-05: a skill can drop hooks even when the plugin stages none.
+  if (resolved.hooksDeclaredEvents !== undefined || resolved.droppedHooks !== undefined) {
+    const events = resolved.hooksDeclaredEvents ?? [];
+    const dropped = projectDroppedHookEntries(resolved.droppedHooks ?? []);
+    return [
+      ...lenientHookEntries(events),
+      ...dropped.filter((hook) => isClaudeHookEvent(hook.event) && !events.includes(hook.event)),
+    ];
   }
 
   return resolved.lenientHooksFile === true
