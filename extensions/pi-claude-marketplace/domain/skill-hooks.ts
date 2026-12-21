@@ -58,8 +58,22 @@ const NEVER_RUN_FROM_A_SKILL: ReadonlySet<string> = new Set([
   "Notification",
 ]);
 
-function runsFromASkill(event: string): boolean {
-  return isClaudeHookEvent(event) && !NEVER_RUN_FROM_A_SKILL.has(event);
+/** D-RG10-04: unknown names need quoting in the install warning. */
+export function skillHookEventClass(name: string): "runs" | "never-runs" | "unknown" {
+  if (!isClaudeHookEvent(name)) {
+    return "unknown";
+  }
+
+  return NEVER_RUN_FROM_A_SKILL.has(name) ? "never-runs" : "runs";
+}
+
+/** Filters event maps and leaves other values for the parser to diagnose. */
+export function runnableSkillHooks(value: unknown): unknown {
+  return isMapping(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(([name]) => skillHookEventClass(name) === "runs"),
+      )
+    : value;
 }
 
 /**
@@ -75,10 +89,5 @@ export function readSkillHooks<P>(
   ctx: ResolveHookIfContext,
   compileIf: CompileIfCallback<P>,
 ): HookConfigParseResult<P> {
-  const runnable =
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).filter(([event]) => runsFromASkill(event)))
-      : value;
-
-  return parseHooksConfigValue(runnable, "inline", ctx, compileIf);
+  return parseHooksConfigValue(runnableSkillHooks(value), "inline", ctx, compileIf);
 }

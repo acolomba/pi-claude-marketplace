@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { invocationFieldWarnings } from "../../extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts";
+import {
+  invocationFieldWarnings,
+  type InvocationKind,
+} from "../../extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts";
 
 interface WarningRow {
+  readonly kind: InvocationKind;
   readonly behavior: string;
   readonly frontmatter: Readonly<Record<string, unknown>>;
   readonly warnings: readonly string[];
@@ -11,6 +15,7 @@ interface WarningRow {
 
 const DROPPED_ROWS: readonly WarningRow[] = [
   {
+    kind: "command",
     behavior: "lists the unhonored fields and leaves allowed-tools out",
     frontmatter: {
       name: "greet",
@@ -22,6 +27,19 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
+    kind: "skill",
+    behavior: "drops only paths alongside allowed-tools and empty hooks",
+    frontmatter: {
+      name: "greet",
+      description: "Greets.",
+      paths: "src/**",
+      "allowed-tools": "Bash",
+      hooks: {},
+    },
+    warnings: ["[greet] dropped fields: paths"],
+  },
+  {
+    kind: "command",
     behavior:
       "lists the two unhonored fields in frontmatter key order, without effort, disallowed-tools, and model",
     frontmatter: {
@@ -37,6 +55,22 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
+    kind: "skill",
+    behavior: "drops only paths alongside run settings and empty hooks",
+    frontmatter: {
+      paths: "src/**",
+      background: true,
+      hooks: {},
+      "disallowed-tools": "Bash",
+      context: "fork",
+      model: "x",
+      agent: "a",
+      effort: "high",
+    },
+    warnings: ["[greet] dropped fields: paths"],
+  },
+  {
+    kind: "command",
     behavior: "leaves out agent, context fork, and background, which apply in a fork (D-RG6-07)",
     frontmatter: {
       hooks: {},
@@ -48,16 +82,31 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     warnings: ["[greet] dropped fields: hooks, paths"],
   },
   {
+    kind: "skill",
+    behavior: "drops only paths alongside fork settings and empty hooks",
+    frontmatter: {
+      hooks: {},
+      agent: "a",
+      context: "fork",
+      background: false,
+      paths: "src/**",
+    },
+    warnings: ["[greet] dropped fields: paths"],
+  },
+  {
+    kind: "skill",
     behavior: "gives no warning for model, which applies when the user types the skill (D-RG7-07)",
     frontmatter: { model: "opus", effort: "high", "disallowed-tools": "Bash" },
     warnings: [],
   },
   {
+    kind: "skill",
     behavior: "gives no warning for effort and disallowed-tools, which apply during the run",
     frontmatter: { effort: "high", "disallowed-tools": "Bash" },
     warnings: [],
   },
   {
+    kind: "skill",
     behavior: "gives no warning for fields Pi reads or the bridge honors",
     frontmatter: {
       arguments: "a b",
@@ -69,19 +118,20 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     warnings: [],
   },
   {
+    kind: "skill",
     behavior: "gives no warning for empty frontmatter",
     frontmatter: {},
     warnings: [],
   },
 ];
 
-for (const { behavior, frontmatter, warnings } of DROPPED_ROWS) {
-  test(`D-CF1-05: ${behavior}`, () => {
+for (const { kind, behavior, frontmatter, warnings } of DROPPED_ROWS) {
+  test(`D-CF1-05: ${kind} ${behavior}`, () => {
     // arrange
     const expectedWarnings = warnings;
 
     // act
-    const fieldWarnings = invocationFieldWarnings("greet", frontmatter);
+    const fieldWarnings = invocationFieldWarnings("greet", frontmatter, kind);
 
     // assert
     assert.deepStrictEqual(fieldWarnings, expectedWarnings);
@@ -94,7 +144,7 @@ test("D-CF1-05: ignores an unhonored field that only the prototype carries", () 
   Object.setPrototypeOf(frontmatter, { hooks: {} });
 
   // act
-  const fieldWarnings = invocationFieldWarnings("greet", frontmatter);
+  const fieldWarnings = invocationFieldWarnings("greet", frontmatter, "command");
 
   // assert
   assert.deepStrictEqual(fieldWarnings, []);
@@ -135,7 +185,7 @@ for (const { label, effort, shown } of [
     const frontmatter = { name: "review", effort };
 
     // act
-    const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+    const fieldWarnings = invocationFieldWarnings("review", frontmatter, "skill");
 
     // assert
     assert.deepStrictEqual(fieldWarnings, [
@@ -155,7 +205,7 @@ for (const { label, frontmatter } of [
 ]) {
   test(`D-RG5-06: gives no warning for ${label}`, () => {
     // act
-    const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+    const fieldWarnings = invocationFieldWarnings("review", frontmatter, "skill");
 
     // assert
     assert.deepStrictEqual(fieldWarnings, []);
@@ -164,7 +214,11 @@ for (const { label, frontmatter } of [
 
 test("D-RG5-06: gives the dropped-fields line first and the effort line second", () => {
   // act
-  const fieldWarnings = invocationFieldWarnings("review", { effort: "turbo", paths: "src/**" });
+  const fieldWarnings = invocationFieldWarnings(
+    "review",
+    { effort: "turbo", paths: "src/**" },
+    "skill",
+  );
 
   // assert
   assert.deepStrictEqual(fieldWarnings, [
@@ -179,7 +233,7 @@ test("D-RG5-06: ignores an effort value that only the prototype carries", () => 
   Object.setPrototypeOf(frontmatter, { effort: "turbo" });
 
   // act
-  const fieldWarnings = invocationFieldWarnings("review", frontmatter);
+  const fieldWarnings = invocationFieldWarnings("review", frontmatter, "skill");
 
   // assert
   assert.deepStrictEqual(fieldWarnings, []);
@@ -190,8 +244,8 @@ test("D-RG5-06: gives the same lines on every call and leaves the frontmatter as
   const frontmatter = { paths: "src/**", effort: ["high"] };
 
   // act
-  const first = invocationFieldWarnings("review", frontmatter);
-  const second = invocationFieldWarnings("review", frontmatter);
+  const first = invocationFieldWarnings("review", frontmatter, "skill");
+  const second = invocationFieldWarnings("review", frontmatter, "skill");
 
   // assert
   assert.deepStrictEqual(first, [
@@ -217,7 +271,7 @@ for (const { label, context, shown } of [
 ]) {
   test(`D-RG6-07: names a context value that is ${label} as ${shown}`, () => {
     // act
-    const fieldWarnings = invocationFieldWarnings("s", { name: "s", context });
+    const fieldWarnings = invocationFieldWarnings("s", { name: "s", context }, "skill");
 
     // assert
     assert.deepStrictEqual(fieldWarnings, [
@@ -235,7 +289,7 @@ for (const { label, frontmatter } of [
 ]) {
   test(`D-RG6-07: gives no context line for ${label}`, () => {
     // act
-    const fieldWarnings = invocationFieldWarnings("s", frontmatter);
+    const fieldWarnings = invocationFieldWarnings("s", frontmatter, "skill");
 
     // assert
     assert.deepStrictEqual(fieldWarnings, []);
@@ -244,11 +298,15 @@ for (const { label, frontmatter } of [
 
 test("D-RG6-07: gives the context line after the dropped-fields line and the effort line", () => {
   // act
-  const fieldWarnings = invocationFieldWarnings("s", {
-    context: "inline",
-    effort: "turbo",
-    paths: "src/**",
-  });
+  const fieldWarnings = invocationFieldWarnings(
+    "s",
+    {
+      context: "inline",
+      effort: "turbo",
+      paths: "src/**",
+    },
+    "skill",
+  );
 
   // assert
   assert.deepStrictEqual(fieldWarnings, [
@@ -264,8 +322,47 @@ test("D-RG6-07: ignores a context value that only the prototype carries", () => 
   Object.setPrototypeOf(frontmatter, { context: "inline" });
 
   // act
-  const fieldWarnings = invocationFieldWarnings("s", frontmatter);
+  const fieldWarnings = invocationFieldWarnings("s", frontmatter, "skill");
 
   // assert
   assert.deepStrictEqual(fieldWarnings, []);
+});
+
+test("D-RG10-04: names only the events that never run from a skill in key order", () => {
+  // arrange
+  const hooks = { SessionStart: [], Notification: [], PreToolUse: [] };
+
+  // act
+  const warnings = invocationFieldWarnings("greet", { hooks }, "skill");
+
+  // assert
+  assert.deepStrictEqual(warnings, [
+    "[greet] hooks: SessionStart, Notification hooks do not run from a skill",
+  ]);
+});
+
+test("D-RG10-04: quotes unknown names and shows hidden characters", () => {
+  // arrange
+  const hooks = { FooEvent: [], "a\u202eb\u009b": [] };
+
+  // act
+  const warnings = invocationFieldWarnings("greet", { hooks }, "skill");
+
+  // assert
+  assert.deepStrictEqual(warnings, [
+    '[greet] hooks: "FooEvent", "a\\u{202E}b\\u{9B}" hooks do not run from a skill',
+  ]);
+});
+
+test("D-RG10-04: counts events beyond the first ten names", () => {
+  // arrange
+  const hooks = Object.fromEntries(Array.from("abcdefghijkl", (name) => [name, []]));
+
+  // act
+  const warnings = invocationFieldWarnings("greet", { hooks }, "skill");
+
+  // assert
+  assert.deepStrictEqual(warnings, [
+    '[greet] hooks: "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", and 2 more hooks do not run from a skill',
+  ]);
 });

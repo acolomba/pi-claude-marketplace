@@ -335,7 +335,7 @@ async function stageSkill(
       rawHooks = { hooks: parsed.frontmatter.hooks };
     }
 
-    fieldWarnings = invocationFieldWarnings(skill.sourceName, parsed.frontmatter);
+    fieldWarnings = invocationFieldWarnings(skill.sourceName, parsed.frontmatter, "skill");
     content = rewriteFrontmatterName(content, skill.generatedName);
     content = augmentSkillDescription(
       content,
