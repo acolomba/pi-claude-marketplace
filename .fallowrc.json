@@ -1,5 +1,6 @@
 {
   "entry": ["extensions/pi-claude-marketplace/index.ts"],
+  "supportEntry": ["scripts/tui-reference.mjs", "scripts/tui-browser-cases.mjs"],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
   "production": {

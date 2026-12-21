@@ -1,5 +1,5 @@
 /**
- * @fileoverview A bounded real-terminal driver for one production Pi TUI session.
+ * @fileoverview A bounded real-terminal driver for one Pi TUI session.
  *
  * The Python bridge owns only the pseudoterminal. This module owns sandbox
  * validation, the allowlisted environment, terminal output, and process-group
@@ -47,6 +47,8 @@ const PTY_COLUMNS = 120;
  * text its first screen shows; every other caller passes none of them.
  */
 export interface PiTuiOptions {
+  /** Select the isolated browser reference instead of the production extension. */
+  readonly reference?: "browser";
   readonly sandbox: RpcSandbox;
   readonly git: RpcGitEnvironment;
   /** Variables added to the child's environment after the allowlisted ones. */
@@ -234,12 +236,20 @@ export class PiTuiSession {
   /** Spawns the bridge after applying the RPC harness's containment checks. */
   static async start(options: PiTuiOptions): Promise<PiTuiSession> {
     const sandbox = await resolveRpcSandbox(options.sandbox);
+    if (options.reference !== undefined && options.arguments?.length) {
+      throw new Error("A reference terminal cannot take additional Pi arguments.");
+    }
+
     await markRadiusIntroShown(sandbox.agentDir);
 
     options.signal?.throwIfAborted();
     const piCommand = [
       process.execPath,
-      ...piArguments("tui", options.extensions),
+      ...piArguments(
+        "tui",
+        options.extensions,
+        options.reference === undefined ? {} : { reference: options.reference },
+      ),
       ...(options.arguments ?? []),
     ];
     const columns = options.columns ?? PTY_COLUMNS;
@@ -277,6 +287,11 @@ export class PiTuiSession {
       isatty: this.bridgeReady,
       ready: this.tuiRendered(),
     };
+  }
+
+  /** The Python bridge that owns this terminal. */
+  get bridgePid(): number | undefined {
+    return this.child.pid;
   }
 
   /** Terminal text with control sequences removed for user-visible assertions. */
