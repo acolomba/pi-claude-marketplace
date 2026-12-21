@@ -218,6 +218,8 @@ export type PiSessionLaunch =
 
 /** Launch options of Pi beyond its extensions. */
 export interface PiArgumentOptions {
+  /** In a dedicated terminal, load only the browser comparison wrapper. */
+  readonly reference?: "browser";
   /** Adds `--no-mcp`, which turns Pi's built-in MCP off and keeps every other extension. */
   readonly noMcp?: boolean;
   /** Extensions loaded before the real one, in this order. */
@@ -374,13 +376,27 @@ export function launchedPiVersion(): string {
  * mode Pi prints each session event as one JSON line on stdout (D-BG-09). It
  * never passes `--no-extensions`, which also removes `builtin:mcp`. Pi runs
  * with `--no-session` unless `options.session` names a saved session.
+ * A reference terminal replaces the whole extension list with one fixed entry.
  */
 export function piArguments(
   mode: "rpc" | "tui" | "json",
   extraExtensions: readonly string[] = [],
   options: PiArgumentOptions = {},
 ): string[] {
-  const extensions = [...(options.leadingExtensions ?? []), EXTENSION_ENTRY, ...extraExtensions];
+  const leading = options.leadingExtensions ?? [];
+  // JavaScript callers can pass values outside PiArgumentOptions.
+  const reference: unknown = options.reference;
+  if (
+    reference !== undefined &&
+    (reference !== "browser" || mode !== "tui" || leading.length > 0 || extraExtensions.length > 0)
+  ) {
+    throw new Error("A browser reference requires a dedicated TUI with no other extensions.");
+  }
+
+  const extensions =
+    reference === "browser"
+      ? [path.join(REPO_ROOT, "scripts", "tui-reference.mjs")]
+      : [...leading, EXTENSION_ENTRY, ...extraExtensions];
   return [
     resolvePiRuntime(REPO_ROOT).cliPath,
     ...(mode === "tui" ? [] : ["--mode", mode]),
