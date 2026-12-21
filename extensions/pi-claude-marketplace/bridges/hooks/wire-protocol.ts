@@ -208,7 +208,7 @@ function nonZeroExitResult(
  * `docs/research/claude-hook-config-syntax.md § 4`: the decision, with the
  * hook's outputs on whichever arm the decision gives.
  */
-function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookExecResult {
+export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookExecResult {
   const decided = decideClaudeStdout(parsed);
   return decided.kind === "block" && suppressesOriginalPrompt(parsed, claudeEvent)
     ? { ...decided, suppressOriginalPrompt: true, ...hookOutputs(parsed) }

@@ -1,0 +1,104 @@
+import {
+  hookDestination,
+  resolvedAddressRefusal,
+} from "../../domain/components/hooks/http-address.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
+
+import { buildPayload } from "./hook-payload.ts";
+import { serializeWithTruncation } from "./spawn-helpers.ts";
+import { ceilingBound, collectStreamText } from "./stream-text.ts";
+import { resolveTimeoutSeconds } from "./timeout.ts";
+import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
+import { normalizeClaudeStdout } from "./wire-protocol.ts";
+
+import type { HttpHookRequest, HttpHookReply } from "../../platform/http-hook-request.ts";
+import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
+import type { HookExecResult } from "./exec-result.ts";
+import type { RoutingEntry } from "./routing-state.ts";
+import type { HooksRuntime } from "./runtime.ts";
+
+/** Network operations supplied by the handler router. */
+export interface HttpPorts {
+  readonly request: (input: HttpHookRequest) => Promise<HttpHookReply>;
+  readonly resolve: HttpHookRequest["resolve"];
+  readonly proxyEnv: NodeJS.ProcessEnv;
+}
+
+function hookSignal(entry: RoutingEntry, ctx: ExtensionContext): AbortSignal {
+  const seconds = resolveTimeoutSeconds({
+    raw: entry.handlerDecl.timeout,
+    event: entry.claudeEvent,
+    pluginId: entry.pluginId,
+    lane: "blocking",
+    handlerType: "http",
+  });
+  const timeout = AbortSignal.timeout(Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)));
+  return ctx.signal === undefined ? timeout : AbortSignal.any([ctx.signal, timeout]);
+}
+
+function responseObject(body: string): object {
+  if (body.trim() === "") {
+    return {};
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new Error("Invalid HTTP hook response");
+  }
+
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    ("continue" in parsed && typeof parsed.continue !== "boolean")
+  ) {
+    throw new Error("Invalid HTTP hook response");
+  }
+
+  return parsed;
+}
+
+/** Builds the blocking HTTP executor with an explicit request adapter and resolver. */
+export function dispatchHttpHook(ports: HttpPorts) {
+  return async (
+    entry: RoutingEntry,
+    event: unknown,
+    ctx: ExtensionContext,
+    _pi: ExtensionAPI | undefined,
+    runtime: HooksRuntime,
+  ): Promise<HookExecResult> => {
+    // The hook schema requires a string URL for HTTP handlers.
+    const declared = entry.handlerDecl.url as string;
+    try {
+      const url = new URL(declared);
+      const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
+      const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
+      const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
+      const reply = await ports.request({
+        url,
+        body,
+        headers: {},
+        signal: hookSignal(entry, ctx),
+        proxyEnv: ports.proxyEnv,
+        destination: hookDestination,
+        resolve: ports.resolve,
+        refusal: resolvedAddressRefusal,
+        collect: collectStreamText,
+        limit: ceilingBound("stdout", entry.pluginId).limit,
+      });
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new Error(`HTTP ${reply.status} from ${declared}`);
+      }
+
+      return normalizeClaudeStdout(responseObject(reply.body), entry.claudeEvent);
+    } catch (error: unknown) {
+      const message = redactShownText(errorMessage(error), [declared]);
+      hookDebugLog(`http: ${message}`);
+      return { kind: "noop", failure: { kind: "run", error: message } };
+    }
+  };
+}

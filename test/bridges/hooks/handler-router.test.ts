@@ -73,6 +73,29 @@ function observeHookDebug(t: TestContext): () => string[] {
 }
 
 describe("routeHookHandler", () => {
+  test("keeps HTTP outside the runnable handler set", async (t) => {
+    // arrange
+    const readDiagnostics = observeHookDebug(t);
+    const entry = routingEntry("guard", { type: "http", url: "http://127.0.0.1/" });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "ctx" });
+
+    // act
+    const routed = await routeHookHandler(
+      entry,
+      toolCallEvent(),
+      ctx,
+      undefined,
+      createHooksRuntime(),
+    );
+
+    // assert
+    assert.deepStrictEqual(routed, { kind: "noop" });
+    assert.deepStrictEqual(readDiagnostics(), [
+      '[hooks] routeHookHandler: no executor for handler type "http" on guard/PreToolUse; skipping',
+    ]);
+    verify(ctx);
+  });
+
   for (const { outcome, result } of [
     { outcome: "block", result: { kind: "block", reason: "denied by guard" } },
     {

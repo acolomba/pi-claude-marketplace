@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { test } from "node:test";
+
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+
+import { dispatchHttpHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
+import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { requestHttpHook } from "../../../extensions/pi-claude-marketplace/platform/http-hook-request.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { makeCtx } from "../../platform/mock-pi.ts";
+
+import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSignal) {
+  const entry: RoutingEntry = {
+    scope: "user",
+    marketplace: "example",
+    pluginId: "policy",
+    resolvedSource: asAbsolutePluginRoot("/plugins/policy"),
+    claudeEvent: "PreToolUse",
+    matcher: { kind: "match-all" },
+    rawMatcher: "",
+    handlerDecl: { type: "http", url, async: true },
+    declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
+    ifPredicate: MATCH_ALL_IF,
+    options: resolveOptions(undefined),
+  };
+  const ctx: ExtensionContext = {
+    ...makeCtx("/project").ctx,
+    sessionManager: SessionManager.inMemory("/project", { id: "session" }),
+    signal,
+  };
+  const execute = dispatchHttpHook({
+    request,
+    proxyEnv: {},
+    resolve: () => Promise.resolve([{ address: "127.0.0.1", family: 4 }]),
+  });
+  const event = {
+    type: "tool_call",
+    toolName: "bash",
+    toolCallId: "example-call",
+    input: { command: "date" },
+  };
+  return execute(entry, event, ctx, undefined, createHooksRuntime());
+}
+
+test("posts one translated tool call and returns the loopback denial", async (t) => {
+  // arrange
+  const calls: unknown[] = [];
+  const server = createServer((incoming, response) => {
+    const chunks: Buffer[] = [];
+    incoming.on("data", (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+    incoming.on("end", () => {
+      calls.push(JSON.parse(Buffer.concat(chunks).toString()));
+      response.end(
+        '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"restricted"}}',
+      );
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await server[Symbol.asyncDispose]();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  // act
+  const decision = await dispatch(`http://local.test:${address.port}/`, requestHttpHook);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "restricted" });
+  assert.deepStrictEqual(calls, [
+    {
+      hook_event_name: "PreToolUse",
+      session_id: "session",
+      transcript_path: "",
+      cwd: "/project",
+      tool_name: "Bash",
+      tool_input: { command: "date" },
+      tool_use_id: "example-call",
+    },
+  ]);
+});
+
+for (const reply of [
+  { status: 204, body: "" },
+  { status: 200, body: " \t\n" },
+  { status: 200, body: "{}" },
+]) {
+  test(`returns no decision for ${reply.status} with ${JSON.stringify(reply.body)}`, async () => {
+    // arrange
+    const url = "http://local.test/";
+
+    // act
+    const decision = await dispatch(url, () => Promise.resolve(reply));
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+  });
+}
+
+for (const body of ["text", "null", "[]", "true", '{"continue":"yes"}']) {
+  test(`rejects ${body} as a hook response`, async () => {
+    // arrange
+    const reply = { status: 200, body };
+
+    // act
+    const decision = await dispatch("http://local.test/", () => Promise.resolve(reply));
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "run", error: "Invalid HTTP hook response" },
+    });
+  });
+}
+
+test("discards a denial on HTTP 500", async () => {
+  // arrange
+  const reply = { status: 500, body: '{"decision":"block"}' };
+
+  // act
+  const decision = await dispatch("http://local.test/", () => Promise.resolve(reply));
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "run", error: "HTTP 500 from http://local.test/" },
+  });
+});
+
+test("reports an unsupported protocol without sending a request", async () => {
+  // arrange
+  const url = "ftp://127.0.0.1/";
+
+  // act
+  const decision = await dispatch(url, requestHttpHook);
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "run", error: "Unsupported HTTP hook protocol" },
+  });
+});
+
+test("passes the address guard to the sender", async () => {
+  // arrange
+  const url = "http://169.254.169.254/";
+
+  // act
+  const decision = await dispatch(url, (input) => {
+    const refusal = input.destination(input.url).refusal;
+    return Promise.reject(new Error(refusal));
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "run",
+      error:
+        "HTTP hook blocked: 169.254.169.254 is a link-local, cloud metadata or reserved address. Use 127.0.0.1 or ::1 for a local server.",
+    },
+  });
+});
+
+test("redacts a connection error in the result and debug log", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const url = "http://user:password@local.test/path?api_key=secret";
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.reject(new Error(`Connection refused at ${url}`)),
+    new AbortController().signal,
+  );
+
+  // assert
+  assert.strictEqual(decision.kind, "noop");
+  assert.strictEqual(decision.failure?.kind, "run");
+  assert.match(decision.failure.error, /Connection refused at .*local\.test/);
+  assert.doesNotMatch(decision.failure.error, /password|secret/);
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${decision.failure.error}`]);
+});

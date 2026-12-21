@@ -110,6 +110,8 @@
       "id": "no-network-modules",
       "kind": "banned-import",
       "specifiers": [
+        "node:dns",
+        "dns",
         "node:http",
         "node:https",
         "http",
@@ -125,7 +127,8 @@
         "undici"
       ],
       "files": ["extensions/pi-claude-marketplace/**"],
-      "message": "IL-4 / NFR-5: the extension opens no network connection of its own. Git traffic goes through platform/git.ts and the git subprocesses platform/git-process.ts starts, and a hosted marketplace catalog is downloaded through platform/hosted-manifest-fetch.ts."
+      "exclude": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
+      "message": "IL-4 / NFR-5 / D-RG11-03: only platform/http-hook-request.ts may use Node network modules to send an HTTP hook. Git traffic goes through platform/git.ts and the subprocesses platform/git-process.ts starts. Only platform/hosted-manifest-fetch.ts downloads a hosted marketplace catalog."
     },
     {
       "id": "fetch-chokepoint",
