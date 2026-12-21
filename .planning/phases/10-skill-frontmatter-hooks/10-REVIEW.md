@@ -1,6 +1,6 @@
 ---
 phase: 10-skill-frontmatter-hooks
-reviewed: 2026-12-21T14:28:29Z
+reviewed: 2026-12-21T14:50:28Z
 depth: standard
 files_reviewed: 91
 files_reviewed_list:
@@ -96,26 +96,24 @@ files_reviewed_list:
   - test/orchestrators/skill-invocation.test.ts
   - test/shared/errors-bridges.test.ts
 findings:
-  critical: 2
+  critical: 0
   warning: 1
   info: 0
-  total: 3
+  total: 1
   necessity: 0
 status: issues_found
 ---
 
 # Phase 10: Code Review Report
 
-**Reviewed:** 2026-12-21T14:28:29Z
+**Reviewed:** 2026-12-21T14:50:28Z
 **Depth:** standard
 **Files Reviewed:** 91
 **Status:** issues_found
 
 ## Summary
 
-Reviewed the explicit Phase 10 scope from `7de59442` through `551c21c4`. Two defects block release. Session tree navigation can restore expired hooks, and forked skills can prevent installation. The recorded list slowdown needs maintainer review.
-
-The refused-restart fix at `e55f7c15` retires prior identities for the same scope and skill when the state read fails or the plugin is disabled. The focused session and entry tests passed with the filesystem symlink case excluded. Only planning records changed after that commit. I used an in-memory Pi session to check branch navigation and an injected skill reader to check resolution. I did not rerun the full suite or benchmark.
+The initial review covered the 91 listed paths from `7de59442` through `551c21c4`. This second pass reviewed all five implementation and test files changed since then through `9e1af396`. Both critical findings are resolved. The original performance warning remains for maintainer review. The full check runs separately.
 
 ## Structural Findings (fallow)
 
@@ -123,44 +121,27 @@ The supplied audit at `551c21c4` compares against `261a45c0`, which predates the
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
+## Resolved findings
 
-### CR-01: Navigating the session tree can revive a spent or expired hook
+**CR-01** — `b49e3b2d` uses the same append-ordered session history for both boundary detection and replay (`extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts:389-407`). Pi's `getEntries()` includes entries on branches left behind after navigation. The regression tests change the branch in a real in-memory session and append a new message. They cover a spend, a refused restart, a boundary, a live start and a resume. The replay still checks trust, ownership and the hook digest.
 
-**Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts:389-406`
-**Related:** `extensions/pi-claude-marketplace/orchestrators/skill-hooks-entry.ts:60-79`, `extensions/pi-claude-marketplace/edge/skill-hooks.ts:12-18`
-
-**Issue:** Replay reads only the current leaf's ancestors. Pi changes that leaf on `/tree` and emits `session_tree` without starting a session (`node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:3522-3558`). The live overlay remains unchanged until reload. A new prompt on the earlier branch makes subsequent reloads lose any later spend, removal or resume boundary on the abandoned branch. A command that should have expired can run again without another skill invocation, contrary to D-RG10-02 and R3.
-
-I appended a start, an assistant message, a spend and a boundary to Pi's in-memory SessionManager. The production replay helpers returned one spent slot before the boundary and no starts after it. Branching back to the assistant message returned one live start with zero spent slots. The same loss of history can hide the removal written by `e55f7c15`. The owner and digest checks still pass for an unchanged, enabled plugin.
-
-**Fix:** Use the session's append-ordered `getEntries()` for both boundary detection and replay. Keep the existing trust, ownership and digest checks. Add tests that branch before a spend, a refused restart and a resume boundary, append a message and reload. Assert that the first hook stays spent and the other two stay absent. Also verify that navigating before a start preserves a session-wide live hook.
-
-### CR-02: A forked skill can incorrectly require partial installation
-
-**Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts:16-23,50-67`
-**Related:** `extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts:106-114`, `extensions/pi-claude-marketplace/domain/fork-plan.ts:33-39`
-
-**Issue:** The resolver extracts hooks from every discovered skill before checking whether the skill forks. R10 excludes all hooks on a forked skill, and R4 requires consent only for hooks Claude Code would run. With `context: fork` and one `PreSkillShellCommand` command, the resolver returned `unsupported: ["hooks"]` and a dropped event. This can block install or update without `--partial` and misreport the skill in `info`. Runtime already excludes this skill.
-
-**Fix:** In `skillHooksValue`, return `undefined` when `forkFrontmatterOf(frontmatter) !== undefined` before extracting hooks. Test the same unsupported event with and without `context: fork`. Only the inline skill should require consent. Include a mixed plugin to ensure a fork cannot suppress another skill's drops.
+**CR-02** — `9e1af396` applies the runtime's `forkFrontmatterOf` rule to each skill before extracting hooks (`extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts:23-28`). A forked skill installs without partial consent and retains its separate companion warning. The mixed-plugin test checks that an inline skill still contributes one dropped event.
 
 ## Warnings
 
 ### WR-01: Listing 2,000 skills took 3.55 times as long
 
 **Severity:** WARNING
-**File:** `extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts:40-46`
+**File:** `extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts:45-51`
 **Related:** `extensions/pi-claude-marketplace/domain/skill-discovery.ts:368-370,409-411`, `.planning/phases/10-skill-frontmatter-hooks/10-13-SUMMARY.md:105-121`
 
-**Issue:** The recorded median for `loadPluginListPayload` rose from 691.78 ms at `86285927` to 2,456.10 ms at `a256bae1`, above the 2× review threshold. Each revision ran three times on 200 plugins with ten skills each. Every plugin had dropped hooks. Discovery reads each skill for its name and resolution reads it again for hooks. The measurement does not isolate the contribution of either read or establish the cost for supported-only catalogs.
+**Issue:** The recorded median for `loadPluginListPayload` rose from 691.78 ms at `86285927` to 2,456.10 ms at `a256bae1`, above the 2× review threshold. Each revision ran three times on 200 plugins with ten skills each. Every plugin had dropped hooks. Discovery reads each skill for its name and resolution reads it again for hooks. The follow-up experiment at `9e1af396` measured 1,990 ms versus 597 ms with dropped hooks and 1,935 ms versus 553 ms with supported hooks. Discovery alone took 1,536 ms and 1,496 ms respectively. Temporary code that reused the parsed frontmatter took 1,621 ms and 1,573 ms. Those runs overlapped the full check.
 
-**Fix:** Profile discovery, parsing and hook classification separately. Measure a version that reuses the parsed frontmatter within a single resolution while retaining first-wins naming and shadowing. Repeat the recorded benchmark and a supported-only control before deciding whether to accept the remaining cost.
+**Fix:** Review the remaining discovery cost before changing production code. The experiment bypassed the injected reader. Any production change should preserve reader behavior, naming and shadowing and repeat both measurements under isolated load. The original plan requests maintainer review above 2×. Scratchpad entry 10.115 records the follow-up.
+
 
 ---
 
-_Reviewed: 2026-12-21T14:28:29Z_
+_Reviewed: 2026-12-21T14:50:28Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

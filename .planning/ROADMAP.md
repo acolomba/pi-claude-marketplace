@@ -471,7 +471,7 @@ Plans:
   2. The skill's frontmatter hooks become active when the skill starts on a path the extension owns (typed, or the model's read of the staged `SKILL.md`; D-RG10-01) and stay active until the session ends or is replaced.
   3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
   4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 8/15 plans executed
+**Plans**: 15/15 plans executed
 
 Plans:
 

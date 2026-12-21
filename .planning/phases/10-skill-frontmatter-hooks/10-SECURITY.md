@@ -100,3 +100,10 @@ These low risks retain the dispositions in the plans, pending maintainer review.
 
 The planned controls and recorded risk dispositions account for all 39 entries.
 The full check passed at `e55f7c15`, including 3,170 scenarios.
+
+## Session history after tree navigation
+
+T-10-38 also depends on retaining removal records across branch changes.
+At `b49e3b2d`, replay and boundary detection read entries in append order.
+Moving to an earlier branch no longer hides a spend, removal or boundary.
+Five regression tests failed with branch-only replay and passed after the fix.

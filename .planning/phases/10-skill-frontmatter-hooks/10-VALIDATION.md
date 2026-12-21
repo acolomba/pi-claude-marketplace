@@ -185,3 +185,11 @@ reload. All 62 tests in the module and the full repository check passed.
 | Gaps found | 2 |
 | Resolved | 2 |
 | Escalated | 0 |
+
+## Review regressions
+
+Five tests with Pi's session manager cover tree navigation across starts,
+spends, removals and resume boundaries. A mixed-plugin test and an install
+scenario cover forked skills and partial consent. Each regression failed
+before its fix. The combined check passed at `9e1af396` with 2,914 adapter
+scenarios, 257 builtin scenarios and 462 direct coverage records.
