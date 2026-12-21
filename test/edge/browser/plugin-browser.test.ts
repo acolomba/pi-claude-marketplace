@@ -35,13 +35,13 @@ function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
     status: "available",
     installed: false,
     scope: "project",
-    layer: "",
+    layer: "none",
     ...overrides,
   };
 }
 
 function installed(overrides: Partial<PluginEntry> = {}) {
-  return plugin({ installed: true, status: "installed", ...overrides });
+  return plugin({ installed: true, status: "installed", layer: "base", ...overrides });
 }
 
 function market(
@@ -229,7 +229,7 @@ test("installs into the selected scope and layer and reloads both lists", async 
   // arrange
   const markets = [market(), market([plugin({ scope: "user" })], { scope: "user" })];
   const view = setup(markets, {
-    refresh: () => Promise.resolve([market([installed({ layer: " (Local)" })]), markets[1]!]),
+    refresh: () => Promise.resolve([market([installed({ layer: "local" })]), markets[1]!]),
   });
   view.terminal.columns = 60;
   view.terminal.rows = 20;
@@ -350,7 +350,7 @@ for (const action of ["enable", "disable"] as const) {
     // arrange
     const p = installed({
       status: action === "enable" ? "disabled" : "installed",
-      layer: " (Local)",
+      layer: "local",
     });
     const view = setup([market([p])]);
     // act
@@ -916,9 +916,7 @@ for (const fails of [true, false]) {
 
 test("selects the Local declaration when both configurations declare an installation", async () => {
   // arrange
-  const view = setup([
-    market([installed({ layer: " (Base, Local)", scope: "user" })], { scope: "user" }),
-  ]);
+  const view = setup([market([installed({ layer: "both", scope: "user" })], { scope: "user" })]);
 
   // act
   const form = await view.press(right, enter, down, enter, right);
@@ -927,6 +925,71 @@ test("selects the Local declaration when both configurations declare an installa
   // assert
   assert.match(form, /❯ Configuration: \( \) Base {2}\(x\) Local/u);
   assert.match(question, /User \/ Local · fmt[\s\S]*Will retain:\nfmt@tools/u);
+});
+
+test("confirms that removing Base retains the Local declaration and data", async () => {
+  // arrange
+  const view = setup([market([installed({ layer: "both" })])]);
+
+  // act
+  const question = await view.press(right, enter, down, enter, down, enter);
+  await view.press(right, enter);
+
+  // assert
+  assert.match(question, /Project \/ Base · fmt[\s\S]*Will retain:/u);
+  assert.deepStrictEqual(view.calls[1]?.expectedRemoval, {
+    marketplace: "tools",
+    plugin: "fmt",
+    scope: "project",
+    local: false,
+    declared: true,
+    retainedBy: "local",
+    keepData: true,
+    prune: false,
+  });
+});
+
+test("confirms only the displayed Local removal during repeated Enter", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup([market([installed({ layer: "both" })])], {
+    perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
+    refresh: () => Promise.resolve([market([installed()])]),
+  });
+  const question = await view.press(right, enter, down, enter, right, down, enter);
+
+  // act
+  view.key(right);
+  view.key(enter);
+  view.key(enter);
+  pending.resolve(outcome({ success: false, text: "Uninstall preview changed.", reload: false }));
+  await setImmediate();
+  const after = view.screen();
+  const retry = await view.press(down, enter, enter, enter);
+
+  // assert
+  assert.match(question, /Project \/ Local · fmt[\s\S]*Will retain:/u);
+  assert.deepStrictEqual(view.calls.slice(1), [
+    {
+      action: "uninstall",
+      plugin: "fmt",
+      marketplace: "tools",
+      scope: "project",
+      local: true,
+      expectedRemoval: {
+        plugin: "fmt",
+        marketplace: "tools",
+        scope: "project",
+        local: true,
+        declared: true,
+        retainedBy: "base",
+        keepData: true,
+        prune: false,
+      },
+    },
+  ]);
+  assert.match(after, /Uninstall preview changed/u);
+  assert.match(retry, /❯ Uninstall/u);
 });
 
 test("scrolls the removal warning while Cancel remains selected", async () => {

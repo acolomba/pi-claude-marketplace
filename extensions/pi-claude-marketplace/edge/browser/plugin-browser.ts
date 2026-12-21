@@ -11,6 +11,7 @@ import {
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
+import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -22,6 +23,7 @@ export interface PickerResult {
   readonly marketplace: string;
   readonly scope: Scope;
   readonly local?: boolean;
+  readonly expectedRemoval?: RemovalExpectation;
 }
 
 const marks = {
@@ -35,11 +37,12 @@ const marks = {
   "partially-installed": "◉",
   "partially-upgradable": "●",
 };
+const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
   readonly name: string;
   readonly marketplace: string;
   readonly scope: Scope;
-  readonly layer: string;
+  readonly layer: keyof typeof layerLabels;
   readonly version: string | undefined;
   readonly description: string | undefined;
   readonly status: keyof typeof marks;
@@ -89,14 +92,16 @@ interface Detail {
   readonly plugin: PluginEntry;
   readonly info: PluginInfoRow;
 }
-interface Form {
-  readonly kind: "form" | "remove";
+type Form = {
   readonly operation: Operation;
   readonly detail: Detail;
   readonly scopes: readonly Scope[];
   scope: Scope;
   local: boolean;
-}
+} & (
+  | { readonly kind: "form" }
+  | { readonly kind: "remove"; readonly expectedRemoval: RemovalExpectation }
+);
 type Page =
   | { kind: "root" }
   | { kind: "market" | "catalog"; market: MarketplaceEntry }
@@ -197,6 +202,22 @@ function offer(p: PluginEntry): boolean {
 
 function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
+}
+
+function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
+  const { name, marketplace, layer } = detail.plugin;
+  const other = local ? "base" : "local";
+  const retainedBy = layer === "both" ? other : null;
+  return {
+    plugin: name,
+    marketplace,
+    scope,
+    local,
+    declared: layer !== "none",
+    retainedBy,
+    keepData: retainedBy !== null,
+    prune: false,
+  };
 }
 
 function currentRows(markets: readonly MarketplaceEntry[], installed: boolean) {
@@ -446,11 +467,11 @@ export class PluginBrowser {
           scopes,
           operation,
           detail,
-          local: operation !== "install" && detail.plugin.layer === " (Local)",
+          local: operation !== "install" && detail.plugin.layer === "local",
         };
         if (operation === "install") {
           this.inspectOffer(form);
-        } else if (operation !== "uninstall" && detail.plugin.layer !== " (Base, Local)") {
+        } else if (operation !== "uninstall" && detail.plugin.layer !== "both") {
           this.submit(form);
         } else {
           this.push(form);
@@ -507,7 +528,7 @@ export class PluginBrowser {
   private chooseLayer(form: Form): boolean {
     return form.operation === "install"
       ? !this.localOnly(form)
-      : form.detail.plugin.layer === " (Base, Local)";
+      : form.detail.plugin.layer === "both";
   }
   private formItems(form: Form): Item[] {
     const { operation, scope, scopes } = form;
@@ -537,7 +558,7 @@ export class PluginBrowser {
       label: caption(operation),
       run: () => {
         if (operation === "uninstall") {
-          this.push({ ...form, kind: "remove" });
+          this.push({ ...form, kind: "remove", expectedRemoval: removalPreview(form) });
         } else {
           this.submit(form);
         }
@@ -581,6 +602,7 @@ export class PluginBrowser {
     const { operation, scope, detail } = form;
     const selection = {
       ...keyFor(detail.plugin, operation),
+      ...(form.kind === "remove" && { expectedRemoval: form.expectedRemoval }),
       scope,
       local: form.local || (operation === "install" && this.localOnly(form)),
     };
@@ -749,7 +771,7 @@ export class PluginBrowser {
         operation: p.status === "disabled" ? "enable" : "disable",
         scope: p.scope,
         scopes: [p.scope],
-        local: p.layer === " (Local)",
+        local: p.layer === "local",
       });
     });
   }
@@ -848,7 +870,7 @@ export class PluginBrowser {
       ["Marketplace", p.marketplace],
     ];
     if (p.installed) {
-      fields.push(["Scope", p.scope + p.layer]);
+      fields.push(["Scope", p.scope + layerLabels[p.layer]]);
     }
 
     fields.push(["Version", p.version ?? "unknown"]);
@@ -943,15 +965,18 @@ export class PluginBrowser {
       );
     });
   }
-  private removal(form: Form, room: number): string[] {
+  private removal(form: Extract<Form, { kind: "remove" }>, room: number): string[] {
+    const { expectedRemoval: preview } = form;
     const plugin = form.detail.plugin;
     const lines = [
-      caption(form.scope) + (form.local ? " / Local · " : " / Base · ") + clean(plugin.name),
-      form.scope === "project"
+      caption(preview.scope) +
+        (preview.local ? " / Local · " : " / Base · ") +
+        clean(preview.plugin),
+      preview.scope === "project"
         ? "Applies to this repository. User installations are unchanged."
         : "Applies to all projects using this User installation. Project installations are unchanged.",
     ];
-    if (plugin.layer === " (Base, Local)") {
+    if (preview.retainedBy !== null) {
       lines.push(
         "Remove only this declaration. The other configuration still declares this plugin\u003b its installation and saved data remain. Pruning is skipped.",
         "Will retain:",
