@@ -4,7 +4,7 @@ How the Claude plugin environment variables Claude Code exposes are delivered to
 
 ## Delivery mechanisms
 
-Pi delivers these variables through three mechanisms. The overview matrix marks every cell with which one applies.
+Pi delivers these variables through three mechanisms. The overview matrix marks every cell with which one applies. The Hooks column covers command hooks. [HTTP hook headers](#http-hook-headers) have separate rules.
 
 - **S -- install-time textual substitution.** Install-stable, per-plugin values are baked into content at install/stage time. `substituteClaudeVars` (`shared/vars.ts`) replaces the four content tokens `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_SKILL_DIR}` (skills only), and `${CLAUDE_PROJECT_DIR}` (project-scope only) in skill, command, and agent content (SUB-01/SUB-02). At user scope, a skill or command keeps `${CLAUDE_PROJECT_DIR}`, and the invocation fills it (D-PG10-16). `substituteClaudeContent` (`shared/vars.ts`) also fills `${user_config.KEY}` in that content when it is staged. See [Plugin options](#plugin-options). `substituteAndInject` (`bridges/mcp/substitute.ts`) applies Claude Code's rule to an MCP entry at stage time. It expands variables in five fields only: the `command`, `args` and `env` values of a stdio server, and the `url` and `headers` values of a remote server. In these fields, `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` and project-scope `${CLAUDE_PROJECT_DIR}` resolve at install. A plain `${VAR}` and a `${VAR:-default}` stay in the entry, and pi-mcp-adapter expands them when it starts the server (MENV-01, AVAR-01, AVAR-02, D-CF1-13). A default that holds `$env:` or `{env:` text, the default of a withheld credential, and the default of a provider base URL in `url` or `headers` resolve at install. See [Where variables expand](mcp-compatibility.md#where-variables-expand).
 
@@ -49,7 +49,7 @@ Legend: **S** = install-time substitution · **E** = runtime env injection · **
 - **♦** -- Claude Code puts a plugin's `bin` on the `PATH` of the Bash and PowerShell tools only, read in its binary and not run. Hooks and MCP servers do not get it there. Pi appends it to the process `PATH`, so hooks and MCP servers inherit it, which is more than Claude Code does. This is a recorded divergence, and its behavior change is deferred (D-PG11-10). See "Hooks" and "MCP spawn env".
 - **°** -- Claude Code also sets `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in Bash tool commands. Here only hook commands get them. This is a named Pi gap (D-RG1-03). See "Hook variables that Bash tool commands do not get". The extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, and a value that Pi inherited passes through (D-RG1-01). See "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
 - **◊** -- From the plugin's `userConfig` options. Content is filled at staging. A hook gets `CLAUDE_PLUGIN_OPTION_<KEY>`, and an exec-form hook gets the reference filled in `command` and `args`. A shell-form hook that names it does not run. For MCP fields, see [Plugin options](mcp-compatibility.md#plugin-options). Bash and every other child of Pi inherit the two pi-only option names. See "Plugin options" and "Pi-only plugin option variables".
-- **※** -- A skill's hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03).
+- **※** -- A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03).
 
 ## Per-surface delivery
 
@@ -122,7 +122,7 @@ The agent body does not resolve `${CLAUDE_SKILL_DIR}` (skill-scoped). The conten
 
 Both hook spawn lanes deliver the same env set, because both build it with one function, `prepareHookEnv` (`bridges/hooks/hook-env.ts`). The session triple comes from the shared `claudeSessionEnvFor` producer, and a drift-guard test pins whole-env parity (HENV-02). The async lane adds one pi-only marker of its own, `PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH` -- the sole permitted lane difference. Each lane spreads `...process.env` first, then adds the keys below so the authoritative per-dispatch snapshot wins. `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` come last, so a value that Pi inherited never wins over them (HVAR-01, HVAR-02).
 
-A skill's hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03). Pi reports the same error as Claude Code.
+A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03). Pi reports the same error as Claude Code.
 
 > `Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).`
 
@@ -149,6 +149,26 @@ A skill's hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE
 | `CLAUDE_CODE_REMOTE`                            | ✓           | ✗   | Intentionally unset -- Pi runs locally (documented absence).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Inherited parent `CLAUDE_CODE_*` / `ANTHROPIC_*` vars also ride the `...process.env` spread; see "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
+
+### HTTP hook headers
+
+An [HTTP hook](hooks-compatibility.md#http-hooks) sends the event input as JSON. It starts no child process. Pi reads variables from its own environment only for references in header values. The hook does not receive the command hook environment.
+
+1. In the hook, list each permitted variable in `allowedEnvVars`. The default is an empty list.
+2. To limit those names further, set `httpHookAllowedEnvVars` in `claude-plugins.json` or `claude-plugins.local.json`. Pi combines these arrays under `~/.pi/agent/` and a trusted project's `<cwd>/.pi/`. If any file supplies this key, a name must appear in both the combined list and the hook's list. An empty intersection supplies no values.
+3. Use `$NAME` or `${NAME}` in a header value. For example, `"X-Project": "build-$HOOK_PROJECT"` sends `build-demo` for an allowed `HOOK_PROJECT=demo`. A backslash stays in the value and does not prevent expansion.
+
+Missing, unlisted and withheld names expand to empty strings. The [credential exclusions](../extensions/pi-claude-marketplace/domain/claude-credential-denylist.ts) use `REMOTE_SINK_DENIED_NAMES` and `matchesRemoteSinkNamePattern` regardless of case. Even when listed, `ANTHROPIC_API_KEY`, `AWS_SECRET_ACCESS_KEY` and `CARGO_REGISTRIES_FOO_TOKEN` stay empty. A permitted `GITHUB_TOKEN` or `MY_SECRET` can reach the server. These rules restrict names only. They do not protect secrets in the event body, literal header values or URL.
+
+Pi sets `Content-Type: application/json` and `Accept: application/json, text/plain, */*`. The hook can override these headers and `Host`. Pi sends no `User-Agent` by default. Claude Code sent `axios/1.15.2` in the [probe](research/claude-http-hooks.md#request-and-timing). Pi removes carriage returns and line feeds from values, ignores declared `Content-Length` and `Transfer-Encoding` and calculates the body length in bytes. Invalid headers or a malformed `allowedEnvVars` stop the request.
+
+| Variable                    | Effect on HTTP hooks                                                                                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTP_PROXY`, `HTTPS_PROXY` | Node uses the proxy for the corresponding protocol. Lowercase forms also work. The proxy resolves the target without Pi's direct address checks. A failed proxy request gets no direct retry.              |
+| `NO_PROXY`                  | Matching destinations go direct and face the address checks. `no_proxy` also works. Pi always connects directly to `localhost` and loopback literals.                                                      |
+| `NODE_EXTRA_CA_CERTS`       | Set this to the path of a PEM file with extra trusted certificates before starting Pi. Node reads it at startup. TLS still verifies the destination name from the URL even with a different `Host` header. |
+
+The URL list applies before proxy selection. See [which requests can leave Pi](hooks-compatibility.md#which-requests-can-leave-pi) for the risks of a proxy and URL credentials (D-RG11-02, D-RG11-04, D-RG11-05).
 
 ### MCP config substitution
 
@@ -192,7 +212,7 @@ The behaviors below are deliberate divergences from Claude Code or documented ab
 
 Both hook lanes spread `...process.env` before adding the parity keys. When Pi itself runs nested inside a Claude Code session -- or under any parent that exported `CLAUDE_CODE_*` / `ANTHROPIC_*` -- those inherited vars ride the spread into every hook child. The bridge deliberately does **not** scrub them: the stance is non-interference, and no requirement authorized scrubbing. The related threat is accepted (code-review finding WR-02; T-91-01 / AR-91-01) -- an inherited session id is an internal identifier, not a credential.
 
-`CLAUDE_CODE_SESSION_ATTENDED` follows this rule. The extension never sets it, and a value that Pi inherited reaches every hook unchanged (D-RG1-01). Claude Code 2.1.346 documents no contract for it.
+`CLAUDE_CODE_SESSION_ATTENDED` follows this rule. The extension never sets it, and a value that Pi inherited reaches every command hook unchanged (D-RG1-01). Claude Code 2.1.346 documents no contract for it.
 
 ### Hook variables that Bash tool commands do not get
 
