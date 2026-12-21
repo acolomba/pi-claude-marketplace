@@ -127,3 +127,213 @@ Feature: Plugin TUI uninstall
       | kind  | name      |
       | skill | app-skill |
       | skill | lib-skill |
+
+  Scenario: Left keeps Cancel selected at the removal question
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Left" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Repeated arrows select a fixed removal choice
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Right" in the plugin browser
+    Then the removal question highlights "Uninstall"
+    When the user presses "Right" in the plugin browser
+    Then the removal question highlights "Uninstall"
+    When the user presses "Left" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Left" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Tab alternates between the removal choices
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Tab" in the plugin browser
+    Then the removal question highlights "Uninstall"
+    When the user presses "Tab" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Shift Tab alternates between the removal choices
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0 |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the removal question highlights "Uninstall"
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |

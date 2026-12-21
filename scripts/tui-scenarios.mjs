@@ -8,10 +8,14 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { removalChoice } from "../features/lib/plugin-picker.ts";
+
 import { scenarios } from "./tui-gherkin.mjs";
 import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
 
 const keys = {
+  Tab: "\t",
+  "Shift+Tab": "\x1b[Z",
   Enter: "\r",
   Escape: "\x1b",
   Space: " ",
@@ -242,7 +246,7 @@ async function replay(Browser, scenario) {
   for (let end = first + 1; end <= steps.length; end++) {
     if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
       size.columns = Number(/(\d+) columns wide/.exec(steps[start].text)?.[1] ?? size.columns);
-      replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
+      await replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
       start = end;
     }
   }
@@ -372,7 +376,27 @@ function ignoredInput(app, text) {
   return true;
 }
 
-function replayEntry(Browser, fixture, size, steps, setup) {
+function productionBoundary(fixture, setup, text, keys, checked) {
+  // The prototype cannot read the other checkout on a scope change.
+  if (
+    fixture.markets.some((m) => m.scope === "project") &&
+    setup.some((s) => s.text.includes("and a separate info source")) &&
+    keys === "Home Right"
+  ) {
+    assert.equal(checked, 1);
+    return true;
+  }
+
+  if (text === 'the user confirms "Install" twice in one burst in the plugin picker') {
+    // The synchronous prototype has no pending interval.
+    assert.equal(checked, 4);
+    return true;
+  }
+
+  return false;
+}
+
+async function replayEntry(Browser, fixture, size, steps, setup) {
   let closed = false;
   const app = new Browser(
     undefined,
@@ -385,23 +409,13 @@ function replayEntry(Browser, fixture, size, steps, setup) {
   try {
     seed(app, fixture);
     app.render();
+    const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
+    const before = structuredClone([app.installations, app.declarations]);
     let checked = 0;
     for (const { text, argument } of steps) {
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      // The prototype cannot read the other checkout on a scope change.
-      // Compare the shared form first. Pi must then resolve the Project source.
-      if (
-        fixture.markets.some((m) => m.scope === "project") &&
-        setup.some((s) => s.text.includes("and a separate info source")) &&
-        press?.[1] === "Home Right"
-      ) {
-        assert.equal(checked, 1);
-        return;
-      }
-
-      if (text === 'the user confirms "Install" twice in one burst in the plugin picker') {
-        // The synchronous prototype has no pending interval. Compare up to confirmation.
-        assert.equal(checked, 4);
+      const focus = /^the removal question highlights "(Cancel|Uninstall)"$/.exec(text);
+      if (productionBoundary(fixture, setup, text, press?.[1], checked)) {
         return;
       }
 
@@ -409,6 +423,14 @@ function replayEntry(Browser, fixture, size, steps, setup) {
         app.render();
       } else if (press) {
         pressKeys(app, press[1], () => closed);
+      } else if (focus) {
+        assert.equal(closed, false);
+        const choice = await removalChoice([
+          { kind: "resize", ...size },
+          { kind: "output", text: app.render().join("\r\n") },
+        ]);
+        assert.equal(choice, focus[1]);
+        checked++;
       } else if (text === "the plugin browser shows these rows:") {
         assert.equal(closed, false);
         assert.deepEqual(
@@ -421,6 +443,8 @@ function replayEntry(Browser, fixture, size, steps, setup) {
         checked++;
       } else if (text === "the plugin picker is closed without a duplicate notice") {
         assert.ok(closed);
+      } else if (cancellation) {
+        checkCancellation(app, text, argument, before);
       } else if (fixture.installations.some((p) => p.autoInstalled)) {
         checkDependencyOutcome(app, text, argument);
       } else {
@@ -443,18 +467,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   assert.match(state, /^milestone: plugin-browser-tui$/m);
   assert.match(
     state,
-    /^current_phase: 1$/m,
+    /^current_phase: 0?1$/m,
     "review staged controls before replaying a later phase",
   );
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 40, "missing shared example");
+    assert.equal(selected.length, 44, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -513,6 +537,29 @@ function pressKeys(app, sequence, isClosed) {
         }
       }
     }
+  }
+}
+
+function checkCancellation(app, text, argument, before) {
+  const record = /^the installation record of the (user|project) scope holds these plugins:$/.exec(
+    text,
+  );
+  if (record) {
+    const installed = [...app.installations.values()].filter((p) => p.scope === record[1]);
+    assert.deepEqual(
+      installed.map((p) => ({
+        id: p.name + "@" + p.market,
+        version: p.version,
+        enabled: String(p.enabled),
+      })),
+      table({ argument }),
+    );
+    assert.equal(installed[0].local, false);
+  } else if (text === "both scopes' declarations and staged files are unchanged") {
+    assert.deepEqual([app.installations, app.declarations], before);
+  } else {
+    // Only Pi owns the saved files.
+    assert.equal(text, 'the data directory of "app@tools" in the project scope holds these files:');
   }
 }
 
