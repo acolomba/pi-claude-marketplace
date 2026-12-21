@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 
 import {
   readSkillHooks,
+  runnableSkillHooks,
+  skillHookEventClass,
   skillHookCounts,
   SKILL_HOOK_LIMITS,
 } from "../../extensions/pi-claude-marketplace/domain/skill-hooks.ts";
@@ -268,4 +270,45 @@ describe("skillHookCounts", () => {
       inputs.map(() => ({ hooks: 0, matcherCharacters: 0 })),
     );
   });
+});
+
+for (const [name, expected] of [
+  ["PreToolUse", "runs"],
+  ["SessionStart", "never-runs"],
+  ["SubagentStart", "never-runs"],
+  ["SubagentStop", "never-runs"],
+  ["Notification", "never-runs"],
+  ["FooEvent", "unknown"],
+  ["__proto__", "unknown"],
+] as const) {
+  test("D-RG10-04: classifies " + name + " as " + expected, () => {
+    // act
+    const eventClass = skillHookEventClass(name);
+
+    // assert
+    assert.strictEqual(eventClass, expected);
+  });
+}
+
+test("D-RG10-04: keeps runnable events in key order with their groups", () => {
+  // arrange
+  const value = { Stop: [1], Notification: [], ["__proto__"]: [], PreToolUse: [2] };
+
+  // act
+  const runnable = runnableSkillHooks(value);
+
+  // assert
+  assert.deepStrictEqual(runnable, { Stop: [1], PreToolUse: [2] });
+  assert.deepStrictEqual(Object.keys(runnable), ["Stop", "PreToolUse"]);
+});
+
+test("D-RG10-04: passes a list unchanged to the parser", () => {
+  // arrange
+  const value = ["PreToolUse"];
+
+  // act
+  const runnable = runnableSkillHooks(value);
+
+  // assert
+  assert.strictEqual(runnable, value);
 });

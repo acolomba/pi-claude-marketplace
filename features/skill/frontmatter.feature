@@ -94,9 +94,9 @@ Feature: Skill frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | summary                             | header                                                              | lines                                |
-      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                                      |
-      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks |
+      | kind       | severity | needs reload | summary                             | header                                                              | lines                         |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                               |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
@@ -450,3 +450,40 @@ Feature: Skill frontmatter
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                      |
       | 1    | user | <skill name="demo-ship" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship.\n\nRun /skill:demo-fancy, then ship the change.\n</skill> |
+
+  Scenario: A skill whose hooks name events that do not run from a skill installs with a note naming them
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name    | event        | matcher |
+      | before  | PreToolUse   | Bash    |
+      | notice  | Notification |         |
+      | unknown | FooEvent     |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                 |
+      | cascade    | info     | true         |                                                                     |                                                                       |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [watch] hooks: Notification, "FooEvent" hooks do not run from a skill |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: A skill whose hooks value is not a mapping installs with a note giving the reason
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with this skill file:
+      """
+      ---
+      name: watch
+      description: Watches the change.
+      hooks: run-checks.sh
+      ---
+
+      Watch the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                         |
+      | cascade    | info     | true         |                                                                     |                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [watch] hooks: must be object |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

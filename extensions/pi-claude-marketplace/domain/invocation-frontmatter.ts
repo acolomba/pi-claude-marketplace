@@ -1,23 +1,19 @@
 import { showHiddenCharacters } from "../shared/hidden-characters.ts";
 
+import { parseHooksValue } from "./components/hooks.ts";
 import { parseSkillEffort } from "./run-settings.ts";
+import { runnableSkillHooks, skillHookEventClass } from "./skill-hooks.ts";
 
-/**
- * D-CF1-05: frontmatter fields that have no effect on a bridged skill or
- * command. Pi reads only `name`, `description`, `argument-hint`, and
- * `disable-model-invocation`, so each field below asks for something Pi does
- * not do. `effort` and `disallowed-tools` apply while the skill or command
- * runs (D-RG5-06), `model` applies when the user types the skill or command
- * (D-RG7-01, D-RG7-07), and `context`, `agent`, and `background` apply where
- * pi-subagents runs the fork (D-RG6-01 to D-RG6-03, D-RG6-07), so they are
- * not listed.
- */
-const UNHONORED_FIELDS: readonly string[] = Object.freeze([
-  // Hooks scoped to one component; Pi installs hooks per plugin only.
-  "hooks",
-  // File globs that decide when a skill is offered; Pi offers every skill.
-  "paths",
-]);
+export type InvocationKind = "skill" | "command";
+
+// D-RG10-05 amends D-CF1-05. Claude Code ignores hooks in command files
+// and runs skill hooks (D-RG10-01). Pi offers every skill regardless of paths.
+const UNHONORED_FIELDS: Readonly<Record<InvocationKind, readonly string[]>> = Object.freeze({
+  skill: Object.freeze(["paths"]),
+  command: Object.freeze(["hooks", "paths"]),
+});
+
+const MAX_SHOWN_EVENTS = 10;
 
 // The longest part of a string value that an install line shows.
 const SHOWN_VALUE_CHARS = 64;
@@ -55,13 +51,52 @@ function setValue(frontmatter: Readonly<Record<string, unknown>>, field: string)
   return value === null || (typeof value === "string" && value.trim() === "") ? undefined : value;
 }
 
+function skillHookWarnings(
+  sourceName: string,
+  frontmatter: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  if (!Object.hasOwn(frontmatter, "hooks")) {
+    return [];
+  }
+
+  const { hooks } = frontmatter;
+  const parsed = parseHooksValue(runnableSkillHooks(hooks), "inline");
+  if (!parsed.ok) {
+    return [`[${sourceName}] hooks${showHiddenCharacters(parsed.reason)}`];
+  }
+
+  // The inline parser accepts only mappings. The filter passes other values through.
+  const names: string[] = [];
+  let more = 0;
+  for (const name of Object.keys(hooks as object)) {
+    if (Object.hasOwn(parsed.events, name)) {
+      continue;
+    }
+
+    if (names.length < MAX_SHOWN_EVENTS) {
+      names.push(skillHookEventClass(name) === "unknown" ? shownValue(name) : name);
+    } else {
+      more++;
+    }
+  }
+
+  if (more > 0) {
+    names.push(`and ${more} more`);
+  }
+
+  return names.length === 0
+    ? []
+    : [`[${sourceName}] hooks: ${names.join(", ")} hooks do not run from a skill`];
+}
+
 /**
  * The install lines of a skill or command, in the agents bridge's line
  * format: the D-CF1-05 line that names the unhonored fields that the
  * frontmatter sets, in frontmatter key order, then the D-RG5-06 line for an
  * own `effort` value that does not apply, then the D-RG6-07 line for an own
  * `context` value other than `fork`, under which the body runs in the main
- * session. The list is empty when there is none of them.
+ * session. The last line explains why skill hooks failed to parse or names
+ * events that do not run from a skill (D-RG10-04).
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
  * and Pi runs every tool without asking. D-CF1-01 and D-CF1-02 honor
@@ -71,9 +106,12 @@ function setValue(frontmatter: Readonly<Record<string, unknown>>, field: string)
 export function invocationFieldWarnings(
   sourceName: string,
   frontmatter: Readonly<Record<string, unknown>>,
+  kind: InvocationKind,
 ): readonly string[] {
   const warnings: string[] = [];
-  const dropped = Object.keys(frontmatter).filter((field) => UNHONORED_FIELDS.includes(field));
+  const dropped = Object.keys(frontmatter).filter((field) =>
+    UNHONORED_FIELDS[kind].includes(field),
+  );
   if (dropped.length > 0) {
     warnings.push(`[${sourceName}] dropped fields: ${dropped.join(", ")}`);
   }
@@ -91,6 +129,10 @@ export function invocationFieldWarnings(
     warnings.push(
       `[${sourceName}] unknown context value ${shownValue(context)} -- the body runs in the main session`,
     );
+  }
+
+  if (kind === "skill") {
+    warnings.push(...skillHookWarnings(sourceName, frontmatter));
   }
 
   return warnings;

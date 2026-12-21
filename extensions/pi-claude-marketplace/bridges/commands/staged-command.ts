@@ -310,7 +310,7 @@ export async function buildStagedCommand(
 
   return {
     text,
-    fieldWarnings: invocationFieldWarnings(command.sourceName, source.frontmatter),
+    fieldWarnings: invocationFieldWarnings(command.sourceName, source.frontmatter, "command"),
     ...(forkFrontmatterOf(frontmatter) !== undefined && { forks: true }),
   };
 }
