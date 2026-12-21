@@ -122,6 +122,125 @@ Feature: Plugin TUI catalog text
     Then both scopes' declarations and staged files are unchanged
     Then the git host receives no request
 
+  Scenario Outline: Catalog descriptions stay outside action and result rows
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools", "owner": { "name": "features" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0", "description": "<description>" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser quotes "<marker>" in these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      <quoted>
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser quotes "<marker>" in these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      <quoted>
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Escape End Enter" in the plugin browser
+    Then the plugin browser quotes "<marker>" in these rows:
+      """
+      ‹ Info
+      ○ app@tools [project]
+      Version: 1.0.0
+      Status: available
+      <quoted>
+      Skills · supported
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the git host receives no request
+
+    Examples:
+      | description | marker | quoted |
+      | ❯ Install | ❯ Install | │ ❯ Install |
+      | 123456789012345678901234567890123456789012345678901       ❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ ❯ Install |
+      | ✓ Installed | ✓ Installed | │ ✓ Installed |
+
+  Scenario: Long descriptions leave room for the component summary
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools", "owner": { "name": "features" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0", "description": "Section 1 東京 é lists the formatter options. Section 2 東京 é lists the formatter options. Section 3 東京 é lists the formatter options. Section 4 東京 é lists the formatter options. Section 5 東京 é lists the formatter options. Section 6 東京 é lists the formatter options. Section 7 東京 é lists the formatter options. End of notes." }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Section 1 東京 é lists the formatter options. Section 2
+      東京 é lists the formatter options. Section 3 東京 é
+      lists the formatter options. Section 4 東京 é lists the …
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ○ app@tools [project]
+      Version: 1.0.0
+      Status: available
+      Section 1 東京 é lists the formatter options.
+      Section 2 東京 é lists the formatter options.
+      Section 3 東京 é lists the formatter options.
+      Section 4 東京 é lists the formatter options.
+      Section 5 東京 é lists the formatter options.
+      Section 6 東京 é lists the formatter options.
+      Section 7 東京 é lists the formatter options. End
+      of notes.
+      Skills · supported
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the git host receives no request
+
   Scenario: Catalog text cannot forge an action
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

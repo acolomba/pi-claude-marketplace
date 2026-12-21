@@ -282,6 +282,24 @@ Then(
   },
 );
 
+Then(
+  "the plugin browser quotes {string} in these rows:",
+  function (this: ScenarioWorld, marker: string, expected: string) {
+    const tui = this.requireTuiSession();
+    const rows = expected.replaceAll("\\n", "\n").split("\n");
+    const lines = tui.screenLines().map((line) => line.trimEnd());
+    const detail = rows[0] === "‹ app";
+    const index = rows.indexOf("│ " + marker);
+    assert.ok(index > 0);
+    assert.equal(lines[3 + index + Number(detail)], (detail ? "  │ " : "    │ ") + marker);
+    assert.deepStrictEqual(
+      lines.filter((line) => /^ {2}[❯✓⊘]/u.test(line)),
+      rows[0] === "‹ Info" ? [] : ["  ❯ Install"],
+    );
+    assert.deepStrictEqual(currentPickerScreen(tui), rows);
+  },
+);
+
 Then("the terminal has exposed no source credentials", async function (this: ScenarioWorld) {
   const { events, lines } = await this.requireTuiSession().snapshot();
   const output = events.flatMap((event) => (event.kind === "output" ? [event.text] : [])).join("");
