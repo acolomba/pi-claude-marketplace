@@ -899,14 +899,14 @@ export class PluginBrowser {
 
     return [...lines.slice(0, space - this.items.length - 1), ""];
   }
-  private document(lines: string[], room: number, install = false): string[] {
+  private installInfo(lines: string[], room: number): string[] {
     const all = lines.flatMap((line) => wrapTextWithAnsi(clean(line), this.width - 7));
     this.documentEnd = Math.max(0, all.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
     if (this.documentEnd) {
       this.range =
-        (install ? "Info " : "") +
+        "Info " +
         String(offset + 1) +
         "\u2013" +
         String(offset + room) +
@@ -941,7 +941,7 @@ export class PluginBrowser {
       "",
     ];
     const space = room - trust.length - fixed.length - buttons.length;
-    const lines = this.document(infoRows(form.detail, true), space, true);
+    const lines = this.installInfo(infoRows(form.detail, true), space);
     if (lines.length < space) {
       lines.push("");
     }
@@ -993,6 +993,9 @@ export class PluginBrowser {
       );
     }
 
+    return this.document(lines, room);
+  }
+  private document(lines: string[], room: number): string[] {
     const rows = lines.flatMap((line) => wrapTextWithAnsi(line, this.width - 9));
     this.documentEnd = Math.max(0, rows.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
@@ -1019,7 +1022,7 @@ export class PluginBrowser {
       case "catalog":
         return this.list(space);
       case "document":
-        return this.document(page.lines, space);
+        return this.document(page.lines.map(clean), space);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market": {

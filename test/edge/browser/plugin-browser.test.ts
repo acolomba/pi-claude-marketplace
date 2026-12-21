@@ -313,6 +313,22 @@ test("shows remote source warnings without offering to fetch", async () => {
   assert.equal(view.calls.length, 1);
 });
 
+test("shows the scroll range and the end of a clipped source", async () => {
+  // arrange
+  const source = "https://***@example.test/" + "a".repeat(700) + "?token=***";
+  const view = setup([market([], { source })]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const first = await view.press(right, right, enter, end, enter);
+  const last = view.key(end);
+
+  // assert
+  assert.match(first, /tools \[project\] +↑[\s\S]*1\u201312 of 17/u);
+  assert.match(last, /\?token=\*\*\* +↓\n6\u201317 of 17/u);
+});
+
 test("paginates long Info without displacing the install warning or buttons", async () => {
   // arrange
   const view = setup([

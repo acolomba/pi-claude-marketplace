@@ -1091,6 +1091,46 @@ test("keeps a silent handler from claiming activation", async (t) => {
   assert.doesNotMatch(lines, /✓ Installed|reload/u);
 });
 
+test("refuses an install when only the private source token changes", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const root = locationsFor("project", cwd).extensionRoot;
+  const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+  const storeSource = (token: string) =>
+    mergeMarketplaceIntoState(root, "official", {
+      ...record,
+      source: { kind: "url", raw: "https://alice:demo@example.test/m?token=" + token },
+    });
+  await storeSource("first");
+  const installs: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    install(args) {
+      installs.push(args);
+      return Promise.resolve();
+    },
+  });
+
+  // act
+  const list = browser.press(right, right);
+  browser.press("\x1b[D", "\x1b[D");
+  await browser.choose();
+  const form = await browser.choose();
+  await storeSource("second");
+  const refusal = await browser.choose();
+
+  // assert
+  assert.deepStrictEqual(list, [
+    "❯ official [project]",
+    "1 available -- https://***@example.test/m?token=***",
+    "1\u20131 of 1",
+  ]);
+  assert.match(form.join("\n"), /❯ Install/u);
+  assert.match(refusal.join("\n"), /The marketplace changed\. Check the offer again\./u);
+  assert.deepStrictEqual(installs, []);
+  await browser.close();
+});
+
 test("shows the active autoupdate setting on the marketplace page", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "autoupdate");
