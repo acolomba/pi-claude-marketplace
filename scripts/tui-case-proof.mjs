@@ -82,6 +82,13 @@ async function changeRecord(root, fault) {
   const { plugins } = state.marketplaces.tools;
   if (fault === "lost sibling") {
     delete plugins.app;
+  } else if (fault === "pruned dependency") {
+    assert.ok(plugins.lib);
+    delete plugins.lib;
+    await rename(
+      path.join(root, "pi-claude-marketplace", "resources", "skills", "lib-skill"),
+      path.join(root, "pruned-skill"),
+    );
   } else {
     plugins.app.enabled = fault === "unchanged enabled";
   }
@@ -194,6 +201,7 @@ async function inject(world, fault, text) {
     case "changed sibling":
     case "unchanged enabled":
     case "lost sibling":
+    case "pruned dependency":
       return changeRecord(root, fault);
     default: {
       const tui = world.requireTuiSession();

@@ -90,6 +90,34 @@ export async function withReference(run) {
   });
 }
 
+// TUI-S06 starts checked. Until the choice ships, compare the actual unchecked
+// path and require the entire scoped form before each reference-only key.
+export const removalPath = [
+  { focus: 0, prune: true, name: "Down", text: "\x1b[B" },
+  { focus: 1, prune: true, name: "Space", text: " " },
+  { focus: 1, prune: false, name: "Down", text: "\x1b[B" },
+  { focus: 2, prune: false },
+];
+
+export function checkRemovalForm(lines, { focus, prune }, phase) {
+  assert.ok(phase < 5, "expired removal controls");
+  const actions = [
+    "[ ] Keep data",
+    (prune ? "[x]" : "[ ]") + " Prune unused dependencies",
+    "Uninstall",
+  ];
+  assert.deepEqual(
+    lines.slice(3, -2).filter(Boolean),
+    [
+      "  ‹ Uninstall · app",
+      "    Scope: Project (this repository)",
+      "    Configuration: Base",
+      ...actions.map((label, i) => (i === focus ? "  ❯ " : "    ") + label),
+    ],
+    "unexpected target",
+  );
+}
+
 export function seed(app, fixture) {
   app.markets = fixture.markets.map((market) => ({
     ...market,
@@ -272,6 +300,12 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   for (const record of fixture.installations) {
+    // Only the root is explicit. Installing the dependency separately would
+    // protect it from pruning and invalidate the removal check.
+    if (record.autoInstalled) {
+      continue;
+    }
+
     const target = record.name + "@" + record.market + flags(record);
     await command("install " + target, "(installed)", record.market, record.scope);
     if (!record.enabled) {

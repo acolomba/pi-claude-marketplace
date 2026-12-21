@@ -109,6 +109,15 @@ const held = (scope, local = false, plugin = app, enabled = true) => ({
   enabled,
 });
 const twins = catalog([tools(user)], [app], [held(project), held(user)]);
+const lib = { ...app, name: "lib" };
+const dependent = catalog(
+  [tools(user)],
+  [{ ...app, dependencies: ["lib@tools"] }, lib],
+  [project, user].flatMap((scope) => [
+    held(scope),
+    { ...held(scope, false, lib), autoInstalled: true },
+  ]),
+);
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -345,6 +354,7 @@ cases.push(
   route("M2-space", twins, "X I Space Space Exit"),
   route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
   route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+  route("M3-orphan", dependent, "X I Enter End Up Enter Enter Enter Enter Right Enter Exit"),
 );
 
 const viewports = [
@@ -806,6 +816,11 @@ const branches = [
     "uninstall",
     "Removing one installed plugin leaves its other scope intact",
     [["M3-confirm", [], 11, "lost sibling"]],
+  ],
+  [
+    "uninstall",
+    "Removing a plugin leaves its unused dependency installed as promised",
+    [["M3-orphan", [], 16, "pruned dependency"]],
   ],
 ];
 

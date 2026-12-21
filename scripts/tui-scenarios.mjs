@@ -1,14 +1,15 @@
 /** @fileoverview Run shared Gherkin steps on the archived browser without launching production. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { scenarios } from "./tui-gherkin.mjs";
-import { seed, withReference } from "./tui-reference.mjs";
+import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
 
 const keys = {
   Enter: "\r",
@@ -38,6 +39,16 @@ function readOffer(offers, name, step) {
 
   if (text.endsWith("offers these plugins:")) {
     offers.set(name, table(step));
+  }
+
+  if (text.endsWith("offers these plugins with dependencies:")) {
+    offers.set(
+      name,
+      table(step).map(({ dependencies, ...plugin }) => ({
+        ...plugin,
+        dependencies: dependencies ? [dependencies + "@" + name] : [],
+      })),
+    );
   }
 
   if (text.endsWith("publishes this manifest:")) {
@@ -129,6 +140,15 @@ function fixtureFor(steps) {
 
   fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
   populatePlugins(fixture, offers);
+  for (const record of [...fixture.installations]) {
+    const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
+    for (const dependency of offer.dependencies ?? []) {
+      const lib = fixture.plugins.find((p) => p.name + "@" + p.market === dependency);
+      assert.ok(lib, dependency);
+      fixture.installations.push({ ...record, name: lib.name, autoInstalled: true });
+    }
+  }
+
   return fixture;
 }
 
@@ -165,7 +185,7 @@ function sharedRows(app) {
     "[ ] Partial (omit unsupported components)",
     "[ ] Map model (Claude to Pi)",
     "[ ] Keep data",
-    "[x] Prune unused dependencies",
+    "[ ] Prune unused dependencies",
   ]);
   const rows = app
     .render()
@@ -203,7 +223,7 @@ function sharedRows(app) {
   );
 }
 
-function replay(Browser, scenario) {
+async function replay(Browser, scenario) {
   const { steps } = scenario;
   const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
   assert.ok(first >= 0);
@@ -214,6 +234,10 @@ function replay(Browser, scenario) {
   }
 
   const fixture = fixtureFor(setup);
+  if (fixture.installations.some((p) => p.autoInstalled)) {
+    await checkPruneDefault(Browser, fixture, size);
+  }
+
   let start = first;
   for (let end = first + 1; end <= steps.length; end++) {
     if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
@@ -221,6 +245,53 @@ function replay(Browser, scenario) {
       replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
       start = end;
     }
+  }
+}
+
+// Preserve the checked default and its simulated effect in a separate run.
+// The shared scenario must still drive Cancel and confirmation with Prune off.
+async function checkPruneDefault(Browser, fixture, size) {
+  const app = new Browser(undefined, undefined, () => size, "empty");
+  const folder = await mkdtemp(path.join(tmpdir(), "pi-prune-default-"));
+  const frames = [];
+  function press(input) {
+    if (input) {
+      app.handleInput(input);
+    }
+
+    const rows = app.render();
+    frames.push({ input, rows, installed: [...app.installations.keys()].sort() });
+    return rows.map((line) => stripVTControlCharacters(line).trimEnd());
+  }
+
+  try {
+    seed(app, fixture);
+    press();
+    assert.match(press(keys.Right).join("\n"), /❯ ● app .*@tools {2}\[project\]/u);
+    assert.match(press(keys.Enter).join("\n"), /❯ Disable plugin/u);
+    assert.match(press(keys.End).join("\n"), /❯ Info/u);
+    assert.match(press(keys.Up).join("\n"), /❯ Uninstall/u);
+    checkRemovalForm(press(keys.Enter), { focus: 0, prune: true }, 1);
+    checkRemovalForm(press(keys.Down), { focus: 1, prune: true }, 1);
+    checkRemovalForm(press(keys.Down), { focus: 2, prune: true }, 1);
+    const preview = press(keys.Enter);
+    assert.equal(preview[3], "  ‹ Uninstall app?");
+    assert.ok(preview.includes("    Project / Base · app"));
+    assert.ok(preview.includes("      app@tools"));
+    assert.match(
+      preview.join("\n"),
+      /Prune unused dependency installations throughout this scope\./,
+    );
+    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Cancel \x1b[0m")));
+    assert.deepEqual(press(keys.Right), preview);
+    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Uninstall \x1b[0m")));
+    press(keys.Enter);
+    assert.deepEqual(frames.at(-1).installed, ["app@tools:user", "lib@tools:user"]);
+  } finally {
+    app.dispose();
+    const file = path.join(folder, "checked.json");
+    await writeFile(file, JSON.stringify({ fixture, frames }) + "\n", { mode: 0o600 });
+    process.stdout.write("Checked removal control: " + file + "\n");
   }
 }
 
@@ -350,6 +421,8 @@ function replayEntry(Browser, fixture, size, steps, setup) {
         checked++;
       } else if (text === "the plugin picker is closed without a duplicate notice") {
         assert.ok(closed);
+      } else if (fixture.installations.some((p) => p.autoInstalled)) {
+        checkDependencyOutcome(app, text, argument);
       } else {
         assert.match(
           text,
@@ -376,12 +449,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 39, "missing shared example");
+    assert.equal(selected.length, 40, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -429,17 +502,40 @@ function pressKeys(app, sequence, isClosed) {
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
       assert.ok(sequence.startsWith("Right Enter End Up Enter "));
       assert.equal(key, "Enter");
-      for (const label of ["[ ] Keep data", "[x] Prune unused dependencies", "Uninstall"]) {
-        const rows = sharedRows(app);
-        assert.equal(rows[0], "‹ Uninstall · app");
-        assert.deepEqual(
-          rows.filter((row) => row.startsWith("❯ ")),
-          ["❯ " + label],
+      for (const step of removalPath) {
+        checkRemovalForm(
+          app.render().map((line) => stripVTControlCharacters(line).trimEnd()),
+          step,
+          1,
         );
-        if (label !== "Uninstall") {
-          app.handleInput(keys.Down);
+        if (step.text) {
+          app.handleInput(step.text);
         }
       }
     }
+  }
+}
+
+function checkDependencyOutcome(app, text, argument) {
+  const records = (scope) =>
+    [...app.installations.keys()].filter((id) => id.endsWith(":" + scope)).sort();
+  const scope = text.includes("user scope") ? "user" : "project";
+  if (text.startsWith("the installation record of ")) {
+    assert.deepEqual(
+      records(scope),
+      table({ argument }).map(({ id }) => id + ":" + scope),
+    );
+  } else if (text === "both scopes' declarations and staged files are unchanged") {
+    for (const target of ["user", "project"]) {
+      assert.deepEqual(records(target), ["app@tools:" + target, "lib@tools:" + target]);
+    }
+  } else if (text.startsWith("the config and installation record bytes of ")) {
+    assert.deepEqual(records(scope), ["app@tools:" + scope, "lib@tools:" + scope]);
+  } else {
+    // Only Pi writes the actual files.
+    assert.match(
+      text,
+      /^(the staged skills directory of the project scope holds these files:|the user scope stages these skills and prompts:)$/,
+    );
   }
 }

@@ -13,7 +13,7 @@ import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import { withPair, withReference } from "./tui-reference.mjs";
+import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
 
 const deadline = 15_000;
 // Enter can apply a real installation before the terminal has a result.
@@ -334,7 +334,7 @@ const hiddenRows = [
   [5, "    Update now"],
   [5, "    Reinstall"],
   [5, "    [ ] Keep data"],
-  [5, "    [x] Prune unused dependencies"],
+  [5, "    [ ] Prune unused dependencies"],
   [5, "    Update plugins"],
   [5, "    Reinstall plugins"],
   [2, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
@@ -946,36 +946,28 @@ async function record(side, step, index, reference, host) {
   return result;
 }
 
-function checkStop(frame, label, phase) {
-  assert.ok(phase < 5, "expired removal controls");
-  const lines = frame.rows.map(rowText);
-  assert.equal(lines[3], "  ‹ Uninstall · app");
-  assert.deepEqual(
-    lines.filter((line) => line.startsWith("  ❯ ")),
-    ["  ❯ " + label],
-    "unexpected target",
-  );
-}
-
 async function removalStops(folder, scenario, index, pair, host, original, report) {
-  const step = { name: "Down", text: "\x1b[B" };
   let frame = original;
   const stops = [];
-  for (const [n, label] of ["[ ] Keep data", "[x] Prune unused dependencies"].entries()) {
-    checkStop(frame.normalized, label, scenario.phase);
-    stops.push({ decision, control: label, due: 5, frame });
+  report.removal = { index, decision, due: 5, defaultPrune: true, stagedPrune: false, stops };
+  for (const [n, step] of removalPath.entries()) {
+    const lines = frame.raw.rows.map(rowText);
+    checkRemovalForm(lines, step, scenario.phase);
+    const control = lines[6 + step.focus].slice(4);
+    if (!step.text) {
+      report.removal.destination = control;
+      return frame;
+    }
+
+    const after = index + "-removal-" + n;
+    const before = n === 0 ? index + "-expected" : stops.at(-1).after;
     frame = await record(pair.expected, step, index, true, host);
-    await save(folder, index + "-arrow-" + n, frame);
+    await save(folder, after, frame);
+    stops.push({ control, before, input: frame.input, after });
     assert.equal(checkTransition(frame, step, index, true), undefined);
   }
 
-  checkStop(frame.normalized, "Uninstall", scenario.phase);
-  report.arrows = {
-    index,
-    stops: stops.map(({ frame, ...rest }) => ({ ...rest, input: frame.input })),
-    destination: "Uninstall",
-  };
-  return frame;
+  assert.fail("missing Uninstall destination");
 }
 
 async function live(folder, scenario, pair, report) {
@@ -1136,6 +1128,7 @@ const lengths = {
   "M2-space": 5,
   M3: 11,
   "M3-confirm": 10,
+  "M3-orphan": 12,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -1631,14 +1624,32 @@ if (mode === "--negative") {
       /missing transition/,
     );
   });
-  test("removal arrows cannot cross a visible action or an expired stop", () => {
-    const frame = {
-      rows: ["", "", "", "  ‹ Uninstall · app", "  ❯ Uninstall"].map((line) => ({
-        cells: [...line].map((c) => [c]),
-      })),
-    };
-    assert.throws(() => checkStop(frame, "[ ] Keep data", 1), /unexpected target/);
-    assert.throws(() => checkStop(frame, "Uninstall", 5), /expired/);
+  test("removal keys require each scoped target and an unchecked result", () => {
+    const form = [
+      "",
+      "",
+      "",
+      "  ‹ Uninstall · app",
+      "    Scope: Project (this repository)",
+      "    Configuration: Base",
+      "    [ ] Keep data",
+      "  ❯ [x] Prune unused dependencies",
+      "    Uninstall",
+      "",
+      "",
+    ];
+    checkRemovalForm(form, removalPath[1], 1);
+    assert.throws(() => checkRemovalForm(form, removalPath[0], 1), /unexpected target/);
+    assert.throws(() => checkRemovalForm(form, removalPath[2], 1), /unexpected target/);
+    assert.throws(
+      () => checkRemovalForm(form.with(7, "  ❯ Uninstall"), removalPath[1], 1),
+      /unexpected target/,
+    );
+    assert.throws(
+      () => checkRemovalForm(form.with(4, "    Scope: User"), removalPath[1], 1),
+      /unexpected target/,
+    );
+    assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
   });
   test("every visual route has a complete replay matrix", () => {
     for (const [group, count] of Object.entries({ E: 5, C: 7, I: 10, R: 10, K: 9, M: 3 })) {
