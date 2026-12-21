@@ -2,6 +2,7 @@ import {
   hookDestination,
   resolvedAddressRefusal,
 } from "../../domain/components/hooks/http-address.ts";
+import { allowsHttpHook } from "../../domain/components/hooks/http-allowlist.ts";
 import { loadHttpHookLists } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -90,6 +91,11 @@ export function dispatchHttpHook(ports: HttpPorts) {
       }
 
       const url = new URL(declared);
+      if (!allowsHttpHook(url, lists.urls)) {
+        const refusal = `HTTP hook blocked: ${declared} does not match any pattern in allowedHttpHookUrls`;
+        return policyFailure(redactShownText(refusal, [declared]));
+      }
+
       const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
       const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
       const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));

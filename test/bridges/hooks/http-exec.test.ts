@@ -109,6 +109,25 @@ test("checks the project configuration only while Pi trusts this directory", asy
   });
 });
 
+test("blocks every request when the URL list is empty", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-denied-");
+  await writeFile(join(agentDir, "claude-plugins.json"), '{"allowedHttpHookUrls":[]}');
+  await mkdir(join(cwd, ".pi"));
+  await writeFile(join(cwd, ".pi", "claude-plugins.json"), '{"allowedHttpHookUrls":["*"]}');
+  const diagnostics = captureDebugLog(t);
+  const url = "http://alice:pw@local.test/path?api_key=secret#private";
+
+  // act
+  const decision = await dispatch(url, () => assert.fail("unexpected request"), undefined, cwd);
+
+  // assert
+  const error =
+    "HTTP hook blocked: http://local.test/path does not match any pattern in allowedHttpHookUrls";
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
 test("posts one translated tool call and returns the loopback denial", async (t) => {
   // arrange
   const calls: unknown[] = [];
