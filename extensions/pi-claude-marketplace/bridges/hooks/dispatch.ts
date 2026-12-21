@@ -101,6 +101,7 @@ import {
   postCompactLineText,
   promptBlockedText,
 } from "./hook-labels.ts";
+import { type HookInvocation, readHttpPolicy } from "./http-exec.ts";
 import { ifFires } from "./if-field/index.ts";
 import { sessionStartRunsPlugin } from "./late-session-start.ts";
 import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
@@ -155,7 +156,7 @@ import type { DedupedRoutingEntry } from "./skill-hook-overlay.ts";
  * so the fold below can combine outcomes across a bucket.
  */
 export type HookExecutor = (
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -267,6 +268,25 @@ function matchingHooks(
   );
 }
 
+// One dispatch owns the promise, including all pairs of a native edit.
+function withHttpPolicy(
+  executor: HookExecutor,
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+) {
+  let pending: ReturnType<typeof readHttpPolicy> | undefined;
+  function readHttpLists() {
+    pending ??= readHttpPolicy(runtime, ctx.cwd);
+    return pending;
+  }
+
+  return (entry: RoutingEntry, event: unknown) => {
+    const invocation = entry.handlerDecl.type === "http" ? { ...entry, readHttpLists } : entry;
+    return executor(invocation, event, ctx, pi, runtime);
+  };
+}
+
 /**
  * D-CF5-09: run every hook at once and keep the outcomes in routing order,
  * or `undefined` when the generation changed while they ran.
@@ -318,9 +338,8 @@ export async function collectBucketOutcomes(
   executor: HookExecutor = routeHookHandler,
 ): Promise<BucketOutcome[]> {
   const hooks = matchingHooks(bucket, event, ctx, matcherFires);
-  const outcomes = await runHooks(runtime, hooks, (entry) =>
-    executor(entry, event, ctx, pi, runtime),
-  );
+  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes ?? [];
 }
 
@@ -506,9 +525,8 @@ async function runAndFold(
 ): Promise<FoldedBucket> {
   const { event } = view;
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
-  const outcomes = await runHooks(runtime, hooks, (entry) =>
-    executor(entry, event, ctx, pi, runtime),
-  );
+  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
 
@@ -1235,6 +1253,7 @@ async function runEditPreflight(
     (entry) => entryFires("PreToolUse", entry, view),
     view.tool,
   );
+  const execute = withHttpPolicy(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     batch.pairs.map(async (pair) => {
       const pairEvent: ToolCallEvent = {
@@ -1242,9 +1261,7 @@ async function runEditPreflight(
         toolCallId: editPairToolUseId(nativeEvent.toolCallId, pair.index, batch.pairs.length),
         input: pair.input,
       };
-      const outcomes = await runHooks(runtime, hooks, (entry) =>
-        executor(entry, pairEvent, ctx, pi, runtime),
-      );
+      const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, pairEvent));
       return outcomes === undefined
         ? undefined
         : { event: pairEvent, folded: foldOutcomes(outcomes) };
@@ -1489,6 +1506,7 @@ async function runEditResultPairs(
     view.tool,
   );
   const capturedGeneration = runtime.currentGeneration();
+  const execute = withHttpPolicy(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     pairs.map(({ input }, index) => {
       if (capturedGeneration !== runtime.currentGeneration()) {
@@ -1500,7 +1518,7 @@ async function runEditResultPairs(
         toolCallId: editPairToolUseId(event.toolCallId, index, pairs.length),
         input,
       };
-      return runHooks(runtime, hooks, (entry) => executor(entry, pairEvent, ctx, pi, runtime));
+      return runHooks(runtime, hooks, (entry) => execute(entry, pairEvent));
     }),
   );
   if (!runs.every((outcomes): outcomes is BucketOutcome[] => outcomes !== undefined)) {

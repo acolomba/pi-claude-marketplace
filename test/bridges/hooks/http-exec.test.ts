@@ -18,7 +18,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { makeCtx } from "../../platform/mock-pi.ts";
 
-import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 function dispatch(
@@ -27,9 +27,11 @@ function dispatch(
   signal?: AbortSignal,
   cwd = "/project",
   runtime = createHooksRuntime(),
+  settings: Pick<HookInvocation, "readHttpLists"> & { scope?: HookInvocation["scope"] } = {},
 ) {
-  const entry: RoutingEntry = {
+  const entry: HookInvocation = {
     scope: "user",
+    ...settings,
     marketplace: "example",
     pluginId: "policy",
     resolvedSource: asAbsolutePluginRoot("/plugins/policy"),
@@ -126,6 +128,113 @@ test("blocks every request when the URL list is empty", async (t) => {
     "HTTP hook blocked: http://local.test/path does not match any pattern in allowedHttpHookUrls";
   assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
   assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
+test("skips a request when the hook generation changes during the settings read", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+  );
+
+  // act
+  runtime.advanceGeneration();
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("uses the list supplied by the dispatch", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      readHttpLists: () => Promise.resolve({ status: "read", urls: ["https://allowed.test/*"] }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "http",
+      error:
+        "HTTP hook blocked: http://local.test/ does not match any pattern in allowedHttpHookUrls",
+    },
+  });
+});
+
+test("ignores an untrusted project hook before reading settings", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      scope: "project",
+      readHttpLists: () => assert.fail("unexpected read"),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("drops a trusted project list if Pi revokes trust during the read", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust("/project", true);
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      readHttpLists: () => Promise.resolve({ status: "read", urls: ["*"] }),
+    },
+  );
+
+  // act
+  runtime.recordProjectTrust("/project", false);
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("skips a request cancelled while reading settings", async () => {
+  // arrange
+  const controller = new AbortController();
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    controller.signal,
+  );
+
+  // act
+  controller.abort();
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
 });
 
 test("posts one translated tool call and returns the loopback denial", async (t) => {

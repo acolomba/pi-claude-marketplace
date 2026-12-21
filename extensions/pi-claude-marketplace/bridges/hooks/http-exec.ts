@@ -16,11 +16,25 @@ import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { normalizeClaudeStdout } from "./wire-protocol.ts";
 
+import type { HttpHookLists } from "../../persistence/config-merge.ts";
 import type { HttpHookRequest, HttpHookReply } from "../../platform/http-hook-request.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
+
+/** A dispatch can share one settings read without changing the routing entry. */
+export interface HookInvocation extends RoutingEntry {
+  readonly readHttpLists?: () => Promise<HttpHookLists>;
+}
+
+/** Reads the settings for a single HTTP dispatch, including only a trusted project. */
+export function readHttpPolicy(runtime: HooksRuntime, cwd: string): Promise<HttpHookLists> {
+  return loadHttpHookLists(
+    locationsFor("user", cwd),
+    runtime.isProjectTrusted(cwd) ? locationsFor("project", cwd) : undefined,
+  );
+}
 
 /** Network operations supplied by the handler router. */
 export interface HttpPorts {
@@ -73,7 +87,7 @@ function policyFailure(error: string): HookExecResult {
 /** Builds the blocking HTTP executor with an explicit request adapter and resolver. */
 export function dispatchHttpHook(ports: HttpPorts) {
   return async (
-    entry: RoutingEntry,
+    entry: HookInvocation,
     event: unknown,
     ctx: ExtensionContext,
     _pi: ExtensionAPI | undefined,
@@ -82,10 +96,21 @@ export function dispatchHttpHook(ports: HttpPorts) {
     // The hook schema requires a string URL for HTTP handlers.
     const declared = entry.handlerDecl.url as string;
     try {
-      const lists = await loadHttpHookLists(
-        locationsFor("user", ctx.cwd),
-        runtime.isProjectTrusted(ctx.cwd) ? locationsFor("project", ctx.cwd) : undefined,
-      );
+      const generation = runtime.currentGeneration();
+      const trusted = runtime.isProjectTrusted(ctx.cwd);
+      if (entry.scope === "project" && !trusted) {
+        return { kind: "noop" };
+      }
+
+      const lists = await (entry.readHttpLists?.() ?? readHttpPolicy(runtime, ctx.cwd));
+      if (
+        ctx.signal?.aborted ||
+        generation !== runtime.currentGeneration() ||
+        trusted !== runtime.isProjectTrusted(ctx.cwd)
+      ) {
+        return { kind: "noop" };
+      }
+
       if (lists.status === "unreadable") {
         return policyFailure(`HTTP hook blocked: cannot read ${lists.scope} ${lists.file}`);
       }
