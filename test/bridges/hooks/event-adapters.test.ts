@@ -39,7 +39,7 @@ import type {
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-// The declared command of the hook every block below is attributed to.
+// The command that the guard hook declares.
 const GUARD_COMMAND = "$" + "{CLAUDE_PLUGIN_ROOT}/hooks/guard.sh";
 
 function guardEntry(): RoutingEntry {
@@ -1021,6 +1021,46 @@ describe("adaptToolCallResult", () => {
 });
 
 describe("adaptToolResultResult", () => {
+  test("names the blocking HTTP endpoint without exposing its credentials, query or fragment", () => {
+    // arrange
+    const context = adapterContext({
+      ...guardEntry(),
+      claudeEvent: "PostToolUse",
+      handlerDecl: {
+        type: "http",
+        url: "https://user:pass@hooks.example/api/check?key=hidden#private",
+      },
+    });
+    const event = {
+      type: "tool_result",
+      toolCallId: "result-http",
+      toolName: "bash",
+      input: { command: "list" },
+      content: [{ type: "text", text: "https://files.example/report?page=2#summary" }],
+      isError: false,
+      details: { exitCode: 0 },
+    } satisfies ToolResultEvent;
+
+    // act
+    const adaptation = adaptToolResultResult(
+      { kind: "block", reason: "post-block" },
+      event,
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, {
+      content: [
+        { type: "text", text: "https://files.example/report?page=2#summary" },
+        {
+          type: "text",
+          text: 'PostToolUse:Bash hook blocking error from command: "https://hooks.example/api/check": post-block',
+        },
+      ],
+      isError: false,
+    });
+  });
+
   for (const toolName of ["Bash", "Read"]) {
     test(`replaces a custom ${toolName} result through the generic schema`, () => {
       const event = {

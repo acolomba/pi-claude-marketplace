@@ -53,7 +53,13 @@ import {
   matcherFiresOnClosedSetValue,
   showHookNotice,
 } from "./dispatch.ts";
-import { blockMessage, hookMatchLabel, hookSaysText, hookStoppedText } from "./hook-labels.ts";
+import {
+  blockMessage,
+  hookDisplayName,
+  hookMatchLabel,
+  hookSaysText,
+  hookStoppedText,
+} from "./hook-labels.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { STOP_OVERRIDE_CAP, type HooksRuntime } from "./runtime.ts";
 
@@ -399,7 +405,7 @@ function contextText(lane: StopLane, context: string): string {
 // `additionalContext`, each when present. The block message is the one the
 // other events show, so an exit 2 names the hook's command (HEVT-06).
 function feedbackTexts(lane: StopLane, { entry, result }: BucketOutcome): string[] {
-  const command = entry.handlerDecl.command ?? "";
+  const command = hookDisplayName(entry.handlerDecl);
   const texts =
     result.kind === "block"
       ? [`Stop hook feedback:\n${blockMessage(result.reason, command, result.fromStderr === true)}`]

@@ -82,6 +82,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 
 import {
   hookBlockingErrorText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookStoppedText,
@@ -122,7 +123,7 @@ import type { HooksRuntime } from "./runtime.ts";
  * Pi context and API of the event, the routing entry the folded result is
  * attributed to (`undefined` for a fold of noops), and the source proof of
  * pi-subagents' tool (D-RG4-01). The block texts name the attributed entry's
- * command (D-CF5-11).
+ * command or safe URL (D-CF5-11).
  */
 export interface HookAdapterContext {
   readonly runtime: HooksRuntime;
@@ -158,9 +159,11 @@ function bufferedPromptContext(
   };
 }
 
-// The declared command of the entry a folded result is attributed to.
+// A fold without an attributed hook leaves the name empty.
 function attributedCommand(context: HookAdapterContext): string {
-  return context.attributedTo?.handlerDecl.command ?? "";
+  return context.attributedTo === undefined
+    ? ""
+    : hookDisplayName(context.attributedTo.handlerDecl);
 }
 
 // ──────────────────────────────────────────────────────────────────────────

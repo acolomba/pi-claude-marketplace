@@ -22,7 +22,7 @@ import {
   failureNotices,
   showHookNotice,
 } from "./dispatch.ts";
-import { hookErrorText, hookMatchLabel } from "./hook-labels.ts";
+import { hookDisplayName, hookErrorText, hookMatchLabel } from "./hook-labels.ts";
 
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { BucketOutcome, HookExecutor, HookNotice } from "./dispatch.ts";
@@ -43,7 +43,7 @@ export interface SubagentStart {
 function startNotices(label: string, outcomes: readonly BucketOutcome[]): HookNotice[] {
   const exitTwos = outcomes.flatMap(({ entry, result }) =>
     result.kind === "block" && result.fromStderr === true
-      ? [{ text: hookErrorText(label, result.reason, entry.handlerDecl.command ?? "", true) }]
+      ? [{ text: hookErrorText(label, result.reason, hookDisplayName(entry.handlerDecl), true) }]
       : [],
   );
   return [...exitTwos, ...failureNotices("SubagentStart", label, outcomes)];

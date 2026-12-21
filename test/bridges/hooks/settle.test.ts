@@ -1051,6 +1051,33 @@ for (const { id, title, result, feedback } of [
   }
 }
 
+test("Stop feedback names the HTTP endpoint when a block has no stderr", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("Stop", [
+    {
+      ...stopEntry("remote"),
+      handlerDecl: {
+        type: "http",
+        url: "https://user:pass@hooks.example/api/stop?key=hidden#private",
+      },
+    },
+  ]);
+  const { pi, sent } = makePi();
+  const executor = resultsExecutor({ remote: { kind: "block", fromStderr: true } });
+
+  // act
+  const boundaryResult = await runStop(runtime, pi, emptyContext, executor);
+
+  // assert
+  assert.deepStrictEqual(
+    boundaryResult,
+    continuation("remote", "[https://hooks.example/api/stop]: No stderr output"),
+  );
+  assert.deepStrictEqual(sent, []);
+});
+
 test("D-CF5-11: the block of a hook with no command sends its reason alone", async () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -2280,6 +2307,29 @@ test("drops the stop line when the run goes on past the boundary (D-PG5-13)", as
       ],
     },
   );
+});
+
+test("shows every HTTP failure on Stop and hides a GitHub token in the URL path", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  const url = `https://user:pass@hooks.example/stop/ghp_${"a".repeat(36)}?key=hidden#private`;
+  runtime.setRoutingBucket("Stop", [
+    { ...stopEntry("remote"), handlerDecl: { type: "http", url } },
+  ]);
+  const host = makeNoticeHost();
+  const executor = resultsExecutor({
+    remote: { kind: "noop", failure: { kind: "http", error: `HTTP 500 from ${url}` } },
+  });
+
+  // act
+  const boundaries = await runStops(2, runtime, host.pi, host.ctx, executor);
+
+  // assert
+  assert.deepStrictEqual(boundaries, [undefined, undefined]);
+  const notice = hookNoticeEntry("Stop hook error: HTTP 500 from https://hooks.example/stop/***");
+  assert.deepStrictEqual(host.capture.entries, [notice, notice]);
+  assert.deepStrictEqual(host.sent, []);
 });
 
 test("shows a Stop hook that cannot start on the first Stop run and not on the second (D-PG5-12)", async () => {
