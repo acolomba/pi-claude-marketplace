@@ -11,6 +11,8 @@
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import type { PiTuiSession } from "./pi-tui.ts";
 
@@ -79,7 +81,7 @@ function pickerFrame(
     return undefined;
   }
 
-  const inner = lines.slice(top + 1, bottom).filter((line) => line.trim() !== "");
+  const inner = lines.slice(top + 1, bottom);
   const title = inner[0]?.trim() ?? "";
   const hint = inner.at(-1)?.trim() ?? "";
   return { title, hint, rows: inner.slice(1, -1) };
@@ -95,7 +97,10 @@ function readPickerScreen(lines: readonly string[]): PickerScreen | undefined {
     return undefined;
   }
 
-  return { title: frame.title, rows: frame.rows.map(pickerRow) };
+  return {
+    title: frame.title,
+    rows: frame.rows.filter((line) => line.trim() !== "").map(pickerRow),
+  };
 }
 
 /** Returns the picker screen the terminal shows now, and fails when the picker is not open. */
@@ -133,12 +138,14 @@ export async function openPicker(tui: PiTuiSession, command: string): Promise<vo
   await tui.waitForQuiet(PICKER_QUIET_MS, PICKER_STEP_MS);
 }
 
-/**
- * Moves the selection to the row labeled `label` and presses Enter, then
- * waits until the next screen shows or the picker closes. Fails when no row
- * or more than one row has the label.
- */
-export async function choosePickerRow(tui: PiTuiSession, label: string): Promise<void> {
+/** Moves to the unique row labeled `label` and returns the title of its screen. */
+export async function focusPickerRow(tui: PiTuiSession, label: string): Promise<string> {
+  // A resize can redraw the title and rows before the lower border arrives.
+  await tui.waitForScreen(
+    (lines) => readPickerScreen(lines) !== undefined,
+    PICKER_STEP_MS,
+    "a complete picker frame",
+  );
   const { title, rows } = currentPickerScreen(tui);
   const labels = rows.map((row) => row.label);
   const target = labels.indexOf(label);
@@ -158,41 +165,90 @@ export async function choosePickerRow(tui: PiTuiSession, label: string): Promise
     PICKER_STEP_MS,
     `the row ${label} selected`,
   );
-  const mark = tui.markOutput();
+  return title;
+}
+
+/** Selects one row and requires a new screen inside the picker. */
+export async function choosePickerRow(tui: PiTuiSession, label: string): Promise<void> {
+  const title = await focusPickerRow(tui, label);
   tui.typeText(ENTER_KEY);
   await waitForScreenChange(tui, title);
-  if (pickerFrame(tui.screenLines()) === undefined) {
-    await waitForActionNotice(tui, title, mark);
-  }
+  assert.notEqual(currentPickerScreen(tui).title, title);
 }
 
-// Whether `line` is a notice row of `plugin`: a glyph, the name, and a status
-// in parentheses (`<glyph> <name> [<scope>] <version> (<status>)`).
-function isPluginNoticeRow(line: string, plugin: string): boolean {
-  return line.trim().split(" ")[1] === plugin && /\([^()]+\)/u.test(line);
+/** The same monotonic microsecond clock as Node's filesystem trace. */
+function traceTime(): number {
+  return Number(process.hrtime.bigint() / 1000n);
 }
 
-// Waits until the notice of the action the picker closed on shows, and the
-// terminal is quiet. The action and scope screens name their plugin in their
-// title (`Action: <plugin> @ <marketplace>`), and the notice of every action
-// names it on a plugin row: a glyph, the name, and its status in parentheses.
-// The row counts only once Pi wrote it after `mark`, the output position
-// before the choice, so a row an earlier command left on the screen does not.
-async function waitForActionNotice(tui: PiTuiSession, title: string, mark: number): Promise<void> {
-  const plugin = /(\S+) @ \S+/u.exec(title)?.[1];
-  if (plugin === undefined) {
-    assert.fail(`the plugin picker closed on the screen ${title}, which names no plugin`);
+/** Both keys reach Pi in one write, before the first disk read can settle. */
+export async function confirmPickerTwice(
+  tui: PiTuiSession,
+  label: string,
+): Promise<{ start: number; end: number }> {
+  const title = await focusPickerRow(tui, label);
+  const start = traceTime();
+  tui.typeText(ENTER_KEY + ENTER_KEY);
+  await waitForScreenChange(tui, title);
+  return { start, end: traceTime() };
+}
+
+interface FileEvent {
+  readonly ts: number;
+  readonly ph: string;
+  readonly id: string;
+  readonly name: string;
+  readonly args: { readonly path?: string };
+}
+
+/**
+ * The scope lock is a directory. Even an install that finds an existing
+ * record must take that lock. Node records the path at the start of the
+ * filesystem call and its operation name at the end. Match by request id,
+ * which Node can reuse as soon as the call finishes.
+ */
+export async function projectLockAttempts(
+  project: string,
+  interval: { readonly start: number; readonly end: number },
+): Promise<number> {
+  const file = path.join(project, "picker-trace.json");
+  const trace = JSON.parse(await readFile(file, "utf8")) as {
+    readonly traceEvents: readonly FileEvent[];
+  };
+  const lock = path.join(project, ".pi", "pi-claude-marketplace", ".state-lock");
+  const requests = new Set<string>();
+  let attempts = 0;
+  for (const event of trace.traceEvents) {
+    if (event.ts < interval.start || event.ts > interval.end) {
+      continue;
+    }
+
+    if (event.ph === "b" && event.args.path === lock) {
+      requests.add(event.id);
+    } else if (event.ph === "e" && requests.delete(event.id) && event.name === "mkdir") {
+      attempts++;
+    }
   }
 
-  await tui.waitForScreen(
-    (lines) => {
-      const written = tui.textAfter(mark);
-      return lines.some((line) => isPluginNoticeRow(line, plugin) && written.includes(line.trim()));
-    },
-    PICKER_STEP_MS,
-    `the notice about ${plugin}`,
+  return attempts;
+}
+
+/** The whole visible result, including the focus marker and available keys. */
+export function pickerResult(tui: PiTuiSession): string {
+  const frame = pickerFrame(tui.screenLines());
+  assert.ok(frame, "the picker closed before showing the result");
+  return [frame.title, ...frame.rows, frame.hint].join("\n");
+}
+
+/** Fails if the editor still contains a picker or a second install notice. */
+export function checkPickerClosed(tui: PiTuiSession): void {
+  const lines = tui.screenLines();
+  assert.equal(pickerFrame(lines), undefined);
+  assert.ok(lines.filter((line) => line.trim() === "Usage: /claude:plugin browse").length <= 1);
+  assert.deepStrictEqual(
+    lines.filter((line) => line.includes("/reload to pick up changes")),
+    [],
   );
-  await tui.waitForQuiet(PICKER_QUIET_MS, PICKER_STEP_MS);
 }
 
 /** Presses Escape until the picker closes, at most once per screen. */

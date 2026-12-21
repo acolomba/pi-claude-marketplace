@@ -13,10 +13,15 @@
 
 import assert from "node:assert/strict";
 
-import { type DataTable, Then, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import {
   cancelPicker,
+  checkPickerClosed,
+  confirmPickerTwice,
+  focusPickerRow,
+  pickerResult,
+  projectLockAttempts,
   choosePickerRow,
   currentPickerScreen,
   openPicker,
@@ -24,6 +29,21 @@ import {
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
+
+interface PickerWorld extends ScenarioWorld {
+  previousInvocationId?: string;
+  confirmation?: Awaited<ReturnType<typeof confirmPickerTwice>>;
+}
+
+function browseInvocation(world: ScenarioWorld): string {
+  const { origin, schemaVersion } = world.lastResult();
+  assert.equal(schemaVersion, 1);
+  assert.equal(origin.kind, "command");
+  const { invocationId } = origin;
+  assert.match(invocationId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u);
+  assert.deepStrictEqual(origin, { kind: "command", commandId: "plugin browse", invocationId });
+  return invocationId;
+}
 
 async function openPickerInTerminal(
   world: ScenarioWorld,
@@ -39,6 +59,13 @@ async function openPickerInTerminal(
 
   await openPicker(tui, expandTokens(command, world.tokens));
 }
+
+Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
+  this.setTuiVariable(
+    "NODE_OPTIONS",
+    "--trace-event-categories=node.fs.async --trace-event-file-pattern=picker-trace.json",
+  );
+});
 
 When(
   "the user opens the plugin picker with {string} in pi's terminal",
@@ -75,9 +102,50 @@ When(
   },
 );
 
+When(
+  "the user focuses {string} in the plugin picker",
+  async function (this: ScenarioWorld, label: string) {
+    await focusPickerRow(this.requireTuiSession(), label);
+  },
+);
+
+When(
+  "the user confirms {string} twice in one burst in the plugin picker",
+  async function (this: PickerWorld, label: string) {
+    this.confirmation = await confirmPickerTwice(this.requireTuiSession(), label);
+  },
+);
+
+When(
+  "the user runs {string} in the same terminal after closing the plugin picker",
+  async function (this: ScenarioWorld, command: string) {
+    const tui = this.requireTuiSession();
+    checkPickerClosed(tui);
+    const mark = tui.markOutput();
+    tui.sendLine(expandTokens(command, this.tokens));
+    await tui.waitForTextAfter("Plugin list", mark, 20_000);
+  },
+);
+
+When("the user notes the browse invocation id", function (this: PickerWorld) {
+  this.previousInvocationId = browseInvocation(this);
+});
+
 When("the user cancels the plugin picker", async function (this: ScenarioWorld): Promise<void> {
   await cancelPicker(this.requireTuiSession());
 });
+
+When("the user quits pi after browsing", async function (this: ScenarioWorld) {
+  await this.requireTuiSession().stop();
+});
+
+Then(
+  "the plugin picker attempts to lock the project scope {int} time(s) during confirmation",
+  async function (this: PickerWorld, expected: number) {
+    assert.ok(this.confirmation);
+    assert.equal(await projectLockAttempts(this.tokens.projectDir, this.confirmation), expected);
+  },
+);
 
 Then(
   "the plugin picker terminal is {int} columns by {int} rows",
@@ -101,3 +169,44 @@ Then(
     );
   },
 );
+
+Then("the result identifies the browse invocation", function (this: ScenarioWorld) {
+  browseInvocation(this);
+});
+
+Then("the result identifies a new browse invocation", function (this: PickerWorld) {
+  assert.ok(this.previousInvocationId);
+  assert.notEqual(browseInvocation(this), this.previousInvocationId);
+});
+
+Then(
+  "pi's {word} mode reports this browse argument rejection:",
+  function (this: ScenarioWorld, mode: string, message: string) {
+    if (mode === "print") {
+      assert.equal(message, "");
+      assert.deepStrictEqual(this.printModeRun, { exitCode: 0, stdout: "", stderr: "" });
+      return;
+    }
+
+    assert.equal(mode, "json");
+    const invocationId = browseInvocation(this);
+    assert.deepStrictEqual(this.lastResult(), {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin browse", invocationId },
+      kind: "usage-error",
+      severity: "error",
+      needsReload: false,
+      message,
+      usage: "Usage: /claude:plugin browse",
+    });
+    this.markResultsCompared();
+  },
+);
+
+Then("the plugin picker shows this result:", function (this: ScenarioWorld, expected: string) {
+  assert.equal(pickerResult(this.requireTuiSession()), expected);
+});
+
+Then("the plugin picker is closed without a duplicate notice", function (this: ScenarioWorld) {
+  checkPickerClosed(this.requireTuiSession());
+});
