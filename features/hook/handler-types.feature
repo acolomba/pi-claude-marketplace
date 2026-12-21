@@ -61,6 +61,56 @@ Feature: Hook handler types
       | plugin version                 | 1.0.0                                                                                     |
       | severity                       | info                                                                                      |
 
+  Scenario: Info refuses a plugin whose HTTP hook URL is invalid
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "https://user:canary-password@[::broken]/?token=canary-query" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                  |
+      | marketplace details autoupdate | false                                                                                        |
+      | marketplace name               | fixtures                                                                                     |
+      | marketplace scope              | project                                                                                      |
+      | needs reload                   | false                                                                                        |
+      | plugin components hooks        | [{"kind":"lenient","event":"UserPromptSubmit","supported":true}]                             |
+      | plugin components resolved     | true                                                                                         |
+      | plugin components skills       | demo-skill                                                                                   |
+      | plugin id                      | demo@fixtures                                                                                |
+      | plugin name                    | demo                                                                                         |
+      | plugin notes                   | hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: url must be a valid URL     |
+      | plugin reasons                 | unsupported hooks                                                                            |
+      | plugin status                  | unavailable                                                                                  |
+      | plugin version                 | 1.0.0                                                                                        |
+      | severity                       | info                                                                                         |
+    Then the project scope has no installed plugins
+
+  Scenario: An invalid HTTP hook URL prevents installation even with --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "https://user:canary-password@[::broken]/?token=canary-query" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project --partial"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons           |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+    Then the project scope has no installed plugins
+
   Scenario: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
