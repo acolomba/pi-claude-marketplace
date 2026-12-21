@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { stripBom } from "../shared/bom.ts";
 
+import { forkFrontmatterOf } from "./fork-plan.ts";
 import { discoverPluginSkills } from "./skill-discovery.ts";
 import { readSkillHooks } from "./skill-hooks.ts";
 import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
@@ -20,6 +21,10 @@ async function skillHooksValue(
   try {
     const source = await readFileText(path.join(skillDir, "SKILL.md"));
     const { frontmatter } = parseSkillSourceFrontmatter(stripBom(source)).parsed;
+    if (forkFrontmatterOf(frontmatter) !== undefined) {
+      return undefined;
+    }
+
     return Object.hasOwn(frontmatter, "hooks") ? frontmatter.hooks : undefined;
   } catch {
     // Staging reports unreadable or malformed skills.

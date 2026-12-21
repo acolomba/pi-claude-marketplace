@@ -722,6 +722,23 @@ Feature: Skill hooks
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
+  Scenario: A hook on a skill that forks does not require --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with the frontmatter "context: fork" and these hooks, each recording its runs:
+      | name  | event                | matcher |
+      | guard | PreSkillShellCommand |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
   Scenario: Info on a plugin whose skill declares a hook pi cannot run lists that hook
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

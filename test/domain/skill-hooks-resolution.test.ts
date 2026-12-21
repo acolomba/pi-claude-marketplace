@@ -45,6 +45,27 @@ test("records an event that Claude Code runs from a skill and pi cannot run", as
   ]);
 });
 
+test("only the inline skill contributes a dropped event when another skill forks", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, unsupported);
+  const fork = path.join(plugin.pluginRoot, "skills", "fork");
+  await mkdir(fork);
+  await writeFile(
+    path.join(fork, "SKILL.md"),
+    `---\ncontext: fork\nhooks: ${JSON.stringify(unsupported)}\n---\n`,
+  );
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
+  assert.deepStrictEqual(plugin.resolution.droppedHooks, [
+    { kind: "event", event: "PreSkillShellCommand" },
+  ]);
+});
+
 test("keeps plugin drops and appends the skill's unsupported handler and invalid matcher", async (t) => {
   // arrange
   const plugin = await guardSkill(t, {
