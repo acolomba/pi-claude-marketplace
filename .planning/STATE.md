@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Next check stale Uninstall previews in 01-07.
-last_updated: "2026-12-21T21:46:02.739911+00:00"
+stopped_at: Next check marketplace sources, catalog text and narrow details in 01-08.
+last_updated: "2026-12-21T22:30:08.903827+00:00"
 last_activity: 2026-12-21
-last_activity_desc: Verified Uninstall confirmation keys and cancellation in both scopes
-state_head: f2c401051b36ce430c352579c82a00b6ebbb9d52
+last_activity_desc: Verified stale confirmation refusal before either removal branch
+state_head: 6d0bb18c0cf8c827e1fa3b59566e247c33e6f61d
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 13
-  completed_plans: 6
-  percent: 46
+  completed_plans: 7
+  percent: 54
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Persistent Browser and First Install) — EXECUTING
-Plan: 7 of 13
+Plan: 8 of 13
 Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-21 — Verified Uninstall confirmation keys and cancellation in both scopes
+Last activity: 2026-12-21 — Verified stale confirmation refusal before either removal branch
 
-Progress: [█████░░░░░] 46% of Phase 1, verification open
+Progress: [█████░░░░░] 54% of Phase 1, verification open
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Next check stale Uninstall previews in 01-07.
+Stopped at: Next check marketplace sources, catalog text and narrow details in 01-08.
 Resume file: None
 
 ### Phase 2 completion-helper notes

@@ -96,3 +96,5 @@ The passing results above describe the original cases. The [review](01-REVIEW.md
 ## Gap closure checks
 
 - [01-06](01-06-SUMMARY.md) at `4fc52c27b`. All four shared focus scenarios passed first on the pin. Pi failed three before the fix. Left then Enter reproduced a real removal in isolation. The fix passed all four scenarios, confirmed removal and 235 paired transitions. The merged `npm run check` passed. Cucumber adapter ran 2727 (2720 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
+
+- [01-07](01-07-SUMMARY.md) at `6d0bb18c0`. Both races reproduced on unchanged Pi and in an isolated copy with the locked check disabled. Restoring the guard passed all three affected scenarios. The comparison passed 124 focused transitions across three sizes. The merged `npm run check` passed. Cucumber adapter ran 2730 (2723 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
