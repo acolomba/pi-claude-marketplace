@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
-import { PiTuiSession } from "../features/lib/pi-tui.ts";
+import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
 
 import { cases } from "./tui-browser-cases.mjs";
 
@@ -47,14 +47,18 @@ function git(...args) {
   });
 }
 
+const referenceFiles = [
+  "package.json",
+  renderer,
+  `${spike}/support.mjs`,
+  `${extension}/edge/args.ts`,
+  `${extension}/domain/search-match.ts`,
+  `${extension}/edge/flag-catalog.ts`,
+  `${extension}/shared/compare-name-scope.ts`,
+];
+
 async function verifyTree(tree) {
-  for (const file of [
-    renderer,
-    `${spike}/support.mjs`,
-    `${extension}/edge/args.ts`,
-    `${extension}/domain/search-match.ts`,
-    `${extension}/edge/flag-catalog.ts`,
-  ]) {
+  for (const file of referenceFiles) {
     const source = path.join(tree, file);
     assert.equal(await realpath(source), source);
     if ((await readFile(source, "utf8")) !== git("cat-file", "blob", `${pin}:${file}`)) {
@@ -78,7 +82,7 @@ export async function withReference(run) {
     const tree = path.join(root, pin);
     const archive = path.join(root, "source.tar");
     await mkdir(tree);
-    git("archive", "--format=tar", "--output", archive, pin);
+    git("archive", "--format=tar", "--output", archive, pin, "--", ...referenceFiles);
     execFileSync("tar", ["-xf", archive, "-C", tree], { timeout: 60_000 });
     await verifyTree(tree);
     await symlink(path.join(repo, "node_modules"), path.join(tree, "node_modules"), "dir");
@@ -188,7 +192,7 @@ async function terminal(root, options, run) {
     },
     columns: options.columns,
     rows: options.rows,
-    stopMs: 1000,
+    stopMs: 5000,
     git: {
       NODE_EXTRA_CA_CERTS: "",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -211,12 +215,21 @@ async function terminal(root, options, run) {
 }
 
 async function setup({ tui, sandbox }, fixture) {
-  async function command(line, result) {
+  async function command(line, result, market, scope) {
+    const label = market + " [" + scope + "]";
+    // On a second install Pi can repaint just the scope and reuse the status row.
+    const acknowledged = (lines) =>
+      lines.some((row) => row.includes(label)) && lines.some((row) => row.includes(result));
+    assert.ok(!acknowledged(tui.screenLines()), "ambiguous prior fixture result: " + line);
     const mark = tui.markOutput();
     tui.sendLine("/claude:plugin " + line);
-    await tui.waitForScreen(() => tui.markOutput() > mark, 20_000, "fixture command");
-    await tui.waitForQuiet(300, 5000);
-    assert.ok(tui.screenLines().join("\n").includes(result), "Missing " + result + " for " + line);
+    await tui.waitForScreen(
+      (lines, output) => hasTuiFrame(output, mark) && acknowledged(lines),
+      60_000,
+      "fixture command " + line,
+    );
+    await tui.waitForQuiet(75, 5000);
+    assert.ok(acknowledged(tui.screenLines()), "Missing " + result + " for " + line);
   }
 
   const flags = (record) => " --scope " + record.scope + (record.local ? " --local" : "");
@@ -250,14 +263,19 @@ async function setup({ tui, sandbox }, fixture) {
       );
     }
 
-    await command("marketplace add " + folder + flags(market), "(added)");
+    await command(
+      "marketplace add " + folder + flags(market),
+      "(added)",
+      market.name,
+      market.scope,
+    );
   }
 
   for (const record of fixture.installations) {
     const target = record.name + "@" + record.market + flags(record);
-    await command("install " + target, "(installed)");
+    await command("install " + target, "(installed)", record.market, record.scope);
     if (!record.enabled) {
-      await command("disable " + target, "(disabled)");
+      await command("disable " + target, "(disabled)", record.market, record.scope);
     }
   }
 }
@@ -337,6 +355,38 @@ async function probe(source, scenario, context) {
 }
 
 if (import.meta.main && process.argv[2] === "--probe") {
+  test("fixture setup waits for the new command result after a redraw", async () => {
+    let output = "tools [project]\napp (installed)";
+    const tui = {
+      markOutput: () => output.length,
+
+      sendLine: () => {
+        output += "\x1b[?2026hinput\x1b[?2026l";
+      },
+      screenLines: () =>
+        output.includes("[user]") ? ["tools [user]", "app (installed)"] : [output],
+      waitForQuiet: async () => undefined,
+      waitForScreen: async (ready) => {
+        assert.equal(
+          ready([output], output),
+          false,
+          "a previous installation cannot acknowledge this one",
+        );
+        output += "\x1b[?2026htools [user]\x1b[?2026l";
+        assert.ok(
+          ready(["tools [user]", "app (installed)"], output),
+          "only the scope needed repainting",
+        );
+      },
+    };
+    await setup(
+      { tui },
+      {
+        markets: [],
+        installations: [{ name: "app", market: "tools", scope: "user", enabled: true }],
+      },
+    );
+  });
   test("the reference terminal loads only the browser wrapper", () => {
     const reference = { reference: "browser" };
     const args = piArguments("tui", [], reference);

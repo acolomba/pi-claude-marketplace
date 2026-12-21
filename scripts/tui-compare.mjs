@@ -1205,7 +1205,7 @@ async function runGroup(queue, run) {
   // Limit the number of simultaneous PTYs and independent Pi homes.
   const jobs = queue.values();
   await Promise.all(
-    Array.from({ length: Math.min(queue.length, 6) }, async () => {
+    Array.from({ length: Math.min(queue.length, 4) }, async () => {
       for (const job of jobs) {
         await run(job);
       }
