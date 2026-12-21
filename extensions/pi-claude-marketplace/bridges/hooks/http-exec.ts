@@ -7,6 +7,7 @@ import { loadHttpHookLists } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { withHookDeadline } from "./abort.ts";
 import { redactHttpHookText } from "./hook-labels.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { httpHookHeaders } from "./http-headers.ts";
@@ -43,16 +44,14 @@ export interface HttpPorts {
   readonly proxyEnv: NodeJS.ProcessEnv;
 }
 
-function hookSignal(entry: RoutingEntry, ctx: ExtensionContext): AbortSignal {
-  const seconds = resolveTimeoutSeconds({
+function hookBudget(entry: RoutingEntry): number {
+  return resolveTimeoutSeconds({
     raw: entry.handlerDecl.timeout,
     event: entry.claudeEvent,
     pluginId: entry.pluginId,
     lane: "blocking",
     handlerType: "http",
   });
-  const timeout = AbortSignal.timeout(Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)));
-  return ctx.signal === undefined ? timeout : AbortSignal.any([ctx.signal, timeout]);
 }
 
 function responseObject(body: string): object | undefined {
@@ -164,25 +163,35 @@ export function dispatchHttpHook(ports: HttpPorts) {
       const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
       const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
       const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
-      const reply = await ports.request({
-        url,
-        body,
-        headers,
-        signal: hookSignal(entry, ctx),
-        proxyEnv: ports.proxyEnv,
-        destination: (destination) => {
-          const route = hookDestination(destination);
-          refusal = route.refusal;
-          return route;
-        },
-        resolve: ports.resolve,
-        refusal: (name, address) => {
-          refusal = resolvedAddressRefusal(name, address);
-          return refusal;
-        },
-        collect: collectStreamText,
-        limit: ceilingBound("stdout", entry.pluginId).limit,
-      });
+      const reply = await withHookDeadline(hookBudget(entry), ctx.signal, (signal) =>
+        ports.request({
+          url,
+          body,
+          headers,
+          signal,
+          proxyEnv: ports.proxyEnv,
+          destination: (destination) => {
+            const route = hookDestination(destination);
+            refusal = route.refusal;
+            return route;
+          },
+          resolve: ports.resolve,
+          refusal: (name, address) => {
+            refusal = resolvedAddressRefusal(name, address);
+            return refusal;
+          },
+          collect: collectStreamText,
+          limit: ceilingBound("stdout", entry.pluginId).limit,
+        }),
+      );
+      if (reply === "cancelled") {
+        return { kind: "noop" };
+      }
+
+      if (reply === "timeout") {
+        return policyFailure("Hook cancelled");
+      }
+
       if (reply.status < 200 || reply.status >= 300) {
         return policyFailure(redactHttpHookText(`HTTP ${reply.status} from ${declared}`, declared));
       }

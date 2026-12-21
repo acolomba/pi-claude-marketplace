@@ -561,3 +561,97 @@ test("reports the checked DNS refusal", async () => {
     },
   });
 });
+
+test("ignores a denial that arrives after Pi cancels the request", async () => {
+  // arrange
+  const controller = new AbortController();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => {
+      controller.abort();
+      return Promise.resolve({ status: 200, body: '{"decision":"block","reason":"late"}' });
+    },
+    controller.signal,
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+for (const { claudeEvent, timeout, milliseconds } of [
+  { claudeEvent: "PreToolUse", timeout: undefined, milliseconds: 600000 },
+  { claudeEvent: "PostModelSwitch", timeout: undefined, milliseconds: 30000 },
+  { claudeEvent: "UserPromptSubmit", timeout: undefined, milliseconds: 30000 },
+  { claudeEvent: "SessionEnd", timeout: 30, milliseconds: 1500 },
+  { claudeEvent: "PreToolUse", timeout: 0.012, milliseconds: 12 },
+] as const) {
+  test(`expires a stalled ${claudeEvent} request after ${milliseconds} ms`, async (t) => {
+    // arrange
+    const url = "http://local.test/";
+    const observed: boolean[] = [];
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    // act
+    const decision = await dispatch(
+      url,
+      ({ signal }) => {
+        t.mock.timers.tick(milliseconds - 1);
+        observed.push(signal.aborted);
+        t.mock.timers.tick(1);
+        observed.push(signal.aborted);
+        return new Promise<never>(() => {});
+      },
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { claudeEvent, handlerDecl: { type: "http", url, timeout } },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error: "Hook cancelled" },
+    });
+    assert.deepStrictEqual(observed, [false, true]);
+  });
+}
+
+test("aborts a loopback response while the body is incomplete", async (t) => {
+  // arrange
+  const caller = new AbortController();
+  const server = createServer((_incoming, response) => {
+    response.write('{"decision":"block"');
+    response.on("close", () => server.close());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const closed = once(server, "close");
+
+  // act
+  const decision = await dispatch(
+    `http://local.test:${address.port}/`,
+    (input) =>
+      requestHttpHook({
+        ...input,
+        collect: (stream, onError, bound) => {
+          stream.once("data", () => {
+            caller.abort();
+          });
+          return input.collect(stream, onError, bound);
+        },
+      }),
+    caller.signal,
+  );
+  await closed;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
