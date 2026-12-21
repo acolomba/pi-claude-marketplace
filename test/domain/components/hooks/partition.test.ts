@@ -482,8 +482,8 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "http", command: "one" },
-            { type: "prompt", command: "two" },
+            { type: "mcp_tool", server: "tools", tool: "one" },
+            { type: "prompt", prompt: "two" },
           ],
         },
       ],
@@ -496,7 +496,7 @@ describe("partitionHooks", () => {
     assert.deepStrictEqual(partition, {
       supported: {},
       dropped: [
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
       ],
       mismatched: [],
@@ -511,7 +511,7 @@ describe("partitionHooks", () => {
           matcher: "Edit",
           hooks: [
             { type: "command", command: "first" },
-            { type: "http", command: "drop" },
+            { type: "mcp_tool", server: "tools", tool: "drop" },
             { type: "command", command: "last" },
           ],
         },
@@ -534,7 +534,7 @@ describe("partitionHooks", () => {
           },
         ],
       },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" }],
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" }],
       mismatched: [],
     });
   });
@@ -584,9 +584,9 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "http", command: "drop-first" },
+            { type: "mcp_tool", server: "tools", tool: "drop-first" },
             { type: "command", command: "keep" },
-            { type: "prompt", command: "drop-second" },
+            { type: "prompt", prompt: "drop-second" },
           ],
         },
         { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
@@ -609,7 +609,7 @@ describe("partitionHooks", () => {
       },
       dropped: [
         { kind: "event", event: "PermissionRequest" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
@@ -642,10 +642,12 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("HTYP-01: drops an http handler on PreToolUse, which Claude Code runs and the bridge does not yet", () => {
+  test("drops an unsupported mcp_tool handler on PreToolUse", () => {
     // arrange
     const config = {
-      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url: "https://hooks.invalid/" }] }],
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
+      ],
     };
 
     // act
@@ -654,7 +656,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "http" }],
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
       mismatched: [],
     });
   });
