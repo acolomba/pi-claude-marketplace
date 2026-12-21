@@ -1,4 +1,4 @@
-/** @fileoverview Steps for HTTP hooks that run when Pi ends a session. */
+/** @fileoverview Steps for HTTP hooks at shutdown and in pi-subagents children. */
 
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
@@ -10,6 +10,8 @@ import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 import { type HookRun, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
 import { startHttpHookServer } from "../../lib/http-hook-server.ts";
 import { startSession } from "../../lib/pi-commands.ts";
+import { projectTokens } from "../../lib/run-tokens.ts";
+import { modelCallsOf } from "../../lib/scripted-model/script.ts";
 import { isRunning, readLogLinesSince } from "../../lib/turn-records.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -148,3 +150,36 @@ Then("the http hook server receives no session requests", function (this: Scenar
   assert.ok(this.httpHookServer);
   assert.deepStrictEqual(this.httpHookServer.requests, []);
 });
+
+Then(
+  "the child's http hook server has received these requests:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const server = this.httpHookServer;
+    assert.ok(server);
+    const { response } = await this.pi.request({ type: "get_state" });
+    assert.strictEqual(response.success, true);
+    const state = response.data;
+    assert.ok(typeof state === "object" && state !== null && "sessionId" in state);
+    const session = state.sessionId;
+    assert.ok(typeof session === "string" && session.length > 0);
+    const tool = modelCallsOf(this.requireTurn().logs).at(-1)?.messages.at(-1);
+    assert.ok(typeof tool === "object" && tool !== null && "toolCallId" in tool);
+    const toolId = tool.toolCallId;
+    assert.ok(typeof toolId === "string" && toolId.length > 0);
+
+    const rows = server.requests.map(({ method, path, headers, bytes }) => {
+      assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
+      const fields = { ...headers, "content-length": ["{body bytes}"] };
+      const body = projectTokens("text", bytes.toString("utf8"), this.tokens)
+        .replaceAll(session, "{session id}")
+        .replaceAll(toolId, "{tool use 1}");
+      return [
+        method,
+        path,
+        JSON.stringify(fields).replaceAll(new URL(server.origin).host, "{http hook host}"),
+        body,
+      ];
+    });
+    assert.deepStrictEqual([["method", "path and query", "headers", "body"], ...rows], table.raw());
+  },
+);
