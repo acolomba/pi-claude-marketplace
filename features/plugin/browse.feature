@@ -13,6 +13,7 @@ Feature: Plugin browse
     Given the marketplace "user-tools" is published as a dir source
     Given the marketplace "user-tools" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
+    Given the browser terminal loads the plugin registry probe
     When the user runs "/claude:plugin marketplace add {home}/marketplaces/extras --scope project" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
@@ -21,6 +22,7 @@ Feature: Plugin browse
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name   | source                     |
       | extras | {home}/marketplaces/extras |
+    When the user installs "lint@extras" version "2.0.0" in the project scope in "claude-plugins.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 80 columns and 24 rows
     When the user presses "Down" in the plugin browser
@@ -120,6 +122,7 @@ Feature: Plugin browse
       Plugin list: 1 success
       """
     Then the plugin picker is closed without a duplicate notice
+    Then the browser and typed installations match before and after reload
 
   Scenario: Repeated confirmation installs the plugin once
     Given the marketplace "extras" is published as a dir source
@@ -833,6 +836,8 @@ Feature: Plugin browse
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the <scope> scope
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the <scope> scope in "<config>" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -867,6 +872,7 @@ Feature: Plugin browse
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id | name | status | reasons | scope | version |
       | tools | <scope> | app@tools | app | installed | | <scope> | 1.0.0 |
+    Then the browser and typed installations match before and after reload
 
     Examples:
       | scope | targets | keys | config |
@@ -889,6 +895,7 @@ Feature: Plugin browse
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Up Right Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -908,6 +915,7 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: A project installation uses a user marketplace only when the project lacks it
     Given the marketplace "tools" is published as a dir source
@@ -916,6 +924,8 @@ Feature: Plugin browse
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Up Up Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -946,6 +956,7 @@ Feature: Plugin browse
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+    Then the browser and typed installations match before and after reload
 
   Scenario: A scope change replaces the offer before confirmation
     Given the marketplace "tools" is published as a dir source
@@ -954,6 +965,8 @@ Feature: Plugin browse
       | app  | 1.0.0   |
     Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
     Given the separate source "project-tools" offers app version "2.0.0" with a command
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "2.0.0" in the project scope in "claude-plugins.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1020,6 +1033,7 @@ Feature: Plugin browse
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 2.0.0   | true    |
+    Then the browser and typed installations match before and after reload
 
   Scenario: A missing offer in an existing project marketplace prevents fallback
     Given the marketplace "tools" is published as a dir source
@@ -1029,6 +1043,7 @@ Feature: Plugin browse
     Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
     Given the config and installation record bytes of the project scope are remembered
     Given the config and installation record bytes of the user scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Up Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1058,6 +1073,7 @@ Feature: Plugin browse
     Then the plugin picker is closed without a duplicate notice
     Then the config and installation record bytes of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: A scope change restores the preferred configuration
     Given the marketplace "tools" is published as a dir source
@@ -1069,6 +1085,8 @@ Feature: Plugin browse
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | false      |
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.local.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Up Right Left Up Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1104,6 +1122,7 @@ Feature: Plugin browse
       | id        |
       | app@tools |
     Then the "claude-plugins.json" file of the project scope does not exist
+    Then the browser and typed installations match before and after reload
 
   Scenario: A user marketplace declared only in local fixes the configuration
     Given the marketplace "tools" is published as a dir source
@@ -1111,6 +1130,8 @@ Feature: Plugin browse
       | name | version |
       | app  | 1.0.0   |
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope user --local"
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the user scope in "claude-plugins.local.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1132,6 +1153,7 @@ Feature: Plugin browse
       | id        |
       | app@tools |
     Then the "claude-plugins.json" file of the user scope does not exist
+    Then the browser and typed installations match before and after reload
 
   Scenario Outline: A pending declaration survives installation in another configuration
     Given the marketplace "tools" is published as a dir source
@@ -1146,6 +1168,8 @@ Feature: Plugin browse
       | marketplace | plugin | enabled |
       | tools       | app    | false   |
       | tools       | later  |         |
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the <scope> scope in "<config>" in a separate home
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
     When the user presses "Enter Enter <keys> Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -1159,6 +1183,7 @@ Feature: Plugin browse
     Then the installation record of the <scope> scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+    Then the browser and typed installations match before and after reload
 
     Examples:
       | scope | old | keys | original | config |
@@ -1208,6 +1233,22 @@ Feature: Plugin browse
       | project | claude-plugins.json | Project (this repository) |
       | project | claude-plugins.local.json | Project (this repository) |
 
+  @mcp
+  Scenario: An installed server is available through the active MCP implementation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the stub mcp server "stub"
+    Given the marketplace "tools" is added to the user scope
+    Given the browser terminal uses the active mcp implementation
+    When the user installs "app@tools" version "1.0.0" in the user scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the browser saves the stub server for the active mcp implementation
+    Then the browser and typed installations match before and after reload
+
   Scenario Outline: A second install keeps the original scoped page
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -1217,6 +1258,8 @@ Feature: Plugin browse
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope <first> <flag>"
     Given the config and installation record bytes of the <first> scope are remembered
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the <second> scope in "<config>" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1260,6 +1303,7 @@ Feature: Plugin browse
     Then the "<config>" file of the <second> scope declares these plugins:
       | id        |
       | app@tools |
+    Then the browser and typed installations match before and after reload
 
     Examples:
       | first | flag | original | target | keys | destination | project | user | second | config |
@@ -1282,6 +1326,7 @@ Feature: Plugin browse
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -1289,6 +1334,7 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: Returning from Info preserves the selected row
     Given the marketplace "tools" is published as a dir source
@@ -1303,6 +1349,7 @@ Feature: Plugin browse
     Given the marketplace "extras" is added to the project scope
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Down Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1326,6 +1373,7 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: The installed detail keeps its scoped actions
     Given the marketplace "tools" is published as a dir source
@@ -1604,6 +1652,7 @@ Feature: Plugin browse
     Given the marketplace "empty" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     When the user resizes pi's terminal to <columns> columns and <rows> rows
@@ -1630,6 +1679,7 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
 
     Examples:
       | columns | rows |
@@ -1647,6 +1697,7 @@ Feature: Plugin browse
     Given the marketplace "empty" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     When the user resizes pi's terminal to <columns> columns and <rows> rows
@@ -1657,6 +1708,7 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
 
     Examples:
       | columns | rows | key |
@@ -1673,6 +1725,7 @@ Feature: Plugin browse
     Given the marketplace "empty" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1709,3 +1762,4 @@ Feature: Plugin browse
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged

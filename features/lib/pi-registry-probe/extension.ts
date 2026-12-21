@@ -37,8 +37,25 @@ function snapshotOf(pi: ExtensionAPI): RegistrySnapshot {
 export default function registryProbe(pi: ExtensionAPI): void {
   pi.registerCommand(REGISTRY_PROBE_COMMAND, {
     description: "Report Pi's tools, slash commands, and MCP servers for the behavioral tests.",
-    handler: () => {
-      pi.appendEntry(REGISTRY_PROBE_ENTRY, snapshotOf(pi));
+    handler: (args, ctx) => {
+      const snapshot = snapshotOf(pi);
+      if (args.startsWith("browser ")) {
+        const commands = snapshot.commands.filter(({ source }) => source === "extension");
+        const adapter = commands.some(({ name }) => name === "mcp-adapter");
+        const builtin = commands.some(({ name, path }) => name === "mcp" && path === "builtin:mcp");
+        const fallback = builtin ? "builtin" : "none";
+        const profile = adapter ? "adapter" : fallback;
+        const name = args.slice("browser ".length);
+        const active = snapshot.commands.some(
+          (command) => command.source === "skill" && command.name === "skill:" + name,
+        );
+        ctx.ui.notify(
+          ["Browser registry", profile, name, active ? "active" : "absent"].join(" "),
+          "info",
+        );
+      }
+
+      pi.appendEntry(REGISTRY_PROBE_ENTRY, snapshot);
       return Promise.resolve();
     },
   });

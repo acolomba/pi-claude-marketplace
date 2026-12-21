@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
+import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
 import { writeMarketplace } from "../../lib/path-marketplace.ts";
 import {
   pressPickerKey,
@@ -22,6 +23,9 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 interface PickerWorld extends ScenarioWorld {
+  server?: boolean;
+  checkInstall?: () => Promise<void>;
+  saved?: Awaited<ReturnType<typeof savedFiles>>;
   repair?: () => Promise<void>;
   previousInvocationId?: string;
   confirmation?: Awaited<ReturnType<typeof confirmPickerTwice>>;
@@ -291,5 +295,65 @@ Then(
       ...(description === "empty" ? [] : [description]),
       "1\u20131 of 1",
     ]);
+  },
+);
+
+Then(
+  "the browser saves the stub server for the active mcp implementation",
+  async function (this: ScenarioWorld) {
+    const file = path.join(this.scopeRoot("user"), "mcp-adapter.json");
+    assert.equal(existsSync(file), true, "The installed MCP server is missing");
+    assert.match(await readFile(file, "utf8"), /plugin_app_stub/u);
+  },
+);
+
+Given(
+  "the browser terminal uses the active mcp implementation",
+  async function (this: PickerWorld) {
+    this.server = true;
+    await this.prepareBrowserTerminal(true);
+  },
+);
+
+Given("the browser terminal loads the plugin registry probe", async function (this: ScenarioWorld) {
+  await this.prepareBrowserTerminal(false);
+});
+
+When(
+  "the user installs {string} version {string} in the {word} scope in {string} in a separate home",
+  { timeout: 90000 },
+  async function (this: PickerWorld, id: string, version: string, scope: string, file: string) {
+    this.checkInstall = await typedInstallation(
+      this,
+      id,
+      scope,
+      file,
+      version,
+      this.server === true,
+    );
+  },
+);
+
+Then(
+  "the browser and typed installations match before and after reload",
+  { timeout: 60000 },
+  async function (this: PickerWorld) {
+    assert.ok(this.checkInstall);
+    await this.checkInstall();
+  },
+);
+
+Given(
+  "both scopes' declarations and staged files are remembered",
+  async function (this: PickerWorld) {
+    this.saved = await savedFiles((await this.oneShotPiLaunch()).sandbox);
+  },
+);
+
+Then(
+  "both scopes' declarations and staged files are unchanged",
+  async function (this: PickerWorld) {
+    assert.ok(this.saved);
+    assert.deepStrictEqual(await savedFiles((await this.oneShotPiLaunch()).sandbox), this.saved);
   },
 );

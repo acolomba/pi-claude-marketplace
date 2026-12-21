@@ -46,7 +46,7 @@ import {
   World,
 } from "@cucumber/cucumber";
 
-import { inLoadOrder, resolveCompanion } from "../lib/companions.ts";
+import { isInPeerCache, inLoadOrder, resolveCompanion } from "../lib/companions.ts";
 import { GITHUB_REDIRECT_EXTENSION } from "../lib/github-redirect/extension.ts";
 import { openHookGate, stopHookScripts } from "../lib/hook-files.ts";
 import {
@@ -56,6 +56,7 @@ import {
   parseMcpProfile,
   readBuiltinTurnedOff,
   removeAdapterOnboardingSeed,
+  writeAdapterOnboardingSeed,
   turnOffBuiltinMcp,
   turnOnBuiltinMcp,
   waitForAdapterOnboarding,
@@ -445,6 +446,51 @@ export class ScenarioWorld extends World {
   // `extraExtensions` of a profile Pi that runs without the GitHub base
   // override, so the terminal session keeps its requests local too (D-BG-01).
   private tuiExtensions: readonly string[] = [];
+
+  /** Loads the worker's verified MCP peer and the public registry probe in a browser terminal. */
+  async prepareBrowserTerminal(server: boolean): Promise<void> {
+    const options = await this.browserTerminalOptions(currentRun().sandbox, server);
+    this.tuiExtensions = options.extensions ?? [];
+    Object.assign(this.tuiVariables, options.variables);
+    this.browserArguments = options.arguments;
+  }
+
+  private browserArguments: readonly string[] | undefined;
+
+  /** Builds the same terminal launch for the browser and the isolated typed command. */
+  async browserTerminalOptions(sandbox: RpcSandbox, server: boolean): Promise<PiTuiOptions> {
+    const run = currentRun();
+    for (const entry of run.piProfile?.extensions ?? []) {
+      assert.ok(isInPeerCache(entry));
+    }
+
+    const tmp = await this.prepareTemporaryDirectory();
+    const temporary = path.join(sandbox.home, "tmp");
+    if (sandbox.home !== run.sandbox.home) {
+      await mkdir(temporary, { recursive: true });
+      await symlink(path.join(tmp, "jiti"), path.join(temporary, "jiti"));
+      if (run.adapterVersion !== undefined) {
+        await writeAdapterOnboardingSeed(sandbox.agentDir, run.adapterVersion);
+      }
+    }
+
+    return {
+      sandbox,
+      git: { ...run.piEnvironment, GIT_CONFIG_GLOBAL: path.join(sandbox.home, ".gitconfig") },
+      variables: {
+        TMPDIR: temporary,
+        ...(run.adapterVersion === undefined ? {} : adapterCredentialStoreEnvironment()),
+      },
+      extensions: [
+        REGISTRY_PROBE_EXTENSION,
+        ...(run.piProfile?.extensions ?? []),
+        ...(server ? [SCRIPTED_MODEL_EXTENSION] : []),
+      ],
+      ...(server
+        ? { arguments: SCRIPTED_MODEL_ARGUMENTS, readyText: SCRIPTED_TUI_READY_TEXT }
+        : {}),
+    };
+  }
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
 
@@ -1258,6 +1304,9 @@ export class ScenarioWorld extends World {
       sandbox: run.sandbox,
       git: this.tuiEnvironment ?? run.piEnvironment,
       ...scripted,
+      ...(this.browserArguments === undefined
+        ? {}
+        : { arguments: this.browserArguments, readyText: SCRIPTED_TUI_READY_TEXT }),
       variables: {
         ...(scripted.variables ?? this.tuiVariables),
         ...this.profileHookGate?.environment,
@@ -1267,7 +1316,9 @@ export class ScenarioWorld extends World {
     });
     this.onRelease(() => tui.stop());
     this.tuiSession = tui;
-    await tui.waitUntilReady(model === "scripted" ? SCRIPTED_TUI_READY_MS : undefined);
+    await tui.waitUntilReady(
+      model === "scripted" || this.browserArguments ? SCRIPTED_TUI_READY_MS : undefined,
+    );
     return tui;
   }
 
