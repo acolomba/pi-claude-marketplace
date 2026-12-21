@@ -175,9 +175,9 @@ Observed Node `v26.15.1`, npm `11.21.3`, Git `2.56.1`, Python `3.15.3`, Pi and P
 
 No new product decisions. Collector placement and reference seeding are implementation recommendations. Verify both with tests before depending on them. [VERIFIED: 01-CONTEXT.md:21-26]
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-Record unresolved differences in the decision log named above. If a planned subset changes the visible reference, identify the exact affected controls and obtain a documented disposition before acceptance. [VERIFIED: .planning/ROADMAP.md:64-70]
+The user approved hiding unfinished controls until delivery. See [Controls that span phases](01-CASES.md#controls-that-span-phases) for the affected frames, exact comparison rules and expiration. Keep the pinned prototype unchanged. Record any other unresolved difference in the local decision log and resolve it before acceptance.
 
 ## Sources and metadata
 

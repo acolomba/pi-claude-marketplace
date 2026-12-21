@@ -1,0 +1,192 @@
+# Phase 1 browser cases and evidence contract
+
+These are planned checks. COVERED in the source audit means a plan owns the work. Record actual red and green results during execution. The December 17 comparison and spike tests are design inputs only.
+
+## Execution rules for every plan
+
+- Trace callers first with CodeGraph when indexed. Follow AGENTS.md, the TypeScript style, unit-test, Cucumber, TUI, committing and local-verification skills and their applicable rules. Preserve the real Pi context, mode, foreground gate, generation guard, offline reads, project trust, locking, containment, atomic writes and recovery. Read the NFR-5 decision rows before modifying any process or network launch path. No runtime imports of fixtures or planning data, new packages, public network, credential prompts, direct terminal ownership, console output or product streams.
+- Use the existing Node runner and mirrored owner tests, explicit dependencies and strict assertions. No coverage exclusions or test-only production exports. Before removing an unused export or file consult the installed Fallow skill and run its dead-code trace on that path and symbol. Trace duplication before consolidating it. No file deletions planned. Replace only the obsolete picker branches, labels and tests specified in 01-01 and 01-03. Keep all real typed commands and their defaults.
+- Stage a scenario with its behavior. Red-prove every new or moved scenario at the named assertion before the change, or introduce one isolated plausible defect at a time, prove the named case fails, undo only that change and rerun green. A timeout in setup or an undefined step proves nothing. Preserve test, example, profile, command, fault, failed observation and passing revision. Retain full expected rows in display order, including counts and omitted actions. No step may read a production test hook. Use the existing offline stand-ins, bounded waits and scenario cleanup. Run focused pairs and scenarios during development. Keep all hooks enabled. Commit titles and bodies describe the behavior without milestone, phase or plan IDs.
+- The orchestrator runs `npm run check` on the combined tree at each completed wave, phase and merge gate. A timeout at 2,400 seconds fails. A commit hook checks staged inputs only. Reuse only an in-session passing gate for identical inputs under `.agents/skills/local-verification/rules/gates.md`. Record command, exit, commit, Node version and scope. Include both profiles and per-pair 100% line, branch and function coverage. Independently require `npm run test:tui` and `node scripts/tui-compare.mjs --all`. Use separate per-run artifacts and disposable homes in concurrent work.
+- Keep uncertain decisions in `tmp/plugin-browser-tui-decisions.md` for review. Report them in the corresponding SUMMARY. Include Threat Flags even when none. No version changes. Prefix any GSD window description with [plugin-browser-tui]. No feature, source or test file is removed by this plan set.
+
+## Reference and fixtures
+
+Use [the manifest](../../sketches/MANIFEST.md) through TUI-S119, then the executable [spike](../../spikes/029-plugin-browser-terminal/README.md) pinned at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Later amendments win. Reuse the [study](../../spikes/029-plugin-browser-terminal/FLOW-COVERAGE.md) and [route inventory](../../spikes/029-plugin-browser-terminal/PI-DIFFERENCES-REVIEW-2026-12-17.md#final-route-and-option-inventory). D-PBT-01 governs interactions. D-PBT-02 requires both independent frame evidence and production behavior. D-PBT-03 is outside this phase.
+
+Use one small neutral fixture per example. Start each side in a different temporary home. Seed real local directories, manifests, skills and records through production commands. Seed only corresponding facts in the reference empty fixture. The typed twin gets a third home when comparing mutations. Use User and Project with distinct sentinel files, unrelated declarations and prior bytes where relevant. Unless stated otherwise both layers start without the target plugin. Use `app@tools` 1.0.0 from User/Base, `lint@extras` 2.0.0 from Project/Base, a long formatter sibling and a versioned skill with exact body. A second source named tools can offer app 2.0.0. No service may contact the public network. Separate permissible completion-cache churn from the durable footprint.
+
+All rows below use **features/plugin/browse.feature** unless another path is stated. Titles are literal. A slash between targets denotes scope and configuration. Comma-separated examples enumerate distinct rows. Where only two variants share a title, keep them as separate explicitly named scenarios or consecutive independent entries in one journey, following the Cucumber three-row outline rule. Standard checks apply to every row.
+
+- **Read** means inspect the full visible state, available actions, order, selected values and cursor. Assert no network for discovery and no changes to either durable footprint.
+- **Write** means compare the exact typed invocation in the separate home and independently assert expected Base and Local files, marketplace and plugin keys, unrelated keys, state, version, enabled value, actual staged resource contents and the other scope's bytes. Check the command's public list and effective activation after leaving and reloading Pi where applicable. Preserve a lexical pluginRoot and canonical project pluginData. Require precisely one result with the correct severity, recipient and activation need, updated detail and lists, and no duplicate editor notice. Never infer an effect from the displayed command.
+- **Cancel** means remember both scopes, issue the indicated keys, prove correct destination and compare config, Local, state and materialized resource bytes or absence after a settled editor command. No dispatch, automatic retry or network.
+- **B** means open bare `/claude:plugin`. **X** means open `/claude:plugin browse`. Both correspond to opening the reference BrowserPrototype with the same fixture. **D(id)** means move by Up or Down from the recorded starting focus to the named row and Enter. **F** means Enter on Install. **S(value)** and **L(value)** mean navigate by arrows from the current action to its Scope or Configuration row, select by Left or Right, check the selected value and return by arrows to Install. A fixed choice is read as text. **Go** means Enter once on the focused Install action. **T** is Right from Browse to Installed. **Back** is one Escape. **Exit** means Back to root then Escape. **Compare** includes all intermediate frames, recording the concrete key bytes and selected items once and replaying the identical sequence on each side. Never search for different keys to make the implementations agree.
+
+### A. Admission and aliases
+
+| ID | Title or named existing example | Input, evidence and reference |
+| --- | --- | --- |
+| A1 | Browsing outside the terminal UI is refused with a pointer to list | RPC X. Read. Require one usage-error, error severity, false reload, exact mode and list remedy, browse usage, original invocation. |
+| A2 | The plugin command with no subcommand is refused as browse outside the terminal UI | RPC B. Same complete contract as A1. Check the whitespace route in the existing registered owner test. |
+| A3 | Browse with an argument is rejected | RPC X plus extra. Read. Exact surplus error and usage before any mode refusal. Also preserve features/plugin/usage-errors.feature, “A plugin subcommand rejects a flag it does not accept” rows browse --bogus, browse --scope user and browse extra --bogus, and “A plugin subcommand rejects more arguments than it takes” row browse extra. |
+| A4 | JSON mode directs both browser commands to list | B then X in separate one-shot JSON runs. Read. Compare each complete envelope as A1 with json and independent invocation IDs. |
+| A5 | Print mode leaves both browser commands silent | B then X in separate print runs. Read. Exit 0, empty stdout and stderr as exposed by the host. Complement with the browse pair checking one error notify, the list guidance and empty usage. |
+| A6 | The terminal rejects browse arguments before opening the browser | Examples extra, --scope user, extra --bogus after X. Read. Exact usage and first invalid flag or surplus, no view. Preserve features/plugin/state-generation-refusal.feature “The command "<command>" refuses while the project scope is of another generation and changes nothing (GEN-03)” row browse. |
+
+The reference has no Pi command parser, generation, print, JSON or RPC contract. A1–A6 use production-only evidence. Under A6 add the outline “Noninteractive browse rejects arguments before opening the browser” with examples json/extra, json/--bogus, print/extra and print/--bogus. Check both structured JSON errors and the actual silent print outcome. Complement the latter with the paired notify assertions.
+
+### E and C. Entry, identity and display
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| E1 | Both commands keep an empty browser open | Empty home. B → T → Back, then X → T → Back. Read. The empty Browse next step and empty Installed instruction remain visible, Pi accepts another command. |
+| E2 | Both commands show the same local offers | Seed both markets. B → Exit → X. Read. Exact matching ordered offers and first cursor, no download. |
+| E3 | An empty marketplace offers no install action | One valid market with no plugins, X → Enter → T. Read. Distinct empty state, no hidden action. |
+| E4 | An unreadable catalog leaves the other offers usable | Extras plus broken JSON and an installed record. B → inspect healthy offer → Back → T. Read. Preserve healthy rows, known record and safe error. For a wholly failed read assert the public failure separately. The spike cannot read a broken file. Compare the healthy transitions. |
+| E5 | The browser uses its requested width when reopened | Add extras in Pi's terminal. Resize to 80×24, open X at 240×24, Exit, reopen X without a width. Read. Assert both 240×24 frames and the same identity. |
+| C1 | Browse separates addable plugins from installed and unavailable records | Add normal, partial and remote rows, fmt installed in Project, ghost missing and a broken catalog. B at 240×40 → T → installed detail → Back → scoped marketplace read. Read. Compare all eligible rows and statuses, no duplicate or unavailable default offer. Preserve actual offered and installed counts where readable, missing-count handling and the unavailable row in its scoped catalog. |
+| C2 | Installed keeps equal names from different marketplaces distinct | app in tools and extras in Project, different versions. X → T → inspect each → Back. Read. Require name, marketplace and actual version in stable order. |
+| C3 | A shared marketplace keeps each scope's installation and availability | Same tools source in both scopes, app installed in User and lint in Project. B → T → each record → corresponding scoped read. Read. User has installed app and available lint. Project has installed lint and available app. Default combined Browse hides already installed identities. Compare both directions separately. |
+| C4 | Installed keeps the same plugin in two scopes | app@tools installed twice, one disabled. X → T → each scoped detail → Info → Enter → Back. Read. Scope and effective status differ, neither offers another install. |
+| C5 | Catalog text cannot forge an action | Offer with CSI, OSC, CR/LF, tab, C1, bidi, a fake focus marker, fake result and fake Install row in text. X → D → F → Back → Exit. Read. No untrusted executable terminal bytes, no extra action or line, trust remains visible. Compare shared layout. Unsafe raw-text behavior has no licensed reference equivalent. |
+| C6 | Clipped names install the intended plugin | Long valid names with a common prefix and different suffixes, wide and combining descriptions. X at 60×20 → D(second) → F → Go. Write User/Base. Compare raw identifier, refuse ambiguous references before dispatch. Use an owner case if the catalog parser rejects an invalid identity before the UI can see it. |
+| C7 | Catalog text fits the terminal cell boundary | Examples empty, controls only, wide CJK plus combining emoji. B → resize 79×24 → 80×24 → D → Back. Read. Check whole graphemes, glyph and status thresholds, single cut, row and trust boundaries. |
+
+### I. Installation choices
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| I1 | Add a local marketplace and install through a resized browser | Preserve terminal marketplace add to Project, formatter sibling, saved User bytes. X 120×40 → 80×24 → Down → Up → D(lint) → F → Go → Info → Back → Back → T. Write Project/Base. Keep exact `lint-skill/SKILL.md`, no Local file. Production replay uses inspection-tools and the original fixture. |
+| I2 | The browser installs a plugin in the chosen scope and configuration | Four examples User/Base, User/Local, Project/Base, Project/Local. Respective own-scope markets. X → D → F → S → L → Go → Back → T. Write each. Typed default with no flags also matches User/Base. Verify Project-only text and the Local file when selected. |
+| I3 | A project installation uses a user marketplace only when the project lacks it | User tools only. X → D(app) → F → S(Project) → Go. Write Project/Base, include marketplace source and preserve User. |
+| I4 | A scope change replaces the offer before confirmation | Two tools records, different versions and components. B → D(app) → F → S(Project) → S(User) → S(Project) → Go. Write Project/Base with the Project version. Prove an old Info cannot replace it. Compare shared control transitions, the synthetic catalog cannot resolve conflicting file-backed sources. |
+| I5 | A missing offer in an existing project marketplace prevents fallback | User offers app, Project tools lacks it. X → D → F → S(Project). Read. No substitution or write, precise blocked or absent action, usable Info and Back. The reference lacks this source-resolution distinction. |
+| I6 | A scope change restores the preferred configuration | User market in both layers, Project market in Local only. X → D → F → choose Base → S(Project) → S(User) → S(Project) → Go. Write Project/Local. Fixed Local cannot be changed, previous Base returns on User. Include a User-only Local marketplace as a separate forced-choice case. |
+| I7 | A second install keeps the original scoped page | Four examples User/Base → Project/Base, User/Local → Project/Local, Project/Base → User/Local, Project/Local → User/Base. Both markets exist with eligible layers. X → T → D(original) → Enter on Install in other scope → L → Go. Write only second scope. Preserve first record, disabled state where seeded, first page and Info focus, identify the new scope and show both rows on Back. |
+| I8 | A pending declaration survives installation in another configuration | Examples User Base→Local, User Local→Base, Project Base→Local, Project Local→Base. Seed pending fields including false and nondefault options, market eligible in both layers. B → D → F → L → Go. Write. Both marketplace and plugin declarations survive. Assert actual typed precedence including a declared field versus an absent value. |
+| I9 | An unreadable configuration prevents an install | Examples malformed User Base, User Local, Project Base, Project Local. X → D → F. Read. No target admitted by treating a parse failure as absence. Check the safe error and recovery after repair. The fixture cannot parse invalid files. |
+| I10 | An installed server is available through the active MCP implementation | A real skill plus local stub MCP server. X → D → F → Go → Exit → existing reload. Write User/Base. Tag @mcp with genuine MCP steps. Confirm the actual loaded implementation and profile-specific materialization and callable server in each isolated home. Only the UI through Exit is modeled. |
+
+### R and K. Results, cancellation and recovery
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| R1 | Repeated confirmation installs the plugin once | I1, send two Enter bytes in one burst at Go. Write. Require one operation witness, one result, Info focus after completion, no second confirmation or editor notice. Use a bounded local barrier for the busy interval, never count repaints as operations. Repeat Enter at rest only opens Info. |
+| R2 | An install warning stays with the installed plugin | Use the yarn-lock-only fixture from install.feature. X → D → F → Go. Write User/Base. Retain the diagnostic beside one actual success. No additional operation or duplicate notice. |
+| R3 | A dependency already installed is reported as skipped | Preinstall dependency, select its dependent. B → D → F → Go. Write Project/Base. One success accounts for both members and preserves the existing dependency, version and bytes. |
+| R4 | A concurrent install in the same layer is refused without another write | Hold X → D → F, then install using a separate real Pi in the same home before Go. Record that new baseline. Go. No second write or reload claim. Report the actual refusal or changed-target prevention. Reconcile the visible record. |
+| R5 | A declaration-only install preserves the existing installation | Hold the form at the boundary before the writer acquires the lock. A competing command installs in the other layer. Release, then check the typed LAYER-05 skipped result, both declarations, stable resources and no extra reload. Exercise both Base→Local and Local→Base. If a revalidation intercepts the race, coordinate the existing lock after validation instead of weakening the guard. |
+| R6 | A failed install leaves the browser usable | Use the local failure fixture from install-rollback.feature. X → D → F → Go. Check actual failure, rollback and retained files against typed behavior. Back to another valid row. No success or invented rollback. |
+| R7 | A changed generation blocks the confirmed install | Open form, use existing generation fixture to change the scope before Go. Assert current refusal, recovery instructions and unchanged new baseline. No hidden write. |
+| R8 | A failed refresh cannot erase the installation result | Trigger a local post-write read fault with a controlled filesystem or local service barrier. Go. Independently inspect durable state. Retain actual outcome and refresh problem, disable stale targets and recover on fresh read. Pair with deterministic delayed callbacks. |
+| R9 | An unavailable inspection replaces installation choices with Info | Open detail, remove offering files before F. Require error, Info, no action, Back to caller, no write. Compare the corresponding blocked fixture. |
+| R10 | A no-op never reports a new installation | Bring the selected record to the requested state in a second real session before the pending decision. Assert unchanged bytes, no extra activation and correct refusal versus no-work classification. For a returning handler with no emissions or an unattainable pure no-op use owner tests in addition to the observable declaration-only and stale-target cases. Never manufacture an install success. |
+| K1 | Cancelling at the install form leaves both scopes unchanged | Seed one installation and a second available plugin as in the prior scenario. X → D → F → change configuration → Back → Back → Exit. Cancel. |
+| K2 | Cancelling on the first screen leaves both scopes unchanged | Same seed. B → Escape. Cancel. |
+| K3 | Returning from Info preserves the selected row | X → D(second) → Info → Enter → Back → Back. Cancel. Verify cursor and restored scroll position. |
+| K4 | A small terminal cannot activate a hidden install | Examples 59×20, 60×19, 59×19. At F resize, Enter and arrow, restore 60×20. Same cursor and choices. Cancel. Also separately close the undersized view with Escape and Ctrl+C and type a real command. |
+| K5 | A released key never confirms installation | X → D → F → raw key-release report and secondary button report. Cancel. No focus change or dispatch. |
+| K6 | Interrupting the browser returns control to Pi | B → D → F → Ctrl+C. Cancel. Type list and reopen in that terminal. No retained keys. |
+| K7 | Closing during installation lets the real command finish once | At Go hold a trusted local operation at a real observable boundary, Ctrl+C, release. Inspect settled effect once and use the editor. No late redraw, false rollback or duplicate notice. |
+| K8 | Reloading Pi after browser exit leaves one usable browser | Open, exit, use Pi's normal reload, then B → T → Back → typed list. Require one response and no old keys. Also drive host disposal while an Info promise is pending in the component pair. |
+| K9 | Returning before inspection finishes cannot replace a newer selection | Delay inspection via a controllable local fixture, open and return, move to a second identifiable row and settle the old result. Check current row and no stray feedback. Pair with deterministic stale success and rejection owner cases. |
+
+R2–R8, R10 and K7–K9 use the shared reference prefix and compare the next representable view where possible. The prototype cannot produce the real lock, failed file reads, host disposal, dependency diagnostics, generation changes or process races. The production claims require real public evidence. Record an unobservable failure as an open gap rather than silently replacing a visible case with a unit assertion.
+
+### M. Retained installed actions
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| M1 | The installed detail keeps its scoped actions | Seed enabled fmt@extras in Project and disabled app@tools in User. B → T → D(each) → Back. Read. Enabled actions include Disable, Uninstall and Info. Disabled exposes Enable and Info with the correct scope. |
+| M2 | Changing an installed plugin acts on its own record | X → T → D → existing Disable or Enable action → Back. For each direction assert typed-equivalent write, scoped refresh and no accidental install. Use an unambiguous single declaration. |
+| M3 | Leaving the removal question preserves the installation | X → T → D → Uninstall → cancel first → Back. Cancel. In the separate scenario “Removing one installed plugin leaves its other scope intact” exercise the existing confirmed path against an isolated two-scope seed. Verify exact typed effect and return to the surviving list. |
+
+Preserve these existing routes through the same handler map. Do not add a new management workflow, automatic action or unapproved key. Use the approved controls relevant to those routes and record any differences before acceptance.
+
+### V. Verification scenarios
+
+| ID | Tool and case | Required evidence |
+| --- | --- | --- |
+| V1 | scripts/tui-reference.mjs --probe and scripts/tui-compare.mjs --self-test | Resolve the full immutable commit. Empty and populated reference PTYs have independent production peers. Alter one focus cell, a style and a frame position separately. Each change fails with both sides and exact inputs retained. Missing pin, missing side and zero transitions fail. |
+| V2 | scripts/tui-compare.mjs --all | Replay each modeled row and example at 60×20, 80×24 and 100×32, below each minimum and through recovery. Include 61×21 and widths 79 and 80. Use dark, light and applicable monochrome. Record case, revision, environment, ordered events, matched transitions, dimensions, theme, exact approved differences and evidence paths. |
+| V3 | scripts/tui-browser-cases.mjs --audit-cases plus the real profiles | Check a bijection by case ID, branch and example key to executed feature titles and independent failure evidence. Explicitly link shared scenarios. Verify missing examples, wrong target or missing staged skill fail. Include all A, E, C, I, R, K and M rows and both profiles. |
+
+V1–V3 verify the evidence machinery. Every product behavior they exercise is linked above. No production command is added for these checks. For controls belonging to later roadmap phases, record the affected label, location, decision and exact per-frame disposition. Never silently drop a row or a column to hide differences. Do not display dead controls. A phase boundary alone is not authorization to change the agreed UI. Escalate unresolved differences before acceptance.
+
+### Controls that span phases
+
+The user approved hiding unfinished controls on 2026-12-20. This applies only to interim builds. The following table ties the staged controls to the original unmodified BrowserPrototype in terminal.mjs at a0b0e3cbf. The first column names the affected frames. The last column gives the phase that must compare the complete control and its interaction. The keys in the inventory refer to actions by identity. Record every raw input on each side and require identical events for equivalent states.
+
+| Frames | Reference element | Owner |
+| --- | --- | --- |
+| E, C, I, R, K and M above minimum | Tab strip, compact position and tab navigation. Preserve Browse, Installed and Marketplaces in order from the start for scoped catalog reads. Pending, Messages and Settings complete the strip. | 2 |
+| E, C and M roots and marketplace lists | Scope ^S, Filters ^F, Search plugins…, Search installed plugins…, Search marketplaces…, type to search, Ctrl+F and Ctrl+S guidance | 2 |
+| Plugin details, marketplace actions and results | Fetch, Fetch plugins, Messages count and Changes applied. Reload now ^R | 3 |
+| C and I offer rows, details and install form | Selection checkbox, Space select, i install, Selected plugins, Partial (omit unsupported components), Map model (Claude to Pi) | 4 |
+| M and I returning to an installed record | Actions ^A on Installed, Update now, Reinstall, Keep data, Prune unused dependencies, Update plugins and Reinstall plugins. Preserve existing Enable plugin or Disable plugin, Uninstall, eligible second install and Info. | 5 |
+| E and C roots, market details and empty text | Bootstrap ^B, Add marketplace ^N, marketplace Actions ^A, Update marketplace, Enable or Disable autoupdate, Remove marketplace. Preserve Browse plugins and conditional source Info. | 6 |
+| Every applicable footer | ? help and the command reference | 8 |
+
+For each listed control, hide its label, shortcut, hint, focus stop and pointer target until functional. Keep the relative order and normal spacing of surviving elements. Recompute the compact tab index and total from visible tabs. Omit an empty control row and move subsequent rows up accordingly. Keep the original breakpoint and logo rules. If the primary empty-state action is absent, show guidance to run `/claude:plugin marketplace add <source>` after closing. When Filters is absent, direct users with no addable items to Installed. Where activation is needed before Reload lands, tell users to run `/reload` after closing. Never suggest an inaccessible key or silently relax a safety check.
+
+In Phase 2 expose only functional tab destinations. Keep unfinished actions inside those tabs hidden. Track message history and retry to Phase 3, bulk install to Phase 4, installed maintenance to Phase 5, marketplace mutations to Phase 6, Pending Apply and Autoapply to Phase 7, and Import, Reset and command help to Phase 8. A view without any working content stays hidden until it has a usable destination.
+
+For each applicable frame, record the case, input index, size, theme, exact omitted control and resulting cell movement, phase due and resolution. Compare against the unchanged reference first. Permit only these deterministic interim changes. An earlier delivery immediately retires its exception. On delivery remove the allowance and rerun the affected baseline cases and new actions. Require zero active exceptions at milestone close.
+
+The resize-only page has no staged controls. Keep the exact minimum and recovery behavior. For every decision above, preserve the primary target, result, order of surviving controls, Back destination, trust warning and scope and layer semantics. The checker must reject an unknown difference, an expired exception and a one-cell mutation next to a known difference. Keep the complete pair of frames before comparison. Never mask a whole row or infer an exception from production output.
+
+## Original picker migration and decision coverage
+
+The previous 14 scenarios in features/plugin/browse.feature map in file order. Preserve the assertions, changing a title only to the listed successor.
+
+| Original lines at e5b3b49f1 | Successors | Protection |
+| --- | --- | --- |
+| 8, 42 | I1, E5 | Add, resize, selected action, project bytes and explicit width on reopen |
+| 65, 74, 83 | A1, A2, A3 | Exact RPC refusals |
+| 92 | C1, E4, M1 | Bare command, ordered availability, counts, broken data and installed actions |
+| 142, 170, 190 | I2 User/Base, Project/Base, Project/Local | Physical layer, real record, typed list, prior absence and defaults |
+| 210, 232 | K1, K2 | No write at the form or root |
+| 251 | E1 | Empty marketplace guidance within the live view |
+| 258, 274 | C3 Project and User, I7 | Both copies of a shared source and their independent records |
+
+| Active manifest decisions (TUI-S) | Cases and boundary |
+| --- | --- |
+| 02, 05, 13, 14, 20, 24–27, 29–30, 33, 37, 39–43, 46, 49, 53, 75, 79, 86, 88, 95, 102 | E, C and K. Browse supersedes Search. Use current labels, single focus, scope cues, no false action, cell boundaries and Pi-owned lifecycle. |
+| 07, 21, 22 as amended by 119, 55, 58–59, 63, 65–66, 69, 74, 76–78, 111–112, 119 | I, R9 and K1. Use inline version and support, visible trust warning, independent choices, physical-layer facts and remembered preferred layer. |
+| 11 as amended by 28, 36 as amended by 48 and 56, 52, 57, 61–62, 71, 73–78 | R and I. Keep accurate outcome, affected scope, appropriate marks, current page and Info focus. |
+| 06, 31, 38, 50–51, 68, 72, 73 | M. Preserve existing installed actions and scoped targets. Apply only to reachable retained routes. |
+
+Keep the remainder of the approved interaction record with its owning roadmap phase. No new user-visible choice is delegated to the executor. Use the typed paths for actual effects. Reuse existing research for differences from upstream.
+
+## Source audit
+
+| Source | ID | Feature or constraint | Plan | Status | Notes |
+| --- | --- | --- | --- | --- | --- |
+| GOAL | 1 | Install a real local plugin and continue in Pi | 01, 03, 04, 05 | COVERED | I1–I10, R1 |
+| REQ | PBN-01 | Both aliases, empty guidance | 03 | COVERED | E1–E5 |
+| REQ | PBN-02 | Argument priority and output modes | 01 | COVERED | A1–A6 |
+| REQ | PBC-01 | Addable offers and distinct scoped records | 03, 04 | COVERED | C1–C4, I7 |
+| REQ | PBC-06 | Inert metadata, measured cells and raw identity | 03, 04 | COVERED | C5–C7 |
+| REQ | PBO-01 | Exactly one action, truthful result and refresh | 01, 04 | COVERED | R1–R10 |
+| REQ | PBO-07 | Pi retains input through exit, interrupt and reload | 01, 03, 04 | COVERED | K1–K9 |
+| REQ | PBL-02 | Targets, overrides, second scope and companions | 04 | COVERED | I1–I10 |
+| REQ | PBV-01 | Pinned differential replay | 02, 03, 05 | COVERED | V1–V2 |
+| REQ | PBV-02 | Public cases and red proofs | 01, 03, 04, 05 | COVERED | V3 |
+| RESEARCH | Admission and lifecycle | Existing router, generation, overlay, epochs, disposal | 01, 03, 04 | COVERED | A, E, K |
+| RESEARCH | Catalog and offer | Two cached reads, offline Info, physical layers, trust and safe IDs | 03, 04 | COVERED | C and I |
+| RESEARCH | Result | Local capture, ordered structured and raw notices, locked real operation | 01, 04 | COVERED | R |
+| RESEARCH | Replay | Separate launches, immutable tree, differential controls, no product dependency | 02, 05 | COVERED | V |
+| RESEARCH | Validation and stack | No new dependencies, isolated tests, paired coverage, dual profiles, combined gates | 01–05 | COVERED | Execution rules |
+| CONTEXT | D-PBT-01 | Approved interaction and typed defaults | 01, 03, 04 | COVERED | Manifest mapping |
+| CONTEXT | D-PBT-02 | Independent UI and behavioral evidence | 01–05 | COVERED | V and named cases |
+| CONTEXT | Session, Evidence | Await registered handlers and isolate paired fixtures | 01, 02, 04, 05 | COVERED | R and V |
+
+## Probe record
+
+The 23 probe rows map to 21 explicit edge criteria in plan truths and two flagged assumptions. PBN-02, PBO-01, PBL-02 and PBV-02 each cover adjacency, empty and ordering. PBC-01 and PBC-06 each cover empty and encoding. PBV-01 covers boundary, adjacency, empty, ordering and precision.
+
+- **Flagged unresolved assumption, PBN-01, unclassified.** The probe supplied no edge family. Exercise both aliases, empty/partial catalogs and repeated entry via E1–E5. Review any uncategorized behavior at verification.
+- **Flagged unresolved assumption, PBO-07, unclassified.** The probe supplied no edge family. Exercise late work, interruptions, disposal and restored editor via K1–K9. Check host limitations explicitly.
+
+The prohibition review keeps product-specific safety and disclosure constraints in the plans. They remain flagged unverified judgment items until reviewed. Standard injection, path traversal and terminal-control risks belong to `$gsd-secure-phase`, the STRIDE rows and ESLint. No invented check descriptors.

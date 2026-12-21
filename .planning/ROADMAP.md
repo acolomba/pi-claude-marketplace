@@ -54,6 +54,12 @@ Pi in control of the terminal and preserve the project's offline, output,
 trust, locking, containment, atomic write and recovery rules. Production
 must run without `.planning/`.
 
+Hide unfinished controls, including shortcuts and hints. Track each temporary
+difference against the pinned prototype in the [control inventory](phases/01-persistent-browser-and-first-install/01-CASES.md#controls-that-span-phases).
+Each phase must retire the differences it owns, verify the restored interactions
+and carry forward remaining differences. No temporary differences may survive
+the final comparison.
+
 Phase 1 establishes both forms of evidence. Each phase must extend them
 to every branch it delivers before that phase can pass.
 
@@ -100,8 +106,24 @@ no cases unmapped at milestone close.
   4. Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks.
   5. Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario.
 
-**Plans**: TBD
+**Plans**: 5 plans in 4 waves
 **UI hint**: yes
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — Run a real install inside the open Pi browser and preserve command refusals.
+- [ ] 01-02-PLAN.md — Drive isolated Pi terminals and detect differences from the pinned prototype.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-03-PLAN.md — Open Browse and Installed with scoped, safe rows and move the picker tests to the new routes.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-04-PLAN.md — Verify scope and layer choices, retained overrides, real outcomes and cleanup.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 01-05-PLAN.md — Compare all delivered interactions, audit public scenarios and update browser instructions.
+
+The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md) links decisions, scenarios and prototype journeys.
 
 ### Phase 2: Search and Navigation
 

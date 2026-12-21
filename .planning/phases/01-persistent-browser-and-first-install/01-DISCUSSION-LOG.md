@@ -6,7 +6,17 @@
 **Phase:** 1-Persistent Browser and First Install
 **Areas discussed:** Session, evidence
 
-The user approved the prototype and the acceptance contract before autonomous execution. No new preference questions arose.
+The user approved the prototype and the acceptance contract before autonomous execution. The plan review identified a staging decision.
+
+## Interim controls
+
+| Option | Selected |
+| --- | --- |
+| Hide unfinished controls and track temporary differences until delivery | Yes |
+| Bring all affected functionality forward | No |
+| Show disabled controls | No |
+
+The user chose to hide unfinished controls and track each difference until the phase lands. The complete prototype remains the final target.
 
 ## Decided autonomously
 

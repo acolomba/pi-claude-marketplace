@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-Open an empty or populated browser in Pi. Browse offline offers, distinguish scoped installations and install one local plugin into a chosen scope and layer. Return to the updated browser. Keep both invocation forms and all refusal paths. Establish independent visual and behavioral verification.
+Open an empty or populated browser in Pi. Browse offline offers, distinguish scoped installations and install one local plugin into a chosen scope and layer. Return to the updated browser. Keep both invocation forms and all refusal paths. Project decisions D-PBT-01 and D-PBT-02 govern the interaction and its verification. Establish independent visual and behavioral verification.
 
 </domain>
 
@@ -14,8 +14,9 @@ Open an empty or populated browser in Pi. Browse offline offers, distinguish sco
 ## Implementation Decisions
 
 ### Browser behavior
-- D-PBT-01 adopts the interaction in spike 029 through TUI-S119. Show the offer inline, keep the trust warning visible and separate scope from Base or Local. Preserve existing typed defaults.
-- D-PBT-02 requires comparison to the independent a0b0e3cbf prototype and regression-sensitive Cucumber scenarios for every functional branch. The comparison contract lives in REQUIREMENTS.md.
+- Hide unfinished controls and track differences against the original frames until each owning phase lands. The user approved this staging rule on 2026-12-20. Apply the control inventory in 01-CASES.md.
+- Use the approved interaction in spike 029 through TUI-S119. Show the offer inline, keep the trust warning visible and separate scope from Base or Local. Preserve existing typed defaults.
+- Require comparison to the independent a0b0e3cbf prototype and regression-sensitive Cucumber scenarios for every functional branch. The comparison contract lives in REQUIREMENTS.md.
 - Reuse the upstream comparison and Pi differences recorded in spike 029 on 2026-12-17. High confidence in the interaction chosen by the user. No changes to Claude plugin semantics or new persistent formats.
 
 ### Decided autonomously
