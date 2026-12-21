@@ -99,6 +99,7 @@ import type {
   ToolCallEventResult,
   ToolExecutionUpdateEvent,
   ToolResultEvent,
+  ToolResultEventResult,
 } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Notification } from "./edge/notification-boundary.ts";
 import type {
@@ -151,6 +152,11 @@ type CommandInvocationListener = (
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
 
+type SkillReadListener = (
+  event: ToolResultEvent,
+  ctx: ExtensionContext,
+) => Promise<ToolResultEventResult | undefined> | undefined;
+
 /** The typed refusal's input listener, which Pi awaits. */
 type TypedRefusalInputListener = (
   event: InputEvent,
@@ -190,6 +196,7 @@ interface LoadedExtension {
   readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
   readonly commandInvocation: CommandInvocationListener;
+  readonly skillRead: { readonly value: SkillReadListener | undefined };
   readonly tools: readonly (ToolRegistration | undefined)[];
   readonly ctx: ExtensionCommandContext;
   readonly notifications: readonly Notification[];
@@ -734,8 +741,9 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const skillReadListener = It.willCapture<SkillReadListener>("skill read fill");
   when(() => {
-    pi.on("tool_result", It.willCapture<EventListener<ToolResultEvent>>("skill read fill"));
+    pi.on("tool_result", skillReadListener);
   })
     .thenReturn()
     .times(1);
@@ -829,6 +837,7 @@ async function loadExtension(
     runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
+    skillRead: skillReadListener,
     tools: [firstTool.value, secondTool.value],
     ctx: boundary.ctx,
     notifications: boundary.notifications,
@@ -1039,7 +1048,7 @@ function hookContext(cwd: string, sessionId: string): ExtensionContext {
 }
 
 /** Seed one enabled project plugin whose PreToolUse hook denies Bash. */
-async function seedBlockingHookPlugin(cwd: string): Promise<void> {
+async function seedBlockingHookPlugin(cwd: string, skills: readonly string[] = []): Promise<void> {
   const extensionRoot = path.join(cwd, ".pi", "pi-claude-marketplace");
   const marketplaceRoot = path.join(cwd, "hook-marketplace");
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hook-owner");
@@ -1083,7 +1092,7 @@ async function seedBlockingHookPlugin(cwd: string): Promise<void> {
               resolvedSource: pluginRoot,
               compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
               resources: {
-                skills: [],
+                skills,
                 prompts: [],
                 agents: [],
                 mcpServers: [],
@@ -3280,6 +3289,91 @@ const WRITE_TOOL_CALL: ToolCallEvent = {
   toolName: "write",
   input: { path: "notes.txt", content: "changed" },
 };
+
+for (const { label, child } of [
+  { label: "starts hooks in the parent", child: undefined },
+  { label: "starts no hooks in a pi-subagents child", child: "1" },
+]) {
+  test(`D-RG10-01: a staged skill read ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "child-skill-hooks");
+    setEnvForCase(t, { PI_SUBAGENT_CHILD: child });
+    const skill = "hook-owner-review";
+    await seedBlockingHookPlugin(cwd, [skill]);
+    const file = path.join(
+      cwd,
+      ".pi",
+      "pi-claude-marketplace",
+      "resources",
+      "skills",
+      skill,
+      "SKILL.md",
+    );
+    const hooks = { PreToolUse: [{ hooks: [{ command: "true", type: "command" }] }] };
+    const record = {
+      names: ["hook-owner:review"],
+      pluginRoot: path.join(cwd, "hook-marketplace", "plugins", "hook-owner"),
+      pluginData: path.join(cwd, "data"),
+      hooks,
+    };
+    const text = `---\nname: ${skill}\npi-claude-marketplace: ${JSON.stringify(record)}\n---\nReview.`;
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
+    const { pi, skillRead, bridgeSessionStart, verifyBoundary } = await loadExtension(0, 0);
+    const ctx = hookContext(cwd, "skill-session");
+    await bridgeSessionStart({ type: "session_start", reason: "startup" }, ctx);
+    when(() => pi.getCommands())
+      .thenReturn([
+        {
+          name: `skill:${skill}`,
+          source: "skill",
+          sourceInfo: { path: file, source: "extension", scope: "temporary", origin: "top-level" },
+        },
+      ])
+      .times(1);
+    when(() => pi.getThinkingLevel())
+      .thenReturn("high")
+      .times(1);
+    const listener = skillRead.value;
+    assert.ok(listener !== undefined, "the factory registered no skill read listener");
+    const entry = It.willCapture("skill hook start");
+    when(() => {
+      pi.appendEntry("claude-skill-hooks", entry);
+    })
+      .thenReturn()
+      .atMost(1);
+
+    // act
+    await listener(
+      {
+        type: "tool_result",
+        toolCallId: "read-skill",
+        toolName: "read",
+        input: { path: file },
+        content: [{ type: "text", text }],
+        isError: false,
+        details: undefined,
+      },
+      ctx,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      entry.value,
+      child === "1"
+        ? undefined
+        : {
+            kind: "started",
+            scope: "project",
+            marketplace: "hooks",
+            plugin: "hook-owner",
+            skill,
+            digest: createHash("sha256").update(JSON.stringify(hooks)).digest("hex"),
+          },
+    );
+    verifyBoundary();
+  });
+}
 
 for (const { label, child, outcome } of [
   { label: "a factory outside a pi-subagents child ignores", child: undefined, outcome: undefined },
