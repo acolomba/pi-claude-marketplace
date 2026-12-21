@@ -109,6 +109,24 @@ Feature: Hook HTTP settings
       Then the project file "marker" has the text "" after a tool hook
       Then the http hook server has received no requests
 
+    Scenario: A broken link to a policy file stops HTTP hooks
+      Given pi runs with the scripted model
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user's local config links to a missing file
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the user sees this http hook refusal:
+        """
+        PreToolUse:Bash hook error: HTTP hook blocked: cannot read user claude-plugins.local.json
+        """
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+
     Scenario: An unreadable HTTP setting stops the next request
       Given pi runs with the scripted model
       Given the marketplace "fixtures" is added to the user scope

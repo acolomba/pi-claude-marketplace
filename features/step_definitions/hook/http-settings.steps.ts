@@ -1,6 +1,7 @@
 /** @fileoverview HTTP hook policies in the scenario's configs and their refusal notices, proxy and request guards. */
 
 import assert from "node:assert/strict";
+import { symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -166,6 +167,10 @@ Given(
     ]);
   },
 );
+
+Given("the user's local config links to a missing file", async function (this: ScenarioWorld) {
+  await symlink("missing.json", path.join(this.scopeRoot("user"), "claude-plugins.local.json"));
+});
 
 Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
   await assertInterceptorReady(this);

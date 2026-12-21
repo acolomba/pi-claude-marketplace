@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -895,6 +895,35 @@ describe("loadHttpHookLists", () => {
       urls: ["https://one/*", "https://one/*", "https://two/*"],
       envVars: ["API", "API", "KEY"],
     });
+  });
+
+  test("blocks HTTP hooks while a linked policy file is missing", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "http-link-");
+    const user = locationsFor("user", cwd);
+    const target = path.join(cwd, "policy.json");
+    const policy = '{"allowedHttpHookUrls":[],"httpHookAllowedEnvVars":[]}';
+    await writeFile(target, policy);
+    await symlink(target, user.localConfigJsonPath);
+
+    // act
+    const linked = await loadHttpHookLists(user, undefined);
+    await rm(target);
+    const broken = await loadHttpHookLists(user, undefined);
+    await writeFile(target, policy);
+    const restored = await loadHttpHookLists(user, undefined);
+    await rm(user.localConfigJsonPath);
+    const absent = await loadHttpHookLists(user, undefined);
+
+    // assert
+    assert.deepStrictEqual(linked, { status: "read", urls: [], envVars: [] });
+    assert.deepStrictEqual(broken, {
+      status: "unreadable",
+      scope: "user",
+      file: "claude-plugins.local.json",
+    });
+    assert.deepStrictEqual(restored, { status: "read", urls: [], envVars: [] });
+    assert.deepStrictEqual(absent, { status: "read" });
   });
 
   test("distinguishes missing lists from newly saved empty lists", async (t) => {
