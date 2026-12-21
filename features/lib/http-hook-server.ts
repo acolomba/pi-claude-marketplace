@@ -12,6 +12,7 @@ export type ResponseScript =
   | {
       readonly status: number;
       readonly body: string;
+      readonly contentType?: string;
       readonly location?: string;
     };
 
@@ -46,7 +47,9 @@ function respond(response: ServerResponse, reply: ResponseScript | undefined): v
     response.setHeader("Location", reply.location);
   }
 
-  response.writeHead(reply?.status ?? 404, { "Content-Type": "application/json" });
+  response.writeHead(reply?.status ?? 404, {
+    "Content-Type": reply?.contentType ?? "application/json",
+  });
   response.end(reply?.body);
 }
 
