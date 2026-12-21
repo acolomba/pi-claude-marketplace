@@ -132,6 +132,8 @@ const keys = {
   Down: { name: "Down", text: "\x1b[B" },
   Right: { name: "Right", text: "\x1b[C" },
   Left: { name: "Left", text: "\x1b[D" },
+  Tab: { name: "Tab", text: "\t" },
+  "Shift+Tab": { name: "Shift+Tab", text: "\x1b[Z" },
   Home: { name: "Home", text: "\x1b[H" },
   End: { name: "End", text: "\x1b[F" },
   Space: { name: "Space", text: " " },
@@ -154,6 +156,18 @@ function route(id, fixture, sequence, productionOnly) {
 
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
+
+function cancelRemoval(id, choices) {
+  const question = route(
+    id,
+    twins,
+    "X I Enter End Up Enter Enter",
+    "Compare both scopes' declarations and staged files and the saved Project notes.txt after exit",
+  );
+  question.events.push(...choices, keys.Enter, back, back, exit);
+  return question;
+}
+
 const inspectBoth = "X I Enter Back Down Enter Back";
 const chooseLocal = "Home Right End ";
 const result = "Enter Back I Exit";
@@ -355,6 +369,15 @@ cases.push(
   route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
   route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
   route("M3-orphan", dependent, "X I Enter End Up Enter Enter Enter Enter Right Enter Exit"),
+  cancelRemoval("M3-left", [{ ...keys.Left, unchanged: true }]),
+  cancelRemoval("M3-arrows", [
+    keys.Right,
+    { ...keys.Right, unchanged: true },
+    keys.Left,
+    { ...keys.Left, unchanged: true },
+  ]),
+  cancelRemoval("M3-tab", [keys.Tab, keys.Tab]),
+  cancelRemoval("M3-reverse", [keys["Shift+Tab"], keys["Shift+Tab"]]),
 );
 
 const viewports = [
@@ -821,6 +844,26 @@ const branches = [
     "uninstall",
     "Removing a plugin leaves its unused dependency installed as promised",
     [["M3-orphan", [], 16, "pruned dependency"]],
+  ],
+  [
+    "uninstall",
+    "Left keeps Cancel selected at the removal question",
+    [["M3-left", [], 21, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Repeated arrows select a fixed removal choice",
+    [["M3-arrows", [], 27, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Tab alternates between the removal choices",
+    [["M3-tab", [], 23, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Shift Tab alternates between the removal choices",
+    [["M3-reverse", [], 23, "write on cancel"]],
   ],
 ];
 

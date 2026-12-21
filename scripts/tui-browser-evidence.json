@@ -78,6 +78,10 @@
   ["M3","adapter","d4ee28fe1bb6d07a79a1abfe68332f3e3e4455fe975865f21122aa1f053d0101",17,"the config and installation record bytes of the project scope are unchanged","write on cancel","config.steps.ts:275",17],
   ["M3-confirm","adapter","f2d604ad22ce90d4445976023e85b70ddab4bad8d7cefb6103e30c75f4f6554d",11,"the installation record of the user scope holds these plugins:","lost sibling","plugin/installation.steps.ts:526",12],
   ["M3-orphan","adapter","da6f6e5e43892e84611fc8280430b2ff798f4f0811ac5e8fd118f9ec22d00799",16,"the installation record of the project scope holds these plugins:","pruned dependency","plugin/installation.steps.ts:526",22],
+  ["M3-left","adapter","c342f993ffa878ec1b0a16571e72947655b180ed89bc6bd7fe149c517c6024c7",21,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:373",22],
+  ["M3-arrows","adapter","b56f735aed4b125fd02d7f3bccc9d8bd528c4ca1ed734f6b8e9b8f6964148863",27,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:373",28],
+  ["M3-tab","adapter","e3b2d8d37cfa44c209830648d2dc02516b032014fd66c7f36730da4a5532122c",23,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:373",24],
+  ["M3-reverse","adapter","59141557729fdbbe9857ec051443df929a0cd0ae3c06e10a3b2af057389b05b5",23,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:373",24],
   ["R6","builtin","8bb03d22547a96f74740907fb627cc4c9e748075690b071d6d7273cee6100ef5",8,"the browser reports \"Install failed for app\" and \"EISDIR\" without reload","lost result","plugin/picker.steps.ts:369",14],
   ["I10","builtin","86a875539e272f06ef39f03c11f4339e11779238d6f8c633e7e2cc71d9168cd7",16,"the browser saves the stub server for the active mcp implementation","absent server","plugin/picker.steps.ts:307",17]
 ]

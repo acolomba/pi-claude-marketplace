@@ -145,8 +145,8 @@ async function send(tui, input, unchanged = false) {
     tui.typeText(input.text);
   }
 
-  // A key release can be consumed by Pi without a repaint. The next
-  // snapshot must still match the preceding frame on each side.
+  // Pi may skip a repaint after a release or a repeated arrow.
+  // Compare that snapshot with the preceding frame on each side.
   if (!unchanged) {
     // A quiet PTY can still be waiting for file I/O. Ignore progress only
     // in the feedback slot. The same text can be a real plugin description.
@@ -1128,6 +1128,10 @@ const lengths = {
   M3: 11,
   "M3-confirm": 10,
   "M3-orphan": 12,
+  "M3-left": 12,
+  "M3-arrows": 15,
+  "M3-tab": 13,
+  "M3-reverse": 13,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -1150,6 +1154,48 @@ function cellId(scenario) {
   ].join("-");
 }
 
+// Independently pin the choices between the preview and the return to the form.
+// Each fixed selection has a separate input and a decisive key immediately after it.
+const removalKeys = new Map([
+  ["M3-left", [["\x1b[D", true]]],
+  [
+    "M3-arrows",
+    [
+      ["\x1b[C", false],
+      ["\x1b[C", true],
+      ["\x1b[D", false],
+      ["\x1b[D", true],
+    ],
+  ],
+  [
+    "M3-tab",
+    [
+      ["\t", false],
+      ["\t", false],
+    ],
+  ],
+  [
+    "M3-reverse",
+    [
+      ["\x1b[Z", false],
+      ["\x1b[Z", false],
+    ],
+  ],
+]);
+
+function checkRoute({ id, events }) {
+  assert.equal(events.length, lengths[id], "missing transition in " + id);
+  assert.ok(events[0].open, "missing browser entry");
+  const choices = removalKeys.get(id);
+  if (choices) {
+    assert.deepEqual(
+      events.slice(7).map((step) => [step.text, !!step.unchanged]),
+      [...choices, ["\r", false], ["\x1b", false], ["\x1b", false], ["\x1b", false]],
+      "wrong removal keys in " + id,
+    );
+  }
+}
+
 function checkMatrix(inventory, matrix) {
   assert.deepEqual(
     inventory.map((c) => c.id).sort(),
@@ -1158,9 +1204,8 @@ function checkMatrix(inventory, matrix) {
   );
   const required = [];
   for (const scenario of inventory) {
-    const { id, events } = scenario;
-    assert.equal(events.length, lengths[id], "missing transition in " + id);
-    assert.ok(events[0].open, "missing browser entry");
+    checkRoute(scenario);
+    const { id } = scenario;
     if (!id.startsWith("K4-")) {
       required.push(id + "-120x40-dark-color");
     }
@@ -1622,6 +1667,22 @@ if (mode === "--negative") {
       () => checkMatrix(cases, matrix.with(0, { ...matrix[0], events: matrix[0].events.slice(1) })),
       /missing transition/,
     );
+  });
+  test("a repeated arrow preserves every cell until a distinct action", () => {
+    const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    const index = cases.findIndex(({ id }) => id === "M3-arrows");
+    const scenario = cases[index];
+    const repeat = scenario.events[8];
+    const wrong = scenario.events.with(8, { ...repeat, text: "\x1b[D" });
+    assert.throws(
+      () => checkMatrix(cases.with(index, { ...scenario, events: wrong }), matrix),
+      /wrong removal keys/,
+    );
+    const selected = { normalized: { columns: 1, rows: [{ cells: [["U", 1, "Inverse"]] }] } };
+    const plain = { normalized: { columns: 1, rows: [{ cells: [["U", 1, ""]] }] } };
+    assert.equal(checkMovement(selected, selected, repeat), undefined);
+    assert.equal(checkMovement(plain, selected, repeat).changed.kind, "cell");
+    assert.equal(checkMovement(selected, selected, scenario.events[9]).kind, "stale frame");
   });
   test("removal keys require each scoped target and an unchecked result", () => {
     const form = [
