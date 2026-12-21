@@ -54,7 +54,7 @@ async function openPickerInTerminal(
   const tui = existing ?? (await world.startTuiSession("none", columns));
   if (existing !== undefined && columns !== undefined) {
     const snapshot = await tui.snapshot();
-    await tui.resize(columns, snapshot.rows);
+    await tui.resize(columns, snapshot.rows, { waitForRedraw: true });
   }
 
   await openPicker(tui, expandTokens(command, world.tokens));
@@ -179,17 +179,13 @@ Then(
   },
 );
 
-Then(
-  "the plugin browser shows these rows:",
-  async function (this: ScenarioWorld, expected: string) {
-    const tui = this.requireTuiSession();
-    await tui.waitForQuiet(250, 20000);
-    assert.deepStrictEqual(
-      currentPickerScreen(tui).map((line) => projectTokens("", line, this.tokens)),
-      expected.replaceAll("\\u2013", "\u2013").split("\n"),
-    );
-  },
-);
+Then("the plugin browser shows these rows:", function (this: ScenarioWorld, expected: string) {
+  const tui = this.requireTuiSession();
+  assert.deepStrictEqual(
+    currentPickerScreen(tui).map((line) => projectTokens("", line, this.tokens)),
+    expected.replaceAll("\\u2013", "\u2013").split("\n"),
+  );
+});
 
 Then("the result identifies the browse invocation", function (this: ScenarioWorld) {
   browseInvocation(this);
@@ -243,9 +239,8 @@ When(
 
 Then(
   "the browser shows the resize message for {int} columns and {int} rows",
-  async function (this: ScenarioWorld, columns: number, rows: number) {
+  function (this: ScenarioWorld, columns: number, rows: number) {
     const tui = this.requireTuiSession();
-    await tui.waitForQuiet(250, 20000);
     assert.deepStrictEqual(
       tui
         .screenLines()
@@ -288,7 +283,6 @@ Then(
   "the browser shows its {word} header and the {string} description",
   async function (this: ScenarioWorld, layout: string, description: string) {
     const tui = this.requireTuiSession();
-    await tui.waitForQuiet(250, 20000);
     const { columns, lines } = await tui.snapshot();
     const compact = layout === "compact";
     assert.equal(columns, compact ? 79 : 80);
@@ -368,9 +362,8 @@ Then(
 
 Then(
   "the browser reports {string} and {string} {word} reload",
-  async function (this: PickerWorld, result: string, detail: string, mode: string) {
+  function (this: PickerWorld, result: string, detail: string, mode: string) {
     const tui = this.requireTuiSession();
-    await tui.waitForQuiet(250, 20000);
     const lines = currentPickerScreen(tui);
     const text = lines.join(" ");
     assert.equal(text.split(result).length, 2, text);
@@ -399,7 +392,6 @@ When("the user reloads the closed browser's terminal", async function (this: Pic
   const tui = this.requireTuiSession();
   checkPickerClosed(tui);
   await tui.reload();
-  await tui.waitForQuiet(250, 20000);
 });
 
 When(

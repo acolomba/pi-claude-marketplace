@@ -6,9 +6,15 @@ import { constants } from "node:fs";
 import { open, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
-import type { PiTuiSession } from "./pi-tui.ts";
+import { hasTuiFrame, type PiTuiSession } from "./pi-tui.ts";
+
+/** The terminal operations needed to drive the browser one frame at a time. */
+export type PickerTerminal = Pick<
+  PiTuiSession,
+  "markOutput" | "typeText" | "waitForScreen" | "screenLines"
+>;
 
 const deadline = 20_000;
 const keys = {
@@ -36,27 +42,62 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
     .filter(Boolean);
 }
 
-async function send(tui: PiTuiSession, input: string): Promise<void> {
+// Only the feedback row above the three footer rows reports progress.
+// A plugin description can also say "Working…".
+function isWorking(lines: readonly string[]): boolean {
+  return lines.at(-4)?.trim() === "Working…";
+}
+
+function readyBrowser(lines: readonly string[]): boolean {
+  return isBrowser(lines) && !isWorking(lines);
+}
+
+function isEditor(lines: readonly string[]): boolean {
+  return !isBrowser(lines) && lines.some((line) => /^─+$/u.test(line));
+}
+
+async function send(
+  tui: PickerTerminal,
+  input: string,
+  description: string,
+  ready: (lines: readonly string[]) => boolean,
+): Promise<void> {
   const mark = tui.markOutput();
   tui.typeText(input);
   await tui.waitForScreen(
-    (lines) => tui.markOutput() > mark && !lines.some((line) => line.trim() === "Working…"),
+    (lines, output) => hasTuiFrame(output, mark) && ready(lines),
     deadline,
-    "browser response",
+    description,
   );
-  await tui.waitForQuiet(250, deadline);
 }
 
-/** Wait for Pi to process the command before asserting on the overlay. */
-export async function openPicker(tui: PiTuiSession, command: string): Promise<void> {
-  await send(tui, command + "\r");
-  currentPickerScreen(tui);
+/** Waits for the browser even if Pi redraws the editor while it loads. */
+export async function openPicker(tui: PickerTerminal, command: string): Promise<void> {
+  await send(tui, command + "\r", "plugin browser opening", readyBrowser);
 }
 
-/** Sends a single key. Escape goes back one level. */
-export async function pressPickerKey(tui: PiTuiSession, key: string): Promise<void> {
+// Enter has no target on an empty tab. The removal prompt shows the
+// selected button in reverse video, so moving focus leaves the text intact.
+function canKeepText(key: string, lines: readonly string[]): boolean {
+  const footer = lines.at(-1) ?? "";
+  if (key === "Enter") {
+    return footer.includes("Esc close") && !lines.some((line) => line.trim().startsWith("❯ "));
+  }
+
+  return (key === "Left" || key === "Right") && footer.includes("Tab/←→ choose");
+}
+
+/** Waits for a browser redraw or a return to the editor after a key. */
+export async function pressPickerKey(tui: PickerTerminal, key: string): Promise<void> {
   assert.ok(Object.hasOwn(keys, key), key);
-  await send(tui, keys[key as keyof typeof keys]);
+  const before = tui.screenLines();
+  await send(tui, keys[key as keyof typeof keys], "plugin browser after " + key, (lines) => {
+    if (key === "Ctrl+C" || (key === "Escape" && !isBrowser(lines))) {
+      return isEditor(lines);
+    }
+
+    return readyBrowser(lines) && (!isDeepStrictEqual(lines, before) || canKeepText(key, before));
+  });
 }
 
 /** The same monotonic microsecond clock as Node's filesystem trace. */
@@ -132,7 +173,7 @@ export function checkPickerClosed(tui: PiTuiSession): void {
   );
 }
 
-/** Pi may discard the report before requesting any redraw. */
+/** Observes ignored input for a bounded interval because Pi can discard it without a redraw. */
 export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promise<void> {
   tui.typeText(input);
   await tui.waitForQuiet(300, deadline);
@@ -149,6 +190,7 @@ export async function holdPickerRead(
   const pipe = file + ".browser-pipe";
   await promisify(execFile)("mkfifo", [pipe]);
   await rename(pipe, file);
+  const mark = tui.markOutput();
   tui.typeText(keys);
   const until = Date.now() + 7000;
   for (;;) {
@@ -169,7 +211,7 @@ export async function holdPickerRead(
       await rename(pipe, file);
       try {
         await tui.waitForScreen(
-          (lines) => lines.some((line) => line.trim() === "Working…"),
+          (lines, output) => hasTuiFrame(output, mark) && isBrowser(lines) && isWorking(lines),
           deadline,
           "pending browser read",
         );
@@ -203,11 +245,10 @@ export async function holdPickerRead(
 }
 
 /** Waits for settlement or dismissal, without counting terminal paints. */
-export async function waitForPickerSettlement(tui: PiTuiSession): Promise<void> {
+export async function waitForPickerSettlement(tui: PickerTerminal): Promise<void> {
   await tui.waitForScreen(
-    (lines) => !lines.some((line) => line.trim() === "Working…"),
+    (lines, output) => hasTuiFrame(output, 0) && (readyBrowser(lines) || isEditor(lines)),
     deadline,
     "browser settlement",
   );
-  await tui.waitForQuiet(250, deadline);
 }

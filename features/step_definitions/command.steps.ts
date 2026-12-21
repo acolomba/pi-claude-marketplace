@@ -189,7 +189,7 @@ When(
 When(
   "the user resizes pi's terminal to {int} columns and {int} rows",
   async function (this: ScenarioWorld, columns: number, rows: number) {
-    await this.requireTuiSession().resize(columns, rows);
+    await this.requireTuiSession().resize(columns, rows, { waitForRedraw: true });
   },
 );
 
