@@ -325,7 +325,7 @@ test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
   runtime.recordRunStart(true);
   const afterTurn = runtime.getRoutingBucket("SessionEnd");
   const otherSession = other.getRoutingBucket("SessionEnd");
-  runtime.resetSessionTurn();
+  runtime.startSession({ getSessionId: () => "next" }, "new");
 
   // assert
   assert.deepStrictEqual(afterRewake, [first, last]);
@@ -334,6 +334,46 @@ test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), [first, last]);
   assert.deepStrictEqual(otherSession, [first, last]);
   assert.deepStrictEqual(other.routingTableEntries().get("SessionEnd"), entries);
+});
+
+test("only the same live session can claim a turn once after reload", () => {
+  // arrange
+  const first = createHooksRuntime();
+  const next = createHooksRuntime();
+  let id = "saved";
+  const manager = { getSessionId: () => id };
+  const remote: RoutingEntry = {
+    ...routingEntry("remote", 1),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
+  };
+  next.setRoutingBucket("SessionEnd", [remote]);
+  first.recordRunStart(false);
+  first.saveTurnForReload(manager);
+
+  // act
+  next.startSession({ ...manager }, "reload");
+  const other = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const same = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const repeated = next.getRoutingBucket("SessionEnd");
+  first.saveTurnForReload(manager);
+  next.startSession(manager, "resume");
+  const resumed = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const afterResume = next.getRoutingBucket("SessionEnd");
+  first.saveTurnForReload(manager);
+  id = "different";
+  next.startSession(manager, "reload");
+
+  // assert
+  assert.deepStrictEqual(other, []);
+  assert.deepStrictEqual(same, [remote]);
+  assert.deepStrictEqual(repeated, []);
+  assert.deepStrictEqual(resumed, []);
+  assert.deepStrictEqual(afterResume, []);
+  assert.deepStrictEqual(next.getRoutingBucket("SessionEnd"), []);
 });
 
 test("appends and drains pending prompt context once in arrival order (D-CF5-13)", () => {
