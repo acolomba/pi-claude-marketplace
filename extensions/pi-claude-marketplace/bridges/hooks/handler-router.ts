@@ -19,7 +19,7 @@ import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-reque
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { dispatchHookExec } from "./dispatch-exec.ts";
-import { dispatchHttpHook, type HttpPorts } from "./http-exec.ts";
+import { dispatchHttpHook, type HookInvocation, type HttpPorts } from "./http-exec.ts";
 
 import type { RunnableHandlerType } from "../../domain/components/hooks/handler-types.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
@@ -28,7 +28,7 @@ import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
 type HandlerExecutor = (
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -84,7 +84,7 @@ function isRunnable(type: string): type is RunnableHandlerType {
  * passes none.
  */
 export function routeHookHandler(
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,

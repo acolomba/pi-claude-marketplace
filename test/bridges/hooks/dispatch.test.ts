@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -26,6 +28,7 @@ import {
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type {
   CompositeDispatchEvent,
@@ -569,7 +572,113 @@ describe("matcherFiresOnClosedSetValue", () => {
   }
 });
 
+function httpEntries(claudeEvent: BucketAEvent, rawMatcher: string): RoutingEntry[] {
+  return ["one", "two"].map((pluginId, declarationIndex) => ({
+    ...createRoutingEntry({ pluginId, claudeEvent, rawMatcher, declarationIndex }),
+    handlerDecl: { type: "http", url: `http://local.test/${pluginId}` },
+  }));
+}
+
+function collectPolicyReads(reads: Promise<unknown>[]): HookExecutor {
+  return async (entry) => {
+    assert.ok(entry.readHttpLists);
+    const pending = entry.readHttpLists();
+    reads.push(pending);
+    await pending;
+    return { kind: "noop" };
+  };
+}
+
 describe("collectBucketOutcomes", () => {
+  test("shares one trusted read per event and preserves the routing entries", async (t) => {
+    // arrange
+    const { agentDir, cwd } = await createHermeticEnvironment(t, "dispatch-http-");
+    await mkdir(join(cwd, ".pi"));
+    await writeFile(
+      join(cwd, ".pi", "claude-plugins.json"),
+      '{"httpHookAllowedEnvVars":["TOKEN"]}',
+    );
+    const runtime = createHooksRuntime();
+    runtime.recordProjectTrust(cwd, true);
+    const entries = httpEntries("PreToolUse", "Bash");
+    const event = createToolCallEvent();
+    const context = createExtensionContext(cwd);
+    const reads: Promise<unknown>[] = [];
+    const execute = collectPolicyReads(reads);
+    function collect() {
+      return collectBucketOutcomes(
+        runtime,
+        entries,
+        event,
+        context,
+        undefined,
+        () => true,
+        execute,
+      );
+    }
+
+    // act
+    const outcomes = await collect();
+    await writeFile(join(agentDir, "claude-plugins.json"), '{"allowedHttpHookUrls":[]}');
+    await collect();
+
+    // assert
+    assert.strictEqual(outcomes[0]?.entry, entries[0]);
+    assert.deepStrictEqual(entries, httpEntries("PreToolUse", "Bash"));
+    assert.strictEqual(reads[0], reads[1]);
+    assert.strictEqual(reads[2], reads[3]);
+    assert.deepStrictEqual(await Promise.all(reads), [
+      { status: "read", envVars: ["TOKEN"] },
+      { status: "read", envVars: ["TOKEN"] },
+      { status: "read", envVars: ["TOKEN"], urls: [] },
+      { status: "read", envVars: ["TOKEN"], urls: [] },
+    ]);
+  });
+
+  test("skips HTTP settings for empty, command and unmatched buckets", async () => {
+    // arrange
+    const runtime = {
+      ...createHooksRuntime(),
+      isProjectTrusted: () => assert.fail("unexpected policy read"),
+    };
+    const context = createExtensionContext("/workspace/no-http");
+    const command = createRoutingEntry({
+      pluginId: "cmd",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const event = createToolCallEvent();
+    const execute: HookExecutor = (entry) => {
+      assert.strictEqual(entry, command);
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    // act
+    const empty = await collectBucketOutcomes(
+      runtime,
+      [],
+      event,
+      context,
+      undefined,
+      () => true,
+      execute,
+    );
+    const matched = await collectBucketOutcomes(
+      runtime,
+      [command, ...httpEntries("PreToolUse", "Edit")],
+      event,
+      context,
+      undefined,
+      (entry) => entry.rawMatcher === "Bash",
+      execute,
+    );
+
+    // assert
+    assert.deepStrictEqual(empty, []);
+    assert.deepStrictEqual(matched, [{ entry: command, result: { kind: "noop" } }]);
+  });
+
   test("preserves matching observation order and runs an async rewake entry through the executor", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -6769,6 +6878,30 @@ test("native edit runs a hook for each pair before replacing one batch", async (
       { oldText: "second", newText: "two" },
     ],
   });
+});
+
+test("shares settings across edit pairs and reads again for the result", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "dispatch-http-edit-");
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("PreToolUse", httpEntries("PreToolUse", "Edit"));
+  runtime.setRoutingBucket("PostToolUse", httpEntries("PostToolUse", "Edit"));
+  const reads: Promise<unknown>[] = [];
+  const execute = collectPolicyReads(reads);
+  const generation = runtime.currentGeneration();
+  const preflight = compositeHandlerFor(runtime, "PreToolUse", generation, undefined, execute);
+  const post = toolResultCompositeHandler(runtime, generation, undefined, execute);
+  const context = createExtensionContext(cwd);
+
+  // act
+  await preflight(createToolCallEvent("edit", EDIT_INPUT), context);
+  await post({ ...createToolResultEvent(false, "edit"), input: EDIT_INPUT }, context);
+
+  // assert
+  assert.strictEqual(reads.length, 8);
+  assert.strictEqual(new Set(reads.slice(0, 4)).size, 1);
+  assert.strictEqual(new Set(reads.slice(4)).size, 1);
+  assert.notStrictEqual(reads[0], reads[4]);
 });
 
 test("a native edit with one pair keeps the call's tool use id before and after the call", async () => {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -13,14 +15,23 @@ import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { requestHttpHook } from "../../../extensions/pi-claude-marketplace/platform/http-hook-request.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { makeCtx } from "../../platform/mock-pi.ts";
 
-import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSignal) {
-  const entry: RoutingEntry = {
+function dispatch(
+  url: string,
+  request: typeof requestHttpHook,
+  signal?: AbortSignal,
+  cwd = "/project",
+  runtime = createHooksRuntime(),
+  settings: Pick<HookInvocation, "readHttpLists"> & { scope?: HookInvocation["scope"] } = {},
+) {
+  const entry: HookInvocation = {
     scope: "user",
+    ...settings,
     marketplace: "example",
     pluginId: "policy",
     resolvedSource: asAbsolutePluginRoot("/plugins/policy"),
@@ -34,8 +45,8 @@ function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSi
     options: resolveOptions(undefined),
   };
   const ctx: ExtensionContext = {
-    ...makeCtx("/project").ctx,
-    sessionManager: SessionManager.inMemory("/project", { id: "session" }),
+    ...makeCtx(cwd).ctx,
+    sessionManager: SessionManager.inMemory(cwd, { id: "session" }),
     signal,
   };
   const execute = dispatchHttpHook({
@@ -49,8 +60,182 @@ function dispatch(url: string, request: typeof requestHttpHook, signal?: AbortSi
     toolCallId: "example-call",
     input: { command: "date" },
   };
-  return execute(entry, event, ctx, undefined, createHooksRuntime());
+  return execute(entry, event, ctx, undefined, runtime);
 }
+
+test("blocks a request when the user configuration is unreadable", async (t) => {
+  // arrange
+  const { agentDir } = await createHermeticEnvironment(t, "http-unreadable-");
+  await writeFile(join(agentDir, "claude-plugins.local.json"), "{secret");
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const decision = await dispatch("http://local.test/", () => assert.fail("unexpected request"));
+
+  // assert
+  const error = "HTTP hook blocked: cannot read user claude-plugins.local.json";
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
+test("checks the project configuration only while Pi trusts this directory", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "http-trust-");
+  await mkdir(join(cwd, ".pi"));
+  await writeFile(join(cwd, ".pi", "claude-plugins.json"), '{"httpHookAllowedEnvVars":false}');
+  const runtime = createHooksRuntime();
+  const url = "http://local.test/";
+
+  // act
+  const allowed = await dispatch(
+    url,
+    () => Promise.resolve({ status: 200, body: "{}" }),
+    undefined,
+    cwd,
+    runtime,
+  );
+  runtime.recordProjectTrust(cwd, true);
+  const blocked = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    cwd,
+    runtime,
+  );
+
+  // assert
+  assert.deepStrictEqual(allowed, { kind: "noop" });
+  assert.deepStrictEqual(blocked, {
+    kind: "noop",
+    failure: { kind: "http", error: "HTTP hook blocked: cannot read project claude-plugins.json" },
+  });
+});
+
+test("blocks every request when the URL list is empty", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-denied-");
+  await writeFile(join(agentDir, "claude-plugins.json"), '{"allowedHttpHookUrls":[]}');
+  await mkdir(join(cwd, ".pi"));
+  await writeFile(join(cwd, ".pi", "claude-plugins.json"), '{"allowedHttpHookUrls":["*"]}');
+  const diagnostics = captureDebugLog(t);
+  const url = "http://alice:pw@local.test/path?api_key=secret#private";
+
+  // act
+  const decision = await dispatch(url, () => assert.fail("unexpected request"), undefined, cwd);
+
+  // assert
+  const error =
+    "HTTP hook blocked: http://local.test/path does not match any pattern in allowedHttpHookUrls";
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
+test("skips a request when the hook generation changes during the settings read", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+  );
+
+  // act
+  runtime.advanceGeneration();
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("uses the list supplied by the dispatch", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      readHttpLists: () => Promise.resolve({ status: "read", urls: ["https://allowed.test/*"] }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "http",
+      error:
+        "HTTP hook blocked: http://local.test/ does not match any pattern in allowedHttpHookUrls",
+    },
+  });
+});
+
+test("ignores an untrusted project hook before reading settings", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      scope: "project",
+      readHttpLists: () => assert.fail("unexpected read"),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("drops a trusted project list if Pi revokes trust during the read", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust("/project", true);
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    runtime,
+    {
+      readHttpLists: () => Promise.resolve({ status: "read", urls: ["*"] }),
+    },
+  );
+
+  // act
+  runtime.recordProjectTrust("/project", false);
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("skips a request cancelled while reading settings", async () => {
+  // arrange
+  const controller = new AbortController();
+  const pending = dispatch(
+    "http://local.test/",
+    () => assert.fail("unexpected request"),
+    controller.signal,
+  );
+
+  // act
+  controller.abort();
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
 
 test("posts one translated tool call and returns the loopback denial", async (t) => {
   // arrange

@@ -31,6 +31,8 @@
 // does NOT appear in either marketplaces map) is a VALID merged result. The
 // merge does not abort or filter; reconcile soft-fails per-entry at apply time.
 
+import { basename } from "node:path";
+
 import {
   loadConfig,
   type ConfigLoadResult,
@@ -203,6 +205,53 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   const merged = mergeScopeConfigs(baseConfig, localConfig);
 
   return { merged, base, local };
+}
+
+/** D-RG11-02: a missing list leaves that setting unrestricted. */
+export type HttpHookLists =
+  | {
+      readonly status: "read";
+      readonly urls?: readonly string[];
+      readonly envVars?: readonly string[];
+    }
+  | { readonly status: "unreadable"; readonly scope: Scope; readonly file: string };
+
+function appendList(previous: string[] | undefined, added: string[] | undefined) {
+  return added === undefined ? previous : (previous ?? []).concat(added);
+}
+
+/** Reads both layers of each trusted scope. One invalid file blocks all HTTP hooks. */
+export async function loadHttpHookLists(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<HttpHookLists> {
+  let urls: string[] | undefined;
+  let envVars: string[] | undefined;
+  const scopes = trustedProject ? [user, trustedProject] : [user];
+  const layers = await Promise.all(
+    scopes.flatMap(({ scope, baseConfigJsonPath, localConfigJsonPath }) =>
+      [baseConfigJsonPath, localConfigJsonPath].map(async (path) => ({
+        scope,
+        layer: await loadConfig(path),
+      })),
+    ),
+  );
+  for (const { scope, layer } of layers) {
+    if (layer.status === "invalid") {
+      return { status: "unreadable", scope, file: basename(layer.filePath) };
+    }
+
+    if (layer.status === "valid") {
+      urls = appendList(urls, layer.config.allowedHttpHookUrls);
+      envVars = appendList(envVars, layer.config.httpHookAllowedEnvVars);
+    }
+  }
+
+  return {
+    status: "read",
+    ...(urls === undefined ? {} : { urls }),
+    ...(envVars === undefined ? {} : { envVars }),
+  };
 }
 
 /** AAP-04: one config file that can set `autoapply`, with its load result. */
