@@ -141,7 +141,7 @@ Plans:
 - [ ] 01-09-PLAN.md — Target the effective layer and report which declaration changed.
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 01-10-PLAN.md — Preserve warnings and disabled results. Resolve long-result navigation before implementing it.
+- [ ] 01-10-PLAN.md — Preserve warnings and disabled results. Open long results in full until Messages ships.
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 01-11-PLAN.md — Show the current blocked offer and prove late reads cannot replace it.
@@ -174,6 +174,8 @@ a fixed viewport as data grows. Measure full-set filtering and ranking
 separately. Repeat the same test for message histories when they arrive.
 
 ### Phase 3: Fetch, Messages and Reload
+
+Retire the temporary result view in D-PBT-05. Restore the two-row limit and “See Messages.” first for long results (TUI-S61).
 
 **Goal**: Users can inspect remote plugins, monitor work and recover without restarting Pi.
 **Depends on**: Phase 2
