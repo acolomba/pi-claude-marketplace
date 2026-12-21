@@ -699,3 +699,25 @@ Feature: Skill hooks
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | fresh     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Installing a plugin whose skill declares a hook pi cannot run needs --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event                | matcher |
+      | guard | PreSkillShellCommand |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | hint            |
+      | fixtures         | project           | demo@fixtures | demo | partially-available | unsupported hooks | partial-install |
+    Then the project scope has no installed plugins
+    When the user runs "/claude:plugin install demo@fixtures --scope project --partial"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |

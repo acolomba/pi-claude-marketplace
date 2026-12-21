@@ -474,7 +474,7 @@ function skillsFolderFirst(skillsDirs: readonly string[]): readonly string[] {
  */
 export async function discoverPluginSkills(input: {
   pluginName: string;
-  resolved: MaterializablePlugin;
+  resolved: Pick<MaterializablePlugin, "pluginRoot" | "componentPaths">;
 }): Promise<DiscoverPluginSkillsResult> {
   const { pluginName, resolved } = input;
 

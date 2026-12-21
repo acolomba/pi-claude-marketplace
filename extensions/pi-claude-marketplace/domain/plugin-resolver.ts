@@ -61,6 +61,7 @@ import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
 import { assertSafeName, isReservedRecordKey } from "./name.ts";
+import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parsePluginSource,
   type GitHubSource,
@@ -965,6 +966,10 @@ async function runStructuralStages(args: {
     await resolveHooks(
       { pluginRoot, entry, manifest, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
+    ),
+    await resolveSkillHooks(
+      { entry, pluginRoot, resolution: partial },
+      { readFileText: readFileTextOf(ctx) },
     ),
   );
 

@@ -247,6 +247,31 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 describe("resolveStrict", () => {
+  test("requires partial installation for a skill hook pi cannot run", async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(os.tmpdir(), "skill-hook-marketplace-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const guard = path.join(root, "local", "skills", "guard");
+    await mkdir(guard, { recursive: true });
+    await writeFile(
+      path.join(guard, "SKILL.md"),
+      "---\nhooks:\n  PreSkillShellCommand:\n    - hooks: [{type: command, command: check}]\n---\n",
+    );
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), {
+      marketplaceRoot: root,
+      marketplaceName: "third-party",
+      marketplaceSource: undefined,
+    });
+
+    // assert
+    assert.strictEqual(plugin.state, "partially-available");
+    assert.deepStrictEqual(plugin.supported, ["skills"]);
+    assert.deepStrictEqual(plugin.unsupported, ["hooks"]);
+    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "PreSkillShellCommand" }]);
+  });
+
   test("strict resolution rejects invalid dependencies in the selected manifest", async (t) => {
     // arrange
     const temporaryMarketplace = await mkdtemp(path.join(os.tmpdir(), "invalid-dependencies-"));

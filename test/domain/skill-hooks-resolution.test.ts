@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+
+import { resolveSkillHooks } from "../../extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts";
+
+import type { HooksResolution } from "../../extensions/pi-claude-marketplace/domain/hooks-resolution.ts";
+
+const readers = { readFileText: (file: string) => readFile(file, "utf8") };
+const command = { type: "command", command: "check", if: "Bash(git *)" };
+const groups = [{ hooks: [command] }];
+const unsupported = { PreSkillShellCommand: groups };
+
+async function guardSkill(t: TestContext, hooks: unknown) {
+  const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "skill-hooks-"));
+  t.after(() => rm(pluginRoot, { recursive: true, force: true }));
+  const guard = path.join(pluginRoot, "skills", "guard");
+  await mkdir(guard, { recursive: true });
+  await writeFile(path.join(guard, "SKILL.md"), `\uFEFF---\n${JSON.stringify({ hooks })}\n---\n`);
+  const resolution: HooksResolution = { supported: ["skills"], unsupported: [], notes: [] };
+  return {
+    entry: { name: "demo" },
+    pluginRoot,
+    resolution: Object.assign(resolution, {
+      componentPaths: { skills: ["skills"], commands: [], agents: [], workflows: [] },
+    }),
+  };
+}
+
+test("records an event that Claude Code runs from a skill and pi cannot run", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, unsupported);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
+  assert.deepStrictEqual(plugin.resolution.supported, ["skills"]);
+  assert.deepStrictEqual(plugin.resolution.droppedHooks, [
+    { kind: "event", event: "PreSkillShellCommand" },
+  ]);
+});
+
+test("keeps plugin drops and appends the skill's unsupported handler and invalid matcher", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PreToolUse: [
+      { hooks: [{ type: "prompt", prompt: "check" }] },
+      { matcher: "[", hooks: [command] },
+    ],
+  });
+  plugin.resolution.unsupported.push("hooks");
+  plugin.resolution.droppedHooks = [{ kind: "event", event: "PermissionRequest" }];
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
+  assert.deepStrictEqual(plugin.resolution.droppedHooks, [
+    { kind: "event", event: "PermissionRequest" },
+    { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "prompt" },
+    { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
+  ]);
+});
+
+test("appends type mismatches across skills without requiring partial installation", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PreCompact: [{ hooks: [{ type: "prompt", prompt: "check" }] }],
+  });
+  const second = path.join(plugin.pluginRoot, "skills", "second");
+  await mkdir(second);
+  await writeFile(
+    path.join(second, "SKILL.md"),
+    "---\nhooks:\n  SessionEnd:\n    - hooks: [{type: prompt, prompt: check}]\n---\n",
+  );
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution.unsupported, []);
+  assert.deepStrictEqual(plugin.resolution.hookTypeMismatches, [
+    { event: "PreCompact", matcher: "", handlerType: "prompt" },
+    { event: "SessionEnd", matcher: "", handlerType: "prompt" },
+  ]);
+});
+
+for (const { title, hooks } of [
+  { title: "an admitted hook", hooks: { PreToolUse: groups } },
+  { title: "an event never run from skills", hooks: { SessionStart: groups } },
+  { title: "an unknown event", hooks: { NotAnEvent: groups } },
+  { title: "a non-mapping", hooks: "invalid" },
+  { title: "no hooks", hooks: undefined },
+]) {
+  test(`leaves the resolution unchanged for ${title}`, async (t) => {
+    // arrange
+    const plugin = await guardSkill(t, hooks);
+    const before = structuredClone(plugin.resolution);
+
+    // act
+    const dirty = await resolveSkillHooks(plugin, readers);
+
+    // assert
+    assert.strictEqual(dirty, false);
+    assert.deepStrictEqual(plugin.resolution, before);
+  });
+}
+
+test("ignores a duplicate skill that loses to the conventional skills folder", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {});
+  const duplicate = path.join(plugin.pluginRoot, "more", "guard");
+  await mkdir(duplicate, { recursive: true });
+  await writeFile(
+    path.join(duplicate, "SKILL.md"),
+    `---\nhooks: ${JSON.stringify(unsupported)}\n---\n`,
+  );
+  plugin.resolution.componentPaths.skills.unshift("more");
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, before);
+});
+
+for (const { title, readFileText } of [
+  { title: "unreadable", readFileText: () => Promise.reject(new Error("unreadable")) },
+  { title: "malformed", readFileText: () => Promise.resolve("---\nhooks: [\n---\n") },
+]) {
+  test(`ignores a skill source that is ${title}`, async (t) => {
+    // arrange
+    const plugin = await guardSkill(t, unsupported);
+    const before = structuredClone(plugin.resolution);
+
+    // act
+    const dirty = await resolveSkillHooks(plugin, { readFileText });
+
+    // assert
+    assert.strictEqual(dirty, false);
+    assert.deepStrictEqual(plugin.resolution, before);
+  });
+}
