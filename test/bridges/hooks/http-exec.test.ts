@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -165,6 +166,85 @@ test("blocks every request when the URL list is empty", async (t) => {
   assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
 });
 
+function pendingPolicy(claudeEvent: HookInvocation["claudeEvent"] = "PreToolUse") {
+  const runtime = createHooksRuntime();
+  const caller = new AbortController();
+  let resolve: ((lists: { status: "read" }) => void) | undefined;
+  const promise = new Promise<{ status: "read" }>((done) => {
+    resolve = done;
+  });
+  assert.ok(resolve);
+  const settings = { promise, resolve };
+  const sent: string[] = [];
+  runtime.recordProjectTrust("/project", true);
+  const pending = dispatch(
+    "http://local.test/",
+    ({ url }) => {
+      sent.push(url.href);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    caller.signal,
+    "/project",
+    runtime,
+    { claudeEvent, readHttpLists: () => settings.promise },
+  );
+  return { pending, runtime, caller, settings, sent };
+}
+
+test("ends shutdown after 1500 ms even when the settings read stalls", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pending, settings, sent } = pendingPolicy("SessionEnd");
+
+  // act
+  t.mock.timers.tick(1500);
+  const decision = await Promise.race([pending, nextTurn("still pending")]);
+  settings.resolve({ status: "read" });
+  await settings.promise;
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+  assert.deepStrictEqual(sent, []);
+});
+
+test("uses the remaining shutdown time after reading settings", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const observed: boolean[] = [];
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    ({ signal }) => {
+      t.mock.timers.tick(499);
+      observed.push(signal.aborted);
+      t.mock.timers.tick(1);
+      observed.push(signal.aborted);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "SessionEnd",
+      readHttpLists: () => {
+        t.mock.timers.tick(1000);
+        return Promise.resolve({ status: "read" });
+      },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+  assert.deepStrictEqual(observed, [false, true]);
+});
+
 test("skips a request when the hook generation changes during the settings read", async () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -255,21 +335,19 @@ test("drops a trusted project list if Pi revokes trust during the read", async (
   assert.deepStrictEqual(decision, { kind: "noop" });
 });
 
-test("skips a request cancelled while reading settings", async () => {
+test("returns immediately when Pi cancels a stalled settings read", async () => {
   // arrange
-  const controller = new AbortController();
-  const pending = dispatch(
-    "http://local.test/",
-    () => assert.fail("unexpected request"),
-    controller.signal,
-  );
+  const { pending, settings, sent, caller } = pendingPolicy();
 
   // act
-  controller.abort();
-  const decision = await pending;
+  caller.abort();
+  const decision = await Promise.race([pending, nextTurn("still pending")]);
+  settings.resolve({ status: "read" });
+  await settings.promise;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
 test("posts one translated tool call with explicit headers and returns the loopback denial", async (t) => {
