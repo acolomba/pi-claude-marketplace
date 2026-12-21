@@ -138,7 +138,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it (completed 2026-12-19)
 - [x] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it (completed 2026-12-19)
 - [x] **Phase 10: Skill Frontmatter Hooks** - A skill's own `hooks` become active when the skill is invoked, if the maintainer accepts it (completed 2026-12-21)
-- [ ] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it
+- [x] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it (completed 2026-12-21)
 - [ ] **Phase 12: Prompt Hooks** - A `prompt` hook asks a model and acts on its answer, if the maintainer accepts it
 - [ ] **Phase 13: Agent Hooks** - An `agent` hook runs as a pi-subagents child and acts on its answer, if the maintainer accepts it
 - [ ] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap
@@ -740,7 +740,7 @@ Plans:
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
-| 11. HTTP Hooks | 16/16 | In Progress | - |
+| 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |

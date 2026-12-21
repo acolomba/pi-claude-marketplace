@@ -63,8 +63,8 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 - [x] **HTYP-01**: Hook handler types are admitted by one closed table of (event, type) pairs that follows Claude Code 2.1.346. A hook whose type its event does not take, or whose type this extension does not run, is reported at install and in `info`. It never runs and never disappears in silence.
 - [x] **HTYP-02**: Every handler type returns its result through the decision model that `command` hooks use, so a block, added context, an input change, and a failure act the same for each type. Each type has Claude Code's default timeout, and a hook that hangs ends at its timeout and does not hold the turn.
-- [ ] **HTYP-03**: An `http` hook sends its input as a JSON `POST` to its `url` and reads the response as Claude Code does (an empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure`). Header values take only the variables in `allowedEnvVars`. **[decision]**
-- [ ] **HTYP-04**: D-RG11-01 records the NFR-5 permission for an `http` hook. Only `platform/http-hook-request.ts` gains a `no-network-modules` exemption for HTTP, HTTPS and DNS. The URL allowlist has a recorded home, a recorded default when it is absent, and a recorded rule for redirects, for private and loopback addresses, and for a run with no user present. A refused request names the reason. **[decision]**
+- [x] **HTYP-03**: An `http` hook sends its input as a JSON `POST` to its `url` and reads the response as Claude Code does (an empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure`). Header values take only the variables in `allowedEnvVars`. **[decision]**
+- [x] **HTYP-04**: D-RG11-01 records the NFR-5 permission for an `http` hook. Only `platform/http-hook-request.ts` gains a `no-network-modules` exemption for HTTP, HTTPS and DNS. The URL allowlist has a recorded home, a recorded default when it is absent, and a recorded rule for redirects, for private and loopback addresses, and for a run with no user present. A refused request names the reason. **[decision]**
 - [ ] **HTYP-05**: A `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to a model, and reads the answer `{ok, reason, impossible}`. `ok: false` acts for each event as in Claude Code, `continueOnBlock` included. The model for the call, in a main session and in a pi-subagents child, follows a recorded rule, and the call has its place in the network policy. **[decision]**
 - [ ] **HTYP-06**: An `agent` hook runs its prompt as a pi-subagents child with a limited tool set and reads the same answer. What pi-subagents cannot give (the turn limit, for example) closes as a named gap with a drafted request. Without pi-subagents, the hook is reported as unsupported. **[decision]**
 - [ ] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with no request to Pi (D-RG-02), and the plugin reports the hook as unsupported under that implementation. **[research]**
@@ -147,8 +147,8 @@ Filled by the roadmap.
 | HVAR-03 | Phase 1 | Complete |
 | HTYP-01 | Phase 1 | Complete |
 | HTYP-02 | Phase 1 | Complete |
-| HTYP-03 | Phase 11 | Pending |
-| HTYP-04 | Phase 11 | Pending |
+| HTYP-03 | Phase 11 | Complete |
+| HTYP-04 | Phase 11 | Complete |
 | HTYP-05 | Phase 12 | Pending |
 | HTYP-06 | Phase 13 | Pending |
 | HTYP-07 | Phase 14 | Pending |

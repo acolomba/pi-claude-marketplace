@@ -90,3 +90,11 @@ The combined `npm run check` exited 0 at `07b993e8` on Node v26.15.1.
 All 3,283 scenarios passed. Direct coverage produced 469 records.
 The standard builtin profile filters by MCP tags. Focused HTTP runs used
 a temporary profile copy without that filter, as recorded in the summaries.
+
+## Final verification
+
+The verifier found two additional gaps. A private literal and a name with a
+private DNS answer now have distinct loopback-only scenarios at `aad50f29`.
+A long URL keeps the refusal reason in the diagnostic at `ecab1085`.
+The combined `npm run check` passed at `6d9fd61a` on Node v26.15.1 with
+3,027 adapter and 259 builtin scenarios and 469 direct coverage records.
