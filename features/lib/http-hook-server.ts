@@ -23,6 +23,8 @@ export interface HookRequest {
   readonly headers: IncomingMessage["headersDistinct"];
   bytes: Buffer;
   json?: unknown;
+  /** Resolves when the client closes an unanswered request. */
+  closed?: Promise<void>;
 }
 
 /** A server that answers each path and query as armed until the scenario ends. */
@@ -82,7 +84,14 @@ export async function startHttpHookServer(): Promise<HttpHookServer> {
         // A malformed body stays visible as bytes in the request log.
       }
 
-      respond(response, scripts.get(record.path));
+      const reply = scripts.get(record.path);
+      if (reply === "hold") {
+        record.closed = new Promise<void>((resolve) => {
+          response.once("close", resolve);
+        });
+      }
+
+      respond(response, reply);
     });
   });
   const host = "127.0.0.1";
@@ -106,6 +115,10 @@ export async function startHttpHookServer(): Promise<HttpHookServer> {
       scripts.set(path, reply);
     },
     async close() {
+      if (!server.listening) {
+        return;
+      }
+
       const closed = once(server, "close");
       server.close();
       server.closeAllConnections();

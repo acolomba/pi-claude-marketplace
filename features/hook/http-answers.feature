@@ -12,7 +12,7 @@ Feature: Hook HTTP answers
     Given the http hook server listens for requests
 
   Scenario Outline: An empty HTTP success lets the tool run
-    Given the http hook server answers with status <status> and "application/json" containing '<body>'
+    Given the http hook server answers at "/guard" with status <status> and "application/json" containing '<body>'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      | on failure |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard | block      |
@@ -44,7 +44,7 @@ Feature: Hook HTTP answers
       | 204    |         |
 
   Scenario: A plain content type still carries a JSON denial
-    Given the http hook server answers with status 200 and "text/plain" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}}'
+    Given the http hook server answers at "/guard" with status 200 and "text/plain" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}}'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard |
@@ -69,7 +69,7 @@ Feature: Hook HTTP answers
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
 
   Scenario: An HTTP hook replaces the Bash input
-    Given the http hook server answers with status 200 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"echo rewritten > changed && echo new"}}}'
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"echo rewritten > changed && echo new"}}}'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard |
@@ -95,7 +95,7 @@ Feature: Hook HTTP answers
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
 
   Scenario: A stop answer ends the turn before Bash runs because Pi can terminate only blocked calls
-    Given the http hook server answers with status 200 and "application/json" containing '{"continue":false,"stopReason":"halt"}'
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"continue":false,"stopReason":"halt"}'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard |
@@ -121,7 +121,7 @@ Feature: Hook HTTP answers
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
 
   Scenario: A system message reaches the user alone
-    Given the http hook server answers with status 200 and "application/json" containing '{"systemMessage":"guard checked"}'
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"systemMessage":"guard checked"}'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard |
@@ -148,7 +148,7 @@ Feature: Hook HTTP answers
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
 
   Scenario: An HTTP guard adds context with a 201 reply
-    Given the http hook server answers with status 201 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"guard hint"}}'
+    Given the http hook server answers at "/guard" with status 201 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"guard hint"}}'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
       | name  | event      | matcher | type | url                      |
       | guard | PreToolUse | Bash    | http | {http hook server}/guard |
@@ -198,3 +198,396 @@ Feature: Hook HTTP answers
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+  Scenario Outline: An HTTP error lets the tool run and reports the failure
+    Given the http hook server answers at "/canary?token=dummy" with status <status> and "application/json" containing '<body>'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with credentials in the url:
+      | name  | event      | matcher | type | url                                   |
+      | guard | PreToolUse | Bash    | http | {http hook server}/canary?token=dummy |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                                          |
+      | info     | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/canary |
+    Then the http hook server has received these requests:
+      | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                            |
+      | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | status | body                                                   |
+      | 404    |                                                        |
+      | 500    | {"decision":"block","reason":"do not use this denial"} |
+      | 404    | {"decision":"block","reason":"do not use this denial"} |
+
+  Scenario Outline: An HTTP hook follows no redirect
+    Given the http hook server redirects with status <status> to a denial at "/redirected"
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                                         |
+      | info     | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/guard |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | status |
+      | 301    |
+      | 302    |
+      | 303    |
+      | 307    |
+      | 308    |
+
+  Scenario Outline: A malformed HTTP answer provides no verdict
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '<body>'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                   |
+      | info     | PreToolUse:Bash hook error: Invalid HTTP hook response |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | body               |
+      | hello plain        |
+      | [1,2]              |
+      | "str"              |
+      | null               |
+      | {"broken"          |
+      | {"continue":"yes"} |
+
+  Scenario Outline: A failed HTTP guard blocks when requested
+    Given the http hook server answers at "/guard" with status <status> and "application/json" containing '<body>'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                             |
+      | 1    | user        | run the command                                                                                                                  |
+      | 2    | user        | run the command                                                                                                                  |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                        |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\n<error> |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | status | body                                                   | error                                       |
+      | 500    | {"decision":"block","reason":"do not use this denial"} | HTTP 500 from http://{http hook host}/guard |
+      | 404    |                                                        | HTTP 404 from http://{http hook host}/guard |
+      | 200    | hello plain                                            | Invalid HTTP hook response                  |
+      | 200    | [1,2]                                                  | Invalid HTTP hook response                  |
+      | 200    | "str"                                                  | Invalid HTTP hook response                  |
+      | 200    | null                                                   | Invalid HTTP hook response                  |
+      | 200    | {"broken"                                              | Invalid HTTP hook response                  |
+      | 200    | {"continue":"yes"}                                     | Invalid HTTP hook response                  |
+
+  Scenario: An unanswered HTTP hook times out
+    Given the http hook server keeps the request open
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | timeout |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | 0.5     |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                       |
+      | info     | PreToolUse:Bash hook error: Hook cancelled |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+    Then pi closes the unanswered http request
+
+  Scenario: A timeout blocks a guarded call when requested
+    Given the http hook server keeps the request open
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | timeout | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | 0.5     | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | run the command                                                                                                            |
+      | 2    | user        | run the command                                                                                                            |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                  |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: timed out; blocking because onFailure is "block" |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+    Then pi closes the unanswered http request
+
+  Scenario: Two failures show two safe notices
+    Given the http hook server answers at "/canary?token=dummy" with status 500 and "application/json" containing '{"decision":"block","reason":"do not use this denial"}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with credentials in the url:
+      | name  | event      | matcher | type | url                                   |
+      | guard | PreToolUse | Bash    | http | {http hook server}/canary?token=dummy |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                      |
+      |       | bash | {"command":"echo ran > marker && echo ok"}     |
+      |       | bash | {"command":"echo again >> marker && echo two"} |
+      | Done. |      |                                                |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                          |
+      | 1    | user        | run the command                                               |
+      | 2    | user        | run the command                                               |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}     |
+      | 2    | tool result | bash returned: ok\n                                           |
+      | 3    | user        | run the command                                               |
+      | 3    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}     |
+      | 3    | tool result | bash returned: ok\n                                           |
+      | 3    | assistant   | tool call bash {"command":"echo again >> marker && echo two"} |
+      | 3    | tool result | bash returned: two\n                                          |
+    Then the project file "marker" has the text "ran\nagain\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                                     |
+      | info     | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
+      | info     | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
+    Then the http hook server has received these requests:
+      | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                                |
+      | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"}     |
+      | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo again >> marker && echo two"},"tool_use_id":"{tool use 2}"} |
+
+  Scenario: A dropped connection lets the tool run
+    Given the http hook server drops the connection
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                       |
+      | info     | PreToolUse:Bash hook error: socket hang up |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+  Scenario: A dropped connection blocks a guarded call
+    Given the http hook server drops the connection
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                    |
+      | 1    | user        | run the command                                                                                                                         |
+      | 2    | user        | run the command                                                                                                                         |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                               |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nsocket hang up |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+  Scenario: A refused connection lets the tool run
+    Given the http hook server refuses connections
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                      |
+      | 1    | user        | run the command                                           |
+      | 2    | user        | run the command                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                       |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                 |
+      | info     | PreToolUse:Bash hook error: HTTP hook request failed |
+    Then the http hook server receives no requests
+
+  Scenario: A refused connection blocks a guarded call
+    Given the http hook server refuses connections
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                              |
+      | 1    | user        | run the command                                                                                                                                   |
+      | 2    | user        | run the command                                                                                                                                   |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                         |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP hook request failed |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server receives no requests
+
+  Scenario Outline: An HTTP redirect blocks a guarded call
+    Given the http hook server redirects with status <status> to a denial at "/redirected"
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                      |
+      | 1    | user        | run the command                                                                                                                                                           |
+      | 2    | user        | run the command                                                                                                                                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                                 |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP <status> from http://{http hook host}/guard |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | status |
+      | 301    |
+      | 302    |
+      | 303    |
+      | 307    |
+      | 308    |
+
+  Scenario Outline: A guarded error shows the model only the safe URL
+    Given the http hook server answers at "/canary?token=dummy" with status <status> and "application/json" containing '<body>'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with credentials in the url:
+      | name  | event      | matcher | type | url                                   | on failure |
+      | guard | PreToolUse | Bash    | http | {http hook server}/canary?token=dummy | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                        |
+      | 1    | user        | run the command                                                                                                                                                             |
+      | 2    | user        | run the command                                                                                                                                                             |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                                   |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/canary]: failed; blocking because onFailure is "block"\nHTTP <status> from http://{http hook host}/canary |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                            |
+      | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
+
+    Examples:
+      | status | body                                                   |
+      | 404    |                                                        |
+      | 500    | {"decision":"block","reason":"do not use this denial"} |
+      | 404    | {"decision":"block","reason":"do not use this denial"} |

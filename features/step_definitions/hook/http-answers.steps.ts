@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { parseRecordingHooks, publishRecordingHooks } from "../../lib/hook-files.ts";
 import { startHttpHookServer } from "../../lib/http-hook-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
@@ -24,10 +25,16 @@ Given("the http hook server listens for requests", async function (this: Scenari
 });
 
 Given(
-  "the http hook server answers with status {int} and {string} containing {string}",
-  function (this: ScenarioWorld, status: number, contentType: string, body: string) {
+  "the http hook server answers at {string} with status {int} and {string} containing {string}",
+  function (
+    this: ScenarioWorld,
+    endpoint: string,
+    status: number,
+    contentType: string,
+    body: string,
+  ) {
     assert.ok(this.httpHookServer);
-    this.httpHookServer.arm("/guard", {
+    this.httpHookServer.arm(endpoint, {
       status,
       contentType,
       body: body === "{blank}" ? " \t\n " : body,
@@ -43,6 +50,54 @@ Given("the http hook server answers with 12 mib of context", function (this: Sce
       hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: largeContext() },
     }),
   });
+});
+
+Given(
+  "the published plugin {string} of the marketplace {string} has these http hooks with credentials in the url:",
+  async function (this: ScenarioWorld, plugin: string, name: string, table: DataTable) {
+    assert.ok(this.httpHookServer);
+    const url = new URL(this.httpHookServer.origin);
+    url.username = "key";
+    url.password = "p%40ss";
+    const hooks = parseRecordingHooks(table.raw(), url.href.slice(0, -1));
+    await publishRecordingHooks(this.requirePublished(name), plugin, hooks);
+  },
+);
+
+Given(
+  "the http hook server redirects with status {int} to a denial at {string}",
+  function (this: ScenarioWorld, status: number, target: string) {
+    const server = this.httpHookServer;
+    assert.ok(server);
+    server.arm(target, { status: 200, body: '{"decision":"block","reason":"redirect followed"}' });
+    server.arm("/guard", { status, body: "", location: server.origin + target });
+  },
+);
+
+Given("the http hook server drops the connection", function (this: ScenarioWorld) {
+  assert.ok(this.httpHookServer);
+  this.httpHookServer.arm("/guard", "destroy");
+});
+
+Given("the http hook server refuses connections", async function (this: ScenarioWorld) {
+  assert.ok(this.httpHookServer);
+  await this.httpHookServer.close();
+});
+
+Given("the http hook server keeps the request open", function (this: ScenarioWorld) {
+  assert.ok(this.httpHookServer);
+  this.httpHookServer.arm("/guard", "hold");
+});
+
+Then("pi closes the unanswered http request", async function (this: ScenarioWorld) {
+  const request = this.httpHookServer?.requests[0];
+  assert.ok(request?.closed, "no pending request reached the listener");
+  await request.closed;
+});
+
+Then("the http hook server receives no requests", function (this: ScenarioWorld) {
+  assert.ok(this.httpHookServer);
+  assert.deepStrictEqual(this.httpHookServer.requests, []);
 });
 
 Then(
