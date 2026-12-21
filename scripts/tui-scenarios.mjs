@@ -72,7 +72,13 @@ function readOffer(offers, name, step) {
     const { plugins } = JSON.parse(step.argument.docString.content);
     offers.set(
       name,
-      plugins.map(({ name, version, description }) => ({ name, version, description })),
+      plugins.map(({ name, version, description }) => ({
+        name,
+        version,
+        // Only Pi reads the raw C7 control-only manifest. The prototype
+        // has no manifest reader and receives the specified empty label.
+        description: description === "\u0001\u0085\t\u2066\u2029" ? "" : description,
+      })),
     );
   }
 
@@ -149,8 +155,8 @@ function fixtureFor(steps) {
     }
   }
 
-  populatePlugins(fixture, offers);
   fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
+  populatePlugins(fixture, offers);
   return fixture;
 }
 
@@ -189,7 +195,7 @@ function sharedRows(app) {
     "[ ] Keep data",
     "[x] Prune unused dependencies",
   ]);
-  return app
+  const rows = app
     .render()
     .slice(3, -2)
     .map((line) => stripVTControlCharacters(line).trim())
@@ -209,18 +215,122 @@ function sharedRows(app) {
         ),
     )
     .map((line) => line.replace("Changes applied. Reload now ^R", "Run /reload after closing."));
+  if (rows[0] === "❯ Bootstrap ^B") {
+    assert.deepEqual(rows, [
+      "❯ Bootstrap ^B",
+      "No marketplaces. Run Bootstrap, or add one in Marketplaces.",
+    ]);
+    return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
+  }
+
+  return rows.map((line) =>
+    line.replace(
+      "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
+      "No plugins in your marketplaces. See Installed.",
+    ),
+  );
 }
 
 function replay(Browser, scenario) {
   const { steps } = scenario;
-  const open = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
-  assert.ok(open >= 0);
-  const fixture = fixtureFor(steps.slice(0, open));
-  let closed = false;
-  const size = {
-    columns: Number(/(\d+) columns wide/.exec(steps[open].text)?.[1] ?? 120),
-    rows: 40,
+  const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
+  assert.ok(first >= 0);
+  const setup = steps.slice(0, first);
+  const size = { columns: 120, rows: 40 };
+  for (const { text } of setup) {
+    resizeTerminal(size, text);
+  }
+
+  const fixture = fixtureFor(setup);
+  let start = first;
+  for (let end = first + 1; end <= steps.length; end++) {
+    if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
+      size.columns = Number(/(\d+) columns wide/.exec(steps[start].text)?.[1] ?? size.columns);
+      replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
+      start = end;
+    }
+  }
+}
+
+function resizeTerminal(size, text) {
+  const resize = /resizes pi's terminal to (\d+) columns and (\d+) rows/.exec(text);
+  if (!resize) {
+    return false;
+  }
+
+  size.columns = Number(resize[1]);
+  size.rows = Number(resize[2]);
+  return true;
+}
+
+function checkTerminal(app, size, text) {
+  const dimensions = /the plugin picker terminal is (\d+) columns by (\d+) rows/.exec(text);
+  if (dimensions) {
+    assert.deepEqual([size.columns, size.rows], dimensions.slice(1).map(Number));
+    return true;
+  }
+
+  const guard = /the browser shows the resize message for (\d+) columns and (\d+) rows/.exec(text);
+  if (guard) {
+    const lines = app
+      .render()
+      .slice(0, 4)
+      .map((line) => stripVTControlCharacters(line).trim());
+    assert.deepEqual(lines, [
+      "",
+      "Plugin browser",
+      "Resize to at least 60 columns × 20 rows.",
+      "Current: " + guard[1] + " × " + guard[2] + ". Escape closes.",
+    ]);
+    return true;
+  }
+
+  const header = /the browser shows its (compact|wide) header and the "(.+)" description/.exec(
+    text,
+  );
+  if (!header) {
+    return false;
+  }
+
+  const compact = header[1] === "compact";
+  assert.equal(size.columns, compact ? 79 : 80);
+  assert.equal(
+    stripVTControlCharacters(app.render()[1]).trim(),
+    compact
+      ? "Plugins  ‹ Browse 1/6 ›" + " ".repeat(45) + "⡇⠶⢿⡾⢷⡿⠉⢸"
+      : "Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings",
+  );
+  assert.deepEqual(sharedRows(app), [
+    compact ? "❯ ○ app  @tools  [project]" : "❯ ○ app (available)  @tools  [project]",
+    ...(header[2] === "empty" ? [] : [header[2]]),
+    "1\u20131 of 1",
+  ]);
+  return true;
+}
+
+function ignoredInput(app, text) {
+  const inputs = {
+    "the terminal sends enter and up to the hidden form": ["\r", "\x1b[A"],
+    "the terminal sends an enter release and a secondary mouse button report": [
+      "\x1b[13;1:3u",
+      "\x1b[<2;4;8M",
+    ],
   };
+  if (!Object.hasOwn(inputs, text)) {
+    return false;
+  }
+
+  const original = app.render().map(stripVTControlCharacters);
+  for (const key of inputs[text]) {
+    app.handleInput(key);
+    assert.deepEqual(app.render().map(stripVTControlCharacters), original);
+  }
+
+  return true;
+}
+
+function replayEntry(Browser, fixture, size, steps, setup) {
+  let closed = false;
   const app = new Browser(
     undefined,
     () => {
@@ -233,23 +343,26 @@ function replay(Browser, scenario) {
     seed(app, fixture);
     app.render();
     let checked = 0;
-    for (const { text, argument } of steps.slice(open + 1)) {
+    for (const { text, argument } of steps) {
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      const resize = /resizes pi's terminal to (\d+) columns and (\d+) rows/.exec(text);
       // The prototype cannot read the other checkout on a scope change.
       // Compare the shared form first. Pi must then resolve the Project source.
       if (
         fixture.markets.some((m) => m.scope === "project") &&
-        steps.some((s) => s.text.includes("and a separate info source")) &&
+        setup.some((s) => s.text.includes("and a separate info source")) &&
         press?.[1] === "Home Right"
       ) {
         assert.equal(checked, 1);
         return;
       }
 
-      if (resize) {
-        size.columns = Number(resize[1]);
-        size.rows = Number(resize[2]);
+      if (text === 'the user confirms "Install" twice in one burst in the plugin picker') {
+        // The synchronous prototype has no pending interval. Compare up to confirmation.
+        assert.equal(checked, 4);
+        return;
+      }
+
+      if (resizeTerminal(size, text)) {
         app.render();
       } else if (press) {
         pressKeys(app, press[1], () => closed);
@@ -260,12 +373,15 @@ function replay(Browser, scenario) {
           argument.docString.content.replaceAll("\\u2013", "\u2013").split("\n"),
         );
         checked++;
+      } else if (checkTerminal(app, size, text) || ignoredInput(app, text)) {
+        assert.equal(closed, false);
+        checked++;
       } else if (text === "the plugin picker is closed without a duplicate notice") {
         assert.ok(closed);
       } else {
         assert.match(
           text,
-          /^(the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the plugin picker terminal is |the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+          /^(the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
         );
       }
     }
@@ -277,13 +393,25 @@ function replay(Browser, scenario) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // The omissions used for these row assertions have their first expiry in Phase 2.
+  const state = await readFile(".planning/STATE.md", "utf8");
+  assert.match(state, /^milestone: plugin-browser-tui$/m);
+  assert.match(
+    state,
+    /^current_phase: 1$/m,
+    "review staged controls before replaying a later phase",
+  );
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces",
+        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
+  if (!process.argv[2]) {
+    assert.equal(selected.length, 39, "missing shared example");
+  }
+
   await withReference(async ({ root, pin }) => {
     const url = path.join(root, pin, ".planning/spikes/029-plugin-browser-terminal/terminal.mjs");
     const { BrowserPrototype } = await import(pathToFileURL(url).href);
@@ -340,9 +468,18 @@ function pressKeys(app, sequence, isClosed) {
     app.handleInput(keys[key]);
     app.render();
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
-      for (const label of ["[x] Prune unused dependencies", "Uninstall"]) {
-        app.handleInput(keys.Down);
-        assert.ok(sharedRows(app).includes("❯ " + label));
+      assert.ok(sequence.startsWith("Right Enter End Up Enter "));
+      assert.equal(key, "Enter");
+      for (const label of ["[ ] Keep data", "[x] Prune unused dependencies", "Uninstall"]) {
+        const rows = sharedRows(app);
+        assert.equal(rows[0], "‹ Uninstall · app");
+        assert.deepEqual(
+          rows.filter((row) => row.startsWith("❯ ")),
+          ["❯ " + label],
+        );
+        if (label !== "Uninstall") {
+          app.handleInput(keys.Down);
+        }
       }
     }
   }

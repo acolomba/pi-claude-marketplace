@@ -1577,6 +1577,34 @@ if (mode === "--negative") {
     process.exitCode = 1;
   });
 } else if (mode === "--self-test") {
+  test("an incomplete redraw or a pending installation cannot settle a comparison", async () => {
+    let output = "";
+    const lines = ["", "  Plugins  Browse", "  Working…", "", "", "  Esc back"];
+    const pending = "\x1b[?2026hWorking…";
+    const complete = pending + "\x1b[?2026l";
+    const terminal = {
+      markOutput: () => output.length,
+      typeText: () => {
+        output = complete;
+      },
+      waitForScreen: async (ready) => {
+        assert.equal(ready(lines, complete), false, "Working… in the feedback row");
+        const settled = [
+          "",
+          "  Plugins  Browse",
+          "  Working…",
+          "  ✓ Installed app.",
+          "",
+          "",
+          "  Esc back",
+        ];
+        assert.equal(ready(settled, pending), false, "partial redraw");
+        assert.ok(ready(settled, complete), "a description may say Working…");
+      },
+      waitForQuiet: async () => undefined,
+    };
+    await send(terminal, { kind: "input", text: "\r" });
+  });
   test("missing cases, sizes, appearances and transitions fail the sweep", () => {
     const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
     checkMatrix(cases, matrix);
