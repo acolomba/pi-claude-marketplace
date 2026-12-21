@@ -15,7 +15,9 @@ import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 import { cases, journeys } from "./tui-browser-cases.mjs";
 import { withPair, withReference } from "./tui-reference.mjs";
 
-const deadline = 10_000;
+const deadline = 15_000;
+// Enter can apply a real installation before the terminal has a result.
+const actionDeadline = 120_000;
 const attributes = [
   "Bold",
   "Italic",
@@ -154,7 +156,7 @@ async function send(tui, input, unchanged = false) {
         hasTuiFrame(output, mark) &&
         (!opening || lines[1]?.startsWith("  Plugins  ")) &&
         lines.at(-4)?.trim() !== "Working…",
-      deadline,
+      input.text === "\r" ? actionDeadline : deadline,
       "complete browser redraw after input",
     );
   }
