@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 1
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Phase 1 planned. Begin the persistent install and reference replay.
-last_updated: "2026-12-21T02:48:22.455Z"
+stopped_at: Install and reference harness verified. Replace the picker in plan 01-03.
+last_updated: "2026-12-21T03:41:28.017769+00:00"
 last_activity: 2026-12-20
-last_activity_desc: Planned the persistent browser and recorded the approved interim controls.
-state_head: e5b3b49f1ca0766aaa84dd9afa1fbe0a845c03dc
+last_activity_desc: Combined install and replay checks passed at 2a5cf59ef
+state_head: 2a5cf59ef2a9ea7c8acd66658113b056cdb420f7
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 0
-  percent: 0
+  completed_plans: 2
+  percent: 40
 ---
 
 # Project State
@@ -27,17 +27,16 @@ See: .planning/PROJECT.md (updated 2026-12-20 for plugin-browser-tui)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Plugin Browser TUI on `features/tui`. Start with a real
-local plugin install that leaves the browser open.
+**Current focus:** Phase 1 — Persistent Browser and First Install
 
 ## Current Position
 
-Phase: 1 (Persistent Browser and First Install) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-20 - Planned the persistent browser and recorded the approved interim controls.
+Phase: 1 (Persistent Browser and First Install) — EXECUTING
+Plan: 3 of 5
+Status: Executing Phase 1
+Last activity: 2026-12-20 — Combined install and replay checks passed at 2a5cf59ef
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [████░░░░░░] 40% of Phase 1
 
 ## Earlier Milestone Notes
 
@@ -970,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Phase 1 planned. Begin the persistent install and reference replay.
+Stopped at: Install and reference harness verified. Replace the picker in plan 01-03.
 Resume file: None
 
 ### Phase 2 completion-helper notes
