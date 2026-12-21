@@ -37,7 +37,6 @@ export const cases = [
       lint,
       { name: "Lint details", text: "\r" },
       { name: "Install form", text: "\r" },
-      { name: "Focus Install", text: "\x1b[F" },
       { name: "Install lint", text: "\r" },
       { name: "Info", text: "\r" },
       back,
@@ -46,3 +45,39 @@ export const cases = [
     ],
   },
 ];
+
+const viewports = [
+  [60, 20],
+  [61, 21],
+  [79, 24],
+  [80, 24],
+  [100, 32],
+];
+const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noColor: true }];
+
+export function* journeys(scenario, all) {
+  yield { ...scenario, columns: 120, rows: 40, theme: "dark" };
+  if (!all) {
+    return;
+  }
+
+  for (const appearance of appearances) {
+    for (const [columns, rows] of viewports) {
+      const events = scenario.events.filter((event) => !event.columns);
+      if (columns === 60) {
+        events.splice(
+          1,
+          0,
+          { name: "Below minimum width", columns: 59, rows: 20 },
+          { name: "Ignore Right", text: installed.text, unchanged: true },
+          { name: "Recover width", columns, rows, restore: 0 },
+          { name: "Below minimum height", columns: 60, rows: 19 },
+          { name: "Ignore Enter", text: "\r", unchanged: true },
+          { name: "Recover height", columns, rows, restore: 0 },
+        );
+      }
+
+      yield { ...scenario, ...appearance, columns, rows, events };
+    }
+  }
+}

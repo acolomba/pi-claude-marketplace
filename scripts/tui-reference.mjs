@@ -149,7 +149,11 @@ async function terminal(root, options, run) {
   const tui = await PiTuiSession.start({
     sandbox,
     reference: options.reference,
-    variables: options.noColor ? { NO_COLOR: "1" } : {},
+    variables: {
+      TERM: "xterm-256color",
+      COLORTERM: "truecolor",
+      ...(options.noColor && { NO_COLOR: "1" }),
+    },
     columns: options.columns,
     rows: options.rows,
     stopMs: 1000,
@@ -190,6 +194,7 @@ async function setup({ tui, sandbox }, fixture) {
 }
 
 export function withPair(source, fixture, options, run) {
+  assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
   return temporary(path.join(source.root, "expected-"), async (root) => {
     await writeFile(path.join(root, "fixture.json"), JSON.stringify(fixture));
     return terminal(root, { ...options, reference: "browser" }, (expected) =>
@@ -285,7 +290,9 @@ if (import.meta.main && process.argv[2] === "--probe") {
   test("empty and local fixtures open in independent Pi terminals", async (context) => {
     await withReference(async (source) => {
       await assert.rejects(verifyTree(source.root), { code: "ENOENT" });
-      for (const scenario of cases) {
+      for (const id of ["E1", "I1"]) {
+        const scenario = cases.find((item) => item.id === id);
+        assert.ok(scenario, `Missing fixture ${id}`);
         await probe(source, scenario, context);
       }
     });
