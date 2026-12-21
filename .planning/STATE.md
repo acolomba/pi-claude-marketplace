@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 1
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Overlay verified. Continue with the scope and recovery tests in plan 01-04.
-last_updated: "2026-12-21T04:32:59.619703+00:00"
-last_activity: 2026-12-20
-last_activity_desc: Combined browser checks passed at 6470251fe
-state_head: 6470251fe493b52bba8ca44d15a7d3ce4c7503c2
+stopped_at: Scoped outcomes verified. Continue with the complete comparison and scenario audit in plan 01-05.
+last_updated: "2026-12-21T05:35:06.730266+00:00"
+last_activity: 2026-12-21
+last_activity_desc: Combined browser checks passed at d59bed053
+state_head: d59bed0534dbb68996500d55fffd0b79f9b9af7a
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
-  percent: 60
+  completed_plans: 4
+  percent: 80
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 1 (Persistent Browser and First Install) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Executing Phase 1
-Last activity: 2026-12-20 — Combined browser checks passed at 6470251fe
+Last activity: 2026-12-21 — Combined browser checks passed at d59bed053
 
-Progress: [██████░░░░] 60% of Phase 1
+Progress: [████████░░] 80% of Phase 1
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Overlay verified. Continue with the scope and recovery tests in plan 01-04.
+Stopped at: Scoped outcomes verified. Continue with the complete comparison and scenario audit in plan 01-05.
 Resume file: None
 
 ### Phase 2 completion-helper notes
