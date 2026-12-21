@@ -299,6 +299,43 @@ test("preserves replacement order and returns collection snapshots", () => {
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), []);
 });
 
+test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const other = createHooksRuntime();
+  const first: RoutingEntry = { ...routingEntry("first", 0), claudeEvent: "SessionEnd" };
+  const remote: RoutingEntry = {
+    ...routingEntry("remote", 1),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
+  };
+  const last: RoutingEntry = { ...routingEntry("last", 2), claudeEvent: "SessionEnd" };
+  const entries = [first, remote, last];
+  runtime.setRoutingBucket("SessionEnd", entries);
+  other.setRoutingBucket("SessionEnd", entries);
+  const stop: RoutingEntry = { ...remote, claudeEvent: "Stop" };
+  runtime.setRoutingBucket("Stop", [stop]);
+
+  // act
+  runtime.recordUserInput();
+  runtime.recordRunStart(true);
+  const afterRewake = runtime.getRoutingBucket("SessionEnd");
+  const otherEvent = runtime.getRoutingBucket("Stop");
+  runtime.recordRunStart(false);
+  runtime.recordRunStart(true);
+  const afterTurn = runtime.getRoutingBucket("SessionEnd");
+  const otherSession = other.getRoutingBucket("SessionEnd");
+  runtime.resetSessionTurn();
+
+  // assert
+  assert.deepStrictEqual(afterRewake, [first, last]);
+  assert.deepStrictEqual(otherEvent, [stop]);
+  assert.deepStrictEqual(afterTurn, entries);
+  assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), [first, last]);
+  assert.deepStrictEqual(otherSession, [first, last]);
+  assert.deepStrictEqual(other.routingTableEntries().get("SessionEnd"), entries);
+});
+
 test("appends and drains pending prompt context once in arrival order (D-CF5-13)", () => {
   // arrange
   const runtime = createHooksRuntime();

@@ -1941,6 +1941,10 @@ async function registerHooksBridgeWith(
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
       return async (event, ctx) => {
         try {
+          if (event.reason !== "reload") {
+            runtime.resetSessionTurn();
+          }
+
           requireNotificationMode(ctx.mode);
           try {
             await hydrateProjectScopeForCwdWith(
