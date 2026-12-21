@@ -245,23 +245,31 @@ test("uses the remaining shutdown time after reading settings", async (t) => {
   assert.deepStrictEqual(observed, [false, true]);
 });
 
-test("skips a request when the hook generation changes during the settings read", async () => {
+test("sends one request if the generation and trust stay the same during the read", async () => {
   // arrange
-  const runtime = createHooksRuntime();
-  const pending = dispatch(
-    "http://local.test/",
-    () => assert.fail("unexpected request"),
-    undefined,
-    "/project",
-    runtime,
-  );
+  const { pending, settings, sent } = pendingPolicy();
 
   // act
-  runtime.advanceGeneration();
+  settings.resolve({ status: "read" });
   const decision = await pending;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, ["http://local.test/"]);
+});
+
+test("skips a request when the hook generation changes during the settings read", async () => {
+  // arrange
+  const { pending, runtime, settings, sent } = pendingPolicy();
+
+  // act
+  runtime.advanceGeneration();
+  settings.resolve({ status: "read" });
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
 test("uses the list supplied by the dispatch", async () => {
@@ -314,25 +322,16 @@ test("ignores an untrusted project hook before reading settings", async () => {
 
 test("drops a trusted project list if Pi revokes trust during the read", async () => {
   // arrange
-  const runtime = createHooksRuntime();
-  runtime.recordProjectTrust("/project", true);
-  const pending = dispatch(
-    "http://local.test/",
-    () => assert.fail("unexpected request"),
-    undefined,
-    "/project",
-    runtime,
-    {
-      readHttpLists: () => Promise.resolve({ status: "read", urls: ["*"] }),
-    },
-  );
+  const { pending, runtime, settings, sent } = pendingPolicy();
 
   // act
   runtime.recordProjectTrust("/project", false);
+  settings.resolve({ status: "read" });
   const decision = await pending;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
 test("returns immediately when Pi cancels a stalled settings read", async () => {
