@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Gap closure planned. Resume with Uninstall confirmation keys in 01-06.
-last_updated: "2026-12-21T20:57:08.402Z"
+stopped_at: Next check stale Uninstall previews in 01-07.
+last_updated: "2026-12-21T21:46:02.739911+00:00"
 last_activity: 2026-12-21
-last_activity_desc: Planned eight follow-ups for the 13 blockers and one layout warning
-state_head: 75d6b2178c7c9f5308ee52e5d468e9aac5da9ec6
+last_activity_desc: Verified Uninstall confirmation keys and cancellation in both scopes
+state_head: f2c401051b36ce430c352579c82a00b6ebbb9d52
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 13
-  completed_plans: 5
-  percent: 38
+  completed_plans: 6
+  percent: 46
 ---
 
 # Project State
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 01 (Persistent Browser and First Install) — READY TO EXECUTE
-Plan: 6 of 13
-Status: Phase 1 verification found gaps (24 of 33 must-haves verified)
-Last activity: 2026-12-21 — Planned eight follow-ups for the 13 blockers and one layout warning
+Phase: 01 (Persistent Browser and First Install) — EXECUTING
+Plan: 7 of 13
+Status: Closing Phase 1 verification gaps
+Last activity: 2026-12-21 — Verified Uninstall confirmation keys and cancellation in both scopes
 
-Progress: [████░░░░░░] 38% of Phase 1, verification open
+Progress: [█████░░░░░] 46% of Phase 1, verification open
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Gap closure planned. Resume with Uninstall confirmation keys in 01-06.
+Stopped at: Next check stale Uninstall previews in 01-07.
 Resume file: None
 
 ### Phase 2 completion-helper notes

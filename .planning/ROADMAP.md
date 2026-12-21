@@ -111,7 +111,7 @@ no cases unmapped at milestone close.
   4. Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks.
   5. Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario.
 
-**Plans**: 5/13 plans executed in 12 waves
+**Plans**: 6/13 plans executed in 12 waves
 **UI hint**: yes
 
 Plans:
@@ -129,7 +129,7 @@ Plans:
 - [x] 01-05-PLAN.md — Compare all delivered interactions, audit public scenarios and update browser instructions.
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 01-06-PLAN.md — Keep Cancel selected on Left and test each confirmation key.
+- [x] 01-06-PLAN.md — Keep Cancel selected on Left and test each confirmation key.
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 01-07-PLAN.md — Reject a stale Uninstall preview before changing declarations or deleting data.
@@ -268,7 +268,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Persistent Browser and First Install | 5/13 | In Progress | - |
+| 1. Persistent Browser and First Install | 6/13 | In Progress | - |
 | 2. Search and Navigation | 0/TBD | Not started | - |
 | 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |

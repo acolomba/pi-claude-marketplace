@@ -92,3 +92,7 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 ## Coverage gaps from independent review
 
 The passing results above describe the original cases. The [review](01-REVIEW.md) identified untested inputs and outcomes in CR-01 through CR-11 and WR-01. CR-12 requires a deterministic signal for completion of the old read. CR-13 needs a full comparison of the changed declaration file, including sibling settings. Count closure only after proving each behavior on the appropriate fixture and rerunning the audit.
+
+## Gap closure checks
+
+- [01-06](01-06-SUMMARY.md) at `4fc52c27b`. All four shared focus scenarios passed first on the pin. Pi failed three before the fix. Left then Enter reproduced a real removal in isolation. The fix passed all four scenarios, confirmed removal and 235 paired transitions. The merged `npm run check` passed. Cucumber adapter ran 2727 (2720 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
