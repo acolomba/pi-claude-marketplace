@@ -1,15 +1,20 @@
-/** @fileoverview HTTP hook policies in the scenario's configs and their refusal notices. */
+/** @fileoverview HTTP hook policies in the scenario's configs and their refusal notices, proxy and request guards. */
 
 import assert from "node:assert/strict";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { GITHUB_REDIRECT_EXTENSION, readRedirectLog } from "../../lib/github-redirect/extension.ts";
 import { parseRecordingHooks, publishRecordingHooks } from "../../lib/hook-files.ts";
 import { writeLayerText } from "../../lib/layer-config.ts";
 import { claudePluginPayloads } from "../../lib/pi-commands.ts";
-
-import type { ScenarioWorld } from "../../support/world.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../../lib/pi-launch-environment.ts";
+import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 function expandServer(world: ScenarioWorld, text: string): string {
   assert.ok(world.httpHookServer);
@@ -35,6 +40,118 @@ Given(
     await writeLayerText(
       path.join(this.scopeRoot(scope), file),
       JSON.stringify({ allowedHttpHookUrls: [expandServer(this, pattern)] }),
+    );
+  },
+);
+
+async function assertInterceptorReady(world: ScenarioWorld): Promise<void> {
+  const log = await readRedirectLog(world.profileHarness());
+  assert.ok(log.length > 0);
+  for (const line of log) {
+    assert.deepStrictEqual(line, {
+      decision: "loaded",
+      pid: world.pi.pid,
+      configured: false,
+      tokenVariables: [],
+    });
+  }
+}
+
+Given(
+  "pi runs with the scripted model and refuses all nonlocal requests without a proxy",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const variables = {
+      HTTP_PROXY: "",
+      HTTPS_PROXY: "",
+      ALL_PROXY: "",
+      NO_PROXY: "",
+      http_proxy: "",
+      https_proxy: "",
+      all_proxy: "",
+      no_proxy: "",
+    };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION, GITHUB_REDIRECT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+    await assertInterceptorReady(this);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash at the metadata address {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, address: string) {
+    await assertInterceptorReady(this);
+    assert.strictEqual(address, "169.254.169.254");
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      {
+        name: "check",
+        event: "PreToolUse",
+        matcher: "Bash",
+        type: "http",
+        url: `http://${address}/`,
+      },
+    ]);
+  },
+);
+
+Given("the nonlocal request guard is active", async function (this: ScenarioWorld) {
+  await assertInterceptorReady(this);
+});
+
+// A proxy receives an absolute URL, which has no route on this server and gets a 404.
+// The request history captures both proxied and direct arrivals.
+Given(
+  "pi runs with the scripted model and uses the http hook server as a rejecting proxy",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    assert.ok(this.httpHookServer);
+    const variables = { HTTP_PROXY: this.httpHookServer.origin };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} has these http hooks with user {string} and password {string}:",
+  async function (
+    this: ScenarioWorld,
+    plugin: string,
+    name: string,
+    user: string,
+    password: string,
+    table: DataTable,
+  ) {
+    assert.ok(this.httpHookServer);
+    const origin = new URL(this.httpHookServer.origin);
+    origin.username = user;
+    origin.password = password;
+    const hooks = parseRecordingHooks(table.raw(), origin.href.slice(0, -1));
+    await publishRecordingHooks(this.requirePublished(name), plugin, hooks);
+  },
+);
+
+Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
+  await assertInterceptorReady(this);
+});
+
+Then(
+  "the http hook turn reveals none of these values:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["value"]);
+    const turn = this.requireTurn();
+    const output = JSON.stringify([turn.records, turn.logs, this.pi.stderrText]);
+    assert.deepStrictEqual(
+      rows.filter(([value]) => value === undefined || output.includes(value)),
+      [],
     );
   },
 );

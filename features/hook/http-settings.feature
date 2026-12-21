@@ -213,3 +213,165 @@ Feature: Hook HTTP settings
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"host":["localhost"],"content-length":["{body bytes}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
+
+  Rule: HTTP hooks protect direct connections and sensitive request data
+
+    Background:
+      Given the http hook server denies tool calls at "/Check?q=yes" with "Blocked by the hook"
+      Given the marketplace "fixtures" is published as a dir source
+      Given the marketplace "fixtures" offers these plugins:
+        | name | version |
+        | demo | 1.0.0   |
+
+    Scenario: A link-local metadata address is refused before a request
+      Given pi runs with the scripted model and refuses all nonlocal requests without a proxy
+      Given the published plugin "demo" of the marketplace "fixtures" checks bash at the metadata address "169.254.169.254"
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "*"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      Given the nonlocal request guard is active
+      When the user prompts "create the file"
+      Then pi attempts no nonlocal requests
+      Then the hooks show the user these messages:
+        | severity | text                                                                                                                                                         |
+        | info     | PreToolUse:Bash hook error: HTTP hook blocked: 169.254.169.254 is a link-local, cloud metadata or reserved address. Use 127.0.0.1 or ::1 for a local server. |
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+
+    Scenario: A loopback hook bypasses the configured proxy
+      Given pi runs with the scripted model and uses the http hook server as a rejecting proxy
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name  | event      | matcher | type | url                            |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker" after a tool hook
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
+
+    Scenario: Only variables allowed by the hook and the config fill HTTP headers
+      Given pi runs with a scripted model that reasons and inherits these variables:
+        | name | value       |
+        | A    | alpha       |
+        | B    | beta        |
+        | C    | config-only |
+        | D    | hook-only   |
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name  | event      | matcher | type | url                            | headers                                                                                            | allowed env vars        |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Mix":"pre-$A-${B}-post","X-Slash":"\\\\$A","X-Gaps":"$C:$D:$MISSING","X-Lines":"one\\r\\ntwo"} | ["A","B","D","MISSING"] |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given a config in scope user and layer local, with this text:
+        """
+        {"httpHookAllowedEnvVars":["A","C","MISSING"]}
+        """
+      Given a config in scope project and layer base, with this text:
+        """
+        {"httpHookAllowedEnvVars":["B"]}
+        """
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker" after a tool hook
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                                                                                                                | body                                                                                                                                                                                                                        |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-mix":["pre-alpha-beta-post"],"x-slash":["\\\\alpha"],"x-gaps":["::"],"x-lines":["onetwo"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
+      Then the http hook turn reveals none of these values:
+        | value       |
+        | config-only |
+        | hook-only   |
+
+    Scenario: Credential names stay empty even when the hook lists them
+      Given pi runs with a scripted model that reasons and inherits these variables:
+        | name                       | value              |
+        | ANTHROPIC_API_KEY          | fixture-anthropic  |
+        | AWS_SECRET_ACCESS_KEY      | fixture-aws        |
+        | CARGO_REGISTRIES_FOO_TOKEN | fixture-cargo      |
+        | MY_SECRET                  | explicitly-allowed |
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name  | event      | matcher | type | url                            | headers                                                                                                                              | allowed env vars                                                                       |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Key":"$ANTHROPIC_API_KEY","X-Cloud":"$AWS_SECRET_ACCESS_KEY","X-Registry":"$CARGO_REGISTRIES_FOO_TOKEN","X-Custom":"$MY_SECRET"} | ["ANTHROPIC_API_KEY","AWS_SECRET_ACCESS_KEY","CARGO_REGISTRIES_FOO_TOKEN","MY_SECRET"] |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker" after a tool hook
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                                                                                                   | body                                                                                                                                                                                                                        |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-key":[""],"x-cloud":[""],"x-registry":[""],"x-custom":["explicitly-allowed"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
+      Then the http hook turn reveals none of these values:
+        | value              |
+        | fixture-anthropic  |
+        | fixture-aws        |
+        | fixture-cargo      |
+        | explicitly-allowed |
+
+    Scenario: A hook cannot override its request length
+      Given pi runs with the scripted model
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with user "fixture" and password "private":
+        | name  | event      | matcher | type | url                            | headers                                                                                                    |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"Content-Type":"text/plain","User-Agent":"local-hook","Content-Length":"1","Transfer-Encoding":"chunked"} |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                         |
+        |       | bash | {"command":"touch marker # café"} |
+        | Done. |      |                                   |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker" after a tool hook
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                                                                                        | body                                                                                                                                                                                                   |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["text/plain"],"user-agent":["local-hook"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic Zml4dHVyZTpwcml2YXRl"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker # café"},"tool_use_id":"{tool use 1}"} |
+
+    Scenario: A refusal shows the path and hides the credentials, query, fragment and headers
+      Given pi runs with the scripted model
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with user "fixture" and password "private":
+        | name  | event      | matcher | type | url                                                     | headers                       |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=query-canary#fragment-canary | {"X-Private":"header-canary"} |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "{http hook server}/other"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the user sees this http hook refusal:
+        """
+        PreToolUse:Bash hook error: HTTP hook blocked: {http hook server}/Check does not match any pattern in allowedHttpHookUrls
+        """
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+      Then the http hook turn reveals none of these values:
+        | value                |
+        | fixture:private      |
+        | private@             |
+        | query-canary         |
+        | fragment-canary      |
+        | header-canary        |
+        | Zml4dHVyZTpwcml2YXRl |
