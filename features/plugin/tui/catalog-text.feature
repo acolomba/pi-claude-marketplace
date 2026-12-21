@@ -37,8 +37,8 @@ Feature: Plugin TUI catalog text
       Status:       ○ available
       Marketplace:  tools
       Version:      1.0.0
-      Components: Skills
       CAT [38;5;123mALOG ]0;c5-title   ❯ Install ✓ Installed    END
+      Components: Skills
       ❯ Install
       Info
       """
@@ -95,7 +95,19 @@ Feature: Plugin TUI catalog text
       東京 é 👩‍💻
       1\u20132 of 2
       """
-    When the user presses "Enter Enter Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ formatter-with-an-identical-prefix-and-final-b
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      東京 é 👩‍💻
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter Enter" in the plugin browser
     When the user presses "Escape" in the plugin browser
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

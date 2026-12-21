@@ -25,6 +25,8 @@ const keys = {
   Enter: "\r",
   Escape: "\x1b",
   "Ctrl+C": "\x03",
+  Home: "\x1b[H",
+  End: "\x1b[F",
   Space: " ",
 };
 

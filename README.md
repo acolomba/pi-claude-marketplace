@@ -440,12 +440,24 @@ If a marketplace has no autoupdate setting, autoupdate is off. Official Claude m
 
 #### plugin browse
 
-Browse plugins interactively across configured marketplaces. In interactive mode, running bare `/claude:plugin` also opens the browser.
+Open the browser in Pi's terminal with either command.
 
 ```text
 /claude:plugin browse
 /claude:plugin
 ```
+
+Use Left and Right to switch between **Browse**, **Installed** and **Marketplaces**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, close the browser and use `/claude:plugin marketplace add <source>`.
+
+Plugins can run code on your computer. Only install plugins you trust. Open a plugin, check its marketplace and version, then choose **Install**.
+
+If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
+
+Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**. The browser leaves unused dependencies installed. To remove them too, use the [uninstall command](#plugin-uninstall) with `--prune`.
+
+Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser lets a confirmed operation finish. If Pi prompts you to reload, run `/reload` after closing the browser.
+
+For a text list, use `/claude:plugin list`. You can also install directly with `/claude:plugin install <plugin>@<marketplace>`.
 
 #### plugin list
 

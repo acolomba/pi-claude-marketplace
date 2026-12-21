@@ -1013,3 +1013,30 @@ test("keeps a silent handler from claiming activation", async (t) => {
   assert.match(lines, /The command reported no outcome/u);
   assert.doesNotMatch(lines, /✓ Installed|reload/u);
 });
+
+test("shows the active autoupdate setting on the marketplace page", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "autoupdate");
+  await seedMarketplace(cwd, "official");
+  await writeCatalog(cwd, twoEntryCatalog("official"));
+  const source = path.join(cwd, "marketplaces", "official");
+  await writeFile(
+    locationsFor("project", cwd).baseConfigJsonPath,
+    JSON.stringify({ marketplaces: { official: { source, autoupdate: true } } }),
+  );
+  const browser = await mount(cwd);
+
+  // act
+  const rows = browser.press(right, right, enter);
+
+  // assert
+  assert.deepStrictEqual(rows, [
+    "‹ official [project]",
+    "Source:      " + source,
+    "Available:   2 plugins",
+    "Installed:   none",
+    "Autoupdate:  on",
+    "❯ Browse plugins (2)",
+  ]);
+  await browser.close();
+});

@@ -1,0 +1,541 @@
+/** @fileoverview Run shared Gherkin steps on the archived browser without launching production. */
+
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+
+import { scenarios } from "./tui-gherkin.mjs";
+import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
+
+const keys = {
+  Enter: "\r",
+  Escape: "\x1b",
+  Space: " ",
+  Right: "\x1b[C",
+  Left: "\x1b[D",
+  Up: "\x1b[A",
+  Down: "\x1b[B",
+  Home: "\x1b[H",
+  End: "\x1b[F",
+  "Ctrl+C": "\x03",
+};
+
+function table(step) {
+  const [header, ...rows] = step.argument.dataTable.rows;
+  return rows.map(({ cells }) =>
+    Object.fromEntries(cells.map(({ value }, i) => [header.cells[i].value, value])),
+  );
+}
+
+function readOffer(offers, name, step) {
+  const { text } = step;
+  if (text.endsWith("is published as a dir source")) {
+    offers.set(name, []);
+  }
+
+  if (text.endsWith("offers these plugins:")) {
+    offers.set(name, table(step));
+  }
+
+  if (text.endsWith("offers these plugins with dependencies:")) {
+    offers.set(
+      name,
+      table(step).map(({ dependencies, ...plugin }) => ({
+        ...plugin,
+        dependencies: dependencies ? [dependencies + "@" + name] : [],
+      })),
+    );
+  }
+
+  if (text.endsWith("publishes this manifest:")) {
+    const { plugins } = JSON.parse(step.argument.docString.content);
+    offers.set(
+      name,
+      plugins.map(({ name, version, description }) => ({
+        name,
+        version,
+        // Only Pi reads the raw C7 control-only manifest. The prototype
+        // has no manifest reader and receives the specified empty label.
+        description: description === "\u0001\u0085\t\u2066\u2029" ? "" : description,
+      })),
+    );
+  }
+
+  const mcp =
+    /the published plugin "([^"]+)" of the marketplace "([^"]+)" has the stub mcp server/.exec(
+      text,
+    );
+  if (mcp) {
+    const plugin = offers.get(mcp[2]).find((p) => p.name === mcp[1]);
+    plugin.components = ["Skills", "MCP servers"].map((kind) => ({ kind, state: "supported" }));
+  }
+}
+
+function readMarketplace(fixture, offers, name, step) {
+  const { text } = step;
+  const add = /is added to the (user|project) scope/.exec(text);
+  if (add) {
+    fixture.markets.push({ name, scope: add[1] });
+  }
+
+  const added =
+    /marketplace add \{home\}\/marketplaces\/(\S+) --scope (user|project)" in pi's terminal/.exec(
+      text,
+    );
+  if (added) {
+    fixture.markets.push({ name: added[1], scope: added[2] });
+  }
+
+  if (text.includes("and a separate info source")) {
+    fixture.markets.push({ name, scope: "user" }, { name, scope: "project" });
+    for (const plugin of offers.get(name)) {
+      plugin.scope = "user";
+    }
+  }
+
+  const local =
+    /marketplace add \{home\}\/marketplaces\/(\S+) --scope (user|project) --local"/.exec(text);
+  if (local) {
+    fixture.markets.push({ name: local[1], scope: local[2], local: true });
+  }
+
+  const layer = /a config in scope (user|project) and layer local, with these marketplaces:/.exec(
+    text,
+  );
+  if (layer) {
+    for (const row of table(step)) {
+      const market = fixture.markets.find((m) => m.name === row.name && m.scope === layer[1]);
+      assert.ok(market);
+      market.layers = ["base", "local"];
+    }
+  }
+}
+
+function fixtureFor(steps) {
+  const fixture = {
+    markets: [],
+    plugins: [],
+    installations: [],
+    declarations: [],
+    marketRoot: "{home}/marketplaces",
+  };
+  const offers = new Map();
+  for (const step of steps) {
+    const { text } = step;
+    const [, name] = text.match(/^the marketplace "([^"]+)"/) ?? [];
+    readOffer(offers, name, step);
+    readMarketplace(fixture, offers, name, step);
+    const command =
+      /^the user has run "\/claude:plugin (install|disable) (\S+)@(\S+) --scope (user|project)(.*?)"$/.exec(
+        text,
+      );
+    if (command) {
+      install(fixture, command);
+    }
+  }
+
+  fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
+  populatePlugins(fixture, offers);
+  for (const record of [...fixture.installations]) {
+    const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
+    for (const dependency of offer.dependencies ?? []) {
+      const lib = fixture.plugins.find((p) => p.name + "@" + p.market === dependency);
+      assert.ok(lib, dependency);
+      fixture.installations.push({ ...record, name: lib.name, autoInstalled: true });
+    }
+  }
+
+  return fixture;
+}
+
+function populatePlugins(fixture, offers) {
+  for (const name of new Set(fixture.markets.map((market) => market.name))) {
+    for (const plugin of offers.get(name)) {
+      const markets = fixture.markets.filter((m) => m.name === name);
+      if (markets.some((m) => m.local) && markets.length > 1) {
+        for (const { scope } of markets) {
+          fixture.plugins.push({ ...plugin, market: name, scope });
+        }
+      } else {
+        fixture.plugins.push({ ...plugin, market: name });
+      }
+    }
+  }
+}
+
+function sharedRows(app) {
+  const hidden = new Set([
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
+    "⌕ Search installed plugins…",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
+    "Bootstrap ^B",
+    "⌕ Search plugins…",
+    "Update marketplace",
+    "Update plugins",
+    "Reinstall plugins",
+    "Enable autoupdate",
+    "Remove marketplace",
+    "Update now",
+    "Reinstall",
+    "[ ] Partial (omit unsupported components)",
+    "[ ] Map model (Claude to Pi)",
+    "[ ] Keep data",
+    "[ ] Prune unused dependencies",
+  ]);
+  const rows = app
+    .render()
+    .slice(3, -2)
+    .map((line) => stripVTControlCharacters(line).trim())
+    .filter((line) => line && !hidden.has(line))
+    .map((line) =>
+      line
+        .replace(/^❯ {5}● /u, "❯ ● ")
+        .replace(/^(❯ )?\[ \] ○ /u, "$1○ ")
+        .replace(
+          /^(❯ )?○ formatter-with-a-long-readable-name {2}@extras {2}\[project\]$/u,
+          "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
+        )
+        .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…")
+        .replace(
+          "No plugins to install. Ctrl+F shows installed and unavailable plugins.",
+          "No plugins to install. See Installed.",
+        ),
+    )
+    .map((line) => line.replace("Changes applied. Reload now ^R", "Run /reload after closing."));
+  if (rows[0] === "❯ Bootstrap ^B") {
+    assert.deepEqual(rows, [
+      "❯ Bootstrap ^B",
+      "No marketplaces. Run Bootstrap, or add one in Marketplaces.",
+    ]);
+    return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
+  }
+
+  return rows.map((line) =>
+    line.replace(
+      "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
+      "No plugins in your marketplaces. See Installed.",
+    ),
+  );
+}
+
+async function replay(Browser, scenario) {
+  const { steps } = scenario;
+  const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
+  assert.ok(first >= 0);
+  const setup = steps.slice(0, first);
+  const size = { columns: 120, rows: 40 };
+  for (const { text } of setup) {
+    resizeTerminal(size, text);
+  }
+
+  const fixture = fixtureFor(setup);
+  if (fixture.installations.some((p) => p.autoInstalled)) {
+    await checkPruneDefault(Browser, fixture, size);
+  }
+
+  let start = first;
+  for (let end = first + 1; end <= steps.length; end++) {
+    if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
+      size.columns = Number(/(\d+) columns wide/.exec(steps[start].text)?.[1] ?? size.columns);
+      replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
+      start = end;
+    }
+  }
+}
+
+// Preserve the checked default and its simulated effect in a separate run.
+// The shared scenario must still drive Cancel and confirmation with Prune off.
+async function checkPruneDefault(Browser, fixture, size) {
+  const app = new Browser(undefined, undefined, () => size, "empty");
+  const folder = await mkdtemp(path.join(tmpdir(), "pi-prune-default-"));
+  const frames = [];
+  function press(input) {
+    if (input) {
+      app.handleInput(input);
+    }
+
+    const rows = app.render();
+    frames.push({ input, rows, installed: [...app.installations.keys()].sort() });
+    return rows.map((line) => stripVTControlCharacters(line).trimEnd());
+  }
+
+  try {
+    seed(app, fixture);
+    press();
+    assert.match(press(keys.Right).join("\n"), /❯ ● app .*@tools {2}\[project\]/u);
+    assert.match(press(keys.Enter).join("\n"), /❯ Disable plugin/u);
+    assert.match(press(keys.End).join("\n"), /❯ Info/u);
+    assert.match(press(keys.Up).join("\n"), /❯ Uninstall/u);
+    checkRemovalForm(press(keys.Enter), { focus: 0, prune: true }, 1);
+    checkRemovalForm(press(keys.Down), { focus: 1, prune: true }, 1);
+    checkRemovalForm(press(keys.Down), { focus: 2, prune: true }, 1);
+    const preview = press(keys.Enter);
+    assert.equal(preview[3], "  ‹ Uninstall app?");
+    assert.ok(preview.includes("    Project / Base · app"));
+    assert.ok(preview.includes("      app@tools"));
+    assert.match(
+      preview.join("\n"),
+      /Prune unused dependency installations throughout this scope\./,
+    );
+    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Cancel \x1b[0m")));
+    assert.deepEqual(press(keys.Right), preview);
+    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Uninstall \x1b[0m")));
+    press(keys.Enter);
+    assert.deepEqual(frames.at(-1).installed, ["app@tools:user", "lib@tools:user"]);
+  } finally {
+    app.dispose();
+    const file = path.join(folder, "checked.json");
+    await writeFile(file, JSON.stringify({ fixture, frames }) + "\n", { mode: 0o600 });
+    process.stdout.write("Checked removal control: " + file + "\n");
+  }
+}
+
+function resizeTerminal(size, text) {
+  const resize = /resizes pi's terminal to (\d+) columns and (\d+) rows/.exec(text);
+  if (!resize) {
+    return false;
+  }
+
+  size.columns = Number(resize[1]);
+  size.rows = Number(resize[2]);
+  return true;
+}
+
+function checkTerminal(app, size, text) {
+  const dimensions = /the plugin picker terminal is (\d+) columns by (\d+) rows/.exec(text);
+  if (dimensions) {
+    assert.deepEqual([size.columns, size.rows], dimensions.slice(1).map(Number));
+    return true;
+  }
+
+  const guard = /the browser shows the resize message for (\d+) columns and (\d+) rows/.exec(text);
+  if (guard) {
+    const lines = app
+      .render()
+      .slice(0, 4)
+      .map((line) => stripVTControlCharacters(line).trim());
+    assert.deepEqual(lines, [
+      "",
+      "Plugin browser",
+      "Resize to at least 60 columns × 20 rows.",
+      "Current: " + guard[1] + " × " + guard[2] + ". Escape closes.",
+    ]);
+    return true;
+  }
+
+  const header = /the browser shows its (compact|wide) header and the "(.+)" description/.exec(
+    text,
+  );
+  if (!header) {
+    return false;
+  }
+
+  const compact = header[1] === "compact";
+  assert.equal(size.columns, compact ? 79 : 80);
+  assert.equal(
+    stripVTControlCharacters(app.render()[1]).trim(),
+    compact
+      ? "Plugins  ‹ Browse 1/6 ›" + " ".repeat(45) + "⡇⠶⢿⡾⢷⡿⠉⢸"
+      : "Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings",
+  );
+  assert.deepEqual(sharedRows(app), [
+    compact ? "❯ ○ app  @tools  [project]" : "❯ ○ app (available)  @tools  [project]",
+    ...(header[2] === "empty" ? [] : [header[2]]),
+    "1\u20131 of 1",
+  ]);
+  return true;
+}
+
+function ignoredInput(app, text) {
+  const inputs = {
+    "the terminal sends enter and up to the hidden form": ["\r", "\x1b[A"],
+    "the terminal sends an enter release and a secondary mouse button report": [
+      "\x1b[13;1:3u",
+      "\x1b[<2;4;8M",
+    ],
+  };
+  if (!Object.hasOwn(inputs, text)) {
+    return false;
+  }
+
+  const original = app.render().map(stripVTControlCharacters);
+  for (const key of inputs[text]) {
+    app.handleInput(key);
+    assert.deepEqual(app.render().map(stripVTControlCharacters), original);
+  }
+
+  return true;
+}
+
+function replayEntry(Browser, fixture, size, steps, setup) {
+  let closed = false;
+  const app = new Browser(
+    undefined,
+    () => {
+      closed = true;
+    },
+    () => size,
+    "empty",
+  );
+  try {
+    seed(app, fixture);
+    app.render();
+    let checked = 0;
+    for (const { text, argument } of steps) {
+      const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
+      // The prototype cannot read the other checkout on a scope change.
+      // Compare the shared form first. Pi must then resolve the Project source.
+      if (
+        fixture.markets.some((m) => m.scope === "project") &&
+        setup.some((s) => s.text.includes("and a separate info source")) &&
+        press?.[1] === "Home Right"
+      ) {
+        assert.equal(checked, 1);
+        return;
+      }
+
+      if (text === 'the user confirms "Install" twice in one burst in the plugin picker') {
+        // The synchronous prototype has no pending interval. Compare up to confirmation.
+        assert.equal(checked, 4);
+        return;
+      }
+
+      if (resizeTerminal(size, text)) {
+        app.render();
+      } else if (press) {
+        pressKeys(app, press[1], () => closed);
+      } else if (text === "the plugin browser shows these rows:") {
+        assert.equal(closed, false);
+        assert.deepEqual(
+          sharedRows(app),
+          argument.docString.content.replaceAll("\\u2013", "\u2013").split("\n"),
+        );
+        checked++;
+      } else if (checkTerminal(app, size, text) || ignoredInput(app, text)) {
+        assert.equal(closed, false);
+        checked++;
+      } else if (text === "the plugin picker is closed without a duplicate notice") {
+        assert.ok(closed);
+      } else if (fixture.installations.some((p) => p.autoInstalled)) {
+        checkDependencyOutcome(app, text, argument);
+      } else {
+        assert.match(
+          text,
+          /^(the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+        );
+      }
+    }
+
+    assert.ok(checked > 0);
+  } finally {
+    app.dispose();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // The omissions used for these row assertions have their first expiry in Phase 2.
+  const state = await readFile(".planning/STATE.md", "utf8");
+  assert.match(state, /^milestone: plugin-browser-tui$/m);
+  assert.match(
+    state,
+    /^current_phase: 1$/m,
+    "review staged controls before replaying a later phase",
+  );
+  const selected = (await scenarios()).filter((s) =>
+    new RegExp(
+      process.argv[2] ??
+        "^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+    ).test(s.name),
+  );
+  assert.ok(selected.length, "empty reference selection");
+  if (!process.argv[2]) {
+    assert.equal(selected.length, 40, "missing shared example");
+  }
+
+  await withReference(async ({ root, pin }) => {
+    const url = path.join(root, pin, ".planning/spikes/029-plugin-browser-terminal/terminal.mjs");
+    const { BrowserPrototype } = await import(pathToFileURL(url).href);
+    for (const scenario of selected) {
+      await test([scenario.name, ...scenario.example].join(" "), () =>
+        replay(BrowserPrototype, scenario),
+      );
+    }
+  });
+}
+
+function install(fixture, command) {
+  const [, action, plugin, market, scope, flags] = command;
+  if (action === "install") {
+    if (!fixture.markets.some((m) => m.name === market && m.scope === scope)) {
+      assert.ok(
+        scope === "project" && fixture.markets.some((m) => m.name === market && m.scope === "user"),
+      );
+      fixture.markets.push({ name: market, scope });
+    }
+
+    fixture.installations.push({
+      name: plugin,
+      market,
+      scope,
+      local: flags.includes("--local"),
+      enabled: true,
+    });
+  } else {
+    const record = fixture.installations.find(
+      (p) => p.name === plugin && p.market === market && p.scope === scope,
+    );
+    assert.ok(record);
+    record.enabled = false;
+  }
+}
+
+function pressKeys(app, sequence, isClosed) {
+  for (const key of sequence.split(" ")) {
+    assert.ok(!isClosed() && Object.hasOwn(keys, key), key);
+    app.handleInput(keys[key]);
+    app.render();
+    if (sharedRows(app).includes("❯ [ ] Keep data")) {
+      assert.ok(sequence.startsWith("Right Enter End Up Enter "));
+      assert.equal(key, "Enter");
+      for (const step of removalPath) {
+        checkRemovalForm(
+          app.render().map((line) => stripVTControlCharacters(line).trimEnd()),
+          step,
+          1,
+        );
+        if (step.text) {
+          app.handleInput(step.text);
+        }
+      }
+    }
+  }
+}
+
+function checkDependencyOutcome(app, text, argument) {
+  const records = (scope) =>
+    [...app.installations.keys()].filter((id) => id.endsWith(":" + scope)).sort();
+  const scope = text.includes("user scope") ? "user" : "project";
+  if (text.startsWith("the installation record of ")) {
+    assert.deepEqual(
+      records(scope),
+      table({ argument }).map(({ id }) => id + ":" + scope),
+    );
+  } else if (text === "both scopes' declarations and staged files are unchanged") {
+    for (const target of ["user", "project"]) {
+      assert.deepEqual(records(target), ["app@tools:" + target, "lib@tools:" + target]);
+    }
+  } else if (text.startsWith("the config and installation record bytes of ")) {
+    assert.deepEqual(records(scope), ["app@tools:" + scope, "lib@tools:" + scope]);
+  } else {
+    // Only Pi writes the actual files.
+    assert.match(
+      text,
+      /^(the staged skills directory of the project scope holds these files:|the user scope stages these skills and prompts:)$/,
+    );
+  }
+}

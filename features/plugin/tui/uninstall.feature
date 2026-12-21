@@ -14,14 +14,29 @@ Feature: Plugin TUI uninstall
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
-      Uninstall app@tools [project].
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
       Cancel    Uninstall
       """
-    When the user presses "Enter Escape Escape" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the config and installation record bytes of the user scope are unchanged
@@ -36,11 +51,11 @@ Feature: Plugin TUI uninstall
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the user has run "/claude:plugin install app@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Enter Right Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter Enter Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ● app (installed)  @tools  [user]
-      ✓ Uninstalled app.
+      ✓ Uninstalled app from Project scope.
       1\u20131 of 1   Run /reload after closing.
       """
     When the user presses "Escape" in the plugin browser
@@ -49,3 +64,66 @@ Feature: Plugin TUI uninstall
       | id | version | enabled |
       | app@tools | 1.0.0 | true |
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Removing a plugin leaves its unused dependency installed as promised
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Enter Right Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [user]
+      ● lib (installed)  @tools  [project]
+      ● lib (installed)  @tools  [user]
+      ✓ Uninstalled app from Project scope.
+      1\u20133 of 3   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the staged skills directory of the project scope holds these files:
+      | file               | text |
+      | lib-skill/         |      |
+      | lib-skill/SKILL.md | ---\nname: lib-skill\ndescription: A skill of lib 1.0.0.\npi-claude-marketplace: {"names":["lib:lib-skill","lib-skill"],"pluginRoot":"{home}/marketplaces/tools/plugins/lib","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/lib"}\n---\n\nVersion 1.0.0.\n |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the user scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+      | skill | lib-skill |

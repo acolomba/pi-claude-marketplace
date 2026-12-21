@@ -2,7 +2,16 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -10,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
-import { PiTuiSession } from "../features/lib/pi-tui.ts";
+import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
 
 import { cases } from "./tui-browser-cases.mjs";
 
@@ -38,14 +47,18 @@ function git(...args) {
   });
 }
 
+const referenceFiles = [
+  "package.json",
+  renderer,
+  `${spike}/support.mjs`,
+  `${extension}/edge/args.ts`,
+  `${extension}/domain/search-match.ts`,
+  `${extension}/edge/flag-catalog.ts`,
+  `${extension}/shared/compare-name-scope.ts`,
+];
+
 async function verifyTree(tree) {
-  for (const file of [
-    renderer,
-    `${spike}/support.mjs`,
-    `${extension}/edge/args.ts`,
-    `${extension}/domain/search-match.ts`,
-    `${extension}/edge/flag-catalog.ts`,
-  ]) {
+  for (const file of referenceFiles) {
     const source = path.join(tree, file);
     assert.equal(await realpath(source), source);
     if ((await readFile(source, "utf8")) !== git("cat-file", "blob", `${pin}:${file}`)) {
@@ -69,7 +82,7 @@ export async function withReference(run) {
     const tree = path.join(root, pin);
     const archive = path.join(root, "source.tar");
     await mkdir(tree);
-    git("archive", "--format=tar", "--output", archive, pin);
+    git("archive", "--format=tar", "--output", archive, pin, "--", ...referenceFiles);
     execFileSync("tar", ["-xf", archive, "-C", tree], { timeout: 60_000 });
     await verifyTree(tree);
     await symlink(path.join(repo, "node_modules"), path.join(tree, "node_modules"), "dir");
@@ -77,10 +90,39 @@ export async function withReference(run) {
   });
 }
 
-function seed(app, fixture) {
+// TUI-S06 starts checked. Until the choice ships, compare the actual unchecked
+// path and require the entire scoped form before each reference-only key.
+export const removalPath = [
+  { focus: 0, prune: true, name: "Down", text: "\x1b[B" },
+  { focus: 1, prune: true, name: "Space", text: " " },
+  { focus: 1, prune: false, name: "Down", text: "\x1b[B" },
+  { focus: 2, prune: false },
+];
+
+export function checkRemovalForm(lines, { focus, prune }, phase) {
+  assert.ok(phase < 5, "expired removal controls");
+  const actions = [
+    "[ ] Keep data",
+    (prune ? "[x]" : "[ ]") + " Prune unused dependencies",
+    "Uninstall",
+  ];
+  assert.deepEqual(
+    lines.slice(3, -2).filter(Boolean),
+    [
+      "  ‹ Uninstall · app",
+      "    Scope: Project (this repository)",
+      "    Configuration: Base",
+      ...actions.map((label, i) => (i === focus ? "  ❯ " : "    ") + label),
+    ],
+    "unexpected target",
+  );
+  return lines.find((line) => line.startsWith("  ❯ ")).slice(4);
+}
+
+export function seed(app, fixture) {
   app.markets = fixture.markets.map((market) => ({
     ...market,
-    source: path.join(process.env.HOME, "marketplaces", market.name),
+    source: path.join(fixture.marketRoot, market.name),
     auto: false,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));
@@ -96,8 +138,31 @@ function seed(app, fixture) {
     optionsUnset: [],
     ...plugin,
   }));
-  app.installations = new Map(fixture.installations);
-  app.declarations = new Map(fixture.declarations);
+  app.installations = new Map(
+    fixture.installations.map((record) => {
+      const offers = app.plugins.filter(
+        (p) => p.market === record.market && p.name === record.name,
+      );
+      const plugin =
+        offers.find((p) => p.scope === record.scope) ??
+        offers.find(
+          (p) =>
+            !fixture.plugins.some(
+              (entry) => entry.market === p.market && entry.name === p.name && entry.scope,
+            ),
+        );
+      assert.ok(plugin);
+      return [
+        record.name + "@" + record.market + ":" + record.scope,
+        {
+          ...plugin,
+          ...record,
+          installed: true,
+        },
+      ];
+    }),
+  );
+  app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
 }
 
 // Pi loads this entry only in the reference child. Resolve the renderer from
@@ -156,7 +221,7 @@ async function terminal(root, options, run) {
     },
     columns: options.columns,
     rows: options.rows,
-    stopMs: 1000,
+    stopMs: 5000,
     git: {
       NODE_EXTRA_CA_CERTS: "",
       GIT_CONFIG_NOSYSTEM: "1",
@@ -167,7 +232,9 @@ async function terminal(root, options, run) {
     },
   });
   try {
-    const readiness = await tui.waitUntilReady(30_000);
+    // Starting Pi under load can take longer than any browser operation.
+    // Give startup its own deadline and keep the input deadlines independent.
+    const readiness = await tui.waitUntilReady(120_000);
     assert.deepEqual(readiness, { isatty: true, ready: true });
     await tui.waitForQuiet(150, 5000);
     return await run({ tui, sandbox, readiness });
@@ -177,36 +244,93 @@ async function terminal(root, options, run) {
 }
 
 async function setup({ tui, sandbox }, fixture) {
+  async function command(line, result, market, scope) {
+    const label = market + " [" + scope + "]";
+    // On a second install Pi can repaint just the scope and reuse the status row.
+    const acknowledged = (lines) =>
+      lines.some((row) => row.includes(label)) && lines.some((row) => row.includes(result));
+    assert.ok(!acknowledged(tui.screenLines()), "ambiguous prior fixture result: " + line);
+    const mark = tui.markOutput();
+    tui.sendLine("/claude:plugin " + line);
+    await tui.waitForScreen(
+      (lines, output) => hasTuiFrame(output, mark) && acknowledged(lines),
+      60_000,
+      "fixture command " + line,
+    );
+    await tui.waitForQuiet(75, 5000);
+    assert.ok(acknowledged(tui.screenLines()), "Missing " + result + " for " + line);
+  }
+
+  const flags = (record) => " --scope " + record.scope + (record.local ? " --local" : "");
   for (const market of fixture.markets) {
     const folder = path.join(sandbox.home, "marketplaces", market.name);
-    const plugins = fixture.plugins.filter((plugin) => plugin.market === market.name);
+    const plugins = fixture.plugins.filter(
+      (plugin) => plugin.market === market.name && (!plugin.scope || plugin.scope === market.scope),
+    );
     await writeMarketplace(
       folder,
       market.name,
       plugins,
       path.join(folder, ".claude-plugin", "marketplace.json"),
     );
-    const mark = tui.markOutput();
-    tui.sendLine(`/claude:plugin marketplace add ${folder} --scope ${market.scope}`);
-    await tui.waitForTextAfter(`${market.name} [${market.scope}] (added)`, mark, 20_000);
-    await tui.waitForQuiet(150, 5000);
+    for (const plugin of plugins) {
+      if (plugin.components?.some((component) => component.kind === "MCP servers")) {
+        const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
+        await writeFile(
+          path.join(folder, "plugins", plugin.name, ".mcp.json"),
+          stubMcpFileText({ plugin: plugin.name, server: "stub" }),
+        );
+      }
+    }
+
+    if (market.name === "extras" && plugins.some((p) => p.name === "app")) {
+      const base = path.join(folder, "plugins/app/skills");
+      await rename(path.join(base, "app-skill"), path.join(base, "extras-skill"));
+      await writeFile(
+        path.join(base, "extras-skill/SKILL.md"),
+        "---\nname: extras-skill\ndescription: A separate skill.\n---\nApp.\n",
+      );
+    }
+
+    await command(
+      "marketplace add " + folder + flags(market),
+      "(added)",
+      market.name,
+      market.scope,
+    );
+  }
+
+  for (const record of fixture.installations) {
+    // Only the root is explicit. Installing the dependency separately would
+    // protect it from pruning and invalidate the removal check.
+    if (record.autoInstalled) {
+      continue;
+    }
+
+    const target = record.name + "@" + record.market + flags(record);
+    await command("install " + target, "(installed)", record.market, record.scope);
+    if (!record.enabled) {
+      await command("disable " + target, "(disabled)", record.market, record.scope);
+    }
   }
 }
 
 export function withPair(source, fixture, options, run) {
   assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
-  return temporary(path.join(source.root, "expected-"), async (root) => {
-    await writeFile(path.join(root, "fixture.json"), JSON.stringify(fixture));
-    return terminal(root, { ...options, reference: "browser" }, (expected) =>
-      temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
+  return temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
+    temporary(path.join(source.root, "expected-"), async (root) => {
+      // The source label is fixture data. Only production reads that directory.
+      const marketRoot = path.join(actualRoot, "home", "marketplaces");
+      await writeFile(path.join(root, "fixture.json"), JSON.stringify({ ...fixture, marketRoot }));
+      return terminal(root, { ...options, reference: "browser" }, (expected) =>
         terminal(actualRoot, options, async (actual) => {
           assert.notEqual(expected.sandbox.home, actual.sandbox.home);
           await setup(actual, fixture);
           return run({ expected, actual });
         }),
-      ),
-    );
-  });
+      );
+    }),
+  );
 }
 
 async function probe(source, scenario, context) {
@@ -266,6 +390,38 @@ async function probe(source, scenario, context) {
 }
 
 if (import.meta.main && process.argv[2] === "--probe") {
+  test("fixture setup waits for the new command result after a redraw", async () => {
+    let output = "tools [project]\napp (installed)";
+    const tui = {
+      markOutput: () => output.length,
+
+      sendLine: () => {
+        output += "\x1b[?2026hinput\x1b[?2026l";
+      },
+      screenLines: () =>
+        output.includes("[user]") ? ["tools [user]", "app (installed)"] : [output],
+      waitForQuiet: async () => undefined,
+      waitForScreen: async (ready) => {
+        assert.equal(
+          ready([output], output),
+          false,
+          "a previous installation cannot acknowledge this one",
+        );
+        output += "\x1b[?2026htools [user]\x1b[?2026l";
+        assert.ok(
+          ready(["tools [user]", "app (installed)"], output),
+          "only the scope needed repainting",
+        );
+      },
+    };
+    await setup(
+      { tui },
+      {
+        markets: [],
+        installations: [{ name: "app", market: "tools", scope: "user", enabled: true }],
+      },
+    );
+  });
   test("the reference terminal loads only the browser wrapper", () => {
     const reference = { reference: "browser" };
     const args = piArguments("tui", [], reference);

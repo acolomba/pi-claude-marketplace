@@ -69,7 +69,7 @@ function outcome(changes: Partial<BrowserResult> = {}): BrowserResult {
       name: "fmt",
       status: "available",
       componentsResolved: true,
-      components: { skills: ["format"], mcp: [{ name: "tools" }], agents: [] },
+      components: { mcp: [{ name: "tools" }], skills: ["format"], agents: [] },
     },
     ...changes,
   };
@@ -168,7 +168,7 @@ test("distinguishes empty, unreadable and uninstalled catalogs", async () => {
   assert.match(empty, /No plugins installed/u);
   assert.match(details, /Available:\s+unknown\nInstalled:\s+none/u);
   assert.match(catalog, /No plugins in this marketplace/u);
-  assert.match(source, /‹ Info\n\/long/u);
+  assert.match(source, /‹ Info\ntools \[project\]\nSource:\n\/long/u);
 });
 
 test("keeps a missing source in Installed and in its scoped marketplace", async () => {
@@ -346,7 +346,7 @@ test("rechecks an offer before presenting its install action", async () => {
 });
 
 for (const action of ["enable", "disable"] as const) {
-  test("confirms " + action + " on the original scoped declaration", async () => {
+  test("runs " + action + " on the original scoped declaration", async () => {
     // arrange
     const p = installed({
       status: action === "enable" ? "disabled" : "installed",
@@ -354,10 +354,10 @@ for (const action of ["enable", "disable"] as const) {
     });
     const view = setup([market([p])]);
     // act
-    const form = await view.press(right, enter, enter);
-    await view.press(enter);
+    const detail = await view.press(right, enter, enter);
     // assert
-    assert.match(form, /Configuration: Local/u);
+    assert.match(detail, /‹ fmt/u);
+    assert.equal(view.calls.length, 2);
     assert.deepStrictEqual(view.calls.at(-1), {
       action,
       scope: "project",
@@ -392,7 +392,9 @@ test("defaults removal to Cancel and retains the other installation after confir
   const cancelled = await view.press(down, enter);
   const remaining = await view.press(enter, "\t", left, right, enter);
   // assert
-  assert.match(question, /Uninstall fmt@tools \[project\]/u);
+  assert.match(question, /Project \/ Base · fmt[\s\S]*Will uninstall:\nfmt@tools/u);
+  assert.match(question, /Leave unused dependency installations in place\.\nReload after removal/u);
+  assert.doesNotMatch(question, /Prune unused/u);
   assert.match(cancelled, /Configuration: Base\n❯ Uninstall/u);
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
@@ -419,7 +421,7 @@ test("retains the selected record across a change in sort order", async () => {
     refresh: () => Promise.resolve([market([installed({ name: "a" }), installed()])]),
   });
   // act
-  const rows = await view.press(right, enter, enter, enter, escape);
+  const rows = await view.press(right, enter, enter, escape);
   // assert
   assert.match(rows, /❯ ● fmt /u);
 });
@@ -629,7 +631,7 @@ test("never activates a previous tab's selection before repaint", () => {
 test("preserves the action result on an unrelated terminal report", async () => {
   // arrange
   const view = setup([market([installed()])]);
-  const detail = await view.press(right, enter, enter, enter);
+  const detail = await view.press(right, enter, enter);
 
   // act
   const rows = view.key("\x1b[<2;4;8M");
@@ -861,3 +863,70 @@ for (const fails of [true, false]) {
     },
   );
 }
+
+test("selects the Local declaration when both configurations declare an installation", async () => {
+  // arrange
+  const view = setup([
+    market([installed({ layer: " (Base, Local)", scope: "user" })], { scope: "user" }),
+  ]);
+
+  // act
+  const form = await view.press(right, enter, down, enter, right);
+  const question = await view.press(down, enter);
+
+  // assert
+  assert.match(form, /❯ Configuration: \( \) Base {2}\(x\) Local/u);
+  assert.match(question, /User \/ Local · fmt[\s\S]*Will retain:\nfmt@tools/u);
+});
+
+test("scrolls the removal warning while Cancel remains selected", async () => {
+  // arrange
+  const name = "formatter-for-project-configuration-files-v1";
+  const view = setup([market([installed({ name })])], {
+    perform: () =>
+      Promise.resolve(outcome({ info: { name, status: "available", componentsResolved: false } })),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const first = await view.press(right, enter, down, enter, enter);
+  const last = await view.press(end);
+
+  // assert
+  assert.match(first, /1\u201310 of 12/u);
+  assert.match(last, /Reload after removal[\s\S]*Cancel {4}Uninstall/u);
+});
+
+test("names the only plugin and shows the complete source in Info", async () => {
+  // arrange
+  const source = "/catalog/" + "a".repeat(86);
+  const view = setup([market([plugin()], { autoupdate: true, source })]);
+
+  // act
+  const details = await view.press(right, right, enter);
+  const info = await view.press(down, enter);
+
+  // assert
+  assert.match(
+    details,
+    /Available: +1 plugin\nInstalled: +none\nAutoupdate: +on\n❯ Browse plugins \(1\)\nInfo/u,
+  );
+  assert.ok(info.includes("tools [project]"));
+  assert.ok(info.replaceAll("\n", "").includes(source));
+});
+
+test("wraps a long result without repeating the success mark", async () => {
+  // arrange
+  const note = "This plugin needs another step before you can use it.";
+  const view = setup(undefined, {
+    perform: () => Promise.resolve(outcome({ notes: [note] })),
+  });
+  view.terminal.columns = 60;
+
+  // act
+  const lines = await view.press(enter, enter, enter);
+
+  // assert
+  assert.ok(lines.includes("✓ Installed fmt. " + note.replace(" you", "\nyou")));
+});

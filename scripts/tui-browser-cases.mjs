@@ -88,6 +88,275 @@ export const cases = [
   },
 ];
 
+const user = "user";
+const project = "project";
+const app = { name: "app", market: "tools", version: "1.0.0" };
+const tools = (scope, local = false) => ({ name: "tools", scope, local });
+const catalog = (markets, plugins = [app], installations = []) => ({
+  markets,
+  plugins,
+  installations,
+  declarations: [],
+});
+const personal = catalog([tools(user)]);
+const repository = catalog([tools(project)]);
+const both = [tools(project), tools(user)];
+const held = (scope, local = false, plugin = app, enabled = true) => ({
+  scope,
+  local,
+  name: plugin.name,
+  market: plugin.market,
+  enabled,
+});
+const twins = catalog([tools(user)], [app], [held(project), held(user)]);
+const lib = { ...app, name: "lib" };
+const dependent = catalog(
+  [tools(user)],
+  [{ ...app, dependencies: ["lib@tools"] }, lib],
+  [project, user].flatMap((scope) => [
+    held(scope),
+    { ...held(scope, false, lib), autoInstalled: true },
+  ]),
+);
+const half = catalog(offers.markets, offers.plugins, [held(user)]);
+const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
+
+const keys = {
+  B: { name: "Bare", open: "/claude:plugin" },
+  X: { name: "Browse", open: browse },
+  I: installed,
+  Back: back,
+  Exit: exit,
+  Enter: { name: "Enter", text: "\r" },
+  Up: { name: "Up", text: "\x1b[A" },
+  Down: { name: "Down", text: "\x1b[B" },
+  Right: { name: "Right", text: "\x1b[C" },
+  Left: { name: "Left", text: "\x1b[D" },
+  Home: { name: "Home", text: "\x1b[H" },
+  End: { name: "End", text: "\x1b[F" },
+  Space: { name: "Space", text: " " },
+  Interrupt: { name: "Interrupt", text: "\x03", exit: true },
+  Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
+  Secondary: { name: "Secondary button", text: "\x1b[<2;4;8M", unchanged: true },
+  Ignore: { name: "Ignore Enter", text: "\r", unchanged: true },
+};
+
+function route(id, fixture, sequence, productionOnly) {
+  const events = sequence.split(" ").map((key) => {
+    if (!Object.hasOwn(keys, key)) {
+      throw new Error("Unknown input: " + key);
+    }
+
+    return keys[key];
+  });
+  return { id, fixture, events, productionOnly };
+}
+
+const form = "X Enter Enter";
+const cancel = "Back Back Exit";
+const inspectBoth = "X I Enter Back Down Enter Back";
+const chooseLocal = "Home Right End ";
+const result = "Enter Back I Exit";
+const wide = "東京 e\u0301 👩‍💻";
+const clipped = ["a", "b"].map((end) => ({
+  ...app,
+  name: "formatter-with-an-identical-prefix-and-final-" + end,
+  description: wide,
+}));
+
+function targets(scope) {
+  const fixture = catalog([tools(scope)]);
+  return ["base", "local"].flatMap((layer) => {
+    const local = layer === "local";
+    const choose = scope === user ? "Home Down Right End " : chooseLocal;
+    const select = local ? choose : "";
+    const secondLocal = scope === user ? local : !local;
+    const key = scope + "-" + layer;
+    return [
+      route("I2-" + key, fixture, form + " " + select + result),
+      route(
+        "I7-" + key,
+        catalog(both, [app], [held(scope, local)]),
+        "X I Enter End Up Enter " + (secondLocal ? chooseLocal : "") + "Enter Back Exit",
+      ),
+      route(
+        "I8-" + key,
+        fixture,
+        "B Enter Enter " + (local ? "" : choose) + "Enter Back Exit",
+        "Pending override precedence and original " + key + " bytes",
+      ),
+      route(
+        "I9-" + key,
+        fixture,
+        form + " Back Enter " + cancel,
+        "Malformed " + key + " file and repair before reopening the form",
+      ),
+    ];
+  });
+}
+
+function small(columns, rows, close) {
+  const name = columns + "x" + rows;
+  const id = "K4-" + name + (close ? "-" + close : "");
+  const scenario = route(id, repository, form);
+  const recovery = [
+    keys.Ignore,
+    { ...keys.Right, unchanged: true },
+    { name: "Recover form", columns: 60, rows: 20, restore: 2 },
+    back,
+    back,
+    exit,
+  ];
+  scenario.events.push({ name, columns, rows }, ...(close ? [keys[close]] : recovery));
+  return scenario;
+}
+
+// Each production-only note identifies the part that needs the matching
+// public scenario. The shared prefix is still subject to full cell equality.
+cases.push(
+  route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
+  route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
+  route(
+    "C1",
+    catalog(offers.markets, offers.plugins, [held(project, false, offers.plugins[0])]),
+    "B I Enter Back Right Enter Enter Back Back Exit",
+    "Partial, remote, missing files and malformed catalog",
+  ),
+  route(
+    "C2",
+    catalog(
+      [tools(project), { name: "extras", scope: project }],
+      [{ ...app, market: "extras", version: "2.0.0" }, app],
+      [held(project, false, { ...app, market: "extras" }), held(project)],
+    ),
+    inspectBoth + " Exit",
+  ),
+  route(
+    "C3",
+    catalog(
+      both,
+      [app, { ...app, name: "lint", version: "2.0.0" }],
+      [held(user), held(project, false, { ...app, name: "lint" })],
+    ),
+    inspectBoth + " Right Enter Enter Back Back Down Enter Enter Back Back Exit",
+  ),
+  route(
+    "C4",
+    catalog([tools(user)], [app], [held(project), held(user, false, app, false)]),
+    "X I Enter End Enter Ignore Back Back Down Enter End Enter Ignore Back Back Exit",
+  ),
+  route("C5", personal, form + " " + cancel, "Unsafe metadata and terminal escape rejection"),
+  route("C6", catalog([tools(user)], clipped), "X Down Enter Enter Enter Back Exit"),
+  route("C7-empty", personal, "B Enter Back Exit"),
+  route("C7-controls", personal, "B Enter Back Exit", "Control-only description becomes empty"),
+  route("C7-wide", catalog([tools(user)], [{ ...app, description: wide }]), "B Enter Back Exit"),
+  ...targets(user),
+  ...targets(project),
+  route("I3", personal, form + " Home Left End Enter Back Exit"),
+  route(
+    "I4",
+    personal,
+    "B Enter Enter Home Right Left Right End Enter Back Exit",
+    "Offer replacement between conflicting sources",
+  ),
+  route(
+    "I5",
+    personal,
+    form + " Back Down Enter " + cancel,
+    "Missing Project offer blocks fallback",
+  ),
+  route(
+    "I6",
+    catalog(
+      [tools(user), tools(project, true)],
+      [
+        { ...app, scope: project },
+        { ...app, scope: user },
+      ],
+    ),
+    form + " Home Down Right Left Up Right Left Right End Enter Back Exit",
+  ),
+  route("I6-local", catalog([tools(user, true)]), form + " Enter Back Exit"),
+  route(
+    "I10",
+    catalog(
+      [tools(user)],
+      [
+        {
+          ...app,
+          components: [
+            { kind: "Skills", state: "supported" },
+            { kind: "MCP servers", state: "supported" },
+          ],
+        },
+      ],
+    ),
+    form + " Enter Back Exit",
+    "Real MCP files, reload, server and skill",
+  ),
+  route(
+    "R1",
+    local,
+    "X Down Up Down Enter Enter Enter Enter Back Back I Exit",
+    "Burst during real write and single operation count",
+  ),
+  route("R2", personal, form + " Enter Back Exit", "Package warning beside success"),
+  route("R3", repository, "B Enter Enter Enter Back Exit", "Skipped dependency and stable bytes"),
+  route("R4", repository, form, "Concurrent installation and refusal"),
+  route(
+    "R5-local",
+    repository,
+    form + " Home Right End",
+    "Competing Base writer and Local declaration",
+  ),
+  route("R5-base", repository, form, "Competing Local writer and Base declaration"),
+  route("R6", siblings, form, "Write failure, rollback and second offer"),
+  route("R7", repository, form, "Changed generation and refusal"),
+  route("R8", repository, form, "Failed refresh after successful write"),
+  route("R9", repository, "X Enter", "Files removed during inspection"),
+  route(
+    "R10",
+    catalog([tools(project)], [app], [held(project)]),
+    "X I Enter",
+    "Competing disable and no-op",
+  ),
+  route("K1", half, form + " Home Right " + cancel),
+  route("K2", half, "B Exit"),
+  small(59, 20),
+  small(60, 19),
+  small(59, 19),
+  small(59, 20, "Exit"),
+  small(60, 19, "Interrupt"),
+  route("K5", repository, form + " Release Secondary " + cancel),
+  route("K6", repository, form + " Interrupt X Exit"),
+  route(
+    "K7",
+    repository,
+    form,
+    "Interrupt during a real pending operation and verify once on return",
+  ),
+  route("K8", repository, "X Exit B I Exit", "Host reload between browser instances"),
+  route(
+    "K9",
+    siblings,
+    "X Enter Back Down Enter Back Exit",
+    "Delay the first response until after Back",
+  ),
+  route(
+    "M1",
+    catalog(offers.markets, offers.plugins, [
+      held(user, false, app, false),
+      held(project, false, offers.plugins[0]),
+    ]),
+    "B I Enter Back Down Enter Back Exit",
+  ),
+  route("M2", twins, "X I Enter Enter Enter Back Exit"),
+  route("M2-space", twins, "X I Space Space Exit"),
+  route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
+  route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+  route("M3-orphan", dependent, "X I Enter End Up Enter Enter Enter Enter Right Enter Exit"),
+);
+
 const viewports = [
   [60, 20],
   [61, 21],
@@ -98,15 +367,23 @@ const viewports = [
 const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noColor: true }];
 
 export function* journeys(scenario, all) {
-  yield { ...scenario, columns: 120, rows: 40, theme: "dark" };
+  const size = scenario.id.startsWith("K4-") ? [60, 20] : [120, 40];
+  if (!all || size[0] === 120) {
+    yield { ...scenario, columns: size[0], rows: size[1], theme: "dark" };
+  }
+
   if (!all) {
     return;
   }
 
   for (const appearance of appearances) {
     for (const [columns, rows] of viewports) {
-      const events = scenario.events.filter((event) => !event.columns);
-      if (columns === 60) {
+      const events = scenario.id.startsWith("K4-")
+        ? scenario.events.map((event) =>
+            event.restore === 2 ? { ...event, columns, rows } : event,
+          )
+        : scenario.events.filter((event) => !event.columns);
+      if (columns === 60 && !scenario.id.startsWith("K4-")) {
         events.splice(
           1,
           0,
@@ -122,4 +399,444 @@ export function* journeys(scenario, all) {
       yield { ...scenario, ...appearance, columns, rows, events };
     }
   }
+}
+
+// Feature, exact title and examples. Each row identifies one production branch,
+// all example values, its one-based outcome step and the isolated fault to inject.
+const branches = [
+  ["browse", "Both commands keep an empty browser open", [["E1", [], 8, "lost row"]]],
+  ["browse", "Both commands show the same local offers", [["E2", [], 14, "lost row"]]],
+  ["browse", "An empty marketplace offers no install action", [["E3", [], 5, "lost row"]]],
+  ["browse", "An unreadable catalog leaves the other offers usable", [["E4", [], 12, "lost row"]]],
+  [
+    "browse",
+    "Browse separates addable plugins from installed and unavailable records",
+    [["C1", [], 16, "order"]],
+  ],
+  [
+    "browse",
+    "A shared marketplace keeps each scope's installation and availability",
+    [["C3", [], 21, "order"]],
+  ],
+  ["catalog-text", "Catalog text cannot forge an action", [["C5", [], 16, "forged success"]]],
+  ["catalog-text", "Clipped names install the intended plugin", [["C6", [], 22, "missing skill"]]],
+  [
+    "catalog-text",
+    "Catalog text fits the terminal cell boundary",
+    [
+      ["C7-empty", ["", "empty"], 13, "wrong description"],
+      ["C7-controls", ["\\u0001\\u0085\\t\\u2066\\u2029", "empty"], 13, "wrong description"],
+      ["C7-wide", ["東京 é 👩‍💻", "東京 é 👩‍💻"], 13, "wrong description"],
+    ],
+  ],
+  [
+    "entry",
+    "Browsing outside the terminal UI is refused with a pointer to list",
+    [["A1", [], 8, "wrong message"]],
+  ],
+  [
+    "entry",
+    "The plugin command with no subcommand is refused as browse outside the terminal UI",
+    [["A2", [], 8, "wrong message"]],
+  ],
+  ["entry", "Browse with an argument is rejected", [["A3", [], 8, "wrong message"]]],
+  ["entry", "JSON mode directs both browser commands to list", [["A4", [], 15, "wrong message"]]],
+  ["entry", "Print mode leaves both browser commands silent", [["A5", [], 13, "printed notice"]]],
+  [
+    "entry",
+    "The terminal rejects browse arguments before opening the browser",
+    [
+      ["A6-terminal-extra", ["extra", "browse takes no arguments."], 8, "wrong usage"],
+      ["A6-terminal-scope", ["--scope user", 'Unknown flag: "--scope".'], 8, "wrong usage"],
+      ["A6-terminal-bogus", ["extra --bogus", 'Unknown flag: "--bogus".'], 8, "wrong usage"],
+    ],
+  ],
+  [
+    "entry",
+    "Noninteractive browse rejects arguments before opening the browser",
+    [
+      ["A6-json-extra", ["json", "extra", "browse takes no arguments."], 8, "wrong message"],
+      ["A6-json-bogus", ["json", "--bogus", 'Unknown flag: "--bogus".'], 8, "wrong message"],
+      ["A6-print-extra", ["print", "extra", ""], 8, "printed notice"],
+      ["A6-print-bogus", ["print", "--bogus", ""], 8, "printed notice"],
+    ],
+  ],
+  [
+    "install-configuration",
+    "The browser installs a plugin in the chosen scope and configuration",
+    [
+      [
+        "I2-user-base",
+        [
+          "user",
+          "( ) Project (this repository)  (x) User (all projects)",
+          "Enter",
+          "claude-plugins.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-user-local",
+        [
+          "user",
+          "( ) Project (this repository)  (x) User (all projects)",
+          "Home Down Right End Enter",
+          "claude-plugins.local.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-project-base",
+        ["project", "Project (this repository)", "Enter", "claude-plugins.json"],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-project-local",
+        [
+          "project",
+          "Project (this repository)",
+          "Home Right End Enter",
+          "claude-plugins.local.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "A scope change restores the preferred configuration",
+    [["I6", [], 15, "wrong layer"]],
+  ],
+  [
+    "install-configuration",
+    "A user marketplace declared only in local fixes the configuration",
+    [["I6-local", [], 11, "wrong layer"]],
+  ],
+  [
+    "install-configuration",
+    "A pending declaration survives installation in another configuration",
+    [
+      [
+        "I8-user-base",
+        [
+          "user",
+          "base",
+          "Home Down Right End Enter",
+          "claude-plugins.json",
+          "claude-plugins.local.json",
+        ],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-user-local",
+        ["user", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-project-base",
+        [
+          "project",
+          "base",
+          "Home Right End Enter",
+          "claude-plugins.json",
+          "claude-plugins.local.json",
+        ],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-project-local",
+        ["project", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        11,
+        "lost declaration",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "An unreadable configuration prevents an install",
+    [
+      [
+        "I9-user-base",
+        ["user", "claude-plugins.json", "( ) Project (this repository)  (x) User (all projects)"],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-user-local",
+        [
+          "user",
+          "claude-plugins.local.json",
+          "( ) Project (this repository)  (x) User (all projects)",
+        ],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-project-base",
+        ["project", "claude-plugins.json", "Project (this repository)"],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-project-local",
+        ["project", "claude-plugins.local.json", "Project (this repository)"],
+        9,
+        "missing diagnostic",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "A declaration-only install preserves the existing installation",
+    [["R5-local", [], 11, "lost declaration"]],
+  ],
+  [
+    "install-configuration",
+    "A declaration-only install preserves the existing installation when adding Base",
+    [["R5-base", [], 11, "lost declaration"]],
+  ],
+  [
+    "install-results",
+    "An install warning stays with the installed plugin",
+    [["R2", [], 10, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A dependency already installed is reported as skipped",
+    [["R3", [], 11, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A concurrent install in the same layer is refused without another write",
+    [["R4", [], 9, "lost result"]],
+  ],
+  ["install-results", "A no-op never reports a new installation", [["R10", [], 10, "lost result"]]],
+  [
+    "install-results",
+    "A changed generation blocks the confirmed install",
+    [["R7", [], 9, "lost result"]],
+  ],
+  [
+    "install-results",
+    "An unavailable inspection replaces installation choices with Info",
+    [["R9", [], 9, "lost result"]],
+  ],
+  ["install-results", "A failed install leaves the browser usable", [["R6", [], 8, "lost result"]]],
+  [
+    "install-results",
+    "A failed refresh cannot erase the installation result",
+    [["R8", [], 9, "lost result"]],
+  ],
+  [
+    "install-scope",
+    "A project installation uses a user marketplace only when the project lacks it",
+    [["I3", [], 16, "disabled"]],
+  ],
+  [
+    "install-scope",
+    "A scope change replaces the offer before confirmation",
+    [["I4", [], 13, "stale offer"]],
+  ],
+  [
+    "install-scope",
+    "A missing offer in an existing project marketplace prevents fallback",
+    [["I5", [], 9, "wrong scope"]],
+  ],
+  [
+    "install-scope",
+    "A second install keeps the original scoped page",
+    [
+      [
+        "I7-user-base",
+        [
+          "user",
+          "",
+          "user",
+          "Project (this repository)",
+          "Enter",
+          "Project",
+          "● app (installed)  @tools  [project]",
+          "❯ ● app (installed)  @tools  [user]",
+          "project",
+          "claude-plugins.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-user-local",
+        [
+          "user",
+          "--local",
+          "user (Local)",
+          "Project (this repository)",
+          "Home Right End Enter",
+          "Project",
+          "● app (installed)  @tools  [project]",
+          "❯ ● app (installed)  @tools  [user]",
+          "project",
+          "claude-plugins.local.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-project-base",
+        [
+          "project",
+          "",
+          "project",
+          "User (all projects)",
+          "Home Right End Enter",
+          "User",
+          "❯ ● app (installed)  @tools  [project]",
+          "● app (installed)  @tools  [user]",
+          "user",
+          "claude-plugins.local.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-project-local",
+        [
+          "project",
+          "--local",
+          "project (Local)",
+          "User (all projects)",
+          "Enter",
+          "User",
+          "❯ ● app (installed)  @tools  [project]",
+          "● app (installed)  @tools  [user]",
+          "user",
+          "claude-plugins.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+    ],
+  ],
+  [
+    "install",
+    "Add a local marketplace and install through a resized browser",
+    [["I1", [], 28, "missing skill"]],
+  ],
+  ["install", "Repeated confirmation installs the plugin once", [["R1", [], 39, "double lock"]]],
+  [
+    "install",
+    "Cancelling at the install form leaves both scopes unchanged",
+    [["K1", [], 21, "write on cancel"]],
+  ],
+  [
+    "install",
+    "An installed server is available through the active MCP implementation",
+    [["I10", [], 16, "absent server"]],
+  ],
+  [
+    "install",
+    "Closing during installation lets the real command finish once",
+    [["K7", [], 18, "double lock"]],
+  ],
+  [
+    "installed",
+    "Installed keeps equal names from different marketplaces distinct",
+    [["C2", [], 17, "stale offer"]],
+  ],
+  ["installed", "Installed keeps the same plugin in two scopes", [["C4", [], 16, "stale offer"]]],
+  ["installed", "The installed detail keeps its scoped actions", [["M1", [], 12, "order"]]],
+  [
+    "installed",
+    "Changing an installed plugin acts on its own record",
+    [["M2", [], 13, "unchanged enabled"]],
+  ],
+  [
+    "installed",
+    "Space changes only the selected installation",
+    [["M2-space", [], 12, "changed sibling"]],
+  ],
+  [
+    "navigation",
+    "Interrupting the browser returns control to Pi",
+    [["K6", [], 8, "lingering overlay"]],
+  ],
+  [
+    "navigation",
+    "Reloading Pi after browser exit leaves one usable browser",
+    [["K8", [], 11, "lingering overlay"]],
+  ],
+  [
+    "navigation",
+    "Returning before inspection finishes cannot replace a newer selection",
+    [["K9", [], 9, "lost result"]],
+  ],
+  [
+    "navigation",
+    "Cancelling on the first screen leaves both scopes unchanged",
+    [["K2", [], 18, "write on cancel"]],
+  ],
+  ["navigation", "Returning from Info preserves the selected row", [["K3", [], 14, "lost focus"]]],
+  [
+    "terminal",
+    "The browser uses its requested width when reopened",
+    [["E5", [], 12, "wrong width"]],
+  ],
+  [
+    "terminal",
+    "A small terminal cannot activate a hidden install",
+    [
+      ["K4-59x20", ["59", "20"], 15, "lost focus"],
+      ["K4-60x19", ["60", "19"], 15, "lost focus"],
+      ["K4-59x19", ["59", "19"], 15, "lost focus"],
+    ],
+  ],
+  [
+    "terminal",
+    "A small terminal returns to the editor on Escape",
+    [["K4-59x20-Exit", ["59", "20", "Escape"], 14, "lingering overlay"]],
+  ],
+  [
+    "terminal",
+    "A small terminal returns to the editor on Ctrl+C",
+    [["K4-60x19-Interrupt", ["60", "19", "Ctrl+C"], 14, "lingering overlay"]],
+  ],
+  ["terminal", "A released key never confirms installation", [["K5", [], 13, "lost focus"]]],
+  [
+    "uninstall",
+    "Leaving the removal question preserves the installation",
+    [["M3", [], 17, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Removing one installed plugin leaves its other scope intact",
+    [["M3-confirm", [], 11, "lost sibling"]],
+  ],
+  [
+    "uninstall",
+    "Removing a plugin leaves its unused dependency installed as promised",
+    [["M3-orphan", [], 16, "pruned dependency"]],
+  ],
+];
+
+export const productionCases = branches.flatMap(([file, name, examples]) =>
+  examples.map(([id, example, step, fault]) => ({
+    id,
+    uri: "features/plugin/tui/" + file + ".feature",
+    name,
+    example,
+    step,
+    fault,
+    profiles: id === "R6" || id === "I10" ? ["adapter", "builtin"] : ["adapter"],
+  })),
+);
+
+if (import.meta.main) {
+  const { runAudit } = await import("./tui-case-audit.mjs");
+  await runAudit(cases, productionCases, process.argv.slice(2));
 }

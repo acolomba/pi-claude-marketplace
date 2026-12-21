@@ -10,11 +10,14 @@ import { isDeepStrictEqual as equal } from "node:util";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
+import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import { withPair, withReference } from "./tui-reference.mjs";
+import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
 
-const deadline = 10_000;
+const deadline = 15_000;
+// Enter can apply a real installation before the terminal has a result.
+const actionDeadline = 120_000;
 const attributes = [
   "Bold",
   "Italic",
@@ -134,17 +137,31 @@ function inputFor(step, reference) {
   return { kind: "input", text: step.text };
 }
 
-async function send(tui, input) {
+async function send(tui, input, unchanged = false) {
   const mark = tui.markOutput();
   if (input.kind === "resize") {
-    await tui.resize(input.columns, input.rows);
+    await tui.resize(input.columns, input.rows, { waitForRedraw: true });
   } else {
     tui.typeText(input.text);
   }
 
-  // Pi emits a cursor update even when the browser ignores a key.
-  await tui.waitForScreen(() => tui.markOutput() > mark, deadline, "post-input redraw");
-  await tui.waitForQuiet(200, deadline);
+  // A key release can be consumed by Pi without a repaint. The next
+  // snapshot must still match the preceding frame on each side.
+  if (!unchanged) {
+    // A quiet PTY can still be waiting for file I/O. Ignore progress only
+    // in the feedback slot. The same text can be a real plugin description.
+    const opening = input.kind === "input" && input.text.startsWith("/");
+    await tui.waitForScreen(
+      (lines, output) =>
+        hasTuiFrame(output, mark) &&
+        (!opening || lines[1]?.startsWith("  Plugins  ")) &&
+        lines.at(-4)?.trim() !== "Working…",
+      input.text === "\r" ? actionDeadline : deadline,
+      "complete browser redraw after input",
+    );
+  }
+
+  await tui.waitForQuiet(unchanged ? 200 : 75, deadline);
 }
 
 async function capture(tui, step, index, reference) {
@@ -152,7 +169,7 @@ async function capture(tui, step, index, reference) {
   const input = inputFor(step, reference);
   let error;
   try {
-    await send(tui, input);
+    await send(tui, input, step.unchanged);
   } catch (failure) {
     error = failure.message;
   }
@@ -186,7 +203,7 @@ function checkTransition(record, step, index, reference) {
     return { kind: "input order", index, expected: input, actual: actions };
   }
 
-  if (!delta.some((event) => event.kind === "output" && event.text)) {
+  if (!step.unchanged && !delta.some((event) => event.kind === "output" && event.text)) {
     return { kind: "stale frame" };
   }
 
@@ -237,6 +254,13 @@ const controls = [
     find: " Pending  Messages (1)  Settings",
     line: 1,
   },
+  {
+    due: 2,
+    label: "Pending, Messages (2), Settings",
+    find: " Pending  Messages (2)  Settings",
+    line: 1,
+  },
+  { due: 3, label: "Messages (2)", find: "  Messages (2)", line: 1 },
   { due: 3, label: "Messages (1)", find: "  Messages (1)", line: 1 },
   { due: 2, label: "Compact tab count", find: "/6 ›", replacement: "/3 ›", line: 1 },
   { due: 2, label: "Type to search", find: " · type to search", line: -2 },
@@ -309,11 +333,20 @@ const hiddenRows = [
   [4, "    [ ] Map model (Claude to Pi)"],
   [5, "    Update now"],
   [5, "    Reinstall"],
+  [5, "    [ ] Keep data"],
+  [5, "    [ ] Prune unused dependencies"],
+  [5, "    Update plugins"],
+  [5, "    Reinstall plugins"],
   [2, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
   [2, "    Scope ^S: (x) All  ( ) Project  ( ) User"],
   [2, "    ⌕ Search plugins…"],
   [2, "    ⌕ Search installed plugins…"],
+  [2, "    ⌕ Search marketplaces…"],
+  [6, "    Update marketplace"],
+  [6, "    Enable autoupdate"],
+  [6, "    Remove marketplace"],
   [6, "    Bootstrap ^B"],
+  [6, "    Add marketplace ^N   Actions ^A   Bootstrap ^B"],
 ];
 
 function omitRow(frame, line, due, context, changes) {
@@ -354,8 +387,14 @@ const clippedOffers = new Map([
 ]);
 
 function expandOffer(frame, line, context, changes) {
-  const expansion = clippedOffers.get(frame.columns);
-  if (!expansion || !["E5", "I1"].includes(context.id)) {
+  const expansion =
+    context.id === "C6"
+      ? new Map([
+          [60, ["formatter-with-an-identical-", "pref…"]],
+          [61, ["formatter-with-an-identical-p", "refi…"]],
+        ]).get(frame.columns)
+      : clippedOffers.get(frame.columns);
+  if (!expansion || !["E5", "I1", "R1", "C6"].includes(context.id)) {
     return;
   }
 
@@ -392,24 +431,271 @@ function expandOffer(frame, line, context, changes) {
   });
 }
 
+function checkOfferSource(id, rows, description) {
+  if (id === "C6") {
+    assert.equal(rowText(description), "  東京 e\u0301 👩‍💻");
+  } else {
+    assert.equal(rowText(rows[6]), "    Skills · supported");
+    if (rows.length === 21) {
+      assert.equal(rowText(rows[7]), "    MCP servers · supported");
+    }
+  }
+}
+
+function revealLongOffer(frame, context, changes) {
+  const rows = frame.rows;
+  if (
+    !["C6", "I10"].includes(context.id) ||
+    context.phase >= 4 ||
+    !(
+      (frame.columns === 60 && rows.length === 20) ||
+      (context.id === "I10" && frame.columns === 61 && rows.length === 21)
+    ) ||
+    rowText(rows.at(-3)) !== "  Info 1\u2013" + String(rows.length - 17) + " of 5" ||
+    rowText(rows.at(-13)) !== "    ⚠ Plugins can run code on your computer." ||
+    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
+    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
+  ) {
+    return;
+  }
+
+  const description = context.description;
+  checkOfferSource(context.id, rows, description);
+  const [first, second] = rows.splice(rows.length - 6, 2);
+  assert.equal(rowText(first) + rowText(second), "");
+  const support = structuredClone(first);
+  const label = context.id === "C6" ? "    Skills · supported" : "    MCP servers · supported";
+  for (const [i, c] of [...label].entries()) {
+    support.cells[i] = [c, ...blank.slice(1)];
+  }
+
+  const text = structuredClone(second);
+  if (context.id === "C6") {
+    text.cells = [blank, blank, ...description.cells.slice(0, -2)];
+  } else {
+    for (const [i, c] of [..."    No description provided."].entries()) {
+      text.cells[i] = [c, ...blank.slice(1)];
+    }
+  }
+
+  const inserted = frame.columns === 60 ? [support, text] : [text, second];
+  rows.splice(frame.columns === 60 ? 7 : 8, 0, ...inserted);
+  const [range] = rows.splice(rows.length - 3, 1, first);
+  const hint = applyControl(
+    frame,
+    { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
+    context,
+  );
+  assert.ok(hint);
+  changes.push(
+    {
+      ...context,
+      decision,
+      due: 4,
+      control: "Partial and Map model (long offer)",
+      row: frame.columns === 60 ? 8 : 9,
+      through: rows.length - 4,
+      shiftRows: 2,
+      removed: range,
+      inserted,
+    },
+    hint,
+  );
+}
+
+function revealDescription(frame, context, changes) {
+  revealLongOffer(frame, context, changes);
+  const rows = frame.rows;
+  if (
+    context.phase >= 4 ||
+    frame.columns !== 60 ||
+    rows.length !== 20 ||
+    rowText(rows[3]) !== "  ‹ Install · app" ||
+    rowText(rows[6]) !== "    Skills · supported" ||
+    rowText(rows[7]) !== "    ⚠ Plugins can run code on your computer." ||
+    rowText(rows[17]) !== "  Info 1\u20133 of 4" ||
+    rowText(rows[19]) !== "  PgUp/PgDn info · Esc back · ? help" ||
+    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
+    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
+  ) {
+    return;
+  }
+
+  // At the floor, a wrapped scope leaves three of four Info lines.
+  // Both hidden toggles free the last line and the normal gap.
+  const cells = Array(60).fill(blank);
+  const text = "    No description provided.";
+  cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
+  const [free] = rows.splice(15, 1);
+  assert.equal(rowText(free), "");
+  rows.splice(7, 0, { wrapped: false, cells });
+  const [range] = rows.splice(17, 1, free);
+  const hint = applyControl(
+    frame,
+    { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
+    context,
+  );
+  assert.ok(hint);
+  changes.push(
+    {
+      ...context,
+      decision,
+      control: "Partial and Map model (Info range)",
+      due: 4,
+      row: 8,
+      through: 16,
+      shiftRows: 1,
+      removed: range,
+      inserted: rows[7],
+    },
+    hint,
+  );
+}
+
 function spaceAboveWarning(frame, context, changes) {
   // The pinned installInfo adds a gap when its four lines have room to
   // spare. At minimum size only the two hidden toggles free that space.
   if (
-    context.id === "I1" &&
-    frame.columns === 60 &&
-    frame.rows.length === 20 &&
+    context.phase < 4 &&
+    ((frame.columns === 60 && frame.rows.length === 20) ||
+      (frame.columns === 61 &&
+        frame.rows.length === 21 &&
+        /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
+          rowText(frame.rows[11]),
+        ))) &&
     rowText(frame.rows[8]) === "    ⚠ Plugins can run code on your computer." &&
     changes.some(({ control }) => control === "[ ] Map model (Claude to Pi)") &&
     changes.some(({ control }) => control === "[ ] Partial (omit unsupported components)")
   ) {
-    const [gap] = frame.rows.splice(15, 1);
+    const [gap] = frame.rows.splice(frame.rows.length - 5, 1);
+    assert.equal(rowText(gap), "");
     frame.rows.splice(8, 0, gap);
     changes.push({
       ...context,
       decision,
       control: "Partial and Map model (Info spacing)",
       due: 4,
+      row: 9,
+      through: frame.rows.length - 4,
+      shiftRows: 1,
+    });
+  }
+}
+
+function stageNoOffers(frame, context, changes) {
+  const rows = frame.rows;
+  const start = [3, 4, 5].find((i) => rowText(rows[i]).startsWith("    No plugins "));
+  if (!start || rows.slice(3, start).some((row) => rowText(row))) {
+    return;
+  }
+
+  const text = rows
+    .slice(start, start + 2)
+    .map((row) => rowText(row).trim())
+    .join(" ")
+    .trim();
+  const filtered =
+    text === "No plugins to install. Ctrl+F shows installed and unavailable plugins.";
+  if (
+    !filtered &&
+    text !== "No plugins in your marketplaces. Add a marketplace, or update the ones you have."
+  ) {
+    return;
+  }
+
+  const due = filtered ? 2 : 6;
+  if (context.phase >= due || (filtered && rowText(rows.at(-2)) !== "  Ctrl+F filters")) {
+    return;
+  }
+
+  const guidance =
+    (filtered ? "No plugins to install." : "No plugins in your marketplaces.") + " See Installed.";
+  const style = rows[start].cells[4].slice(1);
+  const cells = Array(frame.columns).fill(blank);
+  cells.splice(2, guidance.length + 2, ...[...("  " + guidance)].map((c) => [c, ...style]));
+  const cleared = { wrapped: false, cells: Array(frame.columns).fill(blank) };
+  const last = rowText(rows[start + 1]) ? start + 1 : start;
+  const removed = rows.slice(3, last + 1);
+  rows.fill(cleared, 3, last + 1);
+  rows[3] = { wrapped: false, cells };
+  const hint = filtered ? rows.splice(-2, 1, cleared)[0] : undefined;
+  changes.push({
+    ...context,
+    decision,
+    control: filtered ? "Ctrl+F filters" : "Add or update marketplaces",
+    due,
+    row: 4,
+    removed,
+    inserted: rows.slice(3, last + 1),
+    hint,
+    hintRow: filtered ? rows.length - 1 : undefined,
+  });
+}
+
+function shiftDescription(frame, line, context, changes) {
+  const row = frame.rows[line + 1];
+  if (!row || rowText(row) !== "          東京 e\u0301 👩‍💻") {
+    return;
+  }
+
+  const removed = row.cells.splice(6, 4);
+  row.cells.push(blank, blank, blank, blank);
+  changes.push({
+    ...context,
+    decision,
+    control: "Selection checkbox (description)",
+    due: 4,
+    row: line + 2,
+    column: 7,
+    removed,
+    shift: -4,
+  });
+}
+
+function stageCatalog(frame, context, changes) {
+  if (!["C1", "C3"].includes(context.id)) {
+    return;
+  }
+
+  for (const [line, row] of frame.rows.entries()) {
+    if (
+      /^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) &&
+      context.phase < 4
+    ) {
+      const removed = row.cells.splice(4, 4);
+      assert.ok(removed.every((cell) => equal(cell, blank)));
+      row.cells.push(...removed);
+      changes.push({
+        ...context,
+        decision,
+        due: 4,
+        control: "Unused selection gutter",
+        row: line + 1,
+        shift: -4,
+        removed,
+      });
+    }
+  }
+}
+
+function stageDetails(frame, context, changes) {
+  const rows = frame.rows;
+  if (
+    frame.columns === 60 &&
+    rows.length === 20 &&
+    context.phase < 5 &&
+    /^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
+    changes.some((c) => c.control === "Reinstall") &&
+    rows.some((row) => /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u.test(rowText(row)))
+  ) {
+    const [free] = rows.splice(15, 1);
+    assert.equal(rowText(free), "");
+    rows.splice(8, 0, free);
+    changes.push({
+      ...context,
+      decision,
+      due: 5,
+      control: "Reinstall (component spacing)",
       row: 9,
       through: 16,
       shiftRows: 1,
@@ -420,7 +706,8 @@ function spaceAboveWarning(frame, context, changes) {
 function stageLocal(frame, context, changes) {
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
-    ["Actions ^A", 5],
+    ["Actions ^A", rowText(frame.rows[3]).includes("Add marketplace") ? 6 : 5],
+    ["Add marketplace ^N", 6],
   ]) {
     const change = applyControl(frame, { label, due, find: "   " + label, line: 3 }, context);
     if (change) {
@@ -428,14 +715,22 @@ function stageLocal(frame, context, changes) {
     }
   }
 
+  if (rowText(frame.rows[3]) === "    Bootstrap ^B") {
+    omitRow(frame, "    Bootstrap ^B", 6, context, changes);
+  }
+
   for (const [due, line] of hiddenRows) {
     omitRow(frame, line, due, context, changes);
   }
 
+  stageCatalog(frame, context, changes);
+  stageDetails(frame, context, changes);
+  stageNoOffers(frame, context, changes);
+  revealDescription(frame, context, changes);
   spaceAboveWarning(frame, context, changes);
 
   for (const [line, row] of frame.rows.entries()) {
-    if (/^ {2}[❯ ] \[ \] ○ (formatter|lint|app)/u.test(rowText(row))) {
+    if (/^ {2}[❯ ] \[ \] ○ (formatter|lint|app|lib)/u.test(rowText(row))) {
       const change = applyControl(
         frame,
         { due: 4, label: "Selection checkbox", find: "[ ] ", before: "○ ", line },
@@ -444,6 +739,7 @@ function stageLocal(frame, context, changes) {
       if (change) {
         changes.push(change);
         expandOffer(frame, line, context, changes);
+        shiftDescription(frame, line, context, changes);
       }
     }
   }
@@ -495,7 +791,7 @@ function staged(expected, context) {
   const frame = structuredClone(expected);
   const changes = [];
   if (
-    ["E1", "E2", "I1", "E5", "K3"].includes(context.id) &&
+    cases.some(({ id }) => id === context.id) &&
     frame.columns >= 60 &&
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
@@ -546,7 +842,7 @@ function compareCells(expected, actual, context) {
     stagedDifference,
     changes: stagedDifference ? [] : candidate.changes,
     projection: { kind: "color-free projection", firstDifference: monochrome, cueLost },
-    failure: stagedDifference ? rawDifference : (monochrome ?? cueFailure),
+    failure: stagedDifference ?? monochrome ?? cueFailure,
   };
 }
 
@@ -566,7 +862,7 @@ function normalize(record, host, step) {
   const before = host.get(sizeKey(snapshot));
   assert.ok(before, "missing Pi chrome baseline");
   const rows = raw.rows.map((row, y) => {
-    if (guard && y < 4) {
+    if (!step.exit && guard && y < 4) {
       return row;
     }
 
@@ -628,6 +924,7 @@ function compareStep(scenario, index, left, right) {
     theme: scenario.theme,
     noColor: !!scenario.noColor,
     size: sizeKey(expected.snapshot),
+    description: scenario.id === "C6" ? left[index - 1]?.normalized.rows[8] : undefined,
   };
   return compareCells(expected.normalized, actual.normalized, context);
 }
@@ -649,6 +946,29 @@ async function record(side, step, index, reference, host) {
   return result;
 }
 
+async function removalStops(folder, scenario, index, pair, host, original, report) {
+  let frame = original;
+  const stops = [];
+  report.removal = { index, decision, due: 5, defaultPrune: true, stagedPrune: false, stops };
+  for (const [n, step] of removalPath.entries()) {
+    const lines = frame.raw.rows.map(rowText);
+    const control = checkRemovalForm(lines, step, scenario.phase);
+    if (!step.text) {
+      report.removal.destination = control;
+      return frame;
+    }
+
+    const after = index + "-removal-" + n;
+    const before = n === 0 ? index + "-expected" : stops.at(-1).after;
+    frame = await record(pair.expected, step, index, true, host);
+    await save(folder, after, frame);
+    stops.push({ control, before, input: frame.input, after });
+    assert.equal(checkTransition(frame, step, index, true), undefined);
+  }
+
+  assert.fail("missing Uninstall destination");
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -668,6 +988,16 @@ async function live(folder, scenario, pair, report) {
       record(actual, step, index, false, rightHost),
     ]);
     await pairEvidence(folder, index, a, b);
+    if (
+      scenario.id.startsWith("M3") &&
+      step.name === "Enter" &&
+      scenario.events[index - 1].name === "Up"
+    ) {
+      assert.equal(checkTransition(a, step, index, true), undefined);
+      const end = await removalStops(folder, scenario, index, pair, leftHost, a, report);
+      a.normalized = end.normalized;
+    }
+
     left.push(a);
     right.push(b);
     const result = compareStep(scenario, index, left, right);
@@ -698,11 +1028,7 @@ function environment(scenario) {
 }
 
 async function runLive(root, source, scenario) {
-  const { id, theme, noColor } = scenario;
-  const folder = path.join(
-    root,
-    [id, sizeKey(scenario), theme, noColor ? "no-color" : "color"].join("-"),
-  );
+  const folder = path.join(root, cellId(scenario));
   await mkdir(folder);
   const report = {
     pin: source.pin,
@@ -738,7 +1064,7 @@ async function runLive(root, source, scenario) {
       failure: report.failure,
     }) + "\n",
   );
-  return !report.failure;
+  return report;
 }
 
 async function currentPhase() {
@@ -748,23 +1074,185 @@ async function currentPhase() {
   return phase && /^milestone: plugin-browser-tui$/m.test(state) ? phase : Infinity;
 }
 
-async function runCases(root, source, id) {
-  for (const required of ["E1", "E2", "I1"]) {
-    assert.equal(cases.filter((scenario) => scenario.id === required).length, 1, required);
-  }
+// This expectation is separate from the generator: dropping a row or a
+// transition from the inventory cannot shrink the acceptance contract.
+const lengths = {
+  E1: 6,
+  E2: 4,
+  E3: 4,
+  E4: 5,
+  E5: 5,
+  C1: 10,
+  C2: 8,
+  C3: 18,
+  C4: 16,
+  C5: 6,
+  C6: 7,
+  "C7-empty": 4,
+  "C7-controls": 4,
+  "C7-wide": 4,
+  I1: 12,
+  I3: 9,
+  I4: 11,
+  I5: 9,
+  I6: 15,
+  "I6-local": 6,
+  I10: 6,
+  R1: 12,
+  R2: 6,
+  R3: 6,
+  R4: 3,
+  "R5-local": 6,
+  "R5-base": 3,
+  R6: 3,
+  R7: 3,
+  R8: 3,
+  R9: 2,
+  R10: 3,
+  K1: 8,
+  K2: 2,
+  K3: 8,
+  "K4-59x20": 10,
+  "K4-60x19": 10,
+  "K4-59x19": 10,
+  "K4-59x20-Exit": 5,
+  "K4-60x19-Interrupt": 5,
+  K5: 8,
+  K6: 6,
+  K7: 3,
+  K8: 5,
+  K9: 7,
+  M1: 8,
+  M2: 7,
+  "M2-space": 5,
+  M3: 11,
+  "M3-confirm": 10,
+  "M3-orphan": 12,
+};
+for (const [target, install, second, pending] of [
+  ["user-base", 7, 9, 10],
+  ["user-local", 11, 12, 6],
+  ["project-base", 7, 12, 9],
+  ["project-local", 10, 9, 6],
+]) {
+  lengths["I2-" + target] = install;
+  lengths["I7-" + target] = second;
+  lengths["I8-" + target] = pending;
+  lengths["I9-" + target] = 8;
+}
 
-  const selected = cases.filter((scenario) => id === undefined || scenario.id === id);
-  assert.ok(selected.length, "unknown or empty browser case selection");
-  const phase = await currentPhase();
-  let passed = true;
-  for (const scenario of selected) {
-    for (const journey of journeys(scenario, id === undefined)) {
-      const result = await runLive(root, source, { ...journey, phase });
-      passed = passed && result;
+function cellId(scenario) {
+  return [
+    scenario.id,
+    sizeKey(scenario),
+    scenario.theme,
+    scenario.noColor ? "no-color" : "color",
+  ].join("-");
+}
+
+function checkMatrix(inventory, matrix) {
+  assert.deepEqual(
+    inventory.map((c) => c.id).sort(),
+    Object.keys(lengths).sort(),
+    "missing or duplicate case",
+  );
+  const required = [];
+  for (const scenario of inventory) {
+    const { id, events } = scenario;
+    assert.equal(events.length, lengths[id], "missing transition in " + id);
+    assert.ok(events[0].open, "missing browser entry");
+    if (!id.startsWith("K4-")) {
+      required.push(id + "-120x40-dark-color");
+    }
+
+    for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+      for (const theme of ["dark-color", "light-color", "dark-no-color"]) {
+        required.push([id, size, theme].join("-"));
+      }
     }
   }
 
-  if (!passed) {
+  assert.deepEqual(matrix.map(cellId).sort(), required.sort(), "missing or duplicate matrix cell");
+  for (const cell of matrix) {
+    const scenario = inventory.find((item) => item.id === cell.id);
+    const minimum = cell.columns === 60 && !cell.id.startsWith("K4-");
+    const filtered = cell.columns !== 120 && ["I1", "E5"].includes(cell.id);
+    const expected = scenario.events.length + (minimum ? 6 : 0) - Number(filtered);
+    assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
+    const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
+    const base = scenario.events.filter((event) => !filtered || !event.columns);
+    assert.deepEqual(
+      ordered.map((event) => (event.restore === 2 ? { ...event, columns: 60, rows: 20 } : event)),
+      base,
+      "reordered transition in " + cellId(cell),
+    );
+    if (minimum) {
+      assert.deepEqual(
+        cell.events.slice(1, 7).map((step) => (step.columns ? sizeKey(step) : step.text)),
+        ["59x20", "\x1b[C", "60x20", "60x19", "\r", "60x20"],
+      );
+    }
+  }
+}
+
+async function runGroup(queue, run) {
+  // Limit the number of simultaneous PTYs and independent Pi homes.
+  const jobs = queue.values();
+  await Promise.all(
+    Array.from({ length: Math.min(queue.length, 4) }, async () => {
+      for (const job of jobs) {
+        await run(job);
+      }
+    }),
+  );
+}
+
+async function runCases(root, source, id) {
+  const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+  checkMatrix(cases, matrix);
+  const selected =
+    id === undefined
+      ? matrix
+      : id.split(",").map((name) => {
+          const cell = matrix.find((c) => cellId(c) === name);
+          if (cell) {
+            return cell;
+          }
+
+          const scenario = cases.find((c) => c.id === name);
+          assert.ok(scenario, "unknown case " + name);
+          return journeys(scenario, false).next().value;
+        });
+
+  assert.ok(selected.length, "unknown or empty browser case selection");
+  const phase = await currentPhase();
+  const results = selected.map((scenario) => ({
+    folder: cellId(scenario),
+    planned: scenario.events.length,
+    status: "pending",
+  }));
+  const report = { pin: source.pin, production: source.production, phase, results };
+  await save(root, "matrix", report);
+  const run = async (index) => {
+    const scenario = selected[index];
+    const result = await runLive(root, source, { ...scenario, phase });
+    results[index].status = result.failure ? "failed" : "passed";
+    results[index].failure = result.failure;
+    results[index].matched = result.transitions.filter((t) => !t.failure).length;
+  };
+
+  // Keep running independent pairs even if an earlier pair diverges. Save
+  // progress between batches so interrupted sweeps cannot look complete.
+  for (let start = 0; start < selected.length; start += 32) {
+    const group = selected.slice(start, start + 32);
+    await runGroup(
+      group.map((_, i) => start + i),
+      run,
+    );
+    await save(root, "matrix", report);
+  }
+
+  if (results.some((row) => row.status !== "passed" || row.matched !== row.planned)) {
     process.exitCode = 1;
   }
 }
@@ -800,7 +1288,7 @@ async function mutation(folder, scenario, frames, index, name, alter, kind) {
   await alter(changed);
   const right = frames.with(index, changed);
   await controlPair(folder, name, frames[index], changed);
-  const result = compareStep(scenario, index, frames, right);
+  const result = compareStep({ ...scenario, phase: Infinity }, index, frames, right);
   await save(folder, name, result);
   assert.equal(result.failure?.kind, kind, name);
   return result.failure;
@@ -876,10 +1364,23 @@ async function stagedControls(folder, scenario, frames) {
 }
 
 async function failureControls(folder, source, scenario, frames) {
+  const baseline = path.join(folder, "control.json");
+  const before = await readFile(baseline, "utf8");
   const mutate = (name, change, kind = "cell") =>
     mutation(folder, scenario, frames, 0, name, change, kind);
   const first = frames[0].raw.rows;
   const focus = first.findIndex((row) => rowText(row).includes("❯"));
+  await mutate("changed-control", ({ normalized }) => {
+    const label = normalized.rows.at(-2);
+    const column = rowText(label).indexOf("Enter details");
+    assert.ok(column >= 0);
+    label.cells[column][0] = "!";
+  });
+  const missing = frames.slice(0, -1);
+  await controlPair(folder, "missing-transition", frames.at(-1), missing.at(-1));
+  const result = checkRun(source, scenario, frames, missing);
+  await save(folder, "missing-transition", result);
+  assert.equal(result.kind, "frame count");
   await mutate("focus", ({ normalized }) => {
     normalized.rows[focus].cells[2][0] = " ";
   });
@@ -961,6 +1462,7 @@ async function failureControls(folder, source, scenario, frames) {
   assert.equal(checkRun(source, { events: [] }, [], []).kind, "empty run");
   assert.equal(checkRun({ ...source, pin: "" }, scenario, frames, frames).kind, "revision");
   assert.equal(compareStep(scenario, 0, frames, []).failure.kind, "missing side");
+  assert.ok((await readFile(baseline, "utf8")) === before, "lost the clean control recording");
 }
 
 async function widthControls() {
@@ -1054,11 +1556,128 @@ async function selfTest(folder, source, context) {
 
 const [mode, id, extra] = process.argv.slice(2);
 assert.ok(
-  !extra && (mode === "--case" ? id : !id && ["--self-test", "--all"].includes(mode)),
-  "Use --self-test, --case ID or --all",
+  !extra &&
+    ((mode === "--negative" && ["focus", "control", "missing-transition"].includes(id)) ||
+      (mode === "--case" && id) ||
+      (!id && ["--self-test", "--all"].includes(mode))),
+  "Use --self-test, --case ID, --all or --negative focus|control|missing-transition",
 );
 const folder = await mkdtemp(path.join(tmpdir(), "pi-tui-compare-"));
-if (mode === "--self-test") {
+if (mode === "--negative") {
+  process.stdout.write(JSON.stringify({ folder }) + "\n");
+  await withReference(async (source) => {
+    const local = cases.find((c) => c.id === "I1");
+    const { scenario, frames } = await cleanControl(
+      folder,
+      source,
+      journeys(local, false).next().value,
+    );
+    await failureControls(folder, source, scenario, frames);
+    const name = id === "control" ? "changed-control" : id;
+    const result = JSON.parse(await readFile(path.join(folder, name + ".json"), "utf8"));
+    const failure = result.failure ?? result;
+    const expected = id === "missing-transition" ? "frame count" : "cell";
+    assert.equal(failure.kind, expected);
+    process.stdout.write(JSON.stringify({ id, failure }) + "\n");
+    process.exitCode = 1;
+  });
+} else if (mode === "--self-test") {
+  test("an incomplete redraw or a pending installation cannot settle a comparison", async () => {
+    let output = "";
+    const lines = ["", "  Plugins  Browse", "  Working…", "", "", "  Esc back"];
+    const pending = "\x1b[?2026hWorking…";
+    const complete = pending + "\x1b[?2026l";
+    const terminal = {
+      markOutput: () => output.length,
+      typeText: () => {
+        output = complete;
+      },
+      waitForScreen: async (ready) => {
+        assert.equal(ready(lines, complete), false, "Working… in the feedback row");
+        const settled = [
+          "",
+          "  Plugins  Browse",
+          "  Working…",
+          "  ✓ Installed app.",
+          "",
+          "",
+          "  Esc back",
+        ];
+        assert.equal(ready(settled, pending), false, "partial redraw");
+        assert.ok(ready(settled, complete), "a description may say Working…");
+      },
+      waitForQuiet: async () => undefined,
+    };
+    await send(terminal, { kind: "input", text: "\r" });
+  });
+  test("missing cases, sizes, appearances and transitions fail the sweep", () => {
+    const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    checkMatrix(cases, matrix);
+    assert.throws(() => checkMatrix(cases.slice(1), matrix), /duplicate case/);
+    for (const select of [(c) => c.theme === "dark", (c) => !c.noColor, (c) => c.columns !== 79]) {
+      assert.throws(() => checkMatrix(cases, matrix.filter(select)), /matrix cell/);
+    }
+
+    assert.throws(
+      () => checkMatrix(cases, matrix.with(0, { ...matrix[0], events: matrix[0].events.slice(1) })),
+      /missing transition/,
+    );
+  });
+  test("removal keys require each scoped target and an unchecked result", () => {
+    const form = [
+      "",
+      "",
+      "",
+      "  ‹ Uninstall · app",
+      "    Scope: Project (this repository)",
+      "    Configuration: Base",
+      "    [ ] Keep data",
+      "  ❯ [x] Prune unused dependencies",
+      "    Uninstall",
+      "",
+      "",
+    ];
+    for (const rows of [form, form.toSpliced(4, 0, "")]) {
+      assert.equal(checkRemovalForm(rows, removalPath[1], 1), "[x] Prune unused dependencies");
+    }
+
+    assert.deepEqual(
+      removalPath.map((step) => step.text),
+      ["\x1b[B", " ", "\x1b[B", undefined],
+    );
+    assert.throws(() => checkRemovalForm(form, removalPath[0], 1), /unexpected target/);
+    assert.throws(() => checkRemovalForm(form, removalPath[2], 1), /unexpected target/);
+    assert.throws(
+      () => checkRemovalForm(form.with(7, "  ❯ Uninstall"), removalPath[1], 1),
+      /unexpected target/,
+    );
+    assert.throws(
+      () => checkRemovalForm(form.with(4, "    Scope: User"), removalPath[1], 1),
+      /unexpected target/,
+    );
+    assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
+  });
+  test("every visual route has a complete replay matrix", () => {
+    for (const [group, count] of Object.entries({ E: 5, C: 7, I: 10, R: 10, K: 9, M: 3 })) {
+      for (let number = 1; number <= count; number++) {
+        const route = group + number;
+        const examples = cases.filter(({ id }) => id.split("-")[0] === route);
+        assert.ok(examples.length, `missing route ${route}`);
+        for (const example of examples) {
+          const matrix = [...journeys(example, true)];
+          for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+            for (const theme of ["dark", "light", "mono"]) {
+              const matches = matrix.filter(
+                (cell) => sizeKey(cell) === size && (cell.noColor ? "mono" : cell.theme) === theme,
+              );
+              assert.equal(matches.length, 1, `${example.id} ${size} ${theme}`);
+              assert.ok(matches[0].events.length, "empty journey");
+            }
+          }
+        }
+      }
+    }
+  });
   test("focus styling on identical text changes the comparison", async (context) => {
     context.diagnostic(`Control artifacts: ${folder}`);
     await withReference((source) => selfTest(folder, source, context));

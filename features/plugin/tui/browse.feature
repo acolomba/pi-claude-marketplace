@@ -223,7 +223,7 @@ Feature: Plugin TUI browse
     Given the marketplace "tools" is added to the user scope
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the user has run "/claude:plugin install lint@tools --scope project"
-    When the user opens the plugin picker with "/claude:plugin" in pi's terminal
+    When the user opens the plugin picker with "/claude:plugin" in pi's terminal, 240 columns wide
     Then the plugin browser shows these rows:
       """
       No plugins to install. See Installed.
@@ -246,7 +246,7 @@ Feature: Plugin TUI browse
       Installed components: Skills
       ❯ Disable plugin
       Uninstall
-      Install in Project
+      Install in Project scope
       Info
       """
     When the user presses "Escape Down Enter" in the plugin browser
@@ -260,10 +260,20 @@ Feature: Plugin TUI browse
       Installed components: Skills
       ❯ Disable plugin
       Uninstall
-      Install in User
+      Install in User scope
       Info
       """
-    When the user presses "Escape Right Enter Enter" in the plugin browser
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lint
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      """
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [project]
@@ -271,7 +281,17 @@ Feature: Plugin TUI browse
       ● lint (installed)  [project]
       1\u20132 of 2
       """
-    When the user presses "Escape Escape Down Enter Enter" in the plugin browser
+    When the user presses "Escape Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   app
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      """
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [user]
