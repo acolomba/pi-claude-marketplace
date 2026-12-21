@@ -272,6 +272,41 @@ describe("createSkillHookSession", () => {
     );
   });
 
+  for (const { reason, loadState } of [
+    {
+      reason: "the plugin is disabled",
+      loadState: () => Promise.resolve(stateWith("user", guardPlugin({ enabled: false }))),
+    },
+    {
+      reason: "the state cannot be read",
+      loadState: () => Promise.reject(new Error("state unavailable")),
+    },
+  ]) {
+    test(`a restart refused because ${reason} ends only that skill across reloads`, async () => {
+      // arrange
+      const previous = [
+        STARTED,
+        { ...STARTED, skill: "demo-other" },
+        { ...STARTED, scope: "project" },
+      ];
+      const first = replayFixture("user", GUARD_HOOKS, { loadState });
+      await first.session.sessionStart(RELOAD, replayContext(previous));
+      const next = replayFixture();
+
+      // act
+      await first.session.starter.start(guardStart(), context(false));
+      const changes = first.entries.map((entry) => entry.data);
+      await next.session.sessionStart(RELOAD, replayContext([...previous, ...changes]));
+
+      // assert
+      assert.deepStrictEqual(changes, [{ ...DROP, skill: "demo-guard" }]);
+      assert.deepStrictEqual(next.files, [
+        "/agent/pi-claude-marketplace/resources/skills/demo-other/SKILL.md",
+      ]);
+      assert.deepStrictEqual(routedHooks(next.runtime), []);
+    });
+  }
+
   test("a restart without hooks ends only that skill once", async () => {
     // arrange
     const first = replayFixture();

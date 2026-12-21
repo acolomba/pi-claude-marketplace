@@ -288,6 +288,22 @@ export function createSkillHookSession(
 
   changes.listen(record);
 
+  // A refused start may have no current owner. End the recorded owners of
+  // this staged skill, including any whose hooks failed to load on replay.
+  function endRecordedStarts(scope: Scope, skill: string): void {
+    for (const previous of Array.from(starts.values())) {
+      if (previous.scope === scope && previous.skill === skill) {
+        record({
+          kind: "removed",
+          scope,
+          skill,
+          marketplace: previous.marketplace,
+          plugin: previous.plugin,
+        });
+      }
+    }
+  }
+
   async function startLive(start: SkillHooksStart, ctx: StarterContext): Promise<StartResult> {
     const found = scopeOf(start, ctx, dependencies);
     if (found === undefined) {
@@ -295,8 +311,14 @@ export function createSkillHookSession(
     }
 
     try {
-      return await startInScope(start, found, ctx, routing, dependencies);
+      const result = await startInScope(start, found, ctx, routing, dependencies);
+      if (typeof result === "string" || result.outcome.kind === "none") {
+        endRecordedStarts(found.scope, start.skill);
+      }
+
+      return result;
     } catch (error) {
+      endRecordedStarts(found.scope, start.skill);
       routing.endSkillHooks(found.scope, start.skill);
       return failedReason(error);
     }
@@ -346,7 +368,6 @@ export function createSkillHookSession(
           const { outcome, ...owner } = result;
           const identity = { ...owner, skill: start.skill };
           if (outcome.kind === "none") {
-            record({ kind: "removed", ...identity });
             report(
               start.skill,
               outcomeReason(start, `${owner.plugin}@${owner.marketplace}`, outcome),
