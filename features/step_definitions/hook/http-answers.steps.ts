@@ -89,6 +89,18 @@ Given("the http hook server keeps the request open", function (this: ScenarioWor
   this.httpHookServer.arm("/guard", "hold");
 });
 
+Given(
+  "the http hook server blocks once with {string} and then answers with an empty success",
+  function (this: ScenarioWorld, reason: string) {
+    assert.ok(this.httpHookServer);
+    this.httpHookServer.arm(
+      "/guard",
+      { status: 200, body: JSON.stringify({ decision: "block", reason }) },
+      { status: 200, body: "" },
+    );
+  },
+);
+
 Then("pi closes the unanswered http request", async function (this: ScenarioWorld) {
   const request = this.httpHookServer?.requests[0];
   assert.ok(request?.closed, "no pending request reached the listener");

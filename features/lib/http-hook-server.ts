@@ -31,7 +31,8 @@ export interface HookRequest {
 export interface HttpHookServer {
   readonly origin: string;
   readonly requests: readonly HookRequest[];
-  arm(path: string, reply: ResponseScript): void;
+  /** Repeats the final reply if the path receives more requests. */
+  arm(path: string, reply: ResponseScript, ...next: ResponseScript[]): void;
   close(): Promise<void>;
 }
 
@@ -58,7 +59,7 @@ function respond(response: ServerResponse, reply: ResponseScript | undefined): v
 /** Starts a fresh server on a port that the OS chooses. */
 export async function startHttpHookServer(): Promise<HttpHookServer> {
   const requests: HookRequest[] = [];
-  const scripts = new Map<string, ResponseScript>();
+  const scripts = new Map<string, ResponseScript[]>();
   const server = createServer((request, response) => {
     const record: HookRequest = {
       method: request.method ?? "",
@@ -84,7 +85,8 @@ export async function startHttpHookServer(): Promise<HttpHookServer> {
         // A malformed body stays visible as bytes in the request log.
       }
 
-      const reply = scripts.get(record.path);
+      const replies = scripts.get(record.path);
+      const reply = replies !== undefined && replies.length > 1 ? replies.shift() : replies?.[0];
       if (reply === "hold") {
         record.closed = new Promise<void>((resolve) => {
           response.once("close", resolve);
@@ -107,12 +109,12 @@ export async function startHttpHookServer(): Promise<HttpHookServer> {
   return {
     origin,
     requests,
-    arm(path, reply) {
+    arm(path, reply, ...next) {
       if (!path.startsWith("/") || new URL(path, origin).origin !== origin) {
         throw new Error("the hook path must point to this scenario's HTTP server");
       }
 
-      scripts.set(path, reply);
+      scripts.set(path, [reply, ...next]);
     },
     async close() {
       if (!server.listening) {

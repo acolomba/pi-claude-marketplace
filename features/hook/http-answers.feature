@@ -591,3 +591,157 @@ Feature: Hook HTTP answers
       | 404    |                                                        |
       | 500    | {"decision":"block","reason":"do not use this denial"} |
       | 404    | {"decision":"block","reason":"do not use this denial"} |
+
+  Scenario: An HTTP hook stops the submitted prompt
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"decision":"block","reason":"prompt refused"}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event            | matcher | type | url                      |
+      | guard | UserPromptSubmit |         | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user prompts "hello"
+    Then the prompt the hook blocked reaches the model in no call
+    Then the hooks show the user these messages:
+      | severity | text                                                                                  |
+      | info     | UserPromptSubmit operation blocked by hook:\nprompt refused\n\nOriginal prompt: hello |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                           |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"hello"} |
+
+  Scenario: A prompt block can hide the original prompt
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"decision":"block","reason":"prompt refused","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event            | matcher | type | url                      |
+      | guard | UserPromptSubmit |         | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user prompts "hello"
+    Then the prompt the hook blocked reaches the model in no call
+    Then the hooks show the user these messages:
+      | severity | text                                                        |
+      | info     | UserPromptSubmit operation blocked by hook:\nprompt refused |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                           |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"hello"} |
+
+  Scenario: The model receives HTTP context for a prompt
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"prompt hint"}}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event            | matcher | type | url                      |
+      | guard | UserPromptSubmit |         | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                                  |
+      | 1    | user | hello                                                 |
+      | 1    | user | UserPromptSubmit hook additional context: prompt hint |
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                           |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"hello"} |
+
+  Scenario: A PostToolUse HTTP block reaches the model with a safe URL
+    Given the http hook server answers at "/canary?token=dummy" with status 200 and "application/json" containing '{"decision":"block","reason":"check this"}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with credentials in the url:
+      | name  | event       | matcher | type | url                                   |
+      | guard | PostToolUse | Bash    | http | {http hook server}/canary?token=dummy |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                 |
+      | 1    | user        | run the command                                                                                                      |
+      | 2    | user        | run the command                                                                                                      |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                            |
+      | 2    | tool result | bash returned: ok\n\nPostToolUse:Bash hook blocking error from command: "http://{http hook host}/canary": check this |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user no messages
+    Then the http hook server has received these requests:
+      | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                                                                                                                                                     |
+      | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}","tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ok\\n"}]},"duration_ms":{milliseconds}} |
+
+  Scenario: A Stop HTTP block asks the model to continue
+    Given the http hook server blocks once with "keep going" and then answers with an empty success
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event | matcher | type | url                      |
+      | guard | Stop  |         | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Fixed. |
+    When the user prompts "finish up" and the stop hooks continue the run
+    Then the model receives these calls:
+      | call | role      | text                            |
+      | 1    | user      | finish up                       |
+      | 2    | user      | finish up                       |
+      | 2    | assistant | Done.                           |
+      | 2    | user      | Stop hook feedback:\nkeep going |
+    Then the hooks show the user no messages
+    Then the stop sequence has these counts:
+      | run starts | model calls |
+      | 1          | 2           |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                        |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"Stop","last_assistant_message":"Done.","stop_hook_active":false} |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"Stop","last_assistant_message":"Fixed.","stop_hook_active":true} |
+
+  Scenario: A Stop HTTP failure cannot block the turn
+    Given the http hook server answers at "/guard" with status 500 and "application/json" containing '{"decision":"block","reason":"invalid block"}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event | matcher | type | url                      | on failure |
+      | guard | Stop  |         | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "finish up"
+    Then the model receives these calls:
+      | call | role | text      |
+      | 1    | user | finish up |
+    Then the hooks show the user these messages:
+      | severity | text                                                         |
+      | info     | Stop hook error: HTTP 500 from http://{http hook host}/guard |
+    Then the stop sequence has these counts:
+      | run starts | model calls |
+      | 1          | 1           |
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                        |
+      | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"Stop","last_assistant_message":"Done.","stop_hook_active":false} |
+
+  Scenario: A tool condition skips an HTTP hook on Stop
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"systemMessage":"unexpected stop"}'
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event | matcher | type | url                      | if           |
+      | guard | Stop  |         | http | {http hook server}/guard | Bash(echo *) |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "finish up"
+    Then the model receives these calls:
+      | call | role | text      |
+      | 1    | user | finish up |
+    Then the hooks show the user no messages
+    Then the stop sequence has these counts:
+      | run starts | model calls |
+      | 1          | 1           |
+    Then the http hook server receives no requests

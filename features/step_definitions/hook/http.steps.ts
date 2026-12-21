@@ -50,6 +50,7 @@ function requestRows(world: ScenarioWorld): string[][] {
     assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
     const projectedHeaders = { ...headers, "content-length": ["{body bytes}"] };
     const body = projectTokens("text", bytes.toString("utf8"), world.tokens)
+      .replace(/"duration_ms":\d+(?=\}$)/u, '"duration_ms":{milliseconds}')
       .replace(/"session_id":"([0-9a-f-]{36})"/u, (field: string, id: string) => {
         session ??= id;
         return id === session ? '"session_id":"{session id}"' : field;
