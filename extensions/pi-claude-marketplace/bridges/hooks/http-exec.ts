@@ -142,8 +142,18 @@ async function readReply(
   const additionalContext = await capHookContext(
     decision.additionalContext,
     "additionalContext",
-    (text) =>
-      saveHookOutput(locationsFor(entry.scope, ctx.cwd), randomUUID(), "additionalContext", text),
+    async (text) => {
+      try {
+        return await saveHookOutput(
+          locationsFor(entry.scope, ctx.cwd),
+          randomUUID(),
+          "additionalContext",
+          text,
+        );
+      } catch {
+        throw new Error("Cannot save HTTP hook output");
+      }
+    },
   );
   return { ...decision, additionalContext };
 }

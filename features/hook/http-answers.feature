@@ -199,6 +199,29 @@ Feature: Hook HTTP answers
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
 
+  Scenario: The model sees a safe message when Pi cannot save HTTP context
+    Given the http hook server answers with 12 mib of context
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                      |
+      | guard | PreToolUse | Bash    | http | {http hook server}/guard |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given a file blocks the project hook output directory
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                  |
+      |       | bash | {"command":"echo ran > marker && echo ok"} |
+      | Done. |      |                                            |
+    When the user prompts "run the command"
+    Then the model receives these calls with the first 9894 characters of the http context:
+      | call | role        | text                                                                                                                                                                                 |
+      | 1    | user        | run the command                                                                                                                                                                      |
+      | 2    | user        | run the command                                                                                                                                                                      |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                                            |
+      | 2    | tool result | bash returned: ok\n                                                                                                                                                                  |
+      | 2    | user        | PreToolUse:Bash hook additional context: {first 9894 characters}\n\n[Hook additionalContext truncated at 10000 chars {em dash} persist-to-disk failed: Cannot save HTTP hook output] |
+    Then the hooks show the user no messages
+
   Scenario Outline: An HTTP error lets the tool run and reports the failure
     Given the http hook server answers at "/canary?token=dummy" with status <status> and "application/json" containing '<body>'
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with credentials in the url:

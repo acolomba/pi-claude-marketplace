@@ -1,7 +1,7 @@
 /** @fileoverview Scripted HTTP hook answers and the context they leave on disk. */
 
 import assert from "node:assert/strict";
-import { readFile, realpath } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -74,6 +74,12 @@ Given(
   },
 );
 
+Given("a file blocks the project hook output directory", async function (this: ScenarioWorld) {
+  const shared = path.join(this.tokens.projectDir, ".pi/pi-claude-marketplace/data/_shared");
+  await mkdir(shared, { recursive: true });
+  await writeFile(path.join(shared, "hook-output"), "existing", { flag: "wx" });
+});
+
 Given("the http hook server drops the connection", function (this: ScenarioWorld) {
   assert.ok(this.httpHookServer);
   this.httpHookServer.arm("/guard", "destroy");
@@ -111,6 +117,22 @@ Then("the http hook server receives no requests", function (this: ScenarioWorld)
   assert.ok(this.httpHookServer);
   assert.deepStrictEqual(this.httpHookServer.requests, []);
 });
+
+Then(
+  "the model receives these calls with the first {int} characters of the http context:",
+  function (this: ScenarioWorld, count: number, table: DataTable) {
+    const head = largeContext().slice(0, count);
+    const rows = callMessageRows(modelCallsOf(this.requireTurn().logs)).map(
+      ([call, role, text]) => [
+        call,
+        role,
+        text.replace(head, `{first ${count} characters}`).replace("\u2014", "{em dash}"),
+      ],
+    );
+    assert.deepStrictEqual([["call", "role", "text"], ...rows], table.raw());
+    this.markTurnCompared();
+  },
+);
 
 Then(
   "the model receives these calls with the first 2000 characters of the complete saved http context:",

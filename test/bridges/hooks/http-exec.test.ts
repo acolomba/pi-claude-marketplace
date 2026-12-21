@@ -1006,9 +1006,10 @@ test("saves the whole project context and returns its preview", async (t) => {
   assert.deepStrictEqual(await readFile(path), Buffer.from(additionalContext));
 });
 
-test("keeps a truncated context when the user output directory is a file", async (t) => {
+test("keeps truncated context without the private path when saving fails", async (t) => {
   // arrange
-  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-recovery-");
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-private-path-canary-");
+  const diagnostics = captureDebugLog(t);
   const shared = join(agentDir, "pi-claude-marketplace", "data", "_shared");
   await mkdir(shared, { recursive: true });
   await writeFile(join(shared, "hook-output"), "existing");
@@ -1023,12 +1024,13 @@ test("keeps a truncated context when the user output directory is a file", async
   );
 
   // assert
-  assert.strictEqual(decision.kind, "mutate");
-  assert.strictEqual(decision.additionalContext?.length, 10000);
-  assert.match(
-    decision.additionalContext ?? "",
-    /^x+\n\n\[Hook additionalContext truncated at 10000 chars .*persist-to-disk failed:/u,
-  );
+  const marker =
+    "\n\n[Hook additionalContext truncated at 10000 chars \u2014 persist-to-disk failed: Cannot save HTTP hook output]";
+  assert.deepStrictEqual(decision, {
+    kind: "mutate",
+    additionalContext: "x".repeat(10000 - marker.length) + marker,
+  });
+  assert.deepStrictEqual(diagnostics, []);
   assert.strictEqual(await readFile(join(shared, "hook-output"), "utf8"), "existing");
 });
 
