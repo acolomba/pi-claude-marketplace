@@ -8,6 +8,17 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 
+test("keeps a command block when continue has a nonboolean value", () => {
+  // arrange
+  const stdout = '{"continue":"yes","decision":"block","reason":"guard"}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "PreToolUse");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "guard" });
+});
+
 test("blocks exit 2 with its trimmed stderr reason, marked, when stdout names no block reason", () => {
   // arrange
   const exitCode = 2;

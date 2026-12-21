@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   hookDestination,
   resolvedAddressRefusal,
@@ -8,9 +10,12 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { withHookDeadline } from "./abort.ts";
+import { capHookContext } from "./context-cap.ts";
 import { redactHttpHookText } from "./hook-labels.ts";
+import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { httpHookHeaders } from "./http-headers.ts";
+import { onFailureBlock } from "./on-failure.ts";
 import { serializeWithTruncation } from "./spawn-helpers.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
@@ -78,14 +83,78 @@ function responseObject(body: string): object | undefined {
   return parsed;
 }
 
-function policyFailure(error: string): HookExecResult {
+function observeOnly(entry: RoutingEntry): boolean {
+  const event = entry.claudeEvent;
+  return (
+    event === "Notification" ||
+    event === "StopFailure" ||
+    event === "SessionEnd" ||
+    event === "PostCompact"
+  );
+}
+
+function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): HookExecResult {
+  const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, 200);
   hookDebugLog(`http: ${error}`);
-  return { kind: "noop", failure: { kind: "http", error } };
+  const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
+  if (observeOnly(entry)) {
+    return failure;
+  }
+
+  const facts = {
+    startFailed: true,
+    timedOut,
+    exitCode: null,
+    stdout: "",
+    stderr: timedOut ? "" : error,
+  };
+  return onFailureBlock(entry, facts, failure) ?? failure;
+}
+
+async function readReply(
+  entry: RoutingEntry,
+  ctx: ExtensionContext,
+  reply: HttpHookReply | "timeout",
+  declared: string,
+): Promise<HookExecResult> {
+  if (reply === "timeout") {
+    return httpFailure(entry, "Hook cancelled", true);
+  }
+
+  if (reply.status < 200 || reply.status >= 300) {
+    return httpFailure(entry, `HTTP ${reply.status} from ${declared}`);
+  }
+
+  const parsed = responseObject(reply.body);
+  if (parsed === undefined) {
+    return httpFailure(entry, "Invalid HTTP hook response");
+  }
+
+  if (observeOnly(entry)) {
+    return { kind: "noop" };
+  }
+
+  const decision = normalizeClaudeStdout(parsed, entry.claudeEvent);
+  if (decision.additionalContext === undefined) {
+    return decision;
+  }
+
+  const additionalContext = await capHookContext(
+    decision.additionalContext,
+    "additionalContext",
+    (text) =>
+      saveHookOutput(locationsFor(entry.scope, ctx.cwd), randomUUID(), "additionalContext", text),
+  );
+  return { ...decision, additionalContext };
 }
 
 // A transport error can quote a header value or text chosen by the peer.
-function requestError(error: unknown): string {
+function requestError(error: unknown, refusal: string | undefined): string {
   if (error instanceof Error) {
+    if (error.message === refusal) {
+      return refusal;
+    }
+
     switch (error.message) {
       case "Invalid HTTP hook proxy configuration":
       case "HTTP hook proxy tunnel failed":
@@ -103,26 +172,26 @@ function requestError(error: unknown): string {
 function authorize(entry: HookInvocation, lists: HttpHookLists, env: NodeJS.ProcessEnv) {
   const declared = entry.handlerDecl.url;
   if (typeof declared !== "string" || !URL.canParse(declared)) {
-    return policyFailure("Invalid HTTP hook URL");
+    return httpFailure(entry, "Invalid HTTP hook URL");
   }
 
   if (lists.status === "unreadable") {
-    return policyFailure(`HTTP hook blocked: cannot read ${lists.scope} ${lists.file}`);
+    return httpFailure(entry, `HTTP hook blocked: cannot read ${lists.scope} ${lists.file}`);
   }
 
   const url = new URL(declared);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return policyFailure("Unsupported HTTP hook protocol");
+    return httpFailure(entry, "Unsupported HTTP hook protocol");
   }
 
   if (!allowsHttpHook(url, lists.urls)) {
     const refusal = `HTTP hook blocked: ${declared} does not match any pattern in allowedHttpHookUrls`;
-    return policyFailure(redactHttpHookText(refusal, declared));
+    return httpFailure(entry, refusal);
   }
 
   const headers = httpHookHeaders(entry.handlerDecl, lists.envVars, env);
   if (headers === undefined) {
-    return policyFailure("Invalid HTTP hook headers or allowedEnvVars");
+    return httpFailure(entry, "Invalid HTTP hook headers or allowedEnvVars");
   }
 
   return { url, headers, declared };
@@ -137,20 +206,24 @@ export function dispatchHttpHook(ports: HttpPorts) {
     _pi: ExtensionAPI | undefined,
     runtime: HooksRuntime,
   ): Promise<HookExecResult> => {
+    const generation = runtime.currentGeneration();
+    const trusted = runtime.isProjectTrusted(ctx.cwd);
+    function stale(): boolean {
+      return (
+        ctx.signal?.aborted === true ||
+        generation !== runtime.currentGeneration() ||
+        trusted !== runtime.isProjectTrusted(ctx.cwd)
+      );
+    }
+
     let refusal: string | undefined;
     try {
-      const generation = runtime.currentGeneration();
-      const trusted = runtime.isProjectTrusted(ctx.cwd);
-      if (entry.scope === "project" && !trusted) {
+      if (entry.claudeEvent === "SessionStart" || (entry.scope === "project" && !trusted)) {
         return { kind: "noop" };
       }
 
       const lists = await (entry.readHttpLists?.() ?? readHttpPolicy(runtime, ctx.cwd));
-      if (
-        ctx.signal?.aborted ||
-        generation !== runtime.currentGeneration() ||
-        trusted !== runtime.isProjectTrusted(ctx.cwd)
-      ) {
+      if (stale()) {
         return { kind: "noop" };
       }
 
@@ -159,7 +232,7 @@ export function dispatchHttpHook(ports: HttpPorts) {
         return target;
       }
 
-      const { url, headers, declared } = target;
+      const { url, headers } = target;
       const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
       const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
       const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
@@ -184,26 +257,18 @@ export function dispatchHttpHook(ports: HttpPorts) {
           limit: ceilingBound("stdout", entry.pluginId).limit,
         }),
       );
-      if (reply === "cancelled") {
+      if (reply === "cancelled" || stale()) {
         return { kind: "noop" };
       }
 
-      if (reply === "timeout") {
-        return policyFailure("Hook cancelled");
-      }
-
-      if (reply.status < 200 || reply.status >= 300) {
-        return policyFailure(redactHttpHookText(`HTTP ${reply.status} from ${declared}`, declared));
-      }
-
-      const parsed = responseObject(reply.body);
-      return parsed === undefined
-        ? policyFailure("Invalid HTTP hook response")
-        : normalizeClaudeStdout(parsed, entry.claudeEvent);
+      const decision = await readReply(entry, ctx, reply, target.declared);
+      return stale() ? { kind: "noop" } : decision;
     } catch (error: unknown) {
-      const cause =
-        error instanceof Error && error.message === refusal ? refusal : requestError(error);
-      return policyFailure(redactHttpHookText(cause, entry.handlerDecl.url));
+      if (stale()) {
+        return { kind: "noop" };
+      }
+
+      return httpFailure(entry, requestError(error, refusal));
     }
   };
 }

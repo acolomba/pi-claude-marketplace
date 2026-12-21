@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -27,9 +28,9 @@ function dispatch(
   signal?: AbortSignal,
   cwd = "/project",
   runtime = createHooksRuntime(),
-  settings: Partial<HookInvocation> & { env?: NodeJS.ProcessEnv } = {},
+  settings: Partial<HookInvocation> & { env?: NodeJS.ProcessEnv; event?: unknown } = {},
 ) {
-  const { env = {}, ...overrides } = settings;
+  const { env = {}, event: input, ...overrides } = settings;
   const entry: HookInvocation = {
     scope: "user",
     marketplace: "example",
@@ -61,7 +62,7 @@ function dispatch(
     toolCallId: "example-call",
     input: { command: "date" },
   };
-  return execute(entry, event, ctx, undefined, runtime);
+  return execute(entry, input ?? event, ctx, undefined, runtime);
 }
 
 test("fills only headers allowed by the hook and the configuration", async () => {
@@ -655,3 +656,434 @@ test("aborts a loopback response while the body is incomplete", async (t) => {
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
 });
+
+test("blocks a failed HTTP guard with a safe URL and no response text", async (t) => {
+  // arrange
+  const diagnostics = captureDebugLog(t);
+  const url = "http://alice:password@local.test/rule?token=canary#private";
+  const handlerDecl = { type: "http", url, onFailure: "block", async: true };
+  const reply = { status: 500, body: '{"decision":"block","reason":"hidden"}' };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve(reply),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason:
+      '[http://local.test/rule]: failed; blocking because onFailure is "block"\nHTTP 500 from http://local.test/rule',
+    suppressOriginalPrompt: true,
+  });
+  assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP 500 from http://local.test/rule"]);
+});
+
+for (const { claudeEvent, event } of [
+  { claudeEvent: "Stop", event: { stop_hook_active: false } },
+  {
+    claudeEvent: "SubagentStop",
+    event: { agent_type: "editor", agent_id: "child", stop_hook_active: false },
+  },
+  {
+    claudeEvent: "PostCompact",
+    event: { reason: "manual", compactionEntry: { summary: "short" } },
+  },
+  { claudeEvent: "StopFailure", event: { error: "server_error" } },
+  { claudeEvent: "SessionEnd", event: { reason: "other" } },
+  { claudeEvent: "Notification", event: { message: "hello", notification_type: "idle_prompt" } },
+] as const) {
+  test(`reports a failed guard without blocking ${claudeEvent}`, async () => {
+    // arrange
+    const url = "http://local.test/";
+    const handlerDecl = { type: "http", url, onFailure: "block" };
+
+    // act
+    const decision = await dispatch(
+      url,
+      () => Promise.resolve({ status: 404, body: "" }),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { claudeEvent, event, handlerDecl },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error: "HTTP 404 from http://local.test/" },
+    });
+  });
+}
+
+for (const { claudeEvent, event } of [
+  { claudeEvent: "UserPromptExpansion", event: { command_name: "hello", command_args: "there" } },
+  { claudeEvent: "UserPromptSubmit", event: { text: "hello" } },
+  {
+    claudeEvent: "PostToolUse",
+    event: { toolName: "bash", input: { command: "date" }, toolCallId: "call", content: [] },
+  },
+  {
+    claudeEvent: "PostToolUseFailure",
+    event: { toolName: "bash", input: { command: "date" }, toolCallId: "call", content: [] },
+  },
+  { claudeEvent: "SubagentStart", event: { agent_type: "editor", agent_id: "child" } },
+  { claudeEvent: "PostModelSwitch", event: { to_model: "model", source: "manual" } },
+  { claudeEvent: "PreCompact", event: { reason: "manual" } },
+] as const) {
+  test(`applies onFailure to an invalid ${claudeEvent} response`, async () => {
+    // arrange
+    const url = "http://local.test/";
+    const handlerDecl = { type: "http", url, onFailure: "block" };
+    const reply = { status: 200, body: '{"continue":"yes","decision":"block","reason":"ignore"}' };
+
+    // act
+    const decision = await dispatch(
+      url,
+      () => Promise.resolve(reply),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { claudeEvent, event, handlerDecl },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason:
+        '[http://local.test/]: failed; blocking because onFailure is "block"\nInvalid HTTP hook response',
+      suppressOriginalPrompt: true,
+    });
+  });
+}
+
+for (const { body, expected } of [
+  { body: { decision: "block", reason: "guard" }, expected: { kind: "block", reason: "guard" } },
+  { body: { continue: false, stopReason: "stop" }, expected: { kind: "stop", stopReason: "stop" } },
+  { body: { systemMessage: "hello" }, expected: { kind: "noop", systemMessage: "hello" } },
+  {
+    body: { hookSpecificOutput: { permissionDecision: "allow", updatedInput: { command: "pwd" } } },
+    expected: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "pwd" } },
+  },
+  {
+    body: { continue: true, hookSpecificOutput: { additionalContext: "hello" } },
+    expected: { kind: "mutate", additionalContext: "hello" },
+  },
+]) {
+  test(`keeps the HTTP decision ${JSON.stringify(body)} without spending a skill use`, async () => {
+    // arrange
+    const url = "http://local.test/";
+    const handlerDecl = { type: "http", url, asyncRewake: true, once: true, onFailure: "block" };
+
+    // act
+    const decision = await dispatch(
+      url,
+      () => Promise.resolve({ status: 200, body: JSON.stringify(body) }),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { handlerDecl, origin: { kind: "skill", skill: "example", start: 1, group: 0, handler: 0 } },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, expected);
+  });
+}
+
+test("uses the timeout reason without a transport error", async (t) => {
+  // arrange
+  const url = "http://local.test/";
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const handlerDecl = { type: "http", url, timeout: 1, onFailure: "block" };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => {
+      t.mock.timers.tick(1000);
+      return Promise.reject(new Error("late"));
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: '[http://local.test/]: timed out; blocking because onFailure is "block"',
+    suppressOriginalPrompt: true,
+  });
+});
+
+test("ignores a block from a notification hook", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const event = { message: "hello", notification_type: "idle_prompt" };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve({ status: 200, body: '{"decision":"block","reason":"ignore"}' }),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "Notification", event },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("posts the child identity and omits oversized tool input", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const child = {
+    ...runtime,
+    childIdentityFor: (sessionId: string) => ({
+      kind: "known" as const,
+      agentType: "editor",
+      childId: sessionId,
+    }),
+  };
+  const sent: unknown[] = [];
+  const event = {
+    toolName: "bash",
+    toolCallId: "call",
+    input: { command: "a".repeat(256 * 1024) },
+  };
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    ({ body }) => {
+      sent.push(JSON.parse(body));
+      return Promise.resolve({ status: 200, body: "{}" });
+    },
+    undefined,
+    "/project",
+    child,
+    { event },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, [
+    {
+      hook_event_name: "PreToolUse",
+      session_id: "session",
+      transcript_path: "",
+      cwd: "/project",
+      tool_name: "Bash",
+      tool_use_id: "call",
+      agent_type: "editor",
+      agent_id: "session",
+      _truncated: true,
+    },
+  ]);
+});
+
+test("saves the whole project context and returns its preview", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "http-context-");
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust(cwd, true);
+  const directory = join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output");
+  const additionalContext = "x".repeat(12 * 1024 * 1024);
+  const body = JSON.stringify({ hookSpecificOutput: { additionalContext } });
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => Promise.resolve({ status: 201, body }),
+    undefined,
+    cwd,
+    runtime,
+    { scope: "project" },
+  );
+
+  // assert
+  const [name, ...other] = await readdir(directory);
+  assert.deepStrictEqual(other, []);
+  assert.ok(name);
+  assert.match(name, /^hook-[a-f0-9-]+-additionalContext\.txt$/u);
+  const path = join(directory, name);
+  assert.deepStrictEqual(decision, {
+    kind: "mutate",
+    additionalContext: [
+      "<persisted-output>",
+      `Output too large (12MB). Full output saved to: ${path}`,
+      "",
+      "Preview (first 2KB):",
+      "x".repeat(2000),
+      "...",
+      "</persisted-output>",
+    ].join("\n"),
+  });
+  assert.deepStrictEqual(await readFile(path), Buffer.from(additionalContext));
+});
+
+test("keeps a truncated context when the user output directory is a file", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-recovery-");
+  const shared = join(agentDir, "pi-claude-marketplace", "data", "_shared");
+  await mkdir(shared, { recursive: true });
+  await writeFile(join(shared, "hook-output"), "existing");
+  const body = JSON.stringify({ hookSpecificOutput: { additionalContext: "x".repeat(12000) } });
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => Promise.resolve({ status: 200, body }),
+    undefined,
+    cwd,
+  );
+
+  // assert
+  assert.strictEqual(decision.kind, "mutate");
+  assert.strictEqual(decision.additionalContext?.length, 10000);
+  assert.match(
+    decision.additionalContext ?? "",
+    /^x+\n\n\[Hook additionalContext truncated at 10000 chars .*persist-to-disk failed:/u,
+  );
+  assert.strictEqual(await readFile(join(shared, "hook-output"), "utf8"), "existing");
+});
+
+test("does not send a session start", async () => {
+  // arrange
+  const url = "http://local.test/";
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "SessionStart" },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("ignores an error from a previous generation", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => {
+      runtime.advanceGeneration();
+      return Promise.reject(new Error("late"));
+    },
+    undefined,
+    "/project",
+    runtime,
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("discards context when Pi cancels a pending save", async (t) => {
+  // arrange
+  await createHermeticEnvironment(t, "http-late-");
+  const caller = new AbortController();
+  const body = JSON.stringify({ hookSpecificOutput: { additionalContext: "x".repeat(12000) } });
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => {
+      setImmediate(() => {
+        caller.abort();
+      });
+      return Promise.resolve({ status: 200, body });
+    },
+    caller.signal,
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("preserves a split UTF-8 character in the hook decision", async () => {
+  // arrange
+  const prefix = Buffer.from('{"decision":"block","reason":"');
+  const text = Buffer.from("é");
+  const stream = Readable.from([prefix, text.subarray(0, 1), text.subarray(1), Buffer.from('"}')]);
+
+  // act
+  const decision = await dispatch("http://local.test/", async ({ collect, limit }) => {
+    const reader = collect(stream, assert.fail, {
+      limit,
+      onLimit: () => assert.fail("unexpected overflow"),
+    });
+    await once(stream, "end");
+    return { status: 200, body: reader.text() };
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "é" });
+});
+
+test("rejects an oversized reply even when its prefix is a complete denial", async (t) => {
+  // arrange
+  const prefix = '{"decision":"block","reason":"prefix"}';
+  const server = createServer((_request, response) => {
+    response.end(prefix + " ");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await server[Symbol.asyncDispose]();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  // act
+  const decision = await dispatch(`http://local.test:${address.port}/`, (input) =>
+    requestHttpHook({ ...input, limit: prefix.length }),
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "HTTP hook response exceeded the text limit" },
+  });
+});
+
+for (const code of ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "CERT_HAS_EXPIRED"]) {
+  test(`blocks ${code} without exposing the peer's text`, async () => {
+    // arrange
+    const url = "https://local.test/";
+    const handlerDecl = { type: "http", url, onFailure: "block" };
+    const error = Object.assign(new Error("untrusted"), { code });
+
+    // act
+    const decision = await dispatch(
+      url,
+      () => Promise.reject(error),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { handlerDecl },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason:
+        '[https://local.test/]: failed; blocking because onFailure is "block"\nHTTP hook request failed',
+      suppressOriginalPrompt: true,
+    });
+  });
+}
