@@ -430,21 +430,22 @@ test("replaces obsolete actions with an explanation when a reload fails", async 
   // act
   const lines = await view.press(enter, enter, enter);
   // assert
-  assert.match(lines, /Done\nCould not refresh/u);
+  assert.match(lines, /✓ Installed fmt\.\nCould not refresh/u);
   assert.doesNotMatch(lines, /❯/u);
 });
 
-test("keeps a failed action owned by the command and closes the overlay", async () => {
+test("keeps a failed action in the browser without leaking error details", async () => {
   // arrange
   const view = setup(undefined, {
     perform: ({ action }) =>
       action === "info" ? Promise.resolve(outcome()) : Promise.reject(new Error("write failed")),
   });
   // act
-  await view.press(enter, enter, enter);
+  const lines = await view.press(enter, enter, enter);
   // assert
-  assert.equal(view.exits(), 1);
-  await assert.rejects(view.browser.settle(), /write failed/u);
+  assert.equal(view.exits(), 0);
+  assert.match(lines, /Command failed unexpectedly/u);
+  assert.doesNotMatch(lines, /write failed/u);
 });
 
 test("rejects repeated confirmation while a write is outstanding", async () => {
@@ -578,10 +579,10 @@ test("waits for a late handler error without drawing over the editor", async () 
   view.key("\x03");
 
   // act
-  pending.resolve(outcome({ internalError: true, text: "Internal failure" }));
+  pending.resolve(outcome({ success: false, text: "Internal failure" }));
 
   // assert
-  await assert.rejects(view.browser.settle(), /Internal failure/u);
+  await assert.doesNotReject(view.browser.settle());
   assert.equal(view.exits(), 1);
 });
 
@@ -733,3 +734,130 @@ test("cannot submit a previous scope while the next offer awaits repaint", async
   );
   assert.match(view.screen(), /❯ Scope: \(x\) Project/u);
 });
+
+test("keeps the installed version on its own page after a second install", async () => {
+  // arrange
+  const first = market([installed({ scope: "user" })], { scope: "user" });
+  const view = setup([first], {
+    refresh: () => Promise.resolve([first, market([installed({ version: "2" })])]),
+    perform: (selection) =>
+      Promise.resolve(
+        outcome({
+          info: {
+            name: selection.plugin,
+            status: "available",
+            version: "2",
+            componentsResolved: true,
+            components: {},
+          },
+        }),
+      ),
+  });
+  // act
+  const form = await view.press(right, enter, down, down, enter);
+  const after = await view.press(enter);
+  // assert
+  assert.match(form, /Status: available · Version: 2/u);
+  assert.match(after, /Scope: +user\nVersion: +1/u);
+  assert.match(after, /❯ Info\n✓ Installed fmt in Project scope\./u);
+});
+
+test("restores Base after a scope with only a Local configuration", async () => {
+  // arrange
+  const view = setup([
+    market([plugin()], { layer: " (Local)" }),
+    market([plugin({ scope: "user" })], { scope: "user" }),
+  ]);
+  // act
+  const fixed = await view.press(enter, enter, home, right);
+  const back = await view.press(left);
+  // assert
+  assert.match(fixed, /❯ Scope: \(x\) Project.*\nConfiguration: Local\nInstall/u);
+  assert.match(back, /Configuration: \(x\) Base {2}\( \) Local/u);
+});
+
+test("names User after installing from a Project record", async () => {
+  // arrange
+  const first = market([installed()]);
+  const second = market([plugin({ scope: "user" })], { scope: "user" });
+  const view = setup([first, second], {
+    refresh: () =>
+      Promise.resolve([first, market([installed({ scope: "user" })], { scope: "user" })]),
+  });
+  // act
+  const after = await view.press(right, enter, down, down, enter, enter);
+  // assert
+  assert.match(after, /Scope: +project/u);
+  assert.match(after, /❯ Info\n✓ Installed fmt in User scope\./u);
+});
+
+test("dismisses a pending write on Escape and drains a late rejection without another notification", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup(undefined, {
+    perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
+  });
+  await view.press(enter, enter, enter);
+  // act
+  view.key(escape);
+  const frames = view.frames();
+  view.key("\x03");
+  pending.reject(new Error("late failure"));
+  await assert.doesNotReject(view.browser.settle());
+  // assert
+  assert.equal(view.exits(), 1);
+  assert.equal(view.frames(), frames);
+  assert.equal(view.screen(), "");
+});
+
+test("reports a declaration change without suggesting activation", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "info"
+          ? outcome()
+          : outcome({
+              success: false,
+              declaration: true,
+              reload: false,
+              text: "Added the Local declaration.",
+            }),
+      ),
+  });
+  // act
+  const rows = await view.press(enter, enter, enter);
+  // assert
+  assert.match(rows, /✓ Added the Local declaration\./u);
+  assert.doesNotMatch(rows, /reload/u);
+});
+
+for (const fails of [true, false]) {
+  test(
+    "does not repaint a closed view after a late refresh " + (fails ? "failure" : "success"),
+    async () => {
+      // arrange
+      const pending = delayedCommand();
+      const view = setup(undefined, {
+        refresh: async () => {
+          await pending.promise;
+          return [market()];
+        },
+      });
+      await view.press(enter, enter, enter);
+      view.browser.dispose();
+      const frames = view.frames();
+      // act
+      if (fails) {
+        pending.reject(new Error("unreadable"));
+      } else {
+        pending.resolve(outcome());
+      }
+
+      await view.browser.settle();
+      // assert
+      assert.equal(view.frames(), frames);
+      assert.equal(view.screen(), "");
+    },
+  );
+}

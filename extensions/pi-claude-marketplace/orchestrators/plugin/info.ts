@@ -172,6 +172,8 @@ import type { Dirent } from "node:fs";
 const BUCKET_A_EVENTS_SET: ReadonlySet<string> = new Set<string>(BUCKET_A_EVENTS);
 
 export interface GetPluginInfoOptions {
+  /** The browser may install a User offer in Project even when User already has it. */
+  readonly offerOnly?: boolean | undefined;
   readonly ctx: NotificationContext;
   /**
    * D-05: the command run. Info surfaces carry no soft-dependency markers;
@@ -3700,7 +3702,7 @@ async function buildScopeBlock(args: {
     marketplace: opts.marketplace,
     pluginName: opts.plugin,
     scope: scoped.scope,
-    mpRecord: scoped.record,
+    mpRecord: opts.offerOnly ? { ...scoped.record, plugins: {} } : scoped.record,
     autoupdate: scoped.autoupdate,
     declaredEnabled: scoped.declaredEnabled,
     cwd: opts.cwd,

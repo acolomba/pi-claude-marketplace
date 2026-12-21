@@ -16,8 +16,10 @@ import {
   type CompletionCache,
 } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
+  emitUpdateNoOpCascade,
   notify,
   notifyDiagnostic,
+  notifyReloadStarted,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notification-run-seeds.ts";
@@ -28,6 +30,7 @@ import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketp
 import type { ExtensionState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { PluginNotificationMessage } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PersistMarketplace = typeof mergeMarketplaceIntoState;
@@ -752,5 +755,261 @@ test("keeps command ownership of a failed install after dismissal", async (t) =>
   finish.resolve(undefined);
 
   // assert
-  await assert.rejects(browser.command, /internal|unexpected/i);
+  await assert.doesNotReject(browser.command);
+  assert.deepStrictEqual(browser.screen(), []);
+});
+
+for (const [fault, message] of [
+  ["layers", "Cannot read project configuration."],
+  ["declaration", "The marketplace changed. Check the offer again."],
+  ["installed", "Already installed in project scope: alpha."],
+  ["version", "The offer changed. Check it again."],
+  ["silent", "The command reported no outcome."],
+] as const) {
+  test("refuses the old confirmation after a change to " + fault, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    let changed = false;
+    const browser = await mount(cwd, {
+      async pluginInfo(args, ctx, run) {
+        if (changed && fault === "version") {
+          notify(ctx, run, {
+            kind: "plugin-info",
+            marketplaceName: "official",
+            marketplaceScope: "project",
+            marketplaceDetails: { autoupdate: false },
+            plugin: {
+              name: "alpha",
+              status: "available",
+              version: "2",
+              componentsResolved: true,
+              components: {},
+            },
+          });
+        } else if (!changed || fault !== "silent") {
+          await inspect(args, ctx, run);
+        }
+      },
+    });
+    await browser.choose();
+    await browser.choose();
+    changed = true;
+    if (fault === "layers" || fault === "declaration") {
+      await writeFile(
+        locationsFor("project", cwd).localConfigJsonPath,
+        fault === "layers" ? "{" : JSON.stringify({ marketplaces: { official: { source: cwd } } }),
+      );
+    } else if (fault === "installed") {
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    }
+
+    // act
+    const screen = await browser.choose();
+    // assert
+    assert.ok(screen.join(" ").includes(message), screen.join("\n"));
+    await browser.close();
+  });
+}
+
+test("checks the User catalog again for a Project installation without a Project marketplace", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+  await mkdir(user.extensionRoot, { recursive: true });
+  await mergeMarketplaceIntoState(user.extensionRoot, "official", { ...record, scope: "user" });
+  await rm(path.join(project.extensionRoot, "state.json"));
+  const reads: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo(args, ctx, run) {
+      reads.push(args);
+      notify(ctx, run, {
+        kind: "plugin-info",
+        marketplaceName: "official",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: { name: "alpha", status: "available", componentsResolved: true, components: {} },
+      });
+      return Promise.resolve();
+    },
+  });
+  await browser.choose();
+  await browser.choose();
+  // act
+  browser.press("\x1b[A", "\x1b[A");
+  const screen = await browser.choose();
+  // assert
+  assert.ok(
+    screen.some((row) => row.startsWith("❯ Scope: (x) Project")),
+    screen.join("\n"),
+  );
+  assert.deepStrictEqual(reads, Array<string>(3).fill("alpha@official --scope user"));
+  await browser.close();
+});
+
+async function confirmWith(t: TestContext, install: SubcommandHandler) {
+  const browser = await mount(await seedOffer(t), { pluginInfo: inspect, install });
+  await browser.choose();
+  await browser.choose();
+  const rows = await browser.choose();
+  await browser.close();
+  return rows.join(" ");
+}
+
+for (const [reason, message] of [
+  ["already installed in base layer", "Added the Local declaration"],
+  ["already installed in local layer", "Added the Base declaration"],
+  ["already installed", "No change."],
+] as const) {
+  test("identifies a skipped install when " + reason, async (t) => {
+    // arrange
+    const install: SubcommandHandler = (_args, ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "project",
+            plugins: [{ name: "alpha", status: "skipped", reasons: [reason] }],
+          },
+        ],
+      });
+      return Promise.resolve();
+    };
+
+    // act
+    const lines = await confirmWith(t, install);
+    // assert
+    assert.ok(lines.includes(message), lines);
+    assert.doesNotMatch(lines, /Installed alpha|reload/u);
+  });
+}
+
+for (const [row, message] of [
+  [
+    {
+      name: "alpha",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: ["invalid manifest"],
+      cause: new Error("invalid manifest"),
+    },
+    "Install failed for alpha",
+  ],
+  [{ name: "alpha", status: "available" }, "available"],
+] satisfies [PluginNotificationMessage, string][]) {
+  test("never claims an install for a " + row.status + " row", async (t) => {
+    // arrange
+    const install: SubcommandHandler = (_args, ctx, run) => {
+      notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+      return Promise.resolve();
+    };
+
+    // act
+    const lines = await confirmWith(t, install);
+    // assert
+    assert.ok(lines.includes(message), lines);
+    assert.doesNotMatch(lines, /✓ Installed|reload/u);
+  });
+}
+
+test("keeps skipped dependencies, changed dependencies and diagnostics beside one success", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    notify(ctx, run, {
+      marketplaces: [
+        {
+          name: "official",
+          scope: "project",
+          plugins: [
+            {
+              name: "alpha",
+              status: "installed",
+              severity: "info",
+              needsReload: true,
+              dependencies: [],
+            },
+            { name: "lib@official", status: "skipped", reasons: ["already installed"] },
+            {
+              name: "other",
+              status: "installed",
+              severity: "info",
+              needsReload: true,
+              dependencies: [],
+            },
+          ],
+        },
+      ],
+    });
+    notifyDiagnostic(ctx, run, "Warning", ["Skipped packages"]);
+    return Promise.resolve();
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+  // assert
+  assert.match(
+    lines,
+    /✓ Installed alpha\. Skipped lib@official \(already installed\) other@official installed ⚠ Warning.*Skipped packages/u,
+  );
+  assert.equal(lines.split("Run /reload").length, 2);
+});
+
+test("does not treat an empty no-op as a new installation", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    emitUpdateNoOpCascade(ctx, run, { marketplaces: [] }, {});
+    return Promise.resolve();
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+  // assert
+  assert.doesNotMatch(lines, /✓ Installed|reload/u);
+  assert.match(lines, /⊘/u);
+});
+
+test("keeps a committed result when the handler throws after announcing a reload", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    notify(ctx, run, {
+      marketplaces: [
+        {
+          name: "official",
+          scope: "project",
+          plugins: [
+            {
+              name: "alpha",
+              status: "installed",
+              severity: "info",
+              needsReload: true,
+              dependencies: [],
+            },
+          ],
+        },
+      ],
+    });
+    notifyReloadStarted(ctx, run);
+    throw new Error("private");
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+  // assert
+  assert.match(
+    lines,
+    /✓ Installed alpha\. Command failed unexpectedly\. Run \/reload after closing\./u,
+  );
+  assert.doesNotMatch(lines, /private|undefined/u);
+});
+
+test("keeps a silent handler from claiming activation", async (t) => {
+  // arrange
+  const silent: SubcommandHandler = () => Promise.resolve();
+  // act
+  const lines = await confirmWith(t, silent);
+  // assert
+  assert.match(lines, /The command reported no outcome/u);
+  assert.doesNotMatch(lines, /✓ Installed|reload/u);
 });

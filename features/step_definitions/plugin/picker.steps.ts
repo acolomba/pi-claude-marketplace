@@ -1,12 +1,18 @@
 /** @fileoverview Browser commands, keyboard input and visible rows in a real Pi terminal. */
 
 import assert from "node:assert/strict";
-import { rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
+import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
+import { writeMarketplace } from "../../lib/path-marketplace.ts";
 import {
+  holdPickerRead,
+  waitForPickerSettlement,
+  traceTime,
   pressPickerKey,
   sendIgnoredInput,
   checkPickerClosed,
@@ -20,6 +26,11 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 interface PickerWorld extends ScenarioWorld {
+  server?: boolean;
+  checkInstall?: () => Promise<void>;
+  saved?: Awaited<ReturnType<typeof savedFiles>>;
+  releaseRead?: () => Promise<void>;
+  repair?: () => Promise<void>;
   previousInvocationId?: string;
   confirmation?: Awaited<ReturnType<typeof confirmPickerTwice>>;
 }
@@ -57,6 +68,39 @@ Given(
   },
 );
 
+Given(
+  "the separate source {string} offers app version {string} with a command",
+  async function (this: ScenarioWorld, directory: string, version: string) {
+    assert.equal(path.basename(directory), directory);
+    const root = path.join(this.marketplacesRoot, directory);
+    const commands = path.join(root, "plugins", "app", "commands");
+    await writeMarketplace(
+      root,
+      "tools",
+      [{ name: "app", version, description: "Project app." }],
+      path.join(root, ".claude-plugin", "marketplace.json"),
+    );
+    await mkdir(commands, { recursive: true });
+    await writeFile(path.join(commands, "check.md"), "Check the project.");
+  },
+);
+
+When(
+  "the {word} file {string} becomes unreadable",
+  async function (this: PickerWorld, scope: string, file: string) {
+    assert.ok(["claude-plugins.json", "claude-plugins.local.json"].includes(file));
+    const target = path.join(this.scopeRoot(scope), file);
+    const previous = existsSync(target) ? await readFile(target) : undefined;
+    this.repair = () => (previous ? writeFile(target, previous) : rm(target));
+    await writeFile(target, "{");
+  },
+);
+
+When("the user repairs the unreadable configuration", async function (this: PickerWorld) {
+  assert.ok(this.repair);
+  await this.repair();
+});
+
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable(
     "NODE_OPTIONS",
@@ -92,7 +136,11 @@ When(
 When(
   "the user confirms {string} twice in one burst in the plugin picker",
   async function (this: PickerWorld, label: string) {
-    this.confirmation = await confirmPickerTwice(this.requireTuiSession(), label);
+    this.confirmation = await confirmPickerTwice(
+      this.requireTuiSession(),
+      label,
+      path.join(this.scopeRoot("project"), "claude-plugins.json"),
+    );
   },
 );
 
@@ -255,5 +303,165 @@ Then(
       ...(description === "empty" ? [] : [description]),
       "1\u20131 of 1",
     ]);
+  },
+);
+
+Then(
+  "the browser saves the stub server for the active mcp implementation",
+  async function (this: ScenarioWorld) {
+    const file = path.join(this.scopeRoot("user"), "mcp-adapter.json");
+    assert.equal(existsSync(file), true, "The installed MCP server is missing");
+    assert.match(await readFile(file, "utf8"), /plugin_app_stub/u);
+  },
+);
+
+Given(
+  "the browser terminal uses the active mcp implementation",
+  async function (this: PickerWorld) {
+    this.server = true;
+    await this.prepareBrowserTerminal(true);
+  },
+);
+
+Given("the browser terminal loads the plugin registry probe", async function (this: ScenarioWorld) {
+  await this.prepareBrowserTerminal(false);
+});
+
+When(
+  "the user installs {string} version {string} in the {word} scope in {string} in a separate home",
+  { timeout: 90000 },
+  async function (this: PickerWorld, id: string, version: string, scope: string, file: string) {
+    this.checkInstall = await typedInstallation(
+      this,
+      id,
+      scope,
+      file,
+      version,
+      this.server === true,
+    );
+  },
+);
+
+Then(
+  "the browser and typed installations match before and after reload",
+  { timeout: 60000 },
+  async function (this: PickerWorld) {
+    assert.ok(this.checkInstall);
+    await this.checkInstall();
+  },
+);
+
+Given(
+  "both scopes' declarations and staged files are remembered",
+  async function (this: PickerWorld) {
+    this.saved = await savedFiles((await this.oneShotPiLaunch()).sandbox);
+  },
+);
+
+Then(
+  "both scopes' declarations and staged files are unchanged",
+  async function (this: PickerWorld) {
+    assert.ok(this.saved);
+    assert.deepStrictEqual(await savedFiles((await this.oneShotPiLaunch()).sandbox), this.saved);
+  },
+);
+
+Then(
+  "the browser reports {string} and {string} {word} reload",
+  async function (this: PickerWorld, result: string, detail: string, mode: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForQuiet(250, 20000);
+    const lines = currentPickerScreen(tui);
+    const text = lines.join(" ");
+    assert.equal(text.split(result).length, 2, text);
+    assert.ok(text.includes(detail), text);
+    assert.equal(text.includes("Run /reload after closing."), mode === "with", text);
+    if (mode === "without") {
+      assert.doesNotMatch(text, /✓ Installed|✓ Disabled/u);
+    }
+  },
+);
+
+Then(
+  "the staged project skill of {string} is unchanged",
+  async function (this: PickerWorld, name: string) {
+    const key = "pi-claude-marketplace/resources/skills/" + name + "-skill/SKILL.md";
+    const original = this.saved?.project.get(key);
+    assert.ok(original);
+    assert.equal(
+      (await savedFiles((await this.oneShotPiLaunch()).sandbox)).project.get(key),
+      original,
+    );
+  },
+);
+
+When("the user reloads the closed browser's terminal", async function (this: PickerWorld) {
+  const tui = this.requireTuiSession();
+  checkPickerClosed(tui);
+  await tui.reload();
+  await tui.waitForQuiet(250, 20000);
+});
+
+When(
+  "the user confirms while the {word} read is pending",
+  async function (this: PickerWorld, kind: string) {
+    const root = this.requirePublished("tools").root;
+    const cfg = path.join(this.scopeRoot("project"), "claude-plugins.json");
+    const companion = path.join(this.scopeRoot("project"), "mcp-adapter.json");
+    if (kind === "companion") {
+      await writeFile(companion, "{}");
+    }
+
+    const catalog = path.join(root, ".claude-plugin", "marketplace.json");
+    const reads = new Map([
+      ["catalog", catalog],
+      ["configuration", cfg],
+      ["companion", companion],
+    ]);
+    const file = reads.get(kind);
+    assert.ok(file);
+    if (kind === "companion") {
+      this.confirmation = { start: traceTime(), end: Infinity };
+    }
+
+    const release = await holdPickerRead(
+      this.requireTuiSession(),
+      file,
+      "\r",
+      kind === "configuration",
+    );
+    this.releaseRead = release;
+    this.onRelease(async () => this.releaseRead?.());
+    if (kind === "companion") {
+      assert.ok(
+        existsSync(path.join(this.scopeRoot("project"), "pi-claude-marketplace", ".state-lock")),
+        "the installer owns the project lock",
+      );
+    }
+  },
+);
+
+When("the pending browser read finishes", async function (this: PickerWorld) {
+  const release = this.releaseRead;
+  assert.ok(release);
+  delete this.releaseRead;
+  await release();
+  await waitForPickerSettlement(this.requireTuiSession());
+});
+
+Then(
+  "the existing project installation gains only the {string} declaration",
+  async function (this: PickerWorld, file: string) {
+    const after = await savedFiles((await this.oneShotPiLaunch()).sandbox);
+    assert.ok(this.saved);
+    assert.ok(after.project.get(file)?.includes("app@tools"));
+    const original = this.saved.project.get(file);
+    if (original === undefined) {
+      after.project.delete(file);
+    } else {
+      after.project.set(file, original);
+    }
+
+    assert.deepStrictEqual(after, this.saved);
   },
 );

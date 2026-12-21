@@ -689,6 +689,33 @@ test("INFO-02: single-scope installed (path source) renders header + plugin row 
   });
 });
 
+test("inspects the offered version independently of an existing installation", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFooInstalled(home, cwd, { version: "2.0.0" });
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      cwd,
+      offerOnly: true,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: EXPECTED_FOO_INSTALLED_INFO.replace(
+          "● foo v1.2.3 (installed)",
+          "○ foo v2.0.0 (available)",
+        ),
+      },
+    ]);
+  });
+});
+
 test("DFEN-01: an entry declaring defaultEnabled renders the same info message as one that does not", async () => {
   // `info` reads named fields off the parsed entry, so a declared
   // `defaultEnabled` is invisible to it: same single notification, same

@@ -59,7 +59,15 @@ export interface BrowserResult {
   readonly info: PluginInfoRow | undefined;
   readonly success: boolean;
   readonly reload: boolean;
-  readonly internalError?: boolean;
+  readonly notes?: readonly string[];
+  readonly declaration?: boolean;
+}
+
+/** The source may belong to User even when Project owns the new installation. */
+export interface OfferCheck {
+  readonly target: Scope;
+  readonly source: MarketplaceEntry;
+  readonly confirmed?: PluginInfoRow;
 }
 
 export interface PluginBrowserOptions {
@@ -70,7 +78,7 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
-  readonly perform: (selection: PickerResult) => Promise<BrowserResult>;
+  readonly perform: (selection: PickerResult, offer?: OfferCheck) => Promise<BrowserResult>;
   readonly exit: () => void;
 }
 
@@ -291,11 +299,11 @@ export class PluginBrowser {
       this.position = previous;
     }
   }
-  private inspect(plugin: PluginEntry, open: (detail: Detail) => void): void {
+  private inspect(plugin: PluginEntry, open: (detail: Detail) => void, offer?: OfferCheck): void {
     const epoch = ++this.epoch;
     this.reading = true;
     void this.options
-      .perform(keyFor(plugin, "info"))
+      .perform(keyFor(plugin, "info"), offer)
       .then(({ info, text }) => {
         if (epoch !== this.epoch) {
           return;
@@ -446,15 +454,36 @@ export class PluginBrowser {
 
     const p = form.detail.plugin;
     const source = this.find(p, form.scope) ?? p;
-    this.inspect(source, (detail) => {
-      if (detail.info.status !== "available") {
-        this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
-        return;
-      }
+    this.inspect(
+      source,
+      (detail) => {
+        if (detail.info.status !== "available") {
+          this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
+          return;
+        }
 
-      const next = { ...form, detail };
-      this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
-    });
+        const next = {
+          ...form,
+          detail: {
+            ...detail,
+            plugin: {
+              ...source,
+              status: "available" as const,
+              version: detail.info.version ?? source.version,
+            },
+          },
+        };
+        this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
+      },
+      this.offerCheck(source, form.scope),
+    );
+  }
+  private offerCheck(plugin: PluginEntry, target: Scope): OfferCheck {
+    const source = this.markets.find(
+      (m) => m.name === plugin.marketplace && m.scope === plugin.scope,
+    );
+    assert.ok(source);
+    return { target, source };
   }
   private localOnly(form: Form): boolean {
     return this.markets.some(
@@ -540,44 +569,62 @@ export class PluginBrowser {
       local: form.local || this.localOnly(form),
     };
     this.writing = true;
-    this.pending = this.mutate(selection, operation).finally(() => {
+    this.pending = this.mutate(selection, form).finally(() => {
       this.items = [];
       this.writing = false;
       if (this.isOpen()) {
         this.options.tui.requestRender();
       }
     });
-    void this.pending.catch(() => {
-      if (this.isOpen()) {
-        this.close();
-      }
-    });
   }
-  private async mutate(selection: PickerResult, operation: Operation): Promise<void> {
-    const result = await this.options.perform(selection);
-    if (this.closed) {
-      if (result.internalError) {
-        throw new Error(result.text);
-      }
+  private async mutate(selection: PickerResult, form: Form): Promise<void> {
+    const { operation, detail } = form;
+    const check =
+      operation === "install"
+        ? { ...this.offerCheck(detail.plugin, form.scope), confirmed: detail.info }
+        : undefined;
+    let result: BrowserResult;
+    try {
+      result = await this.options.perform(selection, check);
+    } catch {
+      result = {
+        text: "Command failed unexpectedly.",
+        info: undefined,
+        success: false,
+        reload: false,
+      };
+    }
 
+    if (this.closed) {
       return;
     }
 
     this.reload ||= result.reload;
-    this.notice = result.success
-      ? "✓ " + past[operation] + " " + clean(selection.plugin) + "."
-      : "⊘ " + clean(result.text);
+    const other = this.find(detail.plugin, selection.scope === "project" ? "user" : "project");
+    const where =
+      operation === "install" && other?.installed
+        ? " in " + caption(selection.scope) + " scope"
+        : "";
+    const prefix = result.declaration ? "✓ " : "⊘ ";
+    const summary = result.success
+      ? "✓ " + past[operation] + " " + clean(selection.plugin) + where + "."
+      : prefix + clean(result.text);
+    this.notice = [summary, ...(result.notes ?? []).map(clean)].join(" ");
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
-        this.reconcile(markets, selection, result.success);
+        this.reconcile(markets, selection, result.success, detail);
       }
     } catch {
+      if (!this.isOpen()) {
+        return;
+      }
+
       this.markets = [];
       this.stack.length = 0;
       this.position = newPosition({
         kind: "document",
-        lines: [result.text, "Could not refresh the browser. Close it and try again."],
+        lines: [this.notice, "Could not refresh the browser. Close it and try again."],
       });
       this.notice = "";
     }
@@ -586,6 +633,7 @@ export class PluginBrowser {
     markets: readonly MarketplaceEntry[],
     selection: PickerResult,
     success: boolean,
+    inspected: Detail,
   ): void {
     const original = this.stack.find((entry) => entry.page.kind === "detail")?.page as
       Detail | undefined;
@@ -613,7 +661,7 @@ export class PluginBrowser {
       return;
     }
 
-    const detail = { ...original, plugin: current };
+    const detail = { ...(p.installed ? original : inspected), plugin: current };
     this.push(
       detail,
       success && selection.action === "install" ? this.detailItems(detail).length - 1 : 0,
@@ -629,7 +677,7 @@ export class PluginBrowser {
     }
 
     const key = parseKey(data);
-    if (key === "ctrl+c" || (this.undersized() && key === "escape")) {
+    if (key === "ctrl+c" || ((this.writing || this.undersized()) && key === "escape")) {
       this.close();
       return;
     }
@@ -829,6 +877,11 @@ export class PluginBrowser {
       lines.push("");
     }
 
+    if (form.scopes.length > 1 && fixed.length) {
+      buttons.splice(-1, 0, ...fixed);
+      return [...lines, ...trust, ...buttons];
+    }
+
     return [...lines, ...trust, ...fixed, ...buttons];
   }
   private buttons(): string[] {
@@ -985,7 +1038,7 @@ export class PluginBrowser {
     const toggle = this.tab === 1 ? " · Space " + verb : "";
     return arrows + toggle + " · Enter " + (wide ? "details" : "open");
   }
-  private footer(): string[] {
+  private footer(notices: string[]): string[] {
     const wide = this.width >= 70;
     const help: string[] = [];
     if (this.infoSize && this.page.kind === "form") {
@@ -1005,11 +1058,11 @@ export class PluginBrowser {
     }
 
     help.push(this.page.kind === "root" ? "Esc close" : "Esc back");
-    const notice = this.feedback();
+
     const gap = this.range ? "   " : "";
     const reload = this.reload ? gap + this.accent("Run /reload after closing.") : "";
     return [
-      notice,
+      ...notices,
       "  " + this.muted(this.range) + reload,
       "  " + this.muted(this.hint()),
       "  " + this.muted(help.join(" · ")),
@@ -1074,11 +1127,14 @@ export class PluginBrowser {
     this.items = this.actions(page);
     this.capacity = this.items.length;
     this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
-    lines.push(...this.body(page, height - lines.length - 4));
-    while (lines.length < height - 4) {
+    const notices = wrapTextWithAnsi(this.feedback(), width - 2).slice(0, Math.min(6, height - 17));
+
+    const bottom = height - notices.length - 3;
+    lines.push(...this.body(page, bottom - lines.length));
+    while (lines.length < bottom) {
       lines.push("");
     }
 
-    return [...lines, ...this.footer()].map((line) => cut(line, width - 1));
+    return [...lines, ...this.footer(notices)].map((line) => cut(line, width - 1));
   }
 }
