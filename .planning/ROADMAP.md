@@ -529,10 +529,10 @@ Plans:
 **Goal**: If the maintainer accepts it, a `prompt` hook sends its prompt and the hook input to a model, and its `{ok, reason, impossible}` answer acts for each event as in Claude Code.
 **Depends on**: Phase 1
 **Requirements**: HTYP-05
-**Decision first**: Yes. Do `prompt` hooks ship? If so: the model for the call in a main session and in a pi-subagents child, the call's place in the network policy, and a `pi-ai-chokepoint` rule that bans `@earendil-works/pi-ai` in the extension.
-**Research first**: Yes. Read the system prompt, the answer schema, and the outcome of a malformed answer from the 2.1.348 probe, and confirm that `ctx.modelRegistry.streamSimple(...).result()` works from an event handler in print, json, and rpc modes.
+**Decision first**: D-RG12-01 through D-RG12-05 await maintainer review. They cover NFR-5, model selection in main and child sessions, usage, verdicts, admission and the `pi-ai-chokepoint` ban on direct imports.
+**Research first**: The Claude Code 2.1.348 probe measured the system instructions, answer schema and malformed replies. The Pi 1.9.1 probe used `complete()` in four modes. R1 selects `streamSimple(...).result()` for virtual models based on the installed SDK.
 **Research flag**: Yes. SUMMARY.md: the model rule, the system prompt, and the malformed-answer outcome.
-**Notes**: The call uses `ctx.modelRegistry.streamSimple(...).result()`, typed in `platform/pi-api.ts`, and pi-ai stays a dev dependency (SUMMARY.md, disagreement 1). At most 12 prompt hooks run at a time. The cucumber suite needs a separate scripted model for the hook call. If declined, HTYP-05 closes in state 2.
+**Notes**: Use one tool-free `ctx.modelRegistry.streamSimple(...).result()` call per eligible hook, typed through `platform/pi-api.ts`. Keep pi-ai a dev dependency. Limit output to 4096 tokens and provider retries to one hook deadline. At most 12 prompt hooks run concurrently per event across all edit pairs. Use a separate scripted model in cucumber. If declined, HTYP-05 closes in state 2.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and HTYP-05 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: a `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to the model that the recorded rule picks, in a main session and in a pi-subagents child.
