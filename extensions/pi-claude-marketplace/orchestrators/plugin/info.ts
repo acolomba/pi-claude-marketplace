@@ -52,6 +52,7 @@ import {
   type DeclaredDependency,
 } from "../../domain/dependencies.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
+import { httpHookHosts } from "../../domain/hooks-resolution.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
@@ -917,6 +918,7 @@ function parseLenientHooksJson(raw: string): unknown {
 interface ResolvedHookFields {
   /** HSRC-05: carried by the materializable arms only. */
   readonly hooksValue?: MaterializablePlugin["hooksValue"];
+  readonly skillHttpHookHosts?: readonly string[];
   readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
   /** HSRC-05: carried by every arm whose composed hooks stage nothing. */
   readonly hooksDeclaredEvents?: readonly string[];
@@ -1150,7 +1152,7 @@ const ENTRY_HOOKS_FORM_NOTE =
 async function previewFileAdvisories(
   pluginName: string,
   pluginRoot: string,
-  resolved: {
+  resolved: ResolvedHookFields & {
     readonly componentPaths: {
       readonly agents: readonly string[];
       readonly workflows: readonly string[];
@@ -1158,8 +1160,6 @@ async function previewFileAdvisories(
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
     readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
-    readonly hooksEntryFormRefused?: true;
-    readonly refusal?: string;
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
   const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
@@ -1185,8 +1185,18 @@ async function previewFileAdvisories(
       ...distinctMatchers(resolved.hookMatcherMismatches).map((hook) =>
         hookMatcherMismatchText(hook),
       ),
+      ...httpHookHostNotes(resolved),
     ],
   };
+}
+
+function httpHookHostNotes(resolved: ResolvedHookFields): string[] {
+  const hosts = new Set([
+    ...httpHookHosts(resolved.hooksValue ?? {}),
+    ...(resolved.skillHttpHookHosts ?? []),
+  ]);
+  const names = [...hosts].sort(compareComponentNames);
+  return names.length === 0 ? [] : [`HTTP hook hosts: ${names.map(forMessage).join(", ")}`];
 }
 
 /**
@@ -2786,8 +2796,8 @@ async function buildInstalledGitRow(opts: {
 /**
  * RSTA-04 / D-78-04: the facts of an installed git source. A warm clone that
  * resolves installable adds its file advisories and dependencies to the
- * record's facts; a cold clone, or a warm tree that no longer resolves
- * installable, keeps the record's facts.
+ * record's facts. A partially available tree adds only the HTTP hosts.
+ * An unavailable or cold tree keeps the record's facts.
  */
 async function installedGitFacts(
   opts: {
@@ -2818,6 +2828,10 @@ async function installedGitFacts(
     }),
     opts.mcpImplementation,
   );
+  if (resolved.state === "partially-available") {
+    return { ...recorded, notes: httpHookHostNotes(resolved) };
+  }
+
   return resolved.state === "installable"
     ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, {
         recorded,

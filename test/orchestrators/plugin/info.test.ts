@@ -5513,14 +5513,23 @@ test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the
   });
 });
 
-test("info lists dropped skill hooks when the plugin declares no hooks", async () => {
+test("info lists the skill host and keeps only dropped skill hooks in the breakdown", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const file = "skills/guard/SKILL.md";
     const root = await seedRootSourceEntry(home, cwd, ["./skills/guard"], [file]);
     await writeFile(
       path.join(root, file),
-      "---\nhooks:\n  PreSkillShellCommand:\n    - hooks: [{type: command, command: echo}]\n---\nGuard",
+      [
+        "---",
+        "hooks:",
+        "  PreSkillShellCommand:",
+        "    - hooks: [{type: command, command: echo}]",
+        "  Stop:",
+        "    - hooks: [{type: http, url: 'https://localhost:8081/secret'}]",
+        "---",
+        "Guard",
+      ].join("\n"),
     );
     const { ctx, run, notifications } = makeCtx();
 
@@ -5528,7 +5537,18 @@ test("info lists dropped skill hooks when the plugin declares no hooks", async (
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
 
     // assert
-    assert.match(notifications[0]!.message, /hooks:\n {6}PreSkillShellCommand \(unsupported\)/);
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ root v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      PreSkillShellCommand (unsupported)",
+          "    skills: guard",
+          "    note: HTTP hook hosts: localhost:8081",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -12650,6 +12670,53 @@ test("info keeps an earlier partial installation when the current hooks are supp
     assert.strictEqual(await readFile(statePath, "utf8"), before);
   });
 });
+
+for (const { plugin, seed, extra, state } of [
+  { plugin: "p", seed: seedInstalledHooksPlugin, extra: [], state: "installable" },
+  { plugin: "gplug", seed: seedInstalledGitHooksPlugin, extra: [], state: "installable" },
+  {
+    plugin: "gplug",
+    seed: seedInstalledGitHooksPlugin,
+    extra: [MCP_TOOL_PRE_TOOL_USE_GROUP],
+    state: "partially available",
+  },
+]) {
+  test(`info keeps the partial installation of ${plugin} and shows its HTTP host when the source is ${state}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seed(
+        home,
+        cwd,
+        {
+          PreToolUse: [
+            ...extra,
+            { hooks: [{ type: "http", url: "https://LOCALHOST:8443/private" }] },
+          ],
+        },
+        ["hooks"],
+      );
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath, "utf8");
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin, scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            `  ◉ ${plugin} v1.0.0 (partially-installed) {unsupported hooks}`,
+            `    skills: ${plugin}-skill`,
+            "    note: HTTP hook hosts: localhost:8443",
+          ].join("\n"),
+        },
+      ]);
+      assert.strictEqual(await readFile(statePath, "utf8"), before);
+    });
+  });
+}
 
 test("INFO-05 / NFR-5: info on an installed git plugin with no cached clone notes no hook and clones nothing", async () => {
   await withHermeticHome(async ({ home, cwd }) => {

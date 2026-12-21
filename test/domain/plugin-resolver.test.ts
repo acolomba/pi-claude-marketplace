@@ -255,7 +255,15 @@ describe("resolveStrict", () => {
     await mkdir(guard, { recursive: true });
     await writeFile(
       path.join(guard, "SKILL.md"),
-      "---\nhooks:\n  PreSkillShellCommand:\n    - hooks: [{type: command, command: check}]\n---\n",
+      [
+        "---",
+        "hooks:",
+        "  PreSkillShellCommand:",
+        "    - hooks: [{type: command, command: check}]",
+        "  PreToolUse:",
+        "    - hooks: [{type: http, url: 'http://LOCALHOST:8080/check'}]",
+        "---",
+      ].join("\n"),
     );
 
     // act
@@ -270,6 +278,8 @@ describe("resolveStrict", () => {
     assert.deepStrictEqual(plugin.supported, ["skills"]);
     assert.deepStrictEqual(plugin.unsupported, ["hooks"]);
     assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "PreSkillShellCommand" }]);
+    assert.deepStrictEqual(plugin.skillHttpHookHosts, ["localhost:8080"]);
+    assert.strictEqual(plugin.hooksValue, undefined);
   });
 
   test("strict resolution rejects invalid dependencies in the selected manifest", async (t) => {

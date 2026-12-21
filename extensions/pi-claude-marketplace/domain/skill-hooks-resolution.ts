@@ -7,12 +7,12 @@ import path from "node:path";
 import { stripBom } from "../shared/bom.ts";
 
 import { forkFrontmatterOf } from "./fork-plan.ts";
+import { httpHookHosts, type HooksResolution } from "./hooks-resolution.ts";
 import { discoverPluginSkills } from "./skill-discovery.ts";
 import { readSkillHooks } from "./skill-hooks.ts";
 import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
 
 import type { ComponentPathResolution } from "./component-paths.ts";
-import type { HooksResolution } from "./hooks-resolution.ts";
 
 async function skillHooksValue(
   skillDir: string,
@@ -52,6 +52,7 @@ export async function resolveSkillHooks(
 
   // Resolution needs the partition only. The runtime compiles the predicates.
   const context = { homedir: pluginRoot, cwd: pluginRoot, projectRoot: pluginRoot };
+  const hosts = new Set<string>();
   for (const hooks of values) {
     if (hooks === undefined) {
       continue;
@@ -60,6 +61,10 @@ export async function resolveSkillHooks(
     const parsed = readSkillHooks(hooks, context, (rawIf) => rawIf);
     if (!parsed.ok) {
       continue;
+    }
+
+    for (const host of httpHookHosts(parsed.value)) {
+      hosts.add(host);
     }
 
     if (parsed.dropped.length > 0) {
@@ -75,6 +80,10 @@ export async function resolveSkillHooks(
       resolution.hookTypeMismatches ??= [];
       resolution.hookTypeMismatches.push(...parsed.mismatched);
     }
+  }
+
+  if (hosts.size > 0) {
+    resolution.skillHttpHookHosts = [...hosts];
   }
 
   return false;
