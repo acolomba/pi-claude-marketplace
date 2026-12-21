@@ -390,3 +390,13 @@ export function* journeys(scenario, all) {
     }
   }
 }
+
+if (import.meta.main && process.argv[2] === "--test-audit") {
+  const { test } = await import("node:test");
+  const { default: assert } = await import("node:assert/strict");
+  test("every browser example needs its own production case", async () => {
+    const { scenarios } = await import("./tui-gherkin.mjs");
+    const examples = await scenarios();
+    assert.equal(new Set(cases.map(({ id }) => id)).size, examples.length);
+  });
+}
