@@ -193,3 +193,10 @@ spends, removals and resume boundaries. A mixed-plugin test and an install
 scenario cover forked skills and partial consent. Each regression failed
 before its fix. The combined check passed at `9e1af396` with 2,914 adapter
 scenarios, 257 builtin scenarios and 462 direct coverage records.
+
+## Invalid hook starts
+
+At `f77b9ad1`, only a registered hook writes a start. An invalid restart
+retires the prior identity. The independent session probe recorded one
+start and one removal. Both regression tests failed before the change.
+All 69 session tests and the combined `npm run check` passed.

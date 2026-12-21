@@ -107,3 +107,10 @@ T-10-38 also depends on retaining removal records across branch changes.
 At `b49e3b2d`, replay and boundary detection read entries in append order.
 Moving to an earlier branch no longer hides a spend, removal or boundary.
 Five regression tests failed with branch-only replay and passed after the fix.
+
+## Invalid hook starts
+
+At `f77b9ad1`, only a registered hook writes a start. An invalid restart
+retires the prior identity. The independent session probe recorded one
+start and one removal. Both regression tests failed before the change.
+All 69 session tests and the combined `npm run check` passed.
