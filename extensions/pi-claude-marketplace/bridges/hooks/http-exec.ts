@@ -93,8 +93,22 @@ function observeOnly(entry: RoutingEntry): boolean {
   );
 }
 
+const FAILURE_LIMIT = 200;
+
+// Leave the reason intact when the destination crowds it out of the notice.
+function boundedRefusal(message: string, destination: string, url?: URL): string {
+  const available = FAILURE_LIMIT - (message.length - destination.length);
+  const label = url ? redactHttpHookText(destination, destination) : destination;
+  if (label.length <= available) {
+    return message;
+  }
+
+  const compact = url ? `${url.origin}/` : label;
+  return message.replace(destination, () => `${compact.slice(0, available - 1)}…`);
+}
+
 function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): HookExecResult {
-  const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, 200);
+  const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, FAILURE_LIMIT);
   hookDebugLog(`http: ${error}`);
   const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
   if (
@@ -201,7 +215,7 @@ function authorize(entry: HookInvocation, lists: HttpHookLists, env: NodeJS.Proc
 
   if (!allowsHttpHook(url, lists.urls)) {
     const refusal = `HTTP hook blocked: ${declared} does not match any pattern in allowedHttpHookUrls`;
-    return httpFailure(entry, refusal);
+    return httpFailure(entry, boundedRefusal(refusal, declared, url));
   }
 
   const headers = httpHookHeaders(entry.handlerDecl, lists.envVars, env);
@@ -265,7 +279,8 @@ export function dispatchHttpHook(ports: HttpPorts) {
           },
           resolve: ports.resolve,
           refusal: (name, address) => {
-            refusal = resolvedAddressRefusal(name, address);
+            const reason = resolvedAddressRefusal(name, address);
+            refusal = reason === undefined ? undefined : boundedRefusal(reason, name);
             return refusal;
           },
           collect: collectStreamText,

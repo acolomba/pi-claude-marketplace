@@ -768,3 +768,26 @@ Feature: Hook HTTP answers
       | run starts | model calls |
       | 1          | 1           |
     Then the http hook server receives no requests
+
+  Scenario: A long HTTP hook URL leaves room for the refusal reason
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event      | matcher | type | url                                                                                                                                                                                                                                           |
+      | guard | PreToolUse | Bash    | http | {http hook server}/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/long-path/check?token=secret |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given a config in scope project and layer local, with this text:
+      """
+      {"allowedHttpHookUrls":[]}
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                  |
+      |       | bash | {"command":"touch marker"} |
+      | Done. |      |                            |
+    When the user prompts "create the file"
+    Then the user sees this http hook refusal:
+      """
+      PreToolUse:Bash hook error: HTTP hook blocked: {http hook server}/… does not match any pattern in allowedHttpHookUrls
+      """
+    Then the project file "marker" has the text "" after a tool hook
+    Then the http hook server receives no requests

@@ -166,6 +166,48 @@ test("blocks every request when the URL list is empty", async (t) => {
   assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
 });
 
+test("keeps the allowlist reason after redacting a long URL", async (t) => {
+  // arrange
+  const url = `http://user:secret@local.test/${"a".repeat(200)}?key=secret#private`;
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { readHttpLists: () => Promise.resolve({ status: "read", urls: [] }) },
+  );
+
+  // assert
+  const error =
+    "HTTP hook blocked: http://local.test/… does not match any pattern in allowedHttpHookUrls";
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  assert.deepStrictEqual(diagnostics, [`[hooks] http: ${error}`]);
+});
+
+test("keeps the allowlist reason when even the hostname is too long", async () => {
+  // arrange
+  const host = `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.test`;
+  const url = `https://${host}/guard`;
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { readHttpLists: () => Promise.resolve({ status: "read", urls: [] }) },
+  );
+
+  // assert
+  const error = `HTTP hook blocked: https://${"a".repeat(60)}.${"b".repeat(60)}.… does not match any pattern in allowedHttpHookUrls`;
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+});
+
 const REFUSAL =
   "HTTP hook blocked: http://localhost/path does not match any pattern in allowedHttpHookUrls";
 for (const { onFailure, expected } of [
@@ -313,7 +355,7 @@ test("uses the list supplied by the dispatch", async () => {
 
   // act
   const decision = await dispatch(
-    "http://local.test/",
+    "http://local.test",
     () => assert.fail("unexpected request"),
     undefined,
     "/project",
@@ -692,6 +734,21 @@ for (const error of [
     });
   });
 }
+
+test("keeps the refused address and DNS explanation for a long hostname", async () => {
+  // arrange
+  const host = `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.test`;
+  const url = `https://${host}/guard`;
+
+  // act
+  const decision = await dispatch(url, ({ refusal }) =>
+    Promise.reject(new Error(refusal(host, "10.1.2.3"))),
+  );
+
+  // assert
+  const error = `HTTP hook blocked: ${"a".repeat(60)}.${"b".repeat(16)}… resolves to 10.1.2.3 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev.`;
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+});
 
 test("reports the checked DNS refusal", async () => {
   // arrange
