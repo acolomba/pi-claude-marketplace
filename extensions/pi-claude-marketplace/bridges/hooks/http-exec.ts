@@ -97,7 +97,11 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
   const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, 200);
   hookDebugLog(`http: ${error}`);
   const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
-  if (observeOnly(entry)) {
+  if (
+    observeOnly(entry) ||
+    entry.claudeEvent === "SubagentStart" ||
+    entry.claudeEvent === "PostModelSwitch"
+  ) {
     return failure;
   }
 
@@ -114,13 +118,9 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
 async function readReply(
   entry: RoutingEntry,
   ctx: ExtensionContext,
-  reply: HttpHookReply | "timeout",
+  reply: HttpHookReply,
   declared: string,
 ): Promise<HookExecResult> {
-  if (reply === "timeout") {
-    return httpFailure(entry, "Hook cancelled", true);
-  }
-
   if (reply.status < 200 || reply.status >= 300) {
     return httpFailure(entry, `HTTP ${reply.status} from ${declared}`);
   }
@@ -142,8 +142,18 @@ async function readReply(
   const additionalContext = await capHookContext(
     decision.additionalContext,
     "additionalContext",
-    (text) =>
-      saveHookOutput(locationsFor(entry.scope, ctx.cwd), randomUUID(), "additionalContext", text),
+    async (text) => {
+      try {
+        return await saveHookOutput(
+          locationsFor(entry.scope, ctx.cwd),
+          randomUUID(),
+          "additionalContext",
+          text,
+        );
+      } catch {
+        throw new Error("Cannot save HTTP hook output");
+      }
+    },
   );
   return { ...decision, additionalContext };
 }
@@ -227,22 +237,22 @@ export function dispatchHttpHook(ports: HttpPorts) {
         return { kind: "noop" };
       }
 
-      const lists = await (entry.readHttpLists?.() ?? readHttpPolicy(runtime, ctx.cwd));
-      if (stale()) {
-        return { kind: "noop" };
-      }
+      const exchange = await withHookDeadline(hookBudget(entry), ctx.signal, async (signal) => {
+        const lists = await (entry.readHttpLists?.() ?? readHttpPolicy(runtime, ctx.cwd));
+        if (signal.aborted || stale()) {
+          return { kind: "noop" } as const;
+        }
 
-      const target = authorize(entry, lists, ports.proxyEnv);
-      if ("kind" in target) {
-        return target;
-      }
+        const target = authorize(entry, lists, ports.proxyEnv);
+        if ("kind" in target) {
+          return target;
+        }
 
-      const { url, headers } = target;
-      const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
-      const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
-      const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
-      const reply = await withHookDeadline(hookBudget(entry), ctx.signal, (signal) =>
-        ports.request({
+        const { url, headers } = target;
+        const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
+        const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
+        const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
+        const reply = await ports.request({
           url,
           body,
           headers,
@@ -260,13 +270,22 @@ export function dispatchHttpHook(ports: HttpPorts) {
           },
           collect: collectStreamText,
           limit: ceilingBound("stdout", entry.pluginId).limit,
-        }),
-      );
-      if (reply === "cancelled" || stale()) {
+        });
+        return { reply, declared: target.declared };
+      });
+      if (exchange === "cancelled" || stale()) {
         return { kind: "noop" };
       }
 
-      const decision = await readReply(entry, ctx, reply, target.declared);
+      if (exchange === "timeout") {
+        return httpFailure(entry, "Hook cancelled", true);
+      }
+
+      if ("kind" in exchange) {
+        return exchange;
+      }
+
+      const decision = await readReply(entry, ctx, exchange.reply, exchange.declared);
       return stale() ? { kind: "noop" } : decision;
     } catch (error: unknown) {
       if (stale()) {

@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -200,23 +201,110 @@ for (const { onFailure, expected } of [
   });
 }
 
-test("skips a request when the hook generation changes during the settings read", async () => {
-  // arrange
+function pendingPolicy(claudeEvent: HookInvocation["claudeEvent"] = "PreToolUse") {
   const runtime = createHooksRuntime();
+  const caller = new AbortController();
+  let resolve: ((lists: { status: "read" }) => void) | undefined;
+  const promise = new Promise<{ status: "read" }>((done) => {
+    resolve = done;
+  });
+  assert.ok(resolve);
+  const settings = { promise, resolve };
+  const sent: string[] = [];
+  runtime.recordProjectTrust("/project", true);
   const pending = dispatch(
     "http://local.test/",
-    () => assert.fail("unexpected request"),
-    undefined,
+    ({ url }) => {
+      sent.push(url.href);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    caller.signal,
     "/project",
     runtime,
+    { claudeEvent, readHttpLists: () => settings.promise },
   );
+  return { pending, runtime, caller, settings, sent };
+}
+
+test("ends shutdown after 1500 ms even when the settings read stalls", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { pending, settings, sent } = pendingPolicy("SessionEnd");
 
   // act
-  runtime.advanceGeneration();
+  t.mock.timers.tick(1500);
+  const decision = await Promise.race([pending, nextTurn("still pending")]);
+  settings.resolve({ status: "read" });
+  await settings.promise;
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+  assert.deepStrictEqual(sent, []);
+});
+
+test("uses the remaining shutdown time after reading settings", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const observed: boolean[] = [];
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    ({ signal }) => {
+      t.mock.timers.tick(499);
+      observed.push(signal.aborted);
+      t.mock.timers.tick(1);
+      observed.push(signal.aborted);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "SessionEnd",
+      readHttpLists: () => {
+        t.mock.timers.tick(1000);
+        return Promise.resolve({ status: "read" });
+      },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+  assert.deepStrictEqual(observed, [false, true]);
+});
+
+test("sends one request if the generation and trust stay the same during the read", async () => {
+  // arrange
+  const { pending, settings, sent } = pendingPolicy();
+
+  // act
+  settings.resolve({ status: "read" });
   const decision = await pending;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, ["http://local.test/"]);
+});
+
+test("skips a request when the hook generation changes during the settings read", async () => {
+  // arrange
+  const { pending, runtime, settings, sent } = pendingPolicy();
+
+  // act
+  runtime.advanceGeneration();
+  settings.resolve({ status: "read" });
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
 test("uses the list supplied by the dispatch", async () => {
@@ -269,42 +357,31 @@ test("ignores an untrusted project hook before reading settings", async () => {
 
 test("drops a trusted project list if Pi revokes trust during the read", async () => {
   // arrange
-  const runtime = createHooksRuntime();
-  runtime.recordProjectTrust("/project", true);
-  const pending = dispatch(
-    "http://local.test/",
-    () => assert.fail("unexpected request"),
-    undefined,
-    "/project",
-    runtime,
-    {
-      readHttpLists: () => Promise.resolve({ status: "read", urls: ["*"] }),
-    },
-  );
+  const { pending, runtime, settings, sent } = pendingPolicy();
 
   // act
   runtime.recordProjectTrust("/project", false);
+  settings.resolve({ status: "read" });
   const decision = await pending;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
-test("skips a request cancelled while reading settings", async () => {
+test("returns immediately when Pi cancels a stalled settings read", async () => {
   // arrange
-  const controller = new AbortController();
-  const pending = dispatch(
-    "http://local.test/",
-    () => assert.fail("unexpected request"),
-    controller.signal,
-  );
+  const { pending, settings, sent, caller } = pendingPolicy();
 
   // act
-  controller.abort();
-  const decision = await pending;
+  caller.abort();
+  const decision = await Promise.race([pending, nextTurn("still pending")]);
+  settings.resolve({ status: "read" });
+  await settings.promise;
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(sent, []);
 });
 
 test("posts one translated tool call with explicit headers and returns the loopback denial", async (t) => {
@@ -758,6 +835,8 @@ test("blocks a failed HTTP guard with a safe URL and no response text", async (t
 });
 
 for (const { claudeEvent, event } of [
+  { claudeEvent: "SubagentStart", event: { agent_type: "editor", agent_id: "child" } },
+  { claudeEvent: "PostModelSwitch", event: { to_model: "model", source: "manual" } },
   { claudeEvent: "Stop", event: { stop_hook_active: false } },
   {
     claudeEvent: "SubagentStop",
@@ -805,8 +884,6 @@ for (const { claudeEvent, event } of [
     claudeEvent: "PostToolUseFailure",
     event: { toolName: "bash", input: { command: "date" }, toolCallId: "call", content: [] },
   },
-  { claudeEvent: "SubagentStart", event: { agent_type: "editor", agent_id: "child" } },
-  { claudeEvent: "PostModelSwitch", event: { to_model: "model", source: "manual" } },
   { claudeEvent: "PreCompact", event: { reason: "manual" } },
 ] as const) {
   test(`applies onFailure to an invalid ${claudeEvent} response`, async () => {
@@ -1002,9 +1079,10 @@ test("saves the whole project context and returns its preview", async (t) => {
   assert.deepStrictEqual(await readFile(path), Buffer.from(additionalContext));
 });
 
-test("keeps a truncated context when the user output directory is a file", async (t) => {
+test("keeps truncated context without the private path when saving fails", async (t) => {
   // arrange
-  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-recovery-");
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "http-private-path-canary-");
+  const diagnostics = captureDebugLog(t);
   const shared = join(agentDir, "pi-claude-marketplace", "data", "_shared");
   await mkdir(shared, { recursive: true });
   await writeFile(join(shared, "hook-output"), "existing");
@@ -1019,12 +1097,13 @@ test("keeps a truncated context when the user output directory is a file", async
   );
 
   // assert
-  assert.strictEqual(decision.kind, "mutate");
-  assert.strictEqual(decision.additionalContext?.length, 10000);
-  assert.match(
-    decision.additionalContext ?? "",
-    /^x+\n\n\[Hook additionalContext truncated at 10000 chars .*persist-to-disk failed:/u,
-  );
+  const marker =
+    "\n\n[Hook additionalContext truncated at 10000 chars \u2014 persist-to-disk failed: Cannot save HTTP hook output]";
+  assert.deepStrictEqual(decision, {
+    kind: "mutate",
+    additionalContext: "x".repeat(10000 - marker.length) + marker,
+  });
+  assert.deepStrictEqual(diagnostics, []);
   assert.strictEqual(await readFile(join(shared, "hook-output"), "utf8"), "existing");
 });
 
