@@ -614,6 +614,34 @@ Feature: Hook model switch
       | call | role | text  |
       | 1    | user | hello |
 
+  Scenario: Failed HTTP hooks report both errors without blocking the model switch
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the http hook server listens for requests
+    Given the http hook server answers at "/audit" with status 500 and "text/plain" containing "unavailable"
+    Given the http hook server answers at "/guard" with status 503 and "text/plain" containing "unavailable"
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event           | matcher         | type | url                      | on failure |
+      | audit | PostModelSwitch | claude-opus-4-6 | http | {http hook server}/audit | continue   |
+      | guard | PostModelSwitch | claude-opus-4-6 | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                    |
+      | info     | PostModelSwitch:claude-opus-4-6 hook error: HTTP 500 from http://{http hook host}/audit |
+      | info     | PostModelSwitch:claude-opus-4-6 hook error: HTTP 503 from http://{http hook host}/guard |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
   Scenario: A PostModelSwitch hook that answers continue false stops nothing
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
     Given the marketplace "fixtures" is published as a dir source

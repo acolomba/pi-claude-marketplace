@@ -97,7 +97,11 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
   const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, 200);
   hookDebugLog(`http: ${error}`);
   const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
-  if (observeOnly(entry)) {
+  if (
+    observeOnly(entry) ||
+    entry.claudeEvent === "SubagentStart" ||
+    entry.claudeEvent === "PostModelSwitch"
+  ) {
     return failure;
   }
 

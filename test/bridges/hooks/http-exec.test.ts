@@ -763,6 +763,8 @@ test("blocks a failed HTTP guard with a safe URL and no response text", async (t
 });
 
 for (const { claudeEvent, event } of [
+  { claudeEvent: "SubagentStart", event: { agent_type: "editor", agent_id: "child" } },
+  { claudeEvent: "PostModelSwitch", event: { to_model: "model", source: "manual" } },
   { claudeEvent: "Stop", event: { stop_hook_active: false } },
   {
     claudeEvent: "SubagentStop",
@@ -810,8 +812,6 @@ for (const { claudeEvent, event } of [
     claudeEvent: "PostToolUseFailure",
     event: { toolName: "bash", input: { command: "date" }, toolCallId: "call", content: [] },
   },
-  { claudeEvent: "SubagentStart", event: { agent_type: "editor", agent_id: "child" } },
-  { claudeEvent: "PostModelSwitch", event: { to_model: "model", source: "manual" } },
   { claudeEvent: "PreCompact", event: { reason: "manual" } },
 ] as const) {
   test(`applies onFailure to an invalid ${claudeEvent} response`, async () => {

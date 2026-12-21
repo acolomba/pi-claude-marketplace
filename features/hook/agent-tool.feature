@@ -35,6 +35,42 @@ Feature: Hook agent tool
       | PreToolUse  | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} |                                                                                                                                                                                 |                | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} | {"status":"completed","prompt":"Review the README.","agentId":"second","agentType":"demo:reviewer","content":[{"type":"text","text":"The README has no problems."}],"resolvedModel":"faux/faux-1","totalDurationMs":{milliseconds},"totalToolUseCount":0} | {milliseconds} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: Failed HTTP hooks report both errors without blocking the subagent
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the http hook server listens for requests
+    Given the http hook server answers at "/audit" with status 500 and "text/plain" containing "unavailable"
+    Given the http hook server answers at "/guard" with status 503 and "text/plain" containing "unavailable"
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event         | matcher       | type | url                      | on failure |
+      | audit | SubagentStart | demo:reviewer | http | {http hook server}/audit | continue   |
+      | guard | SubagentStart | demo:reviewer | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                     |
+      | The reviewer found no problems. |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the hooks show the user these messages:
+      | severity | text                                                                                |
+      | info     | SubagentStart:demo:reviewer hook error: HTTP 500 from http://{http hook host}/audit |
+      | info     | SubagentStart:demo:reviewer hook error: HTTP 503 from http://{http hook host}/guard |
+    Then the model call 2 receives these messages:
+      | role | text                    |
+      | user | task Review the README. |
+
   Scenario: A background Agent call reaches PostToolUse with the response of a background launch
     Given pi runs with the scripted model and these companions:
       | companion    |
