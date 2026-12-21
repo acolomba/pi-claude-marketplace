@@ -328,3 +328,28 @@ Feature: Hook idle notification
       | idle-block-text   |
       | idle-message-text |
       | idle-context-text |
+
+  Scenario: A skill's Notification hook for idle_prompt does not run
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event        | matcher     |
+      | notice | Notification | idle_prompt |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name         | event        | matcher     |
+      | skill-notice | Notification | idle_prompt |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_IDLE_NOTIFICATION_DELAY_MS" set to "1000"
+    Given the idle witness watches pi's terminal
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/skill:demo-watch" in pi's terminal and waits for 1 hook run and the idle witness
+    Then the hooks record these runs:
+      | event        | session | message                          | notification type | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | Notification | first   | Claude is waiting for your input | idle_prompt       | {project dir} |                 | notice    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
