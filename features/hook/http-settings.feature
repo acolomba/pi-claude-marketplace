@@ -435,3 +435,43 @@ Feature: Hook HTTP settings
         | fragment-canary      |
         | header-canary        |
         | Zml4dHVyZTpwcml2YXRl |
+
+    Scenario: A private IP literal can receive an HTTP hook without a name lookup
+      Given pi runs with the scripted model and a local stand-in for private http destinations
+      Given the published plugin "demo" of the marketplace "fixtures" checks bash at the private destination "10.0.0.5"
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "*"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      Given the local stand-in for private http destinations is active
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker" after a tool hook
+      Then the private http stand-in records only "redirect 10.0.0.5 to loopback"
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                           | body                                                                                                                                                                                            |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["10.0.0.5"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
+
+    Scenario: A name resolving to a private IP is refused before a connection
+      Given pi runs with the scripted model and a local stand-in for private http destinations
+      Given the published plugin "demo" of the marketplace "fixtures" checks bash at the private destination "private.test"
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "*"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      Given the local stand-in for private http destinations is active
+      When the user prompts "create the file"
+      Then the hooks show the user these messages:
+        | severity | text                                                                                                                                                               |
+        | info     | PreToolUse:Bash hook error: HTTP hook blocked: private.test resolves to 10.0.0.5 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev. |
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+      Then the private http stand-in records only "resolve private.test to 10.0.0.5"

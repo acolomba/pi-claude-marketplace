@@ -8,6 +8,7 @@ import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { GITHUB_REDIRECT_EXTENSION, readRedirectLog } from "../../lib/github-redirect/extension.ts";
 import { parseRecordingHooks, publishRecordingHooks } from "../../lib/hook-files.ts";
+import { HTTP_HOOK_NETWORK_EXTENSION, HTTP_HOOK_NETWORK_LOG } from "../../lib/http-hook-network.ts";
 import { writeLayerText } from "../../lib/layer-config.ts";
 import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import {
@@ -15,6 +16,7 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
+import { readLogLinesSince } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 function expandServer(world: ScenarioWorld, text: string): string {
@@ -171,6 +173,64 @@ Given(
 Given("the user's local config links to a missing file", async function (this: ScenarioWorld) {
   await symlink("missing.json", path.join(this.scopeRoot("user"), "claude-plugins.local.json"));
 });
+
+async function assertPrivateNetworkReady(world: ScenarioWorld): Promise<void> {
+  assert.ok(world.httpHookServer);
+  const logs = await readLogLinesSince(world.profileHarness(), new Map());
+  const events = logs.get(HTTP_HOOK_NETWORK_LOG);
+  assert.ok(events?.length);
+  const { port } = new URL(world.httpHookServer.origin);
+  for (const event of events) {
+    assert.strictEqual(event, `ready ${world.pi.pid} ${port}`);
+  }
+}
+
+Given(
+  "pi runs with the scripted model and a local stand-in for private http destinations",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    assert.ok(this.httpHookServer);
+    await writeLaunchEnvironment(this.tokens.home, {
+      HTTP_HOOK_FIXTURE_PORT: new URL(this.httpHookServer.origin).port,
+    });
+    await this.usePiWithProfile({
+      companions: [],
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION, HTTP_HOOK_NETWORK_EXTENSION],
+    });
+    await assertPrivateNetworkReady(this);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash at the private destination {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, host: string) {
+    await assertPrivateNetworkReady(this);
+    assert.ok(host === "10.0.0.5" || host === "private.test");
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      {
+        name: "check",
+        event: "PreToolUse",
+        matcher: "Bash",
+        type: "http",
+        url: `http://${host}/Check?q=yes`,
+      },
+    ]);
+  },
+);
+
+Given(
+  "the local stand-in for private http destinations is active",
+  async function (this: ScenarioWorld) {
+    await assertPrivateNetworkReady(this);
+  },
+);
+
+Then(
+  "the private http stand-in records only {string}",
+  function (this: ScenarioWorld, event: string) {
+    assert.deepStrictEqual(this.requireTurn().logs.get(HTTP_HOOK_NETWORK_LOG), [event]);
+  },
+);
 
 Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
   await assertInterceptorReady(this);
