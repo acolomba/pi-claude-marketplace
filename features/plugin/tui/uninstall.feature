@@ -1,7 +1,7 @@
 Feature: Plugin TUI uninstall
 
   Removing a plugin affects only the confirmed installation. Cancelling preserves it.
-  An isolated Pi session installs the same local plugin in two scopes.
+  Isolated Pi sessions use a local plugin across scopes and configurations.
 
   Scenario: Leaving the removal question preserves the installation
     Given the marketplace "tools" is published as a dir source
@@ -328,6 +328,294 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Cancelling a layered removal keeps both declarations
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      Uninstall
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Remove only this declaration. The other configuration still declares this plugin; its installation and saved
+      data remain. Pruning is skipped.
+      Will retain:
+      app@tools
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Left Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Uninstall stops when another session removes the retaining layer
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      Uninstall
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Remove only this declaration. The other configuration still declares this plugin; its installation and saved
+      data remain. Pruning is skipped.
+      Will retain:
+      app@tools
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user has run "/claude:plugin uninstall app@tools --scope project --local", which warned
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.local.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    Then the staged project skill of "app" is unchanged
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Uninstall preview changed." and "Review it again." without reload
+    When the user presses "End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+
+  Scenario: Uninstall stops when another session adds a retaining layer
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user has run "/claude:plugin install app@tools --scope project --local"
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    Then the staged project skill of "app" is unchanged
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Uninstall preview changed." and "Review it again." without reload
+    When the user presses "End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      Uninstall
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Remove only this declaration. The other configuration still declares this plugin; its installation and saved
+      data remain. Pruning is skipped.
+      Will retain:
+      app@tools
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser

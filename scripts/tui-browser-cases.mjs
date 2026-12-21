@@ -109,6 +109,21 @@ const held = (scope, local = false, plugin = app, enabled = true) => ({
   enabled,
 });
 const twins = catalog([tools(user)], [app], [held(project), held(user)]);
+function removalFixture(layers) {
+  return catalog(
+    [
+      { ...tools(project), layers },
+      { name: "spare", scope: user },
+    ],
+    [app],
+    [{ ...held(project), layers }],
+  );
+}
+
+const layered = removalFixture(["base", "local"]);
+const retain = "X I Enter End Up Enter Down Enter";
+const race =
+  "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
 const dependent = catalog(
   [tools(user)],
@@ -157,11 +172,11 @@ function route(id, fixture, sequence, productionOnly) {
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
 
-function cancelRemoval(id, choices) {
+function cancelRemoval(id, choices, fixture = twins, sequence = "X I Enter End Up Enter Enter") {
   const question = route(
     id,
-    twins,
-    "X I Enter End Up Enter Enter",
+    fixture,
+    sequence,
     "Compare both scopes' declarations and staged files and the saved Project notes.txt after exit",
   );
   question.events.push(...choices, keys.Enter, back, back, exit);
@@ -378,6 +393,9 @@ cases.push(
   ]),
   cancelRemoval("M3-tab", [keys.Tab, keys.Tab]),
   cancelRemoval("M3-reverse", [keys["Shift+Tab"], keys["Shift+Tab"]]),
+  cancelRemoval("M4-cancel", [{ ...keys.Left, unchanged: true }], layered, retain),
+  route("M4-retain", layered, retain, race),
+  route("M4-delete", removalFixture(["base"]), "X I Enter End Up Enter Enter", race),
 );
 
 const viewports = [
@@ -864,6 +882,21 @@ const branches = [
     "uninstall",
     "Shift Tab alternates between the removal choices",
     [["M3-reverse", [], 23, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Cancelling a layered removal keeps both declarations",
+    [["M4-cancel", [], 27, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Uninstall stops when another session removes the retaining layer",
+    [["M4-retain", [], 43, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Uninstall stops when another session adds a retaining layer",
+    [["M4-delete", [], 41, "write on cancel"]],
   ],
 ];
 

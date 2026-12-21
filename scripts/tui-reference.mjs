@@ -163,6 +163,27 @@ export function seed(app, fixture) {
     }),
   );
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
+  for (const { name, market, scope, layers } of fixture.installations) {
+    if (!layers) {
+      continue;
+    }
+
+    const source = app.markets.find((m) => m.name === market && m.scope === scope);
+    for (const layer of layers) {
+      assert.ok(source.layers.includes(layer));
+    }
+
+    for (const records of [app.installations, app.declarations]) {
+      const record = records.get(name + "@" + market + ":" + scope);
+      assert.deepEqual(record.layers, layers);
+      assert.equal(record.installed, true);
+      if (layers.length > 1) {
+        assert.equal(record.local, false);
+        assert.equal(record.version, "1.0.0");
+        assert.equal(record.enabled, true);
+      }
+    }
+  }
 }
 
 // Pi loads this entry only in the reference child. Resolve the renderer from
@@ -243,6 +264,42 @@ async function terminal(root, options, run) {
   }
 }
 
+async function setupRemovalFixture(command, sandbox, record, target) {
+  const { layers } = record;
+  if (layers.includes("local")) {
+    await command("install " + target + " --local", "(skipped)", record.market, record.scope);
+  }
+
+  const root = path.join(sandbox.cwd, ".pi");
+  const read = async (file) => JSON.parse(await readFile(path.join(root, file), "utf8"));
+  for (const layer of layers) {
+    const config = await read(
+      layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json",
+    );
+    assert.deepEqual(config.plugins, { "app@tools": {} });
+    assert.deepEqual(config.marketplaces, {
+      tools: { source: path.join(sandbox.home, "marketplaces", "tools") },
+    });
+  }
+
+  if (!layers.includes("local")) {
+    await assert.rejects(read("claude-plugins.local.json"), { code: "ENOENT" });
+  }
+
+  const state = await read("pi-claude-marketplace/state.json");
+  const { app } = state.marketplaces.tools.plugins;
+  assert.equal(app.version, "1.0.0");
+  assert.equal(app.enabled, true);
+  const folder = path.join(root, "pi-claude-marketplace");
+  assert.match(
+    await readFile(path.join(folder, "resources/skills/app-skill/SKILL.md"), "utf8"),
+    /name: app-skill/,
+  );
+  const data = path.join(folder, "data/tools/app");
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, "notes.txt"), "Keep me", { flag: "wx" });
+}
+
 async function setup({ tui, sandbox }, fixture) {
   async function command(line, result, market, scope) {
     const label = market + " [" + scope + "]";
@@ -300,7 +357,11 @@ async function setup({ tui, sandbox }, fixture) {
     );
   }
 
-  for (const record of fixture.installations) {
+  await installFixtures(fixture.installations, command, sandbox, flags);
+}
+
+async function installFixtures(installations, command, sandbox, flags) {
+  for (const record of installations) {
     // Only the root is explicit. Installing the dependency separately would
     // protect it from pruning and invalidate the removal check.
     if (record.autoInstalled) {
@@ -309,6 +370,10 @@ async function setup({ tui, sandbox }, fixture) {
 
     const target = record.name + "@" + record.market + flags(record);
     await command("install " + target, "(installed)", record.market, record.scope);
+    if (record.layers) {
+      await setupRemovalFixture(command, sandbox, record, target);
+    }
+
     if (!record.enabled) {
       await command("disable " + target, "(disabled)", record.market, record.scope);
     }

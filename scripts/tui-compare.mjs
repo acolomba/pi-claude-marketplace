@@ -989,7 +989,7 @@ async function live(folder, scenario, pair, report) {
     ]);
     await pairEvidence(folder, index, a, b);
     if (
-      scenario.id.startsWith("M3") &&
+      (scenario.id.startsWith("M3") || scenario.id === "M4-delete") &&
       step.name === "Enter" &&
       scenario.events[index - 1].name === "Up"
     ) {
@@ -1132,6 +1132,9 @@ const lengths = {
   "M3-arrows": 15,
   "M3-tab": 13,
   "M3-reverse": 13,
+  "M4-cancel": 13,
+  "M4-retain": 8,
+  "M4-delete": 7,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -1187,6 +1190,28 @@ function checkRoute({ id, events }) {
   assert.equal(events.length, lengths[id], "missing transition in " + id);
   assert.ok(events[0].open, "missing browser entry");
   const choices = removalKeys.get(id);
+  if (id.startsWith("M4-")) {
+    const layered = id !== "M4-delete";
+    assert.deepEqual(
+      events.slice(1).map((step) => [step.text, !!step.unchanged]),
+      [
+        ...["\x1b[C", "\r", "\x1b[F", "\x1b[A", "\r", ...(layered ? ["\x1b[B"] : []), "\r"].map(
+          (text) => [text, false],
+        ),
+        ...(id === "M4-cancel"
+          ? [
+              ["\x1b[D", true],
+              ["\r", false],
+              ["\x1b", false],
+              ["\x1b", false],
+              ["\x1b", false],
+            ]
+          : []),
+      ],
+      "wrong layered removal keys in " + id,
+    );
+  }
+
   if (choices) {
     assert.deepEqual(
       events.slice(7).map((step) => [step.text, !!step.unchanged]),
