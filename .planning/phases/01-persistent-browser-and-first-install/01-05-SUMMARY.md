@@ -2,157 +2,202 @@
 phase: 01-persistent-browser-and-first-install
 plan: "05"
 subsystem: testing
-tags: [pi, tui, pty, cucumber, plugin-browser]
+tags: [pi, tui, pty, cucumber, plugin-browser, mcp]
 requires:
   - phase: "01-01"
-    provides: Public command behavior and operation capture
+    provides: Public command admission and operation capture
   - phase: "01-02"
-    provides: Pinned terminal and independent Pi homes
+    provides: Terminal recordings and the immutable browser reference
   - phase: "01-03"
-    provides: Catalog, installed actions and keyboard navigation
+    provides: Persistent browser, catalog and installed actions
   - phase: "01-04"
-    provides: Scoped install forms, actions and recovery
+    provides: Scoped installation, recovery and typed installation checks
 provides:
-  - A repeatable comparison of 66 browser examples with retained input and frame pairs
-  - Reproductions of unresolved differences that block acceptance
+  - A pinned replay of 66 visual examples across 1051 terminal runs
+  - A production proof for each of 78 examples in adapter and both applicable examples in builtin
+  - Correct scoped actions, marketplace details and install presentation
+  - Reproduction commands and matching English and Spanish browser instructions
 affects: [plugin-browser, installation, verification]
 actuals:
-  tokens: 11762
-  tasks: 0
-  commits: 4
+  tokens: 56525
+  tasks: 2
+  commits: 22
 plan_head_before: cbf0984cd7a5423d6ab4f93f6f4c2d5855bde5ce
-plan_head_after: 2582e4e0a5a1aad8933253823bb1f3a6cda12f65
+plan_head_after: 9b65ea27fefc47c15bf7a379829498a485ca6143
 tech-stack:
   added: []
   patterns:
-    - Stop a divergent pair before sending the next shortcut and continue independent pairs
+    - Compile the same Gherkin examples for the pinned renderer and real Pi
+    - Verify an isolated fault at the exact outcome step before accepting the clean run
 key-files:
-  created: []
+  created:
+    - scripts/tui-gherkin.mjs
+    - scripts/tui-scenarios.mjs
+    - scripts/tui-case-audit.mjs
+    - scripts/tui-case-proof.mjs
+    - scripts/tui-browser-evidence.json
   modified:
     - scripts/tui-browser-cases.mjs
-    - scripts/tui-compare.mjs
     - scripts/tui-reference.mjs
+    - scripts/tui-compare.mjs
+    - extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts
+    - extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts
+    - features/lib/plugin-picker.ts
+    - features/plugin/tui/installed.feature
+    - features/plugin/tui/install.feature
+    - features/plugin/tui/browse.feature
+    - test/edge/browser/plugin-browser.test.ts
+    - test/edge/handlers/plugin/browse.test.ts
+    - docs/interactive-tui-harness.md
+    - README.md
+    - README.es.md
     - .planning/phases/01-persistent-browser-and-first-install/01-CASES.md
 key-decisions:
-  - Keep the reference and key sequences unchanged when an omitted control changes focus.
-  - Return browser differences to their owning plans before starting the production audit.
+  - Preserve the original pin and the first divergent traces under D-PBT-04.
+  - Use identical Home and End paths except for the two verified removal stops until Phase 5.
+  - Follow the pinned support fixtures for Skills before Commands and MCP servers.
 patterns-established:
-  - Keep negative reports separate from their clean control recording.
+  - Record paired cells separately from typed results, saved files and post-reload checks.
+  - Match each Cucumber profile to full example values and a named assertion failure.
 requirements-completed: [PBV-01, PBV-02, PBN-01, PBN-02, PBC-01, PBC-06, PBO-01, PBO-07, PBL-02]
 coverage:
   - id: D1
-    description: V1 checks the pin, independent terminals, matrix completeness and sensitivity to changed inputs and cells.
+    description: The independent terminal matrix covers the delivered routes and detects altered cells and missing transitions.
     requirement: PBV-01
     verification:
-      - kind: other
-        ref: node scripts/tui-reference.mjs --probe
-        status: pass
-      - kind: other
+      - kind: automated_ui
         ref: node scripts/tui-compare.mjs --self-test
+        status: pass
+      - kind: automated_ui
+        ref: node scripts/tui-compare.mjs --all
         status: pass
     human_judgment: false
   - id: D2
-    description: V2 records paired states for every example through its first unresolved difference.
-    requirement: PBV-01
-    verification:
-      - kind: automated_ui
-        ref: node scripts/tui-compare.mjs --all
-        status: fail
-    human_judgment: true
-    rationale: The pin retains focus stops that Phase 1 hides. Product actions and text also differ.
-  - id: D3
-    description: Public browser scenarios and an independent production install exercise effects beyond the reference.
+    description: Each production example detects its own wrong outcome and passes with that fault removed.
     requirement: PBV-02
     verification:
       - kind: integration
-        ref: npm run test:cucumber:profile -- --profile adapter features/plugin/browse.feature --parallel 2
+        ref: node scripts/tui-browser-cases.mjs --audit-cases .gsd/tdd-evidence/01-05/proofs
         status: pass
       - kind: integration
-        ref: npm run test:cucumber:profile -- --profile builtin features/plugin/browse.feature --parallel 2
+        ref: node scripts/tui-browser-cases.mjs --test-audit
+        status: pass
+    human_judgment: false
+  - id: D3
+    description: Both entry forms, scoped actions, installation targets and recovery work in real Pi.
+    verification:
+      - kind: automated_ui
+        ref: npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2
         status: pass
       - kind: automated_ui
-        ref: npm run test:tui -- .gsd/tdd-evidence/01-05/production
+        ref: npm run test:cucumber:profile -- --profile builtin features/plugin/tui --parallel 2
+        status: pass
+      - kind: automated_ui
+        ref: npm run test:tui
+        status: pass
+    human_judgment: false
+  - id: D4
+    description: Both README languages and the harness guide explain how to install and return to Pi.
+    verification:
+      - kind: automated_ui
+        ref: All 13 JSON requests in docs/interactive-tui-harness.md through scripts/tui-harness.mjs
         status: pass
     human_judgment: true
-    rationale: V3 still needs the example audit, negative proofs and the production run without planning files.
-duration: 32 min
+    rationale: The commands ran successfully. A reader can judge the clarity of the instructions and the translation.
+duration: 3h 35m
 completed: 2026-12-21
-status: halted
+status: complete
 ---
 
-# Phase 1 Plan 5: Browser replay and production evidence
+# Phase 01 Plan 05: Persistent browser and first install verification Summary
 
-**The browser matched 603 of 1051 runs against the pinned prototype. The other 448 stopped on a difference, so Task 1 remains open and Task 2 cannot start.**
-
-The requirements list above copies the plan for traceability. This halted run closes no requirement.
+**Pi completed 8,820 paired browser transitions against the unchanged prototype. All 80 production examples across the two profiles caught their assigned defect and passed on a clean rerun.**
 
 ## Performance
 
-- Started at 2026-12-21T05:37:29Z
-- Stopped at 2026-12-21T06:09:30Z after 32 min
-- Accepted tasks 0 of 2
-- Files modified before this summary 4
-- Runtime Node v26.15.1 and Pi 1.9.1
+- Started at 2026-12-21T05:37:29Z. The initial executor stopped at 06:09:30Z for a decision.
+- Resumed at 2026-12-21T15:09:50Z. Completed at 2026-12-21T18:12:50Z.
+- Active time 3h 35m across the two executions. Both tasks passed.
+- The executor changed 26 paths before this summary. Node v26.15.1 ran Pi 1.9.1.
+- The ledger spans 22 commits, including the previous summary, the continuation merge and its three incoming commits. The estimate uses 226,100 diff characters across the two task ranges, excluding the intervening handoff. The full ledger diff including that handoff is 480,981 characters.
 
 ## Accomplishments
 
-- V1 detects missing examples, frames, environments and wrong focus. Each negative control keeps a separate clean recording.
-- V2 compared 6324 paired frames of 8868 planned. It matched 5876, including 1436 without staged control changes and 4440 with recorded changes. It stopped on 448 differences and withheld the remaining 2544 inputs.
-- The public adapter and builtin cases passed. The independent I1 replay installed a real skill and returned to Pi input in both themes.
+- V1 and V2 verified 66 visual examples at the required sizes and appearances. Both raw frames, inputs, scoped fixtures and approved differences are available for each transition.
+- V3 matched the actual Cucumber messages to the case IDs, titles, example values, observations and profiles. Removing an example, a declaration, a staged skill or a result fails its own proof.
+- The browser now acts directly on fixed targets, identifies the affected scope, explains removal, restores catalog details and presents Skills first. Both production themes also worked without planning files.
+- Both README languages describe entry, trust, scope, configuration, installation, Back, exit, reload and typed alternatives. The harness guide includes the working terminal inputs and independent checks.
 
 ## Task Commits
 
-These commits preserve Task 1 work through the failed gate. All commits used normal Git hooks. The build commits passed the incremental checks.
+All commits used normal hooks. The following list preserves the earlier execution and the continuation.
 
-1. `2f8e2e111` tested for the missing replay matrix.
-2. `925a081a3` added scoped fixtures, paired runs and control checks.
-3. `18e515e58` kept negative reports separate from the original control.
-4. `2582e4e0a` recorded the cases, commands, counts and unresolved differences.
+| Task | Commit | Result |
+| --- | --- | --- |
+| 1 | `2f8e2e111` | Required a replay for each visual route |
+| 1 | `925a081a3` | Added scoped fixtures and paired terminal evidence |
+| 1 | `18e515e58` | Kept clean controls separate from failures |
+| 1 | `2582e4e0a` | Recorded first differences |
+| Checkpoint | `38831e18a` | Recorded the initial halt after 448 differences |
+| Handoff | `d6506a389` | Incorporated the approved feature split, readiness and revised plan from `4b51f9eac`, `453b4c2e5` and `ba1679c7d` |
+| 1 | `69f63b0f4` | Ran installed actions on the pinned renderer first |
+| 1 | `af2cd4339` | Corrected fixed actions, scoped feedback and removal |
+| 1 | `3040969e7` | Restored marketplace fields, counts and wrapping |
+| 1 | `41e740038` | Corrected component order and checked scoped installs |
+| 1 | `a0ba48caa` | Reproduced premature acceptance of Working… |
+| 1 | `548bf73e2` | Waited for a complete browser frame |
+| 1 | `ed47554c8` | Separated the Pi launch deadline |
+| 1 | `50ec3f071` | Verified fixture results by scope and status |
+| 1 | `e40e9dbdd` | Allowed real operations to complete before comparing |
+| 1 | `e3b42b65c` | Recorded the passing matrix and negative controls |
+| 2 | `1f6d4bb8e` | Exposed the missing twelve admission examples |
+| 2 | `89b2d9bfe` | Added the production inventory, fault checks, evidence, guides and translations |
+| 2 | `9b65ea27f` | Linked every profile and example to its regression evidence |
 
 ## Files Created/Modified
 
-- `scripts/tui-browser-cases.mjs` enumerates fixtures, ordered inputs, resizes and simulation gaps.
-- `scripts/tui-reference.mjs` seeds independent homes through local manifests and real commands.
-- `scripts/tui-compare.mjs` runs the matrix, retains the frame pairs and fails on unapproved differences.
-- [01-CASES.md](./01-CASES.md#replay-findings-for-01-05) records per-route outcomes and artifact locations.
+- `scripts/tui-gherkin.mjs` and `scripts/tui-scenarios.mjs` parse shared scenarios and exercise only the archived browser for the reference check.
+- `scripts/tui-browser-cases.mjs`, `scripts/tui-compare.mjs` and `scripts/tui-reference.mjs` drive V1 and V2. The two case proof scripts and `scripts/tui-browser-evidence.json` connect V3 to the Cucumber messages. `.fallowrc.json` identifies the test entry points.
+- The browser, browse handler, paired unit tests, picker driver and eight features cover the corrected actions and installation choices.
+- [01-CASES.md](./01-CASES.md) contains the full inventory, dispositions, comparison results and per-example failure table. The harness guide and both README files cover the delivered controls.
 
 ## Verification
 
-### RED and GREEN for the comparison checks
+### Task 1
 
-Both RED records used `node --test-reporter=tap scripts/tui-compare.mjs --self-test`. Each exited 1 and passed `gsd_run check tdd-red-evidence` with `RED_EVIDENCE_OK`. The records are in the ignored `.gsd/tdd-evidence/01-05/` directory.
+The shared steps ran on the pin before each product correction. Each area then ran in real Pi. The initial failures identified a redundant confirmation and missing scope in M2 and M2-space, catalog field and description order in C3 and C6, and component order in I10. After correction, the installed, catalog and install selections passed 8, 11 and 19 scenarios respectively.
 
-- `matrix.json` captured the assertion for the absent E3 route in “every visual route has a complete replay matrix”. The reference control passed. The added inventory fixed the missing route.
-- `record.json` captured the assertion for the lost clean control in “focus styling on identical text changes the comparison”. Both inventory tests passed and I1 ran. The mutation had overwritten the baseline file. A separate output name fixed it.
-- `node scripts/tui-compare.mjs --self-test` exited 0 with three tests and 25 clean frames. `node scripts/tui-reference.mjs --probe` exited 0 with two tests. Each of `--negative focus`, `--negative control` and `--negative missing-transition` exited 1 on the intended difference. The clean sequence, inputs and both sides survived each run.
+The ignored `.gsd/tdd-evidence/01-05/` records include `matrix.json`, `record.json`, `redm.json`, `redc.json`, `redi.json`, `busy.json`, `fixture.json`, `scope-frame.json` and `inventory.json`. Each classified RED reached the named assertion. The matrix lacked E3, a mutation overwrote the clean recording, a pending frame settled too early, and setup either accepted old output or rejected a scope-only repaint. The product failures above concerned visible outcomes. The inventory counted 66 IDs for 78 examples. These failures passed the RED evidence gate. The area and driver fixes now pass.
 
-### Task 1 acceptance
+Final checks used code commit `89b2d9bfe` and reference `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`.
 
-| Check | Result |
-| --- | --- |
-| Inventory, dimensions and appearances | PASS. All 1051 runs have paired evidence through their stopping point. |
-| Negative controls and recorded decisions | PASS. Every accepted displacement names its case, control and expiry. |
-| Full sequences and zero unapproved differences | FAIL. `node scripts/tui-compare.mjs --all` exited 1. See `$TMPDIR/pi-tui-compare-b8ndHk/matrix.json` and the case record. |
-| Independent effects | Adapter passed 77 scenarios and 1,528 steps. Builtin passed I10 and R6 with 31 steps. The production replay passed dark and light. Each command exited 0. V3 remains open. |
+- PASS. `node scripts/tui-scenarios.mjs` ran 39 shared examples. `node scripts/tui-reference.mjs --probe` passed three checks. The reference never supplied evidence of a real installation.
+- PASS. `node scripts/tui-compare.mjs --self-test` passed five checks including 25 control frames. The individual `--negative focus`, `--negative control` and `--negative missing-transition` checks each returned 1 for the expected fault and kept both sides.
+- PASS. `node scripts/tui-compare.mjs --all` returned 0. The final report is `$TMPDIR/pi-tui-compare-nFqiIY/matrix.json`. An independent pass checked all 1,051 directories, dimensions, events, homes and saved pairs. Of 8,820 pairs, 1,868 matched without temporary changes and 6,952 matched with only recorded changes. All 64 extra frames belonged to M3 and M3-confirm. The totals by control and expiry match the earlier full pass at `e40e9dbdd`.
 
-The comparison used production `2f8e2e111` and reference `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. The saved driver diff and file hashes are `replayed.patch` and `replayed.sha256` in the evidence directory. Repeat the full matrix after repairs.
+### Task 2
+
+- PASS. `npm run check:features` and both ordinary profiles passed with canonical TMPDIR and two workers. Adapter ran 78 examples and 1,569 steps. Builtin ran I10 and R6 with 37 steps.
+- PASS. `node scripts/tui-browser-cases.mjs --test-audit`, `--audit-cases` and `--audit-cases .gsd/tdd-evidence/01-05/proofs` passed. The last command checked the full red and green messages. Every negative failed exactly at the recorded step. The clean runs passed all 1,335 adapter and 31 builtin Gherkin steps, excluding hooks. The record covers A1–A6, E1–E5, C1–C7, I1–I10, R1–R10, K1–K9 and M1–M3 with every listed variant.
+- PASS. `npm run test:tui` ran dark and light in the worktree and in `$TMPDIR/pi-tui-clean-38j8wB` without `.git/` or `.planning/` using the locked dependencies. Removing I2-project-local there caused the named audit failure. Restoring it returned the audit to green. The harness guide's 13 inputs all succeeded.
+- PASS. `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` and the same command for `test/edge/handlers/plugin/browse.test.ts` both met the 100% direct coverage gate. Commits passed the applicable hooks. The combined-tree gate runs after integration.
 
 ## Decisions Made
 
-Keep both raw screens, the pin and identical post-entry input. Do not force the next action when focus diverges. The review notes in `tmp/plugin-browser-tui-decisions.md` cover the missing stops, component order and product fixes. The durable record is in 01-CASES.md.
+D-PBT-04 authorizes the corrections and the staged controls. Home and End preserve identical inputs for the surviving choices. The two reference-only Down keys on removal must visit the named stops and finish on Uninstall before confirmation. This expires in Phase 5. The reference renders components in supplied order. Skills first follows the pinned support fixtures. The review notes in `tmp/plugin-browser-tui-decisions.md` flag that convention for future review. C7 uses neutral reference text for the control-only label. Pi proves the actual sanitization.
 
 ## Deviations from Plan
 
-1. **[Rule 2, repository constraints]** Task 1 used descriptive commit scopes as AGENTS.md and the committing skill require. The numeric plan lookup returned no matching subjects. The ledger and ancestry checks identify the commits above.
-2. **[Rule 1, diagnostic overwrite]** Task 1 exposed an overwritten clean control in `scripts/tui-compare.mjs`. The red assertion identified the overwrite. The separate file in `18e515e58` passed the controls.
+1. **[Rule 2 - Repository conventions]** Both tasks used descriptive scopes per AGENTS.md and the committing skill. The numeric plan-subject query returns no matches. The persisted ledger and ancestry checks identify the commits instead.
+2. **[Rule 1 - Recording]** Task 1 exposed an overwritten clean control. `18e515e58` fixed the output names in `scripts/tui-compare.mjs`. The mutation tests preserve the clean recording.
+3. **[Rule 3 - Terminal timing]** Slow launches and disk operations exposed incomplete frames and premature fixture reads in Task 1. The driver fixes from `548bf73e2` through `e40e9dbdd` wait for scoped acknowledgements and settled redraws. Two complete sweeps passed.
+4. **[Rule 3 - Test infrastructure]** Task 2 needed a shared parser, opt-in proof import and audit helper to avoid an import cycle. `1f6d4bb8e` and `89b2d9bfe` isolated them under `scripts/` and registered them with Fallow. The ordinary profiles and clean replay passed independently.
 
-**Total deviations** 2. The changes preserve repository conventions and diagnostic evidence.
+Four adjustments affected verification and commit conventions. No dependency, release or shared planning changes were needed in the continuation.
 
 ## Issues Encountered
 
-- **[Node Repair - DECOMPOSE]** Task 1 split into control validation and product comparison. **[Node Repair - RETRY]** Focused retries corrected fixture and narrow-screen comparisons in `925a081a3`. The full sweep still failed. **[Node Repair - ESCALATE]** The repair budget is exhausted. No product behavior or pinned files changed.
-- **Product behavior** needs the owners of 01-03 and 01-04. Run `node scripts/tui-compare.mjs --case M2`. At index 3 Enter disables the Project copy in the reference. Pi opens a second form despite fixed choices. The focused replay at `18e515e58` also exited 1 at row 4, column 5. C1, C3, C6, C7-wide, I2, I7 and M2-space also show layout, scope or wording differences. Verify the fixture order separately for I10.
-- **Focus policy** needs a decision. In I3, Up selects Map model on the reference and Configuration in Pi. In C4, Down selects Update now on the reference and Uninstall in Pi. The approved omission of later controls removes these stops. Sending the same next byte can invoke different actions.
+A hook hit unrelated timeouts during host load. It passed with `TEST_CONCURRENCY=2` and the original tests. The audit rejected early trial runs with an invalid fixture path, a later C3 assertion, cleanup errors or an ineffective I9 fault. Only the corrected runs count. All steps ran in the clean profiles.
 
 ## Threat Flags
 
@@ -164,8 +209,8 @@ None.
 
 ## Next Phase Readiness
 
-Blocked. Resolve the product differences through the owning plans and decide how to verify the omitted focus stops. Rerun V2 before Task 2. The V3 audit, negative proofs, clean production copy, harness guide and both README updates remain pending. The orchestrator owns shared planning records and the combined-tree `npm run check` gate.
+Both tasks are ready for integration. The orchestrator owns the shared records and the post-merge `npm run check` gate. Revisit the expiring controls as each owner phase lands.
 
-## Self-Check: FAILED
+## Self-Check: PASSED
 
-All four changed files and this summary exist. All four recorded commits are ancestors of HEAD. Coverage metadata validated. V2 failed on 448 runs and V3 remains pending, so the plan fails acceptance.
+All key files exist. All 22 ledger commits are ancestors of the task head. The coverage classifier recognized all four deliverables. The tested build inputs match `89b2d9bfe`. STATE, ROADMAP, REQUIREMENTS, PROJECT and WINDOWS are unchanged from the supplied continuation head.
