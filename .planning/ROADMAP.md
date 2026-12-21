@@ -505,7 +505,7 @@ Plans:
   2. If accepted: an `http` hook sends its input as a JSON `POST` to its `url`. An empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure` each act as in Claude Code (HTYP-03).
   3. If accepted: header values take only the variables that `allowedEnvVars` names. A URL outside the allowlist, a redirect, a private or loopback address, and a run with no user present each follow the recorded rule, and a refused request names the reason (HTYP-03, HTYP-04).
   4. If accepted: `platform/http-hook-request.ts` sends every hook request and is the sole new `no-network-modules` exemption for HTTP, HTTPS and DNS. Keep `fetch-chokepoint` unchanged. Each behavior has a cucumber scenario that fails without the change (HTYP-04).
-**Plans**: 11/16 plans executed
+**Plans**: 15/16 plans executed
 
 - [x] 11-01-PLAN.md — Record network policy and upstream evidence (wave 1)
 - [x] 11-02-PLAN.md — Pin direct connections to checked addresses (wave 2)
@@ -518,10 +518,10 @@ Plans:
 - [x] 11-09-PLAN.md — Build the local server fixture and test SessionStart (wave 3)
 - [x] 11-10-PLAN.md — Limit request headers and response bodies (wave 4)
 - [x] 11-11-PLAN.md — Enable HTTP hooks and test a denied tool call (wave 5)
-- [ ] 11-12-PLAN.md — List destinations and verify recovery after update (wave 6)
-- [ ] 11-13-PLAN.md — Test request policy (wave 6)
-- [ ] 11-14-PLAN.md — Test responses and errors (wave 6)
-- [ ] 11-15-PLAN.md — Test session and child execution (wave 6)
+- [x] 11-12-PLAN.md — List destinations and verify recovery after update (wave 6)
+- [x] 11-13-PLAN.md — Test request policy (wave 6)
+- [x] 11-14-PLAN.md — Test responses and errors (wave 6)
+- [x] 11-15-PLAN.md — Test session and child execution (wave 6)
 - [ ] 11-16-PLAN.md — Document compatibility and audit coverage (wave 7)
 
 #### Phase 12: Prompt Hooks
@@ -740,7 +740,7 @@ Plans:
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
-| 11. HTTP Hooks | 11/16 | In Progress | - |
+| 11. HTTP Hooks | 15/16 | In Progress | - |
 | 12. Prompt Hooks | 0/0 | Not started | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
