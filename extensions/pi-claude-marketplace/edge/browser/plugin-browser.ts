@@ -375,7 +375,7 @@ export class PluginBrowser {
     return {
       label: plugin.name,
       plugin,
-      description: clean(plugin.description ?? ""),
+      description: clean((plugin.description ?? "").replace(/ {2,}/gu, " ")),
       run: () => {
         this.push({ kind: "document", lines: [] });
         this.inspect(plugin, (detail) => {

@@ -10,14 +10,9 @@ import { stripVTControlCharacters } from "node:util";
 
 import { removalChoice } from "../features/lib/plugin-picker.ts";
 
+import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import {
-  catalogSource,
-  checkRemovalForm,
-  removalPath,
-  seed,
-  withReference,
-} from "./tui-reference.mjs";
+import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
 
 const keys = {
   Tab: "\t",
@@ -39,21 +34,6 @@ function table(step) {
   return rows.map(({ cells }) =>
     Object.fromEntries(cells.map(({ value }, i) => [header.cells[i].value, value])),
   );
-}
-
-function referenceDescription(description) {
-  switch (description) {
-    case "\u0001\u0085\t\u2066\u2029":
-      return "";
-    case "❯ Install":
-      return "│ ❯ Install";
-    case "✓ Installed":
-      return "│ ✓ Installed";
-    case "123456789012345678901234567890123456789012345678901       ❯ Install":
-      return "123456789012345678901234567890123456789012345678901       │ ❯ Install";
-    default:
-      return description;
-  }
 }
 
 function readOffer(offers, name, step) {

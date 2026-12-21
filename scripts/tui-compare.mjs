@@ -5,14 +5,15 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { isDeepStrictEqual as equal } from "node:util";
+import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
 
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 
-import { cases, journeys } from "./tui-browser-cases.mjs";
+import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
 import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
 
 const deadline = 15_000;
@@ -506,14 +507,17 @@ function revealLongOffer(frame, context, changes) {
 function revealDescription(frame, context, changes) {
   revealLongOffer(frame, context, changes);
   const rows = frame.rows;
+  const wrapped = context.id === "C9-wrap";
+  const at = wrapped ? 8 : 7;
+  const rangeText = wrapped ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
   if (
     context.phase >= 4 ||
     frame.columns !== 60 ||
     rows.length !== 20 ||
     rowText(rows[3]) !== "  ‹ Install · app" ||
     rowText(rows[6]) !== "    Skills · supported" ||
-    rowText(rows[7]) !== "    ⚠ Plugins can run code on your computer." ||
-    rowText(rows[17]) !== "  Info 1\u20133 of 4" ||
+    rowText(rows[at]) !== "    ⚠ Plugins can run code on your computer." ||
+    rowText(rows[17]) !== rangeText ||
     rowText(rows[19]) !== "  PgUp/PgDn info · Esc back · ? help" ||
     !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
     !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
@@ -521,14 +525,20 @@ function revealDescription(frame, context, changes) {
     return;
   }
 
-  // At the floor, a wrapped scope leaves three of four Info lines.
-  // Both hidden toggles free the last line and the normal gap.
+  // Both hidden toggles free the last Info line and the normal gap.
+  // Take the continuation from the pinned detail immediately before the form.
   const cells = Array(60).fill(blank);
-  const text = "    No description provided.";
-  cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
+  if (wrapped) {
+    assert.equal(rowText(context.description), "  │ ❯ Install");
+    cells.splice(2, 58, ...context.description.cells.slice(0, -2));
+  } else {
+    const text = "    No description provided.";
+    cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
+  }
+
   const [free] = rows.splice(15, 1);
   assert.equal(rowText(free), "");
-  rows.splice(7, 0, { wrapped: false, cells });
+  rows.splice(at, 0, { wrapped: false, cells });
   const [range] = rows.splice(17, 1, free);
   const hint = applyControl(
     frame,
@@ -542,40 +552,41 @@ function revealDescription(frame, context, changes) {
       decision,
       control: "Partial and Map model (Info range)",
       due: 4,
-      row: 8,
+      row: at + 1,
       through: 16,
       shiftRows: 1,
       removed: range,
-      inserted: rows[7],
+      inserted: rows[at],
     },
     hint,
   );
 }
 
 function spaceAboveWarning(frame, context, changes) {
-  // The pinned installInfo adds a gap when its four lines have room to
-  // spare. At minimum size only the two hidden toggles free that space.
+  const wrapped = context.id === "C9-wrap" && rowText(frame.rows[8]) === "    │ ❯ Install";
+  const at = wrapped ? 9 : 8;
   if (
     context.phase < 4 &&
     ((frame.columns === 60 && frame.rows.length === 20) ||
       (frame.columns === 61 &&
         frame.rows.length === 21 &&
-        /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
-          rowText(frame.rows[11]),
-        ))) &&
-    rowText(frame.rows[8]) === "    ⚠ Plugins can run code on your computer." &&
+        (wrapped ||
+          /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
+            rowText(frame.rows[11]),
+          )))) &&
+    rowText(frame.rows[at]) === "    ⚠ Plugins can run code on your computer." &&
     changes.some(({ control }) => control === "[ ] Map model (Claude to Pi)") &&
     changes.some(({ control }) => control === "[ ] Partial (omit unsupported components)")
   ) {
     const [gap] = frame.rows.splice(frame.rows.length - 5, 1);
     assert.equal(rowText(gap), "");
-    frame.rows.splice(8, 0, gap);
+    frame.rows.splice(at, 0, gap);
     changes.push({
       ...context,
       decision,
       control: "Partial and Map model (Info spacing)",
       due: 4,
-      row: 9,
+      row: at + 1,
       through: frame.rows.length - 4,
       shiftRows: 1,
     });
@@ -632,13 +643,49 @@ function stageNoOffers(frame, context, changes) {
   });
 }
 
+// Removing the checkbox frees four cells at the cut. Derive only those
+// cells from the fixture, leaving the pin's prefix and ellipsis intact.
+function extendCut(row, text, columns) {
+  const cut = (width) => stripVTControlCharacters(truncateToWidth(text, width, "…"));
+  const original = cut(columns - 15);
+  assert.equal(rowText(row), "          " + original);
+  if (!original.endsWith("…")) {
+    return [];
+  }
+
+  const prefix = original.slice(0, -1);
+  const wider = cut(columns - 11);
+  assert.ok(wider.startsWith(prefix) && wider.endsWith("…"));
+  const start = 10 + visibleWidth(prefix);
+  const style = row.cells[10].slice(2);
+  const added = [];
+  for (const { segment } of new Intl.Segmenter().segment(wider.slice(prefix.length, -1))) {
+    const width = visibleWidth(segment);
+    added.push([segment, width, ...style]);
+    if (width === 2) {
+      added.push(["", 0, ...style]);
+    }
+  }
+
+  assert.equal(added.length, 4);
+  row.cells.splice(start, 0, ...added);
+  assert.ok(row.cells.splice(columns).every((cell) => equal(cell, blank)));
+  return added;
+}
+
 function shiftDescription(frame, line, context, changes) {
   const row = frame.rows[line + 1];
-  if (!row || rowText(row) !== "          東京 e\u0301 👩‍💻") {
+  let inserted;
+  if (context.id.startsWith("C9-") || context.id === "C10") {
+    const plugin = cases.find((c) => c.id === context.id).fixture.plugins[0];
+    const text = referenceDescription(plugin.description, frame.columns).replace(/\s+/gu, " ");
+    inserted = extendCut(row, text, frame.columns);
+  } else if (!row || rowText(row) !== "          東京 e\u0301 👩‍💻") {
     return;
   }
 
   const removed = row.cells.splice(6, 4);
+  assert.ok(removed.every((cell) => equal(cell, blank)));
   row.cells.push(blank, blank, blank, blank);
   changes.push({
     ...context,
@@ -647,6 +694,7 @@ function shiftDescription(frame, line, context, changes) {
     due: 4,
     row: line + 2,
     column: 7,
+    inserted,
     removed,
     shift: -4,
   });
@@ -916,6 +964,7 @@ function compareStep(scenario, index, left, right) {
     return { failure };
   }
 
+  const descriptionRow = { C6: 8, "C9-wrap": 9 }[scenario.id];
   const context = {
     id: scenario.id,
     index,
@@ -924,7 +973,7 @@ function compareStep(scenario, index, left, right) {
     theme: scenario.theme,
     noColor: !!scenario.noColor,
     size: sizeKey(expected.snapshot),
-    description: scenario.id === "C6" ? left[index - 1]?.normalized.rows[8] : undefined,
+    description: left[index - 1]?.normalized.rows[descriptionRow],
   };
   return compareCells(expected.normalized, actual.normalized, context);
 }
@@ -1028,6 +1077,15 @@ function environment(scenario) {
 }
 
 async function runLive(root, source, scenario) {
+  // The entire Source document fits on the taller screens. End must then
+  // preserve every cell on both sides, including focus and the scroll bar.
+  if (scenario.id === "C8-long" && scenario.columns >= 79) {
+    const events = scenario.events.map((step) =>
+      step.name === "End" ? { ...step, unchanged: true } : step,
+    );
+    scenario = { ...scenario, events };
+  }
+
   const folder = path.join(root, cellId(scenario));
   await mkdir(folder);
   const report = {
@@ -1091,6 +1149,12 @@ const lengths = {
   "C7-empty": 4,
   "C7-controls": 4,
   "C7-wide": 4,
+  "C8-short": 6,
+  "C8-long": 10,
+  "C9-start": 9,
+  "C9-wrap": 9,
+  "C9-feedback": 9,
+  C10: 7,
   I1: 12,
   I3: 9,
   I4: 11,
@@ -1403,8 +1467,11 @@ async function stagedControls(folder, scenario, frames) {
   await save(folder, "approved", result);
   assert.equal(result.failure, undefined);
   const label =
-    scenario.id === "I1" && scenario.columns === 60
-      ? "Selection checkbox (clipped label)"
+    scenario.columns === 60
+      ? ({
+          I1: "Selection checkbox (clipped label)",
+          "C9-start": "Selection checkbox (description)",
+        }[scenario.id] ?? "? help")
       : "? help";
   const allowance = result.changes.find(({ control }) => control === label);
   assert.ok(allowance);
@@ -1413,12 +1480,12 @@ async function stagedControls(folder, scenario, frames) {
     text,
     /\? help|Bootstrap|Pending|Messages|Settings|type to search|Space select|Scope \^S|Filters \^F|⌕ Search|\[ \]/,
   );
-  assert.match(
-    text,
-    scenario.id === "E1"
-      ? /1\/3 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/
-      : /❯ ○ formatter/,
-  );
+  const content = {
+    E1: /1\/3 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
+    "C9-start": /❯ ○ app.*\n {6}│ ❯ Install/u,
+    I1: /❯ ○ formatter/,
+  };
+  assert.match(text, content[scenario.id]);
   const expired = compareStep({ ...scenario, phase: allowance.due }, 0, frames, right);
   assert.equal(expired.failure?.kind, "cell");
   const adjacent = structuredClone(approved);
@@ -1618,9 +1685,20 @@ async function selfTest(folder, source, context) {
     events: local.events.slice(0, 1),
   });
   await stagedControls(narrow, clipped.scenario, clipped.frames);
+  const catalog = path.join(folder, "catalog");
+  await mkdir(catalog);
+  const marker = cases.find((c) => c.id === "C9-start");
+  const quoted = await cleanControl(catalog, source, {
+    ...marker,
+    columns: 60,
+    rows: 20,
+    theme: "dark",
+    events: marker.events.slice(0, 1),
+  });
+  await stagedControls(catalog, quoted.scenario, quoted.frames);
   await widthControls();
   context.diagnostic(
-    `Matched ${frames.length + checked.frames.length + clipped.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
+    `Matched ${frames.length + checked.frames.length + clipped.frames.length + quoted.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
   );
 }
 

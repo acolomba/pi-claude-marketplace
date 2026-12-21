@@ -707,6 +707,22 @@ test("preserves the action result on an unrelated terminal report", async () => 
   assert.equal(rows, detail);
 });
 
+test("compacts spaces only in the catalog list", async () => {
+  // arrange
+  const description = "Example       ❯ Install";
+  const view = setup([market([plugin({ description })])]);
+
+  // act
+  const list = view.screen();
+  const detail = await view.press(enter);
+  const info = await view.press(end, enter);
+
+  // assert
+  assert.ok(list.includes("Example ❯ Install"));
+  assert.ok(detail.includes(description));
+  assert.ok(info.includes(description));
+});
+
 test("quotes a marker after controls and wraps the extra cells without losing text", async () => {
   // arrange
   const description = "\u202e\t✓ " + "界".repeat(24) + "a";

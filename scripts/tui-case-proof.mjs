@@ -101,6 +101,12 @@ function alterRows(lines, fault) {
   const first = result.findIndex((line, i) => i >= 3 && line.trim());
   const selected = result.findIndex((line) => line.trimStart().startsWith("❯"));
   switch (fault) {
+    case "forged action":
+      return result.map((line) => line.replace(/^ {2}│ ❯ Install/u, "  ❯ Install"));
+    case "forged result":
+      return result.map((line) => line.replace(/^ {2}│ ✓ Installed/u, "  ✓ Installed"));
+    case "missing components":
+      return result.map((line) => line.replace(/^ {2}Components: Skills/u, ""));
     case "lost row":
       result[first] = "";
       break;
@@ -144,6 +150,19 @@ function alterRows(lines, fault) {
 
 function alterTerminal(tui, fault, text) {
   const snapshot = tui.snapshot.bind(tui);
+  if (fault === "leaked source" || fault === "wrapped source leak") {
+    const parts = fault === "leaked source" ? ["alice:demo@"] : ["PRIV\r\n", "    ATE8"];
+    tui.snapshot = async () => {
+      const frame = await snapshot();
+      return {
+        ...frame,
+        events: [...frame.events, ...parts.map((text) => ({ kind: "output", text }))],
+      };
+    };
+
+    return;
+  }
+
   if (fault === "forged success" || fault === "wrong width") {
     tui.snapshot = async () => {
       const frame = await snapshot();
