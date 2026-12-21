@@ -9,7 +9,7 @@ created: "2026-12-21"
 
 # Phase 10 security review
 
-The level 1 review covered the planned threats at `b26497f1`. The blocking threshold is high.
+The level 1 review covered the planned threats through `e55f7c15`. The blocking threshold is high.
 The register counts the shared dependency row once across the 15 plans.
 
 ## Trust boundaries
@@ -60,10 +60,16 @@ The register counts the shared dependency row once across the 15 plans.
 | T-10-35 | Repudiation | the D-RG10 rows | low | mitigate | All five decision rows mark the choices as autonomous and pending maintainer review. | closed |
 | T-10-36 | Elevation of privilege | `spendOnceHooks` | medium | mitigate | spendOnceCopy matches the original start number and ignores stale or already spent slots. | closed |
 | T-10-37 | Tampering | the replay's spent marks | medium | mitigate | Replay compares the current digest before applying spent marks. | closed |
-| T-10-38 | Elevation of privilege | `liveSkillStarts` and the session's memory of live starts | medium | mitigate | liveSkillStarts folds removals and clears old slots on restart. Session memory retains refused starts for later removal. | closed |
+| T-10-38 | Elevation of privilege | `liveSkillStarts` and the session's memory of live starts | medium | mitigate | endRecordedStarts removes saved starts by scope and skill even when the owner cannot be read. liveSkillStarts applies those removals on reload. | closed |
 | T-10-SC | Tampering | npm installs | low | accept | See AR-10-03. | closed |
 
 ## Additional checks
+
+The initial review closed T-10-38 too early. The live router cleared refused
+starts, but a disabled owner or a state read failure left the previous start
+in the session. Both regression cases failed before `e55f7c15`. At that commit
+they pass, and replay leaves the other scope and other skills alone.
+
 
 The race recorded in 10-05 is covered by the plugin drop counter. The starter reads
 the counter before loading state. The overlay refuses a changed counter. The
@@ -93,4 +99,4 @@ These low risks retain the dispositions in the plans, pending maintainer review.
 ## Sign-off
 
 The planned controls and recorded risk dispositions account for all 39 entries.
-The full check passed at `b26497f1`, including 3,170 scenarios.
+The full check passed at `e55f7c15`, including 3,170 scenarios.

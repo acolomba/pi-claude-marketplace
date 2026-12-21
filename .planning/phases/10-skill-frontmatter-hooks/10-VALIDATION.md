@@ -45,7 +45,7 @@ created: "2026-12-19"
 
 ## Per-Task Verification Map
 
-Each row is one task. A Task ID is `<plan>-T<task number>`. "unit" means `node:test` cases only; "unit + cucumber" names the scenarios by title. Unless a row names another file, every scenario is in `features/skill/hooks.feature`. The checks passed at `b26497f1`. The plan summaries record the documentation checks and catalog timings.
+Each row is one task. A Task ID is `<plan>-T<task number>`. "unit" means `node:test` cases only; "unit + cucumber" names the scenarios by title. Unless a row names another file, every scenario is in `features/skill/hooks.feature`. The checks passed at `e55f7c15`. The plan summaries record the documentation checks and catalog timings.
 
 | Task ID | Requirement | Secure Behavior | Test Type | Automated Command | Status |
 |---------|-------------|-----------------|-----------|-------------------|--------|
@@ -163,10 +163,25 @@ After restoring the source byte for byte, all 70 factory tests passed.
 The full `npm run check` passed on Node v26.15.1 with 2,913 adapter scenarios,
 257 built-in scenarios and 462 direct coverage records.
 
+## Refused restart regression
+
+Two replay cases in `test/orchestrators/skill-hooks.test.ts` failed before
+`e55f7c15`. A disabled owner and an unreadable state file each left an earlier
+start in the session. Both tests now verify the removal entry and the next
+reload. All 62 tests in the module and the full repository check passed.
+
 ## Validation Audit 2026-12-21
 
 | Metric | Count |
 |---|---|
 | Gaps found | 1 |
 | Resolved | 1 |
+| Escalated | 0 |
+
+## Validation Audit 2026-12-21
+
+| Metric | Count |
+|---|---|
+| Gaps found | 2 |
+| Resolved | 2 |
 | Escalated | 0 |
