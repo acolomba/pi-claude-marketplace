@@ -47,16 +47,21 @@ import {
 } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { registerClaudePluginCommand } from "../../../extensions/pi-claude-marketplace/edge/register.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { createOwnModelSwitches } from "../../../extensions/pi-claude-marketplace/shared/own-model-switch.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { noStatusReaders } from "../../platform/mcp-status-seed.ts";
+import { makeMockPi } from "../../platform/mock-pi.ts";
 import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
 import { allowlistedEnvironment } from "../../platform/process-environment.ts";
 
@@ -6338,6 +6343,213 @@ test("session_start on Pi reload prepares the shared directories and runs no Ses
   );
   assert.deepStrictEqual(dispatched, []);
   assert.deepStrictEqual(messages, []);
+});
+
+function pluginCommand(runtime: HooksRuntime) {
+  const { pi, commands } = makeMockPi([]);
+  function unexpectedOperation(): never {
+    throw new Error("list must not change installed plugins");
+  }
+
+  registerClaudePluginCommand(
+    pi,
+    {
+      completionCache: createCompletionCache(),
+      mcpStatus: noStatusReaders(),
+      gitOps: createGitOpsFake({ boundary: "memory" }).gitOps,
+      beginPluginUpdateRun: unexpectedOperation,
+      applyReconcile: unexpectedOperation,
+      resetScopes: unexpectedOperation,
+      installMissingDependencies: unexpectedOperation,
+    },
+    createHooksRouting(runtime, { readHooksJson }),
+    unexpectedOperation,
+  );
+  const command = commands.get("claude:plugin");
+  assert.ok(command);
+  return command;
+}
+
+async function mixedSession(t: TestContext) {
+  const { root, cwd } = await createHermeticEnvironment(t, "hooks-mixed-session-");
+  const runtime = createHooksRuntime();
+  const command = pluginCommand(runtime);
+  const { pi, registrations } = makeRecordingPi();
+  const host = Object.assign(pi, {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel: "faux-1" }),
+  });
+  let context = makeContext(cwd, root);
+  const dispatched: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(host, {
+    cwd,
+    executor: (entry) => {
+      dispatched.push(`${entry.claudeEvent} ${entry.handlerDecl.type}`);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  const hooks = [
+    { type: "command", command: "record" },
+    { type: "http", url: "http://127.0.0.1:1/hook" },
+  ];
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "demo",
+    asAbsolutePluginRoot(root),
+    { SessionEnd: [{ hooks }], PostModelSwitch: [{ hooks }] },
+    new Map(),
+  );
+  return {
+    dispatched,
+    async start(reason: SessionStartEvent["reason"]) {
+      if (reason === "resume") {
+        context = restoredOnOpus(context, root);
+      }
+
+      await registeredHandler(registrations, "session_start")(
+        { type: "session_start", reason },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
+    async selectModel() {
+      await registeredHandler(registrations, "model_select")(
+        {
+          type: "model_select",
+          source: "set",
+          previousModel: fauxModel("claude-opus-4-6"),
+          model: fauxModel("faux-1"),
+        },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
+    turn: () => registeredHandler(registrations, "before_agent_start")(PROMPT_TURN, context),
+    command: (args: string) => command.handler(args, context),
+    shutdown: (reason = "quit") =>
+      registeredHandler(registrations, "session_shutdown")(
+        { type: "session_shutdown", reason },
+        context,
+      ),
+  };
+}
+
+test("an untouched session runs only the command hook at shutdown", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("startup");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command"]);
+});
+
+for (const args of ["list", "list --invalid"]) {
+  test(`a session with only /claude:plugin ${args} runs only the command hook at shutdown`, async (t) => {
+    // arrange
+    const session = await mixedSession(t);
+
+    // act
+    await session.start("startup");
+    await session.command(args);
+    await session.shutdown();
+
+    // assert
+    assert.deepStrictEqual(session.dispatched, ["SessionEnd command"]);
+  });
+}
+
+test("plugin commands before and after a turn preserve both shutdown hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("startup");
+  await session.command("list");
+  await session.turn();
+  await session.command("list");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command", "SessionEnd http"]);
+});
+
+test("restoring a model and quitting without a turn runs only command hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("resume");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["PostModelSwitch command", "SessionEnd command"]);
+});
+
+test("an explicit switch and a turn after resume enable both HTTP hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+  await session.start("resume");
+
+  // act
+  await session.selectModel();
+  await session.turn();
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, [
+    "PostModelSwitch command",
+    "PostModelSwitch command",
+    "PostModelSwitch http",
+    "SessionEnd command",
+    "SessionEnd http",
+  ]);
+});
+
+for (const [reason, onStart] of [
+  ["new", []],
+  ["resume", ["PostModelSwitch command"]],
+  ["fork", []],
+] as const) {
+  test(`session_start with reason ${reason} clears the previous session's turn`, async (t) => {
+    // arrange
+    const session = await mixedSession(t);
+    await session.start("startup");
+    await session.turn();
+
+    // act
+    await session.shutdown(reason);
+    await session.start(reason);
+    await session.shutdown();
+
+    // assert
+    assert.deepStrictEqual(session.dispatched, [
+      "SessionEnd command",
+      "SessionEnd http",
+      ...onStart,
+      "SessionEnd command",
+    ]);
+  });
+}
+
+test("reload preserves the turn and runs no shutdown hooks until quit", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+  await session.start("startup");
+  await session.turn();
+
+  // act
+  await session.shutdown("reload");
+  const atReload = [...session.dispatched];
+  await session.start("reload");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(atReload, []);
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command", "SessionEnd http"]);
 });
 
 for (const { reason, mode, expectedReason } of [

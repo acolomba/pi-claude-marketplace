@@ -216,11 +216,20 @@ function startSwitchRun(
     return;
   }
 
+  // Restoring the model is part of loading the session, which stays offline (NFR-5).
+  const eligible =
+    event.source === "resume"
+      ? bucket.filter((entry) => entry.handlerDecl.type !== "http")
+      : bucket;
+  if (eligible.length === 0) {
+    return;
+  }
+
   const canonical = canonicalModelName(event.to_model);
   runtime.beginModelSwitch(
     collectBucketOutcomes(
       runtime,
-      bucket,
+      eligible,
       event,
       ctx,
       pi,

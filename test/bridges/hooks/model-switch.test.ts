@@ -1069,6 +1069,36 @@ test("D-RG3-04: a resumed session on another model runs the bucket with source r
   );
 });
 
+test("an HTTP hook waits for an explicit switch after a model restore", async () => {
+  // arrange
+  const runtime = runtimeWith([
+    {
+      ...switchEntry("remote"),
+      handlerDecl: { type: "http", url: "http://127.0.0.1:1/switch" },
+    },
+  ]);
+  const { executor, calls } = recordingExecutor();
+
+  // act
+  await resumeAndYield(settingsPi("faux-1"), runtime, executor, resumedContext());
+  const restored = runtime.peekModelSwitchSlot();
+  await switchAndYield(runtime, executor, switchTo("claude-opus-4-6"), contextOf("rpc"));
+
+  // assert
+  assert.strictEqual(restored, undefined);
+  assert.deepStrictEqual(calls, [
+    {
+      pluginId: "remote",
+      event: {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+      },
+    },
+  ]);
+});
+
 test("D-RG3-03: a resumed session's input carries the cost fields of both models", async () => {
   // arrange
   const runtime = runtimeWith([switchEntry("watcher")]);

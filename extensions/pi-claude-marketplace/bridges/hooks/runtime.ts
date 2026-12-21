@@ -266,6 +266,8 @@ export interface HooksRuntime {
    * leaves the Stop re-entry flag and the STOP-07 cap as they are.
    */
   readonly recordRunStart: (startedByRewake: boolean) => void;
+  /** Keeps HTTP SessionEnd hooks offline until the new session starts a turn. */
+  readonly resetSessionTurn: () => void;
   readonly resetChildIdentity: () => void;
   readonly captureChildIdentity: (event: BeforeAgentStartEvent, sessionId: string) => void;
   readonly childIdentityFor: (sessionId: string) => ChildIdentity;
@@ -409,6 +411,7 @@ export function createHooksRuntime({
   let lastAssistant: AssistantMessage | undefined;
   let stopHookActive = false;
   let runStartedByRewake = false;
+  let sessionHadTurn = false;
   let stopBoundaryOpen = false;
   let heldStopReason: string | undefined;
   let consecutiveBlockCount = 0;
@@ -493,7 +496,12 @@ export function createHooksRuntime({
     },
 
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {
-      return [...(routingTable.get(event) ?? [])];
+      const entries = routingTable.get(event) ?? [];
+      if (event === "SessionEnd" && !sessionHadTurn) {
+        return entries.filter((entry) => entry.handlerDecl.type !== "http");
+      }
+
+      return [...entries];
     },
 
     setRoutingBucket(event: BucketAEvent, entries: readonly RoutingEntry[]): void {
@@ -662,6 +670,13 @@ export function createHooksRuntime({
 
     recordRunStart(startedByRewake: boolean): void {
       runStartedByRewake = startedByRewake;
+      if (!startedByRewake) {
+        sessionHadTurn = true;
+      }
+    },
+
+    resetSessionTurn(): void {
+      sessionHadTurn = false;
     },
 
     resetChildIdentity(): void {
