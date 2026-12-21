@@ -909,6 +909,66 @@ Feature: Plugin browse
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
 
+  Scenario Outline: A second install keeps the original scoped page
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope <first> <flag>"
+    Given the config and installation record bytes of the <first> scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: <target>
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "<keys>" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        <original>
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app in <destination> scope.
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      <project>
+      <user>
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config and installation record bytes of the <first> scope are unchanged
+    Then the "<config>" file of the <second> scope declares these plugins:
+      | id        |
+      | app@tools |
+
+    Examples:
+      | first | flag | original | target | keys | destination | project | user | second | config |
+      | user | | user | Project (this repository) | Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.json |
+      | user | --local | user (Local) | Project (this repository) | Up Right Down Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.local.json |
+      | project | | project | User (all projects) | Up Right Down Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.local.json |
+      | project | --local | project (Local) | User (all projects) | Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.json |
+
   Scenario: Cancelling on the first screen leaves both scopes unchanged
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
