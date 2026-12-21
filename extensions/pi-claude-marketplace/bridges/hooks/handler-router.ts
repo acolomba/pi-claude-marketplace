@@ -15,9 +15,11 @@
 // reports. So the executor type is declared here.
 
 import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-types.ts";
+import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-request.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { dispatchHookExec } from "./dispatch-exec.ts";
+import { dispatchHttpHook, type HttpPorts } from "./http-exec.ts";
 
 import type { RunnableHandlerType } from "../../domain/components/hooks/handler-types.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
@@ -54,8 +56,18 @@ function commandDedupeKey(entry: RoutingEntry): string {
   ]);
 }
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
+const HTTP_PORTS: HttpPorts = {
+  request: requestHttpHook,
+  resolve: resolveHttpHost,
+  proxyEnv: process.env,
+};
+
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "http", HandlerSpec>> = {
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
+  http: {
+    execute: dispatchHttpHook(HTTP_PORTS),
+    dedupeKey: commandDedupeKey,
+  },
 };
 
 function isRunnable(type: string): type is RunnableHandlerType {
