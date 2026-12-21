@@ -8,12 +8,16 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual, promisify } from "node:util";
 
+import xterm from "@xterm/headless";
+
 import { hasTuiFrame, type PiTuiSession } from "./pi-tui.ts";
+
+import type { TuiEvent } from "./tui-screen.ts";
 
 /** The terminal operations needed to drive the browser one frame at a time. */
 export type PickerTerminal = Pick<
   PiTuiSession,
-  "markOutput" | "typeText" | "waitForScreen" | "screenLines"
+  "markOutput" | "typeText" | "waitForScreen" | "screenLines" | "waitForQuiet" | "snapshot"
 >;
 
 const deadline = 20_000;
@@ -28,7 +32,73 @@ const keys = {
   Home: "\x1b[H",
   End: "\x1b[F",
   Space: " ",
+  Tab: "\t",
+  "Shift+Tab": "\x1b[Z",
 };
+
+// Parse all output at a given size in one write. Input bytes never reach the screen.
+async function renderOutput(terminal: xterm.Terminal, events: readonly TuiEvent[]): Promise<void> {
+  let output = "";
+  function flush(): Promise<void> {
+    return new Promise((resolve) => {
+      terminal.write(output, resolve);
+    });
+  }
+
+  for (const event of events) {
+    if (event.kind === "output") {
+      output += event.text;
+    } else if (event.kind === "resize") {
+      if (output) {
+        await flush();
+        output = "";
+      }
+
+      terminal.resize(event.columns, event.rows);
+    }
+  }
+
+  await flush();
+}
+
+/** Reads the two buttons from the final screen, including differential style updates. */
+export async function removalChoice(events: readonly TuiEvent[]): Promise<string> {
+  assert.equal(events[0]?.kind, "resize");
+  const terminal = new xterm.Terminal({ allowProposedApi: true });
+  try {
+    await renderOutput(terminal, events);
+    const buffer = terminal.buffer.active;
+    const choices: string[] = [];
+    for (let row = 0; row < terminal.rows; row++) {
+      const line = buffer.getLine(buffer.baseY + row);
+      assert.ok(line);
+      const text = line.translateToString();
+      if (text.trim() !== "Cancel    Uninstall") {
+        continue;
+      }
+
+      for (const label of ["Cancel", "Uninstall"]) {
+        const start = text.indexOf(label) - 1;
+        const firstCell = line.getCell(start);
+        assert.ok(firstCell);
+        const inverse: number = firstCell.isInverse();
+        for (let i = 1; i < label.length + 2; i++) {
+          assert.equal(line.getCell(start + i)?.isInverse(), inverse, "partial focus on " + label);
+        }
+
+        if (inverse) {
+          choices.push(label);
+        }
+      }
+    }
+
+    assert.equal(choices.length, 1, "expected exactly one highlighted removal choice");
+    assert.ok(choices[0]);
+    return choices[0];
+  } finally {
+    terminal.dispose();
+  }
+}
 
 function isBrowser(lines: readonly string[]): boolean {
   return lines[1]?.startsWith("  Plugins  ") === true && lines.at(-1)?.includes("Esc ") === true;
@@ -63,11 +133,21 @@ async function send(
   input: string,
   description: string,
   ready: (lines: readonly string[]) => boolean,
+  fixedChoice?: string,
 ): Promise<void> {
   const mark = tui.markOutput();
   tui.typeText(input);
+  if (fixedChoice) {
+    // Pi can suppress an identical redraw. The next key must prove the destination.
+    await tui.waitForQuiet(150, deadline);
+    if (tui.markOutput() === mark) {
+      assert.equal(await removalChoice((await tui.snapshot()).events), fixedChoice);
+    }
+  }
+
   await tui.waitForScreen(
-    (lines, output) => hasTuiFrame(output, mark) && ready(lines),
+    (lines, output) =>
+      hasTuiFrame(output, fixedChoice && output.length === mark ? 0 : mark) && ready(lines),
     deadline,
     description,
   );
@@ -86,20 +166,29 @@ function canKeepText(key: string, lines: readonly string[]): boolean {
     return footer.includes("Esc close") && !lines.some((line) => line.trim().startsWith("❯ "));
   }
 
-  return (key === "Left" || key === "Right") && footer.includes("Tab/←→ choose");
+  return ["Left", "Right", "Tab", "Shift+Tab"].includes(key) && footer.includes("Tab/←→ choose");
 }
 
 /** Waits for a browser redraw or a return to the editor after a key. */
 export async function pressPickerKey(tui: PickerTerminal, key: string): Promise<void> {
   assert.ok(Object.hasOwn(keys, key), key);
   const before = tui.screenLines();
-  await send(tui, keys[key as keyof typeof keys], "plugin browser after " + key, (lines) => {
-    if (key === "Ctrl+C" || (key === "Escape" && !isBrowser(lines))) {
-      return isEditor(lines);
-    }
+  const sameText = canKeepText(key, before);
+  const arrow = key === "Left" || key === "Right";
+  const destination = key === "Left" ? "Cancel" : "Uninstall";
+  await send(
+    tui,
+    keys[key as keyof typeof keys],
+    "plugin browser after " + key,
+    (lines) => {
+      if (key === "Ctrl+C" || (key === "Escape" && !isBrowser(lines))) {
+        return isEditor(lines);
+      }
 
-    return readyBrowser(lines) && (!isDeepStrictEqual(lines, before) || canKeepText(key, before));
-  });
+      return readyBrowser(lines) && (!isDeepStrictEqual(lines, before) || sameText);
+    },
+    sameText && arrow ? destination : undefined,
+  );
 }
 
 /** The same monotonic microsecond clock as Node's filesystem trace. */

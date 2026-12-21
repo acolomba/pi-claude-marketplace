@@ -41,7 +41,7 @@ export function indexCases(rows, examples) {
     pending.delete(key(example));
     const target = example.steps[row.step - 1];
     assert.ok(
-      example.steps.some((s) => s.type === "Action") &&
+      example.steps.slice(0, row.step - 1).some((s) => s.type === "Action") &&
         target?.type === "Outcome" &&
         target.text &&
         row.fault,
@@ -141,6 +141,7 @@ function checkFault(row, step, result, attachments) {
 }
 
 function checkSteps(row, pickle, planned, results, faults, attachments) {
+  assert.ok(planned[0]?.hookId && planned.at(-1)?.hookId, row.id + " missing setup or cleanup");
   const body = planned.filter((s) => s.pickleStepId);
   assert.deepEqual(
     body.map((s) => s.pickleStepId),
@@ -148,6 +149,11 @@ function checkSteps(row, pickle, planned, results, faults, attachments) {
     row.id + " step order",
   );
   assert.equal(results.length, planned.length, row.id + " unfinished");
+  assert.deepEqual(
+    results.map((r) => r.testStepId),
+    planned.map((s) => s.id),
+    row.id + " result order",
+  );
   const target = body[row.step - 1];
   for (const step of planned) {
     const result = only(
@@ -227,6 +233,11 @@ async function readReport(file, index, profile, faults) {
 async function evidence(directory, index) {
   const entries = [];
   for (const profile of profiles) {
+    const rows = selected(index, profile);
+    if (!rows.length) {
+      continue;
+    }
+
     const report = (color) =>
       readReport(
         path.join(directory, color + "-" + profile + ".ndjson"),
@@ -236,7 +247,7 @@ async function evidence(directory, index) {
       );
     const red = await report("red");
     const green = await report("green");
-    for (const row of selected(index, profile)) {
+    for (const row of rows) {
       entries.push([...evidenceKey(row, profile), red.get(row.id), green.get(row.id)]);
     }
   }
@@ -244,10 +255,12 @@ async function evidence(directory, index) {
   return entries;
 }
 
+function ledgerOrder(index) {
+  return profiles.flatMap((profile) => selected(index, profile).map((row) => ({ row, profile })));
+}
+
 function checkLedger(index, entries) {
-  const rows = profiles.flatMap((profile) =>
-    selected(index, profile).map((row) => ({ row, profile })),
-  );
+  const rows = ledgerOrder(index);
   assert.equal(entries.length, rows.length, "incomplete evidence");
   for (const [i, { row, profile }] of rows.entries()) {
     const entry = entries[i];
@@ -261,7 +274,64 @@ function checkLedger(index, entries) {
   }
 }
 
+function reportIndex(index, mode, ids) {
+  if (mode !== "--record-selected") {
+    return index;
+  }
+
+  const names = (ids ?? "").split(",");
+  const requested = new Set(names);
+  const subset = new Map([...index].filter(([, row]) => requested.has(row.id)));
+  assert.ok(
+    !requested.has("") && requested.size === names.length && subset.size === names.length,
+    "invalid case selection: " + names.join(","),
+  );
+  return subset;
+}
+
+function combineEvidence(index, subset, fresh, previous) {
+  // A selected proof must come from this run, even when the ledger has a valid old copy.
+  checkLedger(subset, fresh);
+  const proofKey = ([id, profile]) => JSON.stringify([id, profile]);
+  const replaced = new Set(fresh.map(proofKey));
+  const retained = previous.filter((entry) => !replaced.has(proofKey(entry)));
+  const proofs = new Map();
+  for (const entry of [...retained, ...fresh]) {
+    const key = proofKey(entry);
+    assert.ok(!proofs.has(key), "duplicate proof " + key);
+    proofs.set(key, entry);
+  }
+
+  const entries = ledgerOrder(index).map(({ row, profile }) => {
+    const entry = proofs.get(proofKey([row.id, profile]));
+    assert.ok(entry, row.id + " missing proof for " + profile);
+    return entry;
+  });
+  assert.equal(proofs.size, entries.length, "unexpected proof");
+  checkLedger(index, entries);
+  return entries;
+}
+
 function testAudit(visual, rows, examples, index) {
+  test("focused recording rejects empty, repeated and unknown case IDs", async () => {
+    for (const ids of ["", "M3-left,", "M3-left,M3-left", "unknown"]) {
+      await assert.rejects(
+        runAudit(visual, rows, ["--record-selected", "missing", ids]),
+        /invalid case selection/,
+      );
+    }
+  });
+  test("the nominated outcome must follow an action", () => {
+    const first = index.get(signature(examples[0]));
+    const reversed = {
+      ...examples[0],
+      steps: [
+        { type: "Outcome", text: first.target },
+        { type: "Action", text: "too late" },
+      ],
+    };
+    assert.throws(() => indexCases([{ ...first, step: 1 }], [reversed]), /missing action/);
+  });
   test("every browser example needs its own production case", () => {
     assert.equal(new Set(rows.map((r) => r.id)).size, examples.length);
     assert.throws(() => checkInventory(visual, rows, examples.slice(1)), /missing example: E1/);
@@ -284,26 +354,74 @@ function testAudit(visual, rows, examples, index) {
       () => checkFault(row, { id: "step" }, { message: "Error: timeout" }, [marker]),
       /control/,
     );
-    assert.throws(() => checkFault(row, { id: "later" }, {}, [marker]), /control/);
+    const result = {
+      message:
+        "AssertionError [ERR_ASSERTION]\n    at /features/step_definitions/plugin/picker.steps.ts:1:1",
+    };
+    assert.equal(checkFault(row, { id: "step" }, result, [marker]), "plugin/picker.steps.ts:1");
+    assert.throws(() => checkFault(row, { id: "later" }, result, [marker]), /control/);
+    assert.throws(
+      () => checkFault(row, { id: "step" }, result, [{ ...marker, body: "lost sibling" }]),
+      /control/,
+    );
     assert.throws(() => checkLedger(index, []), /incomplete evidence/);
+  });
+  test("focused proofs replace only executed rows and preserve both profiles", () => {
+    const subset = reportIndex(index, "--record-selected", "M3-tab,M3-left");
+    const proofs = (cases, source) =>
+      ledgerOrder(cases).map(({ row, profile }) => [
+        ...evidenceKey(row, profile),
+        source,
+        row.steps,
+      ]);
+    const previous = proofs(index, "old.steps.ts:1");
+    const fresh = proofs(subset, "new.steps.ts:2");
+    const combined = combineEvidence(index, subset, fresh, previous);
+    assert.deepEqual(
+      combined.filter(([id]) => id === "M3-left" || id === "M3-tab"),
+      fresh,
+    );
+    assert.deepEqual(
+      combined.filter(([, profile]) => profile === "builtin"),
+      previous.filter(([, profile]) => profile === "builtin"),
+    );
+    assert.throws(() => combineEvidence(index, subset, fresh.slice(1), previous), /incomplete/);
+    const both = reportIndex(index, "--record-selected", "I10");
+    const adapterOnly = proofs(both, "new.steps.ts:2").filter(([, p]) => p === "adapter");
+    assert.throws(() => combineEvidence(index, both, adapterOnly, previous), /incomplete/);
+    const stale = previous.with(0, previous[0].with(2, "stale"));
+    assert.throws(() => combineEvidence(index, subset, fresh, stale), /stale or absent/);
+    for (const mode of ["--record-cases", "--audit-cases"]) {
+      assert.throws(() => checkLedger(reportIndex(index, mode), fresh), /incomplete evidence/);
+    }
   });
 }
 
 export async function runAudit(visual, rows, [mode, directory, ...rest]) {
-  assert.ok(
-    !rest.length && ["--audit-cases", "--record-cases", "--test-audit"].includes(mode),
-    "Use --audit-cases [directory], --record-cases directory or --test-audit",
-  );
   const examples = await scenarios();
   const index = checkInventory(visual, rows, examples);
+  const focused = mode === "--record-selected";
+  assert.ok(
+    focused
+      ? rest.length === 1
+      : !rest.length && ["--audit-cases", "--record-cases", "--test-audit"].includes(mode),
+    "Use --audit-cases [directory], --record-cases directory, --record-selected directory ID,ID or --test-audit",
+  );
   if (mode === "--test-audit") {
+    assert.equal(directory, undefined);
     return testAudit(visual, rows, examples, index);
   }
 
-  if (mode === "--record-cases") {
+  const subset = reportIndex(index, mode, rest[0]);
+  if (mode === "--record-cases" || focused) {
     assert.ok(directory, "missing report directory");
-    const entries = await evidence(directory, index);
-    checkLedger(index, entries);
+    const fresh = await evidence(directory, subset);
+    const entries = combineEvidence(
+      index,
+      subset,
+      fresh,
+      focused ? JSON.parse(await readFile(ledger, "utf8")) : [],
+    );
     process.stdout.write(
       "[\n" + entries.map((entry) => "  " + JSON.stringify(entry)).join(",\n") + "\n]\n",
     );
@@ -312,8 +430,9 @@ export async function runAudit(visual, rows, [mode, directory, ...rest]) {
 
   const entries = JSON.parse(await readFile(ledger, "utf8"));
   checkLedger(index, entries);
-  if (directory) {
-    assert.deepEqual(await evidence(directory, index), entries, "replay differs from evidence");
+  if (directory !== undefined) {
+    assert.ok(directory, "missing report directory");
+    assert.deepEqual(await evidence(directory, subset), entries, "replay differs from evidence");
   }
 
   for (const profile of profiles) {

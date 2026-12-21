@@ -721,7 +721,9 @@ export class PluginBrowser {
       this.items = [];
       this.tab = (this.tab + (key === "right" ? 1 : 2)) % 3;
       this.position = newPosition({ kind: "root" });
-    } else if (pos.page.kind === "remove" && (horizontal || key === "tab")) {
+    } else if (pos.page.kind === "remove" && horizontal) {
+      pos.cursor = key === "left" ? 0 : 1;
+    } else if (pos.page.kind === "remove" && (key === "tab" || key === "shift+tab")) {
       pos.cursor = 1 - pos.cursor;
     } else {
       this.select(key, horizontal);

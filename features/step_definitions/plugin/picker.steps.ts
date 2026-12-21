@@ -14,6 +14,7 @@ import {
   waitForPickerSettlement,
   traceTime,
   pressPickerKey,
+  removalChoice,
   sendIgnoredInput,
   checkPickerClosed,
   confirmPickerTwice,
@@ -51,6 +52,11 @@ async function openPickerInTerminal(
   columns?: number,
 ): Promise<void> {
   const existing = world.startedTuiSession();
+  if (!existing) {
+    // Pi's theme needs terminal capabilities to emit inverse video for focus.
+    world.setTuiVariable("TERM", "xterm-256color");
+  }
+
   const tui = existing ?? (await world.startTuiSession("none", columns));
   if (existing !== undefined && columns !== undefined) {
     const snapshot = await tui.snapshot();
@@ -130,6 +136,14 @@ When(
 
       await pressPickerKey(this.requireTuiSession(), key);
     }
+  },
+);
+
+Then(
+  "the removal question highlights {string}",
+  async function (this: ScenarioWorld, label: string) {
+    const frame = await this.requireTuiSession().snapshot();
+    assert.equal(await removalChoice(frame.events), label);
   },
 );
 

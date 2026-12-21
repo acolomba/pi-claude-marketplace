@@ -7,6 +7,7 @@ import {
   openPicker,
   type PickerTerminal,
   pressPickerKey,
+  removalChoice,
   waitForPickerSettlement,
 } from "../../features/lib/plugin-picker.ts";
 
@@ -17,6 +18,15 @@ const EDITOR = ["", "Pi", "", "────────────", "", "─�
 const BROWSER = ["", "  Plugins  Browse", "", "  ❯ app", "", "", "  Esc close"];
 const BUSY = ["", "  Plugins  Browse", "", "  Working…", "", "", "  Esc back"];
 const DETAILS = ["", "  Plugins  Browse", "", "  ‹ app", "", "", "  Esc back"];
+const REMOVAL = [
+  "",
+  "  Plugins  Installed",
+  "",
+  "  Cancel    Uninstall",
+  "",
+  "",
+  "Tab/←→ choose · Esc back",
+];
 
 interface Redraw {
   readonly lines: readonly string[];
@@ -31,6 +41,17 @@ function createFakeTerminal(initial: readonly string[], redraws: Redraw[]) {
     inputs,
     markOutput: () => output.length,
     screenLines: () => lines,
+    snapshot: () =>
+      Promise.resolve({
+        columns: 60,
+        rows: 20,
+        cursor: { column: 0, row: 0 },
+        lines,
+        events: [
+          { kind: "resize" as const, columns: 60, rows: 20 },
+          { kind: "output" as const, text: "\x1b[7m Cancel \x1b[0m   Uninstall " },
+        ],
+      }),
     typeText(text: string) {
       inputs.push(text);
     },
@@ -55,8 +76,15 @@ function createFakeTerminal(initial: readonly string[], redraws: Redraw[]) {
         new Error(description + " timed out after " + String(timeoutMs) + " ms"),
       );
     },
-    // Each redraw can arrive after a quiet interval.
-    waitForQuiet: () => Promise.resolve(),
+    waitForQuiet() {
+      const frame = redraws.shift();
+      if (frame) {
+        lines = frame.lines;
+        output += frame.output ?? BEGIN + END;
+      }
+
+      return Promise.resolve();
+    },
   };
   return terminal satisfies PickerTerminal;
 }
@@ -125,6 +153,51 @@ describe("openPicker", () => {
 });
 
 describe("pressPickerKey", () => {
+  for (const [key, input] of [
+    ["Tab", "\t"],
+    ["Shift+Tab", "\x1b[Z"],
+  ] as const) {
+    test(key + " sends one key and waits for the focus redraw", async () => {
+      // arrange
+      const terminal = createFakeTerminal(REMOVAL, [
+        { lines: REMOVAL, output: BEGIN },
+        { lines: REMOVAL, output: END },
+      ]);
+
+      // act
+      await pressPickerKey(terminal, key);
+
+      // assert
+      assert.deepStrictEqual(terminal.inputs, [input]);
+      assert.strictEqual(terminal.markOutput(), 2 * (BEGIN + END).length);
+    });
+  }
+
+  test("retains a quiet removal prompt but requires a new frame after Enter", async () => {
+    // arrange
+    const terminal = createFakeTerminal(REMOVAL, []);
+
+    // act
+    await pressPickerKey(terminal, "Left");
+
+    // assert
+    assert.deepStrictEqual(terminal.inputs, ["\x1b[D"]);
+    assert.deepStrictEqual(terminal.screenLines(), REMOVAL);
+    await assert.rejects(pressPickerKey(terminal, "Enter"), /timed out/);
+  });
+
+  test("rejects a stale Cancel selection after Right", async () => {
+    // arrange
+    const terminal = createFakeTerminal(REMOVAL, []);
+
+    // act & assert
+    await assert.rejects(pressPickerKey(terminal, "Right"), {
+      name: "AssertionError",
+      actual: "Cancel",
+      expected: "Uninstall",
+    });
+  });
+
   for (const { key, body, hint } of [
     { key: "Right", body: "Cancel    Uninstall", hint: "Tab/←→ choose · Enter select · Esc back" },
     { key: "Enter", body: "No plugins installed.", hint: "← → tabs · Esc close" },
@@ -169,6 +242,39 @@ describe("pressPickerKey", () => {
 
     // assert
     assert.deepStrictEqual(terminal.screenLines(), EDITOR);
+  });
+});
+
+describe("removalChoice", () => {
+  test("reads the latest style even when the labels stay in place", async () => {
+    // arrange
+    const initial = "\x1b[7m Cancel \x1b[0m   Uninstall ";
+    const moved = "\r Cancel   \x1b[7m Uninstall \x1b[0m";
+
+    // act
+    const choice = await removalChoice([
+      { kind: "resize", columns: 60, rows: 20 },
+      { kind: "output", text: initial },
+      { kind: "input", text: "\t" },
+      { kind: "output", text: moved },
+    ]);
+
+    // assert
+    assert.equal(choice, "Uninstall");
+  });
+
+  test("rejects a single missing inverse cell", async () => {
+    // arrange
+    const text = "\x1b[7m Cance\x1b[0ml\x1b[7m \x1b[0m   Uninstall ";
+
+    // act & assert
+    await assert.rejects(
+      removalChoice([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text },
+      ]),
+      /partial focus on Cancel/,
+    );
   });
 });
 
