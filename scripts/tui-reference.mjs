@@ -199,7 +199,9 @@ async function terminal(root, options, run) {
     },
   });
   try {
-    const readiness = await tui.waitUntilReady(30_000);
+    // Starting Pi under load can take longer than any browser operation.
+    // Give startup its own deadline and keep the input deadlines independent.
+    const readiness = await tui.waitUntilReady(120_000);
     assert.deepEqual(readiness, { isatty: true, ready: true });
     await tui.waitForQuiet(150, 5000);
     return await run({ tui, sandbox, readiness });
