@@ -440,12 +440,24 @@ Si un mercado no tiene ajuste de `autoupdate`, `autoupdate` está desactivado. L
 
 #### plugin browse
 
-Explora complementos de forma interactiva en los mercados configurados. En modo interactivo, ejecutar `/claude:plugin` sin argumentos también abre el explorador.
+Abre el explorador en la terminal de Pi con cualquiera de estos comandos.
 
 ```text
 /claude:plugin browse
 /claude:plugin
 ```
+
+Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados) y **Marketplaces** (mercados). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados configurados, cierra el explorador y usa `/claude:plugin marketplace add <source>`.
+
+Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento, comprueba el mercado y la versión y elige **Install**.
+
+Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
+
+En **Installed**, comprueba el ámbito antes de pulsar la barra espaciadora para activar o desactivar un complemento. Abre los detalles para consultar **Info** o elegir **Uninstall**.
+
+Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador, las operaciones que ya hayas confirmado siguen hasta terminar. Si Pi te pide que recargues, ejecuta `/reload` después de cerrar el explorador.
+
+Para ver una lista en formato de texto, usa `/claude:plugin list`. También puedes instalar directamente con `/claude:plugin install <plugin>@<marketplace>`.
 
 #### plugin list
 

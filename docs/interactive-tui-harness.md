@@ -25,6 +25,47 @@ This uses `node:test`. Each light and dark run adds the local marketplace throug
 
 The regular `npm run check` gate exercises the shared terminal buffer and the Cucumber browser journey. It does not need Chromium. Run `test:tui` separately when changing screenshot capture or inspecting the interface.
 
+## Compare with the pinned browser
+
+The screenshot journey above runs the production extension alone. It also works in a clean copy without `.git/` or `.planning/`. The comparison below needs Git, Python 3 with PTY support, the repository's locked Node dependencies, the active planning state and the original commit `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Keep enough space for both terminal recordings. Run one suite at a time.
+
+```sh
+export TMPDIR=$(realpath "${TMPDIR:-/tmp}")
+node scripts/tui-scenarios.mjs
+node scripts/tui-reference.mjs --probe
+node scripts/tui-compare.mjs --self-test
+node scripts/tui-compare.mjs --case M2
+node scripts/tui-compare.mjs --all
+```
+
+The first command after setup runs shared Gherkin examples on the archived renderer alone. Pass a title expression such as `'^Changing an installed'` to narrow it. The probe checks the archived files against Git and opens independent Pi terminals. The comparison drives the prototype and the production extension with the same fixture facts and separate homes. It covers dark, light and monochrome terminals, including resize and recovery. The opening commands differ. Only the removal form needs extra reference keys. Each Down key must cross a named control before Phase 5. The destination must match before confirmation.
+
+The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start with `matrix.json`. Use the failed folder name as the argument to `--case` to replay that size and theme. Read its `run.json` for revisions, ordered inputs, matched steps and the first difference. Compare `N-expected.json` with `N-actual.json` at that step. They retain the input, events, screen and raw cells. `hosts.json` records the underlying Pi screens. Extra removal frames have names such as `N-arrow-0.json`.
+
+After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
+
+## Check production outcomes
+
+Run `node scripts/tui-browser-cases.mjs --test-audit` to test the checker. Run `node scripts/tui-browser-cases.mjs --audit-cases` to check the parsed features and examples against the recorded proofs. To reproduce the proofs from fresh Cucumber messages, use the commands below. Each negative run must return 1. Each ordinary run must pass.
+
+```sh
+export TMPDIR=$(realpath "${TMPDIR:-/tmp}")
+reports=$(mktemp -d "$TMPDIR/browser-cases.XXXXXX")
+for profile in adapter builtin; do
+  TUI_CASE_FAULTS=1 npm run test:cucumber:profile -- --profile "$profile" features/plugin/tui \
+    --parallel 2 --import scripts/tui-case-proof.mjs \
+    --format "message:$reports/red-$profile.ndjson" --format summary || test "$?" = 1 || exit 1
+  TUI_CASE_FAULTS=0 npm run test:cucumber:profile -- --profile "$profile" features/plugin/tui \
+    --parallel 2 --import scripts/tui-case-proof.mjs \
+    --format "message:$reports/green-$profile.ndjson" --format summary || exit 1
+done
+node scripts/tui-browser-cases.mjs --audit-cases "$reports"
+```
+
+The optional Cucumber import records the active profile. In a negative run it changes one observed result in each disposable scenario after the real action. It can change a terminal row, a command result, the lock trace or a file in that scenario's home. The step's expectation stays fixed. The audit requires an assertion failure at that exact step, passing setup and cleanup, and a complete passing rerun. A timeout or skipped target fails the audit. The ordinary profiles run without this import.
+
+When a scenario changes, review the case ID, title, example values, target step and fault in `scripts/tui-browser-cases.mjs`. Run `node scripts/tui-browser-cases.mjs --record-cases "$reports"` to print a candidate for `scripts/tui-browser-evidence.json`. Review the failures before replacing the record. Each entry contains the ID, profile, fingerprint of the example and its steps, step number, expected observation, fault, assertion location and passing step count. Keep the raw messages for diagnosis.
+
 ## Agent controls
 
 Start a persistent process with stdin kept open:
@@ -41,12 +82,11 @@ Send one JSON object per line. Each command returns one JSON response with `ok` 
 {"op":"wait","text":"● inspection-tools [project] (added)"}
 {"op":"capture","name":"marketplace-added"}
 {"op":"type","text":"/claude:plugin browse\r"}
-{"op":"wait","text":"→ inspection-tools [project]"}
-{"op":"key","key":"enter"}
-{"op":"wait","text":"[available] lint"}
+{"op":"wait","text":"❯ ○ formatter-with-a-long-readable-name (available)"}
 {"op":"resize","columns":80,"rows":24}
+{"op":"wait","text":"❯ ○ formatter-with-a-long-readable-name  @inspection-tools"}
 {"op":"key","key":"down"}
-{"op":"wait","text":"→ [available] lint"}
+{"op":"wait","text":"❯ ○ lint (available)  @inspection-tools"}
 {"op":"capture","name":"lint-focused"}
 {"op":"screen"}
 {"op":"stop"}
@@ -54,9 +94,9 @@ Send one JSON object per line. Each command returns one JSON response with `ok` 
 
 `start` returns the fixture paths. `type` expands `{marketplace}` to the local fixture path. It sends exactly the supplied characters; `\r` presses Enter. `key` accepts `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, and `ctrl-c`. `start` also accepts the `light` theme.
 
-`screen` returns the current rows, dimensions, and zero-based cursor position. The cursor column can equal the width when a terminal wrap is pending. `wait` looks for a substring on the current screen, with a 20-second deadline. It never matches old scrollback. Wait for a loaded row instead of a title that also appears while loading. Use a distinctive focus string: `"→ Project "` also matches `→ Project local`, so it cannot distinguish those scope choices.
+`screen` returns the current rows, dimensions, and zero-based cursor position. The cursor column can equal the width when a terminal wrap is pending. `wait` looks for a substring on the current screen, with a 20-second deadline. It never matches old scrollback. Wait for a loaded row instead of a title that also appears while loading. Include the focus mark and plugin name when checking the selection.
 
-`type` and `key` return after sending input. Follow them with a state wait before capturing. `resize` returns on PTY acknowledgement; that does not mean the application has redrawn. Before inspecting or capturing, wait for a distinctive screen state that was not already visible and proves the requested transition. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for choosing an exact label in today's browser.
+`type` and `key` return after sending input. `resize` returns when the PTY acknowledges the new size. Wait for a row that identifies the new state before capturing it. For example, at 80 columns the formatter row drops `(available)` while the shorter `lint` row keeps it. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for reading the current rows.
 
 `stop`, stdin EOF, SIGINT, and SIGTERM release the session. The fixture directories are removed, so inspect installed files before stopping. Captures remain in the output directory.
 
@@ -76,7 +116,5 @@ The screenshot renderer replays every output and resize event. It compares its c
 Open the PNGs to assess colors, focus, clipping, and cursor placement. Text assertions and matching emulator buffers cannot judge visual quality. Screenshots use the host's monospace font, so pixel identity across operating systems is not promised.
 
 Generated artifacts belong under `/tmp` or the ignored repository `tmp/` directory. Keep captures that explain a failure or a review finding. Do not commit routine captures or accept them as pixel baselines. The fixture recipes, journeys, and assertions are committed; screenshots require deliberate review.
-
-The current browser cuts off long plugin labels even at 120 columns and scope descriptions at 80 columns. The fixture makes those limits visible. These captures are observations for future interface work, not approved visual baselines.
 
 References: [xterm.js](https://github.com/xtermjs/xterm.js) documents its headless terminal and browser renderer. [Playwright screenshots](https://playwright.dev/docs/screenshots) documents the capture API.

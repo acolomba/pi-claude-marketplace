@@ -4,6 +4,8 @@
     "scripts/tui-reference.mjs",
     "scripts/tui-scenarios.mjs",
     "scripts/tui-gherkin.mjs",
+    "scripts/tui-case-audit.mjs",
+    "scripts/tui-case-proof.mjs",
     "scripts/tui-browser-cases.mjs",
     "scripts/tui-compare.mjs"
   ],

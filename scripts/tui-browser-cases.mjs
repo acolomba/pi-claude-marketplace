@@ -391,12 +391,437 @@ export function* journeys(scenario, all) {
   }
 }
 
-if (import.meta.main && process.argv[2] === "--test-audit") {
-  const { test } = await import("node:test");
-  const { default: assert } = await import("node:assert/strict");
-  test("every browser example needs its own production case", async () => {
-    const { scenarios } = await import("./tui-gherkin.mjs");
-    const examples = await scenarios();
-    assert.equal(new Set(cases.map(({ id }) => id)).size, examples.length);
-  });
+// Feature, exact title and examples. Each row identifies one production branch,
+// all example values, its one-based outcome step and the isolated fault to inject.
+const branches = [
+  ["browse", "Both commands keep an empty browser open", [["E1", [], 8, "lost row"]]],
+  ["browse", "Both commands show the same local offers", [["E2", [], 14, "lost row"]]],
+  ["browse", "An empty marketplace offers no install action", [["E3", [], 5, "lost row"]]],
+  ["browse", "An unreadable catalog leaves the other offers usable", [["E4", [], 12, "lost row"]]],
+  [
+    "browse",
+    "Browse separates addable plugins from installed and unavailable records",
+    [["C1", [], 16, "order"]],
+  ],
+  [
+    "browse",
+    "A shared marketplace keeps each scope's installation and availability",
+    [["C3", [], 21, "order"]],
+  ],
+  ["catalog-text", "Catalog text cannot forge an action", [["C5", [], 16, "forged success"]]],
+  ["catalog-text", "Clipped names install the intended plugin", [["C6", [], 22, "missing skill"]]],
+  [
+    "catalog-text",
+    "Catalog text fits the terminal cell boundary",
+    [
+      ["C7-empty", ["", "empty"], 13, "wrong description"],
+      ["C7-controls", ["\\u0001\\u0085\\t\\u2066\\u2029", "empty"], 13, "wrong description"],
+      ["C7-wide", ["東京 é 👩‍💻", "東京 é 👩‍💻"], 13, "wrong description"],
+    ],
+  ],
+  [
+    "entry",
+    "Browsing outside the terminal UI is refused with a pointer to list",
+    [["A1", [], 8, "wrong message"]],
+  ],
+  [
+    "entry",
+    "The plugin command with no subcommand is refused as browse outside the terminal UI",
+    [["A2", [], 8, "wrong message"]],
+  ],
+  ["entry", "Browse with an argument is rejected", [["A3", [], 8, "wrong message"]]],
+  ["entry", "JSON mode directs both browser commands to list", [["A4", [], 15, "wrong message"]]],
+  ["entry", "Print mode leaves both browser commands silent", [["A5", [], 13, "printed notice"]]],
+  [
+    "entry",
+    "The terminal rejects browse arguments before opening the browser",
+    [
+      ["A6-terminal-extra", ["extra", "browse takes no arguments."], 8, "wrong usage"],
+      ["A6-terminal-scope", ["--scope user", 'Unknown flag: "--scope".'], 8, "wrong usage"],
+      ["A6-terminal-bogus", ["extra --bogus", 'Unknown flag: "--bogus".'], 8, "wrong usage"],
+    ],
+  ],
+  [
+    "entry",
+    "Noninteractive browse rejects arguments before opening the browser",
+    [
+      ["A6-json-extra", ["json", "extra", "browse takes no arguments."], 8, "wrong message"],
+      ["A6-json-bogus", ["json", "--bogus", 'Unknown flag: "--bogus".'], 8, "wrong message"],
+      ["A6-print-extra", ["print", "extra", ""], 8, "printed notice"],
+      ["A6-print-bogus", ["print", "--bogus", ""], 8, "printed notice"],
+    ],
+  ],
+  [
+    "install-configuration",
+    "The browser installs a plugin in the chosen scope and configuration",
+    [
+      [
+        "I2-user-base",
+        [
+          "user",
+          "( ) Project (this repository)  (x) User (all projects)",
+          "Enter",
+          "claude-plugins.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-user-local",
+        [
+          "user",
+          "( ) Project (this repository)  (x) User (all projects)",
+          "Home Down Right End Enter",
+          "claude-plugins.local.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-project-base",
+        ["project", "Project (this repository)", "Enter", "claude-plugins.json"],
+        15,
+        "wrong layer",
+      ],
+      [
+        "I2-project-local",
+        [
+          "project",
+          "Project (this repository)",
+          "Home Right End Enter",
+          "claude-plugins.local.json",
+        ],
+        15,
+        "wrong layer",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "A scope change restores the preferred configuration",
+    [["I6", [], 15, "wrong layer"]],
+  ],
+  [
+    "install-configuration",
+    "A user marketplace declared only in local fixes the configuration",
+    [["I6-local", [], 11, "wrong layer"]],
+  ],
+  [
+    "install-configuration",
+    "A pending declaration survives installation in another configuration",
+    [
+      [
+        "I8-user-base",
+        [
+          "user",
+          "base",
+          "Home Down Right End Enter",
+          "claude-plugins.json",
+          "claude-plugins.local.json",
+        ],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-user-local",
+        ["user", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-project-base",
+        [
+          "project",
+          "base",
+          "Home Right End Enter",
+          "claude-plugins.json",
+          "claude-plugins.local.json",
+        ],
+        11,
+        "lost declaration",
+      ],
+      [
+        "I8-project-local",
+        ["project", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        11,
+        "lost declaration",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "An unreadable configuration prevents an install",
+    [
+      [
+        "I9-user-base",
+        ["user", "claude-plugins.json", "( ) Project (this repository)  (x) User (all projects)"],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-user-local",
+        [
+          "user",
+          "claude-plugins.local.json",
+          "( ) Project (this repository)  (x) User (all projects)",
+        ],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-project-base",
+        ["project", "claude-plugins.json", "Project (this repository)"],
+        9,
+        "missing diagnostic",
+      ],
+      [
+        "I9-project-local",
+        ["project", "claude-plugins.local.json", "Project (this repository)"],
+        9,
+        "missing diagnostic",
+      ],
+    ],
+  ],
+  [
+    "install-configuration",
+    "A declaration-only install preserves the existing installation",
+    [["R5-local", [], 11, "lost declaration"]],
+  ],
+  [
+    "install-configuration",
+    "A declaration-only install preserves the existing installation when adding Base",
+    [["R5-base", [], 11, "lost declaration"]],
+  ],
+  [
+    "install-results",
+    "An install warning stays with the installed plugin",
+    [["R2", [], 10, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A dependency already installed is reported as skipped",
+    [["R3", [], 11, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A concurrent install in the same layer is refused without another write",
+    [["R4", [], 9, "lost result"]],
+  ],
+  ["install-results", "A no-op never reports a new installation", [["R10", [], 10, "lost result"]]],
+  [
+    "install-results",
+    "A changed generation blocks the confirmed install",
+    [["R7", [], 9, "lost result"]],
+  ],
+  [
+    "install-results",
+    "An unavailable inspection replaces installation choices with Info",
+    [["R9", [], 9, "lost result"]],
+  ],
+  ["install-results", "A failed install leaves the browser usable", [["R6", [], 8, "lost result"]]],
+  [
+    "install-results",
+    "A failed refresh cannot erase the installation result",
+    [["R8", [], 9, "lost result"]],
+  ],
+  [
+    "install-scope",
+    "A project installation uses a user marketplace only when the project lacks it",
+    [["I3", [], 16, "disabled"]],
+  ],
+  [
+    "install-scope",
+    "A scope change replaces the offer before confirmation",
+    [["I4", [], 13, "stale offer"]],
+  ],
+  [
+    "install-scope",
+    "A missing offer in an existing project marketplace prevents fallback",
+    [["I5", [], 9, "wrong scope"]],
+  ],
+  [
+    "install-scope",
+    "A second install keeps the original scoped page",
+    [
+      [
+        "I7-user-base",
+        [
+          "user",
+          "",
+          "user",
+          "Project (this repository)",
+          "Enter",
+          "Project",
+          "● app (installed)  @tools  [project]",
+          "❯ ● app (installed)  @tools  [user]",
+          "project",
+          "claude-plugins.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-user-local",
+        [
+          "user",
+          "--local",
+          "user (Local)",
+          "Project (this repository)",
+          "Home Right End Enter",
+          "Project",
+          "● app (installed)  @tools  [project]",
+          "❯ ● app (installed)  @tools  [user]",
+          "project",
+          "claude-plugins.local.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-project-base",
+        [
+          "project",
+          "",
+          "project",
+          "User (all projects)",
+          "Home Right End Enter",
+          "User",
+          "❯ ● app (installed)  @tools  [project]",
+          "● app (installed)  @tools  [user]",
+          "user",
+          "claude-plugins.local.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+      [
+        "I7-project-local",
+        [
+          "project",
+          "--local",
+          "project (Local)",
+          "User (all projects)",
+          "Enter",
+          "User",
+          "❯ ● app (installed)  @tools  [project]",
+          "● app (installed)  @tools  [user]",
+          "user",
+          "claude-plugins.json",
+        ],
+        19,
+        "wrong layer",
+      ],
+    ],
+  ],
+  [
+    "install",
+    "Add a local marketplace and install through a resized browser",
+    [["I1", [], 28, "missing skill"]],
+  ],
+  ["install", "Repeated confirmation installs the plugin once", [["R1", [], 39, "double lock"]]],
+  [
+    "install",
+    "Cancelling at the install form leaves both scopes unchanged",
+    [["K1", [], 21, "write on cancel"]],
+  ],
+  [
+    "install",
+    "An installed server is available through the active MCP implementation",
+    [["I10", [], 16, "absent server"]],
+  ],
+  [
+    "install",
+    "Closing during installation lets the real command finish once",
+    [["K7", [], 18, "double lock"]],
+  ],
+  [
+    "installed",
+    "Installed keeps equal names from different marketplaces distinct",
+    [["C2", [], 17, "stale offer"]],
+  ],
+  ["installed", "Installed keeps the same plugin in two scopes", [["C4", [], 16, "stale offer"]]],
+  ["installed", "The installed detail keeps its scoped actions", [["M1", [], 12, "order"]]],
+  [
+    "installed",
+    "Changing an installed plugin acts on its own record",
+    [["M2", [], 13, "unchanged enabled"]],
+  ],
+  [
+    "installed",
+    "Space changes only the selected installation",
+    [["M2-space", [], 12, "changed sibling"]],
+  ],
+  [
+    "navigation",
+    "Interrupting the browser returns control to Pi",
+    [["K6", [], 8, "lingering overlay"]],
+  ],
+  [
+    "navigation",
+    "Reloading Pi after browser exit leaves one usable browser",
+    [["K8", [], 11, "lingering overlay"]],
+  ],
+  [
+    "navigation",
+    "Returning before inspection finishes cannot replace a newer selection",
+    [["K9", [], 9, "lost result"]],
+  ],
+  [
+    "navigation",
+    "Cancelling on the first screen leaves both scopes unchanged",
+    [["K2", [], 18, "write on cancel"]],
+  ],
+  ["navigation", "Returning from Info preserves the selected row", [["K3", [], 14, "lost focus"]]],
+  [
+    "terminal",
+    "The browser uses its requested width when reopened",
+    [["E5", [], 12, "wrong width"]],
+  ],
+  [
+    "terminal",
+    "A small terminal cannot activate a hidden install",
+    [
+      ["K4-59x20", ["59", "20"], 15, "lost focus"],
+      ["K4-60x19", ["60", "19"], 15, "lost focus"],
+      ["K4-59x19", ["59", "19"], 15, "lost focus"],
+    ],
+  ],
+  [
+    "terminal",
+    "A small terminal returns to the editor on Escape",
+    [["K4-59x20-Exit", ["59", "20", "Escape"], 14, "lingering overlay"]],
+  ],
+  [
+    "terminal",
+    "A small terminal returns to the editor on Ctrl+C",
+    [["K4-60x19-Interrupt", ["60", "19", "Ctrl+C"], 14, "lingering overlay"]],
+  ],
+  ["terminal", "A released key never confirms installation", [["K5", [], 13, "lost focus"]]],
+  [
+    "uninstall",
+    "Leaving the removal question preserves the installation",
+    [["M3", [], 17, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Removing one installed plugin leaves its other scope intact",
+    [["M3-confirm", [], 11, "lost sibling"]],
+  ],
+];
+
+export const productionCases = branches.flatMap(([file, name, examples]) =>
+  examples.map(([id, example, step, fault]) => ({
+    id,
+    uri: "features/plugin/tui/" + file + ".feature",
+    name,
+    example,
+    step,
+    fault,
+    profiles: id === "R6" || id === "I10" ? ["adapter", "builtin"] : ["adapter"],
+  })),
+);
+
+if (import.meta.main) {
+  const { runAudit } = await import("./tui-case-audit.mjs");
+  await runAudit(cases, productionCases, process.argv.slice(2));
 }
