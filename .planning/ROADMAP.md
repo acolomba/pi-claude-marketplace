@@ -468,7 +468,7 @@ Plans:
 **Notes**: The phase reuses Phase 2's `parseHooksValue` and adds a session overlay to `HooksRuntime`. If the read signal is rejected, the missing Pi event for a skill that the model loads is part of FMRUN-08's named gap, recorded in Phase 17. If declined, FMRUN-06 closes in state 2. In one probe run of Claude Code 2.1.348, a skill's own `Notification` hook was registered and did not run for `idle_prompt` (`docs/research/claude-idle-notification.md`): this phase does not run a skill's `Notification` hooks for that type, or records the point as not verified.
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and FMRUN-06 closes in one of the three states of REQUIREMENTS.md.
-  2. If accepted: when the user types a skill, or the model runs it through the `run_plugin_command` tool, the skill's frontmatter hooks become active and stay active until the session ends or is replaced.
+  2. The skill's frontmatter hooks become active when the skill starts on a path the extension owns (typed, or the model's read of the staged `SKILL.md`; D-RG10-01) and stay active until the session ends or is replaced.
   3. If accepted: a hook with `once: true` is removed after its first successful run, and Claude Code's limits apply.
   4. If accepted: install no longer warns that a skill's `hooks` field is dropped, and each behavior has a cucumber scenario that fails without the change.
 **Plans**: 8/15 plans executed
