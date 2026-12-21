@@ -76,8 +76,8 @@ The production extension must work independently of files in `.planning/`.
 
 ### Browser session and navigation (PBN)
 
-- [ ] **PBN-01**: In Pi, bare `/claude:plugin` and `/claude:plugin browse` open the same persistent browser, even with no marketplaces. Empty views explain the next available action.
-- [ ] **PBN-02**: Browse still rejects arguments and directs noninteractive callers to `list`. Existing print, JSON and RPC contracts remain intact.
+- [x] **PBN-01**: In Pi, bare `/claude:plugin` and `/claude:plugin browse` open the same persistent browser, even with no marketplaces. Empty views explain the next available action.
+- [x] **PBN-02**: Browse still rejects arguments and directs noninteractive callers to `list`. Existing print, JSON and RPC contracts remain intact.
 - [ ] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
 - [ ] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
 - [ ] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
@@ -88,28 +88,28 @@ The production extension must work independently of files in `.planning/`.
 
 ### Discovery and inspection (PBC)
 
-- [ ] **PBC-01**: Browse defaults to addable plugins. Installed shows scoped records. Users can distinguish identical names across marketplaces and scopes, including a plugin already installed elsewhere.
+- [x] **PBC-01**: Browse defaults to addable plugins. Installed shows scoped records. Users can distinguish identical names across marketplaces and scopes, including a plugin already installed elsewhere.
 - [ ] **PBC-02**: Type-to-search uses the existing tokenizer, match fields and ranking, including quoted phrases. Users can reach every match without a result cap.
 - [ ] **PBC-03**: Users can combine status filters and search the marketplace checklist across scopes. Duplicate marketplace names share one filter. Clearing filters and returning from zero matches preserve eligible selections.
 - [ ] **PBC-04**: Rows and Info show current status, version, source, description, components, compatibility reasons, unmet runtime requirements and unset options when known. Remote unknowns stay explicit. Cached reads obey the current freshness and offline rules.
 - [ ] **PBC-05**: Only eligible sources offer Fetch. Plugin, marketplace and bulk fetches inspect the requested targets and refresh details, filters and selections. A failed fetch preserves the previous usable state.
-- [ ] **PBC-06**: Untrusted catalog text displays as inert text without executing terminal controls, spoofing action rows or breaking cell layout. Preserve original identifiers for command dispatch.
+- [x] **PBC-06**: Untrusted catalog text displays as inert text without executing terminal controls, spoofing action rows or breaking cell layout. Preserve original identifiers for command dispatch.
 - [ ] **PBC-07**: Large catalogs and histories remain navigable. For a fixed viewport, moving focus formats only visible rows and bounded nearby rows. Check first and last results, filtering, sorting and resize against the complete result set.
 
 ### Operations, results and recovery (PBO)
 
-- [ ] **PBO-01**: An action runs the production operation once with the chosen arguments. The browser stays open, refreshes affected data and presents one outcome, including no-ops, skipped items, warnings and failures.
+- [x] **PBO-01**: An action runs the production operation once with the chosen arguments. The browser stays open, refreshes affected data and presents one outcome, including no-ops, skipped items, warnings and failures.
 - [ ] **PBO-02**: During slow work users can see progress and navigate safely. Repeated input cannot start a conflicting operation. Late completions cannot overwrite a newer selection or update a closed browser.
 - [ ] **PBO-03**: Cancelable work exposes cancellation. Users can distinguish completed, canceled and unfinished work. Respect atomic writes, locks and rollback. Never claim a cancellation or rollback that did not occur.
 - [ ] **PBO-04**: Temporary feedback and persistent session Messages match the prototype, including timeout, error retention, counts, scope filters, details, history clearing with Cancel selected and a safe representation of the command.
 - [ ] **PBO-05**: Open plugin reads current data. Retry rechecks eligibility and original scope, layer and options, skips completed work and asks again before destructive changes. Stale or resolved actions disappear.
 - [ ] **PBO-06**: Users see when activation needs Reload independently of Pending. Reload now works from Settings and the activation prompt, returns control to Pi and loads the actual changes. Failure offers a supported recovery path.
-- [ ] **PBO-07**: Closing, interrupting or reloading the browser leaves Pi usable. Cleanup releases owned listeners, timers and input handlers without taking over Pi’s terminal or writing directly to its output streams.
+- [x] **PBO-07**: Closing, interrupting or reloading the browser leaves Pi usable. Cleanup releases owned listeners, timers and input handlers without taking over Pi’s terminal or writing directly to its output streams.
 
 ### Install and installed plugins (PBL)
 
 - [ ] **PBL-01**: Single installs, including one checked plugin, show the offered version and compatibility inline. Details scroll independently of the trust warning and controls. A blocked inspection immediately explains the failure.
-- [ ] **PBL-02**: Users can install in each permitted scope and layer, including a second scope. The resulting declarations, installation, companion artifacts and retained overrides match the typed command.
+- [x] **PBL-02**: Users can install in each permitted scope and layer, including a second scope. The resulting declarations, installation, companion artifacts and retained overrides match the typed command.
 - [ ] **PBL-03**: Partial requires explicit consent and identifies omissions. Map model applies the selected mapping. Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
 - [ ] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
 - [ ] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
@@ -138,8 +138,8 @@ The production extension must work independently of files in `.planning/`.
 
 ### Production acceptance (PBV)
 
-- [ ] **PBV-01**: Each implemented interaction has a reproducible comparison between the pinned prototype and a running Pi browser. Record the matched states and any approved differences. An unexplained mismatch fails verification.
-- [ ] **PBV-02**: Every functional branch has a production Cucumber scenario that fails if the behavior breaks. Trace each branch to its feature and scenario or example row. Verify effects and absence of unintended changes through the public surface.
+- [x] **PBV-01**: Each implemented interaction has a reproducible comparison between the pinned prototype and a running Pi browser. Record the matched states and any approved differences. An unexplained mismatch fails verification.
+- [x] **PBV-02**: Every functional branch has a production Cucumber scenario that fails if the behavior breaks. Trace each branch to its feature and scenario or example row. Verify effects and absence of unintended changes through the public surface.
 - [ ] **PBV-03**: Users can follow the shipped browser instructions and help to complete the supported workflows. Keep the command, flag, scope and recovery documentation synchronized with the implementation.
 
 ## Verification and delivery
@@ -174,8 +174,8 @@ The production extension must work independently of files in `.planning/`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PBN-01 | Phase 1 | Pending |
-| PBN-02 | Phase 1 | Pending |
+| PBN-01 | Phase 1 | Complete |
+| PBN-02 | Phase 1 | Complete |
 | PBN-03 | Phase 2 | Pending |
 | PBN-04 | Phase 2 | Pending |
 | PBN-05 | Phase 2 | Pending |
@@ -183,22 +183,22 @@ The production extension must work independently of files in `.planning/`.
 | PBN-07 | Phase 2 | Pending |
 | PBN-08 | Phase 2 | Pending |
 | PBN-09 | Phase 8 | Pending |
-| PBC-01 | Phase 1 | Pending |
+| PBC-01 | Phase 1 | Complete |
 | PBC-02 | Phase 2 | Pending |
 | PBC-03 | Phase 2 | Pending |
 | PBC-04 | Phase 2 | Pending |
 | PBC-05 | Phase 3 | Pending |
-| PBC-06 | Phase 1 | Pending |
+| PBC-06 | Phase 1 | Complete |
 | PBC-07 | Phase 2 | Pending |
-| PBO-01 | Phase 1 | Pending |
+| PBO-01 | Phase 1 | Complete |
 | PBO-02 | Phase 3 | Pending |
 | PBO-03 | Phase 3 | Pending |
 | PBO-04 | Phase 3 | Pending |
 | PBO-05 | Phase 3 | Pending |
 | PBO-06 | Phase 3 | Pending |
-| PBO-07 | Phase 1 | Pending |
+| PBO-07 | Phase 1 | Complete |
 | PBL-01 | Phase 4 | Pending |
-| PBL-02 | Phase 1 | Pending |
+| PBL-02 | Phase 1 | Complete |
 | PBL-03 | Phase 4 | Pending |
 | PBL-04 | Phase 4 | Pending |
 | PBL-05 | Phase 4 | Pending |
@@ -218,8 +218,8 @@ The production extension must work independently of files in `.planning/`.
 | PBS-04 | Phase 7 | Pending |
 | PBS-05 | Phase 8 | Pending |
 | PBS-06 | Phase 8 | Pending |
-| PBV-01 | Phase 1 | Pending |
-| PBV-02 | Phase 1 | Pending |
+| PBV-01 | Phase 1 | Complete |
+| PBV-02 | Phase 1 | Complete |
 | PBV-03 | Phase 8 | Pending |
 
 All 47 requirements map to exactly one phase. Phase 1 establishes the

@@ -1,9 +1,9 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-20"
 ---
 
@@ -21,11 +21,11 @@ Run an owner test or a focused scenario as behavior changes. Run the commit hook
 
 | Behavior | Requirement | Risk to detect | Automated command | Status |
 | --- | --- | --- | --- | --- |
-| Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Pending |
-| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Pending |
-| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile builtin features/plugin/tui` | Pending |
-| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and independent replay from the plan | Pending |
-| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Pending |
+| Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Passed |
+| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Passed |
+| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` and repeat for `builtin` | Passed |
+| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and `node scripts/tui-compare.mjs --all` | Passed |
+| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Passed |
 
 ## Per-Task Verification Map
 
@@ -43,8 +43,8 @@ The linked plans list every command and the observable result that makes it fail
 | [01-04-01](01-04-PLAN.md) | 3 | Inspect the selected offer and admit only valid scope and layer choices | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Passed |
 | [01-04-02](01-04-PLAN.md) | 3 | Compare real installations, companion files and activation with typed commands | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui --name 'The browser installs&#124;A second install&#124;A pending declaration&#124;An installed server'` | Passed |
 | [01-04-03](01-04-PLAN.md) | 3 | Report partial outcomes and safely dismiss a busy browser | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Passed |
-| [01-05-01](01-05-PLAN.md) | 4 | Replay every implemented transition against the immutable reference | `node scripts/tui-compare.mjs --self-test` | Pending |
-| [01-05-02](01-05-PLAN.md) | 4 | Prove the production branch inventory can detect wrong effects and publish the supported routes | `npm run check:features` | Pending |
+| [01-05-01](01-05-PLAN.md) | 4 | Replay every implemented transition against the immutable reference | `node scripts/tui-compare.mjs --self-test` | Passed |
+| [01-05-02](01-05-PLAN.md) | 4 | Prove the production branch inventory can detect wrong effects and publish the supported routes | `npm run check:features` | Passed |
 
 ## Wave 0 Requirements
 
@@ -56,13 +56,35 @@ None planned. Record any behavior that cannot be automated as a verification gap
 
 ## Validation Sign-Off
 
-- [ ] All tasks have executable checks and direct coverage.
-- [ ] The scenario inventory matches both Cucumber profiles.
-- [ ] The independent comparison covers all required sizes and themes.
-- [ ] The merged tree passed the full check.
+- [x] All tasks have executable checks and direct coverage.
+- [x] The scenario inventory matches both Cucumber profiles.
+- [x] The independent comparison covers all required sizes and themes.
+- [x] The merged tree passed the full check.
 
 ## Combined verification
 
 - Wave 1 at `2a5cf59ef`, Node v26.15.1 on macOS. `npm run check` with the canonical temporary directory exited 0. Cucumber passed 2,661 adapter and 249 built-in scenarios. The seven Linux-only hook cases skipped on macOS. The direct coverage report contains 408 records. Both old-picker opening frames still differ from the prototype as documented in 01-02-SUMMARY.md. Recheck after the replacement in 01-03.
 - Wave 2 at 6470251fe, Node v26.15.1 on macOS. The combined npm run check exited 0. Cucumber passed 2,682 adapter and 249 built-in scenarios with seven Linux-only skips. All 408 direct coverage records passed. See 01-03-SUMMARY.md for the 35 paired transitions.
 - Wave 3 at d59bed053, Node v26.15.1 on macOS. The combined npm run check exited 0. Cucumber passed 2,714 adapter and 251 built-in scenarios with seven Linux-only skips. Direct coverage passed for all 408 records. The five initial journeys matched 620 frames across 80 runs, with 448 frames using the approved temporary differences.
+- Wave 4 at 0cb99ab10, Node v26.15.1 on macOS. The combined npm run check exited 0. Cucumber passed 2,716 adapter and 251 builtin scenarios. Seven Linux-only scenarios skipped. All 408 direct coverage records passed. The paired replay passed 1,067 runs with 9,030 transitions. The negative and positive Cucumber audits each accounted for all 81 profile results.
+
+## Evidence by requirement
+
+The examples live in `features/plugin/tui/`. Use that directory for earlier plan commands that name the former `features/plugin/browse.feature`. The [case ledger](01-CASES.md) records the individual examples, profile runs and failing controls.
+
+| Requirements | Automated evidence |
+| --- | --- |
+| PBN-01, PBN-02 | `entry.feature` and `browse.feature` check both entry forms, empty listings and command refusal. |
+| PBC-01, PBC-06 | `browse.feature`, `catalog-text.feature` and `installed.feature` check scope, identity, terminal controls and raw targets. |
+| PBO-01, PBO-07 | `install-results.feature`, `terminal.feature`, `navigation.feature` and `uninstall.feature` check refresh, errors, duplicate input, dismissal, recovery and actual removal. |
+| PBL-02 | `install.feature`, `install-configuration.feature` and `install-scope.feature` compare scoped writes, activation and retained declarations with typed installs. |
+| PBV-01 | `node scripts/tui-scenarios.mjs` exercises 40 shared Gherkin examples on the pin. The separate paired sweep covers 67 visual cases. Of 9,030 pairs, 1,896 matched directly and 7,134 had recorded temporary differences. The case ledger names the controls and their expiry phases. |
+| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 79 adapter examples including 12 command-only cases, plus the two builtin reruns. Each injected fault failed the intended assertion. The clean profiles passed. |
+
+## Validation Audit 2026-12-21
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
