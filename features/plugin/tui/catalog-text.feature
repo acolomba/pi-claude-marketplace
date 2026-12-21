@@ -3,6 +3,125 @@ Feature: Plugin TUI catalog text
   Catalog text must fit the screen and preserve the identity of each action.
   Local plugin manifests supply long names, wide characters and control sequences.
 
+  Scenario: Marketplace source credentials stay private in the list and detail
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/m?token=DEMO42"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [project]
+      1 available -- https://***@example.test/m?token=***
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      https://***@example.test/m?token=***
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the git host receives no request
+
+  Scenario: Source Info keeps credentials private on every wrapped line
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/catalog-01/regional/2026/manifest/catalog-02/regional/2026/manifest/catalog-03/regional/2026/manifest/catalog-04/regional/2026/manifest/catalog-05/regional/2026/manifest/catalog-06/regional/2026/manifest/catalog-07/regional/2026/manifest/catalog-08/regional/2026/manifest/catalog-09/regional/2026/manifest/catalog-10/regional/2026/manifest/catalog-11/regional/2026/manifest/catalog-12/regional/2026/manifest/catalog-13/regional/2026/manifest/catalog-14/regional/2026/manifest/catalog-15/regional/2026/manifest/catalog-16/regional/2026/manifest/catalog-17/regional/2026/manifest/catalog-18/regional/2026/manifest/catalog-19/regional/2026/manifest/catalog-20/regional/2026/manifest/catalog-21/regional/2026/manifest/catalog-22/regional/2026/manifest/catalog-23/regional/2026/manifest/end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Right Right" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [project]
+      1 available -- https://***@example.test/catalog-…
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      https://***@example.test/catalog-01/regiona…
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      Info
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      tools [project]                                     ↑
+      Source:                                             ┃
+      https://***@example.test/catalog-01/regional/2026/m ┃
+      anifest/catalog-02/regional/2026/manifest/catalog-0 ┃
+      3/regional/2026/manifest/catalog-04/regional/2026/m ┃
+      anifest/catalog-05/regional/2026/manifest/catalog-0 ┃
+      6/regional/2026/manifest/catalog-07/regional/2026/m ┃
+      anifest/catalog-08/regional/2026/manifest/catalog-0 │
+      9/regional/2026/manifest/catalog-10/regional/2026/m │
+      anifest/catalog-11/regional/2026/manifest/catalog-1 │
+      2/regional/2026/manifest/catalog-13/regional/2026/m │
+      anifest/catalog-14/regional/2026/manifest/catalog-1 ↓
+      1\u201312 of 19
+      """
+    When the user presses "End" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      anifest/catalog-08/regional/2026/manifest/catalog-0 ↑
+      9/regional/2026/manifest/catalog-10/regional/2026/m │
+      anifest/catalog-11/regional/2026/manifest/catalog-1 │
+      2/regional/2026/manifest/catalog-13/regional/2026/m │
+      anifest/catalog-14/regional/2026/manifest/catalog-1 │
+      5/regional/2026/manifest/catalog-16/regional/2026/m ┃
+      anifest/catalog-17/regional/2026/manifest/catalog-1 ┃
+      8/regional/2026/manifest/catalog-19/regional/2026/m ┃
+      anifest/catalog-20/regional/2026/manifest/catalog-2 ┃
+      1/regional/2026/manifest/catalog-22/regional/2026/m ┃
+      anifest/catalog-23/regional/2026/manifest/end?token ┃
+      =***&key=***#ref=***                                ↓
+      8\u201319 of 19
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      https://***@example.test/catalog-01/regiona…
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      Browse plugins (1)
+      ❯ Info
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the terminal has exposed no source credentials
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the git host receives no request
+
   Scenario: Catalog text cannot forge an action
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

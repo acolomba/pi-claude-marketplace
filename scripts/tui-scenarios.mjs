@@ -11,7 +11,13 @@ import { stripVTControlCharacters } from "node:util";
 import { removalChoice } from "../features/lib/plugin-picker.ts";
 
 import { scenarios } from "./tui-gherkin.mjs";
-import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
+import {
+  catalogSource,
+  checkRemovalForm,
+  removalPath,
+  seed,
+  withReference,
+} from "./tui-reference.mjs";
 
 const keys = {
   Tab: "\t",
@@ -84,6 +90,13 @@ function readMarketplace(fixture, offers, name, step) {
   const add = /is added to the (user|project) scope/.exec(text);
   if (add) {
     fixture.markets.push({ name, scope: add[1] });
+  }
+
+  const stored = /has the stored project source "(.+)"/.exec(text);
+  if (stored) {
+    const market = fixture.markets.find((m) => m.name === name && m.scope === "project");
+    market.stored = catalogSource(stored[1].includes("/catalog-"));
+    assert.equal(market.stored.raw, stored[1]);
   }
 
   const added =
@@ -174,6 +187,10 @@ function populatePlugins(fixture, offers) {
 function sharedRows(app) {
   const hidden = new Set([
     "Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User",
+    "Add marketplace ^N   Actions ^A   Bootstrap ^B",
+    "⌕ Search marketplaces…",
     "⌕ Search installed plugins…",
     "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B",
     "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
@@ -467,7 +484,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
       if (resizeTerminal(size, text)) {
         app.render();
       } else if (press) {
-        pressKeys(app, press[1], () => closed);
+        pressKeys(app, referenceKeys(app, fixture, press[1]), () => closed);
       } else if (focus) {
         assert.equal(closed, false);
         const choice = await removalChoice([
@@ -495,7 +512,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
       } else {
         assert.match(
           text,
-          /^(the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+          /^(the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
         );
       }
     }
@@ -518,12 +535,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 47, "missing shared example");
+    assert.equal(selected.length, 49, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -573,6 +590,16 @@ function install(fixture, command) {
     assert.ok(record);
     record.enabled = false;
   }
+}
+
+function referenceKeys(app, fixture, sequence) {
+  // The prototype has three additional marketplace actions below Info.
+  if (sequence === "End Enter" && fixture.markets[0]?.stored) {
+    assert.deepEqual(sharedRows(app).slice(-2), ["❯ Browse plugins (1)", "Info"]);
+    return "Down Enter";
+  }
+
+  return sequence;
 }
 
 function pressKeys(app, sequence, isClosed) {

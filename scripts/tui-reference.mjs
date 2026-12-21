@@ -119,10 +119,27 @@ export function checkRemovalForm(lines, { focus, prune }, phase) {
   return lines.find((line) => line.startsWith("  ❯ ")).slice(4);
 }
 
+export function catalogSource(long) {
+  const path = long
+    ? Array.from(
+        { length: 23 },
+        (_, i) => "catalog-" + String(i + 1).padStart(2, "0") + "/regional/2026/manifest/",
+      ).join("") + "end"
+    : "m";
+  return {
+    raw:
+      "https://alice:demo@example.test/" +
+      path +
+      "?token=DEMO42" +
+      (long ? "&key=HIDDEN71#ref=PRIVATE8" : ""),
+    display: "https://***@example.test/" + path + "?token=***" + (long ? "&key=***#ref=***" : ""),
+  };
+}
+
 export function seed(app, fixture) {
   app.markets = fixture.markets.map((market) => ({
     ...market,
-    source: path.join(fixture.marketRoot, market.name),
+    source: market.stored?.display ?? path.join(fixture.marketRoot, market.name),
     auto: false,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));

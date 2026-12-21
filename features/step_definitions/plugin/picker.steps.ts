@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
 import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
+import { readMarketplaceRecord, rewriteMarketplaceRecord } from "../../lib/installation-record.ts";
 import { writeMarketplace } from "../../lib/path-marketplace.ts";
 import {
   holdPickerRead,
@@ -65,6 +67,16 @@ async function openPickerInTerminal(
 
   await openPicker(tui, expandTokens(command, world.tokens));
 }
+
+Given(
+  "the marketplace {string} has the stored project source {string}",
+  async function (this: ScenarioWorld, name: string, raw: string) {
+    const root = this.scopeRoot("project");
+    const source = { kind: "url", raw };
+    await rewriteMarketplaceRecord(root, name, (record) => ({ ...record, source }));
+    assert.deepStrictEqual((await readMarketplaceRecord(root, name)).source, source);
+  },
+);
 
 Given(
   "the marketplace {string} gives its app skill a distinct directory",
@@ -269,6 +281,15 @@ Then(
     );
   },
 );
+
+Then("the terminal has exposed no source credentials", async function (this: ScenarioWorld) {
+  const { events, lines } = await this.requireTuiSession().snapshot();
+  const output = events.flatMap((event) => (event.kind === "output" ? [event.text] : [])).join("");
+  const plain = stripVTControlCharacters(output);
+  for (const text of [output, plain, lines.join(""), plain.replace(/[\s↑↓│┃]/gu, "")]) {
+    assert.doesNotMatch(text, /alice|demo|DEMO42|HIDDEN71|PRIVATE8/u);
+  }
+});
 
 Then(
   "the catalog controls are absent from the terminal output",
