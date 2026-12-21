@@ -1,6 +1,7 @@
 import { promises as dns } from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
+import { urlToHttpOptions } from "node:url";
 
 import type { LookupAddress, LookupAllOptions } from "node:dns";
 import type { LookupFunction } from "node:net";
@@ -119,6 +120,65 @@ function send(input: HttpHookRequest, agent: http.Agent): Promise<HttpHookReply>
   });
 }
 
+// IP literals skip lookup. Ask Node to apply its NO_PROXY rules to the same
+// host and port without opening a socket. Only a proxy gets an absolute path.
+function usesProxy(url: URL, proxy: string, exclusions: string | undefined): boolean {
+  const agent = new http.Agent({ proxyEnv: { HTTP_PROXY: proxy, NO_PROXY: exclusions } });
+  agent.createConnection = () => undefined;
+  const { hostname, port } = urlToHttpOptions(url);
+  try {
+    const route = http.request({
+      agent,
+      hostname,
+      // Node also treats port zero as the protocol default.
+      port: Number(port) || (url.protocol === "https:" ? 443 : 80),
+    });
+    route.destroy();
+    return route.path.startsWith("http://");
+  } finally {
+    agent.destroy();
+  }
+}
+
+function proxySetting(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  // Node ignores empty lowercase settings.
+  return [env[name.toLowerCase()], env[name]].find(Boolean);
+}
+
+function hookAgent(input: HttpHookRequest): http.Agent {
+  const { url, proxyEnv: env } = input;
+  const { loopback, refusal } = input.destination(url);
+  const secure = url.protocol === "https:";
+  const Agent = secure ? https.Agent : http.Agent;
+  const proxy = proxySetting(env, secure ? "HTTPS_PROXY" : "HTTP_PROXY");
+  if (loopback || !proxy) {
+    if (refusal !== undefined) {
+      throw new Error(refusal);
+    }
+
+    return new Agent({ keepAlive: false, proxyEnv: {} });
+  }
+
+  const exclusions = proxySetting(env, "NO_PROXY");
+  try {
+    // Node silently goes direct for unsupported proxy schemes.
+    if (!/^https?:\/\//.test(proxy)) {
+      throw new Error("Unsupported proxy");
+    }
+
+    if (refusal === undefined || usesProxy(url, proxy, exclusions)) {
+      return new Agent({
+        keepAlive: false,
+        proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: exclusions },
+      });
+    }
+  } catch {
+    throw new Error("Invalid HTTP hook proxy configuration");
+  }
+
+  throw new Error(refusal);
+}
+
 /** Sends one POST and closes its agent after the first answer or error. */
 export async function requestHttpHook(input: HttpHookRequest): Promise<HttpHookReply> {
   const { url, signal } = input;
@@ -127,13 +187,7 @@ export async function requestHttpHook(input: HttpHookRequest): Promise<HttpHookR
     throw new Error("Unsupported HTTP hook protocol");
   }
 
-  const { loopback, refusal } = input.destination(url);
-  if (refusal !== undefined) {
-    throw new Error(refusal);
-  }
-
-  const Agent = url.protocol === "https:" ? https.Agent : http.Agent;
-  const agent = new Agent({ keepAlive: false, proxyEnv: loopback ? {} : input.proxyEnv });
+  const agent = hookAgent(input);
   try {
     return await send(input, agent);
   } finally {

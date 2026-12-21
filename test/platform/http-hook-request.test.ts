@@ -1,23 +1,24 @@
 import assert from "node:assert/strict";
 import { once, getEventListeners, EventEmitter } from "node:events";
 import { createServer, type RequestListener } from "node:http";
-import { getDefaultAutoSelectFamily, setDefaultAutoSelectFamily } from "node:net";
+import { getDefaultAutoSelectFamily, setDefaultAutoSelectFamily, Socket } from "node:net";
 import { test, type TestContext } from "node:test";
 
 import { collectStreamText } from "../../extensions/pi-claude-marketplace/bridges/hooks/stream-text.ts";
+import { hookDestination } from "../../extensions/pi-claude-marketplace/domain/components/hooks/http-address.ts";
 import {
   requestHttpHook,
   type HttpHookRequest,
 } from "../../extensions/pi-claude-marketplace/platform/http-hook-request.ts";
 
-async function listen(t: TestContext, respond: RequestListener): Promise<URL> {
+async function listen(t: TestContext, respond: RequestListener, host = "127.0.0.1"): Promise<URL> {
   const server = createServer(respond);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
   t.after(async () => {
     server.closeAllConnections();
     await server[Symbol.asyncDispose]();
   });
+  server.listen(0, host);
+  await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   return new URL(`http://127.0.0.1:${address.port}/hook?q=1#fragment`);
@@ -31,7 +32,7 @@ function request(url: URL): HttpHookRequest {
     headers: {},
     signal: new AbortController().signal,
     proxyEnv: {},
-    destination: () => ({ loopback: false }),
+    destination: hookDestination,
     resolve: () => Promise.resolve([LOOPBACK]),
     refusal: () => undefined,
     collect: collectStreamText,
@@ -140,12 +141,16 @@ test("refuses a mixed answer before connecting to the first address", async (t) 
     response.end();
   });
   url.hostname = "mixed.test";
+  const proxy = await listen(t, (_, response) => {
+    response.end("proxy");
+  });
   const answers = [LOOPBACK, { address: "127.0.0.2", family: 4 }];
 
   // act & assert
   await assert.rejects(
     requestHttpHook({
       ...request(url),
+      proxyEnv: { HTTP_PROXY: proxy.origin, NO_PROXY: url.host },
       resolve: () => Promise.resolve(answers),
       refusal: (name, address) =>
         address === "127.0.0.2" ? `Blocked ${name} ${address}` : undefined,
@@ -170,6 +175,164 @@ test("refuses a literal before it connects", async (t) => {
     { message: "Blocked literal" },
   );
 });
+
+test("lets the proxy handle a literal that direct connections refuse", async (t) => {
+  // arrange
+  const url = await listen(t, (_, response) => {
+    response.end("direct");
+  });
+  const proxy = await listen(t, (incoming, response) => {
+    response.end(incoming.url);
+  });
+
+  // act
+  const reply = await requestHttpHook({
+    ...request(url),
+    proxyEnv: { HTTP_PROXY: proxy.origin, http_proxy: "" },
+    destination: () => ({ loopback: false, refusal: "Blocked literal" }),
+  });
+
+  // assert
+  assert.deepStrictEqual(reply, { status: 200, body: `${url.origin}/hook?q=1` });
+});
+
+for (const [protocol, port] of [
+  ["http:", 80],
+  ["https:", 443],
+] as const) {
+  test(`refuses a literal that NO_PROXY sends direct on port ${port}`, async (t) => {
+    // arrange
+    const proxy = await listen(t, (_, response) => {
+      response.end("proxy");
+    });
+    const url = new URL(`${protocol}//127.0.0.1/`);
+    t.mock.method(Socket.prototype, "connect", () => assert.fail("unexpected connection"));
+
+    // act & assert
+    await assert.rejects(
+      requestHttpHook({
+        ...request(url),
+        proxyEnv: {
+          HTTP_PROXY: proxy.origin,
+          HTTPS_PROXY: proxy.origin,
+          NO_PROXY: `${url.hostname}:${port}`,
+        },
+        destination: () => ({ loopback: false, refusal: "Blocked literal" }),
+      }),
+      { message: "Blocked literal" },
+    );
+  });
+}
+
+test("sends the absolute URL to the lowercase proxy without resolving the target", async (t) => {
+  // arrange
+  const requests: unknown[] = [];
+  const url = await listen(t, (_, response) => {
+    requests.push("direct");
+    response.end();
+  });
+  url.hostname = "hook.test";
+  const upper = await listen(t, (_, response) => {
+    requests.push("upper");
+    response.end();
+  });
+  const lower = await listen(t, (incoming, response) => {
+    requests.push([incoming.method, incoming.url, incoming.headers.host]);
+    response.writeHead(307, { location: upper.href });
+    response.end();
+  });
+
+  // act
+  const reply = await requestHttpHook({
+    ...request(url),
+    proxyEnv: { HTTP_PROXY: upper.origin, http_proxy: lower.origin, NO_PROXY: "hook.test:1" },
+    resolve: () => assert.fail("unexpected lookup"),
+  });
+
+  // assert
+  assert.deepStrictEqual(reply, { status: 307, body: "" });
+  assert.deepStrictEqual(requests, [["POST", `${url.origin}/hook?q=1`, url.host]]);
+});
+
+test("checks the single direct lookup selected by lowercase no_proxy", async (t) => {
+  // arrange
+  const url = await listen(t, (_, response) => {
+    response.end("direct");
+  });
+  url.hostname = "hook.test";
+  const proxy = await listen(t, (_, response) => {
+    response.end("proxy");
+  });
+  const checked: string[] = [];
+
+  // act
+  const reply = await requestHttpHook({
+    ...request(url),
+    proxyEnv: { HTTP_PROXY: proxy.origin, no_proxy: "*.test", NO_PROXY: "other.test" },
+    refusal: (name, address) => {
+      checked.push(`${name} ${address}`);
+      return undefined;
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(reply, { status: 200, body: "direct" });
+  assert.deepStrictEqual(checked, ["hook.test 127.0.0.1"]);
+});
+
+for (const [host, bind] of [
+  ["localhost", "127.0.0.1"],
+  ["LOCALHOST.", "127.0.0.1"],
+  ["127.1", "127.0.0.1"],
+  ["127.2.3.4", "127.2.3.4"],
+  ["[::1]", "::1"],
+  ["[::ffff:127.0.0.1]", "127.0.0.1"],
+] as const) {
+  test(`contacts ${host} directly even with a proxy`, async (t) => {
+    // arrange
+    const url = await listen(
+      t,
+      (_, response) => {
+        response.end("direct");
+      },
+      bind,
+    );
+    url.hostname = host;
+    const proxy = await listen(t, (_, response) => {
+      response.end("proxy");
+    });
+
+    // act
+    const reply = await requestHttpHook({
+      ...request(url),
+      proxyEnv: { HTTP_PROXY: proxy.origin },
+    });
+
+    // assert
+    assert.deepStrictEqual(reply, { status: 200, body: "direct" });
+  });
+}
+
+for (const proxy of ["http://user:secret@", "socks://user:secret@127.0.0.1"]) {
+  test(`rejects an invalid ${proxy.split(":")[0]} proxy without revealing it or going direct`, async (t) => {
+    // arrange
+    const url = await listen(t, (_, response) => {
+      response.end("direct");
+    });
+    url.hostname = "hook.test";
+
+    // act & assert
+    await assert.rejects(
+      requestHttpHook({
+        ...request(url),
+        proxyEnv: { HTTP_PROXY: proxy },
+        headers: { authorization: "secret" },
+        resolve: () => assert.fail("unexpected lookup"),
+      }),
+      { message: "Invalid HTTP hook proxy configuration" },
+    );
+  });
+}
 
 test("rejects a protocol other than HTTP or HTTPS", async () => {
   // arrange
