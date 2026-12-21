@@ -256,7 +256,7 @@ export interface SkillHookSession {
   readonly sessionStart: (
     event: SessionStartEvent,
     ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted"> & {
-      readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getBranch">;
+      readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getEntries">;
     },
   ) => Promise<void>;
 }
@@ -387,8 +387,9 @@ export function createSkillHookSession(
       },
     },
     async sessionStart(event, ctx) {
+      // Moving to another branch in /tree keeps the same session and its hook history.
       const entries: readonly SkillHooksEntry[] = skillHooksEntriesSinceBoundary(
-        ctx.sessionManager.getBranch(),
+        ctx.sessionManager.getEntries(),
       );
       starts.clear();
       if (event.reason !== "reload") {

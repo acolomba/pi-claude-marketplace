@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
 import {
@@ -159,20 +160,12 @@ describe("createSkillHookSession", () => {
   const RELOAD = { type: "session_start", reason: "reload" } as const;
 
   function replayContext(data: unknown, trusted = false) {
-    return {
-      ...context(trusted),
-      sessionManager: {
-        getBranch: () =>
-          (Array.isArray(data) ? data : [data]).map((entry: unknown) => ({
-            type: "custom" as const,
-            customType: "claude-skill-hooks",
-            id: "1",
-            timestamp: "2026-12-20",
-            parentId: null,
-            data: entry,
-          })),
-      },
-    };
+    const sessionManager = SessionManager.inMemory(CWD);
+    for (const entry of Array.isArray(data) ? data : [data]) {
+      sessionManager.appendCustomEntry("claude-skill-hooks", entry);
+    }
+
+    return { ...context(trusted), sessionManager };
   }
 
   function replayFixture(
@@ -448,6 +441,61 @@ describe("createSkillHookSession", () => {
   });
 
   const BOUNDARY = { kind: "boundary" };
+
+  function branchBefore(prior: readonly unknown[], change: unknown) {
+    const ctx = replayContext(prior);
+    const point = ctx.sessionManager.appendMessage({
+      role: "user",
+      content: "first",
+      timestamp: 1,
+    });
+    ctx.sessionManager.appendCustomEntry("claude-skill-hooks", change);
+    ctx.sessionManager.branch(point);
+    ctx.sessionManager.appendMessage({ role: "user", content: "again", timestamp: 2 });
+    return ctx;
+  }
+
+  for (const { title, prior, change, files, commands } of [
+    { title: "a spend", prior: [STARTED], change: SPENT, files: [USER_GUARD], commands: [] },
+    {
+      title: "a refused restart",
+      prior: [STARTED],
+      change: { ...DROP, skill: STARTED.skill },
+      files: [],
+      commands: [],
+    },
+    { title: "a resume", prior: [STARTED], change: BOUNDARY, files: [], commands: [] },
+    { title: "a start", prior: [], change: STARTED, files: [USER_GUARD], commands: ["guard-pre"] },
+  ]) {
+    test(`reload honors ${title} on another branch of the session`, async () => {
+      // arrange
+      const next = replayFixture();
+      const ctx = branchBefore(prior, change);
+
+      // act
+      await next.session.sessionStart(RELOAD, ctx);
+
+      // assert
+      assert.deepStrictEqual(
+        routedHooks(next.runtime).map((hook) => hook.command),
+        commands,
+      );
+      assert.deepStrictEqual(next.files, files);
+      assert.deepStrictEqual(next.entries, []);
+    });
+  }
+
+  test("resume closes a start on another branch of the session", async () => {
+    // arrange
+    const { session, entries } = replayFixture();
+    const ctx = branchBefore([], STARTED);
+
+    // act
+    await session.sessionStart({ type: "session_start", reason: "resume" }, ctx);
+
+    // assert
+    assert.deepStrictEqual(entries, [{ type: "claude-skill-hooks", data: BOUNDARY }]);
+  });
 
   for (const reason of ["startup", "new", "resume", "fork"] as const) {
     test(`${reason} closes prior starts without replaying them`, async () => {
