@@ -59,6 +59,58 @@ describe("isDeclaredEnabled", () => {
 });
 
 describe("loadConfig", () => {
+  for (const { role, config } of [
+    { role: "empty lists", config: { allowedHttpHookUrls: [], httpHookAllowedEnvVars: [] } },
+    {
+      role: "string lists as written",
+      config: {
+        allowedHttpHookUrls: ["https://Hooks.invalid/*", ""],
+        httpHookAllowedEnvVars: ["TOKEN", "TOKEN"],
+        future: true,
+      },
+    },
+  ]) {
+    test(`keeps HTTP hook settings with ${role}`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-http-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      await writeFile(filePath, JSON.stringify(config));
+
+      // act
+      const loaded = await loadConfig(filePath);
+
+      // assert
+      assert.deepStrictEqual(loaded, { status: "valid", filePath, config });
+    });
+  }
+
+  for (const key of ["allowedHttpHookUrls", "httpHookAllowedEnvVars"]) {
+    for (const { value, detail } of [
+      { value: null, detail: ": must be array" },
+      { value: "token", detail: ": must be array" },
+      { value: ["token", 1], detail: "/1: must be string" },
+    ]) {
+      test(`rejects the whole config when ${key} is ${JSON.stringify(value)}`, async (t) => {
+        // arrange
+        const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-invalid-http-"));
+        t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+        const filePath = path.join(scopeRoot, "claude-plugins.local.json");
+        await writeFile(filePath, JSON.stringify({ [key]: value }));
+
+        // act
+        const loaded = await loadConfig(filePath);
+
+        // assert
+        assert.deepStrictEqual(loaded, {
+          status: "invalid",
+          filePath,
+          error: `schema validation failed: /${key}${detail}`,
+        });
+      });
+    }
+  }
+
   test("accepts a complete version-1 config", async (t) => {
     // arrange
     const config = {

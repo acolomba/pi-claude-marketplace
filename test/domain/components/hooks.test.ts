@@ -294,6 +294,37 @@ test("parseHooksValue rejects a standard-file value that fails the hook schema",
   });
 });
 
+for (const { form, handler, reason } of [
+  {
+    form: "standard-file",
+    handler: { type: "http", url: "https://user:secret@[::bad::]/?token=canary" },
+    reason: "hooks.json failed schema validation: Stop.1.hooks.1: url must be a valid URL",
+  },
+  {
+    form: "named-file",
+    handler: { type: "http", url: 3 },
+    reason: "Stop.1.hooks.1: url must be a valid URL",
+  },
+  {
+    form: "inline",
+    handler: { type: "http" },
+    reason: ".Stop.1.hooks.1: url must be a valid URL",
+  },
+] as const) {
+  test(`parseHooksValue identifies the bad HTTP URL by location in the ${form} form`, () => {
+    // arrange
+    const events = {
+      Stop: [{ hooks: [] }, { hooks: [{ type: "command", command: "true" }, handler] }],
+    };
+
+    // act
+    const parsed = parseHooksValue(form === "inline" ? events : { hooks: events }, form);
+
+    // assert
+    assert.deepStrictEqual(parsed, { ok: false, reason });
+  });
+}
+
 test("HSRC-01: parseHooksValue reads a hooks key of an inline value as an event", () => {
   // arrange
   const value = { hooks: [], PreToolUse: [BASH_GROUP] };
