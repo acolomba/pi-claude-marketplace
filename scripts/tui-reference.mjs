@@ -2,7 +2,16 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -80,7 +89,7 @@ export async function withReference(run) {
 function seed(app, fixture) {
   app.markets = fixture.markets.map((market) => ({
     ...market,
-    source: path.join(process.env.HOME, "marketplaces", market.name),
+    source: path.join(fixture.marketRoot, market.name),
     auto: false,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));
@@ -96,8 +105,21 @@ function seed(app, fixture) {
     optionsUnset: [],
     ...plugin,
   }));
-  app.installations = new Map(fixture.installations);
-  app.declarations = new Map(fixture.declarations);
+  app.installations = new Map(
+    fixture.installations.map((record) => {
+      const plugin = app.plugins.find((p) => p.market === record.market && p.name === record.name);
+      assert.ok(plugin);
+      return [
+        record.name + "@" + record.market + ":" + record.scope,
+        {
+          ...plugin,
+          ...record,
+          installed: true,
+        },
+      ];
+    }),
+  );
+  app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
 }
 
 // Pi loads this entry only in the reference child. Resolve the renderer from
@@ -177,36 +199,73 @@ async function terminal(root, options, run) {
 }
 
 async function setup({ tui, sandbox }, fixture) {
+  async function command(line, result) {
+    const mark = tui.markOutput();
+    tui.sendLine("/claude:plugin " + line);
+    await tui.waitForScreen(() => tui.markOutput() > mark, 20_000, "fixture command");
+    await tui.waitForQuiet(300, 5000);
+    assert.ok(tui.screenLines().join("\n").includes(result), "Missing " + result + " for " + line);
+  }
+
+  const flags = (record) => " --scope " + record.scope + (record.local ? " --local" : "");
   for (const market of fixture.markets) {
     const folder = path.join(sandbox.home, "marketplaces", market.name);
-    const plugins = fixture.plugins.filter((plugin) => plugin.market === market.name);
+    const plugins = fixture.plugins.filter(
+      (plugin) => plugin.market === market.name && (!plugin.scope || plugin.scope === market.scope),
+    );
     await writeMarketplace(
       folder,
       market.name,
       plugins,
       path.join(folder, ".claude-plugin", "marketplace.json"),
     );
-    const mark = tui.markOutput();
-    tui.sendLine(`/claude:plugin marketplace add ${folder} --scope ${market.scope}`);
-    await tui.waitForTextAfter(`${market.name} [${market.scope}] (added)`, mark, 20_000);
-    await tui.waitForQuiet(150, 5000);
+    for (const plugin of plugins) {
+      if (plugin.components?.some((component) => component.kind === "MCP servers")) {
+        const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
+        await writeFile(
+          path.join(folder, "plugins", plugin.name, ".mcp.json"),
+          stubMcpFileText({ plugin: plugin.name, server: "stub" }),
+        );
+      }
+    }
+
+    if (market.name === "extras" && plugins.some((p) => p.name === "app")) {
+      const base = path.join(folder, "plugins/app/skills");
+      await rename(path.join(base, "app-skill"), path.join(base, "extras-skill"));
+      await writeFile(
+        path.join(base, "extras-skill/SKILL.md"),
+        "---\nname: extras-skill\ndescription: A separate skill.\n---\nApp.\n",
+      );
+    }
+
+    await command("marketplace add " + folder + flags(market), "(added)");
+  }
+
+  for (const record of fixture.installations) {
+    const target = record.name + "@" + record.market + flags(record);
+    await command("install " + target, "(installed)");
+    if (!record.enabled) {
+      await command("disable " + target, "(disabled)");
+    }
   }
 }
 
 export function withPair(source, fixture, options, run) {
   assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
-  return temporary(path.join(source.root, "expected-"), async (root) => {
-    await writeFile(path.join(root, "fixture.json"), JSON.stringify(fixture));
-    return terminal(root, { ...options, reference: "browser" }, (expected) =>
-      temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
+  return temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
+    temporary(path.join(source.root, "expected-"), async (root) => {
+      // The source label is fixture data. Only production reads that directory.
+      const marketRoot = path.join(actualRoot, "home", "marketplaces");
+      await writeFile(path.join(root, "fixture.json"), JSON.stringify({ ...fixture, marketRoot }));
+      return terminal(root, { ...options, reference: "browser" }, (expected) =>
         terminal(actualRoot, options, async (actual) => {
           assert.notEqual(expected.sandbox.home, actual.sandbox.home);
           await setup(actual, fixture);
           return run({ expected, actual });
         }),
-      ),
-    );
-  });
+      );
+    }),
+  );
 }
 
 async function probe(source, scenario, context) {
