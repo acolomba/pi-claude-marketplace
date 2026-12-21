@@ -116,6 +116,7 @@ export function checkRemovalForm(lines, { focus, prune }, phase) {
     ],
     "unexpected target",
   );
+  return lines.find((line) => line.startsWith("  ❯ ")).slice(4);
 }
 
 export function seed(app, fixture) {

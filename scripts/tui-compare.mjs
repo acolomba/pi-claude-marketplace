@@ -952,8 +952,7 @@ async function removalStops(folder, scenario, index, pair, host, original, repor
   report.removal = { index, decision, due: 5, defaultPrune: true, stagedPrune: false, stops };
   for (const [n, step] of removalPath.entries()) {
     const lines = frame.raw.rows.map(rowText);
-    checkRemovalForm(lines, step, scenario.phase);
-    const control = lines[6 + step.focus].slice(4);
+    const control = checkRemovalForm(lines, step, scenario.phase);
     if (!step.text) {
       report.removal.destination = control;
       return frame;
@@ -1638,7 +1637,14 @@ if (mode === "--negative") {
       "",
       "",
     ];
-    checkRemovalForm(form, removalPath[1], 1);
+    for (const rows of [form, form.toSpliced(4, 0, "")]) {
+      assert.equal(checkRemovalForm(rows, removalPath[1], 1), "[x] Prune unused dependencies");
+    }
+
+    assert.deepEqual(
+      removalPath.map((step) => step.text),
+      ["\x1b[B", " ", "\x1b[B", undefined],
+    );
     assert.throws(() => checkRemovalForm(form, removalPath[0], 1), /unexpected target/);
     assert.throws(() => checkRemovalForm(form, removalPath[2], 1), /unexpected target/);
     assert.throws(
