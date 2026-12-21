@@ -206,6 +206,9 @@ function materializableFields(
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
+    ...(partial.skillHttpHookHosts !== undefined && {
+      skillHttpHookHosts: partial.skillHttpHookHosts,
+    }),
     ...(partial.hooksDeclaredEvents !== undefined && {
       hooksDeclaredEvents: partial.hooksDeclaredEvents,
     }),
