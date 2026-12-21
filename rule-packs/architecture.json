@@ -112,11 +112,30 @@
       "specifiers": [
         "node:dns",
         "dns",
+        "node:dns/promises",
+        "dns/promises",
         "node:http",
         "node:https",
         "http",
         "https",
-        "node:net",
+        "node:net"
+      ],
+      "files": ["extensions/pi-claude-marketplace/**"],
+      "exclude": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
+      "message": "IL-4 / NFR-5 / D-RG11-03: only platform/http-hook-request.ts can import HTTP, HTTPS, DNS and types from node:net."
+    },
+    {
+      "id": "http-hook-net-types-only",
+      "kind": "banned-import",
+      "specifiers": ["node:net"],
+      "ignoreTypeOnly": true,
+      "files": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
+      "message": "D-RG11-03: use import type for node:net. Send HTTP hooks through node:http or node:https."
+    },
+    {
+      "id": "no-other-network-modules",
+      "kind": "banned-import",
+      "specifiers": [
         "net",
         "node:tls",
         "tls",
@@ -127,8 +146,7 @@
         "undici"
       ],
       "files": ["extensions/pi-claude-marketplace/**"],
-      "exclude": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
-      "message": "IL-4 / NFR-5 / D-RG11-03: only platform/http-hook-request.ts may use Node network modules to send an HTTP hook. Git traffic goes through platform/git.ts and the subprocesses platform/git-process.ts starts. Only platform/hosted-manifest-fetch.ts downloads a hosted marketplace catalog."
+      "message": "IL-4 / NFR-5 / D-RG11-03: the extension cannot import TCP, TLS, datagram, HTTP/2 or Undici clients."
     },
     {
       "id": "fetch-chokepoint",
