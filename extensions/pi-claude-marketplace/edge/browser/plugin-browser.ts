@@ -144,6 +144,22 @@ function cut(value: string, width: number): string {
   return truncateToWidth(value, width, "…");
 }
 
+// Only controls and feedback may start a row with these marks.
+function safeProse(line: string): string {
+  return /^[\s\p{Cf}]*[❯✓⊘]/u.test(line) ? "│ " + line : line;
+}
+
+function proseRows(text: string, width: number): string[] {
+  return wrapTextWithAnsi(text, width).flatMap((line) => {
+    const quoted = safeProse(line);
+    if (quoted !== line && visibleWidth(quoted) > width) {
+      return wrapTextWithAnsi(line, width - 2).map(safeProse);
+    }
+
+    return [quoted];
+  });
+}
+
 function same(a: PluginEntry, b: PluginEntry): boolean {
   return a.name === b.name && a.marketplace === b.marketplace;
 }
@@ -875,32 +891,39 @@ export class PluginBrowser {
 
     fields.push(["Version", p.version ?? "unknown"]);
     const description = clean(info.description ?? p.description ?? "");
+    const summary = kinds(info).join(", ");
+    const width = this.width - 3;
+    const body = description ? proseRows(description, width) : [];
     const room = space - this.items.length - 1;
-    const packed = p.installed && description && room < 8;
+    const least = Number(!!description) + Number(!!summary);
+    const packed = p.installed && description && room < fields.length + least + 2;
     const lines = packed
       ? [this.packed(fields, 0, 3), this.packed(fields, 1, 2)]
       : this.fields(fields);
-    if (description) {
-      if (!packed) {
-        lines.push("");
-      }
-
-      lines.push(...wrapTextWithAnsi(description, this.width - 3).map((line) => "  " + line));
+    if (!packed && least && room - lines.length > least) {
+      lines.push("");
     }
 
-    const summary = kinds(info).join(", ");
-    if (summary) {
-      if (!packed && room > lines.length + 1) {
-        lines.push("");
-      }
+    const gap = !packed && least === 2 && room - lines.length > least;
+    const limit = room - lines.length - Number(!!summary) - Number(gap);
+    if (body.length > limit) {
+      const remainder = body.splice(limit - 1);
+      body.push(cut(remainder.join(" "), width));
+    }
 
+    lines.push(...body.map((line) => "  " + line));
+    if (gap) {
+      lines.push("");
+    }
+
+    if (summary) {
       lines.push("  " + (p.installed ? "Installed components: " : "Components: ") + summary);
     }
 
-    return [...lines.slice(0, space - this.items.length - 1), ""];
+    return [...lines, ""];
   }
   private installInfo(lines: string[], room: number): string[] {
-    const all = lines.flatMap((line) => wrapTextWithAnsi(clean(line), this.width - 7));
+    const all = lines.flatMap((line) => proseRows(clean(line), this.width - 7));
     this.documentEnd = Math.max(0, all.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
@@ -996,7 +1019,7 @@ export class PluginBrowser {
     return this.document(lines, room);
   }
   private document(lines: string[], room: number): string[] {
-    const rows = lines.flatMap((line) => wrapTextWithAnsi(line, this.width - 9));
+    const rows = lines.flatMap((line) => proseRows(line, this.width - 9));
     this.documentEnd = Math.max(0, rows.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
@@ -1094,7 +1117,7 @@ export class PluginBrowser {
     }
 
     if (item.description) {
-      lines.push("      " + this.muted(cut(item.description, this.width - 11)));
+      lines.push("      " + this.muted(cut(safeProse(item.description), this.width - 11)));
     }
 
     return lines;

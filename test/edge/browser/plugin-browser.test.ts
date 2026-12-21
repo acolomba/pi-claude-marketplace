@@ -707,6 +707,45 @@ test("preserves the action result on an unrelated terminal report", async () => 
   assert.equal(rows, detail);
 });
 
+test("quotes a marker after controls and wraps the extra cells without losing text", async () => {
+  // arrange
+  const description = "\u202e\t✓ " + "界".repeat(24) + "a";
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const list = view.screen();
+  const detail = await view.press(enter);
+  const form = await view.press(enter);
+  const info = await view.press(escape, end, enter);
+
+  // assert
+  assert.match(stripVTControlCharacters(list), /│ ✓ 界+…/u);
+  assert.ok(detail.includes("│ ✓ " + "界".repeat(24) + "a"));
+  assert.ok(form.includes("│ ✓ " + "界".repeat(24) + "a"));
+  assert.ok(info.includes("│ ✓ " + "界".repeat(23) + "\n界a"));
+});
+
+test("keeps the component summary below a visibly clipped description", async () => {
+  // arrange
+  const description = "東京 é ".repeat(70) + "finish";
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const detail = await view.press(enter);
+  const info = await view.press(end, enter, end);
+
+  // assert
+  assert.match(
+    stripVTControlCharacters(detail),
+    /…\nComponents: Skills, MCP servers\n❯ Install\nInfo/u,
+  );
+  assert.match(info, /finish/u);
+});
+
 test("keeps long grapheme clusters intact and leaves the action gutter empty", async () => {
   // arrange
   const description = "東京 é 👩‍💻 ".repeat(32);
