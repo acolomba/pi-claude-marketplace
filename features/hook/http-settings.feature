@@ -347,6 +347,29 @@ Feature: Hook HTTP settings
         | method | path and query | headers                                                                                                                                                                                                                                        | body                                                                                                                                                                                                   |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["text/plain"],"user-agent":["local-hook"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic Zml4dHVyZTpwcml2YXRl"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker # café"},"tool_use_id":"{tool use 1}"} |
 
+    Scenario: A refusal hides credentials after an extra slash in the URL
+      Given pi runs with the scripted model
+      Given the published plugin "demo" of the marketplace "fixtures" checks bash with an extra slash before the credentials "fixture:private"
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the user scope's local config lists the http hook pattern "{http hook server}/other"
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the user sees this http hook refusal:
+        """
+        PreToolUse:Bash hook error: HTTP hook blocked: {http hook server}/Check does not match any pattern in allowedHttpHookUrls
+        """
+      Then the project file "marker" has the text "" after a tool hook
+      Then the http hook server has received no requests
+      Then the http hook turn reveals none of these values:
+        | value    |
+        | fixture: |
+        | private  |
+
     Scenario: A refusal shows the path and hides the credentials, query, fragment and headers
       Given pi runs with the scripted model
       Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with user "fixture" and password "private":

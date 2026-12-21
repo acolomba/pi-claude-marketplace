@@ -47,6 +47,11 @@ describe("hookDisplayName", () => {
       decl: { type: "http", url: "https://name:pass@hooks.example/api/guard?trace=hidden#private" },
       expected: "https://hooks.example/api/guard",
     },
+    {
+      name: "the path without credentials after an extra slash",
+      decl: { type: "http", url: "http:///alice:pw@localhost/$&" },
+      expected: "http://localhost/$&",
+    },
     { name: "a missing URL", decl: { type: "http" }, expected: "[redacted URL]" },
     { name: "an empty URL", decl: { type: "http", url: "" }, expected: "[redacted URL]" },
     {

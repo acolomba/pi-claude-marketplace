@@ -138,6 +138,19 @@ Given(
   },
 );
 
+Given(
+  "the published plugin {string} of the marketplace {string} checks bash with an extra slash before the credentials {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, credentials: string) {
+    assert.ok(this.httpHookServer);
+    const origin = new URL(this.httpHookServer.origin);
+    const url = `http:///${credentials}@${origin.host}/Check`;
+    assert.strictEqual(new URL(url).origin, origin.origin);
+    await publishRecordingHooks(this.requirePublished(name), plugin, [
+      { name: "check", event: "PreToolUse", matcher: "Bash", type: "http", url },
+    ]);
+  },
+);
+
 Then("pi attempts no nonlocal requests", async function (this: ScenarioWorld) {
   await assertInterceptorReady(this);
 });
