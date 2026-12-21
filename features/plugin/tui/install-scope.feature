@@ -13,7 +13,7 @@ Feature: Plugin TUI install scope
     Given the browser terminal loads the plugin registry probe
     When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Up Left" in the plugin browser
+    When the user presses "Enter Enter Home Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -27,7 +27,7 @@ Feature: Plugin TUI install scope
       Configuration: (x) Base  ( ) Local
       Install
       """
-    When the user presses "Down Down Enter Escape" in the plugin browser
+    When the user presses "End Enter Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. See Installed.
@@ -68,14 +68,14 @@ Feature: Plugin TUI install scope
       Configuration: (x) Base  ( ) Local
       ❯ Install
       """
-    When the user presses "Up Up Right" in the plugin browser
+    When the user presses "Home Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
       ○ app@tools
       Status: available · Version: 2.0.0
-      Commands · supported
       Skills · supported
+      Commands · supported
       Project app.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -97,7 +97,7 @@ Feature: Plugin TUI install scope
       Configuration: (x) Base  ( ) Local
       Install
       """
-    When the user presses "Right Down Down Enter" in the plugin browser
+    When the user presses "Right End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -105,11 +105,11 @@ Feature: Plugin TUI install scope
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Commands, Skills
       Project app.
+      Installed components: Skills, Commands
       Disable plugin
       Uninstall
-      Install in User
+      Install in User scope
       ❯ Info
       ✓ Installed app.
       Run /reload after closing.
@@ -131,7 +131,7 @@ Feature: Plugin TUI install scope
     Given the config and installation record bytes of the user scope are remembered
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Left" in the plugin browser
+    When the user presses "Enter Enter Home Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -173,7 +173,7 @@ Feature: Plugin TUI install scope
     Given the browser terminal loads the plugin registry probe
     When the user installs "app@tools" version "1.0.0" in the <second> scope in "<config>" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Down Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -220,6 +220,6 @@ Feature: Plugin TUI install scope
     Examples:
       | first | flag | original | target | keys | destination | project | user | second | config |
       | user | | user | Project (this repository) | Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.json |
-      | user | --local | user (Local) | Project (this repository) | Up Right Down Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.local.json |
-      | project | | project | User (all projects) | Up Right Down Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.local.json |
+      | user | --local | user (Local) | Project (this repository) | Home Right End Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.local.json |
+      | project | | project | User (all projects) | Home Right End Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.local.json |
       | project | --local | project (Local) | User (all projects) | Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.json |

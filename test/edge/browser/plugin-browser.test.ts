@@ -69,7 +69,7 @@ function outcome(changes: Partial<BrowserResult> = {}): BrowserResult {
       name: "fmt",
       status: "available",
       componentsResolved: true,
-      components: { skills: ["format"], mcp: [{ name: "tools" }], agents: [] },
+      components: { mcp: [{ name: "tools" }], skills: ["format"], agents: [] },
     },
     ...changes,
   };

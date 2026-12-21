@@ -146,7 +146,7 @@ function route(id, fixture, sequence, productionOnly) {
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
 const inspectBoth = "X I Enter Back Down Enter Back";
-const chooseLocal = "Up Right Down ";
+const chooseLocal = "Home Right End ";
 const result = "Enter Back I Exit";
 const wide = "東京 e\u0301 👩‍💻";
 const clipped = ["a", "b"].map((end) => ({
@@ -159,7 +159,8 @@ function targets(scope) {
   const fixture = catalog([tools(scope)]);
   return ["base", "local"].flatMap((layer) => {
     const local = layer === "local";
-    const select = local ? chooseLocal : "";
+    const choose = scope === user ? "Home Down Right End " : chooseLocal;
+    const select = local ? choose : "";
     const secondLocal = scope === user ? local : !local;
     const key = scope + "-" + layer;
     return [
@@ -167,12 +168,12 @@ function targets(scope) {
       route(
         "I7-" + key,
         catalog(both, [app], [held(scope, local)]),
-        "X I Enter Down Down Enter " + (secondLocal ? chooseLocal : "") + "Enter Back Exit",
+        "X I Enter End Up Enter " + (secondLocal ? chooseLocal : "") + "Enter Back Exit",
       ),
       route(
         "I8-" + key,
         fixture,
-        "B Enter Enter " + (local ? "" : chooseLocal) + "Enter Back Exit",
+        "B Enter Enter " + (local ? "" : choose) + "Enter Back Exit",
         "Pending override precedence and original " + key + " bytes",
       ),
       route(
@@ -242,11 +243,11 @@ cases.push(
   route("C7-wide", catalog([tools(user)], [{ ...app, description: wide }]), "B Enter Back Exit"),
   ...targets(user),
   ...targets(project),
-  route("I3", personal, form + " Up Up Left Down Down Enter Back Exit"),
+  route("I3", personal, form + " Home Left End Enter Back Exit"),
   route(
     "I4",
     personal,
-    "B Enter Enter Up Up Right Left Right Down Down Enter Back Exit",
+    "B Enter Enter Home Right Left Right End Enter Back Exit",
     "Offer replacement between conflicting sources",
   ),
   route(
@@ -264,7 +265,7 @@ cases.push(
         { ...app, scope: user },
       ],
     ),
-    form + " Up Right Left Up Right Left Right Down Enter Back Exit",
+    form + " Home Down Right Left Up Right Left Right End Enter Back Exit",
   ),
   route("I6-local", catalog([tools(user, true)]), form + " Enter Back Exit"),
   route(
@@ -296,7 +297,7 @@ cases.push(
   route(
     "R5-local",
     repository,
-    form + " Up Right Down",
+    form + " Home Right End",
     "Competing Base writer and Local declaration",
   ),
   route("R5-base", repository, form, "Competing Local writer and Base declaration"),
@@ -310,7 +311,7 @@ cases.push(
     "X I Enter",
     "Competing disable and no-op",
   ),
-  route("K1", half, form + " Up Right " + cancel),
+  route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),
   small(60, 19),

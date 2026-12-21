@@ -151,6 +151,7 @@ function kinds(info: PluginInfoRow): string[] {
   return info.componentsResolved
     ? Object.entries(info.components)
         .filter(([, values]) => values.length)
+        .sort(([a], [b]) => Number(b === "skills") - Number(a === "skills"))
         .map(([key]) => (key === "mcp" ? "MCP servers" : caption(key)))
     : [];
 }

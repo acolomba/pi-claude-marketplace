@@ -418,15 +418,28 @@ function expandOffer(frame, line, context, changes) {
   });
 }
 
+function checkOfferSource(id, rows, description) {
+  if (id === "C6") {
+    assert.equal(rowText(description), "  東京 e\u0301 👩‍💻");
+  } else {
+    assert.equal(rowText(rows[6]), "    Skills · supported");
+    if (rows.length === 21) {
+      assert.equal(rowText(rows[7]), "    MCP servers · supported");
+    }
+  }
+}
+
 function revealLongOffer(frame, context, changes) {
   const rows = frame.rows;
   if (
-    context.id !== "C6" ||
+    !["C6", "I10"].includes(context.id) ||
     context.phase >= 4 ||
-    frame.columns !== 60 ||
-    rows.length !== 20 ||
-    rowText(rows[17]) !== "  Info 1\u20133 of 5" ||
-    rowText(rows[7]) !== "    ⚠ Plugins can run code on your computer." ||
+    !(
+      (frame.columns === 60 && rows.length === 20) ||
+      (context.id === "I10" && frame.columns === 61 && rows.length === 21)
+    ) ||
+    rowText(rows.at(-3)) !== "  Info 1\u2013" + String(rows.length - 17) + " of 5" ||
+    rowText(rows.at(-13)) !== "    ⚠ Plugins can run code on your computer." ||
     !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
     !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
   ) {
@@ -434,17 +447,27 @@ function revealLongOffer(frame, context, changes) {
   }
 
   const description = context.description;
-  assert.equal(rowText(description), "  東京 e\u0301 👩‍💻");
-  const [first, second] = rows.splice(14, 2);
+  checkOfferSource(context.id, rows, description);
+  const [first, second] = rows.splice(rows.length - 6, 2);
   assert.equal(rowText(first) + rowText(second), "");
   const support = structuredClone(first);
-  for (const [i, c] of [..."    Skills · supported"].entries()) {
+  const label = context.id === "C6" ? "    Skills · supported" : "    MCP servers · supported";
+  for (const [i, c] of [...label].entries()) {
     support.cells[i] = [c, ...blank.slice(1)];
   }
 
-  const text = { ...description, cells: [blank, blank, ...description.cells.slice(0, -2)] };
-  rows.splice(7, 0, support, text);
-  const [range] = rows.splice(17, 1, first);
+  const text = structuredClone(second);
+  if (context.id === "C6") {
+    text.cells = [blank, blank, ...description.cells.slice(0, -2)];
+  } else {
+    for (const [i, c] of [..."    No description provided."].entries()) {
+      text.cells[i] = [c, ...blank.slice(1)];
+    }
+  }
+
+  const inserted = frame.columns === 60 ? [support, text] : [text, second];
+  rows.splice(frame.columns === 60 ? 7 : 8, 0, ...inserted);
+  const [range] = rows.splice(rows.length - 3, 1, first);
   const hint = applyControl(
     frame,
     { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
@@ -457,11 +480,11 @@ function revealLongOffer(frame, context, changes) {
       decision,
       due: 4,
       control: "Partial and Map model (long offer)",
-      row: 8,
-      through: 16,
+      row: frame.columns === 60 ? 8 : 9,
+      through: rows.length - 4,
       shiftRows: 2,
       removed: range,
-      inserted: [support, text],
+      inserted,
     },
     hint,
   );
@@ -524,7 +547,9 @@ function spaceAboveWarning(frame, context, changes) {
     ((frame.columns === 60 && frame.rows.length === 20) ||
       (frame.columns === 61 &&
         frame.rows.length === 21 &&
-        rowText(frame.rows[11]) === "    Scope: ( ) Project (this repository)")) &&
+        /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
+          rowText(frame.rows[11]),
+        ))) &&
     rowText(frame.rows[8]) === "    ⚠ Plugins can run code on your computer." &&
     changes.some(({ control }) => control === "[ ] Map model (Claude to Pi)") &&
     changes.some(({ control }) => control === "[ ] Partial (omit unsupported components)")
@@ -648,7 +673,7 @@ function stageDetails(frame, context, changes) {
     context.phase < 5 &&
     /^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
     changes.some((c) => c.control === "Reinstall") &&
-    rows.some((row) => /^ {4}Install in (User|Project) scope$/.test(rowText(row)))
+    rows.some((row) => /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u.test(rowText(row)))
   ) {
     const [free] = rows.splice(15, 1);
     assert.equal(rowText(free), "");
@@ -1063,10 +1088,10 @@ const lengths = {
   "C7-controls": 4,
   "C7-wide": 4,
   I1: 12,
-  I3: 11,
-  I4: 13,
+  I3: 9,
+  I4: 11,
   I5: 9,
-  I6: 14,
+  I6: 15,
   "I6-local": 6,
   I10: 6,
   R1: 12,
@@ -1100,8 +1125,8 @@ const lengths = {
   "M3-confirm": 10,
 };
 for (const [target, install, second, pending] of [
-  ["user-base", 7, 9, 9],
-  ["user-local", 10, 12, 6],
+  ["user-base", 7, 9, 10],
+  ["user-local", 11, 12, 6],
   ["project-base", 7, 12, 9],
   ["project-local", 10, 9, 6],
 ]) {

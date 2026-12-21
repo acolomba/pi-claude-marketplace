@@ -50,9 +50,9 @@ Feature: Plugin TUI install configuration
     Examples:
       | scope | targets | keys | config |
       | user | ( ) Project (this repository)  (x) User (all projects) | Enter | claude-plugins.json |
-      | user | ( ) Project (this repository)  (x) User (all projects) | Up Right Down Enter | claude-plugins.local.json |
+      | user | ( ) Project (this repository)  (x) User (all projects) | Home Down Right End Enter | claude-plugins.local.json |
       | project | Project (this repository) | Enter | claude-plugins.json |
-      | project | Project (this repository) | Up Right Down Enter | claude-plugins.local.json |
+      | project | Project (this repository) | Home Right End Enter | claude-plugins.local.json |
 
   Scenario: A scope change restores the preferred configuration
     Given the marketplace "tools" is published as a dir source
@@ -67,7 +67,7 @@ Feature: Plugin TUI install configuration
     Given the browser terminal loads the plugin registry probe
     When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.local.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Right Left Up Right" in the plugin browser
+    When the user presses "Enter Enter Home Down Right Left Up Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -95,7 +95,7 @@ Feature: Plugin TUI install configuration
       Configuration: (x) Base  ( ) Local
       Install
       """
-    When the user presses "Right Down Enter Escape Escape" in the plugin browser
+    When the user presses "Right End Enter Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the "claude-plugins.local.json" file of the project scope declares these plugins:
       | id        |
@@ -166,9 +166,9 @@ Feature: Plugin TUI install configuration
 
     Examples:
       | scope | old | keys | original | config |
-      | user | base | Up Right Down Enter | claude-plugins.json | claude-plugins.local.json |
+      | user | base | Home Down Right End Enter | claude-plugins.json | claude-plugins.local.json |
       | user | local | Enter | claude-plugins.local.json | claude-plugins.json |
-      | project | base | Up Right Down Enter | claude-plugins.json | claude-plugins.local.json |
+      | project | base | Home Right End Enter | claude-plugins.json | claude-plugins.local.json |
       | project | local | Enter | claude-plugins.local.json | claude-plugins.json |
 
   Scenario Outline: An unreadable configuration prevents an install
@@ -221,7 +221,7 @@ Feature: Plugin TUI install configuration
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Right Down" in the plugin browser
+    When the user presses "Enter Enter Home Right End" in the plugin browser
     When the user confirms while the configuration read is pending
     When the user has run "/claude:plugin install app@tools --scope project"
     When both scopes' declarations and staged files are remembered

@@ -255,7 +255,7 @@ Feature: Plugin TUI install
     Given the config and installation record bytes of the project scope are remembered
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Right Escape" in the plugin browser
+    When the user presses "Enter Enter Home Right Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ lint
@@ -286,7 +286,49 @@ Feature: Plugin TUI install
     Given the browser terminal uses the active mcp implementation
     When the user installs "app@tools" version "1.0.0" in the user scope in "claude-plugins.json" in a separate home
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Enter Escape Escape" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills, MCP servers
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      MCP servers · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        user
+      Version:      1.0.0
+      Installed components: Skills, MCP servers
+      Disable plugin
+      Uninstall
+      Install in Project scope
+      ❯ Info
+      ✓ Installed app.
+      Run /reload after closing.
+      """
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the browser saves the stub server for the active mcp implementation
     Then the browser and typed installations match before and after reload
