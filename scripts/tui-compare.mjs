@@ -361,7 +361,7 @@ function stageLocal(frame, context, changes) {
   }
 
   for (const [line, row] of frame.rows.entries()) {
-    if (/^ {2}[❯ ] \[ \] ○ (formatter|lint)/u.test(rowText(row))) {
+    if (/^ {2}[❯ ] \[ \] ○ (formatter|lint|app)/u.test(rowText(row))) {
       const change = applyControl(
         frame,
         { due: 4, label: "Selection checkbox", find: "[ ] ", before: "○ ", line },
@@ -420,12 +420,12 @@ function staged(expected, context) {
   const frame = structuredClone(expected);
   const changes = [];
   if (
-    ["E1", "I1"].includes(context.id) &&
+    ["E1", "E2", "I1", "E5", "K3"].includes(context.id) &&
     frame.columns >= 60 &&
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
-    if (context.id === "I1") {
+    if (context.id !== "E1") {
       stageLocal(frame, context, changes);
     } else {
       stageEmpty(frame, context, changes);
@@ -505,9 +505,7 @@ function normalize(record, host, step) {
 
 async function hostFrames(tui, scenario) {
   const frames = new Map();
-  const sizes = scenario.events.filter(
-    (event) => event.columns && (event.columns < 60 || event.rows < 20),
-  );
+  const sizes = scenario.events.filter((event) => event.columns);
   for (const size of [...sizes, scenario]) {
     const shot = await tui.snapshot();
     if (sizeKey(shot) !== sizeKey(size)) {
@@ -676,7 +674,7 @@ async function currentPhase() {
 }
 
 async function runCases(root, source, id) {
-  for (const required of ["E1", "I1"]) {
+  for (const required of ["E1", "E2", "I1"]) {
     assert.equal(cases.filter((scenario) => scenario.id === required).length, 1, required);
   }
 

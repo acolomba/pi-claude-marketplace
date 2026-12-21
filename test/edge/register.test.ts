@@ -2513,43 +2513,57 @@ describe("registerClaudePluginCommand", () => {
     const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
     const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
     const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
-    const picker = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+    type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+    let open!: (factory: Factory) => void;
+    let close!: () => void;
+    const opened = new Promise<Factory>((resolve) => {
+      open = resolve;
+    });
+    const closed = new Promise<null>((resolve) => {
+      close = () => {
+        resolve(null);
+      };
+    });
+    const picker = It.matches<Factory>((factory) => {
+      open(factory);
+      return true;
+    });
     when(() => ctx.mode)
       .thenReturn("tui")
       .times(3);
     when(() => ctx.cwd)
       .thenReturn(cwd)
-      .times(3);
+      .times(2);
     when(() => ctx.ui).thenReturn(ui);
-    when(() => ui.custom(picker)).thenResolve(null);
+    when(() =>
+      ui.custom(picker, {
+        overlay: true,
+        overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+      }),
+    ).thenReturn(closed);
 
     // act
-    await registration.handler("browse", ctx);
-    const openPicker = picker.value;
-    assert.ok(openPicker !== undefined);
-    const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
-    // The picker asks for one render when it starts to load the rows and for
-    // another when it has them.
-    await new Promise<void>((resolve) => {
-      let renders = 0;
-      const requestRender = (): void => {
-        renders += 1;
-        if (renders === 2) {
-          resolve();
-        }
-      };
-
-      const browser = openPicker(
-        { requestRender } as Parameters<typeof openPicker>[0],
-        theme as unknown as Parameters<typeof openPicker>[1],
-        {} as unknown as Parameters<typeof openPicker>[2],
-        () => {},
-      );
-      assert.ok(!(browser instanceof Promise));
-      browser.handleInput?.("\r");
-    });
+    const command = registration.handler("browse", ctx);
+    const openPicker = await opened;
+    const theme = {
+      fg: (_color: string, text: string) => text,
+      bold: (text: string) => text,
+      inverse: (text: string) => text,
+    };
+    const browser = await openPicker(
+      { terminal: { columns: 100, rows: 32 }, requestRender: () => undefined } as Parameters<
+        typeof openPicker
+      >[0],
+      theme as unknown as Parameters<typeof openPicker>[1],
+      {} as unknown as Parameters<typeof openPicker>[2],
+      close,
+    );
+    const offers = browser.render(100);
+    browser.handleInput?.("\x1b");
+    await command;
 
     // assert
+    assert.equal(offers[4], "  ❯ ○ plain (available)  @facts-mp  [project]");
     assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
     verify(ctx);
     verify(ui);

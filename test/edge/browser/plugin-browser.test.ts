@@ -1,878 +1,735 @@
-// Unit tests for the PluginBrowser SelectList picker.
-//
-// Drives the browser with raw terminal bytes ("\r" = enter, "\x1b" = esc,
-// "\x1b[A"/"\x1b[B" = up/down -- the same sequences matchesKey recognizes)
-// and asserts render output + onSelect/onCancel transitions. A mock
-// pluginLoader injects canned PluginNotificationMessage rows so no
-// orchestrator/disk/network surface is exercised.
-
+/** @fileoverview Drives the public Pi component with scoped catalog snapshots. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { stripVTControlCharacters } from "node:util";
+
+import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
   PluginBrowser,
+  type BrowserResult,
   type MarketplaceEntry,
   type PickerResult,
+  type PluginEntry,
+  type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 
-import type { Theme } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type { PluginNotificationMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+const enter = "\r",
+  escape = "\x1b",
+  right = "\x1b[C",
+  left = "\x1b[D",
+  up = "\x1b[A",
+  down = "\x1b[B",
+  end = "\x1b[F",
+  home = "\x1b[H",
+  pageDown = "\x1b[6~",
+  pageUp = "\x1b[5~";
 
-// ─── fixtures ──────────────────────────────────────────────────────────────
-
-const ENTER = "\r";
-const ESC = "\x1b";
-const DOWN = "\x1b[B";
-
-/**
- * Identity theme: every fg/bg/bold call returns its text unchanged so render
- * output is plain ASCII and substring assertions are trivial. Cast through
- * `unknown` because the real `Theme` interface has many more members the
- * browser never touches.
- */
-function identityTheme(): Theme {
+function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
-    fg: (_color: string, text: string) => text,
-    bg: (_color: string, text: string) => text,
-    bold: (text: string) => text,
-  } as unknown as Theme;
-}
-
-function noopTui(): { requestRender(): void } {
-  return {
-    requestRender(): void {
-      // No case in this suite asserts a render-request count.
-    },
+    name: "fmt",
+    marketplace: "tools",
+    version: "1",
+    description: "Code formatter",
+    status: "available",
+    installed: false,
+    scope: "project",
+    layer: "",
+    ...overrides,
   };
 }
 
-const marketplaces: readonly MarketplaceEntry[] = [
-  {
-    name: "official",
-    scope: "user",
-    pluginCount: 5,
-    installedCount: 0,
-    source: "github:anthropics/claude-plugins-official",
-  },
-  {
-    name: "team-plugins",
+function installed(overrides: Partial<PluginEntry> = {}) {
+  return plugin({ installed: true, status: "installed", ...overrides });
+}
+
+function market(
+  plugins: PluginEntry[] = [plugin()],
+  overrides: Partial<MarketplaceEntry> = {},
+): MarketplaceEntry {
+  return {
+    name: "tools",
     scope: "project",
-    pluginCount: 0,
-    installedCount: 0,
-    source: "github:your-org/team-plugins",
-  },
-];
-
-const officialPlugins: readonly PluginNotificationMessage[] = [
-  {
-    status: "installed",
-    name: "installed-plug",
-    dependencies: [],
-    severity: "info",
-    needsReload: false,
-    version: "1.2.0",
-  },
-  { status: "available", name: "avail-plug" },
-  { status: "unavailable", name: "unavail-plug", reasons: [] },
-  { status: "disabled", name: "disabled-plug", severity: "info", needsReload: false },
-  { status: "upgradable", name: "upgradable-plug", reasons: [], version: "2.0.0" },
-];
-
-/** Flush pending microtasks so the browser's async pluginLoader resolves. */
-function flush(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+    source: "/tools",
+    pluginCount: plugins.length,
+    installedCount: plugins.filter((p) => p.installed).length,
+    plugins,
+    layer: "",
+    ...overrides,
+  };
 }
 
-function makeBrowser(
-  onSelect: (result: PickerResult) => void,
-  onCancel: () => void,
-): PluginBrowser {
-  return new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces,
-    pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
-      if (mp.name === "official") {
-        return Promise.resolve(officialPlugins);
-      }
-
-      return Promise.resolve([]);
+function outcome(changes: Partial<BrowserResult> = {}): BrowserResult {
+  return {
+    success: true,
+    reload: true,
+    text: "Done",
+    info: {
+      name: "fmt",
+      status: "available",
+      componentsResolved: true,
+      components: { skills: ["format"], mcp: [{ name: "tools" }], agents: [] },
     },
-    onSelect,
-    onCancel,
+    ...changes,
+  };
+}
+
+function delayedCommand() {
+  let resolve!: (outcome: BrowserResult) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<BrowserResult>((done, fail) => {
+    resolve = done;
+    reject = fail;
   });
+  return { promise, resolve, reject };
 }
 
-function rendered(browser: PluginBrowser, width = 80): string {
-  return browser.render(width).join("\n");
-}
-
-// ─── marketplace row (D-BG-1201) ───────────────────────────────────────────
-
-const MARKETPLACE_ROW_CASES: readonly {
-  readonly counts: Pick<MarketplaceEntry, "pluginCount" | "installedCount">;
-  readonly description: string;
-}[] = [
-  { counts: { pluginCount: 2, installedCount: 0 }, description: "2 available -- github:a/b" },
-  { counts: { pluginCount: 0, installedCount: 0 }, description: "0 available -- github:a/b" },
-  { counts: { pluginCount: undefined, installedCount: 0 }, description: "github:a/b" },
-  {
-    counts: { pluginCount: 3, installedCount: 1 },
-    description: "3 available • 1 installed -- github:a/b",
-  },
-  {
-    counts: { pluginCount: undefined, installedCount: 1 },
-    description: "1 installed -- github:a/b",
-  },
-];
-
-for (const { counts, description } of MARKETPLACE_ROW_CASES) {
-  test(`PluginBrowser :: describes the marketplace row as "${description}" (D-BG-1201)`, () => {
-    // arrange
-    const browser = new PluginBrowser({
-      tui: noopTui(),
-      theme: identityTheme(),
-      marketplaces: [{ name: "mp", scope: "user", source: "github:a/b", ...counts }],
-      pluginLoader: () => Promise.resolve([]),
-      onSelect: () => undefined,
-      onCancel: () => undefined,
-    });
-
-    // act
-    const rows = browser.render(80);
-
-    // assert
-    assert.deepStrictEqual(rows, [
-      "─".repeat(80),
-      " Browse Claude Plugin Marketplaces".padEnd(80),
-      `→ ${"mp [user]".padEnd(32)}${description}`,
-      " ↑↓ navigate • enter open • esc cancel".padEnd(80),
-      "─".repeat(80),
-    ]);
-  });
-}
-
-// ─── status projection, through the browser's own screens ──────────────────
-
-const official: MarketplaceEntry = {
-  name: "official",
-  scope: "user",
-  pluginCount: 1,
-  installedCount: 0,
-  source: "github:anthropics/claude-plugins-official",
-};
-
-/** A browser over one marketplace whose loader hands back exactly `rows`. */
-function browserOverRows(rows: readonly PluginNotificationMessage[]): PluginBrowser {
-  return new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces: [official],
-    pluginLoader: () => Promise.resolve(rows),
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-}
-
-/** One plugin row with its selection marker and column padding collapsed away. */
-function pluginLine(browser: PluginBrowser, name: string): string {
-  const line = rendered(browser)
-    .split("\n")
-    .find((candidate) => candidate.includes(name));
-  assert.ok(line !== undefined, `no rendered row for ${name}`);
-  return line.replace("→", "").replace(/\s+/g, " ").trim();
-}
-
-/** The action labels the actions screen offers, in order. */
-function actionLabels(browser: PluginBrowser, name: string): string[] {
-  return rendered(browser)
-    .split("\n")
-    .filter((line) => line.includes(`${name}@${official.name}`))
-    .map(
-      (line) =>
-        line
-          .replace("→", "")
-          .trim()
-          .split(/\s{2,}/)[0] ?? "",
-    );
-}
-
-/**
- * Every status the injected loader may hand the browser, with the row its
- * plugins screen renders and the actions its action screen offers. The
- * transition statuses the list surface never produces are here because the
- * loader returns whatever `loadPluginListPayload` produced: they carry no tag
- * and no description, and offer `Info` alone.
- */
-const STATUS_CASES = [
-  {
-    row: {
-      status: "installed",
-      name: "installed-row",
-      dependencies: [],
-      severity: "info",
-      needsReload: false,
-    },
-    line: "[installed] installed-row installed",
-    actions: ["Uninstall", "Disable", "Info"],
-  },
-  {
-    row: {
-      status: "updated",
-      name: "updated-row",
-      from: "1.0.0",
-      to: "2.0.0",
-      dependencies: [],
-      severity: "info",
-      needsReload: false,
-    },
-    // `pluginVersion` reads the target version off an updated row, so the
-    // description column carries it instead of a status phrase.
-    line: "updated-row 2.0.0",
-    actions: ["Info"],
-  },
-  {
-    row: {
-      status: "reinstalled",
-      name: "reinstalled-row",
-      dependencies: [],
-      severity: "info",
-      needsReload: false,
-    },
-    line: "reinstalled-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "uninstalled", name: "uninstalled-row", severity: "info", needsReload: false },
-    line: "uninstalled-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "disabled", name: "disabled-row", severity: "info", needsReload: false },
-    line: "[disabled] disabled-row disabled",
-    actions: ["Enable", "Info"],
-  },
-  {
-    row: { status: "available", name: "available-row" },
-    line: "[available] available-row not installed",
-    actions: ["Install", "Info"],
-  },
-  {
-    row: { status: "remote", name: "remote-row" },
-    line: "[remote] remote-row not fetched",
-    actions: ["Install", "Info"],
-  },
-  {
-    row: { status: "unavailable", name: "unavailable-row", reasons: [] },
-    line: "[unavailable] unavailable-row not installable",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "partially-available", name: "partial-avail-row", reasons: [] },
-    line: "[partial] partial-avail-row partially installable",
-    actions: ["Install", "Info"],
-  },
-  {
-    row: { status: "upgradable", name: "upgradable-row", reasons: [] },
-    line: "[upgradable] upgradable-row update available",
-    actions: ["Uninstall", "Disable", "Info"],
-  },
-  {
-    row: { status: "partially-installed", name: "partial-inst-row", reasons: [] },
-    line: "[partial] partial-inst-row partially installed",
-    actions: ["Uninstall", "Disable", "Info"],
-  },
-  {
-    row: { status: "partially-upgradable", name: "partial-upgr-row", reasons: [] },
-    line: "[partial] partial-upgr-row partial update available",
-    actions: ["Uninstall", "Disable", "Info"],
-  },
-  {
-    row: { status: "failed", name: "failed-row", severity: "error", reasons: [] },
-    line: "failed-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "skipped", name: "skipped-row", reasons: [] },
-    line: "skipped-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "manual recovery", name: "manual-recovery-row", reasons: [] },
-    line: "manual-recovery-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "will install", name: "will-install-row" },
-    line: "will-install-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "will uninstall", name: "will-uninstall-row" },
-    line: "will-uninstall-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "will enable", name: "will-enable-row" },
-    line: "will-enable-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "will disable", name: "will-disable-row" },
-    line: "will-disable-row",
-    actions: ["Info"],
-  },
-  {
-    row: { status: "will update", name: "will-update-row", from: "1.0.0", to: "1.1.0" },
-    line: "will-update-row 1.1.0",
-    actions: ["Info"],
-  },
-] as const satisfies readonly {
-  row: PluginNotificationMessage;
-  line: string;
-  actions: readonly string[];
-}[];
-
-// A status the table does not drive leaves `UndrivenStatus` inhabited and makes
-// this a compile error, so the table stays total over the plugin status union.
-// The tuple wrappers stop the naked-`never` conditional from distributing.
-type UndrivenStatus = Exclude<
-  PluginNotificationMessage["status"],
-  (typeof STATUS_CASES)[number]["row"]["status"]
->;
-type StatusCasesAreTotal = [UndrivenStatus] extends [never] ? true : false;
-void (true satisfies StatusCasesAreTotal);
-
-for (const { row, line, actions } of STATUS_CASES) {
-  test(`PluginBrowser :: renders the ${row.status} row as "${line}"`, async () => {
-    // arrange
-    const browser = browserOverRows([row]);
-    const expectedLine = line;
-
-    // act
-    browser.handleInput(ENTER);
-    await flush();
-
-    // assert
-    assert.strictEqual(pluginLine(browser, row.name), expectedLine);
-  });
-
-  test(`PluginBrowser :: offers ${actions.join(" / ")} for the ${row.status} row`, async () => {
-    // arrange
-    const browser = browserOverRows([row]);
-    const expectedActions = [...actions];
-
-    // act
-    browser.handleInput(ENTER);
-    await flush();
-    browser.handleInput(ENTER);
-
-    // assert
-    assert.deepStrictEqual(actionLabels(browser, row.name), expectedActions);
-  });
-}
-
-test("PluginBrowser :: reports an empty marketplace list rather than an empty frame", () => {
-  // arrange
+function setup(
+  markets: MarketplaceEntry[] = [market()],
+  overrides: Partial<PluginBrowserOptions> = {},
+) {
+  const terminal = { columns: 100, rows: 32 };
+  const calls: PickerResult[] = [];
+  let exits = 0;
+  let frames = 0;
   const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces: [],
-    pluginLoader: () => Promise.resolve([]),
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-  const expectedNotice = "No matching commands";
-
-  // act
-  const out = rendered(browser);
-
-  // assert
-  assert.ok(out.includes(expectedNotice), out);
-});
-
-test("PluginBrowser :: shows a scroll position once the marketplaces outrun one screen", () => {
-  // arrange
-  const crowd: readonly MarketplaceEntry[] = Array.from({ length: 13 }, (_, index) => ({
-    name: `mp-${index.toString()}`,
-    scope: "user",
-    pluginCount: 0,
-    installedCount: 0,
-    source: "github:acme/plugins",
-  }));
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces: crowd,
-    pluginLoader: () => Promise.resolve([]),
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-  const expectedPosition = "(1/13)";
-
-  // act
-  const out = rendered(browser);
-
-  // assert
-  assert.ok(out.includes(expectedPosition), out);
-});
-
-test("PluginBrowser :: invalidate delegates to the underlying container without throwing", () => {
-  // arrange
-  const browser = makeBrowser(
-    () => undefined,
-    () => undefined,
-  );
-
-  // act & assert
-  assert.doesNotThrow(() => {
-    browser.invalidate();
-  });
-});
-
-// ─── screen-transition tests ───────────────────────────────────────────────
-
-test("PluginBrowser :: opens on the marketplaces screen with title + entries", () => {
-  // arrange
-  const browser = makeBrowser(
-    () => undefined,
-    () => undefined,
-  );
-
-  // act
-  const screen = rendered(browser);
-
-  // assert
-  assert.ok(screen.includes("Browse Claude Plugin Marketplaces"), screen);
-  assert.ok(screen.includes("official"), screen);
-  assert.ok(screen.includes("team-plugins"), screen);
-});
-
-test("PluginBrowser :: marketplaces -> plugins -> actions -> esc back to plugins -> esc back to marketplaces -> esc cancel", async () => {
-  // arrange
-  let cancelled = false;
-  const browser = makeBrowser(
-    () => undefined,
-    () => {
-      cancelled = true;
+    marketplaces: markets,
+    theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
+    tui: {
+      terminal,
+      requestRender: () => {
+        frames++;
+      },
     },
-  );
+    exit: () => {
+      exits++;
+    },
+    refresh: () => Promise.resolve(markets),
+    ...overrides,
+    perform(selection) {
+      calls.push(selection);
+      return overrides.perform?.(selection) ?? Promise.resolve(outcome());
+    },
+  });
+  function screen() {
+    return browser
+      .render(terminal.columns)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join("\n");
+  }
 
+  function key(input: string) {
+    screen();
+    browser.handleInput(input);
+    return screen();
+  }
+
+  async function press(...keys: string[]) {
+    for (const input of keys) {
+      key(input);
+
+      await setImmediate();
+    }
+
+    return screen();
+  }
+
+  return { browser, terminal, press, screen, key, calls, exits: () => exits, frames: () => frames };
+}
+
+test("offers a command to add the first marketplace and returns control on Escape", () => {
+  // arrange
+  const view = setup([]);
   // act
-  browser.handleInput(ENTER);
-  await flush();
-  const pluginsScreen = rendered(browser);
-  browser.handleInput(ENTER);
-  const actionsScreen = rendered(browser);
-  browser.handleInput(ESC);
-  const backToPluginsScreen = rendered(browser);
-  browser.handleInput(ESC);
-  const backToMarketplacesScreen = rendered(browser);
-  browser.handleInput(ESC);
-
+  view.browser.invalidate();
+  const rows = view.key(enter);
+  view.key(escape);
   // assert
-  assert.ok(pluginsScreen.includes("Plugins in official"), pluginsScreen);
-  assert.ok(pluginsScreen.includes("installed-plug"), pluginsScreen);
-  assert.ok(actionsScreen.includes("Action: installed-plug @ official"), actionsScreen);
-  assert.ok(actionsScreen.includes("Uninstall"), actionsScreen);
-  assert.ok(actionsScreen.includes("Disable"), actionsScreen);
-  assert.ok(actionsScreen.includes("Info"), actionsScreen);
-  assert.ok(backToPluginsScreen.includes("Plugins in official"), backToPluginsScreen);
-  assert.ok(
-    backToMarketplacesScreen.includes("Browse Claude Plugin Marketplaces"),
-    backToMarketplacesScreen,
-  );
-  assert.strictEqual(cancelled, true);
+  assert.equal(view.browser.capturesViewportInput, true);
+  assert.match(rows, /marketplace add <source>/u);
+  assert.deepStrictEqual(view.calls, []);
+  assert.equal(view.exits(), 1);
+  assert.equal(view.screen(), "");
 });
 
-test("PluginBrowser :: available plugin offers Install -> Scope screen -> Project local commits project scope with local:true", async () => {
+test("distinguishes empty, unreadable and uninstalled catalogs", async () => {
   // arrange
-  let picked: PickerResult | null = null;
-  const browser = makeBrowser(
-    (selection) => {
-      picked = selection;
-    },
-    () => undefined,
-  );
-
+  const view = setup([market([], { pluginCount: undefined, source: "/long".repeat(48) })]);
   // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  const actionsScreen = rendered(browser);
-  browser.handleInput(ENTER);
-  const scopeScreen = rendered(browser);
-  browser.handleInput(ENTER);
-
+  const root = view.screen();
+  const empty = view.key(right);
+  const details = await view.press(right, enter);
+  const catalog = view.key(enter);
+  const source = await view.press(escape, down, enter);
   // assert
-  assert.ok(actionsScreen.includes("Action: avail-plug @ official"), actionsScreen);
-  assert.ok(actionsScreen.includes("Install"), actionsScreen);
-  assert.ok(!actionsScreen.includes("Uninstall"), actionsScreen);
-  assert.ok(scopeScreen.includes("Install avail-plug @ official: Select Scope"), scopeScreen);
-  assert.ok(scopeScreen.includes("Project local"), scopeScreen);
-  assert.ok(scopeScreen.includes("Project"), scopeScreen);
-  assert.ok(scopeScreen.includes("User (global)"), scopeScreen);
-  assert.deepStrictEqual(picked, {
+  assert.match(root, /No plugins in your marketplaces.*\n⊘ Cannot read tools \[project\]/u);
+  assert.match(empty, /No plugins installed/u);
+  assert.match(details, /Available:\s+unknown\nInstalled:\s+none/u);
+  assert.match(catalog, /No plugins in this marketplace/u);
+  assert.match(source, /‹ Info\n\/long/u);
+});
+
+test("keeps a missing source in Installed and in its scoped marketplace", async () => {
+  // arrange
+  const view = setup([market([installed({ version: undefined })])]);
+  // act
+  const root = view.screen();
+  const actions = await view.press(left, enter);
+  const detail = await view.press(enter, enter);
+  // assert
+  assert.match(root, /No plugins to install/u);
+  assert.match(actions, /Installed:\s+fmt/u);
+  assert.match(detail, /Version:\s+unknown/u);
+  assert.match(detail, /Installed components: Skills, MCP servers/u);
+  assert.match(detail, /❯ Disable plugin\nUninstall\nInfo/u);
+});
+
+test("orders Installed by name and scope and keeps like names in separate markets", async () => {
+  // arrange
+  const view = setup([
+    market([installed({ scope: "user" })], { scope: "user" }),
+    market([installed(), installed({ name: "app" })]),
+    market([installed({ marketplace: "other" })], { name: "other" }),
+  ]);
+  // act
+  const list = view.key(right);
+  await view.press(down, enter);
+  // assert
+  assert.deepStrictEqual(
+    list.split("\n").filter((line) => line.includes("@")),
+    [
+      "❯ ● app (installed)  @tools  [project]",
+      "● fmt (installed)  @other  [project]",
+      "● fmt (installed)  @tools  [project]",
+      "● fmt (installed)  @tools  [user]",
+    ],
+  );
+  assert.deepStrictEqual(view.calls, [
+    { action: "info", plugin: "fmt", scope: "project", marketplace: "other" },
+  ]);
+});
+
+test("selects a neighboring row and scrolls complete entries into view", async () => {
+  // arrange
+  const view = setup([
+    market(Array.from({ length: 45 }, (_, i) => plugin({ name: "item" + String(i) }))),
+  ]);
+  // act
+  const last = await view.press(pageDown, end);
+  const first = await view.press(pageUp, home, up);
+  // assert
+  assert.match(last, /❯ ○ item44 .*[\s\S]*\u201345 of 45/u);
+  assert.match(first, /❯ ○ item0 /u);
+  assert.doesNotMatch(first, /item44/u);
+});
+
+test("installs into the selected scope and layer and reloads both lists", async () => {
+  // arrange
+  const markets = [market(), market([plugin({ scope: "user" })], { scope: "user" })];
+  const view = setup(markets, {
+    refresh: () => Promise.resolve([market([installed({ layer: " (Local)" })]), markets[1]!]),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  // act
+  const form = await view.press(enter, enter);
+  const scope = await view.press(home, left, right, " ");
+  const success = await view.press(down, " ", down, enter);
+  const root = view.key(escape);
+  // assert
+  assert.match(form, /Install only plugins that you trust/u);
+  assert.match(scope, /❯ Scope: \(x\) Project/u);
+  assert.deepStrictEqual(view.calls.at(-1), {
     action: "install",
-    plugin: "avail-plug",
-    marketplace: "official",
+    plugin: "fmt",
+    marketplace: "tools",
     scope: "project",
     local: true,
   });
+  assert.match(success, /❯ Info\n✓ Installed fmt.\nRun \/reload/u);
+  assert.match(root, /No plugins to install/u);
 });
 
-test("PluginBrowser :: available plugin offers Install -> Scope screen -> Project commits project scope without local", async () => {
+test("keeps a Local-only target fixed and shows a refusal without success feedback", async () => {
   // arrange
-  let picked: PickerResult | null = null;
-  const browser = makeBrowser(
-    (selection) => {
-      picked = selection;
+  const view = setup([market([plugin()], { layer: " (Local)" })], {
+    perform: () => Promise.resolve(outcome({ success: false, text: "Refused", reload: false })),
+  });
+  // act
+  const form = await view.press(enter, enter);
+  const response = await view.press(enter);
+  // assert
+  assert.match(form, /Configuration: Local\n❯ Install/u);
+  assert.equal(view.calls.at(-1)?.local, true);
+  assert.match(response, /⊘ Refused/u);
+  assert.doesNotMatch(response, /reload/u);
+});
+
+test("keeps the User catalog as source for a Project target without its own catalog", async () => {
+  // arrange
+  const view = setup([market([plugin({ scope: "user" })], { scope: "user" })]);
+  // act
+  await view.press(enter, enter, home, enter, end, enter);
+  // assert
+  assert.deepStrictEqual(view.calls.slice(-2), [
+    { action: "info", plugin: "fmt", marketplace: "tools", scope: "user" },
+    { action: "install", plugin: "fmt", marketplace: "tools", scope: "project", local: false },
+  ]);
+});
+
+test("shows remote source warnings without offering to fetch", async () => {
+  // arrange
+  const view = setup(
+    [market([plugin({ status: "remote", description: undefined, version: undefined })])],
+    {
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            info: {
+              name: "fmt",
+              status: "remote",
+              componentsResolved: false,
+              notes: ["Some files skipped"],
+            },
+          }),
+        ),
     },
-    () => undefined,
   );
+  // act
+  const detail = await view.press(enter);
+  const info = view.key(enter);
+  const inert = view.key(enter);
+  const back = view.key(escape);
+  // assert
+  assert.match(detail, /❯ Info/u);
+  assert.match(
+    info,
+    /Version: unknown\nStatus: remote\nNo description provided.\nSome files skipped\nCompatibility unknown/u,
+  );
+  assert.equal(inert, info);
+  assert.equal(back, detail);
+  assert.equal(view.calls.length, 1);
+});
+
+test("paginates long Info without displacing the install warning or buttons", async () => {
+  // arrange
+  const view = setup([
+    market([plugin({ description: "start " + "content ".repeat(400) + "finish" })]),
+  ]);
+  view.terminal.rows = 20;
+  // act
+  const form = await view.press(enter, enter, pageDown);
+  const endOfInfo = await view.press(escape, down, enter, end);
+  view.terminal.columns = 60;
+  const start = await view.press(home);
+  // assert
+  assert.match(form, /Install only plugins that you trust[\s\S]*❯ Install\nInfo \d+\u2013/u);
+  assert.match(endOfInfo, /finish[\s\S]*↑ ↓ scroll/u);
+  assert.match(start, /start content[\s\S]*↑↓ scroll/u);
+});
+
+test("rechecks an offer before presenting its install action", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: () =>
+      Promise.resolve(
+        outcome({ info: { name: "fmt", status: "unavailable", componentsResolved: false } }),
+      ),
+  });
+  // act
+  const info = await view.press(enter, enter);
+  // assert
+  assert.match(info, /‹ Info/u);
+  assert.doesNotMatch(info, /❯ Install/u);
+});
+
+for (const action of ["enable", "disable"] as const) {
+  test("confirms " + action + " on the original scoped declaration", async () => {
+    // arrange
+    const p = installed({
+      status: action === "enable" ? "disabled" : "installed",
+      layer: " (Local)",
+    });
+    const view = setup([market([p])]);
+    // act
+    const form = await view.press(right, enter, enter);
+    await view.press(enter);
+    // assert
+    assert.match(form, /Configuration: Local/u);
+    assert.deepStrictEqual(view.calls.at(-1), {
+      action,
+      scope: "project",
+      marketplace: "tools",
+      plugin: "fmt",
+      local: true,
+    });
+  });
+  test("Space invokes " + action + " once on the focused Installed record", async () => {
+    // arrange
+    const p = installed({ status: action === "enable" ? "disabled" : "installed" });
+    const view = setup([market([p])]);
+    // act
+    const feedback = await view.press(right, " ");
+    // assert
+    assert.deepStrictEqual(
+      view.calls.map((call) => call.action),
+      ["info", action],
+    );
+    assert.match(feedback, /✓ (Enabled|Disabled) fmt\./u);
+  });
+}
+
+test("defaults removal to Cancel and retains the other installation after confirmation", async () => {
+  // arrange
+  const user = market([installed({ scope: "user" })], { scope: "user" });
+  const view = setup([market([installed()]), user], {
+    refresh: () => Promise.resolve([market(), user]),
+  });
+  // act
+  const question = await view.press(right, enter, down, enter, enter);
+  const cancelled = await view.press(down, enter);
+  const remaining = await view.press(enter, "\t", left, right, enter);
+  // assert
+  assert.match(question, /Uninstall fmt@tools \[project\]/u);
+  assert.match(cancelled, /Configuration: Base\n❯ Uninstall/u);
+  assert.deepStrictEqual(
+    view.calls.map((call) => call.action),
+    ["info", "uninstall"],
+  );
+  assert.match(
+    remaining,
+    /❯ ● fmt \(installed\) {2}@tools {2}\[user\]\nCode formatter\n✓ Uninstalled/u,
+  );
+});
+
+test("offers the Project destination on a User installation", async () => {
+  // arrange
+  const view = setup([market([installed({ scope: "user" })], { scope: "user" })]);
+  // act
+  const detail = await view.press(right, enter);
+  // assert
+  assert.match(detail, /Install in Project/u);
+});
+
+test("retains the selected record across a change in sort order", async () => {
+  // arrange
+  const view = setup([market([installed()])], {
+    refresh: () => Promise.resolve([market([installed({ name: "a" }), installed()])]),
+  });
+  // act
+  const rows = await view.press(right, enter, enter, enter, escape);
+  // assert
+  assert.match(rows, /❯ ● fmt /u);
+});
+
+test("replaces obsolete actions with an explanation when a reload fails", async () => {
+  // arrange
+  const view = setup(undefined, { refresh: () => Promise.reject(new Error("read failed")) });
+  // act
+  const lines = await view.press(enter, enter, enter);
+  // assert
+  assert.match(lines, /Done\nCould not refresh/u);
+  assert.doesNotMatch(lines, /❯/u);
+});
+
+test("keeps a failed action owned by the command and closes the overlay", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: ({ action }) =>
+      action === "info" ? Promise.resolve(outcome()) : Promise.reject(new Error("write failed")),
+  });
+  // act
+  await view.press(enter, enter, enter);
+  // assert
+  assert.equal(view.exits(), 1);
+  await assert.rejects(view.browser.settle(), /write failed/u);
+});
+
+test("rejects repeated confirmation while a write is outstanding", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup(undefined, {
+    perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
+  });
+  await view.press(enter, enter);
+  // act
+  view.key(enter);
+  const busy = view.key(enter);
+  view.key("\x03");
+  pending.resolve(outcome());
+  await view.browser.settle();
+  // assert
+  assert.match(busy, /Working…/u);
+  assert.equal(view.calls.length, 3);
+  assert.equal(view.exits(), 1);
+});
+
+test("reports a failed lookup on its own page", async () => {
+  // arrange
+  const view = setup(undefined, { perform: () => Promise.reject(new Error("read failed")) });
+  // act
+  const screen = await view.press(enter);
+  // assert
+  assert.match(screen, /⊘ Cannot inspect this plugin/u);
+});
+
+for (const reject of [false, true]) {
+  for (const close of [false, true]) {
+    test(
+      "ignores a stale " +
+        (reject ? "failure" : "success") +
+        " after " +
+        (close ? "disposal" : "Back"),
+      async () => {
+        // arrange
+        const pending = delayedCommand();
+        const view = setup(undefined, { perform: () => pending.promise });
+        const root = view.screen();
+        view.key(enter);
+        view.key(down);
+        if (close) {
+          view.browser.dispose();
+        } else {
+          view.key(escape);
+        }
+
+        const frames = view.frames();
+        // act
+        if (reject) {
+          pending.reject(new Error("read failed"));
+        } else {
+          pending.resolve(outcome());
+        }
+
+        await setImmediate();
+        // assert
+        assert.equal(view.screen(), close ? "" : root);
+        assert.equal(view.frames(), frames);
+      },
+    );
+  }
+}
+
+test("preserves a scoped choice below the minimum size and ignores releases", async () => {
+  // arrange
+  const view = setup();
+  await view.press(enter, enter);
+  view.terminal.columns = 59;
+  // act
+  const small = view.key(enter);
+  view.terminal.columns = 60;
+  view.terminal.rows = 3;
+  const tiny = view.key(down);
+  view.terminal.rows = 20;
+  const form = view.key("\x1b[13;1:3u");
+  view.terminal.rows = 19;
+  view.key(escape);
+  view.browser.handleInput(enter);
+  // assert
+  assert.match(small, /Resize to at least/u);
+  assert.match(tiny, /Plugin browser/u);
+  assert.match(form, /❯ Install/u);
+  assert.equal(view.calls.length, 2);
+  assert.equal(view.exits(), 1);
+});
+
+test("sorts identical marketplace labels by scope and suppresses the logo at eighty columns", () => {
+  // arrange
+  const view = setup([market([], { scope: "user" }), market(), market([], { name: "apps" })]);
+  view.terminal.columns = 80;
 
   // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  browser.handleInput(ENTER);
-  const scopeScreen = rendered(browser);
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
+  const list = view.key(left);
 
   // assert
-  assert.ok(scopeScreen.includes("Install avail-plug @ official: Select Scope"), scopeScreen);
-  assert.deepStrictEqual(picked, {
+  assert.match(list, /❯ apps \[project\][\s\S]*tools \[project\][\s\S]*tools \[user\]/u);
+  assert.doesNotMatch(list, /⡏/u);
+});
+
+test("rejects Info for a different record and accepts no action from that response", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: () =>
+      Promise.resolve(
+        outcome({
+          text: "Wrong record",
+          info: { name: "other", status: "available", componentsResolved: false },
+        }),
+      ),
+  });
+
+  // act
+  const rows = await view.press(enter);
+
+  // assert
+  assert.match(rows, /‹ Info\nWrong record/u);
+  assert.doesNotMatch(rows, /Install\n/u);
+});
+
+test("waits for a late handler error without drawing over the editor", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup(undefined, {
+    perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
+  });
+  await view.press(enter, enter, enter);
+  view.key("\x03");
+
+  // act
+  pending.resolve(outcome({ internalError: true, text: "Internal failure" }));
+
+  // assert
+  await assert.rejects(view.browser.settle(), /Internal failure/u);
+  assert.equal(view.exits(), 1);
+});
+
+test("ignores a secondary mouse report on a narrow page", () => {
+  // arrange
+  const view = setup([market(Array.from({ length: 20 }, (_, i) => plugin({ name: String(i) })))]);
+  view.terminal.columns = 60;
+  const first = view.screen();
+
+  // act
+  const rows = view.key("\x1b[<2;2;2M");
+
+  // assert
+  assert.equal(rows, first);
+  assert.match(rows, /PgUp\/Dn/u);
+});
+
+test("retains the scope and marketplace on a clipped offer", () => {
+  // arrange
+  const view = setup([market([plugin({ name: "a".repeat(100) })])]);
+  view.terminal.columns = 60;
+
+  // act
+  const list = view.screen();
+
+  // assert
+  assert.match(stripVTControlCharacters(list), /❯ ○ a+… {2}@tools {2}\[project\]/u);
+});
+
+test("never activates a previous tab's selection before repaint", () => {
+  // arrange
+  const view = setup();
+  view.screen();
+
+  // act
+  view.browser.handleInput(right);
+  view.browser.handleInput(enter);
+
+  // assert
+  assert.deepStrictEqual(view.calls, []);
+  assert.match(view.screen(), /No plugins installed/u);
+});
+
+test("preserves the action result on an unrelated terminal report", async () => {
+  // arrange
+  const view = setup([market([installed()])]);
+  const detail = await view.press(right, enter, enter, enter);
+
+  // act
+  const rows = view.key("\x1b[<2;4;8M");
+
+  // assert
+  assert.match(detail, /✓ Disabled fmt\./u);
+  assert.equal(rows, detail);
+});
+
+test("keeps long grapheme clusters intact and leaves the action gutter empty", async () => {
+  // arrange
+  const description = "東京 é 👩‍💻 ".repeat(32);
+  const view = setup([market([plugin({ description })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const rows = view.browser.render(60).map(stripVTControlCharacters);
+  const detail = await view.press(enter, enter);
+
+  // assert
+  assert.equal(rows.length, 20);
+  for (const line of rows) {
+    assert.ok(visibleWidth(line) <= 60, line);
+  }
+
+  assert.deepStrictEqual(
+    rows.filter((line) => line.includes("…")),
+    ["      東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é …"],
+  );
+  assert.match(
+    detail,
+    /⚠ Plugins can run code on your computer.\nInstall only plugins that you trust.[\s\S]*❯ Install/u,
+  );
+});
+
+test("keeps canonically equivalent identities separate after clipping the marketplace", async () => {
+  // arrange
+  const marketplace = "catalog".repeat(18);
+  const first = plugin({ marketplace, name: "é" });
+  const second = plugin({ marketplace, name: "é" });
+  const view = setup([market([first, second], { name: marketplace })], {
+    perform: ({ plugin: name }) =>
+      Promise.resolve(outcome({ info: { name, status: "available", componentsResolved: false } })),
+  });
+  view.terminal.columns = 60;
+
+  // act
+  const rows = stripVTControlCharacters(view.screen());
+  await view.press(down, enter, enter, enter);
+
+  // assert
+  assert.match(rows, /❯ ○ é {2}@catalog[a-z]+… {2}\[project\]/u);
+  assert.deepStrictEqual(view.calls.at(-1), {
     action: "install",
-    plugin: "avail-plug",
-    marketplace: "official",
+    plugin: "é",
+    marketplace,
     scope: "project",
+    local: false,
   });
 });
 
-test("PluginBrowser :: available plugin offers Install -> Scope screen -> User (global) commits user scope", async () => {
+test("checks the live viewport between renders and restores the focused choice", async () => {
   // arrange
-  let picked: PickerResult | null = null;
-  const browser = makeBrowser(
-    (selection) => {
-      picked = selection;
-    },
-    () => undefined,
-  );
+  const view = setup();
+  const focused = await view.press(enter, enter, up);
+  view.terminal.rows = 19;
 
   // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  browser.handleInput(ENTER);
-  browser.handleInput(DOWN);
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
+  view.browser.handleInput(enter);
+  view.terminal.rows = 32;
+  const recovered = view.screen();
+  view.browser.render(59);
+  view.browser.handleInput(enter);
 
   // assert
-  assert.deepStrictEqual(picked, {
-    action: "install",
-    plugin: "avail-plug",
-    marketplace: "official",
-    scope: "user",
-  });
+  assert.equal(recovered, focused);
+  assert.match(recovered, /❯ Configuration: \(x\) Base/u);
+  assert.equal(view.screen(), focused);
+  assert.equal(view.calls.length, 2);
 });
 
-test("PluginBrowser :: scope screen names the config each choice installs into", async () => {
+test("cannot submit a previous scope while the next offer awaits repaint", async () => {
   // arrange
-  const browser = makeBrowser(
-    () => undefined,
-    () => undefined,
-  );
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
+  const view = setup([market(), market([plugin({ scope: "user" })], { scope: "user" })]);
+  await view.press(enter, enter, home);
+  view.key(left);
+  await setImmediate();
 
   // act
-  browser.handleInput(ENTER);
+  view.browser.handleInput(end);
+  view.browser.handleInput(enter);
 
   // assert
   assert.deepStrictEqual(
-    rendered(browser, 200)
-      .split("\n")
-      .slice(2, 5)
-      .map((line) =>
-        line
-          .replace("→", "")
-          .trim()
-          .split(/\s{2,}/),
-      ),
+    view.calls.map((call) => [call.action, call.scope]),
     [
-      [
-        "Project local",
-        "Install in the local config (.pi/claude-plugins.local.json, gitignored, this repo only)",
-      ],
-      [
-        "Project",
-        "Install in the base config (.pi/claude-plugins.json, for all collaborators on this repo)",
-      ],
-      [
-        "User (global)",
-        "Install in the user scope's base config (~/.pi/agent/claude-plugins.json, all projects)",
-      ],
+      ["info", "project"],
+      ["info", "user"],
+      ["info", "project"],
     ],
   );
-});
-
-test("PluginBrowser :: scope screen esc returns to actions screen", async () => {
-  // arrange
-  const browser = makeBrowser(
-    () => undefined,
-    () => undefined,
-  );
-
-  // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  browser.handleInput(ENTER);
-  const scopeScreen = rendered(browser);
-  browser.handleInput(ESC);
-  const actionsScreen = rendered(browser);
-
-  // assert
-  assert.ok(scopeScreen.includes("Select Scope"), scopeScreen);
-  assert.ok(actionsScreen.includes("Action: avail-plug @ official"), actionsScreen);
-});
-
-test("PluginBrowser :: disabled plugin offers Enable; committing fires onSelect with action enable", async () => {
-  // arrange
-  let picked: PickerResult | null = null;
-  const browser = makeBrowser(
-    (selection) => {
-      picked = selection;
-    },
-    () => undefined,
-  );
-
-  // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(DOWN);
-  browser.handleInput(DOWN);
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  const actionsScreen = rendered(browser);
-  browser.handleInput(ENTER);
-
-  // assert
-  assert.ok(actionsScreen.includes("Action: disabled-plug @ official"), actionsScreen);
-  assert.ok(actionsScreen.includes("Enable"), actionsScreen);
-  assert.ok(!actionsScreen.includes("Install"), actionsScreen);
-  assert.ok(!actionsScreen.includes("Uninstall"), actionsScreen);
-  assert.deepStrictEqual(picked, {
-    action: "enable",
-    plugin: "disabled-plug",
-    marketplace: "official",
-    scope: "user",
-  });
-});
-
-test("PluginBrowser :: empty marketplace renders the (no plugins) placeholder", async () => {
-  // arrange
-  const browser = makeBrowser(
-    () => undefined,
-    () => undefined,
-  );
-
-  // act
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  await flush();
-  const emptyScreen = rendered(browser);
-  browser.handleInput(DOWN);
-  browser.handleInput(ESC);
-  const backScreen = rendered(browser);
-
-  // assert
-  assert.ok(emptyScreen.includes("Plugins in team-plugins"), emptyScreen);
-  assert.ok(emptyScreen.includes("(no plugins)"), emptyScreen);
-  assert.ok(backScreen.includes("Browse Claude Plugin Marketplaces"), backScreen);
-});
-
-test("PluginBrowser :: pluginLoader rejection renders the failure hint", async () => {
-  // arrange
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces,
-    pluginLoader: (): Promise<readonly PluginNotificationMessage[]> =>
-      Promise.reject(new Error("boom")),
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-
-  // act
-  browser.handleInput(ENTER);
-  await flush();
-  const screen = rendered(browser);
-
-  // assert
-  assert.ok(screen.includes("Failed to load plugins"), screen);
-  assert.ok(screen.includes("esc to go back"), screen);
-});
-
-test("PluginBrowser :: same-name marketplaces across scopes open their respective scope", async () => {
-  // arrange
-  const sameNameMarketplaces: readonly MarketplaceEntry[] = [
-    {
-      name: "community",
-      scope: "user",
-      pluginCount: 1,
-      installedCount: 0,
-      source: "github:user/community",
-    },
-    {
-      name: "community",
-      scope: "project",
-      pluginCount: 2,
-      installedCount: 0,
-      source: "github:project/community",
-    },
-  ];
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces: sameNameMarketplaces,
-    pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
-      return Promise.resolve([
-        {
-          status: "available",
-          name: `${mp.scope}-plug`,
-        },
-      ]);
-    },
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-
-  // act
-  browser.handleInput(DOWN);
-  browser.handleInput(ENTER);
-  await flush();
-  const screen = rendered(browser);
-
-  // assert
-  assert.ok(screen.includes("Plugins in community [project]"), screen);
-  assert.ok(screen.includes("project-plug"), screen);
-});
-
-test("PluginBrowser :: stale load race is cancelled when user navigates back to marketplaces", async () => {
-  // arrange
-  let resolveSlowLoad!: (rows: readonly PluginNotificationMessage[]) => void;
-  const slowLoadPromise = new Promise<readonly PluginNotificationMessage[]>((resolve) => {
-    resolveSlowLoad = resolve;
-  });
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces,
-    pluginLoader: () => slowLoadPromise,
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-
-  // act
-  browser.handleInput(ENTER);
-  const loadingScreen = rendered(browser);
-  browser.handleInput(ESC);
-  const backScreen = rendered(browser);
-  resolveSlowLoad([
-    {
-      status: "available",
-      name: "late-plug",
-    },
-  ]);
-  await flush();
-  const settledScreen = rendered(browser);
-
-  // assert
-  assert.ok(loadingScreen.includes("loading…"), loadingScreen);
-  assert.ok(backScreen.includes("Browse Claude Plugin Marketplaces"), backScreen);
-  assert.ok(settledScreen.includes("Browse Claude Plugin Marketplaces"), settledScreen);
-  assert.ok(!settledScreen.includes("late-plug"), settledScreen);
-});
-
-test("PluginBrowser :: stale load failure is cancelled when user navigates back to marketplaces", async () => {
-  // arrange
-  let rejectSlowLoad!: (err: Error) => void;
-  const slowLoadPromise = new Promise<readonly PluginNotificationMessage[]>((_resolve, reject) => {
-    rejectSlowLoad = reject;
-  });
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces,
-    pluginLoader: () => slowLoadPromise,
-    onSelect: () => undefined,
-    onCancel: () => undefined,
-  });
-
-  // act
-  browser.handleInput(ENTER);
-  const loadingScreen = rendered(browser);
-  browser.handleInput(ESC);
-  const backScreen = rendered(browser);
-  rejectSlowLoad(new Error("late failure"));
-  await flush();
-  const settledScreen = rendered(browser);
-
-  // assert
-  assert.ok(loadingScreen.includes("loading…"), loadingScreen);
-  assert.ok(backScreen.includes("Browse Claude Plugin Marketplaces"), backScreen);
-  assert.ok(settledScreen.includes("Browse Claude Plugin Marketplaces"), settledScreen);
-  assert.ok(!settledScreen.includes("Failed to load plugins"), settledScreen);
-});
-
-test("PluginBrowser :: non-install action preserves row-level scope on cross-scope installed row", async () => {
-  // arrange
-  let picked: PickerResult | null = null;
-  const browser = new PluginBrowser({
-    tui: noopTui(),
-    theme: identityTheme(),
-    marketplaces,
-    pluginLoader: (): Promise<readonly PluginNotificationMessage[]> => {
-      return Promise.resolve([
-        {
-          status: "installed",
-          name: "cross-scope-plug",
-          scope: "project",
-          version: "1.0.0",
-          dependencies: [],
-          severity: "info",
-          needsReload: false,
-        },
-      ]);
-    },
-    onSelect: (selection) => {
-      picked = selection;
-    },
-    onCancel: () => undefined,
-  });
-
-  // act
-  browser.handleInput(ENTER);
-  await flush();
-  browser.handleInput(ENTER);
-  browser.handleInput(ENTER);
-
-  // assert
-  assert.deepStrictEqual(picked, {
-    action: "uninstall",
-    plugin: "cross-scope-plug",
-    marketplace: "official",
-    scope: "project",
-  });
+  assert.match(view.screen(), /❯ Scope: \(x\) Project/u);
 });

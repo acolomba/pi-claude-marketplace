@@ -691,11 +691,16 @@ export type TargetLayers =
  * exclude a user editing these hand-authored files, so the worst case is a
  * decision made from a config one edit old. The write itself is atomic.
  */
-export async function loadTargetLayers(opts: {
-  readonly locations: ScopedLocations;
-  readonly local: boolean | undefined;
-}): Promise<TargetLayers> {
-  const { targetConfigPath, otherConfigPath } = targetLayerPaths(opts.locations, opts.local);
+export async function loadTargetLayers(
+  opts:
+    | {
+        readonly locations: ScopedLocations;
+        readonly local: boolean | undefined;
+      }
+    | { readonly cwd: string; readonly scope: Scope; readonly local: false },
+): Promise<TargetLayers> {
+  const locations = "locations" in opts ? opts.locations : locationsFor(opts.scope, opts.cwd);
+  const { targetConfigPath, otherConfigPath } = targetLayerPaths(locations, opts.local);
   const [targetCfg, otherCfg] = await Promise.all([
     loadConfig(targetConfigPath),
     loadConfig(otherConfigPath),
