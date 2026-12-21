@@ -782,6 +782,46 @@ for (const { args, placement } of [
   });
 }
 
+test("a browser uninstall preview guards only its own invocation", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "browser-uninstall");
+  await seedBothScopes(workspace);
+  await seedLocalLayerDeclaration(workspace.projectRoot);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2, {
+    value: workspace.cwd,
+    reads: 2,
+  });
+  const uninstall = makeHandlerUnderTest();
+  const args = "demo@alpha --scope project --local";
+
+  // act
+  await uninstall(args, ctx, runWithNothingLoaded(), {
+    marketplace: "alpha",
+    plugin: "demo",
+    scope: "project",
+    local: true,
+    declared: true,
+    retainedBy: "base",
+    keepData: true,
+    prune: false,
+  });
+  const afterRefusal = await readObservedEffects(workspace);
+  await uninstall(args, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(afterRefusal, BOTH_RECORDS_INTACT);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● alpha [project]\n  ⊘ demo v1.0.0 (failed) {concurrently updated}\n    cause: Uninstall preview changed. Review it again.",
+      severity: "error",
+    },
+    PROJECT_UNINSTALLED,
+  ]);
+  assert.deepStrictEqual(await readObservedEffects(workspace), PROJECT_RECORD_REMOVED);
+  verifyBoundary();
+});
+
 test("refuses a plugin only the local layer declares when the scope-target flag is omitted", async (t) => {
   // arrange
   const workspace = await createHermeticWorkspace(t, "scope-target-omitted");
