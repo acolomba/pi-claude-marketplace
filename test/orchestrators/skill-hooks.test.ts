@@ -300,6 +300,34 @@ describe("createSkillHookSession", () => {
     });
   }
 
+  for (const { title, previous, expected } of [
+    { title: "writes no start", previous: [], expected: [] },
+    {
+      title: "retires a saved start even if replay refused it",
+      previous: [STARTED],
+      expected: [{ ...DROP, skill: STARTED.skill }],
+    },
+  ]) {
+    test(`a skill with malformed hooks ${title}`, async (t) => {
+      // arrange
+      const first = replayFixture("user", "PreToolUse");
+      await first.session.sessionStart(RELOAD, replayContext(previous));
+      const lines = captureDebugLog(t);
+      const next = replayFixture();
+
+      // act
+      await first.session.starter.start({ ...guardStart(), hooks: "PreToolUse" }, context(false));
+      const changes = first.entries.map((entry) => entry.data);
+      await next.session.sessionStart(RELOAD, replayContext([...previous, ...changes]));
+
+      // assert
+      assert.deepStrictEqual(changes, expected);
+      assert.deepStrictEqual(next.files, []);
+      assert.deepStrictEqual(routedHooks(next.runtime), []);
+      assert.deepStrictEqual(lines, ["[hooks] : must be object"]);
+    });
+  }
+
   test("a restart without hooks ends only that skill once", async () => {
     // arrange
     const first = replayFixture();

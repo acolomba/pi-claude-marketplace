@@ -312,7 +312,7 @@ export function createSkillHookSession(
 
     try {
       const result = await startInScope(start, found, ctx, routing, dependencies);
-      if (typeof result === "string" || result.outcome.kind === "none") {
+      if (typeof result === "string" || result.outcome.kind !== "registered") {
         endRecordedStarts(found.scope, start.skill);
       }
 
@@ -367,7 +367,7 @@ export function createSkillHookSession(
 
           const { outcome, ...owner } = result;
           const identity = { ...owner, skill: start.skill };
-          if (outcome.kind === "none") {
+          if (outcome.kind !== "registered") {
             report(
               start.skill,
               outcomeReason(start, `${owner.plugin}@${owner.marketplace}`, outcome),
