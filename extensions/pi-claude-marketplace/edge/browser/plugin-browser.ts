@@ -59,7 +59,8 @@ export interface BrowserResult {
   readonly info: PluginInfoRow | undefined;
   readonly success: boolean;
   readonly reload: boolean;
-  readonly internalError?: boolean;
+  readonly notes?: readonly string[];
+  readonly declaration?: boolean;
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -575,11 +576,6 @@ export class PluginBrowser {
         this.options.tui.requestRender();
       }
     });
-    void this.pending.catch(() => {
-      if (this.isOpen()) {
-        this.close();
-      }
-    });
   }
   private async mutate(selection: PickerResult, form: Form): Promise<void> {
     const { operation, detail } = form;
@@ -587,12 +583,19 @@ export class PluginBrowser {
       operation === "install"
         ? { ...this.offerCheck(detail.plugin, form.scope), confirmed: detail.info }
         : undefined;
-    const result = await this.options.perform(selection, check);
-    if (this.closed) {
-      if (result.internalError) {
-        throw new Error(result.text);
-      }
+    let result: BrowserResult;
+    try {
+      result = await this.options.perform(selection, check);
+    } catch {
+      result = {
+        text: "Command failed unexpectedly.",
+        info: undefined,
+        success: false,
+        reload: false,
+      };
+    }
 
+    if (this.closed) {
       return;
     }
 
@@ -602,20 +605,26 @@ export class PluginBrowser {
       operation === "install" && other?.installed
         ? " in " + caption(selection.scope) + " scope"
         : "";
-    this.notice = result.success
+    const prefix = result.declaration ? "✓ " : "⊘ ";
+    const summary = result.success
       ? "✓ " + past[operation] + " " + clean(selection.plugin) + where + "."
-      : "⊘ " + clean(result.text);
+      : prefix + clean(result.text);
+    this.notice = [summary, ...(result.notes ?? []).map(clean)].join(" ");
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
         this.reconcile(markets, selection, result.success, detail);
       }
     } catch {
+      if (!this.isOpen()) {
+        return;
+      }
+
       this.markets = [];
       this.stack.length = 0;
       this.position = newPosition({
         kind: "document",
-        lines: [result.text, "Could not refresh the browser. Close it and try again."],
+        lines: [this.notice, "Could not refresh the browser. Close it and try again."],
       });
       this.notice = "";
     }
@@ -668,7 +677,7 @@ export class PluginBrowser {
     }
 
     const key = parseKey(data);
-    if (key === "ctrl+c" || (this.undersized() && key === "escape")) {
+    if (key === "ctrl+c" || ((this.writing || this.undersized()) && key === "escape")) {
       this.close();
       return;
     }
@@ -1029,7 +1038,7 @@ export class PluginBrowser {
     const toggle = this.tab === 1 ? " · Space " + verb : "";
     return arrows + toggle + " · Enter " + (wide ? "details" : "open");
   }
-  private footer(): string[] {
+  private footer(notices: string[]): string[] {
     const wide = this.width >= 70;
     const help: string[] = [];
     if (this.infoSize && this.page.kind === "form") {
@@ -1049,11 +1058,11 @@ export class PluginBrowser {
     }
 
     help.push(this.page.kind === "root" ? "Esc close" : "Esc back");
-    const notice = this.feedback();
+
     const gap = this.range ? "   " : "";
     const reload = this.reload ? gap + this.accent("Run /reload after closing.") : "";
     return [
-      notice,
+      ...notices,
       "  " + this.muted(this.range) + reload,
       "  " + this.muted(this.hint()),
       "  " + this.muted(help.join(" · ")),
@@ -1118,11 +1127,14 @@ export class PluginBrowser {
     this.items = this.actions(page);
     this.capacity = this.items.length;
     this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
-    lines.push(...this.body(page, height - lines.length - 4));
-    while (lines.length < height - 4) {
+    const notices = wrapTextWithAnsi(this.feedback(), width - 2).slice(0, Math.min(6, height - 17));
+
+    const bottom = height - notices.length - 3;
+    lines.push(...this.body(page, bottom - lines.length));
+    while (lines.length < bottom) {
       lines.push("");
     }
 
-    return [...lines, ...this.footer()].map((line) => cut(line, width - 1));
+    return [...lines, ...this.footer(notices)].map((line) => cut(line, width - 1));
   }
 }

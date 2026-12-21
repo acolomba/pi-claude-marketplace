@@ -345,6 +345,78 @@ function omitRow(frame, line, due, context, changes) {
   });
 }
 
+// The pinned pluginItem gives the four checkbox columns back to a clipped
+// name first. At 79 columns only the marketplace needs more room.
+const clippedOffers = new Map([
+  [60, ["formatter-with", "-a-l…"]],
+  [61, ["formatter-with-", "a-lo…"]],
+  [79, ["formatter-with-a-long-readable-name  @inspection-too", "ls", "  [project]"]],
+]);
+
+function expandOffer(frame, line, context, changes) {
+  const expansion = clippedOffers.get(frame.columns);
+  if (!expansion || !["E5", "I1"].includes(context.id)) {
+    return;
+  }
+
+  const [prefix, replacement, suffix = ""] = expansion;
+  const row = frame.rows[line];
+  const start = 6 + prefix.length;
+  if (!rowText(row).startsWith("○ " + prefix + "…" + suffix, 4)) {
+    return;
+  }
+
+  // Truncation resets color at the ellipsis. Without it the rest of
+  // the same marketplace suffix keeps its original muted style.
+  const tail = row.cells.slice(start, start + 1 + suffix.length);
+  if (tail.some((cell) => !equal(cell.slice(1), blank.slice(1)))) {
+    return;
+  }
+
+  const style = row.cells[start - 1].slice(1);
+  const inserted = [...(replacement + suffix)].map((c) =>
+    c === "…" ? row.cells[start] : [c, ...style],
+  );
+  const removed = row.cells.splice(start, tail.length, ...inserted);
+  row.cells.length = frame.columns;
+  changes.push({
+    ...context,
+    decision,
+    control: "Selection checkbox (clipped label)",
+    due: 4,
+    row: line + 1,
+    column: start + 1,
+    removed,
+    inserted,
+    shift: inserted.length - removed.length,
+  });
+}
+
+function spaceAboveWarning(frame, context, changes) {
+  // The pinned installInfo adds a gap when its four lines have room to
+  // spare. At minimum size only the two hidden toggles free that space.
+  if (
+    context.id === "I1" &&
+    frame.columns === 60 &&
+    frame.rows.length === 20 &&
+    rowText(frame.rows[8]) === "    ⚠ Plugins can run code on your computer." &&
+    changes.some(({ control }) => control === "[ ] Map model (Claude to Pi)") &&
+    changes.some(({ control }) => control === "[ ] Partial (omit unsupported components)")
+  ) {
+    const [gap] = frame.rows.splice(15, 1);
+    frame.rows.splice(8, 0, gap);
+    changes.push({
+      ...context,
+      decision,
+      control: "Partial and Map model (Info spacing)",
+      due: 4,
+      row: 9,
+      through: 16,
+      shiftRows: 1,
+    });
+  }
+}
+
 function stageLocal(frame, context, changes) {
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
@@ -360,6 +432,8 @@ function stageLocal(frame, context, changes) {
     omitRow(frame, line, due, context, changes);
   }
 
+  spaceAboveWarning(frame, context, changes);
+
   for (const [line, row] of frame.rows.entries()) {
     if (/^ {2}[❯ ] \[ \] ○ (formatter|lint|app)/u.test(rowText(row))) {
       const change = applyControl(
@@ -369,6 +443,7 @@ function stageLocal(frame, context, changes) {
       );
       if (change) {
         changes.push(change);
+        expandOffer(frame, line, context, changes);
       }
     }
   }
@@ -769,8 +844,12 @@ async function stagedControls(folder, scenario, frames) {
   const result = compareStep(scenario, 0, frames, right);
   await save(folder, "approved", result);
   assert.equal(result.failure, undefined);
-  const help = result.changes.find(({ control }) => control === "? help");
-  assert.ok(help);
+  const label =
+    scenario.id === "I1" && scenario.columns === 60
+      ? "Selection checkbox (clipped label)"
+      : "? help";
+  const allowance = result.changes.find(({ control }) => control === label);
+  assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
   assert.doesNotMatch(
     text,
@@ -782,17 +861,17 @@ async function stagedControls(folder, scenario, frames) {
       ? /1\/3 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/
       : /❯ ○ formatter/,
   );
-  const expired = compareStep({ ...scenario, phase: help.due }, 0, frames, right);
+  const expired = compareStep({ ...scenario, phase: allowance.due }, 0, frames, right);
   assert.equal(expired.failure?.kind, "cell");
   const adjacent = structuredClone(approved);
-  adjacent.normalized.rows[help.row - 1].cells[help.column - 2][0] = "X";
+  adjacent.normalized.rows[allowance.row - 1].cells[allowance.column - 2][0] = "X";
   await controlPair(folder, "adjacent", reference, adjacent);
   const altered = compareStep(scenario, 0, frames, frames.with(0, adjacent));
   await save(folder, "adjacent", altered);
   assert.equal(altered.failure.kind, "cell");
   assert.deepEqual(
     [altered.stagedDifference.row, altered.stagedDifference.column],
-    [help.row, help.column - 1],
+    [allowance.row, allowance.column - 1],
   );
 }
 
@@ -957,9 +1036,19 @@ async function selfTest(folder, source, context) {
   await focusControl(folder, scenario, frames);
   await failureControls(folder, source, scenario, frames);
   await stagedControls(folder, scenario, frames);
+  const narrow = path.join(folder, "narrow");
+  await mkdir(narrow);
+  const clipped = await cleanControl(narrow, source, {
+    ...local,
+    columns: 60,
+    rows: 20,
+    theme: "dark",
+    events: local.events.slice(0, 1),
+  });
+  await stagedControls(narrow, clipped.scenario, clipped.frames);
   await widthControls();
   context.diagnostic(
-    `Matched ${frames.length + checked.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
+    `Matched ${frames.length + checked.frames.length + clipped.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
   );
 }
 

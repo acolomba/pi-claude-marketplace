@@ -1,8 +1,12 @@
 /** @fileoverview Drives the browser through Pi's live terminal and reads settled frames. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { open, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 
 import type { PiTuiSession } from "./pi-tui.ts";
 
@@ -56,7 +60,7 @@ export async function pressPickerKey(tui: PiTuiSession, key: string): Promise<vo
 }
 
 /** The same monotonic microsecond clock as Node's filesystem trace. */
-function traceTime(): number {
+export function traceTime(): number {
   return Number(process.hrtime.bigint() / 1000n);
 }
 
@@ -64,13 +68,16 @@ function traceTime(): number {
 export async function confirmPickerTwice(
   tui: PiTuiSession,
   label: string,
+  file: string,
 ): Promise<{ start: number; end: number }> {
   assert.deepStrictEqual(
     currentPickerScreen(tui).filter((line) => line.startsWith("❯ ")),
     ["❯ " + label],
   );
   const start = traceTime();
-  await send(tui, "\r\r");
+  const release = await holdPickerRead(tui, file, "\r\r");
+  await release();
+  await waitForPickerSettlement(tui);
   return { start, end: traceTime() };
 }
 
@@ -129,4 +136,78 @@ export function checkPickerClosed(tui: PiTuiSession): void {
 export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promise<void> {
   tui.typeText(input);
   await tui.waitForQuiet(300, deadline);
+}
+
+/** Holds one actual file read and restores the path before letting a competing Pi run. */
+export async function holdPickerRead(
+  tui: PiTuiSession,
+  file: string,
+  keys: string,
+  skipFirst = false,
+): Promise<() => Promise<void>> {
+  const original = await readFile(file);
+  const pipe = file + ".browser-pipe";
+  await promisify(execFile)("mkfifo", [pipe]);
+  await rename(pipe, file);
+  tui.typeText(keys);
+  const until = Date.now() + 7000;
+  for (;;) {
+    try {
+      const writer = await open(file, constants.O_WRONLY | constants.O_NONBLOCK);
+      // Info reads the merged configuration first. A new FIFO for the target
+      // check keeps the second reader separate from the first reader at EOF.
+      if (skipFirst) {
+        await promisify(execFile)("mkfifo", [pipe]);
+        await rename(pipe, file);
+        await writer.writeFile(original);
+        await writer.close();
+        skipFirst = false;
+        continue;
+      }
+
+      await writeFile(pipe, original);
+      await rename(pipe, file);
+      try {
+        await tui.waitForScreen(
+          (lines) => lines.some((line) => line.trim() === "Working…"),
+          deadline,
+          "pending browser read",
+        );
+      } catch (error) {
+        await writer.close();
+        throw error;
+      }
+
+      return async () => {
+        try {
+          await writer.writeFile(original);
+        } finally {
+          await writer.close();
+        }
+      };
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENXIO" &&
+        Date.now() < until
+      )) {
+        throw new Error("Could not hold " + file + "\n" + tui.screenLines().join("\n"), {
+          cause: error,
+        });
+      }
+
+      await delay(25);
+    }
+  }
+}
+
+/** Waits for settlement or dismissal, without counting terminal paints. */
+export async function waitForPickerSettlement(tui: PiTuiSession): Promise<void> {
+  await tui.waitForScreen(
+    (lines) => !lines.some((line) => line.trim() === "Working…"),
+    deadline,
+    "browser settlement",
+  );
+  await tui.waitForQuiet(250, deadline);
 }

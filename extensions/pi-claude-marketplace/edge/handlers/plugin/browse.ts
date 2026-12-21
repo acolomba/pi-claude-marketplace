@@ -32,6 +32,7 @@ import { parsePluginRef, rejectArguments } from "./shared.ts";
 
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
+import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
@@ -179,7 +180,52 @@ async function runSelection(
   });
 }
 
+interface ActionRow {
+  readonly marketplace: string;
+  readonly scope: Scope;
+  readonly row: ResolvedRow;
+}
+
+function declarationNotice({ row, scope }: ActionRow): string | undefined {
+  const base = row.reasons.includes("already installed in base layer");
+  if (!base && !row.reasons.includes("already installed in local layer")) {
+    return undefined;
+  }
+
+  const added = base ? "Local" : "Base";
+  const existing = base ? "Base" : "Local";
+  return `Added the ${added} declaration for ${row.name} [${scope}], already installed in ${existing}.`;
+}
+
+function describeMember({ row, marketplace }: ActionRow): string {
+  const name = row.name.includes("@") ? row.name : row.name + "@" + marketplace;
+  const reason = row.reasons.length ? " (" + row.reasons.join(", ") + ")" : "";
+  return row.status === "skipped" ? "Skipped " + name + reason : name + " " + row.status + reason;
+}
+
+function actionNotes(items: readonly TuiPresentation[]): string[] {
+  return items.flatMap(({ presentation, text, severity }) => {
+    if (presentation.kind === "cascade") {
+      return presentation.advisories ?? [];
+    }
+
+    if (!text) {
+      return [];
+    }
+
+    return [severity === "warning" ? "⚠ " + text : text];
+  });
+}
+
+const appliedStatus = {
+  install: "installed",
+  disable: "disabled",
+  enable: "installed",
+  uninstall: "uninstalled",
+};
+
 function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): BrowserResult {
+  const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
   const outcome = items.find((item) => item.isOutcome)?.presentation;
   const info =
     outcome?.kind === "plugin-info" &&
@@ -187,31 +233,57 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
     outcome.message.marketplaceName === selection.marketplace
       ? outcome.message.plugin
       : undefined;
-  const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
-  if (outcome?.kind === "internal-error") {
-    return { text, info, success: false, reload: false, internalError: true };
-  }
-
-  if (outcome?.kind !== "cascade") {
-    return { text, info, success: false, reload: false };
-  }
-
-  const changed = outcome.marketplaces.some(
-    (block) =>
-      block.name === selection.marketplace &&
-      block.scope === selection.scope &&
-      block.plugins.some(
-        (row) =>
-          row.name === selection.plugin &&
-          ["installed", "disabled", "uninstalled", "partially-installed"].includes(row.status),
-      ),
+  const reload = items.some(({ presentation }) =>
+    "envelope" in presentation
+      ? presentation.envelope.needsReload
+      : presentation.kind === "internal-error" && presentation.needsReload,
   );
-  return {
-    text,
-    info,
-    success: changed && !outcome.envelope.noOp && items.every((item) => item.severity === "info"),
-    reload: outcome.envelope.needsReload,
-  };
+  const fallback = { text, info, success: false, reload };
+  if (selection.action === "info") {
+    return fallback;
+  }
+
+  const rows = items.flatMap(({ presentation }) =>
+    presentation.kind === "cascade" && !presentation.envelope.noOp
+      ? presentation.marketplaces.flatMap((block) =>
+          block.plugins.map((row) => ({ marketplace: block.name, scope: block.scope, row })),
+        )
+      : [],
+  );
+  const target = rows.find(
+    ({ marketplace, scope, row }) =>
+      marketplace === selection.marketplace &&
+      scope === selection.scope &&
+      row.name === selection.plugin,
+  );
+  if (!target) {
+    return fallback;
+  }
+
+  const { row } = target;
+  if (row.status === "skipped") {
+    const declaration = declarationNotice(target);
+    if (declaration) {
+      return { ...fallback, text: declaration, notes: actionNotes(items), declaration: true };
+    }
+
+    return { ...fallback, text: "No change. " + text };
+  }
+
+  if (selection.action === "install" && row.status === "failed") {
+    return {
+      ...fallback,
+      text: "Install failed for " + row.name + " [" + target.scope + "]. " + text,
+    };
+  }
+
+  if (appliedStatus[selection.action] !== row.status) {
+    return fallback;
+  }
+
+  const notes = rows.filter((entry) => entry !== target).map(describeMember);
+  notes.push(...actionNotes(items));
+  return { ...fallback, success: true, notes };
 }
 
 async function checkTarget(

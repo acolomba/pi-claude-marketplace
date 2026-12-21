@@ -430,21 +430,22 @@ test("replaces obsolete actions with an explanation when a reload fails", async 
   // act
   const lines = await view.press(enter, enter, enter);
   // assert
-  assert.match(lines, /Done\nCould not refresh/u);
+  assert.match(lines, /✓ Installed fmt\.\nCould not refresh/u);
   assert.doesNotMatch(lines, /❯/u);
 });
 
-test("keeps a failed action owned by the command and closes the overlay", async () => {
+test("keeps a failed action in the browser without leaking error details", async () => {
   // arrange
   const view = setup(undefined, {
     perform: ({ action }) =>
       action === "info" ? Promise.resolve(outcome()) : Promise.reject(new Error("write failed")),
   });
   // act
-  await view.press(enter, enter, enter);
+  const lines = await view.press(enter, enter, enter);
   // assert
-  assert.equal(view.exits(), 1);
-  await assert.rejects(view.browser.settle(), /write failed/u);
+  assert.equal(view.exits(), 0);
+  assert.match(lines, /Command failed unexpectedly/u);
+  assert.doesNotMatch(lines, /write failed/u);
 });
 
 test("rejects repeated confirmation while a write is outstanding", async () => {
@@ -578,10 +579,10 @@ test("waits for a late handler error without drawing over the editor", async () 
   view.key("\x03");
 
   // act
-  pending.resolve(outcome({ internalError: true, text: "Internal failure" }));
+  pending.resolve(outcome({ success: false, text: "Internal failure" }));
 
   // assert
-  await assert.rejects(view.browser.settle(), /Internal failure/u);
+  await assert.doesNotReject(view.browser.settle());
   assert.equal(view.exits(), 1);
 });
 
@@ -789,3 +790,74 @@ test("names User after installing from a Project record", async () => {
   assert.match(after, /Scope: +project/u);
   assert.match(after, /❯ Info\n✓ Installed fmt in User scope\./u);
 });
+
+test("dismisses a pending write on Escape and drains a late rejection without another notification", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup(undefined, {
+    perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
+  });
+  await view.press(enter, enter, enter);
+  // act
+  view.key(escape);
+  const frames = view.frames();
+  view.key("\x03");
+  pending.reject(new Error("late failure"));
+  await assert.doesNotReject(view.browser.settle());
+  // assert
+  assert.equal(view.exits(), 1);
+  assert.equal(view.frames(), frames);
+  assert.equal(view.screen(), "");
+});
+
+test("reports a declaration change without suggesting activation", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "info"
+          ? outcome()
+          : outcome({
+              success: false,
+              declaration: true,
+              reload: false,
+              text: "Added the Local declaration.",
+            }),
+      ),
+  });
+  // act
+  const rows = await view.press(enter, enter, enter);
+  // assert
+  assert.match(rows, /✓ Added the Local declaration\./u);
+  assert.doesNotMatch(rows, /reload/u);
+});
+
+for (const fails of [true, false]) {
+  test(
+    "does not repaint a closed view after a late refresh " + (fails ? "failure" : "success"),
+    async () => {
+      // arrange
+      const pending = delayedCommand();
+      const view = setup(undefined, {
+        refresh: async () => {
+          await pending.promise;
+          return [market()];
+        },
+      });
+      await view.press(enter, enter, enter);
+      view.browser.dispose();
+      const frames = view.frames();
+      // act
+      if (fails) {
+        pending.reject(new Error("unreadable"));
+      } else {
+        pending.resolve(outcome());
+      }
+
+      await view.browser.settle();
+      // assert
+      assert.equal(view.frames(), frames);
+      assert.equal(view.screen(), "");
+    },
+  );
+}
