@@ -5,10 +5,10 @@ milestone_name: Plugin Browser TUI
 current_phase: 1
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: All browser plans passed the combined check. Verify the Phase 1 goal.
-last_updated: "2026-12-21T19:11:02.463543+00:00"
+stopped_at: Phase 1 verification found gaps. See 01-VERIFICATION.md and 01-REVIEW.md before advancing.
+last_updated: "2026-12-21T19:27:02.644124+00:00"
 last_activity: 2026-12-21
-last_activity_desc: Combined browser checks passed at 0cb99ab10
+last_activity_desc: Phase 1 verification found 13 blockers and one layout warning after the combined check passed
 state_head: 0cb99ab106fa74d1ac06a716cd63a2b9f61a828a
 progress:
   total_phases: 8
@@ -33,10 +33,10 @@ component as a working Pi artifact.
 
 Phase: 1 (Persistent Browser and First Install) — EXECUTING
 Plan: 5 of 5
-Status: Executing Phase 1
-Last activity: 2026-12-21 — Combined browser checks passed at 0cb99ab10
+Status: Phase 1 verification found gaps (24 of 33 must-haves verified)
+Last activity: 2026-12-21 — Phase 1 verification found 13 blockers and one layout warning after the combined check passed
 
-Progress: [██████████] 100% of Phase 1
+Progress: [██████████] 100% of the five original plans, verification open
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: All browser plans passed the combined check. Verify the Phase 1 goal.
+Stopped at: Phase 1 verification found gaps. See 01-VERIFICATION.md and 01-REVIEW.md before advancing.
 Resume file: None
 
 ### Phase 2 completion-helper notes
