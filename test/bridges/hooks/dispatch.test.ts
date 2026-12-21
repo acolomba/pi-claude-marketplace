@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -3917,6 +3919,55 @@ describe("parallel run and routing-order fold", () => {
 });
 
 describe("hook dedupe (D-CF5-10)", () => {
+  test("keeps the first HTTP position with the last skill fields and a separate plugin root", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const handlerDecl = { type: "http", url: "http://127.0.0.1/check", timeout: 5 };
+    const plugin = {
+      ...createRoutingEntry({
+        pluginId: "demo",
+        claudeEvent: "PreToolUse",
+        rawMatcher: "Bash",
+        declarationIndex: 0,
+      }),
+      handlerDecl,
+    };
+    const other = { ...plugin, resolvedSource: asAbsolutePluginRoot("/plugins/other") };
+    const command = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 1,
+    });
+    const skill = {
+      ...plugin,
+      declarationIndex: 2,
+      handlerDecl: { ...handlerDecl, headers: { "X-Copy": "last" }, timeout: 9 },
+      origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 } as const,
+    };
+
+    // act
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      [plugin, command, other, skill],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/dedupe"),
+      undefined,
+      () => true,
+      () => Promise.resolve({ kind: "noop" }),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      {
+        entry: { ...plugin, handlerDecl: skill.handlerDecl, origin: skill.origin },
+        result: { kind: "noop" },
+      },
+      { entry: command, result: { kind: "noop" } },
+      { entry: other, result: { kind: "noop" } },
+    ]);
+  });
+
   function hookEntry(input: {
     readonly pluginId: string;
     readonly rawMatcher: string;
@@ -4090,6 +4141,52 @@ describe("once hooks of a skill (D-RG10-03)", () => {
       drops: runtime.pluginHookDrops(),
     };
   }
+
+  test("keeps a skill's HTTP once slot armed after a successful reply", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "dispatch-http-skill-");
+    const requests: Array<string | undefined> = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url);
+      request.resume();
+      response.end("{}");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server[Symbol.asyncDispose]());
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/skill`;
+    const runtime = createHooksRuntime();
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () => Promise.reject(new Error("unexpected read")),
+    });
+    const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url, once: true }] }] };
+    routing.startSkillHooks({ ...skillStart(runtime), cwd, hooks });
+    const context = createExtensionContext(cwd);
+    function collect() {
+      return collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        context,
+        undefined,
+        () => true,
+      );
+    }
+
+    // act
+    const first = await collect();
+    const second = await collect();
+
+    // assert
+    assert.deepStrictEqual(
+      first.map(({ result }) => result),
+      [{ kind: "noop" }],
+    );
+    assert.deepStrictEqual(second, first);
+    assert.deepStrictEqual(requests, ["/skill", "/skill"]);
+  });
 
   function startedRouting(): { readonly runtime: HooksRuntime; readonly routing: HooksRouting } {
     const runtime = createHooksRuntime();

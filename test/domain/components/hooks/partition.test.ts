@@ -7,6 +7,43 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("keeps an HTTP-only idle notification and rejects the same handler at session start", () => {
+    // arrange
+    const handler = { type: "http", url: "http://127.0.0.1/check" };
+    const config = {
+      Notification: [{ matcher: "idle_prompt", hooks: [handler] }],
+      SessionStart: [{ hooks: [handler] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { Notification: [{ matcher: "idle_prompt", hooks: [handler] }] },
+      dropped: [],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
+    });
+  });
+
+  test("keeps HTTP and command handlers in order across an unsupported sibling", () => {
+    // arrange
+    const http = { type: "http", url: "http://127.0.0.1/check" };
+    const prompt = { type: "prompt", prompt: "Check the command." };
+    const command = { type: "command", command: "check" };
+    const config = { PreToolUse: [{ matcher: "Bash", hooks: [http, prompt, command] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: [{ matcher: "Bash", hooks: [http, command] }] },
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "prompt" }],
+      mismatched: [],
+    });
+  });
+
   test("returns an empty partition for an empty configuration", () => {
     // arrange
     const config = {};

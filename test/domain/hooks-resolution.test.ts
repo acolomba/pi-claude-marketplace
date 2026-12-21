@@ -109,6 +109,38 @@ test("records a supported hooks configuration and its relative path", async () =
   });
 });
 
+test("resolves an HTTP-only plugin with every handler field intact", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const handler = {
+    type: "http",
+    url: "http://127.0.0.1/check?mode=full",
+    headers: { "X-Trace": "$TRACE" },
+    allowedEnvVars: ["TRACE"],
+    if: "Bash(ls)",
+    timeout: 9,
+    onFailure: "block",
+    async: true,
+    once: true,
+  };
+  const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: hooks,
+  });
+});
+
 test("records a module declared by a modules-only convention file", async () => {
   // arrange
   const resolution = emptyResolution();
@@ -892,6 +924,36 @@ for (const hooks of ["../outside.json", "/plugins/outside.json"]) {
     assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
   });
 }
+
+test("appends HTTP to the file's commands and separates drops from session start mismatches", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const handler = { type: "http", url: "http://127.0.0.1/check" };
+  const hooks = {
+    SessionStart: [{ hooks: [handler] }],
+    PreToolUse: [{ matcher: "Bash", hooks: [handler, { type: "prompt", prompt: "Check." }] }],
+  };
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksValue: { PreToolUse: [CONVENTION_GROUP, { matcher: "Bash", hooks: [handler] }] },
+    droppedHooks: [
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "prompt" },
+    ],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
+  });
+});
 
 test("HSRC-01: composes an inline manifest hooks object after the convention hooks and keeps the plugin fully supported", async () => {
   // arrange
