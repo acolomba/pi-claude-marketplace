@@ -496,15 +496,15 @@ Plans:
 **Goal**: If the maintainer accepts it, an `http` hook sends its input to its URL and reads the response as Claude Code does, under a recorded network policy, one sanctioned request module, and a URL allowlist.
 **Depends on**: Phase 1
 **Requirements**: HTYP-03, HTYP-04
-**Decision first**: Yes. Do `http` hooks ship? If so: the NFR-5 decision row, the file name of the request module (the only new `fetch-chokepoint` exemption), the home of the URL allowlist and its default when absent, and the rules for redirects, for private and loopback addresses, and for a run with no user present.
+**Decision first**: D-RG11-01 through D-RG11-06 await maintainer review. They cover NFR-5, the sole new `no-network-modules` exemption, the allowlist and its default, addresses, redirects, proxies and unattended sessions.
 **Research first**: Yes. Measure on the wire how Claude Code handles redirects, the address guard, an empty allowlist, and a proxy.
 **Research flag**: Yes. SUMMARY.md: redirect, address guard, empty allowlist, and proxy behavior, all measured on the wire.
-**Notes**: The NFR-5 row comes before any code (SUMMARY.md, pitfall 1). The request uses `redirect: "manual"`, header values come only from `allowedEnvVars`, URLs shown to the user are redacted with `redactShownText`, and the untrusted-project gate stays. `info` lists each host that a plugin's hooks call. If declined, HTYP-03 and HTYP-04 close in state 2.
+**Notes**: The NFR-5 row comes before any code (SUMMARY.md, pitfall 1). Node's HTTP and HTTPS requests follow no redirects. Header variables require permission under D-RG11-02 and D-RG11-04. URL userinfo permits Basic authentication. Use `redactShownText` on displayed URLs and keep the untrusted-project gate. `info` lists each host that a plugin's hooks call. If declined, HTYP-03 and HTYP-04 close in state 2.
 **Success Criteria** (what must be TRUE):
   1. The decisions are recorded with IDs before the plan, an NFR-5 row among them, and HTYP-03 and HTYP-04 close in one of the three states of REQUIREMENTS.md.
   2. If accepted: an `http` hook sends its input as a JSON `POST` to its `url`. An empty 2xx, a JSON 2xx, any other body, a non-2xx status, a failed connection, a timeout, and `onFailure` each act as in Claude Code (HTYP-03).
   3. If accepted: header values take only the variables that `allowedEnvVars` names. A URL outside the allowlist, a redirect, a private or loopback address, and a run with no user present each follow the recorded rule, and a refused request names the reason (HTYP-03, HTYP-04).
-  4. If accepted: one request module sends every hook request and is the only new exemption of the `fetch-chokepoint` rule, and each behavior has a cucumber scenario that fails without the change (HTYP-04).
+  4. If accepted: `platform/http-hook-request.ts` sends every hook request and is the sole new `no-network-modules` exemption for HTTP, HTTPS and DNS. Keep `fetch-chokepoint` unchanged. Each behavior has a cucumber scenario that fails without the change (HTYP-04).
 **Plans**: 0/16 plans executed
 
 - [ ] 11-01-PLAN.md — Record network policy and upstream evidence (wave 1)
