@@ -5513,6 +5513,25 @@ test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the
   });
 });
 
+test("info lists dropped skill hooks when the plugin declares no hooks", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const file = "skills/guard/SKILL.md";
+    const root = await seedRootSourceEntry(home, cwd, ["./skills/guard"], [file]);
+    await writeFile(
+      path.join(root, file),
+      "---\nhooks:\n  PreSkillShellCommand:\n    - hooks: [{type: command, command: echo}]\n---\nGuard",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
+
+    // assert
+    assert.match(notifications[0]!.message, /hooks:\n {6}PreSkillShellCommand \(unsupported\)/);
+  });
+});
+
 test("info enumerates a dropped invalid matcher group as unsupported", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange

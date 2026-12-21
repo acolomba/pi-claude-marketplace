@@ -721,3 +721,68 @@ Feature: Skill hooks
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: Info on a plugin whose skill declares a hook pi cannot run lists that hook
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event                | matcher |
+      | guard | PreSkillShellCommand |         |
+      | check | PreToolUse           | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                           |
+      | marketplace details autoupdate | false                                                                 |
+      | marketplace name               | fixtures                                                              |
+      | marketplace scope              | project                                                               |
+      | needs reload                   | false                                                                 |
+      | plugin components hooks        | [{"kind":"lenient","event":"PreSkillShellCommand","supported":false}] |
+      | plugin components resolved     | true                                                                  |
+      | plugin components skills       | demo-skill, guard                                                     |
+      | plugin id                      | demo@fixtures                                                         |
+      | plugin name                    | demo                                                                  |
+      | plugin reasons                 | unsupported hooks                                                     |
+      | plugin status                  | partially-available                                                   |
+      | plugin version                 | 1.0.0                                                                 |
+      | severity                       | info                                                                  |
+
+  Scenario: Updating to a version whose skill declares a hook pi cannot run is held without --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 2.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event                | matcher |
+      | guard | PreSkillShellCommand |         |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status               | reasons           | hint           | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-upgradable | unsupported hooks | partial-update | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: A skill hook for an event that Claude Code does not know does not make its plugin partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | NotAnEvent |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
