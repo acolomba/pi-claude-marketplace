@@ -1,8 +1,8 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: verified
-threats_open: 0
+status: blocked
+threats_open: 5
 asvs_level: 1
 created: "2026-12-21"
 ---
@@ -30,12 +30,12 @@ The 13 plans share the dependency check. The table counts it once. The [case led
 | T-01-04 | Tampering | tui-reference.mjs | high | mitigate | withReference verifies the pinned commit. verifyTree compares real paths and bytes with each Git blob in a private extraction. The changed reference control fails. | closed |
 | T-01-05 | Elevation of privilege | piArguments | high | mitigate | piArguments in features/lib/pi-rpc.ts limits reference mode to the test wrapper alone in a TUI. Production replay passed from a clean copy without planning files. | closed |
 | T-01-06 | Information disclosure | tui-compare.mjs | medium | mitigate | The paired runner uses disposable homes. scripts/tui-compare.mjs saves frames as JSON with mode 0600. The frame audit checked separate homes. | closed |
-| T-01-07 | Spoofing | PluginBrowser.render | high | mitigate | safeProse quotes focus and feedback marks on each wrapped line. C9 covers leading, wrapped and feedback markers in monochrome. C10 preserves the component row. | closed |
+| T-01-07 | Spoofing | PluginBrowser.render | high | mitigate | safeProse quotes focus and feedback marks on each wrapped line. C9 covers leading, wrapped and feedback markers in monochrome. C10 preserves the component row. CR-15 reproduced a second apparent focus marker after U+034F. | open |
 | T-01-08 | Tampering | makeBrowseHandler catalog join | high | mitigate | The scoped lookup in plugin-browser.ts selects marketplace and scope before matching raw names. Refresh uses the original scope. The catalog and second-install cases distinguish duplicate names. | closed |
 | T-01-09 | Denial of service | PluginBrowser.handleInput | medium | mitigate | handleInput ignores releases and closed sessions. terminal.feature and navigation.feature exercise small sizes, resize recovery, unavailable controls and editor return. | closed |
 | T-01-10 | Elevation of privilege | makeBrowseHandler | high | mitigate | The browser handler reads the offer again, checks the target and requires the confirmed info to match. It delegates with the original Pi context. The install cases exercise blocked and changed targets. | closed |
 | T-01-11 | Tampering | install callback | high | mitigate | runSelection round-trips the raw reference, scope and optional Local argument through the parser and checks the generation. browser-install.ts compares the opposite scope and unchanged layer byte for byte. | closed |
-| T-01-12 | Repudiation | PluginBrowser result | medium | mitigate | resultFor matches the target by scope, market and plugin. R9 and R11–R13 check current reasons, companion warnings, disabled installs and the last warning. M6 checks both retained removals. | closed |
+| T-01-12 | Repudiation | PluginBrowser result | medium | mitigate | resultFor matches the target by scope, market and plugin. R9 and R11–R13 check current reasons, companion warnings, disabled installs and the last warning. M6 checks both retained removals. CR-16 reproduced a lost result after Down during the catalog refresh. | open |
 | T-01-13 | Denial of service | dispose and settlement | high | mitigate | The custom overlay owns disposal. The closed flag and epoch guard late callbacks. settle awaits the pending operation. Browser tests and terminal cases exercise interruption and repeated entry. | closed |
 | T-01-14 | Information disclosure | browser-install.ts | high | mitigate | counterpart in features/lib/browser-install.ts creates a separate temporary root and checks source paths before copying. features/lib/pi-rpc.ts checks real paths for the harness. Activation uses local fixtures. | closed |
 | T-01-15 | Tampering | tui-compare.mjs | high | mitigate | checkMatrix and checkTransition require complete paired runs. Negative controls reject a missing transition, changed focus, altered control and altered reference. Temporary removal keys require an exact scoped form and expire in phase 5. | closed |
@@ -48,13 +48,13 @@ The 13 plans share the dependency check. The table counts it once. The [case led
 | --- | --- | --- | --- | --- | --- | --- |
 | T-01-17 | Tampering | Uninstall confirmation | high | mitigate | navigate assigns Cancel on Left and Uninstall on Right. M3-left, M3-arrows, M3-tab and M3-reverse check focus and saved files after Cancel. | closed |
 | T-01-18 | Tampering | Uninstall transaction | high | mitigate | decideRemoval compares all fields of the locked removal decision before either branch writes. M4 rejects both directions of drift. Removing the check reproduced both failures. | closed |
-| T-01-19 | Information disclosure | Marketplace source | high | mitigate | readScope gives each view a redacted source. C8 checks short and long values across list, detail and Source. A changed private token still invalidates installation. | closed |
+| T-01-19 | Information disclosure | Marketplace source | high | mitigate | readScope gives each view a redacted source. C8 checks short and long values across list, detail and Source. A changed private token still invalidates installation. CR-14 reproduced a visible query token in a valid URL with an apostrophe. | open |
 | T-01-20 | Tampering | PluginBrowser.navigate | high | mitigate | M3-left and M3-arrows verify fixed arrow destinations in navigate. Left followed by Enter preserves saved data. Both Tab directions have independent controls. | closed |
 | T-01-21 | Repudiation | runAudit | medium | mitigate | runAudit requires matching steps and fault markers. The focused and full runs reject a partial ledger, a wrong profile and an earlier failure. | closed |
 | T-01-22 | Tampering | RemovalExpectation | high | mitigate | RemovalExpectation travels from the confirmation through browse into decideRemoval. Its comparison includes scope, target declaration, retention, data and pruning. Both M4 races leave saved files intact. | closed |
 | T-01-23 | Elevation of privilege | makeUninstallHandler | high | mitigate | makeUninstallHandler receives the optional expectation as an internal argument. The parser gains no flag. Typed and reconciliation paths passed the merged suite. | closed |
-| T-01-24 | Information disclosure | readScope | high | mitigate | readScope calls redactCredentials before constructing visible rows. Both C8 raw terminal checks and the private token change test passed. | closed |
-| T-01-25 | Spoofing | details and document | high | mitigate | proseRows wraps before quoting untrusted marker prefixes. C9 checks monochrome and wrapped output. C10 checks reserved space at 60×20. | closed |
+| T-01-24 | Information disclosure | readScope | high | mitigate | readScope calls redactCredentials before constructing visible rows. Both C8 raw terminal checks and the private token change test passed. CR-14 found that the prose redactor can leave all or part of the query intact. | open |
+| T-01-25 | Spoofing | details and document | high | mitigate | proseRows wraps before quoting untrusted marker prefixes. C9 checks monochrome and wrapped output. C10 checks reserved space at 60×20. CR-15 found an invisible mark outside the prefix check. | open |
 | T-01-26 | Tampering | toggleLocal | high | mitigate | pluginLayer checks the own Local enabled property. Six M5 cases cover Space and the form with true, false and omission. Only the controlling file changes. | closed |
 | T-01-27 | Repudiation | declarationNotice | medium | mitigate | declarationNotice checks the operation and matching retention reason. Both M6 cases retain installation bytes and identify the remaining layer. A genuine skip stays distinct. | closed |
 | T-01-28 | Repudiation | resultFor | medium | mitigate | actionNotes keeps ordered member and target reasons. R11 checks the staged agent and surviving dependent. R12 checks disabled installation. R13 checks all warnings. | closed |
@@ -67,6 +67,7 @@ The 13 plans share the dependency check. The table counts it once. The [case led
 | T-01-35 | Repudiation | Scoped comparison | medium | mitigate | K10 checks each parent separately. All three lost-focus controls failed at the catalog. The paired restored path uses a seeded competitor. Real Pi performs the race. | closed |
 | T-01-36 | Tampering | R5 target assertion | high | mitigate | R5 builds expected JSON before releasing the read and compares both file maps. Lost source, changed enabled, extra file, missing sibling and changed skill bytes each fail. | closed |
 | T-01-37 | Repudiation | Full evidence replay | medium | mitigate | The independent inventory confirmed all 1,531 runs and 14,174 transitions at e70f04e65. The four production streams passed their digest checks and all 109 proofs matched the committed ledger. | closed |
+| T-01-38 | Tampering | Uninstall focus | high | mitigate | CR-17 requires a visible distinction between Cancel and Uninstall when inverse formatting has no effect. Confirm the displayed action in a terminal with styling disabled. | open |
 
 ## Accepted Risks Log
 
@@ -81,7 +82,7 @@ No accepted risks.
 
 ## Sign-Off
 
-The merged tree addresses all 38 registered threats, including the six reopened after the first review. The [finding map](01-13-SUMMARY.md#finding-and-threat-map) links the controls to their tests. No risk was accepted or transferred.
+The [follow-up review](01-REVIEW.md) blocks sign-off. Five high-severity entries cover three defects. T-01-07 and T-01-25 concern the same invisible prefix. T-01-19 and T-01-24 concern the same query disclosure. T-01-38 concerns invisible Uninstall focus. One medium-severity entry covers lost feedback. No risk was accepted.
 
 ## Security Audit 2026-12-22
 
@@ -90,3 +91,11 @@ The merged tree addresses all 38 registered threats, including the six reopened 
 | Threats found | 38 |
 | Closed | 38 |
 | Open | 0 |
+
+## Security Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Threats found | 39 |
+| Closed | 33 |
+| Open | 6 |

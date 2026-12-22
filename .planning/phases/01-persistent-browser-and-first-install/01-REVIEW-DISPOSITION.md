@@ -3,6 +3,26 @@ phase: 01
 review: 01-REVIEW.md
 titles: json
 findings:
+  - id: CR-14
+    severity: critical
+    disposition: open
+    title: "Marketplace source redaction can disclose query credentials"
+  - id: CR-15
+    severity: critical
+    disposition: open
+    title: "An invisible prefix lets catalog prose imitate the focused action"
+  - id: CR-16
+    severity: critical
+    disposition: open
+    title: "Navigation during the post-install read discards unseen results"
+  - id: CR-17
+    severity: critical
+    disposition: open
+    title: "Uninstall can become selected without any visible change"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "Restored refusal folders cannot be replayed by name"
   - id: CR-01
     severity: critical
     disposition: fixed
@@ -59,29 +79,34 @@ findings:
     severity: warning
     disposition: fixed
     title: "Long detail text silently displaces the component summary"
-open: 0
-total: 14
-recorded: 2026-12-21T19:20:09.253Z
+open: 5
+total: 19
+recorded: 2026-12-22T04:57:27.264Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | fixed | cba9f5290 |
-| CR-02 | critical | fixed | 817ece6d5, 7d4fe347c |
-| CR-03 | critical | fixed | fb64764a8 |
-| CR-04 | critical | fixed | 76be8feb6 |
-| CR-05 | critical | fixed | 2d9fe9aa9 |
-| CR-06 | critical | fixed | d7e51abd6 |
-| CR-07 | critical | fixed | 1405f12a2 |
-| CR-08 | critical | fixed | d7e51abd6 |
-| CR-09 | critical | fixed | 2d9fe9aa9 |
-| CR-10 | critical | fixed | 45ae709b8 |
-| CR-11 | critical | fixed | 757b0de22, d5c353972 |
-| CR-12 | critical | fixed | 45db3a6b3 |
-| CR-13 | critical | fixed | 5da1d21c3, 2943249a8 |
-| WR-01 | warning | fixed | 76be8feb6 |
+| CR-14 | critical | open | - |
+| CR-15 | critical | open | - |
+| CR-16 | critical | open | - |
+| CR-17 | critical | open | - |
+| WR-02 | warning | open | - |
+| CR-01 | critical | fixed | cba9f5290 (not in the current review) |
+| CR-02 | critical | fixed | 817ece6d5, 7d4fe347c (not in the current review) |
+| CR-03 | critical | fixed | fb64764a8 (not in the current review) |
+| CR-04 | critical | fixed | 76be8feb6 (not in the current review) |
+| CR-05 | critical | fixed | 2d9fe9aa9 (not in the current review) |
+| CR-06 | critical | fixed | d7e51abd6 (not in the current review) |
+| CR-07 | critical | fixed | 1405f12a2 (not in the current review) |
+| CR-08 | critical | fixed | d7e51abd6 (not in the current review) |
+| CR-09 | critical | fixed | 2d9fe9aa9 (not in the current review) |
+| CR-10 | critical | fixed | 45ae709b8 (not in the current review) |
+| CR-11 | critical | fixed | 757b0de22, d5c353972 (not in the current review) |
+| CR-12 | critical | fixed | 45db3a6b3 (not in the current review) |
+| CR-13 | critical | fixed | 5da1d21c3, 2943249a8 (not in the current review) |
+| WR-01 | warning | fixed | 76be8feb6 (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

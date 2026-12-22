@@ -1,8 +1,8 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: validated
-nyquist_compliant: true
+status: partial
+nyquist_compliant: false
 wave_0_complete: true
 created: "2026-12-20"
 ---
@@ -22,10 +22,10 @@ Run an owner test or a focused scenario as behavior changes. Run the commit hook
 | Behavior | Requirement | Risk to detect | Automated command | Status |
 | --- | --- | --- | --- | --- |
 | Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Passed |
-| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Passed |
-| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` and repeat for `builtin` | Passed |
-| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and `node scripts/tui-compare.mjs --all` | Passed |
-| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Passed |
+| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Open · CR-14, CR-15 |
+| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` and repeat for `builtin` | Open · CR-16, CR-17 |
+| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and `node scripts/tui-compare.mjs --all` | Open · CR-17, WR-02 |
+| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Open · CR-14 through CR-17 |
 
 ## Per-Task Verification Map
 
@@ -80,9 +80,9 @@ None planned. Record any behavior that cannot be automated as a verification gap
 
 ## Validation Sign-Off
 
-- [x] All tasks have executable checks and direct coverage.
+- [ ] All tasks have executable checks and direct coverage.
 - [x] The scenario inventory matches both Cucumber profiles.
-- [x] The independent comparison covers all required sizes and themes.
+- [ ] The independent comparison covers all required sizes and themes.
 - [x] The merged tree passed the full check.
 
 ## Combined verification
@@ -142,3 +142,21 @@ The [first review](01-REVIEW-BASELINE.md) identified 14 gaps. The [finding map](
 | Gaps found | 14 |
 | Resolved | 14 |
 | Escalated | 0 |
+
+## Remaining checks after the second review
+
+The passing runs cover the inputs listed in the [case ledger](01-CASES.md). The [review](01-REVIEW.md) found four additional product cases and a replay defect.
+
+- CR-14 needs hosted sources with an apostrophe in the path or another question mark in the query. Verify redaction and private source matching separately.
+- CR-15 needs visible cell checks for U+034F before a leading or wrapped focus marker.
+- CR-16 needs a keypress during the post-install lookup for both short and long results. Wait for the read to settle and check the full outcome.
+- CR-17 needs a PTY with styling forced off. Check both choices visually before testing which action Enter dispatches. The pin shares the defect.
+- WR-02 needs replay by the exact name of a restored refusal folder. The full sweep includes the journey through its parent.
+
+## Validation Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Gaps found | 5 |
+| Resolved | 0 |
+| Escalated | 5 |
