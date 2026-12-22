@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Next verify layer selection and retained installations in 01-09.
-last_updated: "2026-12-21T23:36:06.352215+00:00"
+stopped_at: Next preserve warnings and long results in 01-10.
+last_updated: "2026-12-22T00:19:50.873872+00:00"
 last_activity: 2026-12-21
-last_activity_desc: Verified private marketplace sources, safe catalog text and compact details
-state_head: a71283c3e14964017a85b9931ff7216ffef3fcb9
+last_activity_desc: Verified which layer controls toggles and when Uninstall keeps a plugin
+state_head: 39ae39f84f6b3f0722ecdb0b69ba62bbe9b7e018
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 13
-  completed_plans: 8
-  percent: 62
+  completed_plans: 9
+  percent: 69
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Persistent Browser and First Install) — EXECUTING
-Plan: 9 of 13
+Plan: 10 of 13
 Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-21 — Verified private marketplace sources, safe catalog text and compact details
+Last activity: 2026-12-21 — Verified which layer controls toggles and when Uninstall keeps a plugin
 
-Progress: [██████░░░░] 62% of Phase 1, verification open
+Progress: [███████░░░] 69% of Phase 1, verification open
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Next verify layer selection and retained installations in 01-09.
+Stopped at: Next preserve warnings and long results in 01-10.
 Resume file: None
 
 ### Phase 2 completion-helper notes
