@@ -11,7 +11,11 @@ import { Given, Then, When } from "@cucumber/cucumber";
 import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
 import { readMarketplaceRecord, rewriteMarketplaceRecord } from "../../lib/installation-record.ts";
 import { writeMarketplace } from "../../lib/path-marketplace.ts";
-import { inspectionObserver } from "../../lib/picker-inspection.ts";
+import {
+  confirmAndRefresh,
+  finishRefresh,
+  inspectionObserver,
+} from "../../lib/picker-inspection.ts";
 import {
   holdPickerRead,
   waitForInspectionCompletion,
@@ -205,11 +209,25 @@ When(
   async function (this: PickerWorld) {
     assert.ok(this.readInspections && this.refreshDirectory);
     this.confirmation = { start: traceTime(), end: Infinity };
-    await pressPickerKey(this.requireTuiSession(), "Enter");
-    assert.equal(
-      await this.readInspections(),
-      "start 1\nsettle 1\nstart 2\nsettle 2\ncommit 3\nunlock 3\nstart 3\nrelease 3\nsettle 3\n",
+    const tui = this.requireTuiSession();
+    this.releaseRead = await confirmAndRefresh(
+      tui,
+      this.refreshDirectory,
+      this.tokens.home,
+      this.readInspections,
     );
+    this.onRelease(async () => this.releaseRead?.());
+    const release = this.releaseRead;
+    const order = await finishRefresh(
+      tui,
+      this.readInspections,
+      async () => {
+        delete this.releaseRead;
+        await release();
+      },
+      false,
+    );
+    this.attach(JSON.stringify({ order, frame: tui.screenLines() }), "application/json");
   },
 );
 
