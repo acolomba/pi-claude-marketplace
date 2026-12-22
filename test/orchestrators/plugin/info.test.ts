@@ -12641,35 +12641,37 @@ test("HTYP-01: info on a partially installed plugin notes only its mismatched ho
   });
 });
 
-test("info keeps an earlier partial installation when the current hooks are supported", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    await seedInstalledHooksPlugin(
-      home,
-      cwd,
-      { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "true" }] }] },
-      ["hooks"],
-    );
-    const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
-    const before = await readFile(statePath, "utf8");
-    const { ctx, run, notifications } = makeCtx();
+for (const handler of [{ type: "command", command: "true" }, PROMPT_HANDLER]) {
+  test(`info keeps an earlier partial installation when the current ${handler.type} hook is supported`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedInstalledHooksPlugin(
+        home,
+        cwd,
+        { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
+        ["hooks"],
+      );
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath);
+      const { ctx, run, notifications } = makeCtx();
 
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
 
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
-          "    skills: p-skill",
-        ].join("\n"),
-      },
-    ]);
-    assert.strictEqual(await readFile(statePath, "utf8"), before);
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
+            "    skills: p-skill",
+          ].join("\n"),
+        },
+      ]);
+      assert.deepStrictEqual(await readFile(statePath), before);
+    });
   });
-});
+}
 
 for (const { plugin, seed, extra, state } of [
   { plugin: "p", seed: seedInstalledHooksPlugin, extra: [], state: "installable" },
@@ -12718,37 +12720,41 @@ for (const { plugin, seed, extra, state } of [
   });
 }
 
-test("INFO-05 / NFR-5: info on an installed git plugin with no cached clone notes no hook and clones nothing", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    await seedInstalledGitHooksPlugin(home, cwd, undefined);
-    const cloneCache = mock<InfoCloneCacheSeam>({ name: "clone cache" });
-    const { ctx, run, notifications } = makeCtx();
+for (const { unsupported, row } of [
+  { unsupported: [], row: "  ● gplug v1.0.0 (installed)" },
+  { unsupported: ["hooks"], row: "  ◉ gplug v1.0.0 (partially-installed) {unsupported hooks}" },
+]) {
+  test(`INFO-05 / NFR-5: info preserves an uncached git installation ${unsupported.length === 0 ? "without" : "with"} omitted hooks and clones nothing`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedInstalledGitHooksPlugin(home, cwd, undefined, unsupported);
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath);
+      const cloneCache = mock<InfoCloneCacheSeam>({ name: "clone cache" });
+      const { ctx, run, notifications } = makeCtx();
 
-    // act
-    await getPluginInfo({
-      ctx,
-      run,
-      marketplace: "mp",
-      plugin: "gplug",
-      scope: "user",
-      cwd,
-      cloneCacheSeam: cloneCache,
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "gplug",
+        scope: "user",
+        cwd,
+        cloneCacheSeam: cloneCache,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", row, "    skills: gplug-skill"].join("\n"),
+        },
+      ]);
+      assert.deepStrictEqual(await readFile(statePath), before);
+      verify(cloneCache);
     });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● gplug v1.0.0 (installed)",
-          "    skills: gplug-skill",
-        ].join("\n"),
-      },
-    ]);
-    verify(cloneCache);
   });
-});
+}
 
 test("RSTA-04 / HTYP-01: a warm installed git plugin that resolves installable notes its hook type mismatch", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
