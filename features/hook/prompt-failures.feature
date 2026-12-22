@@ -55,6 +55,10 @@ Feature: Hook prompt failures
       | {"ok":false,"reason":"private-answer"}   | length |                                 | The model returned an incomplete answer | incomplete-text |
       |                                          |        | private-provider sk-private-key | The model request failed                | provider-error  |
 
+    Examples: A denial between an indented JavaScript block and a bare block
+      | answer                                                        | stop | error | warning                       | cause        |
+      | Example:\n  ```js\n  foo()\n```\n{"ok":false}\n```\ntext\n``` |      |       | The answer was not valid JSON | invalid-json |
+
   Scenario: A timed-out evaluator cannot deny the next turn
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event            | matcher | type   | prompt           | timeout |
