@@ -65,6 +65,30 @@ test("collects only the distinct HTTP hosts of eligible skills and preserves plu
   });
 });
 
+test("admits a skill prompt while omitting skipped events and reporting a mismatch", async (t) => {
+  // arrange
+  const prompt = { type: "prompt", prompt: "Check $ARGUMENTS" };
+  const plugin = await guardSkill(t, {
+    PreToolUse: [{ matcher: "Bash", hooks: [prompt] }],
+    SessionStart: [{ hooks: [prompt] }],
+    Notification: [{ hooks: [prompt] }],
+    SubagentStart: [{ hooks: [prompt] }],
+    SubagentStop: [{ hooks: [prompt] }],
+    PreCompact: [{ hooks: [prompt] }],
+  });
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    hookTypeMismatches: [{ event: "PreCompact", matcher: "", handlerType: "prompt" }],
+  });
+});
+
 test("records an event that Claude Code runs from a skill and pi cannot run", async (t) => {
   // arrange
   const plugin = await guardSkill(t, unsupported);

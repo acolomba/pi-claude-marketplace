@@ -7,6 +7,37 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("retains prompt order across other handler types and separates mismatches and drops", () => {
+    // arrange
+    const first = { type: "prompt", prompt: "First" };
+    const last = { type: "prompt", prompt: "Last" };
+    const http = { type: "http", url: "http://127.0.0.1/check" };
+    const command = { type: "command", command: "true" };
+    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
+    const config = {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [http, first, unsupported, command, last] },
+        { matcher: "Edit", hooks: [last, first] },
+      ],
+      SessionStart: [{ hooks: [first] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [http, first, command, last] },
+          { matcher: "Edit", hooks: [last, first] },
+        ],
+      },
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    });
+  });
+
   test("keeps an HTTP-only idle notification and rejects the same handler at session start", () => {
     // arrange
     const handler = { type: "http", url: "http://127.0.0.1/check" };

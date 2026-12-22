@@ -297,3 +297,115 @@ Feature: Hook handler types
       | marketplace name | marketplace scope | id        | name | status    | reasons                                  | scope   | version |
       | tools            | project           | bar@tools | bar  | installed | dependency installed, hook type mismatch | project | 1.0.0   |
       | tools            | project           | lib@tools | lib  | installed | dependency installed                     | project | 1.0.0   |
+
+  Scenario: Info lists an eligible prompt hook before and after installation
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply                             |
+      | {"ok":false,"reason":"No files."} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type   | prompt           |
+      | guard | PreToolUse | Bash    | prompt | Check $ARGUMENTS |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin status                  | available                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
+    Then the prompt hook models receive no calls
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin scope                   | project                                   |
+      | plugin status                  | installed                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
+    Then the prompt hook models receive no calls
+
+  Scenario: A skill with a PreToolUse prompt hook installs without partial consent
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply                             |
+      | {"ok":false,"reason":"No files."} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event      | matcher | type   | prompt           |
+      | guard | PreToolUse | Bash    | prompt | Check $ARGUMENTS |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info       |
+      | marketplace details autoupdate | false             |
+      | marketplace name               | fixtures          |
+      | marketplace scope              | project           |
+      | needs reload                   | false             |
+      | plugin components resolved     | true              |
+      | plugin components skills       | demo-skill, guard |
+      | plugin id                      | demo@fixtures     |
+      | plugin name                    | demo              |
+      | plugin reasons                 |                   |
+      | plugin status                  | available         |
+      | plugin version                 | 1.0.0             |
+      | severity                       | info              |
+    Then the prompt hook models receive no calls
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info            |
+      | marketplace details autoupdate | false                  |
+      | marketplace name               | fixtures               |
+      | marketplace scope              | project                |
+      | needs reload                   | false                  |
+      | plugin components resolved     | true                   |
+      | plugin components skills       | demo-guard, demo-skill |
+      | plugin id                      | demo@fixtures          |
+      | plugin name                    | demo                   |
+      | plugin reasons                 |                        |
+      | plugin scope                   | project                |
+      | plugin status                  | installed              |
+      | plugin version                 | 1.0.0                  |
+      | severity                       | info                   |
+    Then the prompt hook models receive no calls

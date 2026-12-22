@@ -155,6 +155,40 @@ test("records a supported hooks configuration and its relative path", async () =
   });
 });
 
+test("preserves the rules and model of a prompt-only plugin beside a mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const first = {
+    type: "prompt",
+    prompt: "Check $ARGUMENTS",
+    model: "faux/guard",
+    if: "Bash(ls)",
+    timeout: 3,
+    continueOnBlock: true,
+  };
+  const second = { type: "prompt", prompt: "Check again" };
+  const hooks = {
+    PreToolUse: [{ matcher: "Bash", hooks: [first, second] }],
+    PreCompact: [{ hooks: [second] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [first, second] }] },
+    hookTypeMismatches: [{ event: "PreCompact", matcher: "", handlerType: "prompt" }],
+  });
+});
+
 test("resolves an HTTP-only plugin with every handler field intact", async () => {
   // arrange
   const resolution = emptyResolution();
