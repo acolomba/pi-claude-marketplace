@@ -3,6 +3,7 @@ import { verdictOf } from "../../domain/components/hooks/hook-verdict.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { delegateAgent, type AgentCheck } from "./agent-delegation.ts";
+import { recordAgentUsage } from "./agent-usage.ts";
 import { selectPromptModel } from "./hook-model.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { promptInput } from "./prompt-request.ts";
@@ -54,13 +55,23 @@ function captureOwner(entry: HookInvocation, ctx: ExtensionContext, runtime: Hoo
   const generation = runtime.currentGeneration();
   const lifetime = runtime.agentCheckSignal;
   const caller = ctx.signal;
-  function current(): boolean {
+  function ownsSession(): boolean {
     try {
       return (
         !lifetime.aborted &&
-        !caller?.aborted &&
         generation === runtime.currentGeneration() &&
-        ctx.sessionManager.getSessionId() === session &&
+        ctx.sessionManager.getSessionId() === session
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function current(): boolean {
+    try {
+      return (
+        ownsSession() &&
+        !caller?.aborted &&
         entry.isCurrentRegistration?.() === true &&
         (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
       );
@@ -69,7 +80,12 @@ function captureOwner(entry: HookInvocation, ctx: ExtensionContext, runtime: Hoo
     }
   }
 
-  return { session, current, signal: caller ? AbortSignal.any([lifetime, caller]) : lifetime };
+  return {
+    session,
+    current,
+    ownsSession,
+    signal: caller ? AbortSignal.any([lifetime, caller]) : lifetime,
+  };
 }
 
 /** D-RG13-01: runs one matched check in a fresh foreground child. */
@@ -138,7 +154,15 @@ export async function dispatchAgentHook(
       model: `${model.provider}/${model.id}`,
       current: owner.current,
       signal: owner.signal,
-      track: entry.trackPrompt,
+      track: (pending) => {
+        // A reported charge belongs to this session even if the rule lost authority.
+        void pending.then((terminal) => {
+          if (owner.ownsSession()) {
+            recordAgentUsage(pi, entry, model, terminal);
+          }
+        });
+        entry.trackPrompt?.(pending);
+      },
     };
     const result = await delegateAgent(pi.events, ctx, runtime, check);
     if (!owner.current() || result === undefined) {
