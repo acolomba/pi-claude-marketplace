@@ -65,6 +65,37 @@ test("collects only the distinct HTTP hosts of eligible skills and preserves plu
   });
 });
 
+test("counts a skill check and its dropped sibling once across duplicate paths", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [
+          { type: "agent", prompt: "Check the call." },
+          { type: "mcp_tool", server: "tools", tool: "check" },
+        ],
+      },
+    ],
+  });
+  plugin.resolution.componentPaths.skills.push("skills");
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    agentHookFlags: { skillAgentHook: true },
+    unsupported: ["hooks"],
+    droppedHooks: [
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
+    ],
+  });
+});
+
 test("excluded and mismatched skill checks leave the plugin requirement intact", async (t) => {
   // arrange
   const checks = [{ hooks: [{ type: "agent", prompt: "Check the call." }] }];

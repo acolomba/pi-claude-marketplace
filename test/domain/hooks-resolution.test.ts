@@ -189,6 +189,47 @@ test("preserves the rules and model of a prompt-only plugin beside a mismatch", 
   });
 });
 
+test("records an agent-only plugin requirement beside a mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const checks = [
+    {
+      matcher: "Bash",
+      hooks: [
+        {
+          type: "agent",
+          prompt: "Check $ARGUMENTS",
+          model: "faux/guard",
+          if: "Bash(ls)",
+          timeout: 3,
+          continueOnBlock: true,
+        },
+      ],
+    },
+  ];
+  const hooks = {
+    PreToolUse: checks,
+    SessionEnd: [{ hooks: [{ type: "agent", prompt: "Check the exit." }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: checks },
+    agentHookFlags: { agentHook: true },
+    hookTypeMismatches: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
+  });
+});
+
 test("a mismatched agent beside a supported command adds no companion requirement", async () => {
   // arrange
   const resolution = emptyResolution();

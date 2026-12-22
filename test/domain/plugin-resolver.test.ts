@@ -247,6 +247,37 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 describe("resolveStrict", () => {
+  test("records both agent origins without requiring partial installation", async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(os.tmpdir(), "agent-hook-marketplace-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const local = path.join(root, "local");
+    const guard = path.join(local, "skills", "guard");
+    const hooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check the call." }] }],
+    };
+    await mkdir(guard, { recursive: true });
+    await writeFile(path.join(guard, "SKILL.md"), `---\n${JSON.stringify({ hooks })}\n---\n`);
+    await mkdir(path.join(local, "hooks"));
+    await writeFile(path.join(local, "hooks", "hooks.json"), JSON.stringify({ hooks }));
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), {
+      marketplaceRoot: root,
+      marketplaceName: "third-party",
+      marketplaceSource: undefined,
+    });
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.supported, ["skills", "hooks"]);
+    assert.deepStrictEqual(plugin.unsupported, []);
+    assert.deepStrictEqual(plugin.hooksValue, hooks);
+    assert.strictEqual(plugin.agentHook, true);
+    assert.strictEqual(plugin.skillAgentHook, true);
+    assert.strictEqual(Object.hasOwn(plugin, "agentHookFlags"), false);
+  });
+
   test("requires partial installation for a skill hook pi cannot run", async (t) => {
     // arrange
     const root = await mkdtemp(path.join(os.tmpdir(), "skill-hook-marketplace-"));

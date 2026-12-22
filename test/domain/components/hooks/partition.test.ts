@@ -7,6 +7,27 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("retains duplicate agents and a matching prompt in declaration order", () => {
+    // arrange
+    const agent = { type: "agent", prompt: "Check the call." };
+    const prompt = { ...agent, type: "prompt" };
+    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
+    const config = {
+      PreToolUse: [{ matcher: "Bash", hooks: [agent, unsupported, prompt, agent] }],
+      SessionEnd: [{ hooks: [agent] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: [{ matcher: "Bash", hooks: [agent, prompt, agent] }] },
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      mismatched: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
+    });
+  });
+
   test("retains prompt order across other handler types and separates mismatches and drops", () => {
     // arrange
     const first = { type: "prompt", prompt: "First" };
