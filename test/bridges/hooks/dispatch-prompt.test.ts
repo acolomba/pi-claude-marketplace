@@ -259,7 +259,6 @@ for (const [label, entry] of [
   ["an untrusted project", { ...ENTRY, scope: "project" }],
   ["a non-prompt hook", { ...ENTRY, handlerDecl: { type: "command", prompt: "Check" } }],
   ["a missing prompt", { ...ENTRY, handlerDecl: { type: "prompt" } }],
-  ["a blank prompt", { ...ENTRY, handlerDecl: { type: "prompt", prompt: " " } }],
   ["a startup hook", { ...ENTRY, claudeEvent: "SessionStart" }],
   ["a model restoration", { ...ENTRY, claudeEvent: "PostModelSwitch" }],
   ["a notification", { ...ENTRY, claudeEvent: "Notification" }],
@@ -286,6 +285,55 @@ for (const [label, entry] of [
     assert.deepStrictEqual(decision, { kind: "noop" });
   });
 }
+
+const BLANK_RULE = { ...ENTRY, handlerDecl: { type: "prompt", prompt: "   " } };
+
+for (const [label, entry, signal] of [
+  ["untrusted project", { ...BLANK_RULE, scope: "project" }, undefined],
+  ["unsupported event", { ...BLANK_RULE, claudeEvent: "SessionStart" }, undefined],
+  ["aborted request", BLANK_RULE, AbortSignal.abort()],
+] as const) {
+  test(`keeps a blank rule silent for an ${label}`, async (t) => {
+    // arrange
+    const { ctx, run, calls } = setup();
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const decision = await run(entry, { ...ctx, signal });
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(diagnostics, []);
+  });
+}
+
+test("reports a blank rule once without reading the registry", async (t) => {
+  // arrange
+  const { ctx, run, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  const reads: string[] = [];
+  const context = {
+    ...ctx,
+    get modelRegistry() {
+      reads.push("registry");
+      return ctx.modelRegistry;
+    },
+  };
+
+  // act
+  const decision = await run(BLANK_RULE, context);
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "unavailable-input" },
+  });
+  assert.deepStrictEqual(diagnostics, ["[hooks] prompt: policy/PreToolUse unavailable-input"]);
+  assert.deepStrictEqual(reads, []);
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(reports, []);
+});
 
 test("skips a missing Pi instance", async () => {
   // arrange

@@ -173,17 +173,6 @@ export async function dispatchPromptHook(
     return { kind: "noop" };
   }
 
-  if (
-    !pi ||
-    type !== "prompt" ||
-    typeof prompt !== "string" ||
-    !prompt.trim() ||
-    classifyHandler(entry.claudeEvent, type) === "type-mismatch" ||
-    caller?.aborted
-  ) {
-    return { kind: "noop" };
-  }
-
   const generation = runtime.currentGeneration();
   function ownsSession(): boolean {
     try {
@@ -201,7 +190,13 @@ export async function dispatchPromptHook(
     return caller?.aborted === true || !ownsSession();
   }
 
-  if (!ownsSession()) {
+  if (
+    !pi ||
+    type !== "prompt" ||
+    typeof prompt !== "string" ||
+    classifyHandler(entry.claudeEvent, type) === "type-mismatch" ||
+    stale()
+  ) {
     return { kind: "noop" };
   }
 
@@ -211,6 +206,10 @@ export async function dispatchPromptHook(
     const preview = historyFor(entry, identity, sessionId, event);
     if (preview.kind !== "ready") {
       return preview;
+    }
+
+    if (!prompt.trim()) {
+      return failure(entry, "unavailable-input");
     }
 
     const { history } = preview;

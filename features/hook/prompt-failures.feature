@@ -181,6 +181,37 @@ Feature: Hook prompt failures
       | UserPromptSubmit | invalid-json |
       | UserPromptSubmit | invalid-json |
 
+  Scenario: A blank rule warns once and lets Bash run without a model check
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "prompt", "prompt": "   " }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                     |
+      |       | bash | {"command":"printf complete"} |
+      | Done. |      |                               |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                         |
+      | 1    | user        | run the command                              |
+      | 2    | user        | run the command                              |
+      | 2    | assistant   | tool call bash {"command":"printf complete"} |
+      | 2    | tool result | bash returned: complete                      |
+    Then the prompt hook models receive no calls
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                       |
+      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The hook input was unavailable. The hook did not check this action. |
+    Then the prompt hook debug log reports only these failures:
+      | event      | cause             |
+      | PreToolUse | unavailable-input |
+
   Scenario: A failed check keeps provider details out of the terminal
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event            | matcher | type   | prompt           | timeout |
