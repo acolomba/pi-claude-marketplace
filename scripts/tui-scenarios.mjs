@@ -88,6 +88,40 @@ function readOffer(offers, name, step) {
   }
 }
 
+function storedSource(raw) {
+  const segments = catalogSource(true).raw.split("example.test/")[1].split("end?")[0];
+  const sources = [
+    catalogSource(false),
+    catalogSource(true),
+    {
+      raw: "https://example.test/org's/catalog.json?token=demo",
+      display: "https://example.test/org's/catalog.json?token=***",
+    },
+    {
+      raw: "https://example.test/m?token=demo?private",
+      display: "https://example.test/m?token=***",
+    },
+    {
+      raw:
+        "https://alice:demo@example.test/" +
+        segments +
+        "org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8",
+      display:
+        "https://***@example.test/" + segments + "org's/catalog.json?token=***&token=***#ref=***",
+    },
+    {
+      raw:
+        "https://alice:demo@example.test/" +
+        segments +
+        "m?token=demo?private&token=HIDDEN71#ref=PRIVATE8",
+      display: "https://***@example.test/" + segments + "m?token=***&token=***#ref=***",
+    },
+  ];
+  const source = sources.find((entry) => entry.raw === raw);
+  assert.ok(source, "unknown catalog source");
+  return source;
+}
+
 function readMarketplace(fixture, offers, name, step) {
   const { text } = step;
   const add = /is added to the (user|project) scope/.exec(text);
@@ -98,8 +132,7 @@ function readMarketplace(fixture, offers, name, step) {
   const stored = /has the stored project source "(.+)"/.exec(text);
   if (stored) {
     const market = fixture.markets.find((m) => m.name === name && m.scope === "project");
-    market.stored = catalogSource(stored[1].includes("/catalog-"));
-    assert.equal(market.stored.raw, stored[1]);
+    market.stored = storedSource(stored[1]);
   }
 
   const added =
@@ -545,6 +578,21 @@ function ignoredInput(app, text) {
 }
 
 function productionBoundary(fixture, setup, text, keys, checked) {
+  if (text.startsWith("the stored project source token")) {
+    // Only Pi can replace the persisted token and reject the pending confirmation.
+    assert.equal(checked, 2, "check the Project offer and selected form before replacement");
+    assert.deepEqual(fixture.markets, [
+      {
+        name: "tools",
+        scope: "project",
+        stored: storedSource("https://example.test/m?token=demo?private"),
+      },
+    ]);
+    assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
+    assert.deepEqual(fixture.installations, []);
+    return true;
+  }
+
   if (text === "the user confirms while the configuration read is pending") {
     assert.equal(checked, 1, "check the selected install form before the competing command");
     assert.deepEqual(fixture.installations, []);
@@ -785,12 +833,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 72, "missing shared example");
+    assert.equal(selected.length, 77, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {

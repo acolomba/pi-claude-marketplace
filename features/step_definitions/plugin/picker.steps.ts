@@ -84,9 +84,30 @@ Given(
   "the marketplace {string} has the stored project source {string}",
   async function (this: ScenarioWorld, name: string, raw: string) {
     const root = this.scopeRoot("project");
-    const source = { kind: "url", raw };
+    const kind = raw.includes(".json?") && !raw.includes("#") ? "hosted" : "url";
+    const source = { kind, raw };
     await rewriteMarketplaceRecord(root, name, (record) => ({ ...record, source }));
     assert.deepStrictEqual((await readMarketplaceRecord(root, name)).source, source);
+  },
+);
+
+When(
+  "the stored project source token of {string} changes from {string} to {string}",
+  async function (this: PickerWorld, name: string, before: string, after: string) {
+    assert.ok(this.saved);
+    const root = this.scopeRoot("project");
+    const prefix = "https://example.test/m?token=";
+    const source = { kind: "url", raw: prefix + after };
+    await rewriteMarketplaceRecord(root, name, (record) => {
+      assert.deepStrictEqual(record.source, { kind: "url", raw: prefix + before });
+      return { ...record, source };
+    });
+    const file = "pi-claude-marketplace/state.json";
+    const original = this.saved.project.get(file);
+    assert.ok(original);
+    assert.equal(original.split(prefix + before).length, 2);
+    this.saved.project.set(file, original.replace(prefix + before, prefix + after));
+    assert.deepStrictEqual(await savedFiles((await this.oneShotPiLaunch()).sandbox), this.saved);
   },
 );
 
@@ -347,8 +368,18 @@ Then("the terminal has exposed no source credentials", async function (this: Sce
   const { events, lines } = await this.requireTuiSession().snapshot();
   const output = events.flatMap((event) => (event.kind === "output" ? [event.text] : [])).join("");
   const plain = stripVTControlCharacters(output);
-  for (const text of [output, plain, lines.join(""), plain.replace(/[\s↑↓│┃]/gu, "")]) {
-    assert.doesNotMatch(text, /alice|demo|DEMO42|HIDDEN71|PRIVATE8/u);
+  const joined = lines.join("");
+  for (const text of [
+    output,
+    plain,
+    joined,
+    ...[plain, joined].map((s) => s.replace(/[\s↑↓│┃]/gu, "")),
+  ]) {
+    // The macOS editor footer includes the sandbox path under /private/var/.
+    const exposed = text.match(
+      /alice|demo|(?<!\/)private|private(?!\/var\/)|replacement|DEMO42|HIDDEN71|PRIVATE8/gu,
+    );
+    assert.deepStrictEqual(exposed ?? [], [], "source credentials in terminal output");
   }
 });
 
