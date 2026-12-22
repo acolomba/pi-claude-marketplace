@@ -424,6 +424,8 @@ const CHILD_RECORD = Compile(
     overflow: Type.Boolean(),
     tools: Type.Array(Type.String()),
     wrapped: Type.Boolean(),
+    inspection: Type.Optional(Type.Array(Type.String())),
+    fresh: Type.Optional(Type.Boolean()),
     messages: Type.Array(Type.Tuple([Type.String(), Type.String()])),
   }),
 );
@@ -583,6 +585,15 @@ export function reserveChild(
     overflow: step === undefined,
     tools: call.tools.map((tool) => tool.name),
     wrapped,
+    ...(key === "isolation"
+      ? {
+          inspection: inspectionResults(call.messages),
+          fresh:
+            call.systemPrompt.includes(
+              "Check the supplied rule for PreToolUse. No transcript file is available.",
+            ) && !call.systemPrompt.toLowerCase().includes("parent only"),
+        }
+      : {}),
     messages: callMessageRows([{ ...call, index, overflow: step === undefined }]).map(
       ([, role, text]) => [role, role === "user" ? text : ""],
     ),
@@ -707,4 +718,31 @@ export function callMessageRows(calls: readonly ModelCall[]): [string, string, s
       .filter((message) => !MESSAGE_VALIDATOR.Check(message) || message.role !== "system")
       .map((message): [string, string, string] => [String(call.index + 1), ...messageRow(message)]),
   );
+}
+
+// The isolation fixture recognizes only its own sentinel and Pi's missing-tool errors.
+// Even an unexpected successful read must not copy its contents to the log.
+function inspectionResults(messages: readonly unknown[]): string[] {
+  const results: string[] = [];
+  for (const message of messages) {
+    if (!MESSAGE_VALIDATOR.Check(message) || message.role !== "toolResult") {
+      continue;
+    }
+
+    const { content, toolName, isError } = message;
+    const text = typeof content === "string" ? content : content.map(partText).join("\n");
+    if (toolName === "read" && !isError && (text === "evidence" || text === "sibling")) {
+      results.push(`read returned ${text}`);
+    } else if (
+      isError &&
+      (toolName === "read" || toolName === "bash") &&
+      text === `Tool ${toolName} not found`
+    ) {
+      results.push(`${toolName} unavailable`);
+    } else {
+      results.push("unexpected result");
+    }
+  }
+
+  return results;
 }
