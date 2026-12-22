@@ -97,3 +97,17 @@ Then(
     this.markResultsCompared();
   },
 );
+
+// What an earlier release left for a check it did not run: a record without
+// the two marks of an agent check, and a staged copy without the check.
+Then(
+  "the project installation of {string} holds no agent check",
+  async function (this: ScenarioWorld, plugin: string) {
+    const root = path.join(this.scopeRoot("project"), "pi-claude-marketplace");
+    const record = await readFile(path.join(root, "state.json"), "utf8");
+    assert.ok(record.includes(`"${plugin}"`));
+    assert.doesNotMatch(record, /agentHook/iu);
+    const staged = await readFile(path.join(root, "hooks", plugin, "hooks.json"), "utf8");
+    assert.doesNotMatch(staged, /"agent"/u);
+  },
+);

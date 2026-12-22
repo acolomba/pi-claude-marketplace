@@ -796,3 +796,169 @@ Feature: Hook agent install
       | marketplace name | marketplace scope | id        | name      | status    | reasons                                   | scope   | version |
       | tools            | project           | app@tools | app       | installed |                                           | project | 1.0.0   |
       | tools            | project           | bar@tools | bar@tools | installed | dependency enabled, requires pi-subagents | project | 1.0.0   |
+
+  Scenario: Reinstall restores an omitted agent check
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                   |
+      |       | structured_output | {"value":{"ok":false,"reason":"No files."}} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "printf r >> guarded" },
+        { "type": "mcp_tool", "server": "tools", "tool": "check" }
+      ] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "printf r >> guarded" },
+        { "type": "agent", "prompt": "[[check]] $ARGUMENTS", "model": "faux/faux-1" }
+      ] }] } }
+      """
+    Given the files of the project scope are remembered
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"echo hello"}    |
+      | Done. |      |                             |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user runs "/claude:plugin list"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the plugin info names the companion ""
+    Then the project installation of "demo" holds no agent check
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say hello"
+    Then the model call 2 receives these messages:
+      | role        | text                                    |
+      | user        | say hello                               |
+      | assistant   | tool call bash {"command":"echo hello"} |
+      | tool result | bash returned: hello\n                  |
+    Then the agent hooks have no child activity
+    Then the project file "guarded" has the text "r" after a tool hook
+    Then the files of the project scope are unchanged
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | reinstalled |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "create the file"
+    Then the model call 4 receives these messages:
+      | role        | text                                                             |
+      | user        | say hello                                                        |
+      | assistant   | tool call bash {"command":"echo hello"}                          |
+      | tool result | bash returned: hello\n                                           |
+      | assistant   | Done.                                                            |
+      | user        | create the file                                                  |
+      | assistant   | tool call bash {"command":"touch blocked"}                       |
+      | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: No files. |
+    Then the installed agent checks have these outcomes:
+      | check | model       | outcome   | child calls |
+      | check | faux/faux-1 | completed | 1           |
+    Then the project has no file "blocked" after a tool hook
+    Then the project file "guarded" has the text "rr" after a tool hook
+    Then the hooks show the user no messages
+
+  Scenario: Update admits an agent check beside an existing command
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                   |
+      |       | structured_output | {"value":{"ok":false,"reason":"No files."}} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "printf r >> guarded" },
+        { "type": "mcp_tool", "server": "tools", "tool": "check" }
+      ] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "printf r >> guarded" },
+        { "type": "agent", "prompt": "[[check]] $ARGUMENTS", "model": "faux/faux-1" }
+      ] }] } }
+      """
+    Given the files of the project scope are remembered
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"echo hello"}    |
+      | Done. |      |                             |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user runs "/claude:plugin list"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the plugin info names the companion ""
+    Then the project installation of "demo" holds no agent check
+    When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.1.0 |
+    When the user prompts "say hello"
+    Then the model call 2 receives these messages:
+      | role        | text                                    |
+      | user        | say hello                               |
+      | assistant   | tool call bash {"command":"echo hello"} |
+      | tool result | bash returned: hello\n                  |
+    Then the agent hooks have no child activity
+    Then the project file "guarded" has the text "r" after a tool hook
+    Then the files of the project scope are unchanged
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "create the file"
+    Then the model call 4 receives these messages:
+      | role        | text                                                             |
+      | user        | say hello                                                        |
+      | assistant   | tool call bash {"command":"echo hello"}                          |
+      | tool result | bash returned: hello\n                                           |
+      | assistant   | Done.                                                            |
+      | user        | create the file                                                  |
+      | assistant   | tool call bash {"command":"touch blocked"}                       |
+      | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: No files. |
+    Then the installed agent checks have these outcomes:
+      | check | model       | outcome   | child calls |
+      | check | faux/faux-1 | completed | 1           |
+    Then the project has no file "blocked" after a tool hook
+    Then the project file "guarded" has the text "rr" after a tool hook
+    Then the hooks show the user no messages
