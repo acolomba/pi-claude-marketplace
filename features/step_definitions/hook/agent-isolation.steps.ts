@@ -1,7 +1,7 @@
 /** @fileoverview Evidence and child requests for isolated agent checks. */
 
 import assert from "node:assert/strict";
-import { readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -11,8 +11,17 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
+import { envelopeFields, pluginRowRecords } from "../../lib/result-rows.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
-import { readAgentActivity } from "../../lib/scripted-model/script.ts";
+import { projectSessionFile } from "../../lib/saved-sessions.ts";
+import {
+  writeAgentScript,
+  writeHookModelScript,
+  readAgentActivity,
+  callMessageRows,
+  readHookModelCalls,
+} from "../../lib/scripted-model/script.ts";
+import { harnessDirectory } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
@@ -37,6 +46,30 @@ Given(
       leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+Given(
+  "the isolated session arms both checks before a {string} load",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, trust: string) {
+    assert.ok(trust === "trusted" || trust === "refused");
+    const harness = harnessDirectory(this.tokens.home);
+    await mkdir(harness, { recursive: true });
+    await writeAgentScript(harness, "faux/faux-1", "offline", [
+      { tool: "structured_output", arguments: { value: { ok: true } } },
+    ]);
+    await writeHookModelScript(harness, "faux/claude-haiku-5-5", [{ reply: '{"ok":true}' }]);
+    await this.usePiWithProfile({
+      companions: ["pi-subagents"],
+      session: "saved",
+      models: ["claude-opus-4-6", "claude-haiku-5-5"],
+      ...(trust === "refused" ? { trust } : {}),
+    });
+    const { agentDir, projectDir } = this.tokens;
+    const file = await readFile(path.join(agentDir, "trust.json"), "utf8");
+    assert.deepStrictEqual(JSON.parse(file), { [await realpath(projectDir)]: trust === "trusted" });
+    assert.deepStrictEqual(readAgentActivity(harness), { bus: [], calls: [] });
   },
 );
 
@@ -148,3 +181,112 @@ Then("the isolated foreign tool receives no delegation", function (this: Scenari
     { event: "register", agent: registration.agent, tools: ["read", "grep", "find", "ls"] },
   ]);
 });
+
+Then(
+  "the isolated operation reports {string} for {string} with reload {string}",
+  function (this: ScenarioWorld, status: string, id: string, reload: string) {
+    const result = this.lastResult();
+    const fields = Object.fromEntries(envelopeFields(result, this.tokens));
+    const shared = { severity: "info", "needs reload": reload };
+    const marketplace = { "marketplace name": "tools", "marketplace scope": "project" };
+    if (status === "details") {
+      assert.deepStrictEqual(fields, {
+        ...shared,
+        ...marketplace,
+        kind: "plugin-info",
+        "marketplace details autoupdate": "false",
+        "plugin components resolved": "true",
+        "plugin components skills": "demo-skill",
+        "plugin id": id,
+        "plugin name": "demo",
+        "plugin reasons": "",
+        "plugin scope": "project",
+        "plugin status": "installed",
+        "plugin version": "1.0.0",
+      });
+    } else {
+      const tally =
+        status === "installed"
+          ? {
+              "tally label": "Plugin list",
+              "tally failures": "0",
+              "tally warnings": "0",
+              "tally success count": "1",
+            }
+          : {};
+      assert.deepStrictEqual(fields, { ...shared, ...tally, kind: "cascade" });
+      assert.deepStrictEqual(
+        pluginRowRecords(result, this.tokens).map((record) => Object.fromEntries(record)),
+        [
+          {
+            ...marketplace,
+            id,
+            name: "demo",
+            scope: "project",
+            reasons: "",
+            ...(status === "removed"
+              ? { status: "uninstalled", "marketplace status": "removed" }
+              : { status, version: "1.0.0" }),
+          },
+        ],
+      );
+      this.markRowsCompared();
+    }
+
+    this.markResultsCompared();
+  },
+);
+
+Then(
+  "the isolated check received one live prompt {string}",
+  async function (this: ScenarioWorld, prompt: string) {
+    const { bus, calls } = readAgentActivity(this.profileHarness());
+    const [child] = calls;
+    assert.ok(child);
+    assert.match(child.tag, /^pcm-hook-[0-9a-f-]{36}$/u);
+    const text = child.messages[0]?.[1];
+    assert.ok(text);
+    assert.ok(text.startsWith("task [[offline]] "));
+    const event: unknown = JSON.parse(text.slice("task [[offline]] ".length));
+    assert.ok(
+      event && typeof event === "object" && "session_id" in event && "transcript_path" in event,
+    );
+    assert.strictEqual(typeof event.session_id, "string");
+    assert.strictEqual(
+      projectSessionFile(event.transcript_path, event.session_id, this.tokens),
+      "{session file}",
+    );
+    assert.deepStrictEqual(event, {
+      session_id: event.session_id,
+      transcript_path: event.transcript_path,
+      cwd: this.tokens.projectDir,
+      hook_event_name: "UserPromptSubmit",
+      prompt,
+    });
+    const checks = await readHookModelCalls(this.profileHarness());
+    assert.deepStrictEqual(callMessageRows(checks), [
+      ["1", "user", `Review ${JSON.stringify(event)}`],
+    ]);
+    assert.deepStrictEqual(calls, [
+      {
+        tag: child.tag,
+        key: "offline",
+        model: "faux/faux-1",
+        wrapped: true,
+        overflow: false,
+        index: 0,
+        tools: ["read", "grep", "find", "ls", "structured_output"],
+        messages: [["user", text]],
+      },
+    ]);
+    assert.deepStrictEqual(
+      bus.filter((row) => row.event !== "update").map((row) => row.event),
+      ["register", "request", "started", "response"],
+    );
+    assert.deepStrictEqual(
+      bus.slice(0, 2).map((row) => row.agent),
+      [child.tag, child.tag],
+    );
+    assert.strictEqual(bus.at(-1)?.status, "completed");
+  },
+);
