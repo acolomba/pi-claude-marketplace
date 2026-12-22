@@ -14,7 +14,10 @@ import {
 import { captureDebugLog } from "./debug-log-capture.ts";
 import { createSubagentBusFake } from "./subagent-bus-fake.ts";
 
-import type { PiEventSource } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type {
+  PiEventBus,
+  PiEventSource,
+} from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SubagentBus } from "../../extensions/pi-claude-marketplace/platform/subagent-bus.ts";
 
 const STARTED_RUN = "subagent:async-started";
@@ -1396,4 +1399,448 @@ test("D-RG6-02: a closed watch removes its listener and calls no end", () => {
   // assert
   assert.strictEqual(ends, 0);
   assert.strictEqual(bus.listenerCount("subagent:async-complete"), 0);
+});
+
+const STRUCTURED = {
+  ...DELEGATION,
+  kind: "structured",
+  model: "provider/selected",
+  timeoutMs: 15_000,
+  schema: { type: "object", properties: { ok: { type: "boolean" } } },
+} as const;
+
+const USAGE = {
+  input: 17,
+  output: 4,
+  cacheRead: 5,
+  cacheWrite: 6,
+  cost: 0.125,
+  turns: 2,
+  toolCalls: 2,
+  durationMs: 100,
+};
+
+test("HTYP-06: a structured delegation returns the inner value and terminal usage", async () => {
+  // arrange
+  const value = { ok: false, reason: "Run the checks." };
+  const bus = createSubagentBusFake({
+    answer: "terminal",
+    terminal: {
+      status: "completed",
+      runId: "run-9",
+      model: "provider/effective",
+      usage: { ...USAGE, extra: "private" },
+      result: { kind: "structured", value },
+    },
+  });
+
+  // act
+  const delegation = delegate(bus, STRUCTURED);
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  assert.deepStrictEqual(await delegation.response, {
+    status: "completed",
+    text: "",
+    error: undefined,
+    runId: "run-9",
+    value,
+    model: "provider/effective",
+    usage: USAGE,
+  });
+  assert.deepStrictEqual(
+    bus.emitted.map(({ channel }) => channel),
+    [REQUEST, RESPONSE],
+  );
+  assert.deepStrictEqual(bus.emitted.slice(0, 1), [
+    {
+      channel: REQUEST,
+      data: {
+        ...DELEGATION,
+        context: "fresh",
+        intercomBridge: { mode: "off" },
+        model: STRUCTURED.model,
+        timeoutMs: 15_000,
+        toolBudget: { hard: 50, block: "*" },
+        result: { kind: "structured", schema: STRUCTURED.schema },
+      },
+    },
+  ]);
+});
+
+for (const [label, result] of [
+  ["absent", undefined],
+  ["hostile", throwingField({ kind: "structured" }, "value")],
+  ["text", { kind: "text", text: '{"ok":false}' }],
+] as const) {
+  test(`HTYP-06: a failed check retains its usage when the result is ${label}`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({
+      answer: "terminal",
+      terminal: { status: "failed", usage: USAGE, result, error: "private" },
+    });
+
+    // act
+    const delegation = delegate(bus, STRUCTURED);
+
+    // assert
+    assert.strictEqual(delegation.kind, "answered");
+    assert.deepStrictEqual(await delegation.response, {
+      status: "failed",
+      text: "",
+      error: undefined,
+      runId: undefined,
+      model: undefined,
+      usage: USAGE,
+      value: undefined,
+    });
+  });
+}
+
+for (const [label, usage] of [
+  ["missing", undefined],
+  ["incomplete", { toolCalls: 1 }],
+  ["nonfinite", { ...USAGE, cost: Infinity }],
+  ["fractional", { ...USAGE, turns: 2.5 }],
+  ["unsafe", { ...USAGE, input: 2 ** 53 }],
+  ["negative", { ...USAGE, output: -1 }],
+  ["hostile", throwingField(USAGE, "cacheRead")],
+] as const) {
+  test(`HTYP-06: usage stays unknown when the terminal report is ${label}`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({
+      answer: "terminal",
+      terminal: { status: "duplicate_node", usage },
+    });
+
+    // act
+    const delegation = delegate(bus, STRUCTURED);
+
+    // assert
+    assert.strictEqual(delegation.kind, "answered");
+    const response = await delegation.response;
+    assert.strictEqual(response.status, "duplicate_node");
+    assert.strictEqual(response.usage, undefined);
+  });
+}
+
+test("HTYP-06: a malformed terminal cannot displace a report of zero usage", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const usage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0,
+    turns: 0,
+    toolCalls: 0,
+    durationMs: 0,
+  };
+  const delegation = delegate(bus, STRUCTURED);
+
+  // act
+  bus.emitRaw(RESPONSE, { ...IDS, status: "invalid" });
+  bus.emitRaw(RESPONSE, throwingField(IDS, "status"));
+  bus.respond("r-1", { status: "invalid_request", usage });
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  const response = await delegation.response;
+  assert.strictEqual(response.status, "invalid_request");
+  assert.deepStrictEqual(response.usage, usage);
+});
+
+test("HTYP-06: cancelling a structured check removes all listeners and sends one cancel", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, STRUCTURED);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  delegation.cancel();
+  delegation.cancel();
+
+  // assert
+  assert.deepStrictEqual(
+    bus.emitted.filter(({ channel }) => channel === CANCEL),
+    [{ channel: CANCEL, data: IDS }],
+  );
+  assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
+});
+
+for (const field of ["requestId", "ownerRunId", "nodeId"]) {
+  test(`T-13-05: a different ${field} cannot acknowledge a structured check`, () => {
+    // arrange
+    const bus = createSubagentBusFake();
+    bus.on(REQUEST, () => {
+      const other = { ...IDS, [field]: "other" };
+      bus.emitRaw(STARTED, other);
+      bus.emitRaw(RESPONSE, { ...other, status: "failed" });
+    });
+
+    // act
+    const delegation = delegate(bus, STRUCTURED);
+
+    // assert
+    assert.deepStrictEqual(delegation, { kind: "unanswered" });
+    assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
+    assert.deepStrictEqual(bus.emitted.at(-1), { channel: CANCEL, data: IDS });
+  });
+
+  test(`T-13-05: checks differing only in ${field} receive their own updates and answers`, async () => {
+    // arrange
+    const other = { ...IDS, [field]: "other" };
+    const bus = createSubagentBusFake({ answer: "started" });
+    const first = recordingUpdates();
+    const second = recordingUpdates();
+    const firstCall = delegate(bus, STRUCTURED, first.onUpdate);
+    const secondCall = delegate(bus, { ...STRUCTURED, ...other }, second.onUpdate);
+
+    // act
+    bus.emitRaw(UPDATE, { ...other, toolCount: 2, tokens: 23, currentTool: "private" });
+    bus.emitRaw(RESPONSE, { ...other, status: "failed" });
+    bus.emitRaw(RESPONSE, { ...other, status: "completed" });
+    bus.emitRaw(UPDATE, { ...IDS, toolCount: 1, recentOutput: "private" });
+    bus.emitRaw(RESPONSE, { ...IDS, status: "completed" });
+
+    // assert
+    assert.strictEqual(firstCall.kind, "answered");
+    assert.strictEqual(secondCall.kind, "answered");
+    assert.strictEqual((await firstCall.response).status, "completed");
+    assert.strictEqual((await secondCall.response).status, "failed");
+    assert.deepStrictEqual(first.updates, [
+      {
+        toolCount: 1,
+        tokens: undefined,
+        currentTool: undefined,
+        recentOutput: undefined,
+        hasOutput: true,
+      },
+    ]);
+    assert.deepStrictEqual(second.updates, [
+      {
+        toolCount: 2,
+        tokens: 23,
+        currentTool: undefined,
+        recentOutput: undefined,
+        hasOutput: true,
+      },
+    ]);
+    assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
+  });
+}
+
+const PRIVATE_DETAIL = "PRIVATE_SENTINEL";
+
+test("T-13-06: a refused structured registration withholds the peer error", () => {
+  // arrange
+  const bus = createSubagentBusFake({ owner: "refused", refusal: PRIVATE_DETAIL });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "judge", DEFINITION, "structured");
+
+  // assert
+  assert.deepStrictEqual(registration, {
+    kind: "refused",
+    reason: "Runtime agent registration refused.",
+  });
+});
+
+test("T-13-06: a throwing registration result acts like a missing owner", () => {
+  // arrange
+  const bus = createSubagentBusFake();
+  bus.on(REGISTER, (request) => {
+    Object.defineProperty(request, "result", {
+      get() {
+        throw new Error(PRIVATE_DETAIL);
+      },
+    });
+  });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "judge", DEFINITION, "structured");
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "no-owner" });
+});
+
+test("T-13-06: a failed registration releases its lease once and omits both errors", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake();
+  let disposals = 0;
+  bus.on(REGISTER, (request) => {
+    Object.defineProperty(request, "result", {
+      value: {
+        ok: true,
+        registration: {
+          dispose() {
+            disposals++;
+            throw new Error(PRIVATE_DETAIL);
+          },
+        },
+      },
+    });
+    throw new Error(PRIVATE_DETAIL);
+  });
+
+  // act
+  const registration = registerRuntimeAgent(bus, "judge", DEFINITION, "structured");
+
+  // assert
+  assert.deepStrictEqual(registration, { kind: "no-owner" });
+  assert.strictEqual(disposals, 1);
+  assert.deepStrictEqual(logged, [
+    "[hooks] runtime agent dispose failed",
+    "[hooks] runtime agent not registered",
+  ]);
+});
+
+test("T-13-07: a subscription failure removes each earlier listener even if one throws", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake();
+  const removed: string[] = [];
+  const events: PiEventBus = {
+    emit: (channel, data) => {
+      bus.emit(channel, data);
+    },
+    on(channel, handler) {
+      if (channel === RESPONSE) {
+        throw new Error(PRIVATE_DETAIL);
+      }
+
+      const unsubscribe = bus.on(channel, handler);
+      return () => {
+        removed.push(channel);
+        unsubscribe();
+        throw new Error(PRIVATE_DETAIL);
+      };
+    },
+  };
+
+  // act
+  const delegation = delegate(events, STRUCTURED);
+
+  // assert
+  assert.deepStrictEqual(delegation, { kind: "unanswered" });
+  assert.deepStrictEqual(removed, [UPDATE, STARTED]);
+  assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
+  assert.deepStrictEqual(bus.emitted, []);
+  assert.deepStrictEqual(logged, [
+    "[hooks] delegation subscription failed",
+    "[hooks] delegation unsubscribe failed",
+    "[hooks] delegation unsubscribe failed",
+  ]);
+});
+
+test("T-13-07: a synchronous overrun cancels once despite hostile text and emit errors", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const bus = createSubagentBusFake();
+  const seen: unknown[] = [];
+  bus.on(REQUEST, () => {
+    bus.emitRaw(STARTED, IDS);
+    bus.emitRaw(UPDATE, throwingField({ ...IDS, toolCount: 51, tokens: "bad" }, "currentTool"));
+    throw new Error(PRIVATE_DETAIL);
+  });
+  bus.on(CANCEL, () => {
+    bus.emitRaw(UPDATE, { ...IDS, toolCount: 52 });
+    bus.emitRaw(RESPONSE, { ...IDS, status: "completed" });
+    throw new Error(PRIVATE_DETAIL);
+  });
+
+  // act
+  const delegation = delegate(bus, STRUCTURED, (update, cancel) => {
+    seen.push(update);
+    cancel();
+    throw new Error(PRIVATE_DETAIL);
+  });
+
+  // assert
+  assert.deepStrictEqual(delegation, { kind: "unanswered" });
+  assert.deepStrictEqual(seen, [
+    {
+      toolCount: 51,
+      tokens: undefined,
+      currentTool: undefined,
+      recentOutput: undefined,
+      hasOutput: false,
+    },
+  ]);
+  assert.deepStrictEqual(
+    bus.emitted.filter(({ channel }) => channel === CANCEL),
+    [{ channel: CANCEL, data: IDS }],
+  );
+  assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
+  assert.deepStrictEqual(logged, [
+    "[hooks] delegation cancel failed",
+    "[hooks] delegation update failed",
+    "[hooks] delegation not sent",
+  ]);
+});
+
+test("T-13-07: closing during progress discards callbacks already copied by the bus", () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const { updates, onUpdate } = recordingUpdates();
+  const pending: { close?: () => void } = {};
+  bus.on(UPDATE, () => {
+    pending.close?.();
+  });
+  const delegation = delegate(bus, STRUCTURED, onUpdate);
+  assert.strictEqual(delegation.kind, "answered");
+  pending.close = delegation.close;
+
+  // act
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: 2 });
+
+  // assert
+  assert.deepStrictEqual(updates, []);
+  assert.deepStrictEqual(bus.emitted.at(-1), { channel: CANCEL, data: IDS });
+});
+
+test("T-13-07: a late cancellation cannot interrupt a settled structured check", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, STRUCTURED);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  bus.emitRaw(UPDATE, throwingField(IDS, "requestId"));
+  bus.emitRaw(UPDATE, { ...IDS, toolCount: -1 });
+  bus.respond("r-1", { status: "failed" });
+  delegation.cancel();
+  delegation.close();
+
+  // assert
+  assert.strictEqual((await delegation.response).status, "failed");
+  assert.deepStrictEqual(
+    bus.emitted.filter(({ channel }) => channel === CANCEL),
+    [],
+  );
+});
+
+test("T-13-05: closing one check leaves its sibling open for a terminal reply", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const first = delegate(bus, STRUCTURED);
+  const second = delegate(bus, { ...STRUCTURED, nodeId: "sibling" });
+  assert.strictEqual(first.kind, "answered");
+  assert.strictEqual(second.kind, "answered");
+
+  // act
+  first.close();
+  first.cancel();
+  bus.emitRaw(RESPONSE, { ...IDS, status: "failed" });
+  bus.emitRaw(RESPONSE, { ...IDS, nodeId: "sibling", status: "completed" });
+
+  // assert
+  assert.deepStrictEqual(
+    bus.emitted.filter(({ channel }) => channel === CANCEL),
+    [{ channel: CANCEL, data: IDS }],
+  );
+  assert.strictEqual((await second.response).status, "completed");
+  assert.deepStrictEqual([STARTED, UPDATE, RESPONSE].map(bus.listenerCount), [0, 0, 0]);
 });

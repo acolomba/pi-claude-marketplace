@@ -198,8 +198,18 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Hook errors can contain the task or a provider reply. Only forks report their details.
+function logFailure(subject: string, cause: string, error: unknown, forkId?: string): void {
+  if (forkId === undefined) {
+    hookDebugLog(`${subject} ${cause}`);
+    return;
+  }
+
+  hookDebugLog(`${subject} ${forkId} ${cause}: ${errorMessage(error)}`, "fork");
+}
+
 // One dispose of pi-subagents' registration, however often it is called.
-function onceDispose(dispose: () => void, name: string): () => void {
+function onceDispose(dispose: () => void, forkName?: string): () => void {
   let disposed = false;
   return () => {
     if (disposed) {
@@ -210,15 +220,19 @@ function onceDispose(dispose: () => void, name: string): () => void {
     try {
       dispose();
     } catch (error) {
-      hookDebugLog(`runtime agent ${name} dispose failed: ${errorMessage(error)}`, "fork");
+      logFailure("runtime agent", "dispose failed", error, forkName);
     }
   };
 }
 
 // The registration that pi-subagents left on the request, or no owner when
 // it left none or one of another shape; a throwing getter reads as none.
-function registrationOf(result: unknown, name: string): RuntimeAgentRegistration {
+function registrationOf(
+  request: { readonly result?: unknown },
+  forkName?: string,
+): RuntimeAgentRegistration {
   try {
+    const { result } = request;
     if (!isRecord(result)) {
       return { kind: "no-owner" };
     }
@@ -228,12 +242,16 @@ function registrationOf(result: unknown, name: string): RuntimeAgentRegistration
     if (result.ok === true && isRecord(registration) && typeof dispose === "function") {
       const disposeOnce = onceDispose(() => {
         Reflect.apply(dispose, registration, []);
-      }, name);
+      }, forkName);
       return { kind: "registered", dispose: disposeOnce };
     }
 
     return result.ok === false && result.error instanceof Error
-      ? { kind: "refused", reason: result.error.message }
+      ? {
+          kind: "refused",
+          reason:
+            forkName === undefined ? "Runtime agent registration refused." : result.error.message,
+        }
       : { kind: "no-owner" };
   } catch {
     return { kind: "no-owner" };
@@ -248,7 +266,9 @@ export function registerRuntimeAgent(
   events: PiEventBus,
   name: string,
   definition: object,
+  kind: "text" | "structured" = "text",
 ): RuntimeAgentRegistration {
+  const forkName = kind === "text" ? name : undefined;
   const request: { version: 1; name: string; definition: object; result?: unknown } = {
     version: 1,
     name,
@@ -257,37 +277,48 @@ export function registerRuntimeAgent(
   try {
     events.emit(RUNTIME_AGENT_REGISTER_CHANNEL, request);
   } catch (error) {
-    const held = registrationOf(request.result, name);
+    const held = registrationOf(request, forkName);
     if (held.kind === "registered") {
       held.dispose();
     }
 
-    hookDebugLog(`runtime agent ${name} not registered: ${errorMessage(error)}`, "fork");
+    logFailure("runtime agent", "not registered", error, forkName);
     return { kind: "no-owner" };
   }
 
-  return registrationOf(request.result, name);
+  return registrationOf(request, forkName);
 }
 
 // Removes each listener of `unsubscribes` once, however often it runs.
 function closerOf(unsubscribes: (() => void)[]): () => void {
   return () => {
     for (const unsubscribe of unsubscribes.splice(0)) {
-      unsubscribe();
+      try {
+        unsubscribe();
+      } catch {
+        hookDebugLog("delegation unsubscribe failed");
+      }
     }
   };
 }
 
-/** One structured delegation of a task to a pi-subagents child. */
-export interface DelegationRequest {
+/** A text fork or a structured foreground check by a pi-subagents child. */
+export type DelegationRequest = {
   readonly requestId: string;
   readonly ownerRunId: string;
   readonly nodeId: string;
   readonly agent: string;
   readonly task: string;
   readonly cwd: string;
-  readonly thinking?: string;
-}
+} & (
+  | { readonly kind?: "text"; readonly thinking?: string }
+  | {
+      readonly kind: "structured";
+      readonly model: string;
+      readonly timeoutMs: number;
+      readonly schema: object;
+    }
+);
 
 const DELEGATION_STATUSES = [
   "completed",
@@ -311,6 +342,21 @@ export interface DelegationResponse {
   readonly error: string | undefined;
   /** The run that pi-subagents gave the child, when the response names one. */
   readonly runId: string | undefined;
+  /** Only structured checks expose the inner result, effective model and terminal report. */
+  readonly value?: unknown;
+  readonly model?: string | undefined;
+  readonly usage?:
+    | {
+        readonly input: number;
+        readonly output: number;
+        readonly cacheRead: number;
+        readonly cacheWrite: number;
+        readonly cost: number;
+        readonly turns: number;
+        readonly toolCalls: number;
+        readonly durationMs: number;
+      }
+    | undefined;
 }
 
 /** A delegation pi-subagents did not receive, or one it answered. */
@@ -331,10 +377,29 @@ const DELEGATION_IDS = {
 
 const STARTED_VALIDATOR = Compile(Type.Object(DELEGATION_IDS));
 
+const TERMINAL_FIELDS = {
+  ...DELEGATION_IDS,
+  status: Type.Union(DELEGATION_STATUSES.map((status) => Type.Literal(status))),
+};
+
+const TERMINAL_VALIDATOR = Compile(Type.Object(TERMINAL_FIELDS));
+const COUNT = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+const USAGE_VALIDATOR = Compile(
+  Type.Object({
+    input: COUNT,
+    output: COUNT,
+    cacheRead: COUNT,
+    cacheWrite: COUNT,
+    cost: Type.Number({ minimum: 0, maximum: Number.MAX_VALUE }),
+    turns: COUNT,
+    toolCalls: COUNT,
+    durationMs: COUNT,
+  }),
+);
+
 const RESPONSE_VALIDATOR = Compile(
   Type.Object({
-    ...DELEGATION_IDS,
-    status: Type.Union(DELEGATION_STATUSES.map((status) => Type.Literal(status))),
+    ...TERMINAL_FIELDS,
     error: Type.Optional(Type.String()),
     result: Type.Optional(
       Type.Union([
@@ -357,6 +422,8 @@ const UPDATE_VALIDATOR = Compile(
 
 /** The progress of a delegated child that pi-subagents reported. */
 export interface DelegationUpdate {
+  /** For structured checks an activity marker replaces tool names and output. */
+  readonly hasOutput?: boolean;
   readonly toolCount: number | undefined;
   readonly currentTool: string | undefined;
   readonly recentOutput: string | undefined;
@@ -392,10 +459,61 @@ function runIdField(payload: object): string | undefined {
   return typeof runId === "string" ? runId : undefined;
 }
 
+// Check a snapshot so that a getter cannot change a count after validation.
+function terminalUsage(payload: Record<string, unknown>): DelegationResponse["usage"] {
+  try {
+    const { usage } = payload;
+    if (!isRecord(usage)) {
+      return undefined;
+    }
+
+    const { input, output, cacheRead, cacheWrite, cost, turns, toolCalls, durationMs } = usage;
+    const report = { input, output, cacheRead, cacheWrite, cost, turns, toolCalls, durationMs };
+    return USAGE_VALIDATOR.Check(report) ? report : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// A malformed answer cannot erase usage for a check that already ran.
+function structuredValue(payload: Record<string, unknown>): unknown {
+  try {
+    const { result } = payload;
+    return isRecord(result) && result.kind === "structured" ? result.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function structuredResponse(payload: unknown, ids: DelegationIds): DelegationResponse | undefined {
+  if (!TERMINAL_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
+    return undefined;
+  }
+
+  const { model } = payload as { readonly model?: unknown };
+  return {
+    status: payload.status,
+    text: "",
+    error: undefined,
+    runId: runIdField(payload),
+    model: typeof model === "string" ? model : undefined,
+    usage: terminalUsage(payload),
+    value: structuredValue(payload),
+  };
+}
+
 // The response that `payload` gives the request, or undefined for another
 // request's, a malformed one, or one whose getter throws.
-function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | undefined {
+function responseOf(
+  payload: unknown,
+  ids: DelegationIds,
+  structured: boolean,
+): DelegationResponse | undefined {
   try {
+    if (structured) {
+      return structuredResponse(payload, ids);
+    }
+
     if (!RESPONSE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
       return undefined;
     }
@@ -411,10 +529,47 @@ function responseOf(payload: unknown, ids: DelegationIds): DelegationResponse | 
   }
 }
 
+// Read progress fields independently. A malicious output getter cannot mask an overrun.
+function progressField(payload: Record<string, unknown>, key: string): unknown {
+  try {
+    return payload[key];
+  } catch {
+    return undefined;
+  }
+}
+
+const COUNT_VALIDATOR = Compile(COUNT);
+
+function structuredUpdate(payload: Record<string, unknown>): DelegationUpdate {
+  const toolCount = progressField(payload, "toolCount");
+  const tokens = progressField(payload, "tokens");
+  const hasOutput = ["currentTool", "recentOutput"].some((key) => {
+    const value = progressField(payload, key);
+    return typeof value === "string" && value !== "";
+  });
+  return {
+    toolCount: COUNT_VALIDATOR.Check(toolCount) ? toolCount : undefined,
+    tokens: COUNT_VALIDATOR.Check(tokens) ? tokens : undefined,
+    currentTool: undefined,
+    recentOutput: undefined,
+    hasOutput,
+  };
+}
+
 // The update that `payload` gives the request, or undefined for another
 // request's, a malformed one, or one whose getter throws.
-function updateOf(payload: unknown, ids: DelegationIds): DelegationUpdate | undefined {
+function updateOf(
+  payload: unknown,
+  ids: DelegationIds,
+  structured: boolean,
+): DelegationUpdate | undefined {
   try {
+    if (structured) {
+      return STARTED_VALIDATOR.Check(payload) && sameIds(payload, ids)
+        ? structuredUpdate(payload)
+        : undefined;
+    }
+
     if (!UPDATE_VALIDATOR.Check(payload) || !sameIds(payload, ids)) {
       return undefined;
     }
@@ -428,9 +583,11 @@ function updateOf(payload: unknown, ids: DelegationIds): DelegationUpdate | unde
 
 /**
  * FMRUN-04 / T-06-01: asks pi-subagents to run `request.task` in a fresh
- * child and wait for its text. Only an answer that passes its schema and
+ * child and wait for its result. Only an answer that passes its schema and
  * names the request's three ids counts, and the response settles once.
  * `onUpdate` gets each update of the request until the response settles.
+ * Cancelling or closing a structured check stops listening immediately.
+ * The caller ends its own wait if no terminal arrives.
  */
 export function delegate(
   events: PiEventBus,
@@ -442,48 +599,76 @@ export function delegate(
     ownerRunId: request.ownerRunId,
     nodeId: request.nodeId,
   };
-  const state = { started: false, settled: false };
+  const structured = request.kind === "structured";
+  const forkId = structured ? undefined : ids.requestId;
+  const state = { started: false, settled: false, closed: false, cancelled: false };
   const unsubscribes: (() => void)[] = [];
-  const close = closerOf(unsubscribes);
+  const unsubscribe = closerOf(unsubscribes);
+
+  const close = (): void => {
+    state.closed = true;
+    unsubscribe();
+  };
 
   const cancel = (): void => {
+    if (state.cancelled || state.closed) {
+      return;
+    }
+
+    state.cancelled = true;
+    if (structured) {
+      close();
+    }
+
     try {
       events.emit(DELEGATION_CANCEL_CHANNEL, { ...ids });
     } catch (error) {
-      hookDebugLog(`delegation ${ids.requestId} cancel failed: ${errorMessage(error)}`, "fork");
+      logFailure("delegation", "cancel failed", error, forkId);
     }
   };
 
   const response = new Promise<DelegationResponse>((resolve) => {
-    unsubscribes.push(
-      events.on(DELEGATION_UPDATE_CHANNEL, (payload) => {
-        const update = updateOf(payload, ids);
-        if (update === undefined) {
-          return;
-        }
+    try {
+      unsubscribes.push(
+        events.on(DELEGATION_UPDATE_CHANNEL, (payload) => {
+          const update = updateOf(payload, ids, structured);
+          if (update === undefined || state.closed) {
+            return;
+          }
 
-        try {
-          onUpdate?.(update, cancel);
-        } catch (error) {
-          hookDebugLog(`delegation ${ids.requestId} update failed: ${errorMessage(error)}`, "fork");
-        }
-      }),
-      events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
-        state.started ||= isStartedOf(payload, ids);
-      }),
-      events.on(DELEGATION_RESPONSE_CHANNEL, (payload) => {
-        // The first answer removes this listener, so a later one finds none.
-        const answer = responseOf(payload, ids);
-        if (answer === undefined) {
-          return;
-        }
+          try {
+            onUpdate?.(update, cancel);
+          } catch (error) {
+            logFailure("delegation", "update failed", error, forkId);
+          }
+        }),
+      );
+      unsubscribes.push(
+        events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
+          state.started ||= isStartedOf(payload, ids);
+        }),
+      );
+      unsubscribes.push(
+        events.on(DELEGATION_RESPONSE_CHANNEL, (payload) => {
+          const answer = responseOf(payload, ids, structured);
+          if (answer === undefined || state.closed) {
+            return;
+          }
 
-        state.settled = true;
-        close();
-        resolve(answer);
-      }),
-    );
+          state.settled = true;
+          close();
+          resolve(answer);
+        }),
+      );
+    } catch (error) {
+      logFailure("delegation", "subscription failed", error, forkId);
+      close();
+    }
   });
+  if (state.closed) {
+    return { kind: "unanswered" };
+  }
+
   try {
     events.emit(DELEGATION_REQUEST_CHANNEL, {
       ...ids,
@@ -491,12 +676,22 @@ export function delegate(
       task: request.task,
       context: "fresh",
       cwd: request.cwd,
-      ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
-      intercomBridge: { mode: "off" },
-      result: { kind: "text" },
+      ...(request.kind === "structured"
+        ? {
+            model: request.model,
+            timeoutMs: request.timeoutMs,
+            toolBudget: { hard: 50, block: "*" },
+            intercomBridge: { mode: "off" },
+            result: { kind: "structured", schema: request.schema },
+          }
+        : {
+            ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
+            intercomBridge: { mode: "off" },
+            result: { kind: "text" },
+          }),
     });
   } catch (error) {
-    hookDebugLog(`delegation ${ids.requestId} not sent: ${errorMessage(error)}`, "fork");
+    logFailure("delegation", "not sent", error, forkId);
     cancel();
     close();
     return { kind: "unanswered" };
@@ -508,7 +703,7 @@ export function delegate(
     return { kind: "unanswered" };
   }
 
-  return { kind: "answered", response, cancel, close };
+  return { kind: "answered", response, cancel, close: structured ? cancel : close };
 }
 
 /** One background launch of a pi-subagents run of `agent`, with the bindings its child reads. */
