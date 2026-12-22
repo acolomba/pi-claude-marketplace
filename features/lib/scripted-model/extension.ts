@@ -71,7 +71,13 @@ import { Compile } from "typebox/compile";
 
 import { harnessDirectory, waitForLogLines } from "../turn-records.ts";
 
-import { HOOK_EVENTS, HOOK_SIGNALS, nextModelStep } from "./script.ts";
+import {
+  HOOK_EVENTS,
+  HOOK_SIGNALS,
+  nextModelStep,
+  recordAgentEvent,
+  reserveChild,
+} from "./script.ts";
 
 import type { ModelCall } from "./script.ts";
 import type {
@@ -453,6 +459,13 @@ async function holdReply(harness: string, model: string): Promise<void> {
   record("return");
 }
 
+function reserveModel(harness: string, call: Omit<ModelCall, "index" | "overflow">) {
+  const { file, script, index } = nextModelStep(harness, call.model);
+  const step = script[index];
+  appendFileSync(file, `${JSON.stringify({ ...call, index, overflow: step === undefined })}\n`);
+  return step;
+}
+
 async function playNextStep(
   messages: readonly Message[],
   thinkingLevel: string,
@@ -460,22 +473,17 @@ async function playNextStep(
   signal?: AbortSignal,
 ): Promise<AssistantMessage> {
   const harness = harnessDirectory(process.env.HOME ?? "");
-  const { file, script, index } = nextModelStep(harness, model);
-  const step = script[index];
-  const call: ModelCall = {
-    index,
-    overflow: step === undefined,
+  const call = {
     systemPrompt: systemPromptOf(messages),
     tools: toolsOf(messages),
     thinkingLevel,
     model,
     messages: [...messages],
   };
-  appendFileSync(file, `${JSON.stringify(call)}\n`);
+  const child = reserveChild(harness, call);
+  const step = child === undefined ? reserveModel(harness, call) : child.step;
   if (step === undefined) {
-    throw new Error(
-      `scripted model: call ${index + 1} has no step; the script has ${script.length}`,
-    );
+    throw new Error("scripted model: call has no step");
   }
 
   if ("delayMs" in step) {
@@ -511,6 +519,15 @@ async function playNextStep(
 
 export default function scriptedModel(pi: ExtensionAPI): void {
   const harness = harnessDirectory(process.env.HOME ?? "");
+  pi.events.on("pi-subagents:runtime-agent-register:v1", (payload) => {
+    recordAgentEvent(harness, "register", payload);
+  });
+  for (const event of ["request", "started", "update", "response", "cancel"]) {
+    pi.events.on(`prompt-template:subagent:${event}`, (payload) => {
+      recordAgentEvent(harness, event, payload);
+    });
+  }
+
   const models = fauxModels(harness);
   const faux = createFauxCore(models === undefined ? {} : { models: [...models.definitions] });
   // Pi passes no reasoning option for the thinking level `off`. The call log

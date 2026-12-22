@@ -108,7 +108,7 @@ import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 import type { PublishedMarketplace } from "./published-marketplace.ts";
 
 /** The handler type of a published hook. */
-export type RecordingHookType = "command" | "prompt" | "http";
+export type RecordingHookType = "command" | "prompt" | "agent" | "http";
 
 /** How a hook declares its command. */
 export type RecordingHookForm = "shell" | "exec" | "script" | "exec script" | "missing";
@@ -155,7 +155,7 @@ export interface RecordingHook {
 
 const REQUIRED_COLUMNS = ["name", "event", "matcher"] as const;
 
-const TYPES: readonly RecordingHookType[] = ["command", "prompt", "http"];
+const TYPES: readonly RecordingHookType[] = ["command", "prompt", "agent", "http"];
 const HTTP_ONLY = new Set(["url", "headers", "allowed env vars"]);
 const HTTP_COLUMNS = new Set([
   ...HTTP_ONLY,
@@ -367,7 +367,7 @@ function checkBehavior(hook: RecordingHook): void {
 
 // Throws when a prompt hook sets a column only a command hook can use.
 function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): void {
-  if (hook.type !== "prompt") {
+  if (hook.type !== "prompt" && hook.type !== "agent") {
     if (columns.some((column) => PROMPT_ONLY.has(column))) {
       throw new Error(`the hook ${hook.name} sets a column that needs a prompt hook`);
     }
@@ -378,7 +378,7 @@ function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): vo
   const commandColumn = columns.find((column) => !PROMPT_COLUMNS.has(column));
   if (commandColumn !== undefined) {
     throw new Error(
-      `the prompt hook ${hook.name} sets ${commandColumn}, which needs a command hook`,
+      `the ${hook.type} hook ${hook.name} sets ${commandColumn}, which needs a command hook`,
     );
   }
 }
@@ -637,7 +637,7 @@ function handlerCommand(hook: RecordingHook): Record<string, unknown> {
 // Leave $ARGUMENTS in the rule for the installed hook to substitute.
 function promptHandler(hook: RecordingHook): Record<string, unknown> {
   return {
-    type: "prompt",
+    type: hook.type,
     prompt: hook.prompt ?? PROMPT_TEXT,
     model: hook.model,
     continueOnBlock: hook.continueOnBlock,
@@ -648,7 +648,7 @@ function promptHandler(hook: RecordingHook): Record<string, unknown> {
 
 // Only command hooks start the recorder.
 function recordingHandler(hook: RecordingHook): Record<string, unknown> {
-  if (hook.type === "prompt") {
+  if (hook.type === "prompt" || hook.type === "agent") {
     return promptHandler(hook);
   }
 

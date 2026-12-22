@@ -17,7 +17,7 @@
  * compaction (D-BG-07, HKRL-03).
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -332,8 +332,8 @@ function checkedCalls(text: string | undefined): ModelCall[] {
   return lines.map((line): ModelCall => checkCall(JSON.parse(line)));
 }
 
-function hookScripts(harness: string): Map<string, ScriptStep[]> {
-  const file = path.join(harness, HOOK_SCRIPT_FILE);
+function hookScripts(harness: string, name = HOOK_SCRIPT_FILE): Map<string, ScriptStep[]> {
+  const file = path.join(harness, name);
   if (!existsSync(file)) {
     return new Map();
   }
@@ -346,22 +346,246 @@ function hookScripts(harness: string): Map<string, ScriptStep[]> {
   return new Map(Object.entries(scripts).map(([model, steps]) => [model, checkedScript(steps)]));
 }
 
+async function armScript(
+  harness: string,
+  file: string,
+  model: string,
+  steps: readonly ScriptStep[],
+): Promise<void> {
+  const scripts = hookScripts(harness, file);
+  if (scripts.has(model) || steps.length === 0) {
+    throw new Error(`expected a nonempty script for a new faux model: ${model}`);
+  }
+
+  scripts.set(model, checkedScript(steps));
+  await writeFile(path.join(harness, file), JSON.stringify(Object.fromEntries(scripts)));
+}
+
+const FAUX_MODEL = /^faux\/[a-zA-Z0-9._-]+$/u;
+
 /** Arms one exact faux model without replacing the other models' scripts. */
 export async function writeHookModelScript(
   harness: string,
   model: string,
   steps: readonly ScriptStep[],
 ): Promise<void> {
-  const scripts = hookScripts(harness);
-  if (!/^faux\/[a-zA-Z0-9._-]+$/u.test(model) || scripts.has(model) || steps.length === 0) {
-    throw new Error(`expected a nonempty script for a new faux model: ${model}`);
+  if (!FAUX_MODEL.test(model)) {
+    throw new Error("expected a faux model");
   }
 
-  scripts.set(model, checkedScript(steps));
-  await writeFile(
-    path.join(harness, HOOK_SCRIPT_FILE),
-    JSON.stringify(Object.fromEntries(scripts)),
+  await armScript(harness, HOOK_SCRIPT_FILE, model, steps);
+}
+
+const AGENT_SCRIPTS = "agent-hook-scripts.json";
+const AGENT_BUS = "agent-hook-bus.jsonl";
+const AGENT_CALLS = "agent-hook-calls.jsonl";
+const FIXTURE_KEY = /^[a-zA-Z0-9_-]{1,64}$/u;
+
+/** A rule carries [[key]] so its generated name can follow it through later rounds. */
+export async function writeAgentScript(
+  harness: string,
+  model: string,
+  key: string,
+  steps: readonly ScriptStep[],
+): Promise<void> {
+  if (!FAUX_MODEL.test(model) || !FIXTURE_KEY.test(key)) {
+    throw new Error("expected a faux model and a fixture key");
+  }
+
+  await armScript(harness, AGENT_SCRIPTS, `${model}:${key}`, steps);
+}
+
+const BUS_RECORD = Compile(
+  Type.Object({
+    event: Type.String(),
+    agent: Type.Optional(Type.String()),
+    key: Type.Optional(Type.String()),
+    requestId: Type.Optional(Type.String()),
+    ownerRunId: Type.Optional(Type.String()),
+    nodeId: Type.Optional(Type.String()),
+    runId: Type.Optional(Type.String()),
+    model: Type.Optional(Type.String()),
+    status: Type.Optional(Type.String()),
+    toolCount: Type.Optional(Type.Number()),
+    usage: Type.Optional(Type.Record(Type.String(), Type.Number())),
+    tools: Type.Optional(Type.Array(Type.String())),
+    structured: Type.Optional(Type.Boolean()),
+  }),
+);
+
+const CHILD_RECORD = Compile(
+  Type.Object({
+    model: Type.String(),
+    tag: Type.String(),
+    key: Type.String(),
+    index: Type.Integer(),
+    overflow: Type.Boolean(),
+    tools: Type.Array(Type.String()),
+    wrapped: Type.Boolean(),
+    messages: Type.Array(Type.Tuple([Type.String(), Type.String()])),
+  }),
+);
+
+function records<T>(
+  harness: string,
+  name: string,
+  validator: { Check: (value: unknown) => value is T },
+): T[] {
+  const file = path.join(harness, name);
+  if (!existsSync(file)) {
+    return [];
+  }
+
+  return readFileSync(file, "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      const value: unknown = JSON.parse(line);
+      if (!validator.Check(value)) {
+        throw new Error(`invalid record in ${name}`);
+      }
+
+      return value;
+    });
+}
+
+/** Everything the observer and the child model have seen in this sandbox. */
+export function readAgentActivity(harness: string): {
+  bus: Type.Static<ReturnType<typeof BUS_RECORD.Type>>[];
+  calls: Type.Static<ReturnType<typeof CHILD_RECORD.Type>>[];
+} {
+  return {
+    bus: records(harness, AGENT_BUS, BUS_RECORD),
+    calls: records(harness, AGENT_CALLS, CHILD_RECORD),
+  };
+}
+
+function fields(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function identity(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/u.test(value) ? value : undefined;
+}
+
+const USAGE_FIELDS = new Set([
+  "input",
+  "output",
+  "cacheRead",
+  "cacheWrite",
+  "cost",
+  "turns",
+  "toolCalls",
+  "durationMs",
+]);
+
+// Take a snapshot of numeric counters. A peer update may also carry raw output.
+function usageOf(value: unknown) {
+  return Object.fromEntries(
+    Object.entries(fields(value)).filter(
+      ([name, count]) => USAGE_FIELDS.has(name) && Number.isFinite(count),
+    ),
   );
+}
+
+/** Observes a delegation without answering it or keeping its raw result or task. */
+export function recordAgentEvent(harness: string, event: string, payload: unknown): void {
+  if (!existsSync(path.join(harness, AGENT_SCRIPTS))) {
+    return;
+  }
+
+  const data = fields(payload);
+  const tools = fields(data.definition).tools;
+  const key =
+    typeof data.task === "string"
+      ? /\[\[([a-zA-Z0-9_-]{1,64})\]\]/u.exec(data.task)?.[1]
+      : undefined;
+  const record = {
+    event,
+    agent: identity(data.name ?? data.agent),
+    key,
+    requestId: identity(data.requestId),
+    ownerRunId: identity(data.ownerRunId),
+    nodeId: identity(data.nodeId),
+    runId: identity(data.runId),
+    model: typeof data.model === "string" && FAUX_MODEL.test(data.model) ? data.model : undefined,
+    status: identity(data.status),
+    toolCount: typeof data.toolCount === "number" ? data.toolCount : undefined,
+    usage: data.usage === undefined ? undefined : usageOf(data.usage),
+    tools: Array.isArray(tools) ? tools.map(identity) : undefined,
+    structured: event === "request" ? fields(data.result).kind === "structured" : undefined,
+  };
+  appendFileSync(path.join(harness, AGENT_BUS), `${JSON.stringify(record)}\n`);
+}
+
+function wrappedResult(parameters: unknown): boolean {
+  const schema = fields(parameters);
+  const value = fields(fields(schema.properties).value);
+  return (
+    schema.type === "object" &&
+    Array.isArray(schema.required) &&
+    schema.required.includes("value") &&
+    value.type === "object" &&
+    Array.isArray(value.required) &&
+    value.required.includes("ok") &&
+    fields(fields(value.properties).ok).type === "boolean"
+  );
+}
+
+/** Reserves a child's answer synchronously before any other player can run. */
+export function reserveChild(
+  harness: string,
+  call: Omit<ModelCall, "index" | "overflow">,
+): { step: ScriptStep | undefined; index: number; key: string | undefined } | undefined {
+  if (!existsSync(path.join(harness, AGENT_SCRIPTS))) {
+    return undefined;
+  }
+
+  const result = call.tools.find((tool) => tool.name === "structured_output");
+  const tagged = call.systemPrompt
+    .split("\n\n")
+    .filter((section) => section.startsWith("<active_agent"));
+  if (!result && tagged.length === 0) {
+    return undefined;
+  }
+
+  const tag =
+    tagged.length === 1
+      ? /^<active_agent name="([a-zA-Z0-9_.:-]{1,128})"\/>$/u.exec(tagged[0] ?? "")?.[1]
+      : undefined;
+  const { bus, calls } = readAgentActivity(harness);
+  const launch = bus.find(
+    (entry) =>
+      entry.event === "request" &&
+      entry.agent === tag &&
+      entry.structured &&
+      entry.model === call.model,
+  );
+  const key = launch?.key;
+  const wrapped = wrappedResult(result?.parameters);
+  const script =
+    tag && key && wrapped
+      ? hookScripts(harness, AGENT_SCRIPTS).get(`${call.model}:${key}`)
+      : undefined;
+  const observedTag = tag ?? (tagged.length ? "invalid" : "missing");
+  const index = calls.filter((entry) => entry.tag === observedTag).length;
+  const step = script?.[index];
+  const record = {
+    model: call.model,
+    tag: observedTag,
+    key: key ?? "unarmed",
+    index,
+    overflow: step === undefined,
+    tools: call.tools.map((tool) => tool.name),
+    wrapped,
+    messages: callMessageRows([{ ...call, index, overflow: step === undefined }]).map(
+      ([, role, text]) => [role, role === "user" ? text : ""],
+    ),
+  };
+  appendFileSync(path.join(harness, AGENT_CALLS), `${JSON.stringify(record)}\n`);
+  return { step, index, key };
 }
 
 /** Returns all calls across the armed models, including overflows. */
