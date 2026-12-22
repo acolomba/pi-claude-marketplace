@@ -18,6 +18,7 @@ import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-ty
 import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-request.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { dispatchAgentHook } from "./dispatch-agent.ts";
 import { dispatchHookExec } from "./dispatch-exec.ts";
 import { dispatchPromptHook } from "./dispatch-prompt.ts";
 import { dispatchHttpHook, type HookInvocation, type HttpPorts } from "./http-exec.ts";
@@ -64,18 +65,19 @@ const HTTP_PORTS: HttpPorts = {
   proxyEnv: process.env,
 };
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
-  prompt: {
-    execute: dispatchPromptHook,
-    dedupeKey: ({ resolvedSource, handlerDecl }) =>
-      JSON.stringify([
-        resolvedSource,
-        handlerDecl.type,
-        handlerDecl.prompt,
-        handlerDecl.model ?? null,
-        handlerDecl.if ?? "",
-      ]),
-  },
+function modelDedupeKey({ resolvedSource, handlerDecl }: RoutingEntry): string {
+  return JSON.stringify([
+    resolvedSource,
+    handlerDecl.type,
+    handlerDecl.prompt,
+    handlerDecl.model ?? null,
+    handlerDecl.if ?? "",
+  ]);
+}
+
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "agent", HandlerSpec>> = {
+  prompt: { execute: dispatchPromptHook, dedupeKey: modelDedupeKey },
+  agent: { execute: dispatchAgentHook, dedupeKey: modelDedupeKey },
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
   http: {
     execute: dispatchHttpHook(HTTP_PORTS),
