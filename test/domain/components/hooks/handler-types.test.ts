@@ -16,7 +16,7 @@ test("HTYP-01: classifies every Claude Code handler type on every admitted event
     http: "runs",
     mcp_tool: "not-yet",
     prompt: "runs",
-    agent: "not-yet",
+    agent: "runs",
   };
   const noModel = {
     command: "runs",
@@ -71,7 +71,7 @@ for (const event of BUCKET_A_EVENTS) {
   });
 }
 
-test("HTYP-01: runs command, HTTP and prompt hooks", () => {
+test("HTYP-01: runs command, HTTP, prompt and agent hooks", () => {
   // assert
-  assert.deepStrictEqual(RUNNABLE_HANDLER_TYPES, ["command", "http", "prompt"]);
+  assert.deepStrictEqual(RUNNABLE_HANDLER_TYPES, ["command", "http", "prompt", "agent"]);
 });

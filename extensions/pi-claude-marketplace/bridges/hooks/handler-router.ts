@@ -75,7 +75,7 @@ function modelDedupeKey({ resolvedSource, handlerDecl }: RoutingEntry): string {
   ]);
 }
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "agent", HandlerSpec>> = {
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
   prompt: { execute: dispatchPromptHook, dedupeKey: modelDedupeKey },
   agent: { execute: dispatchAgentHook, dedupeKey: modelDedupeKey },
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },

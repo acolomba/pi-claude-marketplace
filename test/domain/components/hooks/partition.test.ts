@@ -550,7 +550,7 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "agent", prompt: "one" },
+            { type: "future", prompt: "one" },
             { type: "mcp_tool", server: "tools", tool: "two" },
           ],
         },
@@ -564,7 +564,7 @@ describe("partitionHooks", () => {
     assert.deepStrictEqual(partition, {
       supported: {},
       dropped: [
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "agent" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
       ],
       mismatched: [],
@@ -652,7 +652,7 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "agent", prompt: "drop-first" },
+            { type: "future", prompt: "drop-first" },
             { type: "command", command: "keep" },
             { type: "mcp_tool", server: "tools", tool: "drop-second" },
           ],
@@ -677,7 +677,7 @@ describe("partitionHooks", () => {
       },
       dropped: [
         { kind: "event", event: "PermissionRequest" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "agent" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },

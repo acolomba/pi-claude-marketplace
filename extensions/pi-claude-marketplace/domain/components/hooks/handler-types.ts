@@ -48,6 +48,7 @@ export const RUNNABLE_HANDLER_TYPES = [
   "command",
   "http",
   "prompt",
+  "agent",
 ] as const satisfies readonly ClaudeHandlerType[];
 
 /** A hook handler type that this extension runs. */
