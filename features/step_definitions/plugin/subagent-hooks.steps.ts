@@ -71,7 +71,7 @@ import {
   runRealSubagentWorkflow,
 } from "../../lib/real-subagent-child.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
-import { modelCallsOf } from "../../lib/scripted-model/script.ts";
+import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
 import {
   createSubagentHookSession,
   parseChildPromptMode,
@@ -88,6 +88,7 @@ import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type {
   MainObservation,
+  ProviderRequest,
   RealChildFixtureOptions,
   RealChildObservation,
   RealWorkflowShape,
@@ -126,6 +127,7 @@ const IDENTITY_DIAGNOSTIC = "Child hook identity unavailable";
 const REAL_CHILDREN_LOG = "real-pi-subagents-children";
 const REAL_MAIN_LOG = "real-pi-subagents-main";
 const REAL_PROJECT_FILES_LOG = "real-pi-subagents-project-files";
+const REAL_REQUESTS_LOG = "real-pi-subagents-requests";
 
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
@@ -331,6 +333,7 @@ function recordRealChildren(
       [REAL_CHILDREN_LOG, sessions],
       [REAL_MAIN_LOG, [main]],
       [REAL_PROJECT_FILES_LOG, observed.projectFiles],
+      [REAL_REQUESTS_LOG, observed.requests],
     ]),
   });
 }
@@ -451,6 +454,155 @@ Given(
       extraExtensions: [...launch.extraExtensions, PI_LAUNCH_ENVIRONMENT_EXTENSION],
       subagentChild: true,
     });
+  },
+);
+
+When(
+  "pi-subagents launches a real {word} child with these prompt hook replies:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, mode: string, table: DataTable) {
+    assert.ok(mode === "foreground" || mode === "background");
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["reply"]);
+    const observed = await runRealSubagentChild({
+      ...(await realChildFixture(this)),
+      agents: parseRealChildAgents([
+        ["name", "background", "tools", "body", "tool calls"],
+        ["runner", String(mode === "background"), "Bash", "Child system canary.", "bash"],
+      ]),
+      asyncByDefault: false,
+      hookReplies: rows.map(([reply]) => reply ?? ""),
+    });
+    recordRealChildren(this, "real children", observed, childSessions(observed));
+  },
+);
+
+const CHILD_TASK = "Task: [pg3-task-demo:runner]: run the tools.";
+
+// The provider numbers tool calls by request. The child and main session
+// can race, so derive the number from the first child request.
+function childEvidence(callNumber: number, feedback: string): string {
+  const call = {
+    id: `call_${callNumber}`,
+    name: "bash",
+    arguments: { command: "echo from-child" },
+    output: "from-child\n",
+    isError: false,
+  };
+  const done = { role: "assistant", content: ["Done."] };
+  const lines = [
+    { role: "user", content: CHILD_TASK },
+    { role: "assistant", content: [call] },
+    done,
+  ];
+  if (feedback) {
+    lines.push({ role: "user", content: feedback }, done);
+  }
+
+  return lines.map((line) => JSON.stringify(line)).join("\n");
+}
+
+Then(
+  "the child and its prompt hook make these calls:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const { logs } = this.requireTurn();
+    const requests = logs.get(REAL_REQUESTS_LOG) as readonly ProviderRequest[];
+    const runs = logs.get(HOOK_RUNS_LOG) as readonly HookRun[];
+    const stops = runs.filter(({ event }) => event === "SubagentStop");
+    const [child] = realChildSessions(this);
+    assert.ok(child?.sessionId);
+    const background = child.mode === "background";
+    const main = realMainSession(this);
+    const active = background ? [false, true] : [false];
+    assert.deepStrictEqual(
+      stops.map(({ stdin }) => [
+        stdin.session_id,
+        stdin.agent_id,
+        stdin.agent_type,
+        stdin.stop_hook_active,
+        stdin.last_assistant_message,
+      ]),
+      active.map((flag) => [main.sessionId, child.sessionId, "demo:runner", flag, "Done."]),
+    );
+
+    const parent = [];
+    const rows = [];
+    const first = requests.findIndex(({ marker }) => marker === "[pg3-task-demo:runner]");
+    let feedback = "";
+    let index = 0;
+    for (const request of requests) {
+      const { marker, model, userTexts, condition } = request;
+      if (condition !== undefined) {
+        const stop = stops[index++];
+        assert.ok(stop);
+        assert.strictEqual(request.hasChildSystemText, false);
+        assert.deepStrictEqual(request.tools, []);
+        assert.deepStrictEqual(userTexts, [
+          childEvidence(first + 1, feedback),
+          `Condition: [judge-child] ${JSON.stringify(stop.stdin)}`,
+        ]);
+        rows.push([model, "SubagentStop", String(stop.stdin.stop_hook_active), ""]);
+      } else if (marker === "[pg3-task-demo:runner]") {
+        const [task, ...extra] = userTexts;
+        assert.strictEqual(task, CHILD_TASK);
+        assert.ok(request.hasChildSystemText);
+        feedback = extra.join("\n");
+        rows.push([model, "child", "", feedback]);
+      } else {
+        assert.strictEqual(model, "scripted");
+        assert.ok(userTexts.every((text) => !text.includes("[judge-child]")));
+        parent.push(marker);
+      }
+    }
+
+    // A detached completion notice can wake the main Pi after it settles.
+    const notice = background && parent.length === 7;
+    assert.deepStrictEqual(parent, [
+      ...Array<string>(3).fill("[pg3-main-control]"),
+      ...Array<string>(notice ? 4 : 3).fill("[pg3-launch-demo:runner]"),
+    ]);
+    assert.deepStrictEqual(
+      [["model", "request", "stop hook active", "feedback"], ...rows],
+      table.raw(),
+    );
+    this.markTurnCompared();
+  },
+);
+
+Then(
+  "the child and its tool hook use only the child session model",
+  async function (this: ScenarioWorld) {
+    const { response } = await this.pi.request({ type: "get_state" });
+    const session = (response.data as { readonly sessionId?: unknown } | undefined)?.sessionId;
+    assert.ok(response.success && typeof session === "string" && session.length > 0);
+    const turn = this.requireTurn();
+    const calls = modelCallsOf(turn.logs);
+    assert.deepStrictEqual(
+      calls.map(({ model, overflow }) => [model, overflow]),
+      [
+        ["faux/faux-1", false],
+        ["faux/faux-1", false],
+      ],
+    );
+    assert.deepStrictEqual(calls[1]?.tools, []);
+    const result = turn.records.find(({ type }) => type === "tool_execution_end");
+    assert.ok(result?.toolCallId);
+    const event = {
+      session_id: session,
+      transcript_path: "",
+      cwd: this.tokens.projectDir,
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "touch blocked" },
+      tool_use_id: result.toolCallId,
+      agent_type: "demo:runner",
+      agent_id: session,
+    };
+    assert.deepStrictEqual(callMessageRows(calls), [
+      ["1", "user", turn.prompt],
+      ["2", "user", `Check ${JSON.stringify(event)}`],
+    ]);
+    this.markTurnCompared();
   },
 );
 
