@@ -79,7 +79,7 @@ import {
   reserveChild,
 } from "./script.ts";
 
-import type { ModelCall } from "./script.ts";
+import type { ModelCall, ScriptStep } from "./script.ts";
 import type {
   AssistantMessage,
   AssistantMessageEvent,
@@ -424,13 +424,13 @@ function fauxModels(harness: string): FauxModels | undefined {
   };
 }
 
+function record(harness: string, model: string, event: string): void {
+  appendFileSync(path.join(harness, HOOK_EVENTS), `${JSON.stringify([event, model])}\n`);
+}
+
 // A checkpoint lets already admitted players enter before the scenario counts
 // them. A held provider ignores abort until its release or the cleanup signal.
 async function holdReply(harness: string, model: string): Promise<void> {
-  function record(event: string): void {
-    appendFileSync(path.join(harness, HOOK_EVENTS), `${JSON.stringify([event, model])}\n`);
-  }
-
   const probe = `check:${model}`;
   async function instruction(allowCheck: boolean): Promise<boolean> {
     const logs = await waitForLogLines(
@@ -449,30 +449,27 @@ async function holdReply(harness: string, model: string): Promise<void> {
     return logs.get(HOOK_SIGNALS)?.includes(probe) === true;
   }
 
-  record("start");
   if (await instruction(true)) {
     await setImmediate();
-    record("check");
+    record(harness, model, "check");
     await instruction(false);
   }
-
-  record("return");
 }
 
 function reserveModel(harness: string, call: Omit<ModelCall, "index" | "overflow">) {
-  const { file, script, index } = nextModelStep(harness, call.model);
+  const { file, script, index } = nextModelStep(harness, call.model, call.tools.length > 0);
   const step = script[index];
   appendFileSync(file, `${JSON.stringify({ ...call, index, overflow: step === undefined })}\n`);
   return step;
 }
 
 async function playNextStep(
+  harness: string,
   messages: readonly Message[],
   thinkingLevel: string,
   model: string,
   signal?: AbortSignal,
 ): Promise<AssistantMessage> {
-  const harness = harnessDirectory(process.env.HOME ?? "");
   const call = {
     systemPrompt: systemPromptOf(messages),
     tools: toolsOf(messages),
@@ -482,6 +479,28 @@ async function playNextStep(
   };
   const child = reserveChild(harness, call);
   const step = child === undefined ? reserveModel(harness, call) : child.step;
+  const held = step && "hold" in step && step.hold;
+  if (!held && !child) {
+    return answer(step, signal);
+  }
+
+  const key = child ? `agent:${child.tag}` : model;
+  record(harness, key, "start");
+  try {
+    if (held) {
+      await holdReply(harness, key);
+    }
+
+    return await answer(step, signal);
+  } finally {
+    record(harness, key, "return");
+  }
+}
+
+async function answer(
+  step: ScriptStep | undefined,
+  signal?: AbortSignal,
+): Promise<AssistantMessage> {
   if (step === undefined) {
     throw new Error("scripted model: call has no step");
   }
@@ -495,10 +514,6 @@ async function playNextStep(
   }
 
   if ("reply" in step) {
-    if (step.hold) {
-      await holdReply(harness, model);
-    }
-
     const message = fauxAssistantMessage([fauxText(step.reply)], {
       stopReason: step.stopReason ?? "stop",
     });
@@ -517,7 +532,7 @@ async function playNextStep(
     : withContextTokens(toolMessage, step.contextTokens);
 }
 
-export default function scriptedModel(pi: ExtensionAPI): void {
+export default function scriptedModel(pi: Pick<ExtensionAPI, "events" | "registerProvider">): void {
   const harness = harnessDirectory(process.env.HOME ?? "");
   pi.events.on("pi-subagents:runtime-agent-register:v1", (payload) => {
     recordAgentEvent(harness, "register", payload);
@@ -534,6 +549,7 @@ export default function scriptedModel(pi: ExtensionAPI): void {
   // names the model that Pi called (FMRUN-05).
   const player: FauxResponseFactory = (context, options, _state, model) => {
     return playNextStep(
+      harness,
       context.messages,
       options?.reasoning ?? "off",
       `${model.provider}/${model.id}`,

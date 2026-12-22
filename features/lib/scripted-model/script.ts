@@ -43,6 +43,7 @@ export type ScriptStep =
     }
   | {
       readonly tool: string;
+      readonly hold?: boolean;
       readonly arguments: Readonly<Record<string, unknown>>;
       readonly contextTokens?: number;
     }
@@ -77,6 +78,7 @@ const SCRIPT_VALIDATOR = Compile(
       Type.Object(
         {
           tool: Type.String(),
+          hold: Type.Optional(Type.Boolean()),
           arguments: Type.Record(Type.String(), Type.Unknown()),
           contextTokens: Type.Optional(Type.Integer({ minimum: 1 })),
         },
@@ -514,7 +516,7 @@ export function recordAgentEvent(harness: string, event: string, payload: unknow
     status: identity(data.status),
     toolCount: typeof data.toolCount === "number" ? data.toolCount : undefined,
     usage: data.usage === undefined ? undefined : usageOf(data.usage),
-    tools: Array.isArray(tools) ? tools.map(identity) : undefined,
+    tools: Array.isArray(tools) ? tools.map((tool) => identity(tool) ?? "invalid") : undefined,
     structured: event === "request" ? fields(data.result).kind === "structured" : undefined,
   };
   appendFileSync(path.join(harness, AGENT_BUS), `${JSON.stringify(record)}\n`);
@@ -538,7 +540,7 @@ function wrappedResult(parameters: unknown): boolean {
 export function reserveChild(
   harness: string,
   call: Omit<ModelCall, "index" | "overflow">,
-): { step: ScriptStep | undefined; index: number; key: string | undefined } | undefined {
+): { step: ScriptStep | undefined; tag: string } | undefined {
   if (!existsSync(path.join(harness, AGENT_SCRIPTS))) {
     return undefined;
   }
@@ -565,8 +567,9 @@ export function reserveChild(
   );
   const key = launch?.key;
   const wrapped = wrappedResult(result?.parameters);
+  const registered = tag && bus.some((entry) => entry.event === "register" && entry.agent === tag);
   const script =
-    tag && key && wrapped
+    registered && key && wrapped
       ? hookScripts(harness, AGENT_SCRIPTS).get(`${call.model}:${key}`)
       : undefined;
   const observedTag = tag ?? (tagged.length ? "invalid" : "missing");
@@ -585,7 +588,7 @@ export function reserveChild(
     ),
   };
   appendFileSync(path.join(harness, AGENT_CALLS), `${JSON.stringify(record)}\n`);
-  return { step, index, key };
+  return { step, tag: observedTag };
 }
 
 /** Returns all calls across the armed models, including overflows. */
@@ -597,8 +600,11 @@ export async function readHookModelCalls(harness: string): Promise<ModelCall[]> 
 export function nextModelStep(
   harness: string,
   model: string,
+  hasTools = false,
 ): { file: string; script: ScriptStep[]; index: number } {
-  const armed = hookScripts(harness).get(model);
+  // A session and its tool-free evaluator can share an armed child model.
+  const session = hasTools && existsSync(path.join(harness, AGENT_SCRIPTS));
+  const armed = session ? undefined : hookScripts(harness).get(model);
   const file = modelCallsPath(harness, armed !== undefined);
   const calls = existsSync(file) ? checkedCalls(readFileSync(file, "utf8")) : [];
   if (armed !== undefined) {
