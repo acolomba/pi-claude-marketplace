@@ -1098,6 +1098,55 @@ test("compacts spaces only in the catalog list", async () => {
   assert.ok(info.includes(description));
 });
 
+for (const [prefix, name] of [
+  ["\u034f", "a grapheme joiner"],
+  ["\u200b \u034f", "mixed format marks and whitespace"],
+  ["\ufe0f", "a variation selector"],
+  ["\u0301", "an isolated combining accent"],
+  ["\u3164", "a Hangul filler"],
+] as const) {
+  for (const marker of ["❯ Install", "✓ Installed", "⊘ Install failed"]) {
+    test("quotes " + marker + " after " + name + " on every catalog page", async () => {
+      // arrange
+      const description = prefix + marker;
+      const view = setup([market([plugin({ description })])]);
+      view.terminal.columns = 60;
+      view.terminal.rows = 20;
+
+      // act
+      const list = view.screen();
+      const detail = await view.press(enter);
+      const form = await view.press(enter);
+      const info = await view.press(escape, end, enter);
+
+      // assert
+      for (const page of [list, detail, form, info]) {
+        assert.deepStrictEqual(
+          page.split("\n").filter((line) => line.includes(prefix)),
+          ["│ " + description],
+        );
+      }
+    });
+  }
+}
+
+test("quotes a second reserved marker when the first quote forces a new line", async () => {
+  // arrange
+  const first = "\u034f❯" + "x".repeat(54);
+  const view = setup([market([plugin({ description: first + "✓x" })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const detail = await view.press(enter);
+
+  // assert
+  assert.deepStrictEqual(
+    detail.split("\n").filter((line) => line.startsWith("│")),
+    ["│ " + first, "│ ✓x"],
+  );
+});
+
 test("quotes a marker after controls and wraps the extra cells without losing text", async () => {
   // arrange
   const description = "\u202e\t✓ " + "界".repeat(24) + "a";

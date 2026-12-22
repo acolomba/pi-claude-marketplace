@@ -148,7 +148,11 @@ function cut(value: string, width: number): string {
 
 // Only controls and feedback may start a row with these marks.
 function safeProse(line: string): string {
-  return /^[\s\p{Cf}]*[❯✓⊘]/u.test(line) ? "│ " + line : line;
+  // A leading combining mark can attach to the indentation in the terminal.
+  // Wrapping can leave a space attached to that mark on the continuation.
+  return /^[\s\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]*[❯✓⊘]/u.test(line)
+    ? "│ " + line.trimStart()
+    : line;
 }
 
 function cleanLine(line: DocumentLine): DocumentLine {
