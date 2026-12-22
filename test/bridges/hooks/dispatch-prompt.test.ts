@@ -188,6 +188,7 @@ test("preserves an escaped token and continues after a denial only when requeste
 const DENY = '{"ok":false,"reason":"secret"}';
 for (const [label, message, cause] of [
   ["invalid JSON", reply("secret"), "invalid-json"],
+  ["a fence indented four spaces", reply("    ```json\n" + DENY + "\n```"), "invalid-json"],
   ["a non-boolean verdict", reply('{"ok":"false"}'), "invalid-fields"],
   ["an empty answer", reply("  "), "missing-text"],
   ["a partial answer", reply(DENY, { stopReason: "length" }), "incomplete-text"],

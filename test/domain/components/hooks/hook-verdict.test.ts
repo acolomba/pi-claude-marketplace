@@ -51,6 +51,7 @@ describe("readHookVerdict", () => {
   for (const [label, text] of [
     ["whitespace", ` \n${json}\t`],
     ["a bare fence", "```\n" + json + "\n```"],
+    ["three spaces before both fences", "Reply\n   ```\n" + json + "\n   ```"],
     ["a JSON fence after a JavaScript block", "```js\nignore()\n```\n```JSON\n" + json + "\n```"],
     [
       "the first JSON fence surrounded by prose",
@@ -69,8 +70,25 @@ describe("readHookVerdict", () => {
     });
   }
 
+  test("accepts an indented JSON denial after prose", () => {
+    // arrange
+    const answer = 'Decision:\n  ```json\n  {"ok":false}\n  ```';
+
+    // act
+    const verdict = readHookVerdict(answer);
+
+    // assert
+    assert.deepStrictEqual(verdict, { kind: "parsed", value: { ok: false } });
+  });
+
   for (const [label, text] of [
     ["prose", `Answer: ${json}`],
+    ["four spaces before the opening fence", "    ```json\n" + json + "\n```"],
+    ["four spaces before the closing fence", "```json\n" + json + "\n    ```"],
+    [
+      "a denial after an indented JavaScript block",
+      'Example:\n  ```js\n  foo()\n```\n{"ok":false}\n```\ntext\n```',
+    ],
     ["malformed JSON", "{"],
     ["an unsupported fence", "```js\n" + json + "\n```"],
     ["a JSON opener inside an unsupported block", "```js\n```json\n" + json + "\n```"],

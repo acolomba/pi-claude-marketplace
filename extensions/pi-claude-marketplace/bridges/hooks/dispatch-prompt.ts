@@ -111,9 +111,8 @@ function readReply(entry: HookInvocation, response: PiSimpleResult): HookExecRes
   const text = response.content
     .filter((block) => block.type === "text")
     .map((block) => block.text)
-    .join("")
-    .trim();
-  if (!text) {
+    .join("");
+  if (!text.trim()) {
     return failure(entry, "missing-text");
   }
 

@@ -43,19 +43,18 @@ export function readHookVerdict(
 ):
   | { readonly kind: "parsed"; readonly value: unknown }
   | { readonly kind: "no-verdict"; readonly cause: "invalid-json" } {
-  const trimmed = text.trim();
-  const whole = parseJson(trimmed);
+  const whole = parseJson(text.trim());
   if (whole.kind === "parsed") {
     return whole;
   }
 
   let opening: RegExpExecArray | undefined;
-  for (const fence of trimmed.matchAll(/^```[^\r\n]*/gm)) {
+  for (const fence of text.matchAll(/^ {0,3}```[^\r\n]*/gm)) {
     if (opening === undefined) {
       opening = fence;
-    } else if (/^```[ \t]*$/.test(fence[0])) {
-      if (/^```(?:json)?[ \t]*$/i.test(opening[0])) {
-        return parseJson(trimmed.slice(opening.index + opening[0].length, fence.index));
+    } else if (/^```[ \t]*$/.test(fence[0].trimStart())) {
+      if (/^```(?:json)?[ \t]*$/i.test(opening[0].trimStart())) {
+        return parseJson(text.slice(opening.index + opening[0].length, fence.index));
       }
 
       opening = undefined;
