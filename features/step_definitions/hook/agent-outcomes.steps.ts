@@ -1,12 +1,17 @@
-/** @fileoverview Checks the child's event input and the parent's final Bash status. */
+/** @fileoverview Checks the child's event input, private diagnostics and the parent's final Bash status. */
 
 import assert from "node:assert/strict";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../../lib/pi-launch-environment.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { latestSessionFile, sessionsFolder } from "../../lib/saved-sessions.ts";
-import { readAgentActivity } from "../../lib/scripted-model/script.ts";
+import { modelCallsOf, readAgentActivity } from "../../lib/scripted-model/script.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
@@ -25,28 +30,51 @@ Given(
   },
 );
 
-function childMessages(world: ScenarioWorld) {
+Given(
+  "pi runs the scripted agent hook companion with debug logging",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const variables = { PI_CLAUDE_MARKETPLACE_DEBUG: "1" };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: ["pi-subagents"],
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+function agentChild(world: ScenarioWorld) {
   const { bus, calls } = readAgentActivity(world.profileHarness());
-  const [child] = calls;
-  assert.ok(child);
-  assert.strictEqual(calls.length, 1);
+  const [first] = calls;
+  assert.ok(first);
   assert.deepStrictEqual(
     bus.filter(({ event }) => event !== "update").map(({ event }) => event),
     ["register", "request", "started", "response"],
   );
-  assert.strictEqual(bus.at(-1)?.status, "completed");
-  assert.deepStrictEqual(
-    [child.key, child.model, child.index, child.overflow, child.wrapped],
-    ["check", "faux/faux-1", 0, false, true],
-  );
-  assert.deepStrictEqual([...child.tools].sort(), [
-    "find",
-    "grep",
-    "ls",
-    "read",
-    "structured_output",
-  ]);
-  return child.messages;
+  assert.strictEqual(bus[1]?.agent, first.tag);
+  for (const [index, call] of calls.entries()) {
+    assert.deepStrictEqual(
+      [call.tag, call.key, call.index, call.model, call.wrapped, call.overflow],
+      [first.tag, "check", index, "faux/faux-1", true, false],
+    );
+    assert.deepStrictEqual([...call.tools].sort(), [
+      "find",
+      "grep",
+      "ls",
+      "read",
+      "structured_output",
+    ]);
+  }
+
+  return { first, calls, status: bus.at(-1)?.status };
+}
+
+function childMessages(world: ScenarioWorld) {
+  const { first, calls, status } = agentChild(world);
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(status, "completed");
+  return first.messages;
 }
 
 Then(
@@ -105,3 +133,43 @@ Then(
     );
   },
 );
+
+function agentDiagnostics(world: ScenarioWorld) {
+  const log = world.pi.stderrText;
+  const privateText = /private-(?:rule|peer|provider|file)/u;
+  const turn = world.requireTurn();
+  assert.doesNotMatch(log, privateText);
+  assert.doesNotMatch(JSON.stringify(modelCallsOf(turn.logs)), privateText);
+  assert.doesNotMatch(JSON.stringify(turn.records), privateText);
+  return {
+    ...agentChild(world),
+    failures: log.split("\n").filter((line) => line.startsWith("[hooks] agent: ")),
+  };
+}
+
+Then(
+  "the agent check logs only {string} and keeps its private data out of the parent session",
+  function (this: ScenarioWorld, cause: string) {
+    const { failures, status } = agentDiagnostics(this);
+    assert.deepStrictEqual(failures, ["[hooks] agent: " + cause]);
+    assert.ok(status === "failed" || status === "structured_output_failed");
+  },
+);
+
+Then(
+  "the agent check corrects its invalid answer in the same child without a failure log",
+  function (this: ScenarioWorld) {
+    const { failures, status, calls } = agentDiagnostics(this);
+    assert.deepStrictEqual(failures, []);
+    assert.strictEqual(status, "completed");
+    assert.deepStrictEqual(
+      calls.map(({ messages }) => messages.map(([role]) => role)),
+      [["user"], ["user", "assistant", "tool result"]],
+    );
+  },
+);
+
+Then("the agent check asks the model again with the file result", function (this: ScenarioWorld) {
+  const { calls } = readAgentActivity(this.profileHarness());
+  assert.ok(calls.some(({ messages }) => messages.some(([role]) => role === "tool result")));
+});
