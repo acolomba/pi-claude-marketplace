@@ -6353,6 +6353,227 @@ const EDIT_INPUT = {
   ],
 };
 
+function promptChecks(event: BucketAEvent, count: number): RoutingEntry[] {
+  const names = Array.from({ length: count }, (_, i) => `check-${i}`);
+  return routedEntries(event, names).map((entry) => ({
+    ...entry,
+    handlerDecl: { type: "prompt", prompt: entry.pluginId },
+  }));
+}
+
+describe("prompt concurrency per event", () => {
+  test("starts twelve prompts and admits one waiter for each completion", async () => {
+    // arrange
+    const prompts = promptChecks("PreToolUse", 16);
+    const names = prompts.map(({ pluginId }) => pluginId);
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const siblings = [...preToolUseEntries(["command"]), ...httpEntries("PreToolUse", "Bash")];
+    const finished: string[] = [];
+    const execute: HookExecutor = async (entry, ...args) => {
+      if (entry.handlerDecl.type === "prompt") {
+        return held.executor(entry, ...args);
+      }
+
+      finished.push(entry.pluginId);
+      return { kind: "noop" };
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      createHooksRuntime(),
+      [...prompts, ...siblings],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/bucket"),
+      undefined,
+      () => true,
+      execute,
+    );
+    const first = [...started];
+    const immediate = [...finished];
+    held.finish("check-0", { kind: "noop" });
+    await settleStartedHooks();
+    const next = [...started];
+    for (const name of names.slice(1, 4)) {
+      held.finish(name, { kind: "noop" });
+    }
+
+    await settleStartedHooks();
+    for (const name of names.slice(4).reverse()) {
+      held.finish(name, { kind: "block", reason: name });
+    }
+
+    const outcomes = await pending;
+
+    // assert
+    assert.deepStrictEqual(first, names.slice(0, 12));
+    assert.deepStrictEqual(immediate, ["command", "one", "two"]);
+    assert.deepStrictEqual(next, names.slice(0, 13));
+    assert.deepStrictEqual(started, names);
+    assert.deepStrictEqual(
+      outcomes.slice(4, 16).map((outcome) => outcome.result),
+      names.slice(4).map((reason) => ({ kind: "block", reason })),
+    );
+  });
+
+  test("overlapping calls have independent limits and keep the first denial", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("PreToolUse", promptChecks("PreToolUse", 14));
+    const gate = deferred<undefined>();
+    let started = 0;
+    const execute: HookExecutor = async (entry) => {
+      started++;
+      await gate.promise;
+      return { kind: "block", reason: entry.pluginId };
+    };
+
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      execute,
+    );
+    const ctx = createExtensionContext("/workspace/overlap");
+
+    // act
+    const first = handler(createToolCallEvent(), ctx);
+    const second = handler({ ...createToolCallEvent(), toolCallId: "another" }, ctx);
+    await settleStartedHooks();
+    const held = started;
+    gate.resolve(undefined);
+    const decisions = await Promise.all([first, second]);
+
+    // assert
+    assert.strictEqual(held, 24);
+    assert.strictEqual(started, 28);
+    assert.deepStrictEqual(decisions, [
+      { block: true, reason: "PreToolUse:Bash hook error: check-0" },
+      { block: true, reason: "PreToolUse:Bash hook error: check-0" },
+    ]);
+  });
+
+  for (const event of ["PreToolUse", "PostToolUse"] as const) {
+    test(`shares twelve slots across ${event} edit pairs`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.setRoutingBucket(event, promptChecks(event, 8));
+      const ctx = createExtensionContext("/workspace/edit");
+      const gate = deferred<undefined>();
+      const started: string[] = [];
+      const execute: HookExecutor = async (entry) => {
+        started.push(entry.pluginId);
+        await gate.promise;
+        return { kind: "noop" };
+      };
+
+      const generation = runtime.currentGeneration();
+      const preflight = compositeHandlerFor(runtime, "PreToolUse", generation, undefined, execute);
+      const post = toolResultCompositeHandler(runtime, generation, undefined, execute);
+
+      // act
+      const pending =
+        event === "PreToolUse"
+          ? preflight(createToolCallEvent("edit", EDIT_INPUT), ctx)
+          : post({ ...createToolResultEvent(false, "edit"), input: EDIT_INPUT }, ctx);
+      await settleStartedHooks();
+      const held = started.length;
+      gate.resolve(undefined);
+      await pending;
+
+      // assert
+      assert.strictEqual(held, 12);
+      assert.strictEqual(started.length, 16);
+    });
+  }
+
+  for (const change of ["abort", "reload", "trust loss"]) {
+    test(`skips queued prompts after ${change}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const controller = new AbortController();
+      const ctx = createExtensionContext("/workspace/stale");
+      let signal = controller.signal;
+      Object.defineProperty(ctx, "signal", { get: () => signal });
+      runtime.recordProjectTrust(ctx.cwd, true);
+      const entries = promptChecks("PreToolUse", 14).map((entry) => ({
+        ...entry,
+        scope: "project" as const,
+      }));
+      const gate = deferred<HookExecResult>();
+      let started = 0;
+      const execute: HookExecutor = () => {
+        started++;
+        return gate.promise;
+      };
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        entries,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        execute,
+      );
+      if (change === "abort") {
+        controller.abort();
+        signal = new AbortController().signal;
+      } else if (change === "reload") {
+        runtime.advanceGeneration();
+      } else {
+        runtime.recordProjectTrust(ctx.cwd, false);
+      }
+
+      gate.resolve({ kind: "noop", succeeded: true });
+      const outcomes = await pending;
+
+      // assert
+      assert.strictEqual(started, 12);
+      assert.deepStrictEqual(
+        outcomes.slice(12).map((outcome) => outcome.result),
+        change === "reload" ? [] : [{ kind: "noop" }, { kind: "noop" }],
+      );
+    });
+  }
+
+  test("hands a rejected prompt's slot to a waiter", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const gate = deferred<HookExecResult>();
+    let started = 0;
+    const execute: HookExecutor = async (entry) => {
+      started++;
+      if (entry.pluginId === "check-0") {
+        throw new Error("rejected prompt");
+      }
+
+      return gate.promise;
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      promptChecks("PreToolUse", 14),
+      createToolCallEvent(),
+      createExtensionContext("/workspace/reject"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await assert.rejects(pending, { message: "rejected prompt" });
+    const afterRejection = started;
+    gate.resolve({ kind: "noop" });
+    await settleStartedHooks();
+
+    // assert
+    assert.strictEqual(afterRejection, 13);
+    assert.strictEqual(started, 14);
+  });
+});
+
 // An executor whose result for a pair is the one `resultFor` gives the pair's
 // old string.
 function pairExecutor(resultFor: (oldString: unknown) => HookExecResult): HookExecutor {

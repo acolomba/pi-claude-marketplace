@@ -28,8 +28,8 @@
 //     `resolvedSource`; a copy keeps the first copy's position and takes the
 //     last copy's handler fields. The same hook in two plugins runs twice.
 //   - parallel run (D-CF5-09, superseding DISP-04's sequential fan-out):
-//     every hook starts on the same event, and each executor serializes its
-//     stdin before its first await, so all of them read one snapshot.
+//     every hook sees the same event. Only prompt hooks wait for a free
+//     slot when twelve are already running (D-RG12-01).
 //   - fold in routing order, whatever order the hooks finish in: any `stop`
 //     wins (the first supplies the reason); else the first `block`; else the
 //     first `ask`; else an allow or a plain mutation, with the last input
@@ -268,27 +268,67 @@ function matchingHooks(
   );
 }
 
-// One dispatch owns the promise, including all pairs of a native edit.
-function withHttpPolicy(
+const MAX_CONCURRENT_PROMPTS = 12;
+
+// Every pair of a native edit shares the dispatch's HTTP policy and prompt slots.
+function eventExecutor(
   executor: HookExecutor,
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
 ) {
+  const generation = runtime.currentGeneration();
+  const waiting: (() => void)[] = [];
+  let running = 0;
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
     pending ??= readHttpPolicy(runtime, ctx.cwd);
     return pending;
   }
 
+  async function runPrompt(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
+    const { signal } = ctx;
+    if (running === MAX_CONCURRENT_PROMPTS) {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
+    } else {
+      running++;
+    }
+
+    try {
+      if (
+        signal?.aborted ||
+        generation !== runtime.currentGeneration() ||
+        (entry.scope === "project" && !runtime.isProjectTrusted(ctx.cwd))
+      ) {
+        return { kind: "noop" };
+      }
+
+      return await executor(entry, event, ctx, pi, runtime);
+    } finally {
+      // Hand the slot directly to the oldest waiter, even on rejection.
+      const next = waiting.shift();
+      if (next === undefined) {
+        running--;
+      } else {
+        next();
+      }
+    }
+  }
+
   return (entry: RoutingEntry, event: unknown) => {
+    if (entry.handlerDecl.type === "prompt") {
+      return runPrompt(entry, event);
+    }
+
     const invocation = entry.handlerDecl.type === "http" ? { ...entry, readHttpLists } : entry;
     return executor(invocation, event, ctx, pi, runtime);
   };
 }
 
 /**
- * D-CF5-09: run every hook at once and keep the outcomes in routing order,
+ * D-CF5-09: schedule every hook and keep the outcomes in routing order,
  * or `undefined` when the generation changed while they ran.
  */
 async function runHooks(
@@ -338,7 +378,7 @@ export async function collectBucketOutcomes(
   executor: HookExecutor = routeHookHandler,
 ): Promise<BucketOutcome[]> {
   const hooks = matchingHooks(bucket, event, ctx, matcherFires);
-  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes ?? [];
 }
@@ -541,7 +581,7 @@ async function runAndFold(
 ): Promise<FoldedBucket> {
   const { event } = view;
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
-  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
@@ -1269,7 +1309,7 @@ async function runEditPreflight(
     (entry) => entryFires("PreToolUse", entry, view),
     view.tool,
   );
-  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     batch.pairs.map(async (pair) => {
       const pairEvent: ToolCallEvent = {
@@ -1523,7 +1563,7 @@ async function runEditResultPairs(
     view.tool,
   );
   const capturedGeneration = runtime.currentGeneration();
-  const execute = withHttpPolicy(executor, runtime, ctx, pi);
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     pairs.map(({ input }, index) => {
       if (capturedGeneration !== runtime.currentGeneration()) {
