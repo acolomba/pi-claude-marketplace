@@ -816,12 +816,12 @@ const branches = [
   [
     "install-configuration",
     "A declaration-only install preserves the existing installation",
-    [["R5-local", [], 11, "lost declaration"]],
+    [["R5-local", [], 14, "lost adopted marketplace"]],
   ],
   [
     "install-configuration",
     "A declaration-only install preserves the existing installation when adding Base",
-    [["R5-base", [], 11, "lost declaration"]],
+    [["R5-base", [], 15, "unexpected enabled field"]],
   ],
   [
     "install-results",
