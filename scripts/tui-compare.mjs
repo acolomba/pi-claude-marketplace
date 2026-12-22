@@ -2179,6 +2179,58 @@ if (mode === "--negative") {
     }
   });
 
+  test("private source and joined description routes keep every input and cell", async () => {
+    const short = ["C8-apostrophe", "C8-question"];
+    const info = short.map((id) => id + "-info");
+    const joined = ["C9-join-start", "C9-join-wrap", "C9-join-ok", "C9-join-stop"];
+    const required = [...short, ...info, "C8-stale", ...joined];
+    const routes = cases.filter(({ id }) => required.includes(id));
+    assert.deepEqual(routes.map(({ id }) => id).sort(), required.sort());
+    for (const route of routes) {
+      const keys = route.events.slice(1).map((event) => event.text);
+      if (short.includes(route.id)) {
+        assert.deepEqual(keys, ["\x1b[C", "\x1b[C", "\r", "\x1b", "\x1b"]);
+      } else if (info.includes(route.id)) {
+        assert.deepEqual(keys, [
+          "\x1b[C",
+          "\x1b[C",
+          "\r",
+          "\x1b[B",
+          "\r",
+          "\x1b[F",
+          "\x1b",
+          "\x1b",
+          "\x1b",
+        ]);
+        assert.throws(
+          () => checkRoute({ ...route, events: route.events.toSpliced(5, 1) }),
+          /missing transition/u,
+        );
+      } else if (route.id === "C8-stale") {
+        assert.deepEqual(keys, ["\r", "\r"]);
+      } else {
+        assert.deepEqual(keys, ["\r", "\r", "\x1b", "\x1b[F", "\r", "\x1b", "\x1b", "\x1b"]);
+      }
+
+      checkRoute(route);
+    }
+
+    for (const [id, text, mutation] of [
+      ["C8-question-info", "m?token=***", "m?token=***?private"],
+      ["C9-join-wrap", "│ \u034f❯ Install", "\u034f❯ Install"],
+      ["C9-join-stop", "│ \u034f⊘ Install failed", "│ \u034f⊘ Install failed!"],
+    ]) {
+      const frame = (value) =>
+        replay([
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text: "\x1b[4;1H  ‹ Info\x1b[9;3H" + value },
+        ]);
+      const expected = await frame(text);
+      const context = { id, step: {}, phase: 1 };
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      assert.equal(compareCells(expected, await frame(mutation), context).failure?.kind, "cell");
+    }
+  });
   test("each archived folder replays its own fixture, keys and terminal", () => {
     const primary = cases.flatMap((scenario) => [...journeys(scenario, true)]);
     checkMatrix(cases, primary);
