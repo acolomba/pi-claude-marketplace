@@ -1,5 +1,5 @@
 ---
-status: testing
+status: complete
 phase: 06-forked-skills
 source: [06-VERIFICATION.md]
 started: 2026-12-18T20:55:00Z
@@ -8,11 +8,7 @@ updated: 2026-12-22T15:30:00Z
 
 ## Current Test
 
-number: 2
-name: Decide whether a waiting fork's child needs a marker and a notice
-expected: |
-  The maintainer accepts the difference, or asks for a marker and a notice in the waiting lane.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -28,14 +24,14 @@ result: pass (automated at aa5929bd; no person ran it). `features/skill/fork.fea
 steps: Read the row D-RG6-06 of `.planning/PROJECT.md` and the Status row "A fork inside a fork" of `docs/skills-commands-compatibility.md`. Success criterion 3 of the phase asks for a marker and a notice when a chain of children stops. A background child has both (`PI_SUBAGENT_CHILD=1`, the child notice, and the refusal of the fork's own skill). A waiting fork's child loads only `fork-child.ts`: it cannot start a fork, so the chain ends at one level, but it carries no marker and shows no notice.
 expected: The maintainer accepts the difference (then add an `overrides:` entry for success criterion 3 to `06-VERIFICATION.md`), or asks for a marker and a notice in the waiting lane.
 why_human: Whether the waiting lane must match the criterion's wording is the maintainer's call.
-result: [pending]
+result: pass. The maintainer accepted the difference on 2026-12-22. The `overrides:` entry of `06-VERIFICATION.md` records it.
 
 ## Summary
 
 total: 2
-passed: 1
+passed: 2
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 

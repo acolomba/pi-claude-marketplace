@@ -77,7 +77,12 @@ covered_files:
   - "features/slash-command/fork.feature"
 covered_digest: "v4:sha256:f7654a02d6741db259c8966dc6365c2b25051973548dd05e081091022a1fa4e1"
 behavior_unverified: 1
-overrides_applied: 0
+overrides_applied: 1
+overrides:
+  - must_have: "SC3 (HTYP-08), waiting lane: the same marker and notice"
+    reason: "The maintainer accepts that the child of a waiting fork carries no marker and shows no notice. That child loads only fork-child.ts and has no start point for a fork, so the chain already ends at one level (D-RG6-06)."
+    accepted_by: "acolomba"
+    accepted_at: "2026-12-22T16:00:00Z"
 behavior_unverified_items:
   - truth: "In the terminal, a lone Escape stops a waiting typed fork, the footer says so, and the listener goes at every end"
     test: "In a real Pi terminal with pi-subagents installed, type a skill with `context: fork` and `background: false` whose child runs for a while. Press Escape once while it waits."

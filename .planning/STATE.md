@@ -5,10 +5,10 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 13
 current_phase_name: Agent Hooks
 status: executing
-stopped_at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 still needs human verification.
+stopped_at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
 last_updated: "2026-12-22T14:48:39.683987Z"
 last_activity: 2026-12-22
-last_activity_desc: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 still needs human verification.
+last_activity_desc: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
 state_head: a8496e297a4faa2e1cf9f477d5aca1f4a5ccb396
 progress:
   total_phases: 17
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 13 — Agent Hooks
 Plan: 16 of 17
-Status: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 still needs human verification.
-Last activity: 2026-12-22 — Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 still needs human verification.
+Status: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
+Last activity: 2026-12-22 — Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
 
 Progress: [███████░░░] 65%
 
@@ -442,16 +442,14 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| 6 | verification_deferred_human | /gsd-verify-work 6 |
+| 6 | verification_stale | /gsd-execute-phase 06 |
 
-Phase 6 (Forked Skills) is executed and is not marked complete. Its
-verification reads `human_needed`, with no gap: a real-terminal check of Escape
-on a waiting typed fork, and the maintainer's decision on success criterion 3
-for a waiting fork's child (no marker, no notice; D-RG6-06). Both are in
-`.planning/phases/06-forked-skills/06-UAT.md`. The autonomous run went on to
-Phase 7 and did not set the report to `passed`. `npm run check` passed at
-`8574fe9c` (2,810 adapter and 256 builtin scenarios, 445 direct coverage
-records); only planning Markdown changed after it.
+Phase 6 (Forked Skills) is executed and is not marked complete. Both human
+checks in `.planning/phases/06-forked-skills/06-UAT.md` passed on 2026-12-22: a
+terminal scenario covers Escape, and the maintainer accepted that the child of a
+waiting fork has no marker and no notice. The verification report is stale,
+because later phases changed files that it covers. Run the verifier again after
+the review of Phase 13, with `/gsd-execute-phase 06`.
 
 ## Known Risk Worth Revisiting
 
@@ -1746,7 +1744,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 still needs human verification.
+Stopped at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
 Resume file: None
 
 ### Phase 2 completion-helper notes
