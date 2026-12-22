@@ -3712,6 +3712,89 @@ function preToolUseEntries(pluginIds: readonly string[]): RoutingEntry[] {
 }
 
 describe("parallel run and routing-order fold", () => {
+  for (const { handlerDecl, name } of [
+    { handlerDecl: { type: "command", command: "guard.sh" }, name: "guard.sh" },
+    {
+      handlerDecl: { type: "http", url: "https://hooks.example/guard?trace=private" },
+      name: "https://hooks.example/guard",
+    },
+  ]) {
+    test(`keeps the first ${handlerDecl.type} denial when a later prompt hook ends the turn`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const generation = runtime.advanceGeneration();
+      const [first, second] = preToolUseEntries(["first", "second"]);
+      assert.ok(first && second);
+      runtime.setRoutingBucket("PreToolUse", [
+        { ...first, handlerDecl },
+        { ...second, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
+      ]);
+      const held = createHeldExecutor([]);
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        generation,
+        undefined,
+        held.executor,
+      );
+      const context = createExtensionContext("/workspace/mixed");
+      const denial = {
+        kind: "block",
+        reason: "first reason",
+        fromStderr: true,
+      } satisfies HookExecResult;
+
+      // act
+      const pending = handler(createToolCallEvent(), context);
+      await settleStartedHooks();
+      held.finish("second", { kind: "block", reason: "later reason", endsTurn: true });
+      held.finish("first", denial);
+      const decision = await pending;
+      const next = handler({ ...createToolCallEvent(), toolCallId: "independent" }, context);
+      await settleStartedHooks();
+      held.finish("first", denial);
+      held.finish("second", { kind: "noop" });
+      const independent = await next;
+
+      // assert
+      const reason = `PreToolUse:Bash hook error: [${name}]: first reason`;
+      assert.deepStrictEqual(decision, { block: true, reason, terminate: true });
+      assert.deepStrictEqual(independent, { block: true, reason });
+      assert.deepStrictEqual(denial, { kind: "block", reason: "first reason", fromStderr: true });
+    });
+  }
+
+  test("an explicit stop wins over a prompt denial that ends the turn", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    const [judge, stop] = preToolUseEntries(["judge", "stop"]);
+    assert.ok(judge && stop);
+    runtime.setRoutingBucket("PreToolUse", [
+      { ...judge, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
+      stop,
+    ]);
+    const host = createNoticeHost("/workspace/prompt-stop");
+    const execute = createRecordingExecutor(
+      {
+        judge: { kind: "block", reason: "denied", endsTurn: true },
+        stop: { kind: "stop", stopReason: "halt" },
+      },
+      [],
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", generation, host.pi, execute);
+
+    // act
+    const decision = await handler(createToolCallEvent(), host.context);
+
+    // assert
+    assert.deepStrictEqual(decision, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry("PreToolUse:Bash hook stopped continuation: halt"),
+    ]);
+    host.capture.assertValid();
+  });
+
   test(
     "starts every matching hook before any finishes (D-CF5-09)",
     { timeout: 5_000 },
@@ -6280,6 +6363,45 @@ function pairExecutor(resultFor: (oldString: unknown) => HookExecResult): HookEx
 }
 
 describe("failure notices of a multi-pair edit (D-PG5-12)", () => {
+  test("shows each failed check once per edit and keeps the denial", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    const [judge, failed, guard] = routedEntries("PreToolUse", ["judge", "failed", "guard"]);
+    assert.ok(judge && failed && guard);
+    runtime.setRoutingBucket("PreToolUse", [
+      { ...judge, handlerDecl: { type: "prompt", prompt: "private-prompt $ARGUMENTS" } },
+      failed,
+      guard,
+    ]);
+    const host = createNoticeHost("/workspace/edit-prompt");
+    const execute = createRecordingExecutor(
+      {
+        judge: { kind: "noop", failure: { kind: "prompt", cause: "timeout" } },
+        failed: EXIT_FAILURE,
+        guard: { kind: "block", reason: "deny edit" },
+      },
+      [],
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", generation, host.pi, execute);
+
+    // act
+    const first = await handler(createToolCallEvent("edit", EDIT_INPUT), host.context);
+    const second = await handler(createToolCallEvent("edit", EDIT_INPUT), host.context);
+
+    // assert
+    const denial = { block: true, reason: "PreToolUse:Edit hook error: deny edit" };
+    const timeout = hookNoticeEntry(
+      "PreToolUse:Edit hook error: judge@dispatch-catalog prompt hook: The model request timed out. The hook did not check this action.",
+    );
+    const exit = hookNoticeEntry(
+      "PreToolUse:Edit hook error: Failed with non-blocking status code: boom",
+    );
+    assert.deepStrictEqual([first, second], [denial, denial]);
+    assert.deepStrictEqual(host.capture.entries, [timeout, exit, timeout, exit]);
+    host.capture.assertValid();
+  });
+
   for (const { name, resultFor, notices } of [
     {
       name: "one notice for a hook that exits with the same error for both pairs",
@@ -7224,6 +7346,32 @@ test("reversed hook completion still commits pair rewrites in native order", asy
     { oldText: "first", newText: "ONE" },
     { oldText: "second", newText: "TWO" },
   ]);
+});
+
+test("a later edit pair can end the turn while the first pair supplies the reason", async () => {
+  // arrange
+  const first = deferred<HookExecResult>();
+  const second = deferred<HookExecResult>();
+  const run = editPreflight((input) =>
+    input.old_string === "first" ? first.promise : second.promise,
+  );
+  const denial = { kind: "block", reason: "first pair", fromStderr: true } satisfies HookExecResult;
+
+  // act
+  const pending = run.handler(run.event, run.ctx);
+  second.resolve({ kind: "block", reason: "second pair", endsTurn: true });
+  await Promise.resolve();
+  first.resolve(denial);
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    block: true,
+    reason: "PreToolUse:Edit hook error: [printf guard]: first pair",
+    terminate: true,
+  });
+  assert.deepStrictEqual(denial, { kind: "block", reason: "first pair", fromStderr: true });
+  assert.deepStrictEqual(editInput(run.event), EDIT_INPUT);
 });
 
 test("a later edit stop dominates a prior rewrite without changing the native input", async () => {
