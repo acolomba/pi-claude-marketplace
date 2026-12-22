@@ -291,6 +291,43 @@ async function replay(Browser, scenario) {
   }
 
   const fixture = fixtureFor(setup);
+  if (scenario.name.startsWith("A refused marketplace")) {
+    const competition = steps.findIndex((s) => s.text === competingInstall);
+    assert.ok(competition > first);
+    assert.equal(
+      await replayEntry(Browser, fixture, size, steps.slice(first + 1, competition), setup),
+      8,
+    );
+
+    // No reference submit models a competing writer. Open its installed record
+    // in a separate browser before replaying the actual Back presses.
+    const updated = fixtureFor([...setup, steps[competition]]);
+    assert.deepEqual(updated.installations, [
+      {
+        name: "app",
+        market: "tools",
+        scope: "project",
+        local: false,
+        enabled: true,
+        layers: ["base"],
+      },
+    ]);
+    const refusal = steps.findIndex((s) =>
+      s.text.startsWith('the browser reports "Already installed'),
+    );
+    assert.ok(refusal > competition);
+    const detail = steps[refusal + 1];
+    const rows = detail.argument.docString.content.split("\n");
+    assert.equal(rows.pop(), "⊘ Already installed in project scope: app.");
+    const restored = [
+      { text: 'the user presses "Right Right Down Enter Enter Enter" in the plugin browser' },
+      { text: detail.text, argument: { docString: { content: rows.join("\n") } } },
+      ...steps.slice(refusal + 2),
+    ];
+    await replayEntry(Browser, updated, size, restored, setup);
+    return;
+  }
+
   const race = scenario.name.startsWith("Uninstall stops when");
   if (race || scenario.name.startsWith("Cancelling a layered")) {
     checkLayers(fixture, !scenario.name.endsWith("adds a retaining layer"), true);
@@ -329,6 +366,7 @@ async function replay(Browser, scenario) {
   }
 }
 
+const competingInstall = 'the user has run "/claude:plugin install app@tools --scope project"';
 const addLocal = 'the user has run "/claude:plugin install app@tools --scope project --local"';
 const dropLocal =
   'the user has run "/claude:plugin uninstall app@tools --scope project --local", which warned';
@@ -607,7 +645,12 @@ function inspectionInput(app, fixture, isClosed) {
       'the user runs "/claude:plugin list" in the same terminal after closing the plugin picker'
     ) {
       assert.ok(isClosed());
-      assert.equal(checked, fixture.markets.length === 2 ? 12 : 6);
+      if (fixture.markets.length === 1) {
+        assert.equal(checked, 6);
+      } else {
+        assert.equal(checked, fixture.installations.length ? 4 : 12);
+      }
+
       return true;
     }
 
@@ -636,6 +679,31 @@ function inspectionInput(app, fixture, isClosed) {
   };
 }
 
+function effectCheck(app, fixture, steps) {
+  const layered = fixture.installations[0]?.enabledLayers;
+  const removal =
+    steps.some((s) => s.text === 'the removal question highlights "Uninstall"') &&
+    steps.some((s) => s.text === "the installation record of the project scope holds no plugins");
+  const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
+  const before = structuredClone([app.installations, app.declarations]);
+  return (text, argument) => {
+    if (layered) {
+      checkLayerChange(app, text, argument, before);
+    } else if (removal) {
+      checkScopedRemoval(app, text);
+    } else if (cancellation) {
+      checkCancellation(app, text, argument, before);
+    } else if (fixture.installations.some((p) => p.autoInstalled)) {
+      checkDependencyOutcome(app, text, argument);
+    } else {
+      assert.match(
+        text,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+      );
+    }
+  };
+}
+
 async function replayEntry(Browser, fixture, size, steps, setup) {
   let closed = false;
   const app = new Browser(
@@ -649,9 +717,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
   try {
     seed(app, fixture);
     app.render();
-    const layered = fixture.installations[0]?.enabledLayers;
-    const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
-    const before = structuredClone([app.installations, app.declarations]);
+    const checkEffect = effectCheck(app, fixture, steps);
     let checked = 0;
     const input = inspectionInput(app, fixture, () => closed);
     for (const { text, argument } of steps) {
@@ -689,21 +755,13 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
         checked++;
       } else if (text === "the plugin picker is closed without a duplicate notice") {
         assert.ok(closed);
-      } else if (layered) {
-        checkLayerChange(app, text, argument, before);
-      } else if (cancellation) {
-        checkCancellation(app, text, argument, before);
-      } else if (fixture.installations.some((p) => p.autoInstalled)) {
-        checkDependencyOutcome(app, text, argument);
       } else {
-        assert.match(
-          text,
-          /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
-        );
+        checkEffect(text, argument);
       }
     }
 
     assert.ok(checked > 0);
+    return checked;
   } finally {
     app.dispose();
   }
@@ -721,12 +779,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Installing from a marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 68, "missing shared example");
+    assert.equal(selected.length, 70, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -845,6 +903,28 @@ function checkLayerChange(app, text, argument, before) {
   ) {
     checkCancellation(app, text, argument, before);
   }
+}
+
+function checkScopedRemoval(app, text) {
+  if (text === "the user starts tracing the confirmation") {
+    assert.ok(app.installations.has("app@tools:project"));
+    return;
+  }
+
+  assert.equal(app.installations.size, 0);
+  assert.equal(app.declarations.size, 0);
+  assert.ok(
+    [
+      "the config and installation record bytes of the user scope are unchanged",
+      "the installation record of the project scope holds no plugins",
+      'the "claude-plugins.json" file of the project scope declares no plugins',
+      'the uninstall has removed the data directory of "app@tools" from the project scope',
+      "the project scope stages these skills and prompts:",
+      "the user quits pi after browsing",
+      "the plugin picker attempts to lock the project scope 3 times during confirmation",
+    ].includes(text),
+    text,
+  );
 }
 
 function checkCancellation(app, text, argument, before) {
