@@ -152,25 +152,6 @@ Then("the isolated background child reports one skipped check", function (this: 
   );
 });
 
-Then("the isolated observer sees only the original text fork", function (this: ScenarioWorld) {
-  const { bus, calls } = readAgentActivity(this.profileHarness());
-  const request = bus[1];
-  assert.ok(request?.requestId && request.ownerRunId);
-  const ids = {
-    requestId: request.requestId,
-    ownerRunId: request.ownerRunId,
-    nodeId: `fork-${request.requestId}`,
-  };
-  const agent = `Explore-fork-${request.requestId.slice(0, 8)}`;
-  assert.deepStrictEqual(calls, []);
-  assert.deepStrictEqual(bus, [
-    { event: "register", agent, tools: ["read", "grep", "find", "ls", "bash"] },
-    { event: "request", agent, ...ids, structured: false },
-    { event: "started", ...ids },
-    { event: "response", ...ids, status: "completed" },
-  ]);
-});
-
 Then("the isolated foreign tool receives no delegation", function (this: ScenarioWorld) {
   const { bus, calls } = readAgentActivity(this.profileHarness());
   assert.deepStrictEqual(calls, []);

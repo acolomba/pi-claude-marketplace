@@ -47,19 +47,19 @@ function matcherNamesOnlyAgent(matcher: string): boolean {
 /**
  * HMAT-01 / HMAT-02: whether staged hook entries hold a hook that can run only
  * with pi-subagents: a hook on SubagentStart or SubagentStop, or a tool hook
- * whose matcher names nothing but `Agent` and `Task`. An entry that info marks
- * `supported: false` was not staged, so it does not count.
+ * whose matcher names nothing but `Agent` and `Task`. A `lenient` entry of info
+ * was not staged, so it does not count.
  */
 function hookEntriesNeedPiSubagents(
   entries: readonly {
     readonly event: string;
     readonly matcher?: string;
-    readonly supported?: boolean;
+    readonly kind?: "lenient";
   }[],
 ): boolean {
   return entries.some(
     (entry) =>
-      entry.supported !== false &&
+      entry.kind === undefined &&
       (SUBAGENT_EVENTS.has(entry.event) ||
         (TOOL_EVENT_NAMES.has(entry.event) &&
           entry.matcher !== undefined &&
@@ -81,7 +81,7 @@ export function needsPiSubagents(
     | readonly {
         readonly event: string;
         readonly matcher?: string;
-        readonly supported?: boolean;
+        readonly kind?: "lenient";
       }[]
     | undefined,
   forkCount: number,

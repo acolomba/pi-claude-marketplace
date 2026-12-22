@@ -433,7 +433,7 @@ In a background child, `SubagentStop` answers as `Stop` does in a main session (
 
 `SubagentStart` in a background child sends `hookSpecificOutput.additionalContext` to the child's first request, as a `SubagentStart hook additional context: <text>` part first in the hidden hook context message after the task. Claude Code sends it as a system message after the task, and Pi gives an extension no way to add one there (the same Pi gap as `SessionStart` context). Plain stdout is not sent. An exit 2 shows `SubagentStart:<agent_type> hook error: [<command>]: <stderr>` and the child runs. A block and `continue: false` change nothing, as upstream, and the bridge writes a debug line.
 
-`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run `command` and `http` hooks with a default timeout of 600 seconds (see [Handler types](#handler-types)). An active background child also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. An `agent` hook on `SubagentStop` installs but never runs (see [Where agent hooks run](#where-agent-hooks-run)).
+`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run `command` and `http` hooks with a default timeout of 600 seconds (see [Handler types](#handler-types)). An active background child also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. An `agent` hook on `SubagentStop` is unsupported (see [Where agent hooks run](#where-agent-hooks-run)).
 
 #### Guards that cannot see a child
 
@@ -686,17 +686,17 @@ A matcher that fires on a Pi tool does not change the data the hook receives. Th
 
 Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 15 events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
 
-| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                              |
-| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------ |
-| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                    |
-| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                      |
-| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ✗   | not run yet                                                        |
-| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                                  |
-| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | Never runs on `SubagentStop` here. See [Agent hooks](#agent-hooks) |
+| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                          |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
+| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                |
+| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                  |
+| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ✗   | not run yet                                                    |
+| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                              |
+| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ⚠   | Unsupported on `SubagentStop`. See [Agent hooks](#agent-hooks) |
 
 A handler has one of three results:
 
-1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `agent` hook on `SubagentStop` is the exception: it installs but [never runs](#where-agent-hooks-run).
+1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `agent` hook on `SubagentStop` is the exception: it gets the [second result](#where-agent-hooks-run).
 2. Claude Code runs the type on the event, and this extension does not run the type yet. The bridge drops the handler. The plugin is `(partially-available)` with `{unsupported hooks}`, and it installs only with `--partial`. When it has no supported component, it is `(unavailable)`.
 3. Claude Code does not run the type on the event, for example a `prompt` hook on `SessionStart`. The hook does not run here either. The plugin installs without `--partial`, and its row carries one `{hook type mismatch}` reason at severity info, however many hooks are affected (D-RG1-02). The staged hooks file leaves the hook out. `info` adds one note for each such hook, such as `hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart`. The debug log gets one line for each such hook when an install, an update, or an enable reads the hooks file.
 
@@ -993,9 +993,11 @@ The plugin's hooks do not run on the child's own tool calls. In Claude Code, com
 
 ### Where agent hooks run
 
-Agent hooks install on `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `SubagentStop` (D-RG13-04). The other eight events report `{hook type mismatch}` and start no child. They are `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, `StopFailure`, `PostModelSwitch`, `SubagentStart` and `Notification`.
+Agent hooks install on `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` (D-RG13-04). Eight events report `{hook type mismatch}` and start no child. They are `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, `StopFailure`, `PostModelSwitch`, `SubagentStart` and `Notification`.
 
-An agent hook on `SubagentStop` installs but never runs. Only the main session starts a check, and it does not check a child that it observes. A background child skips every agent hook and writes the debug line `agent: skipped check in a background child`. A foreground child runs no plugin hooks.
+An agent hook on `SubagentStop` is unsupported, because no session can run it. The bridge drops the hook. The plugin shows `{unsupported hooks}` and installs only with `--partial`. A command, HTTP or prompt hook on this event is not affected.
+
+Only the main session starts a check. A background child skips every agent hook and writes the debug line `agent: skipped check in a background child`. A foreground child runs no plugin hooks.
 
 Pi checks project trust, the event matcher and `if` before it starts a child. For each invocation, copies with the same plugin root, rule, model and `if` run once. A prompt hook and an agent hook with the same rule both run. `list`, `info` without `--fetch`, `uninstall`, `marketplace remove` and a load without `autoapply` start no child. Reload, model restoration on resume and shutdown after only plugin commands start none either.
 
@@ -1017,7 +1019,6 @@ The answer needs a boolean `ok`. It can include a string `reason` and a boolean 
 | `PostToolUse`         | Keeps the result and adds `[agent hook]: <reason>` for the model.                                                                                  |
 | `PostToolUseFailure`  | Keeps the error and its failure status and adds the same feedback.                                                                                 |
 | `Stop`                | Returns `[agent hook]: <reason>` to the main model and continues the run, at most eight times. The scenarios cover only an approval on this event. |
-| `SubagentStop`        | Nothing. The hook does not run.                                                                                                                    |
 
 If another hook on the same event gives a stricter answer, that answer decides. For example, a prompt hook can still end the turn.
 
@@ -1035,7 +1036,7 @@ There is one exception. If pi-subagents is not loaded, Pi skips the check with n
 
 ### Installing and restoring agent hooks
 
-An agent hook installs without `--partial`. While pi-subagents is not loaded, the plugin's row shows `{requires pi-subagents}`. Add pi-subagents to Pi and run `/reload`. The staged hook then runs, with no reinstall and no restart of Pi.
+An agent hook installs without `--partial`, except on `SubagentStop`. While pi-subagents is not loaded, the plugin's row shows `{requires pi-subagents}`. Add pi-subagents to Pi and run `/reload`. The staged hook then runs, with no reinstall and no restart of Pi.
 
 If an older `--partial` installation omitted an agent hook, `list`, `info` and `/reload` do not restore it. Run `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names. `/claude:plugin update demo@fixtures` also restores the hook when the marketplace has a new version. Then run `/reload`.
 

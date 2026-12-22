@@ -101,7 +101,7 @@ export async function dispatchAgentHook(
     !pi ||
     runtime.backgroundChild ||
     type !== "agent" ||
-    classifyHandler(entry.claudeEvent, type) === "type-mismatch"
+    classifyHandler(entry.claudeEvent, type) !== "runs"
   ) {
     return { kind: "noop" };
   }

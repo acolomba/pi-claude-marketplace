@@ -94,7 +94,7 @@ These are recorded in the guide or in `.planning/PROJECT.md:2952-2955`. No threa
 11. **Permission watchdog:** an `ask` rule in pi-subagents adds a model call. No scenario covers it (988).
 12. **Held slots:** a stopped check keeps its slot for the rest of the event (1026).
 13. **`Stop` denial:** no scenario covers an agent hook that denies `Stop` (1019). The cap of eight is tested without regard to hook type.
-14. **WR-01:** an agent hook on `SubagentStop` installs but never runs (998). This is known and waits for the maintainer.
+14. **WR-01:** fixed after the audit. The maintainer decided that an agent hook on `SubagentStop` is unsupported and needs `--partial`.
 
 ## Unregistered attack surface
 
@@ -107,3 +107,5 @@ All 17 summaries say "None" under `## Threat Flags`. I found one item that no th
 - **Basis:** I read this in the code and did not reproduce it. The guide and `13-CONTEXT.md` do not mention it. I did not check what Claude Code does.
 - **Why T-13-09 and T-13-33 stay closed:** their declared mitigations are present, and neither promises this limit.
 - **Options:** add a sentence to the guide, or narrow the child's tools to the session's active tools. The second changes behavior, so it needs the maintainer's ruling and an upstream check.
+
+**Maintainer decision on U-1, 2026-12-22:** no change. Pi's security model stays as it is, and this extension does not patch around it. Parity covers only what the plugin system can reach.

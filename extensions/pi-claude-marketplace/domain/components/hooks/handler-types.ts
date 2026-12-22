@@ -54,13 +54,23 @@ export const RUNNABLE_HANDLER_TYPES = [
 /** A hook handler type that this extension runs. */
 export type RunnableHandlerType = (typeof RUNNABLE_HANDLER_TYPES)[number];
 
+// D-RG13-04: no session can run an agent check on SubagentStop. A background
+// child cannot start a child of its own, a foreground child loads no hooks, and
+// the main session sees a child that has already ended.
+function isRunnable(event: BucketAEvent, type: ClaudeHandlerType): boolean {
+  return (
+    RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type) &&
+    !(event === "SubagentStop" && type === "agent")
+  );
+}
+
 function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
   return CLAUDE_HANDLER_TYPES.some((known) => known === type);
 }
 
 /**
  * The result of a handler of `type` on `event`: `runs`, `not-yet` when Claude
- * Code runs it and this extension does not yet, `type-mismatch` when Claude
+ * Code runs it and this extension does not, `type-mismatch` when Claude
  * Code does not run it on the event, and `unknown-type` when `type` is none of
  * Claude Code's types.
  */
@@ -76,5 +86,5 @@ export function classifyHandler(
     return "type-mismatch";
   }
 
-  return RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type) ? "runs" : "not-yet";
+  return isRunnable(event, type) ? "runs" : "not-yet";
 }

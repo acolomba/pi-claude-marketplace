@@ -109,10 +109,6 @@ for (const { label, entry } of [
     label: "a SubagentStop hook with an agent type",
     entry: { event: "SubagentStop", matcher: "demo:reviewer" },
   },
-  {
-    label: "a supported lenient SubagentStop hook",
-    entry: { event: "SubagentStop", supported: true },
-  },
   { label: "a PreToolUse hook on Agent", entry: { event: "PreToolUse", matcher: "Agent" } },
   { label: "a PostToolUse hook on Task", entry: { event: "PostToolUse", matcher: "Task" } },
   {
@@ -166,14 +162,14 @@ for (const { label, entry } of [
     entry: { event: "UserPromptExpansion", matcher: "Agent" },
   },
   {
-    label: "an unsupported SubagentStop entry",
-    entry: { event: "SubagentStop", supported: false },
+    label: "a SubagentStop entry that was not staged",
+    entry: { event: "SubagentStop", kind: "lenient" },
   },
   {
-    label: "an unsupported PreToolUse entry on Agent",
-    entry: { event: "PreToolUse", matcher: "Agent", supported: false },
+    label: "a PreToolUse entry on Agent that was not staged",
+    entry: { event: "PreToolUse", matcher: "Agent", kind: "lenient" },
   },
-]) {
+] as const) {
   test(`HMAT-02: ${label} does not need pi-subagents`, () => {
     // act
     const needed = needsPiSubagents(0, [entry], 0);

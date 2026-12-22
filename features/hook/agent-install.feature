@@ -265,6 +265,7 @@ Feature: Hook agent install
       | a plugin's check on SessionStart    | SessionStart | agent       | PreToolUse   | command    | spare        | command    | }         | project           |                       | installed           | hook type mismatch    |                       |               |
       | a check of a skill with a used name | PreToolUse   | command     | PreToolUse   | command    | guard        | agent      | }         | project           |                       | installed           |                       |                       |               |
       | a check of a malformed skill        | PreToolUse   | command     | PreToolUse   | command    | spare        | agent      | ]         | project           |                       | installed           | malformed skill       |                       |               |
+      | a plugin's check on SubagentStop    | SubagentStop | agent       | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
       | a plugin's mcp_tool hook            | PreToolUse   | mcp_tool    | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
 
   Scenario: A check in a skipped skill leaves only the warning about its skill

@@ -179,7 +179,6 @@ for (const [claudeEvent, event] of [
   ["UserPromptSubmit", { text: "check" }],
   ["UserPromptExpansion", { command_name: "go", command_args: "" }],
   ["Stop", { last_assistant_message: "final", stop_hook_active: false }],
-  ["SubagentStop", { agent_type: "helper", agent_id: "child", stop_hook_active: false }],
   ["PostToolUse", { ...EVENT, type: "tool_result", isError: false, content: [] }],
   [
     "PostToolUseFailure",
@@ -260,6 +259,7 @@ for (const [label, entry] of [
     },
   ],
   ["unsupported event", { ...ENTRY, claudeEvent: "SessionStart" }],
+  ["event that no session can check", { ...ENTRY, claudeEvent: "SubagentStop" }],
   ["different handler", { ...ENTRY, handlerDecl: { type: "prompt", prompt: "check" } }],
   ["untrusted project", { ...ENTRY, scope: "project" }],
 ] as const) {

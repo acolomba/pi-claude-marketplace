@@ -4,14 +4,14 @@ fixed_at: 2026-12-22T17:30:00Z
 review_path: .planning/phases/13-agent-hooks/13-REVIEW.md
 iteration: 1
 findings_in_scope: 4
-fixed: 3
-skipped: 1
-status: partial
+fixed: 4
+skipped: 0
+status: all_fixed
 ---
 
 # Phase 13: Code Review Fix Report
 
-One commit, `82e663e9`, holds the three fixes. Its title names only WR-02, because a git index lock stopped the first of two planned commits and its staged files went into the second. The commit hook, `npm run check:commit` included, passed on all five files.
+One commit, `82e663e9`, holds the first three fixes. Its title names only WR-02, because a git index lock stopped the first of two planned commits and its staged files went into the second. The commit hook, `npm run check:commit` included, passed on all five files.
 
 ## Fixed
 
@@ -29,8 +29,6 @@ When the skills commit fails and the new version staged a skill with an agent ch
 
 The comment above `modelSlots` now says that a cancelled agent check holds its slot for the rest of the event.
 
-## Open
-
 ### WR-01: An agent hook on `SubagentStop` installs as supported but never runs
 
-The fix changes the seven supported events of plan 13-12 and affects how D-RG13-04 reads, so it waits for the maintainer.
+The maintainer decided on 2026-12-22 that such a plugin needs `--partial`. `classifyHandler` now returns `not-yet` for this pair, so the bridge drops the hook. A new row of "Only runnable declarations require the companion" in `features/hook/agent-install.feature` covers it. The scenario "Watching a finished child sends no agent request" is removed, because its hook no longer installs. D-RG13-04 holds the amendment. The new row also showed that `info` asked for pi-subagents because of a hook that was never staged. `needsPiSubagents` now ignores such entries.
