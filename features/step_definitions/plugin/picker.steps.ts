@@ -204,30 +204,41 @@ Given(
   },
 );
 
+async function installDuringRefresh(this: PickerWorld, down: boolean): Promise<void> {
+  assert.ok(this.readInspections && this.refreshDirectory);
+  this.confirmation = { start: traceTime(), end: Infinity };
+  const tui = this.requireTuiSession();
+  this.releaseRead = await confirmAndRefresh(
+    tui,
+    this.refreshDirectory,
+    this.tokens.home,
+    this.readInspections,
+  );
+  this.onRelease(async () => this.releaseRead?.());
+  const release = this.releaseRead;
+  const order = await finishRefresh(
+    tui,
+    this.readInspections,
+    async () => {
+      delete this.releaseRead;
+      await release();
+    },
+    down,
+  );
+  this.attach(JSON.stringify({ order, frame: tui.screenLines() }), "application/json");
+}
+
 When(
   "the user confirms the installation and waits for the marketplace refresh",
   async function (this: PickerWorld) {
-    assert.ok(this.readInspections && this.refreshDirectory);
-    this.confirmation = { start: traceTime(), end: Infinity };
-    const tui = this.requireTuiSession();
-    this.releaseRead = await confirmAndRefresh(
-      tui,
-      this.refreshDirectory,
-      this.tokens.home,
-      this.readInspections,
-    );
-    this.onRelease(async () => this.releaseRead?.());
-    const release = this.releaseRead;
-    const order = await finishRefresh(
-      tui,
-      this.readInspections,
-      async () => {
-        delete this.releaseRead;
-        await release();
-      },
-      false,
-    );
-    this.attach(JSON.stringify({ order, frame: tui.screenLines() }), "application/json");
+    await installDuringRefresh.call(this, false);
+  },
+);
+
+When(
+  'the user confirms the installation and presses "Down" during the marketplace refresh',
+  async function (this: PickerWorld) {
+    await installDuringRefresh.call(this, true);
   },
 );
 

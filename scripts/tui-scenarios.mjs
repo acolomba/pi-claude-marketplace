@@ -313,49 +313,102 @@ function sharedRows(app) {
   );
 }
 
-const delayedInstalls = new Set(["A delayed marketplace refresh shows the installation result"]);
+const delayedInstalls = new Set([
+  "A delayed marketplace refresh shows the installation result",
+  "Down during a marketplace refresh preserves the short result",
+  "Down during a marketplace refresh preserves the last warning",
+]);
 
-async function replayDelayed(Browser, fixture, size, steps, setup) {
+function checkDelayedFixture(fixture, overflow) {
+  const libraries = Array.from(
+    { length: overflow ? 11 : 0 },
+    (_, i) => "lib-" + String(i + 1).padStart(2, "0"),
+  );
   assert.deepEqual(fixture.markets, [
-    { name: "tools", scope: "project" },
+    { name: "tools", scope: "project", ...(overflow && { layers: ["base"] }) },
     { name: "spare", scope: "user" },
   ]);
-  assert.deepEqual(fixture.installations, []);
+  assert.deepEqual(
+    fixture.installations,
+    libraries.map((name) => ({
+      name,
+      scope: "project",
+      market: "tools",
+      layers: ["base"],
+      local: false,
+      enabled: true,
+    })),
+  );
   assert.deepEqual(fixture.plugins, [
     {
       name: "app",
       version: "1.0.0",
       market: "tools",
       components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
+      ...(overflow && { dependencies: libraries.map((name) => name + "@tools") }),
     },
+    ...libraries.map((name) => ({ name, version: "1.0.0", market: "tools", dependencies: [] })),
   ]);
+}
+
+async function replayDelayed(Browser, fixture, size, steps, setup, name) {
+  const overflow = name.endsWith("last warning");
+  checkDelayedFixture(fixture, overflow);
+  const action = name.startsWith("Down") ? 'presses "Down" during' : "waits for";
   const submit = steps.findIndex(
-    (s) => s.text === "the user confirms the installation and waits for the marketplace refresh",
+    (s) =>
+      s.text === "the user confirms the installation and " + action + " the marketplace refresh",
   );
   assert.ok(submit > 0);
-  const press = (keys) => ({ text: 'the user presses "' + keys + '" in the plugin browser' });
-  // The pin installs synchronously and has no companion probe. Check its actual
-  // success and refreshed page, then replay every Back step from that page.
-  const rows = steps[submit + 1].argument.docString.content.split("\n");
-  assert.equal(
-    rows.at(-2),
-    "✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.",
-  );
-  rows[rows.length - 2] = "✓ Installed app.";
+  // Only Pi can hold the read, receive Down and page the real diagnostics.
+  // On the pin Enter synchronously returns to the installed detail.
+  const detail = submit + (overflow ? 5 : 1);
+  if (overflow) {
+    // Partial and Map model occupy two rows on the pin until Phase 4.
+    // The compact Pi form has room for the complete offer from the wide form.
+    const form = steps[submit - 1];
+    assert.deepEqual(form.argument, steps[submit - 4].argument);
+    const compact = form.argument.docString.content.split("\n");
+    assert.equal(compact.splice(5, 1)[0], "No description provided.");
+    compact.push("Info 1\u20134 of 5");
+    steps[submit - 1] = { ...form, argument: { docString: { content: compact.join("\n") } } };
+    assert.deepEqual(
+      steps.slice(submit + 1, detail).map((s) => s.text),
+      [
+        'the browser reports "✓ Installed app." and "‹ Result" with reload',
+        "the user reads to the end of the installation result",
+        'the last warning about "agent source" completes this installation result:',
+        'the user presses "Escape" in the plugin browser',
+      ],
+    );
+  }
+
+  const success = "✓ Installed app.";
+  const rows = steps[detail].argument.docString.content.split("\n");
+  if (overflow) {
+    rows.splice(-1, 0, success);
+  } else {
+    assert.equal(
+      rows.at(-2),
+      success + " Running agents requires pi-subagents. Install pi-subagents to use them.",
+    );
+    rows[rows.length - 2] = success;
+  }
+
   const closed = steps.findIndex(
     (s) => s.text === "the plugin picker is closed without a duplicate notice",
   );
-  assert.ok(closed > submit);
+  assert.ok(closed > detail);
   const route = [
     ...steps.slice(0, submit),
-    press("Enter"),
+    { text: 'the user presses "Enter" in the plugin browser' },
     {
       text: "the plugin browser shows these rows:",
       argument: { docString: { content: rows.join("\n") } },
     },
-    ...steps.slice(submit + 2, closed + 1),
+    ...steps.slice(detail + 1, closed + 1),
   ];
-  assert.equal(await replayEntry(Browser, fixture, size, route, setup), 12);
+  assert.equal(await replayEntry(Browser, fixture, size, route, setup), overflow ? 14 : 12);
 }
 
 function initialSize(setup) {
@@ -377,7 +430,7 @@ async function replay(Browser, scenario) {
   if (delayedInstalls.has(scenario.name)) {
     size.columns = 240;
     assert.ok(steps[first].text.endsWith(", 240 columns wide"));
-    await replayDelayed(Browser, fixture, size, steps.slice(first + 1), setup);
+    await replayDelayed(Browser, fixture, size, steps.slice(first + 1), setup, scenario.name);
     return;
   }
 
@@ -893,12 +946,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 82, "missing shared example");
+    assert.equal(selected.length, 84, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
