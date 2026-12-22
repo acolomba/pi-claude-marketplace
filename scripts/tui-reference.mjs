@@ -483,9 +483,13 @@ async function setup({ tui, sandbox }, fixture) {
     if (market.stored) {
       assert.equal(market.scope, "project");
       const root = path.join(sandbox.cwd, ".pi");
-      const source = { kind: "url", raw: market.stored.raw };
+      const { kind, raw } = market.stored;
+      const source = { kind, raw };
       await rewriteMarketplaceRecord(root, market.name, (record) => ({ ...record, source }));
-      assert.deepEqual((await readMarketplaceRecord(root, market.name)).source, source);
+      assert.deepEqual((await readMarketplaceRecord(root, market.name)).source, {
+        kind: market.stored.kind,
+        raw: market.stored.raw,
+      });
     }
   }
 

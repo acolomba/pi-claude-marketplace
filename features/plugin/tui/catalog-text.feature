@@ -9,7 +9,7 @@ Feature: Plugin TUI catalog text
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the project scope
-    Given the marketplace "tools" has the stored project source "<source>"
+    Given the marketplace "tools" has the stored <kind> source "<source>" in the project scope
     Given a config in scope user and layer base, with these plugins:
       | marketplace | plugin | enabled |
       | spare | sentinel | false |
@@ -41,10 +41,10 @@ Feature: Plugin TUI catalog text
     Then the git host receives no request
 
     Examples:
-      | source | display |
-      | https://alice:demo@example.test/m?token=DEMO42 | https://***@example.test/m?token=*** |
-      | https://example.test/org's/catalog.json?token=demo | https://example.test/org's/catalog.json?token=*** |
-      | https://example.test/m?token=demo?private | https://example.test/m?token=*** |
+      | kind   | source | display |
+      | url    | https://alice:demo@example.test/m?token=DEMO42 | https://***@example.test/m?token=*** |
+      | hosted | https://example.test/org's/catalog.json?token=demo | https://example.test/org's/catalog.json?token=*** |
+      | url    | https://example.test/m?token=demo?private | https://example.test/m?token=*** |
 
   Scenario Outline: Source Info keeps credentials private on every wrapped line
     Given the marketplace "tools" is published as a dir source
@@ -52,7 +52,7 @@ Feature: Plugin TUI catalog text
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the project scope
-    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/catalog-01/regional/2026/manifest/catalog-02/regional/2026/manifest/catalog-03/regional/2026/manifest/catalog-04/regional/2026/manifest/catalog-05/regional/2026/manifest/catalog-06/regional/2026/manifest/catalog-07/regional/2026/manifest/catalog-08/regional/2026/manifest/catalog-09/regional/2026/manifest/catalog-10/regional/2026/manifest/catalog-11/regional/2026/manifest/catalog-12/regional/2026/manifest/catalog-13/regional/2026/manifest/catalog-14/regional/2026/manifest/catalog-15/regional/2026/manifest/catalog-16/regional/2026/manifest/catalog-17/regional/2026/manifest/catalog-18/regional/2026/manifest/catalog-19/regional/2026/manifest/catalog-20/regional/2026/manifest/catalog-21/regional/2026/manifest/catalog-22/regional/2026/manifest/catalog-23/regional/2026/manifest/<source tail>"
+    Given the marketplace "tools" has the stored url source "https://alice:demo@example.test/catalog-01/regional/2026/manifest/catalog-02/regional/2026/manifest/catalog-03/regional/2026/manifest/catalog-04/regional/2026/manifest/catalog-05/regional/2026/manifest/catalog-06/regional/2026/manifest/catalog-07/regional/2026/manifest/catalog-08/regional/2026/manifest/catalog-09/regional/2026/manifest/catalog-10/regional/2026/manifest/catalog-11/regional/2026/manifest/catalog-12/regional/2026/manifest/catalog-13/regional/2026/manifest/catalog-14/regional/2026/manifest/catalog-15/regional/2026/manifest/catalog-16/regional/2026/manifest/catalog-17/regional/2026/manifest/catalog-18/regional/2026/manifest/catalog-19/regional/2026/manifest/catalog-20/regional/2026/manifest/catalog-21/regional/2026/manifest/catalog-22/regional/2026/manifest/catalog-23/regional/2026/manifest/<source tail>" in the project scope
     Given a config in scope user and layer base, with these plugins:
       | marketplace | plugin | enabled |
       | spare | sentinel | false |
@@ -147,7 +147,7 @@ Feature: Plugin TUI catalog text
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the project scope
-    Given the marketplace "tools" has the stored project source "https://example.test/m?token=demo?private"
+    Given the marketplace "tools" has the stored url source "https://example.test/m?token=demo?private" in the project scope
     Given a config in scope user and layer base, with these plugins:
       | marketplace | plugin | enabled |
       | spare | sentinel | false |

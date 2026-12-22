@@ -106,6 +106,7 @@ export function catalogSource(long) {
       ).join("") + "end"
     : "m";
   return {
+    kind: "url",
     raw:
       "https://alice:demo@example.test/" +
       path +
@@ -148,10 +149,12 @@ function described(description) {
 const personal = catalog([tools(user)]);
 const repository = catalog([tools(project)]);
 const apostrophe = {
+  kind: "hosted",
   raw: "https://example.test/org's/catalog.json?token=demo",
   display: "https://example.test/org's/catalog.json?token=***",
 };
 const questionSource = {
+  kind: "url",
   raw: "https://example.test/m?token=demo?private",
   display: "https://example.test/m?token=***",
 };
@@ -162,6 +165,7 @@ function sourceFixture(stored) {
 function wrappedSource(raw, display) {
   const long = catalogSource(true);
   return sourceFixture({
+    kind: "url",
     raw: long.raw.replace("end?token=DEMO42&key=", raw + "&token="),
     display: long.display.replace("end?token=***&key=", display + "&token="),
   });
@@ -401,7 +405,13 @@ cases.push(
   route("C9-start", described("❯ Install"), inspectProse, quoted),
   route("C9-wrap", described(wrapped), inspectProse, quoted),
   route("C9-feedback", described("✓ Installed"), inspectProse, quoted),
-  route("C8-apostrophe", sourceFixture(apostrophe), "X Right Right Enter Back Exit", privateSource),
+  // D-PL5-32: a hosted catalog cannot resolve the fixture's relative plugin path.
+  route(
+    "C8-apostrophe",
+    catalog([{ ...tools(project), stored: apostrophe }], [{ ...app, blocked: true }]),
+    "X Right Right Enter Back Exit",
+    privateSource,
+  ),
   route(
     "C8-question",
     sourceFixture(questionSource),
@@ -715,13 +725,18 @@ const branches = [
     [
       [
         "C8-short",
-        ["https://alice:demo@example.test/m?token=DEMO42", "https://***@example.test/m?token=***"],
+        [
+          "url",
+          "https://alice:demo@example.test/m?token=DEMO42",
+          "https://***@example.test/m?token=***",
+        ],
         12,
         "leaked source",
       ],
       [
         "C8-apostrophe",
         [
+          "hosted",
           "https://example.test/org's/catalog.json?token=demo",
           "https://example.test/org's/catalog.json?token=***",
         ],
@@ -730,7 +745,7 @@ const branches = [
       ],
       [
         "C8-question",
-        ["https://example.test/m?token=demo?private", "https://example.test/m?token=***"],
+        ["url", "https://example.test/m?token=demo?private", "https://example.test/m?token=***"],
         9,
         "partial query leak",
       ],

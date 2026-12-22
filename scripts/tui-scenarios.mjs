@@ -129,10 +129,16 @@ function readMarketplace(fixture, offers, name, step) {
     fixture.markets.push({ name, scope: add[1] });
   }
 
-  const stored = /has the stored project source "(.+)"/.exec(text);
+  const stored = /has the stored (url|hosted) source "(.+)" in the project scope/.exec(text);
   if (stored) {
     const market = fixture.markets.find((m) => m.name === name && m.scope === "project");
-    market.stored = storedSource(stored[1]);
+    market.stored = storedSource(stored[2]);
+    if (stored[1] === "hosted") {
+      // These fixtures publish relative paths, which a hosted catalog cannot serve.
+      for (const offer of offers.get(name)) {
+        offer.blocked = true;
+      }
+    }
   }
 
   const added =

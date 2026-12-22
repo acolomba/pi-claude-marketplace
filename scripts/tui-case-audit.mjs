@@ -93,6 +93,19 @@ function requireSet(actual, expected, reason) {
 function checkInventory(visual, rows, examples) {
   const index = indexCases(rows, examples);
   assert.equal(new Set(rows.map((row) => row.id)).size, examples.length, "duplicate case ID");
+  const byId = new Map(examples.map((example) => [index.get(signature(example)).id, example]));
+  for (const { id, fixture } of visual.filter((route) => route.id.startsWith("C8-"))) {
+    const example = byId.get(id);
+    const stored = example.steps.filter((step) => step.text.includes(" has the stored "));
+    const expected = only(stored, id + " stored source").text;
+    const { name, scope, stored: source } = only(fixture.markets, id + " stored source");
+    assert.equal(
+      `the marketplace "${name}" has the stored ${source.kind} source "${source.raw}" in the ${scope} scope`,
+      expected,
+      id + " stored source",
+    );
+  }
+
   requireSet(
     rows.filter((r) => !r.id.startsWith("A")).map((r) => r.id),
     visual.map((c) => c.id),
@@ -315,6 +328,17 @@ function combineEvidence(index, subset, fresh, previous) {
 }
 
 function testAudit(visual, rows, examples, index) {
+  test("paired source kind and raw address must match the scenario", () => {
+    for (const [id, field, replacement] of [
+      ["C8-apostrophe", "kind", "url"],
+      ["C8-apostrophe-info", "kind", "hosted"],
+      ["C8-question", "raw", "https://example.test/m"],
+    ]) {
+      const changed = structuredClone(visual);
+      changed.find((route) => route.id === id).fixture.markets[0].stored[field] = replacement;
+      assert.throws(() => checkInventory(changed, rows, examples), /stored source/u);
+    }
+  });
   test("focused recording rejects empty, repeated and unknown case IDs", async () => {
     for (const ids of ["", "M3-left,", "M3-left,M3-left", "unknown"]) {
       await assert.rejects(
