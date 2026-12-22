@@ -4,12 +4,12 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
-status: executing
-stopped_at: Reverify the phase goal and nine requirements after the first gap closure pass.
-last_updated: "2026-12-22T04:49:24.030139+00:00"
-last_activity: 2026-12-21
-last_activity_desc: Verified complete configuration files and all paired and production cases
-state_head: 9cfc617d6ac5908a45a2d273f9ce07d6d8e0bb0d
+status: blocked
+stopped_at: Phase 1 has gaps after the first closure pass. Resume with $gsd-plan-phase 1 --gaps.
+last_updated: "2026-12-22T05:04:27.418216+00:00"
+last_activity: 2026-12-22
+last_activity_desc: Phase 1 re-verification found four blockers and one replay warning
+state_head: 78a244e298cd6f1d6fb5078bc3b6c3091e2e601b
 progress:
   total_phases: 8
   completed_phases: 0
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 01 (Persistent Browser and First Install) — EXECUTING
+Phase: 01 (Persistent Browser and First Install) — GAPS FOUND
 Plan: 13 of 13
-Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-21 — Verified complete configuration files and all paired and production cases
+Status: Phase 1 blocked on CR-14 through CR-17
+Last activity: 2026-12-22 — Phase 1 re-verification found four blockers and one replay warning
 
-Progress: [██████████] 100% of Phase 1, verification open
+Progress: 13/13 plans executed. 27/33 must-haves verified. No phases complete.
 
 ## Earlier Milestone Notes
 
@@ -693,10 +693,9 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The [roadmap](ROADMAP.md) assigns all 47 requirements once. No production
-phase has run. Spike 029 at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`
-uses simulated operations. Each phase needs its own Pi frame comparisons
-and production scenarios under the [acceptance contract](REQUIREMENTS.md#acceptance-contract).
+The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms 27 of 33 must-haves. The local installation and return to browsing work. All 13 plans passed the merged check. The full comparison covered 14,174 transitions and both production profiles rejected all 109 injected faults.
+
+The [second review](phases/01-persistent-browser-and-first-install/01-REVIEW.md) found four uncovered cases. Address source redaction, invisible catalog prefixes, feedback lost during a pending read, and invisible Uninstall focus without styling. The prototype shares the focus defect. WR-02 affects replay by folder name. Keep the source pin and approved exceptions in place. Continue one area at a time with the shared scenarios first, then prove Pi effects.
 
 ### Historical verification from October 2026
 
@@ -968,9 +967,9 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Reverify the phase goal and nine requirements after the first gap closure pass.
-Resume file: None
+Last session: 2026-12-22T05:04:27.418216+00:00
+Stopped at: Phase 1 has gaps after the first closure pass. Resume with $gsd-plan-phase 1 --gaps.
+Resume file: .planning/phases/01-persistent-browser-and-first-install/01-VERIFICATION.md
 
 ### Phase 2 completion-helper notes
 
