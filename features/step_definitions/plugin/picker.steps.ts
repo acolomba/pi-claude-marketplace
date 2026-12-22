@@ -11,7 +11,11 @@ import { Given, Then, When } from "@cucumber/cucumber";
 import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
 import { readMarketplaceRecord, rewriteMarketplaceRecord } from "../../lib/installation-record.ts";
 import { writeMarketplace } from "../../lib/path-marketplace.ts";
-import { inspectionObserver } from "../../lib/picker-inspection.ts";
+import {
+  confirmAndRefresh,
+  finishRefresh,
+  inspectionObserver,
+} from "../../lib/picker-inspection.ts";
 import {
   holdPickerRead,
   waitForInspectionCompletion,
@@ -46,6 +50,7 @@ interface PickerWorld extends ScenarioWorld {
   saved?: Awaited<ReturnType<typeof savedFiles>>;
   installedSkill?: string;
   releaseRead?: () => Promise<void>;
+  refreshDirectory?: string;
   readInspections?: () => Promise<string>;
   repair?: () => Promise<void>;
   previousInvocationId?: string;
@@ -165,7 +170,10 @@ Given("the staged project app skill is remembered", async function (this: Picker
   assert.match(this.installedSkill, /name: app-skill/u);
 });
 
-Given("the terminal records when plugin inspections finish", async function (this: PickerWorld) {
+const fileTrace =
+  "--trace-event-categories=node.fs.async --trace-event-file-pattern=picker-trace.json";
+
+async function recordInspections(this: PickerWorld): Promise<string> {
   const directory = await mkdtemp(path.join(this.tokens.projectDir, "picker-"));
   this.onRelease(async () => {
     await rm(directory, { recursive: true, force: true });
@@ -174,15 +182,65 @@ Given("the terminal records when plugin inspections finish", async function (thi
   const marker = path.join(directory, "order");
   await writeFile(marker, "");
   this.readInspections = () => readFile(marker, "utf8");
-  this.setTuiVariable("NODE_OPTIONS", inspectionObserver(directory));
+  return directory;
+}
+
+Given("the terminal records when plugin inspections finish", async function (this: PickerWorld) {
+  this.setTuiVariable("NODE_OPTIONS", inspectionObserver(await recordInspections.call(this)));
 });
 
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
-  this.setTuiVariable(
-    "NODE_OPTIONS",
-    "--trace-event-categories=node.fs.async --trace-event-file-pattern=picker-trace.json",
-  );
+  this.setTuiVariable("NODE_OPTIONS", fileTrace);
 });
+
+Given(
+  "the terminal delays the marketplace refresh after installation",
+  async function (this: PickerWorld) {
+    this.refreshDirectory = await recordInspections.call(this);
+    this.setTuiVariable(
+      "NODE_OPTIONS",
+      inspectionObserver(this.refreshDirectory) + " " + fileTrace,
+    );
+  },
+);
+
+async function installDuringRefresh(this: PickerWorld, down: boolean): Promise<void> {
+  assert.ok(this.readInspections && this.refreshDirectory);
+  this.confirmation = { start: traceTime(), end: Infinity };
+  const tui = this.requireTuiSession();
+  this.releaseRead = await confirmAndRefresh(
+    tui,
+    this.refreshDirectory,
+    this.tokens.home,
+    this.readInspections,
+  );
+  this.onRelease(async () => this.releaseRead?.());
+  const release = this.releaseRead;
+  const order = await finishRefresh(
+    tui,
+    this.readInspections,
+    async () => {
+      delete this.releaseRead;
+      await release();
+    },
+    down,
+  );
+  this.attach(JSON.stringify({ order, frame: tui.screenLines() }), "application/json");
+}
+
+When(
+  "the user confirms the installation and waits for the marketplace refresh",
+  async function (this: PickerWorld) {
+    await installDuringRefresh.call(this, false);
+  },
+);
+
+When(
+  'the user confirms the installation and presses "Down" during the marketplace refresh',
+  async function (this: PickerWorld) {
+    await installDuringRefresh.call(this, true);
+  },
+);
 
 When(
   "the user opens the plugin picker with {string} in pi's terminal",

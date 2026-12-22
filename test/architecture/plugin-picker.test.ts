@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
   openPicker,
   type PickerTerminal,
@@ -402,5 +403,87 @@ describe("waitForInspectionCompletion", () => {
     assert.equal(order, both);
     assert.deepStrictEqual(observations, [[], [], ["\x1b[F", "\r"]]);
     assert.deepStrictEqual(terminal.screenLines(), info);
+  });
+});
+
+describe("post-install inspection", () => {
+  const form = "start 1\nsettle 1\nstart 2\nsettle 2\n";
+  const pending = form + "commit 3\nunlock 3\nstart 3\n";
+
+  for (const [reason, trace] of [
+    ["the offer inspection", form],
+    ["a locked write", form + "commit 3\nstart 3\n"],
+    ["early input", form + "commit 3\ndown 3\nunlock 3\nstart 3\n"],
+    ["a missing start", form + "commit 3\nunlock 3\n"],
+    ["premature settlement", pending + "settle 3\n"],
+  ] as const) {
+    test("rejects " + reason + " before sending Down", async (t) => {
+      // arrange
+      const terminal = createFakeTerminal(BUSY, []);
+      const release = t.mock.fn(() => Promise.resolve());
+
+      // act
+      const completion = finishRefresh(terminal, () => Promise.resolve(trace), release, true, 0);
+
+      // assert
+      await assert.rejects(completion, /unlocked inspection/u);
+      assert.deepStrictEqual(terminal.inputs, []);
+      assert.equal(release.mock.callCount(), 0);
+    });
+  }
+
+  for (const event of ["", "release 3\n", "settle 3\n"]) {
+    test(
+      "requires input acknowledgement before release with " + (event.trim() || "no events"),
+      async (t) => {
+        // arrange
+        const terminal = createFakeTerminal(BUSY, []);
+        const release = t.mock.fn(() => Promise.resolve());
+        const read = () => Promise.resolve(pending + (terminal.inputs.length ? event : ""));
+
+        // act
+        const completion = finishRefresh(terminal, read, release, true, 0);
+
+        // assert
+        await assert.rejects(completion, /inspection trace/u);
+        assert.deepStrictEqual(terminal.inputs, ["\x1b[B"]);
+        assert.equal(release.mock.callCount(), 0);
+      },
+    );
+  }
+
+  test("rejects a ready frame without inspection settlement", async () => {
+    // arrange
+    const terminal = createFakeTerminal(BUSY, [{ lines: DETAILS }]);
+    let trace = pending;
+
+    // act
+    const completion = finishRefresh(
+      terminal,
+      () => Promise.resolve(trace),
+      () => {
+        trace += "release 3\n";
+        return Promise.resolve();
+      },
+      false,
+      0,
+    );
+
+    // assert
+    await assert.rejects(completion, /inspection trace/u);
+    assert.equal(trace, pending + "release 3\n");
+  });
+
+  test("rejects a prior ready frame even with the correct start", async (t) => {
+    // arrange
+    const terminal = createFakeTerminal(DETAILS, []);
+    const release = t.mock.fn(() => Promise.resolve());
+
+    // act
+    const completion = finishRefresh(terminal, () => Promise.resolve(pending), release, false, 0);
+
+    // assert
+    await assert.rejects(completion, /pending inspection/u);
+    assert.equal(release.mock.callCount(), 0);
   });
 });

@@ -243,6 +243,22 @@ function alterTerminal(tui, fault, text, observe) {
     return;
   }
 
+  if (fault === "lost final warning") {
+    const warning = text.startsWith("the last warning")
+      ? 'agent source "helper" at "[redacted path]'
+      : " Running agents requires pi-subagents. Install pi-subagents to use them.";
+    tui.screenLines = () => {
+      const lines = read();
+      const row = lines.findIndex((line) => line.includes(warning));
+      assert.ok(row >= 0, "missing final warning");
+      const changed = lines[row].replace(warning, "");
+      observe(lines[row], changed);
+      return lines.with(row, changed);
+    };
+
+    return;
+  }
+
   if (fault === "lost result") {
     const [, result] = text.split('"');
     tui.screenLines = () => read().map((line) => line.replace(result, ""));

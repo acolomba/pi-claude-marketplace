@@ -104,9 +104,14 @@ type Form = {
   | { readonly kind: "remove"; readonly expectedRemoval: RemovalExpectation }
 );
 type DocumentLine = string | { readonly inspection: string };
+interface MarketPage {
+  readonly kind: "market" | "catalog";
+  readonly market: MarketplaceEntry;
+  readonly installed: readonly string[];
+}
 type Page =
   | { kind: "root" }
-  | { kind: "market" | "catalog"; market: MarketplaceEntry }
+  | MarketPage
   | Detail
   | Form
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
@@ -312,6 +317,13 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   };
 }
 
+// Preserve installation order on Back without moving any catalog rows.
+function marketPage(market: MarketplaceEntry, previous: readonly string[] = []): MarketPage {
+  const additions = new Set(market.plugins.filter((p) => p.installed).map((p) => p.name));
+  const retained = previous.filter((name) => additions.delete(name));
+  return { kind: "market", market, installed: [...retained, ...additions] };
+}
+
 function sortedMarkets(markets: readonly MarketplaceEntry[]) {
   return [...markets].sort(
     (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
@@ -348,7 +360,7 @@ export class PluginBrowser {
   private reading = false;
   private writing = false;
   private pending: Promise<void> | undefined;
-  private notice: string[] = [];
+  private notice: { readonly lines: string[]; presented: boolean } | undefined;
   private reload = false;
   private items: Item[] = [];
   private capacity = 1;
@@ -452,11 +464,12 @@ export class PluginBrowser {
       label: clean(market.name) + " [" + market.scope + "]",
       description: clean(marketplaceDescription(market)),
       run: () => {
-        this.push({ kind: "market", market });
+        this.push(marketPage(market));
       },
     }));
   }
-  private marketItems(market: MarketplaceEntry): Item[] {
+  private marketItems(page: MarketPage): Item[] {
+    const { market } = page;
     const items: Item[] = [
       {
         label:
@@ -464,7 +477,7 @@ export class PluginBrowser {
             ? "Browse plugins"
             : "Browse plugins (" + String(market.pluginCount) + ")",
         run: () => {
-          this.push({ kind: "catalog", market });
+          this.push({ ...page, kind: "catalog" });
         },
       },
     ];
@@ -656,7 +669,7 @@ export class PluginBrowser {
       case "catalog":
         return page.market.plugins.map((p) => this.pluginItem(p));
       case "market":
-        return this.marketItems(page.market);
+        return this.marketItems(page);
       case "document":
         return [];
       case "detail":
@@ -737,7 +750,7 @@ export class PluginBrowser {
     const notes = (result.notes ?? []).flatMap((note) =>
       note.split("\n").map(clean).filter(Boolean),
     );
-    this.notice = [summary, ...notes];
+    this.notice = { lines: [summary, ...notes], presented: false };
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
@@ -753,9 +766,9 @@ export class PluginBrowser {
       this.position = newPosition({
         kind: "document",
         result: true,
-        lines: [...this.notice, "Could not refresh the browser. Close it and try again."],
+        lines: [...this.notice.lines, "Could not refresh the browser. Close it and try again."],
       });
-      this.notice = [];
+      this.notice = undefined;
     }
   }
   private restoreList(
@@ -785,8 +798,9 @@ export class PluginBrowser {
       return false;
     }
 
-    this.push({ kind: "market", market });
-    this.push({ kind: "catalog", market }, catalog.cursor);
+    const page = marketPage(market, catalog.page.installed);
+    this.push(page);
+    this.push({ ...page, kind: "catalog" }, catalog.cursor);
     this.position.offset = catalog.offset;
     const selected = at(previous.plugins, catalog.cursor);
     return (
@@ -859,10 +873,18 @@ export class PluginBrowser {
       return;
     }
 
-    this.notice = [];
+    // Pi can deliver input after inspection settles but before the requested frame.
+    if (key !== "escape" && (this.reading || this.notice?.presented === false)) {
+      return;
+    }
+
+    if (this.notice?.presented) {
+      this.notice = undefined;
+    }
+
     if (key === "escape") {
       this.back();
-    } else if (!this.reading) {
+    } else {
       this.navigate(key);
     }
 
@@ -1182,13 +1204,7 @@ export class PluginBrowser {
           ...this.fields([
             ["Source", page.market.source],
             ["Available", count === undefined ? "unknown" : String(count) + noun],
-            [
-              "Installed",
-              page.market.plugins
-                .filter((p) => p.installed)
-                .map((p) => p.name)
-                .join(", ") || "none",
-            ],
+            ["Installed", page.installed.join(", ") || "none"],
             ["Autoupdate", page.market.autoupdate ? "on" : "off"],
           ]),
           "",
@@ -1344,15 +1360,16 @@ export class PluginBrowser {
       return ["  Working…"];
     }
 
-    if (this.notice.length) {
-      const text = this.notice.join(" ");
+    if (this.notice) {
+      const text = this.notice.lines.join(" ");
       const wrapped = wrapTextWithAnsi(text.slice(2), this.width - 5);
       if (wrapped.length > 2) {
-        this.push({ kind: "document", result: true, lines: this.notice });
-        this.notice = [];
+        this.push({ kind: "document", result: true, lines: this.notice.lines });
+        this.notice = undefined;
         return [""];
       }
 
+      this.notice.presented = true;
       const color = text.startsWith("✓") ? "accent" : "error";
       return wrapped.map(
         (line, i) =>
