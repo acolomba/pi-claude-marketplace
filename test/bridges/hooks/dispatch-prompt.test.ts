@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { dispatchPromptHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts";
+import { adaptToolResultResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
@@ -15,7 +16,10 @@ import { piModel } from "../../platform/pi-model-seed.ts";
 import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
-import type { AssistantMessage } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type {
+  AssistantMessage,
+  ToolResultEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const EVENT = {
   type: "tool_call",
@@ -235,6 +239,13 @@ for (const [label, entry] of [
   ["a missing prompt", { ...ENTRY, handlerDecl: { type: "prompt" } }],
   ["a blank prompt", { ...ENTRY, handlerDecl: { type: "prompt", prompt: " " } }],
   ["a startup hook", { ...ENTRY, claudeEvent: "SessionStart" }],
+  ["a model restoration", { ...ENTRY, claudeEvent: "PostModelSwitch" }],
+  ["a notification", { ...ENTRY, claudeEvent: "Notification" }],
+  ["a shutdown hook", { ...ENTRY, claudeEvent: "SessionEnd" }],
+  ["a pre-compaction hook", { ...ENTRY, claudeEvent: "PreCompact" }],
+  ["a post-compaction hook", { ...ENTRY, claudeEvent: "PostCompact" }],
+  ["a child startup hook", { ...ENTRY, claudeEvent: "SubagentStart" }],
+  ["a failed stop", { ...ENTRY, claudeEvent: "StopFailure" }],
 ] as const) {
   test(`skips ${label} before reading models`, async () => {
     // arrange
@@ -681,3 +692,128 @@ test("drops a returned report from an earlier generation", async (t) => {
   assert.deepStrictEqual(reports, []);
   assert.deepStrictEqual(diagnostics, []);
 });
+
+test("stops a submitted prompt on a false verdict", async () => {
+  // arrange
+  const { answer, ctx, pi, runtime, calls } = setup();
+  const entry = { ...ENTRY, claudeEvent: "UserPromptSubmit" } as const;
+  const input = { type: "input", text: "hello", source: "interactive" };
+  answer.resolve(reply('{"ok":false,"reason":"not allowed","impossible":true}'));
+
+  // act
+  const result = await dispatchPromptHook(entry, input, ctx, pi, runtime);
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "stop", stopReason: "not allowed" });
+  assert.strictEqual(calls.length, 1);
+});
+
+for (const [claudeEvent, event] of [
+  ["UserPromptSubmit", { text: "a question" }],
+  [
+    "UserPromptExpansion",
+    { command_name: "review", command_args: "now", input: { text: "hidden" } },
+  ],
+  ["PreToolUse", EVENT],
+  ["PostToolUse", { ...EVENT, content: [{ type: "text", text: "done" }], isError: false }],
+  ["PostToolUseFailure", { ...EVENT, content: [{ type: "text", text: "failed" }], isError: true }],
+] as const) {
+  for (const [label, text, expected] of [
+    ["approval", '{"ok":true}', { kind: "noop" }],
+    [
+      "invalid reply",
+      "broken",
+      { kind: "noop", failure: { kind: "prompt", cause: "invalid-json" } },
+    ],
+  ] as const) {
+    test(`sends only the ${claudeEvent} payload for an ${label}`, async () => {
+      // arrange
+      const { answer, ctx, pi, runtime, calls } = setup();
+      const entry = {
+        ...ENTRY,
+        claudeEvent,
+        handlerDecl: { type: "prompt", prompt: "$ARGUMENTS", onFailure: "block", async: true },
+      };
+      answer.resolve(reply(text));
+
+      // act
+      const result = await dispatchPromptHook(entry, event, ctx, pi, runtime);
+
+      // assert
+      assert.deepStrictEqual(result, expected);
+      assert.strictEqual(calls.length, 1);
+      const request = calls[0]?.[1];
+      assert.strictEqual(request?.messages.length, 1);
+      const message = request.messages[0];
+      assert.strictEqual(message?.role, "user");
+      assert.ok(typeof message.content === "string");
+      assert.ok(message.content.includes(`"hook_event_name":"${claudeEvent}"`));
+      assert.doesNotMatch(message.content, /hidden/);
+    });
+  }
+}
+
+test("stops an expansion that the judge denies without a reason", async () => {
+  // arrange
+  const { answer, ctx, pi, runtime } = setup();
+  const event = { command_name: "review", command_args: "now" };
+  answer.resolve(reply('{"ok":false}'));
+
+  // act
+  const result = await dispatchPromptHook(
+    { ...ENTRY, claudeEvent: "UserPromptExpansion" },
+    event,
+    ctx,
+    pi,
+    runtime,
+  );
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "stop", stopReason: "The hook gave no reason." });
+});
+
+for (const claudeEvent of ["PostToolUse", "PostToolUseFailure"] as const) {
+  for (const continueOnBlock of [true, false]) {
+    test(`preserves ${claudeEvent} and appends feedback with continueOnBlock ${continueOnBlock}`, async () => {
+      // arrange
+      const { answer, ctx, pi, runtime } = setup();
+      const entry = {
+        ...ENTRY,
+        claudeEvent,
+        handlerDecl: { type: "prompt", prompt: "Check", continueOnBlock },
+      };
+      const event = {
+        ...EVENT,
+        type: "tool_result",
+        toolName: "bash",
+        content: [{ type: "text", text: "original" }],
+        details: undefined,
+        isError: claudeEvent === "PostToolUseFailure",
+      } satisfies ToolResultEvent;
+      answer.resolve(reply('{"ok":false,"reason":"review","impossible":true}'));
+
+      // act
+      const result = await dispatchPromptHook(entry, event, ctx, pi, runtime);
+      const patch = adaptToolResultResult(result, event, {
+        runtime,
+        ctx,
+        pi,
+        attributedTo: entry,
+        tools: { agentTool: () => Promise.resolve(false) },
+      });
+
+      // assert
+      assert.deepStrictEqual(result, { kind: "block", reason: "review", fromStderr: true });
+      assert.deepStrictEqual(patch, {
+        content: [
+          { type: "text", text: "original" },
+          {
+            type: "text",
+            text: `${claudeEvent}:Bash hook blocking error from command: "Check": [Check]: review`,
+          },
+        ],
+        isError: claudeEvent === "PostToolUseFailure",
+      });
+    });
+  }
+}
