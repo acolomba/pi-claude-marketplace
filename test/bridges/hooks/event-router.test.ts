@@ -6370,6 +6370,77 @@ function pluginCommand(runtime: HooksRuntime) {
   return command;
 }
 
+for (const reason of ["startup", "reload", "resume"] as const) {
+  test(`keeps prompt hooks offline through commands and shutdown after ${reason}`, async (t) => {
+    // arrange
+    const { root, cwd } = await createHermeticEnvironment(t, "hooks-prompt-offline-");
+    const runtime = createHooksRuntime();
+    const command = pluginCommand(runtime);
+    const { pi, registrations, messages } = makeRecordingPi();
+    // Handlers catch provider failures. Record each attempt before refusing it.
+    const attempts: string[] = [];
+    function unexpected(operation: string): never {
+      attempts.push(operation);
+      assert.fail(operation);
+    }
+
+    pi.appendUsage = () => unexpected("appendUsage");
+    const context = makeContext(cwd, root);
+    const session = reason === "resume" ? restoredOnOpus(context, root) : context;
+    const guarded = new Proxy(session, {
+      get(target, property, receiver): unknown {
+        return property === "modelRegistry"
+          ? unexpected("modelRegistry")
+          : Reflect.get(target, property, receiver);
+      },
+    });
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd });
+    const checks = [{ hooks: [{ type: "prompt", prompt: "Check $ARGUMENTS" }] }];
+    seedPluginConfig(
+      runtime,
+      "user",
+      "catalog",
+      "demo",
+      asAbsolutePluginRoot(root),
+      {
+        UserPromptSubmit: checks,
+        UserPromptExpansion: checks,
+        Stop: checks,
+        SessionStart: checks,
+        SessionEnd: checks,
+      },
+      new Map(),
+    );
+
+    // act
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason },
+      guarded,
+    );
+    await runtime.peekModelSwitchSlot()?.run;
+    for (const args of [
+      "list",
+      "info demo@catalog",
+      "uninstall demo@catalog",
+      "marketplace remove catalog",
+    ]) {
+      await command.handler(args, guarded);
+    }
+
+    await registeredHandler(registrations, "session_shutdown")(
+      { type: "session_shutdown", reason: "quit" },
+      guarded,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("UserPromptSubmit").map((entry) => entry.handlerDecl),
+      checks[0]?.hooks,
+    );
+    assert.deepStrictEqual({ attempts, messages }, { attempts: [], messages: [] });
+  });
+}
+
 async function mixedSession(t: TestContext) {
   const { root, cwd } = await createHermeticEnvironment(t, "hooks-mixed-session-");
   const runtime = createHooksRuntime();
