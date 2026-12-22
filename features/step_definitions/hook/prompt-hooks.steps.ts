@@ -1,11 +1,13 @@
 /** @fileoverview Arming and checking a prompt hook's own scripted model. */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { projectTokens } from "../../lib/run-tokens.ts";
+import { sessionFileWithPrompt, sessionsFolder } from "../../lib/saved-sessions.ts";
 import {
   callMessageRows,
   parseScriptTable,
@@ -107,3 +109,50 @@ Then("pi returns these model replies:", function (this: ScenarioWorld, table: Da
   assert.deepStrictEqual([["reply"], ...replies], table.raw());
   this.markTurnCompared();
 });
+
+Then(
+  "the saved session and evaluator calls have these fields:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const turn = this.requireTurn();
+    const file = await sessionFileWithPrompt(sessionsFolder(this.tokens), turn.prompt);
+    const session = await readFile(file, "utf8");
+    assert.doesNotMatch(session, /private-policy|private-answer/u);
+    const messages = [];
+    const roles = [];
+    const charges = [];
+    for (const line of session.trimEnd().split("\n")) {
+      const entry: unknown = JSON.parse(line);
+      assert.ok(entry && typeof entry === "object" && "type" in entry);
+      if (entry.type === "message") {
+        assert.ok("message" in entry);
+        const message = entry.message;
+        assert.ok(message && typeof message === "object" && "role" in message);
+        messages.push(message);
+        roles.push(message.role);
+      } else if (entry.type === "usage") {
+        const fields = Object.entries(entry).filter(
+          ([name]) => !["type", "id", "parentId", "timestamp"].includes(name),
+        );
+        charges.push(Object.fromEntries(fields));
+      }
+    }
+
+    const ended = turn.records.filter((record) => record.type === "message_end");
+    assert.deepStrictEqual(
+      messages,
+      ended.map((record) => record.message),
+    );
+    const calls = await readHookModelCalls(this.profileHarness());
+    assert.deepStrictEqual(
+      [
+        ["message roles", JSON.stringify(roles)],
+        [
+          "evaluator calls",
+          JSON.stringify(calls.map(({ model, index, overflow }) => [model, index, overflow])),
+        ],
+        ["usage entries", JSON.stringify(charges)],
+      ],
+      table.raw(),
+    );
+  },
+);
