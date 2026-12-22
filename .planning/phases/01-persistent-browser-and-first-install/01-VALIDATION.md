@@ -114,8 +114,8 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 | PBC-01, PBC-06 | `browse.feature`, `catalog-text.feature` and `installed.feature` check scope, identity, terminal controls and raw targets. |
 | PBO-01, PBO-07 | `install-results.feature`, `terminal.feature`, `navigation.feature` and `uninstall.feature` check refresh, errors, duplicate input, dismissal, recovery and actual removal. |
 | PBL-02 | `install.feature`, `install-configuration.feature` and `install-scope.feature` compare scoped writes, activation and retained declarations with typed installs. |
-| PBV-01 | The pin passed 86 shared examples. All 1,755 runs covered the expected 16,586 transitions. Of those, 3,040 matched directly and 13,546 used only [recorded adjustments](01-17-SUMMARY.md#adjustments-by-expiry). |
-| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 121 adapter examples including 12 command-only cases, plus two builtin reruns. All 123 injected faults failed at their assigned assertions. Clean runs passed 2,659 steps. |
+| PBV-01 | The pin passed 87 shared examples. All 1,771 runs covered the expected 16,876 transitions. Of those, 3,068 matched directly and 13,808 used only [recorded adjustments](01-CASES.md#current-comparison-after-gap-closure). |
+| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 124 adapter examples including 14 command-only cases, plus two builtin reruns. All 126 injected faults failed at their assigned assertions. Clean runs passed 2,728 scenario steps. |
 
 ## Validation Audit 2026-12-21
 
@@ -189,4 +189,18 @@ The [second review](01-REVIEW-FOLLOWUP.md) found four additional product cases a
 |---|---|
 | Gaps found | 5 |
 | Resolved | 5 |
+| Escalated | 0 |
+
+## Verification after the review fixes
+
+On 2026-12-22, Node v26.15.1 ran the four [review corrections](01-REVIEW-FIX.md#combined-verification-on-2026-12-22) together. The pin probe, 14 comparison tests, six audit tests and both themed journeys passed. An independent count of the archived matrix checked 34,360 frames and 3,542 separate homes. The two profiles passed all 126 clean examples after each injected fault failed at the expected assertion.
+
+The full `npm run check` passed at `a01fe7156` with TEST_CONCURRENCY=1. Cucumber passed 2,761 adapter scenarios with seven skips on macOS and all 251 builtin scenarios. Direct coverage passed for all 409 records.
+
+## Validation Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Gaps found | 4 |
+| Resolved | 4 |
 | Escalated | 0 |

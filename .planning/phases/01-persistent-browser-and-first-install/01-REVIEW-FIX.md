@@ -92,8 +92,19 @@ The isolated worktree used Node v26.15.1 and a local copy of the parent checkout
 | WR-03 | The audit accepted a changed source kind. Correcting the kind exposed the hosted catalog's unavailable relative path. | Six audit tests and seven shared and production scenarios passed. The selected checker validated all seven faults. Three paired checks matched 28 transitions. |
 | WR-04 | Both cue styles mistook the heading for a button. | All 50 architecture tests passed. Four shared and Pi examples passed, including 139 Pi steps. Two paired checks matched 23 transitions. |
 
-The local evidence is in `tmp/tui-evidence/review2/` in the parent checkout. See `decisions.md` for the setup failures and fixture choices. The selected proof runs are in `18r/`, `19/` and `3/`. The recorded ledger has 124 adapter and two builtin profile assignments. The parent workflow will refresh the remaining assertion locations and run the full combined checks and matrix.
+The local evidence is in `tmp/tui-evidence/review2/` in the parent checkout. See `decisions.md` for the setup failures and fixture choices. The selected proof runs are in `18r/`, `19/` and `3/`. The recorded ledger has 124 adapter and two builtin profile assignments. The parent workflow repeated these checks on the combined tree.
 
 ---
 
 _Fixed at 2026-12-22T19:19:11Z by gsd-code-fixer in iteration 1._
+
+## Combined verification on 2026-12-22
+
+The original fixer labels above record the state at handoff. These follow-up checks used isolated Pi sessions. They do not record a human sign-off.
+
+- CR-18. Both malformed startup examples caught the injected leak and then passed. The stored files stayed intact and no request left the fixture.
+- CR-19. K10-reopen caught a sort at step 36. It matched the reference for all 290 transitions across 16 terminal configurations.
+- WR-03. The six audit tests passed. The full replay used the declared source kind. The short hosted example blocks its relative path. The wrapped Git example keeps its URL.
+- WR-04. The architecture checks distinguish CancelTools from the actual buttons. The full replay verified both styled choices and all 80 frames requiring the fallback marker.
+
+All four production reports passed the digest checks. The [ledger](01-CASES.md#current-production-proofs) changed only at 87 assertion locations. All case fingerprints, fault targets and step counts matched. A second export reproduced the ledger byte for byte. The [combined check](01-VALIDATION.md#verification-after-the-review-fixes) passed at `a01fe7156`.

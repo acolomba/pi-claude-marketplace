@@ -5,19 +5,19 @@ titles: json
 findings:
   - id: CR-18
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Opening the browser can print credentials from a rejected source"
   - id: CR-19
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Reopening a marketplace changes the order of installed plugins"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The paired apostrophe case exercises a different source kind"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The removal oracle treats plugin names containing Cancel as buttons"
   - id: CR-14
     severity: critical
@@ -95,7 +95,7 @@ findings:
     severity: warning
     disposition: fixed
     title: "Long detail text silently displaces the component summary"
-open: 4
+open: 0
 total: 23
 recorded: 2026-12-22T18:56:34.479Z
 ---
@@ -104,10 +104,10 @@ recorded: 2026-12-22T18:56:34.479Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-18 | critical | open | - |
-| CR-19 | critical | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
+| CR-18 | critical | fixed | 7bc4d5823 |
+| CR-19 | critical | fixed | e3f6d3146 |
+| WR-03 | warning | fixed | d6181022f |
+| WR-04 | warning | fixed | b97b43e5e |
 | CR-14 | critical | fixed | ea4e36781 (not in the current review) |
 | CR-15 | critical | fixed | 5f4acf721 (not in the current review) |
 | CR-16 | critical | fixed | 92b44a6b6 (not in the current review) |

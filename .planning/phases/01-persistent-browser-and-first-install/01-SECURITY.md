@@ -20,7 +20,7 @@ created: "2026-12-21"
 
 ## Threat Register
 
-The 17 plans share the dependency check. The table counts it once. The [case ledger](01-CASES.md) and [validation results](01-VALIDATION.md) identify the corresponding automated checks on the merged tree at `7e7da0419`.
+The 17 plans share the dependency check. The table counts it once. The [case ledger](01-CASES.md) and [validation results](01-VALIDATION.md) identify the corresponding automated checks on the merged tree at `a01fe7156`.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -78,8 +78,9 @@ The 17 plans share the dependency check. The table counts it once. The [case led
 | T-01-46 | Tampering | Confirmed Project action | high | mitigate | M3-plain compares both saved maps on Cancel and verifies the Project deletion and User sibling on confirmation. Both deliberate file faults failed. | closed |
 | T-01-47 | Repudiation | Unstyled confirmation evidence | medium | mitigate | The plain pair saves the pin with no marker and checks the destination after Enter. Pi also shows the correct label before Enter. The marker allowance applies to 80 frames. | closed |
 | T-01-48 | Tampering | Replay selector | high | mitigate | replaySelector resolves registered folder names in memory. Exact restored names select a single run. Unknown inputs fail and the Set removes overlap with parents. | closed |
-| T-01-49 | Repudiation | Frozen PTY and profile proof | medium | mitigate | The full matrix and four digest-checked streams share the frozen inputs. The audit rejects stale fingerprints, missing examples and incorrect fault targets. All 123 proofs matched. | closed |
+| T-01-49 | Repudiation | Frozen PTY and profile proof | medium | mitigate | The full matrix and four digest-checked streams share the frozen inputs. The audit rejects stale fingerprints, missing examples and incorrect fault targets. All 126 proofs matched. | closed |
 | T-01-50 | Spoofing | Paired terminal judgments | high | mitigate | The comparator checks raw controls and input order before adjustments. The unstyled case changes exactly one space. Deliberate focus, control and missing-frame faults failed. | closed |
+| T-01-51 | Information disclosure | Rejected sources during state loading | high | mitigate | State validation omits rejected URLs. Browse names the scope without forwarding the error chain. Both startup examples check terminal output and unchanged files. The list tool tests cover the shared reader. | closed |
 
 ## Accepted Risks Log
 
@@ -94,7 +95,7 @@ No accepted risks.
 
 ## Sign-Off
 
-The [second review](01-REVIEW-FOLLOWUP.md) reopened six entries covering four defects. The [new cases](01-17-SUMMARY.md#reproduction-and-finding-map) exercise each mitigation. All 51 registered threats have a verified control. No risk was accepted or transferred.
+The [second review](01-REVIEW-FOLLOWUP.md) reopened six entries covering four defects. The [new cases](01-17-SUMMARY.md#reproduction-and-finding-map) exercise each mitigation. The [follow-up checks](01-REVIEW-FIX.md#combined-verification-on-2026-12-22) cover the rejected source path in T-01-51. K10-reopen verifies scoped order across refresh for T-01-43. The source kind audit and removal button checks strengthen T-01-49 and T-01-50. The fixes add no dependencies or network access. All 52 registered threats have a verified control. No risk was accepted or transferred.
 
 ## Security Audit 2026-12-22
 
@@ -118,4 +119,12 @@ The [second review](01-REVIEW-FOLLOWUP.md) reopened six entries covering four de
 |---|---|
 | Threats found | 51 |
 | Closed | 51 |
+| Open | 0 |
+
+## Security Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Threats found | 52 |
+| Closed | 52 |
 | Open | 0 |
