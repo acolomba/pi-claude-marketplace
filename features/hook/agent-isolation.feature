@@ -152,3 +152,124 @@ Feature: Hook agent isolation
         | 2    | assistant   | tool call bash {"command":"echo ok"} |
         | 2    | tool result | bash returned: ok\n                  |
       Then the project has no file "forbidden" after a tool hook
+
+  Rule: Only the main session evaluates checks
+
+    Background:
+      Given the marketplace "fixtures" is published as a dir source
+      Given the marketplace "fixtures" offers these plugins:
+        | name | version |
+        | demo | 1.0.0   |
+      Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+        | name  | event        | matcher | type    | prompt                   | model       | timeout |
+        | check | PreToolUse   | *       | agent   | [[isolation]] $ARGUMENTS | faux/faux-1 | 60      |
+        | spy   | PreToolUse   | *       | command |                          |             |         |
+        | watch | SubagentStop | *       | agent   | [[watch]] $ARGUMENTS     | faux/faux-1 | 60      |
+        | stop  | SubagentStop | *       | command |                          |             |         |
+      Given the marketplace "fixtures" is added to the project scope
+
+    Scenario: The inspection does not start a second check
+      Given pi runs with the scripted model and these companions:
+        | companion    |
+        | pi-subagents |
+      Given the agent hook "isolation" on "faux/faux-1" plays these steps:
+        | reply | tool              | arguments             |
+        |       | read              | {"path":"proof.txt"}  |
+        |       | structured_output | {"value":{"ok":true}} |
+      Given the project holds the file "proof.txt" with the text "evidence" for a tool hook
+      Given the user has run "/claude:plugin install demo@fixtures --scope project"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments             |
+        |       | bash | {"command":"echo ok"} |
+        | Done. |      |                       |
+      When the user prompts "parent only"
+      Then the isolated check offers "find,grep,ls,read,structured_output" with these inspection results:
+        | call | result                 |
+        | 1    |                        |
+        | 2    | read returned evidence |
+      Then the hooks record these runs:
+        | event      | session | tool name | tool use id  | tool input            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+        | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo ok"} | {project dir} |                 | spy       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      Then the model receives these calls:
+        | call | role        | text                                 |
+        | 1    | user        | parent only                          |
+        | 2    | user        | parent only                          |
+        | 2    | assistant   | tool call bash {"command":"echo ok"} |
+        | 2    | tool result | bash returned: ok\n                  |
+
+    Scenario: A background child skips an installed agent check
+      Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+      Given the isolated background child logs hook decisions
+      Given the agent hook "isolation" on "faux/faux-1" plays these steps:
+        | reply | tool              | arguments              |
+        |       | structured_output | {"value":{"ok":false}} |
+      Given the scripted model plays these steps:
+        | reply | tool | arguments             |
+        |       | bash | {"command":"echo ok"} |
+        | Done. |      |                       |
+      When the user prompts "parent only"
+      Then the isolated background child reports one skipped check
+      Then the agent hooks have no child activity
+      Then the hooks record these runs:
+        | event      | session | tool name | tool use id  | tool input            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+        | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo ok"} | {project dir} |                 | spy       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      Then the model receives these calls:
+        | call | role        | text                                 |
+        | 1    | user        | parent only                          |
+        | 2    | user        | parent only                          |
+        | 2    | assistant   | tool call bash {"command":"echo ok"} |
+        | 2    | tool result | bash returned: ok\n                  |
+
+    Scenario: Watching a finished child sends no agent request
+      Given pi runs with the scripted model and a stand-in for pi-subagents' launches
+      Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+        """
+        ---
+        name: fork
+        description: Finds the files.
+        context: fork
+        agent: Explore
+        background: false
+        ---
+
+        Find the files.
+        """
+      Given the agent hook "watch" on "faux/faux-1" plays these steps:
+        | reply | tool              | arguments              |
+        |       | structured_output | {"value":{"ok":false}} |
+      Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+      Given the user has reloaded pi
+      When the user prompts "/skill:demo-fork"
+      Then the turn calls no model and posts one fork result message with this content:
+        """
+        /skill:demo-fork
+
+        Stand-in answer.
+        """
+      Then the isolated observer sees only the original text fork
+      Then the hooks record these runs:
+        | event        | session | agent type | agent id | stop hook active | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+        | SubagentStop | first   | Explore    | second   | false            | Stand-in answer.       | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+    Scenario: A foreign subagent tool cannot answer an agent check
+      Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+      Given pi runs with the scripted model and a foreign subagent tool
+      Given the agent hook "isolation" on "faux/faux-1" plays these steps:
+        | reply | tool              | arguments              |
+        |       | structured_output | {"value":{"ok":false}} |
+      Given the scripted model plays these steps:
+        | reply | tool | arguments             |
+        |       | bash | {"command":"echo ok"} |
+        | Done. |      |                       |
+      When the user prompts "parent only"
+      Then the isolated foreign tool receives no delegation
+      Then the hooks record these runs:
+        | event      | session | tool name | tool use id  | tool input            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+        | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo ok"} | {project dir} |                 | spy       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      Then the model receives these calls:
+        | call | role        | text                                 |
+        | 1    | user        | parent only                          |
+        | 2    | user        | parent only                          |
+        | 2    | assistant   | tool call bash {"command":"echo ok"} |
+        | 2    | tool result | bash returned: ok\n                  |
