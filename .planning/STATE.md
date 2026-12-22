@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 13
 current_phase_name: Agent Hooks
 status: executing
-stopped_at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
-last_updated: "2026-12-22T14:48:39.683987Z"
+stopped_at: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+last_updated: "2026-12-22T16:28:35.000Z"
 last_activity: 2026-12-22
-last_activity_desc: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
-state_head: a8496e297a4faa2e1cf9f477d5aca1f4a5ccb396
+last_activity_desc: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+state_head: f92cc6c47f13e2712f75dd4e293b1a64e3bae97c
 progress:
   total_phases: 17
   completed_phases: 11
   total_plans: 137
-  completed_plans: 136
+  completed_plans: 137
   percent: 65
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 13 — Agent Hooks
-Plan: 16 of 17
-Status: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
-Last activity: 2026-12-22 — Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
+Plan: 17 of 17
+Status: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+Last activity: 2026-12-22 — All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
 
 Progress: [███████░░░] 65%
 
@@ -1744,7 +1744,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 13 plans 1 to 16 complete. Full check passed at a8496e29. Phase 6 needs its verifier to run again.
+Stopped at: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
 Resume file: None
 
 ### Phase 2 completion-helper notes
