@@ -3,6 +3,48 @@ Feature: Plugin TUI uninstall
   Removing a plugin affects only the confirmed installation. Cancelling preserves it.
   Isolated Pi sessions use a local plugin across scopes and configurations.
 
+  Scenario: Removing a required plugin names its dependents
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | lib  | 1.0.0   | app          |
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "required by lib@tools" and "dependents unsatisfied" with reload
+    Then the browser reports "✓ Uninstalled app." and "lib (installed)" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | lib@tools |
+    Then the staged project skill of "lib" is unchanged
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config and installation record bytes of the user scope are unchanged
+
   Scenario: Leaving the removal question preserves the installation
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

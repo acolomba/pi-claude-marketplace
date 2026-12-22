@@ -401,7 +401,16 @@ When(
       file,
       version,
       this.server === true,
+      true,
     );
+  },
+);
+
+When(
+  "the user installs {string} version {string} in the {word} scope in {string} in a separate home expecting a disabled install",
+  { timeout: 90000 },
+  async function (this: PickerWorld, id: string, version: string, scope: string, file: string) {
+    this.checkInstall = await typedInstallation(this, id, scope, file, version, false, false);
   },
 );
 
@@ -410,6 +419,10 @@ Then(
   { timeout: 60000 },
   async function (this: PickerWorld) {
     assert.ok(this.checkInstall);
+    if (this.confirmation) {
+      this.confirmation = { ...this.confirmation, end: traceTime() };
+    }
+
     await this.checkInstall();
   },
 );

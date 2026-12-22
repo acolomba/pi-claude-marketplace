@@ -3,6 +3,139 @@ Feature: Plugin TUI install results
   The browser reports warnings, refusals and failures without losing the install result.
   Local plugins and competing writes exercise inspection, installation and refresh in Pi.
 
+  Scenario: A successful install reports its missing agent companion
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the agent "helper" described as "Helps with the task." with this body:
+      """
+      Help with the task.
+      """
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      Agents · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "requires pi-subagents" and "Install pi-subagents" with reload
+    Then the browser reports "✓ Installed app." and "❯ Info" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-app-helper.md" with this text:
+      """
+      ---
+      name: app:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-app-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: app
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/tools/plugins/app/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Help with the task.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the browser and typed installations match before and after reload
+
+  Scenario: A plugin that installs disabled stays disabled on another Enter
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"app","source":"./plugins/app","version":"1.0.0","defaultEnabled":false}]}
+      """
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given pi traces plugin picker file operations
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home expecting a disabled install
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user starts tracing the confirmation
+    When the user presses "Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Enable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app. This plugin installs disabled. Choose Enable plugin to use its components.
+      """
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ◍ app@tools [project]
+      Version: 1.0.0
+      Status: disabled
+      No description provided.
+      Skills · supported
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the browser and typed installations match before and after reload
+    Then both scopes' declarations and staged files are unchanged
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
   Scenario: An install warning stays with the installed plugin
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
