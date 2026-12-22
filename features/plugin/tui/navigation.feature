@@ -45,6 +45,7 @@ Feature: Plugin TUI navigation
       | lib  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     Given both scopes' declarations and staged files are remembered
+    Given the terminal records when plugin inspections finish
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the plugin browser shows these rows:
       """
@@ -64,8 +65,7 @@ Feature: Plugin TUI navigation
       ❯ Install
       Info
       """
-    When the pending browser read finishes
-    When the user presses "End Enter" in the plugin browser
+    When the first inspection finishes after the second and the user presses "End Enter"
     Then the browser reports "○ lib@tools [project]" and "Version: 1.0.0" without reload
     Then the plugin browser shows these rows:
       """

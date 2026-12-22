@@ -335,6 +335,51 @@ export async function holdPickerRead(
   }
 }
 
+/** Require both reads in order, then distinguish a stale repaint from the new Info frame. */
+export async function waitForInspectionCompletion(
+  tui: PickerTerminal,
+  read: () => Promise<string>,
+  release: () => Promise<void>,
+  timeout = 5_000,
+): Promise<string> {
+  const second = "start 1\nstart 2\nsettle 2\n";
+  const both = second + "settle 1\n";
+  const until = Date.now() + timeout;
+  async function expectOrder(expected: string): Promise<void> {
+    for (;;) {
+      const events = await read();
+      if (events === expected) {
+        return;
+      }
+
+      if (!expected.startsWith(events) || Date.now() >= until) {
+        throw new Error("Inspection observer expected " + expected + " but received " + events);
+      }
+
+      await delay(20);
+    }
+  }
+
+  await expectOrder(second);
+  await release();
+  await expectOrder(both);
+  await send(
+    tui,
+    keys.End,
+    "Info focus",
+    (lines) => readyBrowser(lines) && lines.some((line) => line.trim() === "❯ Info"),
+  );
+  await send(
+    tui,
+    keys.Enter,
+    "Info document",
+    (lines) => readyBrowser(lines) && lines.some((line) => line.trim() === "‹ Info"),
+  );
+  const events = await read();
+  assert.equal(events, both, "unexpected inspection during Info");
+  return events;
+}
+
 /** Waits for settlement or dismissal, without counting terminal paints. */
 export async function waitForPickerSettlement(tui: PickerTerminal): Promise<void> {
   await tui.waitForScreen(

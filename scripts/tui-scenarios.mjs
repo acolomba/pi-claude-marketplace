@@ -611,9 +611,12 @@ function inspectionInput(app, fixture, isClosed) {
       return true;
     }
 
-    if (text === "the pending browser read finishes") {
+    if (
+      text === 'the first inspection finishes after the second and the user presses "End Enter"'
+    ) {
       assert.equal(checked, 2);
       assert.equal(sharedRows(app)[0], "‹ lib");
+      pressKeys(app, "End Enter", isClosed);
       return true;
     }
 
