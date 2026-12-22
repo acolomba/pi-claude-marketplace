@@ -3395,9 +3395,36 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   );
   const runtime = createHooksRuntime();
   runtime.recordProjectTrust(cwd, true);
+  const duringRead: string[][] = [];
+  const hooksRouting = createHooksRouting(runtime, {
+    readHooksJson: (file) => {
+      if (file === "old") {
+        return Promise.resolve(
+          JSON.stringify({
+            hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "old" }] }] },
+          }),
+        );
+      }
+
+      duringRead.push(runtime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId));
+      return readHooksJson(file);
+    },
+  });
+  await hooksRouting.readAndCachePluginHooks({
+    scope: "project",
+    marketplace: "mp",
+    plugin: "hello",
+    resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
+    hooksJsonPath: "old",
+    cwd,
+    logPrefix: "seed",
+    options: resolveOptions(undefined),
+  });
+  hooksRouting.rebuildRoutingTables();
+  const before = runtime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId);
   const args = {
     ...cascadeSwapArgs(cwd),
-    hooksRouting: createHooksRouting(runtime, { readHooksJson }),
+    hooksRouting,
   };
   const preflight = await preflightOf(args);
 
@@ -3405,6 +3432,8 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   await swapPluginUpdate(args, preflight, UPDATE_POLICY);
 
   // assert
+  assert.deepStrictEqual(before, ["hello"]);
+  assert.deepStrictEqual(duringRead, [[]]);
   assert.deepStrictEqual(
     runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
     ["echo inline"],
