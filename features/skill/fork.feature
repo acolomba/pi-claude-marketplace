@@ -847,3 +847,48 @@ Feature: Skill fork
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |
+
+  Scenario Outline: Escape stops a waiting typed fork in the terminal and then works as before
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                             |
+      |       | bash | {"command": "touch child-running; i=0; while [ -e child-running ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done"} |
+      |       | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done"}   |
+    Given pi's terminal loads pi-subagents
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/skill:demo-fork" in pi's terminal and its running tool creates "child-running"
+    Then pi's terminal comes to show "/skill:demo-fork runs in a child. Press Escape to stop it."
+    When the user presses escape, which pi's terminal sends as "<sequence>"
+    Then pi's terminal comes to show "[Request interrupted by user]"
+    Then pi's terminal shows none of these texts:
+      | text                 |
+      | Press Escape to stop |
+      | aborted              |
+    When the user types "run the slow command" in pi's terminal and its running tool creates "tool-running"
+    When the user presses escape, which pi's terminal sends as "<sequence>"
+    Then pi's terminal comes to show "aborted"
+
+    Examples:
+      | sequence     |
+      | ESC          |
+      | ESC[27u      |
+      | ESC[27;1;27~ |

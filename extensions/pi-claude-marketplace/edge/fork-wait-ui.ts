@@ -6,14 +6,12 @@
 // shows the wait or stops it. NFR-2: a failed read or write of the UI leaves
 // one debug line and never ends the fork.
 
+import { matchesKey } from "@earendil-works/pi-tui";
+
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import type { ExtensionContext } from "../platform/pi-api.ts";
-
-// T-06-34: the input of the Escape key alone. An arrow key or another
-// special key starts with the same byte and has more bytes, so it passes on.
-const ESCAPE = "\u001b";
 
 const STATUS_KEY = "claude-fork";
 
@@ -52,7 +50,10 @@ export function openForkWaitUi(
   // a key that stops nothing.
   attempt("fork wait not shown", () => {
     unsubscribe = ui.onTerminalInput((data) => {
-      if (data !== ESCAPE) {
+      // T-06-34: Escape alone, in each form a terminal sends it: one byte, or
+      // a longer sequence once Pi turns on the terminal's extended key reports.
+      // Other special keys start with the same byte, and they pass on.
+      if (!matchesKey(data, "escape")) {
         return undefined;
       }
 

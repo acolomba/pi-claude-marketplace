@@ -574,7 +574,6 @@ No scenario proves these behaviors. Unit tests cover some of them:
   - A launch whose limits take more than 16,384 bytes, and a fork whose `fork-child.ts` is missing.
   - A waiting child that does not load its limits by the first update of its work.
   - A stop during a background launch, and the end of every open fork when the session shuts down.
-  - The Escape of the terminal and the footer status of a waiting typed fork.
 
 ## Deferred for engineering reasons
 

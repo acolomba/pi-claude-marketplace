@@ -19,10 +19,13 @@
  * A stand-in for pi-subagents' launches answers a fork with no child, so a
  * scenario can hold a background run open; its log records the extension
  * bindings of each background launch.
+ *
+ * In Pi's terminal, a typed fork waits while its child's tool runs. The steps
+ * press Escape in each form that a terminal can send for the key.
  */
 
 import assert from "node:assert/strict";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -34,6 +37,7 @@ import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { runOneShotPi } from "../../lib/pi-one-shot.ts";
 import { FIXTURE_TIMEOUT_MS, runRealFork } from "../../lib/real-subagent-child.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
+import { awaitMarker } from "../../lib/running-tool-marker.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
 import {
   SUBAGENT_LAUNCH_STAND_IN_EXTENSION,
@@ -51,6 +55,12 @@ import type { ScenarioWorld } from "../../support/world.ts";
 // Starting Pi takes a few seconds and the child's turn a fraction of that.
 const JSON_MODE_STEP_TIMEOUT_MS = 30_000;
 const JSON_MODE_RUN_MS = 25_000;
+
+// A terminal turn reaches its tool, or shows the end of a stopped run, in a
+// few seconds. The running tool lasts 60 seconds, so a text that shows within
+// this time never comes from a tool that ended on its own.
+const TERMINAL_TEXT_MS = 15_000;
+const TERMINAL_STEP_TIMEOUT_MS = 30_000;
 
 const FORK_RESULT_RECORD = Compile(
   Type.Object({
@@ -160,6 +170,43 @@ Given(
       extraExtensions: [SUBAGENT_LAUNCH_STAND_IN_EXTENSION],
       models: [model],
     });
+  },
+);
+
+Given("pi's terminal loads pi-subagents", async function (this: ScenarioWorld) {
+  const { entry } = await resolveCompanion("pi-subagents");
+  this.addTuiExtension(entry);
+});
+
+// The marker's removal is a release first, so a failed step leaves no marker
+// for the next scenario.
+When(
+  "the user types {string} in pi's terminal and its running tool creates {string}",
+  { timeout: TERMINAL_STEP_TIMEOUT_MS },
+  async function (this: ScenarioWorld, line: string, marker: string) {
+    const file = path.join(this.tokens.projectDir, marker);
+    this.onRelease(() => rm(file, { force: true }));
+    this.requireTuiSession().sendLine(line);
+    await awaitMarker(file);
+  },
+);
+
+When(
+  "the user presses escape, which pi's terminal sends as {string}",
+  function (this: ScenarioWorld, sequence: string) {
+    this.requireTuiSession().typeText(sequence.replace("ESC", "\u001b"));
+  },
+);
+
+Then(
+  "pi's terminal comes to show {string}",
+  { timeout: TERMINAL_STEP_TIMEOUT_MS },
+  async function (this: ScenarioWorld, text: string) {
+    await this.requireTuiSession().waitForScreen(
+      (lines) => lines.join("\n").includes(text),
+      TERMINAL_TEXT_MS,
+      `pi's terminal to show ${text}`,
+    );
   },
 );
 

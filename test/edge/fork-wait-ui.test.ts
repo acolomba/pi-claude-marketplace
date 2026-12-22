@@ -47,31 +47,38 @@ function subscribingUi(): {
   return { ui, handler };
 }
 
-test("FMRUN-04: in the terminal a lone Escape stops the fork and is consumed", () => {
-  // arrange
-  const { ui, handler } = subscribingUi();
-  const ctx = terminal(ui);
-  const stop = new AbortController();
-  openForkWaitUi(ctx, "/skill:demo-fork", stop);
+for (const { label, data } of [
+  { label: "the escape byte", data: "\u001b" },
+  { label: "a Kitty protocol sequence", data: "\u001b[27u" },
+  { label: "a modifyOtherKeys sequence", data: "\u001b[27;1;27~" },
+]) {
+  test(`FMRUN-04: in the terminal a lone Escape sent as ${label} stops the fork and is consumed`, () => {
+    // arrange
+    const { ui, handler } = subscribingUi();
+    const ctx = terminal(ui);
+    const stop = new AbortController();
+    openForkWaitUi(ctx, "/skill:demo-fork", stop);
 
-  // act
-  const consumed = handler.value?.("\u001b");
+    // act
+    const consumed = handler.value?.(data);
 
-  // assert
-  assert.deepStrictEqual(
-    { consumed, aborted: stop.signal.aborted },
-    {
-      consumed: { consume: true },
-      aborted: true,
-    },
-  );
-  verify(ctx);
-  verify(ui);
-});
+    // assert
+    assert.deepStrictEqual(
+      { consumed, aborted: stop.signal.aborted },
+      {
+        consumed: { consume: true },
+        aborted: true,
+      },
+    );
+    verify(ctx);
+    verify(ui);
+  });
+}
 
 for (const { label, data } of [
   { label: "an arrow key", data: "\u001b[A" },
   { label: "a letter", data: "q" },
+  { label: "Shift and Escape", data: "\u001b[27;2u" },
 ]) {
   test(`T-06-34: in the terminal ${label} passes on and does not stop the fork`, () => {
     // arrange
