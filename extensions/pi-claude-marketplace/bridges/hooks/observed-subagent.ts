@@ -54,10 +54,10 @@ export async function runObservedSubagentStop(
   isCurrent: () => boolean,
   origin: string,
 ): Promise<void> {
-  // An ended child cannot act on a model verdict (D-RG12-04).
+  // An ended child cannot act on a model verdict (D-RG12-04, D-RG13-04).
   const bucket = runtime
     .getRoutingBucket("SubagentStop")
-    .filter((entry) => entry.handlerDecl.type !== "prompt");
+    .filter(({ handlerDecl }) => handlerDecl.type !== "prompt" && handlerDecl.type !== "agent");
   if (bucket.length === 0) {
     return;
   }
