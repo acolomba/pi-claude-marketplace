@@ -31,7 +31,7 @@ import { safeUrlForm } from "../../shared/redact-credentials.ts";
 
 import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { HookFailure, PromptFailureCause } from "./exec-result.ts";
+import type { AgentFailureCause, HookFailure, PromptFailureCause } from "./exec-result.ts";
 
 // Claude Code's reason for a block that names none: an exit 2 with no stderr,
 // and a block or deny decision with no reason.
@@ -76,8 +76,12 @@ export function redactHttpHookText(text: string, url: unknown): string {
   );
 }
 
-/** Names a hook by its command, unexpanded prompt or URL without credentials. */
+/** Names a hook without revealing the child prompt or URL credentials. */
 export function hookDisplayName(decl: HookHandlerEntry): string {
+  if (decl.type === "agent") {
+    return "agent hook";
+  }
+
   if (decl.type === "prompt") {
     return typeof decl.prompt === "string" ? decl.prompt : "";
   }
@@ -241,6 +245,20 @@ const PROMPT_FAILURES: Record<PromptFailureCause, string> = {
   "unavailable-input": "The hook input was unavailable",
 };
 
+const AGENT_FAILURES: Record<AgentFailureCause, string> = {
+  "unavailable-input": "The hook input was unavailable",
+  "unavailable-model": "No model is available",
+  registration: "The agent could not be registered",
+  guard: "The agent could not confirm its permissions",
+  delegate: "The agent request failed",
+  timeout: "The agent check timed out",
+  capacity: "Previous checks are still running",
+  "tool-budget": "The agent reached its tool limit",
+  "missing-usage": "The agent did not report valid usage",
+  "invalid-fields": "The answer had invalid fields",
+  "missing-result": "The agent returned no result",
+};
+
 // D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
 function failureMessage(
@@ -259,10 +277,13 @@ function failureMessage(
       return `Failed to run: ${failure.error}`;
     case "http":
       return redactHttpHookText(failure.error, hook.url);
-    case "prompt": {
+    case "prompt":
+    case "agent": {
       // Leave room for the cause even when the plugin name is long.
       const plugin = redactShownText(`${hook.plugin}@${hook.marketplace}`);
-      const message = ` prompt hook: ${PROMPT_FAILURES[failure.cause]}. The hook did not check this action.`;
+      const cause =
+        failure.kind === "agent" ? AGENT_FAILURES[failure.cause] : PROMPT_FAILURES[failure.cause];
+      const message = ` ${failure.kind} hook: ${cause}. The hook did not check this action.`;
       return plugin.slice(0, FAILURE_LINE_LIMIT - message.length) + message;
     }
   }

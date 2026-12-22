@@ -20,16 +20,19 @@ for (const [label, raw, expected] of [
   ["an exact provider and model", "other/claude-haiku-5-5", REMOTE],
   ["a virtual route", "virtual/router", VIRTUAL],
 ] as const) {
-  test(`selects the configured model for ${label}`, (t) => {
+  test(`selects the configured model for ${label} in prompt and agent checks`, (t) => {
     // arrange
     const { ctx } = createPromptRegistry(SESSION, [SESSION, REMOTE, HAIKU, SONNET, VIRTUAL]);
     const diagnostics = captureDebugLog(t);
 
     // act
     const selected = selectPromptModel(raw, ctx);
+    const agent = selectPromptModel(raw, ctx, "agent");
 
     // assert
     assert.strictEqual(selected, expected);
+    assert.strictEqual(agent, expected);
+    assert.strictEqual(ctx.model, SESSION);
     assert.deepStrictEqual(diagnostics, []);
   });
 }
@@ -55,15 +58,38 @@ for (const raw of ["secret/route", 42, "other/claude-sonnet-5-5"]) {
   });
 }
 
+test("reports an unavailable agent model without revealing the request", (t) => {
+  // arrange
+  const { ctx, calls } = createPromptRegistry(
+    SESSION,
+    [SESSION, REMOTE, HAIKU, SONNET],
+    [SESSION, REMOTE, HAIKU],
+  );
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const selected = selectPromptModel("other/claude-sonnet-5-5", ctx, "agent");
+
+  // assert
+  assert.strictEqual(selected, HAIKU);
+  assert.strictEqual(ctx.model, SESSION);
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(diagnostics, [
+    "[hooks] agent: requested model unavailable, trying the session provider",
+  ]);
+});
+
 test("keeps the session model when only another provider offers a keyed Haiku", () => {
   // arrange
   const { ctx } = createPromptRegistry(SESSION, [SESSION, REMOTE, HAIKU], [SESSION, REMOTE]);
 
   // act
   const selected = selectPromptModel(undefined, ctx);
+  const agent = selectPromptModel(undefined, ctx, "agent");
 
   // assert
   assert.strictEqual(selected, SESSION);
+  assert.strictEqual(agent, SESSION);
 });
 
 test("uses no default when the session provider is unavailable", () => {
@@ -72,9 +98,11 @@ test("uses no default when the session provider is unavailable", () => {
 
   // act
   const selected = selectPromptModel(undefined, ctx);
+  const agent = selectPromptModel(undefined, ctx, "agent");
 
   // assert
   assert.strictEqual(selected, undefined);
+  assert.strictEqual(agent, undefined);
 });
 
 test("requires a session model even for an explicit request", () => {

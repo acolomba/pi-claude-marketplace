@@ -84,6 +84,14 @@ void ({
 void ({ kind: "prompt", cause: "provider details" } satisfies HookFailure);
 // @ts-expect-error a prompt failure cannot carry a raw provider error
 void ({ kind: "prompt", cause: "provider-error", error: "private" } satisfies HookFailure);
+void ({
+  kind: "noop",
+  failure: { kind: "agent", cause: "guard" },
+} satisfies HookExecResult);
+// @ts-expect-error agent failures only identify a known cause
+void ({ kind: "agent", cause: "child response" } satisfies HookFailure);
+// @ts-expect-error agent failures cannot include peer errors
+void ({ kind: "agent", cause: "delegate", error: "private" } satisfies HookFailure);
 void ({ kind: "noop", failure: { kind: "http", error: "HTTP 500" } } satisfies HookExecResult);
 // @ts-expect-error an HTTP failure carries the error text
 void ({ kind: "http" } satisfies HookFailure);

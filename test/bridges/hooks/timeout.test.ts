@@ -551,7 +551,7 @@ for (const { handlerType, seconds } of TYPE_DEFAULTS) {
     assert.strictEqual(timeoutSeconds, seconds);
   });
 
-  test(`HTYP-02: gives a blocking ${handlerType} hook the turn-blocking event defaults first`, () => {
+  test(`uses the blocking defaults for ${handlerType} hooks`, () => {
     // arrange
     const events = ["UserPromptSubmit", "SessionEnd", "PostModelSwitch"] as const;
 
@@ -567,7 +567,7 @@ for (const { handlerType, seconds } of TYPE_DEFAULTS) {
     );
 
     // assert
-    assert.deepStrictEqual(timeouts, [30, 1.5, 30]);
+    assert.deepStrictEqual(timeouts, handlerType === "agent" ? [60, 1.5, 30] : [30, 1.5, 30]);
   });
 
   test(`HTYP-02: defaults a background ${handlerType} hook to ${seconds} seconds on every event`, () => {
@@ -647,6 +647,9 @@ for (const { handlerType, raw, seconds } of [
   { handlerType: "prompt", raw: 0.125, seconds: 1 },
   { handlerType: "prompt", raw: 1, seconds: 1 },
   { handlerType: "prompt", raw: 1.25, seconds: 1.25 },
+  { handlerType: "agent", raw: 0.001, seconds: 1 },
+  { handlerType: "agent", raw: 1.25, seconds: 1.25 },
+  { handlerType: "agent", raw: Number.MAX_VALUE, seconds: Number.MAX_VALUE },
   { handlerType: "command", raw: 0.125, seconds: 0.125 },
   { handlerType: "http", raw: 0.125, seconds: 0.125 },
 ] as const) {
@@ -665,6 +668,35 @@ for (const { handlerType, raw, seconds } of [
 
     // assert
     assert.strictEqual(timeoutSeconds, seconds);
+  });
+}
+
+for (const [label, raw] of [
+  ["zero", 0],
+  ["negative", -1],
+  ["NaN", Number.NaN],
+  ["infinite", Number.POSITIVE_INFINITY],
+  ["malformed", { rule: "private rule" }],
+] as const) {
+  test(`uses 60 seconds for agent timeouts marked ${label} without logging the value`, (t) => {
+    // arrange
+    const lines = hookDebugLines(t);
+    const options = {
+      handlerType: "agent",
+      raw,
+      event: "UserPromptSubmit",
+      pluginId: "check",
+      lane: "blocking",
+    } as const;
+
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
+
+    // assert
+    assert.strictEqual(timeoutSeconds, 60);
+    assert.deepStrictEqual(lines, [
+      "[hooks] resolveTimeoutSeconds: unusable agent timeout on check/UserPromptSubmit (blocking); using the 60s default",
+    ]);
   });
 }
 

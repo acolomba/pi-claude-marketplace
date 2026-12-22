@@ -7,6 +7,7 @@ import type { ExtensionContext } from "../../platform/pi-api.ts";
 export function selectPromptModel(
   raw: unknown,
   ctx: ExtensionContext,
+  handlerType: "prompt" | "agent" = "prompt",
 ): ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number] | undefined {
   const { model: session, modelRegistry } = ctx;
   if (!session) {
@@ -26,7 +27,7 @@ export function selectPromptModel(
       return explicit.model;
     }
 
-    hookDebugLog("prompt: requested model unavailable, trying the session provider");
+    hookDebugLog(`${handlerType}: requested model unavailable, trying the session provider`);
   }
 
   const haiku = resolveClaudeModel("haiku", {

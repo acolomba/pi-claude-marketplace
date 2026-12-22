@@ -100,28 +100,37 @@ function mainSession(sessionFile: string | undefined): {
 
 const NOTICE: HookExecResult = { kind: "noop", systemMessage: "Checked the files." };
 
-for (const { title, current, onlyPrompt } of [
+for (const { title, current, onlyPrompt, fork } of [
   {
-    title: "runs only matching command and HTTP hooks for a finished child",
+    title: "runs only matching command and HTTP hooks for a finished workflow child",
     current: true,
     onlyPrompt: false,
+    fork: false,
   },
   {
-    title: "keeps prompt checks out of a stale child observation",
+    title: "runs only matching command and HTTP hooks when a waiting fork ends",
+    current: true,
+    onlyPrompt: false,
+    fork: true,
+  },
+  {
+    title: "keeps prompt and agent checks out of a stale child observation",
     current: false,
     onlyPrompt: false,
+    fork: false,
   },
   {
     title: "skips the executor for a prompt-only child observation",
     current: true,
     onlyPrompt: true,
+    fork: false,
   },
 ]) {
   test(title, async () => {
     // arrange
-    const runtime = runtimeOf({ SubagentStop: ["command", "prompt", "http", "other"] });
-    const [command, prompt, http, other] = runtime.getRoutingBucket("SubagentStop");
-    assert.ok(command && prompt && http && other);
+    const runtime = runtimeOf({ SubagentStop: ["command", "prompt", "agent", "http", "other"] });
+    const [command, prompt, agent, http, other] = runtime.getRoutingBucket("SubagentStop");
+    assert.ok(command && prompt && agent && http && other);
     const check = {
       ...prompt,
       scope: "user",
@@ -134,28 +143,48 @@ for (const { title, current, onlyPrompt } of [
         : [
             command,
             check,
+            { ...agent, scope: "user", handlerDecl: { type: "agent", prompt: "Review the child" } },
             { ...http, handlerDecl: { type: "http", url: "http://local.test/check" } },
             { ...other, rawMatcher: "Plan", matcher: parseNameMatcher("Plan") },
           ],
     );
     const { executor, observed } = hookRecorder({ http: NOTICE });
     const session = mainSession(undefined);
+    const child = fork ? FORK : { agentId: "workflow-task", agentType: "Explore" };
+    const transcriptPath = fork ? undefined : "/s/workflow-task.jsonl";
+    const event = {
+      agent_id: child.agentId,
+      agent_type: child.agentType,
+      stop_hook_active: false,
+      last_assistant_message: "Done.",
+      ...(fork ? {} : { agent_transcript_path: transcriptPath }),
+    };
 
     // act
-    await runObservedSubagentStop(
-      runtime,
-      session.pi,
-      session.ctx,
-      executor,
-      { ...FORK, transcriptPath: undefined, finalOutput: "Done." },
-      () => current,
-      "fork 1a2b3c4d-request",
-    );
+    if (fork) {
+      const observer = createForkHookObserver(runtime, session.pi, executor);
+      await observer.stopped(session.ctx, { ...child, finalOutput: "Done.", runId: undefined });
+    } else {
+      await runObservedSubagentStop(
+        runtime,
+        session.pi,
+        session.ctx,
+        executor,
+        { ...child, transcriptPath, finalOutput: "Done." },
+        () => current,
+        "tool call workflow-1",
+      );
+    }
 
     // assert
     assert.deepStrictEqual(
-      observed.map(({ pluginId }) => pluginId),
-      onlyPrompt ? [] : ["command", "http"],
+      observed,
+      onlyPrompt
+        ? []
+        : [
+            { pluginId: "command", event },
+            { pluginId: "http", event },
+          ],
     );
     assert.deepStrictEqual(
       session.shown(),
