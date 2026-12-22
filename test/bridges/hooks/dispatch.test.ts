@@ -6362,9 +6362,104 @@ function promptChecks(event: BucketAEvent, count: number): RoutingEntry[] {
 }
 
 describe("prompt concurrency per event", () => {
+  for (const change of ["remove", "replace", "update in progress"]) {
+    test(`keeps only unrelated waiters on plugin and skill ${change}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const ctx = createExtensionContext("/workspace/registration");
+      const routing = createHooksRouting(runtime, {
+        readHooksJson: (name) => {
+          const hooks = Array.from({ length: name === "busy" ? 12 : 1 }, (_, index) => ({
+            type: "prompt",
+            prompt: `${name}-${index}`,
+          }));
+          return Promise.resolve(JSON.stringify({ hooks: { PreToolUse: [{ hooks }] } }));
+        },
+      });
+      function register(plugin: string) {
+        return routing.readAndCachePluginHooks({
+          scope: "user",
+          marketplace: "catalog",
+          plugin,
+          resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
+          hooksJsonPath: plugin,
+          cwd: ctx.cwd,
+          logPrefix: "install",
+          options: resolveOptions(undefined),
+        });
+      }
+
+      const skill: SkillHooksInput = {
+        scope: "user",
+        marketplace: "catalog",
+        pluginId: "target",
+        resolvedSource: asAbsolutePluginRoot("/plugins/target"),
+        skill: "review",
+        cwd: ctx.cwd,
+        hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "skill" }] }] },
+        options: resolveOptions(undefined),
+        drops: routing.pluginHookDrops(),
+      };
+      await register("busy");
+      await register("target");
+      await register("unrelated");
+      routing.startSkillHooks(skill);
+      routing.startSkillHooks({
+        ...skill,
+        pluginId: "unrelated",
+        skill: "other",
+        resolvedSource: asAbsolutePluginRoot("/plugins/unrelated"),
+        hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "other skill" }] }] },
+      });
+      const gate = deferred<HookExecResult>();
+      const started: unknown[] = [];
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(entry.handlerDecl.prompt);
+          return gate.promise;
+        },
+      );
+      const initial = [...started];
+      routing.removePluginConfigFromCache("user", "catalog", "target");
+      if (change === "replace") {
+        await register("target");
+        routing.startSkillHooks({ ...skill, drops: routing.pluginHookDrops() });
+      } else if (change === "remove") {
+        routing.rebuildRoutingTables();
+      }
+
+      gate.resolve({ kind: "block", reason: "checked" });
+      const outcomes = await pending;
+
+      // assert
+      const busy = Array.from({ length: 12 }, (_, index) => `busy-${index}`);
+      assert.deepStrictEqual(initial, busy);
+      assert.deepStrictEqual(started, [...busy, "unrelated-0", "other skill"]);
+      assert.deepStrictEqual(
+        outcomes.slice(12).map(({ result }) => result),
+        [
+          { kind: "noop" },
+          { kind: "block", reason: "checked" },
+          { kind: "noop" },
+          { kind: "block", reason: "checked" },
+        ],
+      );
+    });
+  }
+
   test("starts twelve prompts and admits one waiter for each completion", async () => {
     // arrange
     const prompts = promptChecks("PreToolUse", 16);
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("PreToolUse", prompts);
     const names = prompts.map(({ pluginId }) => pluginId);
     const started: string[] = [];
     const held = createHeldExecutor(started);
@@ -6381,7 +6476,7 @@ describe("prompt concurrency per event", () => {
 
     // act
     const pending = collectBucketOutcomes(
-      createHooksRuntime(),
+      runtime,
       [...prompts, ...siblings],
       createToolCallEvent(),
       createExtensionContext("/workspace/bucket"),
@@ -6488,19 +6583,65 @@ describe("prompt concurrency per event", () => {
     });
   }
 
-  for (const change of ["abort", "reload", "trust loss"]) {
+  test("a refused project cannot send its prompt alongside a user hook", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/refused");
+    runtime.recordProjectTrust(ctx.cwd, true);
+    Object.assign(ctx, { isProjectTrusted: () => false });
+    const entries = promptChecks("PreToolUse", 2).map((entry, index): RoutingEntry => ({
+      ...entry,
+      scope: index === 0 ? "user" : "project",
+    }));
+    const started: string[] = [];
+
+    // act
+    const results = await collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      (entry) => {
+        started.push(entry.pluginId);
+        return Promise.resolve({ kind: "block", reason: "checked" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      results.map(({ result }) => result),
+      [{ kind: "block", reason: "checked" }, { kind: "noop" }],
+    );
+    assert.deepStrictEqual(started, ["check-0"]);
+  });
+
+  for (const change of ["abort", "reload", "trust loss", "Pi refusal", "invalid context"]) {
     test(`skips queued prompts after ${change}`, async () => {
       // arrange
       const runtime = createHooksRuntime();
       const controller = new AbortController();
       const ctx = createExtensionContext("/workspace/stale");
       let signal = controller.signal;
-      Object.defineProperty(ctx, "signal", { get: () => signal });
+      let trusted = true;
+      let invalid = false;
+      Object.defineProperty(ctx, "signal", {
+        get() {
+          if (invalid) {
+            throw new Error("Pi invalidated this context");
+          }
+
+          return signal;
+        },
+      });
+      Object.assign(ctx, { isProjectTrusted: () => trusted });
       runtime.recordProjectTrust(ctx.cwd, true);
       const entries = promptChecks("PreToolUse", 14).map((entry) => ({
         ...entry,
         scope: "project" as const,
       }));
+      runtime.setRoutingBucket("PreToolUse", entries);
       const gate = deferred<HookExecResult>();
       let started = 0;
       const execute: HookExecutor = () => {
@@ -6523,6 +6664,10 @@ describe("prompt concurrency per event", () => {
         signal = new AbortController().signal;
       } else if (change === "reload") {
         runtime.advanceGeneration();
+      } else if (change === "Pi refusal") {
+        trusted = false;
+      } else if (change === "invalid context") {
+        invalid = true;
       } else {
         runtime.recordProjectTrust(ctx.cwd, false);
       }
@@ -6542,6 +6687,8 @@ describe("prompt concurrency per event", () => {
   test("hands a rejected prompt's slot to a waiter", async () => {
     // arrange
     const runtime = createHooksRuntime();
+    const entries = promptChecks("PreToolUse", 14);
+    runtime.setRoutingBucket("PreToolUse", entries);
     const gate = deferred<HookExecResult>();
     let started = 0;
     const execute: HookExecutor = async (entry) => {
@@ -6556,7 +6703,7 @@ describe("prompt concurrency per event", () => {
     // act
     const pending = collectBucketOutcomes(
       runtime,
-      promptChecks("PreToolUse", 14),
+      entries,
       createToolCallEvent(),
       createExtensionContext("/workspace/reject"),
       undefined,

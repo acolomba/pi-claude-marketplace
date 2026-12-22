@@ -270,6 +270,41 @@ function matchingHooks(
 
 const MAX_CONCURRENT_PROMPTS = 12;
 
+function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
+  try {
+    if (
+      entry.scope === "project" &&
+      (!runtime.isProjectTrusted(ctx.cwd) || !ctx.isProjectTrusted())
+    ) {
+      return undefined;
+    }
+
+    return { signal: ctx.signal, session: ctx.sessionManager.getSessionId() };
+  } catch {
+    // Pi invalidates context getters on reload.
+    return undefined;
+  }
+}
+
+// A rebuild keeps each declaration object until its plugin or skill is
+// replaced. An update can also drop the cache entry before it rebuilds.
+function promptRegistration(runtime: HooksRuntime, entry: RoutingEntry) {
+  const { origin } = entry;
+  if (origin.kind === "skill") {
+    return () =>
+      Array.from(runtime.skillHookShares.values()).some((share) => share.start === origin.start);
+  }
+
+  const owner = Array.from(runtime.parsedConfigEntries()).find(([, plugin]) =>
+    plugin.config[entry.claudeEvent]?.some((group) => group.hooks.includes(entry.handlerDecl)),
+  );
+  return () =>
+    (owner === undefined || runtime.parsedConfigEntries().get(owner[0]) === owner[1]) &&
+    runtime
+      .getRoutingBucket(entry.claudeEvent)
+      .some((live) => live.handlerDecl === entry.handlerDecl);
+}
+
 // Every pair of a native edit shares the dispatch's HTTP policy and prompt slots.
 function eventExecutor(
   executor: HookExecutor,
@@ -287,8 +322,14 @@ function eventExecutor(
   }
 
   async function runPrompt(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
-    const { signal } = ctx;
+    const caller = promptCaller(runtime, entry, ctx);
+    if (!caller) {
+      return { kind: "noop" };
+    }
+
+    let registered: (() => boolean) | undefined;
     if (running === MAX_CONCURRENT_PROMPTS) {
+      registered = promptRegistration(runtime, entry);
       await new Promise<void>((resolve) => {
         waiting.push(resolve);
       });
@@ -298,9 +339,10 @@ function eventExecutor(
 
     try {
       if (
-        signal?.aborted ||
+        caller.signal?.aborted ||
         generation !== runtime.currentGeneration() ||
-        (entry.scope === "project" && !runtime.isProjectTrusted(ctx.cwd))
+        registered?.() === false ||
+        (registered && promptCaller(runtime, entry, ctx)?.session !== caller.session)
       ) {
         return { kind: "noop" };
       }

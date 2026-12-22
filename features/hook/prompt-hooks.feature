@@ -535,6 +535,44 @@ Feature: Hook prompt hooks
       | malformed | Bash | private-answer                        | [["faux/claude-haiku-5-5",0,false]] | [{"kind":"claude_hook","provider":"faux","model":"claude-haiku-5-5","usage":{"input":1234,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":1234,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"note":"prompt hook demo/PreToolUse"}] |
       | unmatched | Read | private-answer                        | []                                  | []                                                                                                                                                                                                                                                                |
 
+  Scenario: Uninstalling a plugin cancels its queued prompt check
+    Given pi runs with sixteen prompt hook models that hold their approvals until released
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | type   | prompt             | model         | timeout |
+      | guard01 | PreToolUse | Bash    | prompt | Rule 01 $ARGUMENTS | faux/check-01 | 45      |
+      | guard02 | PreToolUse | Bash    | prompt | Rule 02 $ARGUMENTS | faux/check-02 | 45      |
+      | guard03 | PreToolUse | Bash    | prompt | Rule 03 $ARGUMENTS | faux/check-03 | 45      |
+      | guard04 | PreToolUse | Bash    | prompt | Rule 04 $ARGUMENTS | faux/check-04 | 45      |
+      | guard05 | PreToolUse | Bash    | prompt | Rule 05 $ARGUMENTS | faux/check-05 | 45      |
+      | guard06 | PreToolUse | Bash    | prompt | Rule 06 $ARGUMENTS | faux/check-06 | 45      |
+      | guard07 | PreToolUse | Bash    | prompt | Rule 07 $ARGUMENTS | faux/check-07 | 45      |
+      | guard08 | PreToolUse | Bash    | prompt | Rule 08 $ARGUMENTS | faux/check-08 | 45      |
+      | guard09 | PreToolUse | Bash    | prompt | Rule 09 $ARGUMENTS | faux/check-09 | 45      |
+      | guard10 | PreToolUse | Bash    | prompt | Rule 10 $ARGUMENTS | faux/check-10 | 45      |
+      | guard11 | PreToolUse | Bash    | prompt | Rule 11 $ARGUMENTS | faux/check-11 | 45      |
+      | guard12 | PreToolUse | Bash    | prompt | Rule 12 $ARGUMENTS | faux/check-12 | 45      |
+      | guard13 | PreToolUse | Bash    | prompt | Rule 13 $ARGUMENTS | faux/check-13 | 45      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                   |
+      |       | bash | {"command":"echo ran >> marker && echo ok"} |
+      | Done. |      |                                             |
+    When the user prompts "private user request" and runs "/claude:plugin uninstall demo@fixtures --scope project" while the first twelve checks wait
+    Then the model receives these calls:
+      | call | role        | text                                                       |
+      | 1    | user        | private user request                                       |
+      | 2    | user        | private user request                                       |
+      | 2    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                        |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then only the first twelve prompt checks receive a request
+
   Scenario: A thirteenth prompt check waits until one of twelve finishes
     Given pi runs with sixteen prompt hook models that hold their approvals until released
     Given the marketplace "fixtures" is published as a dir source
