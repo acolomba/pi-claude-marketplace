@@ -66,6 +66,23 @@
       "message": "NFR-11: import the Pi API through platform/pi-api.ts, the single audit point for peer-version bumps."
     },
     {
+      "id": "pi-ai-chokepoint",
+      "kind": "banned-import",
+      "specifiers": [
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/models",
+        "@earendil-works/pi-ai/session-resources",
+        "@earendil-works/pi-ai/compat",
+        "@earendil-works/pi-ai/oauth",
+        "@earendil-works/pi-ai/bedrock-provider",
+        "@earendil-works/pi-ai/bun-oauth",
+        "@earendil-works/pi-ai/lazy-bedrock-provider",
+        "@earendil-works/pi-ai/lazy-oauth"
+      ],
+      "files": ["extensions/pi-claude-marketplace/**"],
+      "message": "D-RG12-01: use ExtensionContext.modelRegistry through platform/pi-api.ts for all model calls. The extension cannot import pi-ai directly."
+    },
+    {
       "id": "isomorphic-git-chokepoint",
       "kind": "banned-import",
       "specifiers": ["isomorphic-git"],
