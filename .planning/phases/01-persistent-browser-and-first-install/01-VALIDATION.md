@@ -1,8 +1,8 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: partial
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-20"
 ---
@@ -45,6 +45,30 @@ The linked plans list every command and the observable result that makes it fail
 | [01-04-03](01-04-PLAN.md) | 3 | Report partial outcomes and safely dismiss a busy browser | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | Passed |
 | [01-05-01](01-05-PLAN.md) | 4 | Replay every implemented transition against the immutable reference | `node scripts/tui-compare.mjs --self-test` | Passed |
 | [01-05-02](01-05-PLAN.md) | 4 | Prove the production branch inventory can detect wrong effects and publish the supported routes | `npm run check:features` | Passed |
+| [01-06-01](01-06-PLAN.md) | 5 | Reproduce all four choices in the pin and the untouched Pi browser | `node scripts/tui-scenarios.mjs '^(Left keeps Cancel\|Repeated arrows\|Tab alternates\|Shift Tab alternates)'` | [Passed](01-06-SUMMARY.md) |
+| [01-06-02](01-06-PLAN.md) | 5 | Correct the directional choices and verify all four existing paths | `node scripts/tui-scenarios.mjs '^(Left keeps Cancel\|Repeated arrows\|Tab alternates\|Shift Tab alternates)'` | [Passed](01-06-SUMMARY.md) |
+| [01-06-03](01-06-PLAN.md) | 5 | Prove each confirmation case independently and reject partial evidence | `npm run check:features` | [Passed](01-06-SUMMARY.md) |
+| [01-07-01](01-07-PLAN.md) | 6 | Exercise a real layered preview and force both stale dispositions | `node scripts/tui-scenarios.mjs '^(Cancelling a layered\|Uninstall stops when)'` | [Passed](01-07-SUMMARY.md) |
+| [01-07-02](01-07-PLAN.md) | 6 | Reject changed removal authority inside the transaction before any mutation | `npm run test:coverage:direct -- test/orchestrators/plugin/uninstall.test.ts test/edge/handlers/plugin/uninstall.test.ts` | [Passed](01-07-SUMMARY.md) |
+| [01-07-03](01-07-PLAN.md) | 6 | Carry the displayed disposition through real confirmation and verify the race | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts test/edge/handlers/plugin/browse.test.ts` | [Passed](01-07-SUMMARY.md) |
+| [01-08-01](01-08-PLAN.md) | 7 | Redact a stored source through the list, detail and complete Source document | `node scripts/tui-scenarios.mjs '^(Marketplace source credentials\|Source Info keeps)'` | [Passed](01-08-SUMMARY.md) |
+| [01-08-02](01-08-PLAN.md) | 7 | Separate forged rows and reserve component space before wrapping | `node scripts/tui-scenarios.mjs '^(Catalog descriptions stay\|Long descriptions leave)'` | [Passed](01-08-SUMMARY.md) |
+| [01-08-03](01-08-PLAN.md) | 7 | Make a disclosure, forged focus and missing summary fail the audit | `npm run check:features` | [Passed](01-08-SUMMARY.md) |
+| [01-09-01](01-09-PLAN.md) | 8 | Prove which config controls an existing installation and what survives a removal | `node scripts/tui-scenarios.mjs '^(Space changes the configuration\|The toggle form starts\|Removing Base keeps\|Removing Local keeps)'` | [Passed](01-09-SUMMARY.md) |
+| [01-09-02](01-09-PLAN.md) | 8 | Choose the effective layer and account for a retained installation | `npm run test:coverage:direct -- test/edge/handlers/plugin/browse.test.ts test/edge/browser/plugin-browser.test.ts` | [Passed](01-09-SUMMARY.md) |
+| [01-09-03](01-09-PLAN.md) | 8 | Check all eight layered operations against individual negative controls | `node scripts/tui-compare.mjs --case M5-space-true,M5-space-false,M5-space-absent,M5-form-true,M5-form-false,M5-form-absent,M6-base,M6-local` | [Passed](01-09-SUMMARY.md) |
+| [01-10-01](01-10-PLAN.md) | 9 | Preserve real target warnings and recognize a committed disabled install | `node scripts/tui-scenarios.mjs '^(A successful install reports\|Removing a required plugin\|A plugin that installs disabled)'` | [Passed](01-10-SUMMARY.md) |
+| [01-10-02](01-10-PLAN.md) | 9 | Make the entire settled result readable at the terminal floor | `node scripts/tui-scenarios.mjs '^A long installation result'` | [Passed](01-10-SUMMARY.md) |
+| [01-10-03](01-10-PLAN.md) | 9 | Detect lost target facts, accidental enablement and tail truncation | `node scripts/tui-compare.mjs --case R11-agent,R11-dependent,R12-disabled,R13-overflow-60x20-dark-color,R13-overflow-60x20-dark-no-color,R2,R3` | [Passed](01-10-SUMMARY.md) |
+| [01-11-01](01-11-PLAN.md) | 10 | Display the fresh blocked offer and prove the refusal in R9 | `node scripts/tui-scenarios.mjs '^An unavailable inspection'` | [Passed](01-11-SUMMARY.md) |
+| [01-11-02](01-11-PLAN.md) | 10 | Prove old-after-new completion and interact with the surviving detail | `node scripts/tui-scenarios.mjs '^Returning before inspection'` | [Passed](01-11-SUMMARY.md) |
+| [01-11-03](01-11-PLAN.md) | 10 | Check deterministic settlement order, fault locations and paired Info states | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | [Passed](01-11-SUMMARY.md) |
+| [01-12-01](01-12-PLAN.md) | 11 | Keep the originating marketplace after a Project install | `node scripts/tui-scenarios.mjs '^Installing from a marketplace'` | [Passed](01-12-SUMMARY.md) |
+| [01-12-02](01-12-PLAN.md) | 11 | Restore the nearest valid position after removal and refusal | `node scripts/tui-scenarios.mjs '^(Removing from a marketplace\|A refused marketplace)'` | [Passed](01-12-SUMMARY.md) |
+| [01-12-03](01-12-PLAN.md) | 11 | Make every missing ancestor fail the route and evidence checks | `npm run check:features` | [Passed](01-12-SUMMARY.md) |
+| [01-13-01](01-13-PLAN.md) | 12 | Prove the entire changed target for both declaration directions | `node scripts/tui-scenarios.mjs '^A declaration-only install'` | [Passed](01-13-SUMMARY.md) |
+| [01-13-02](01-13-PLAN.md) | 12 | Demonstrate that preserved plugin keys cannot conceal a mutation | `node scripts/tui-compare.mjs --case R5-local,R5-base` | [Passed](01-13-SUMMARY.md) |
+| [01-13-03](01-13-PLAN.md) | 12 | Replay the final matrix and audit every production outcome on the same revision | `node scripts/tui-reference.mjs --probe` | [Passed](01-13-SUMMARY.md) |
 
 ## Wave 0 Requirements
 
@@ -56,9 +80,9 @@ None planned. Record any behavior that cannot be automated as a verification gap
 
 ## Validation Sign-Off
 
-- [ ] All tasks have executable checks and direct coverage.
+- [x] All tasks have executable checks and direct coverage.
 - [x] The scenario inventory matches both Cucumber profiles.
-- [ ] The independent comparison covers all required sizes and themes.
+- [x] The independent comparison covers all required sizes and themes.
 - [x] The merged tree passed the full check.
 
 ## Combined verification
@@ -78,8 +102,8 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 | PBC-01, PBC-06 | `browse.feature`, `catalog-text.feature` and `installed.feature` check scope, identity, terminal controls and raw targets. |
 | PBO-01, PBO-07 | `install-results.feature`, `terminal.feature`, `navigation.feature` and `uninstall.feature` check refresh, errors, duplicate input, dismissal, recovery and actual removal. |
 | PBL-02 | `install.feature`, `install-configuration.feature` and `install-scope.feature` compare scoped writes, activation and retained declarations with typed installs. |
-| PBV-01 | `node scripts/tui-scenarios.mjs` exercises 40 shared Gherkin examples on the pin. The separate paired sweep covers 67 visual cases. Of 9,030 pairs, 1,896 matched directly and 7,134 had recorded temporary differences. The case ledger names the controls and their expiry phases. |
-| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 79 adapter examples including 12 command-only cases, plus the two builtin reruns. Each injected fault failed the intended assertion. The clean profiles passed. |
+| PBV-01 | The pinned prototype passed 72 shared examples. All 1,531 runs covered the expected 14,174 transitions. Of those, 2,664 matched directly and 11,510 used only the [recorded adjustments](01-CASES.md). |
+| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 107 adapter examples, including 12 command-only cases, plus two builtin reruns. All 109 injected faults failed at the required assertions. Clean runs passed 2,219 steps. |
 
 ## Validation Audit 2026-12-21
 
@@ -91,7 +115,7 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 
 ## Coverage gaps from independent review
 
-The passing results above describe the original cases. The [review](01-REVIEW.md) identified untested inputs and outcomes in CR-01 through CR-11 and WR-01. CR-12 requires a deterministic signal for completion of the old read. CR-13 needs a full comparison of the changed declaration file, including sibling settings. Count closure only after proving each behavior on the appropriate fixture and rerunning the audit.
+The [first review](01-REVIEW-BASELINE.md) identified 14 gaps. The [finding map](01-13-SUMMARY.md#finding-and-threat-map) links every finding to its regression cases. K9 now observes the older read settling last before opening Info. Both R5 cases check the complete target and all other saved files. The checks below include fresh reports from both production profiles.
 
 ## Gap closure checks
 
@@ -108,3 +132,13 @@ The passing results above describe the original cases. The [review](01-REVIEW.md
 - [01-11](01-11-SUMMARY.md) at `ebf55615e`. Pi displays the reason from the new inspection. With measured completion order 2 then 1, the extended scenario rejected a stale overwrite that the old scenario accepted. All 114 paired transitions passed. The merged `npm run check` passed. Cucumber adapter ran 2748 (2741 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
 
 - [01-12](01-12-SUMMARY.md) at `814796f45`. Three focus faults failed at the intended assertions. The clean replay passed 138 steps. Both comparison runs matched all 822 transitions. Pi exercised a concurrent install while the reference used separate before and after fixtures. The merged `npm run check` passed. Cucumber adapter ran 2751 (2744 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
+
+- [01-13](01-13-SUMMARY.md) at `9cfc617d6`. The reference passed 72 shared examples. All 14,174 transitions matched under the approved rules. The two profiles rejected 109 injected faults at the assigned assertions and passed all 2,219 clean steps. The full configuration comparison rejected both retained-key corruptions. The merged `npm run check` passed. Cucumber adapter ran 2751 (2744 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 408 records.
+
+## Validation Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Gaps found | 14 |
+| Resolved | 14 |
+| Escalated | 0 |
