@@ -1,9 +1,9 @@
 ---
 phase: "12"
 slug: "prompt-hooks"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-21"
 ---
 
@@ -26,7 +26,7 @@ outcome afterward. Allow about 25 minutes for the full suite.
 
 ### Phase Requirements → Test Map
 
-| Req ID | Behavior | Test Type | Automated Command | File Exists? |
+| Req ID | Behavior | Test Type | Automated Command | At planning time |
 |--------|----------|-----------|-------------------|-------------|
 | HTYP-05 | reader accepts and refuses per Q4 | unit | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/domain/components/hooks/hook-verdict.test.ts` | ❌ Wave 2 |
 | HTYP-05 | PreToolUse `ok: false` blocks and ends the turn; `continueOnBlock` continues | cucumber + unit | `npm run test:cucumber:profile -- features/hook/prompt-hooks.feature` | ❌ Wave 2 |
@@ -46,16 +46,16 @@ outcome afterward. Allow about 25 minutes for the full suite.
 
 ### Wave 0 Gaps
 
-- [ ] `features/lib/scripted-model/` second script keyed by model id (Wave 2)
-- [ ] `features/lib/hook-files.ts` prompt text, `model`, `continueOnBlock` columns (Wave 2)
-- [ ] a fake model registry double for unit tests (Wave 2)
+- [x] `features/lib/scripted-model/` second script keyed by model id (Wave 2)
+- [x] `features/lib/hook-files.ts` prompt text, `model`, `continueOnBlock` columns (Wave 2)
+- [x] a fake model registry double for unit tests (Wave 2)
 
 ## Sign-off
 
-- [ ] Each task has an automated check or a named manual check.
-- [ ] All test support exists.
-- [ ] The combined check passes after each wave.
-- [ ] HTYP-05 is verified against the recorded model and event rules.
+- [x] Each task has an automated check or a named manual check.
+- [x] All test support exists.
+- [x] The combined check passes after each wave.
+- [x] HTYP-05 is verified against the recorded model and event rules.
 
 ## Concurrent calls
 
@@ -63,3 +63,19 @@ Use a scripted-model scenario in addition to the unit test. Hold twelve
 independent calls at a barrier and check that a thirteenth cannot start.
 Release a slot, then check that all remaining calls finish. Removing the
 limit must fail the scenario.
+
+## Final evidence
+
+- Verdict parsing, cancellation and late replies passed in the paired
+  hook-verdict and dispatch-prompt tests and prompt-failures.feature.
+- prompt-hooks.feature checks argument substitution, denial, model selection,
+  usage, both scopes and the 12-call limit. A limit of 13 failed its control.
+- prompt-stops.feature, prompt-outcomes.feature and subagent-child.feature
+  cover history, continuation and child isolation.
+- handler-types.feature, prompt-offline.feature and pi-ai-chokepoint.test.ts
+  cover restaging, protected commands, trust and direct imports.
+- The failed child start case was reproduced with a pending header read.
+  The correction at f210cca1 passed eight simultaneous repeats.
+- All seven waves passed the combined gate. After review fixes, the final
+  npm run check exited 0 at 2c70fb3c on Node v26.15.1 with 3,091 adapter and
+  262 builtin scenarios plus 473 direct coverage records.

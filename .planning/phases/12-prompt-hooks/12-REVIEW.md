@@ -116,3 +116,10 @@ CR-01 is resolved for removed registrations. The updater drops obsolete routes b
 _Reviewed: 2026-12-22T06:52:04Z_
 _Reviewer: gsd-code-reviewer_
 _Depth: standard_
+
+## Final disposition
+
+The review findings above describe the tree before the last fix. Independent
+verification at `2c70fb3c` confirmed that CR-07 is resolved. The original
+reproduction now runs one evaluation and applies its denial. Trust and
+replacement controls passed. See [the fix report](12-REVIEW-FIX.md).
