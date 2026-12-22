@@ -182,7 +182,7 @@ export async function dispatchPromptHook(
     return (
       generation === runtime.currentGeneration() &&
       sessionId === ctx.sessionManager.getSessionId() &&
-      (entry.scope === "user" || runtime.isProjectTrusted(ctx.cwd))
+      (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
     );
   }
 
@@ -231,7 +231,7 @@ export async function dispatchPromptHook(
 
     cause = "provider-error";
     const result = await withHookDeadline(seconds, caller, async (signal) => {
-      const response = await ctx.modelRegistry
+      const pending = ctx.modelRegistry
         .streamSimple(model, request, {
           signal,
           timeoutMs: Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)),
@@ -240,6 +240,8 @@ export async function dispatchPromptHook(
           toolChoice: "none",
         })
         .result();
+      entry.trackPrompt?.(pending);
+      const response = await pending;
       // A cancelled stream can still report a charge after the deadline wins.
       if (ownsSession()) {
         recordUsage(pi, entry, model, response);

@@ -38,6 +38,8 @@ export interface HookInvocation extends RoutingEntry {
   readonly readHttpLists?: () => Promise<HttpHookLists>;
   /** Only the acting session's prompt can inspect this pre-filter boundary preview. */
   readonly promptHistory?: Readonly<AgentBeforeSettleEvent["context"]["llmMessages"]>;
+  /** Holds the provider slot until the result settles, even after the deadline. */
+  readonly trackPrompt?: (pending: Promise<unknown>) => void;
 }
 
 /** Reads the settings for a single HTTP dispatch, including only a trusted project. */

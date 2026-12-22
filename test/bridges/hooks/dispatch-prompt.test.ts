@@ -75,6 +75,28 @@ function setup(model = piModel(true), all = [model], available = all) {
   return { ...registry, runtime, run };
 }
 
+test("tracks the provider result before it settles", async () => {
+  // arrange
+  const { run, answer } = setup();
+  const tracked: Promise<unknown>[] = [];
+
+  // act
+  const pending = run({
+    ...ENTRY,
+    trackPrompt: (promise) => {
+      tracked.push(promise);
+    },
+  });
+  const started = [...tracked];
+  answer.resolve(reply('{"ok":true}'));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(started, [answer.promise]);
+  assert.deepStrictEqual(tracked, [answer.promise]);
+});
+
 test("denies a tool call from a fenced verdict", async () => {
   // arrange
   const { answer, run, calls } = setup();
@@ -306,6 +328,107 @@ test("rechecks the generation after model lookup", async (t) => {
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.deepStrictEqual(calls, []);
+});
+
+test("skips registry access when live trust denies a cached project grant", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  const reads: string[] = [];
+  const context = {
+    ...ctx,
+    isProjectTrusted: () => false,
+    get modelRegistry() {
+      reads.push("registry");
+      return ctx.modelRegistry;
+    },
+  };
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run({ ...ENTRY, scope: "project" }, context);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(
+    { reads, calls, reports, diagnostics },
+    {
+      reads: [],
+      calls: [],
+      reports: [],
+      diagnostics: [],
+    },
+  );
+});
+
+test("checks live trust again after model lookup", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls } = setup();
+  runtime.recordProjectTrust(ctx.cwd, true);
+  let trusted = true;
+  t.mock.method(ctx.modelRegistry, "getAvailable", () => {
+    trusted = false;
+    return [ctx.model];
+  });
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run(
+    { ...ENTRY, scope: "project" },
+    {
+      ...ctx,
+      isProjectTrusted: () => trusted,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+});
+
+test("discards a pending denial and usage after Pi revokes live project trust", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  let trusted = true;
+
+  // act
+  const pending = run(
+    { ...ENTRY, scope: "project" },
+    {
+      ...ctx,
+      isProjectTrusted: () => trusted,
+    },
+  );
+  trusted = false;
+  answer.resolve(reply(DENY));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("runs a user hook without live project trust", async () => {
+  // arrange
+  const { ctx, run, answer, calls } = setup();
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run(ENTRY, { ...ctx, isProjectTrusted: () => false });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: "secret",
+    fromStderr: true,
+    endsTurn: true,
+  });
+  assert.strictEqual(calls.length, 1);
 });
 
 test("ignores a denial after project trust is revoked", async () => {
