@@ -416,3 +416,111 @@ test("skips an already cancelled check before registering a child", async () => 
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.deepStrictEqual(bus.emitted, []);
 });
+
+test("a completed check above the tool limit has no verdict", async () => {
+  // arrange
+  const { run } = setup({ terminal: { ...DENIAL, usage: { ...USAGE, toolCalls: 51 } } });
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, failed("tool-budget"));
+});
+
+for (const stop of ["caller", "generation", "shutdown"]) {
+  test(`a silent peer cannot hold the event on ${stop} cancellation`, async () => {
+    // arrange
+    const { run, runtime, bus, ctx, state } = setup({ answer: "started" });
+    const caller = new AbortController();
+    const pending = run(ENTRY, { ...ctx, signal: caller.signal });
+
+    // act
+    if (stop === "caller") {
+      caller.abort();
+    } else if (stop === "generation") {
+      runtime.advanceGeneration();
+    } else {
+      runtime.cancelAgentChecks();
+    }
+
+    // assert
+    assert.deepStrictEqual(await pending, { kind: "noop" });
+    assert.strictEqual(bus.disposals(), 1);
+    assert.strictEqual(state.released, 1);
+  });
+}
+
+test("a missing companion never starts an inline fallback", async () => {
+  // arrange
+  const { run, bus, calls } = setup({ owner: "none" });
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(bus.emitted.length, 1);
+});
+
+test("tracks overlapping peer completions separately in reverse order", async () => {
+  // arrange
+  const { run, bus, state } = setup({ answer: "started" });
+  const tracked: Promise<unknown>[] = [];
+  const entry = {
+    ...ENTRY,
+    trackPrompt: (promise: Promise<unknown>) => {
+      tracked.push(promise);
+    },
+  };
+  const first = run(entry);
+  const second = run(entry);
+  const requests = bus.emitted
+    .filter(({ channel }) => channel === REQUEST)
+    .map(({ data }) => (data as { requestId: string }).requestId);
+  assert.ok(requests[0] && requests[1]);
+
+  // act
+  bus.respond(requests[1], DENIAL);
+  bus.respond(requests[0], { ...DENIAL, result: { kind: "structured", value: { ok: true } } });
+
+  // assert
+  assert.deepStrictEqual(await first, { kind: "noop", succeeded: true });
+  assert.deepStrictEqual(await second, BLOCK);
+  assert.strictEqual(new Set(state.acquired).size, 2);
+  assert.strictEqual(new Set(tracked).size, 2);
+  assert.strictEqual(bus.disposals(), 2);
+});
+
+test("a hostile result getter cannot leak the child error", async () => {
+  // arrange
+  const value = {
+    get ok(): never {
+      throw new Error("PRIVATE");
+    },
+  };
+  const { run } = setup({ terminal: { ...DENIAL, result: { kind: "structured", value } } });
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, failed("invalid-fields"));
+});
+
+test("a replaced session during model lookup cannot register a child", async (t) => {
+  // arrange
+  const { run, ctx, runtime, bus } = setup();
+  t.mock.method(ctx.modelRegistry, "getAvailable", () => {
+    runtime.advanceGeneration();
+    return [piModel(true)];
+  });
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(bus.emitted, []);
+});
