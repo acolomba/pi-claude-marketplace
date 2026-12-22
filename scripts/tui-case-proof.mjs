@@ -66,14 +66,32 @@ async function duplicateLock(world) {
 
 async function changeDeclaration(root, text, fault) {
   const [file] = text.match(/claude-plugins(?:\.local)?\.json/u);
-  const config = await json(path.join(root, file));
+  const target = path.join(root, file);
+  const config = await json(target);
+  if (fault === "lost adopted marketplace" || fault === "unexpected enabled field") {
+    assert.deepEqual(config.plugins["app@tools"], {});
+    const changed = structuredClone(config);
+    if (fault === "lost adopted marketplace") {
+      assert.equal(file, "claude-plugins.local.json");
+      assert.ok(config.marketplaces.tools.source);
+      delete changed.marketplaces.tools;
+    } else {
+      assert.equal(file, "claude-plugins.json");
+      changed.plugins["app@tools"].enabled = false;
+    }
+
+    await replace(target, changed);
+    assert.deepEqual(await json(target), changed);
+    return;
+  }
+
   if (fault === "wrong layer") {
     const other =
       file === "claude-plugins.json" ? "claude-plugins.local.json" : "claude-plugins.json";
     await replace(path.join(root, other), config);
   }
 
-  await replace(path.join(root, file), { ...config, plugins: {} });
+  await replace(target, { ...config, plugins: {} });
 }
 
 async function changeRecord(root, fault) {
@@ -240,6 +258,8 @@ async function inject(world, fault, text) {
       return replace(path.join(root, "claude-plugins.json"), {
         plugins: { "unexpected@tools": {} },
       });
+    case "lost adopted marketplace":
+    case "unexpected enabled field":
     case "lost declaration":
     case "wrong layer":
       return changeDeclaration(root, text, fault);
