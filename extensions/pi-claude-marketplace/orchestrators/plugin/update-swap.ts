@@ -1005,9 +1005,9 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  * without an explicit cache+rebuild step the parsed-config cache would still
  * hold the PRE-update hooks config and dispatch would fire the old command
  * paths until `/reload`. Mirrors the install / uninstall pattern inside the
- * existing per-plugin lock: drop the old cache entry, repopulate from the
- * just-staged copy `<hooksDir>/<plugin>/hooks.json` when the new version has
- * hooks (HSRC-05), then rebuild the routing table once.
+ * existing per-plugin lock: remove the old routes before awaiting the
+ * staged copy `<hooksDir>/<plugin>/hooks.json`, then publish the replacement
+ * when the new version has hooks (HSRC-05).
  *
  * Runs on the all-success arm only; an aggregated phase-3 failure leaves the
  * OLD config in place, mirroring the SC#2 compatibility/resolvedSource
@@ -1027,6 +1027,7 @@ async function refreshHooksCacheAfterUpdate(
   const { plugin, marketplace } = args;
   try {
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
+    args.hooksRouting.rebuildRoutingTables();
     if (installable.hooksValue !== undefined) {
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
@@ -1038,9 +1039,8 @@ async function refreshHooksCacheAfterUpdate(
         logPrefix: "update",
         options: resolveOptions(installable.declaredUserConfig),
       });
+      args.hooksRouting.rebuildRoutingTables();
     }
-
-    args.hooksRouting.rebuildRoutingTables();
   } catch (cacheErr) {
     hookDebugLog(
       `update: post-finalize cache/routing mutation failed for ${plugin}@${marketplace}: ${errorMessage(cacheErr)} -- hooks for this plugin remain stale until /reload rebuilds routing from state.json`,

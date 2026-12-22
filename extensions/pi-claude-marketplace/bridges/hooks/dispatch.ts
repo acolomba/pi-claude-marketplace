@@ -272,6 +272,10 @@ function matchingHooks(
 const MAX_CONCURRENT_PROMPTS = 12;
 
 function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
+  if (!promptRegistered(runtime, entry)) {
+    return undefined;
+  }
+
   try {
     if (
       entry.scope === "project" &&
@@ -287,23 +291,23 @@ function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: Extension
   }
 }
 
-// A rebuild keeps each declaration object until its plugin or skill is
-// replaced. An update can also drop the cache entry before it rebuilds.
-function promptRegistration(runtime: HooksRuntime, entry: RoutingEntry) {
+// A captured bucket can outlive its owner. Rebuilds preserve the declaration
+// object of each installed plugin and the start number of each active skill.
+function promptRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
   const { origin } = entry;
   if (origin.kind === "skill") {
-    return () =>
-      Array.from(runtime.skillHookShares.values()).some((share) => share.start === origin.start);
+    return Array.from(runtime.skillHookShares.values()).some(
+      (share) => share.start === origin.start,
+    );
   }
 
-  const owner = Array.from(runtime.parsedConfigEntries()).find(([, plugin]) =>
-    plugin.config[entry.claudeEvent]?.some((group) => group.hooks.includes(entry.handlerDecl)),
+  return Array.from(runtime.parsedConfigEntries().values()).some(
+    (plugin) =>
+      plugin.scope === entry.scope &&
+      plugin.marketplace === entry.marketplace &&
+      plugin.pluginId === entry.pluginId &&
+      plugin.config[entry.claudeEvent]?.some((group) => group.hooks.includes(entry.handlerDecl)),
   );
-  return () =>
-    (owner === undefined || runtime.parsedConfigEntries().get(owner[0]) === owner[1]) &&
-    runtime
-      .getRoutingBucket(entry.claudeEvent)
-      .some((live) => live.handlerDecl === entry.handlerDecl);
 }
 
 // A deadline ends the wait for a verdict, but a provider can ignore abort.
@@ -390,15 +394,13 @@ function eventExecutor(
     }
 
     const reservation = reserve();
-    const registered =
-      reservation instanceof Promise ? promptRegistration(runtime, entry) : undefined;
-    const slot = reservation instanceof Promise ? await reservation : reservation;
+    const queued = reservation instanceof Promise;
+    const slot = queued ? await reservation : reservation;
     try {
       if (
         caller.signal?.aborted ||
         generation !== runtime.currentGeneration() ||
-        registered?.() === false ||
-        (registered && promptCaller(runtime, entry, ctx)?.session !== caller.session)
+        (queued && promptCaller(runtime, entry, ctx)?.session !== caller.session)
       ) {
         return { kind: "noop" };
       }

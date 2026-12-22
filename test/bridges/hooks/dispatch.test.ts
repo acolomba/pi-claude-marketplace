@@ -3715,6 +3715,24 @@ function preToolUseEntries(pluginIds: readonly string[]): RoutingEntry[] {
   );
 }
 
+function setPromptBucket(
+  runtime: HooksRuntime,
+  event: BucketAEvent,
+  entries: RoutingEntry[],
+): void {
+  for (const entry of entries) {
+    if (entry.handlerDecl.type === "prompt") {
+      runtime.setParsedConfig(entry.pluginId, {
+        ...entry,
+        config: { [event]: [{ hooks: [entry.handlerDecl] }] },
+        ifPredicates: new Map(),
+      });
+    }
+  }
+
+  runtime.setRoutingBucket(event, entries);
+}
+
 describe("parallel run and routing-order fold", () => {
   for (const { handlerDecl, name } of [
     { handlerDecl: { type: "command", command: "guard.sh" }, name: "guard.sh" },
@@ -3729,7 +3747,7 @@ describe("parallel run and routing-order fold", () => {
       const generation = runtime.advanceGeneration();
       const [first, second] = preToolUseEntries(["first", "second"]);
       assert.ok(first && second);
-      runtime.setRoutingBucket("PreToolUse", [
+      setPromptBucket(runtime, "PreToolUse", [
         { ...first, handlerDecl },
         { ...second, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
       ]);
@@ -3774,7 +3792,7 @@ describe("parallel run and routing-order fold", () => {
     const generation = runtime.advanceGeneration();
     const [judge, stop] = preToolUseEntries(["judge", "stop"]);
     assert.ok(judge && stop);
-    runtime.setRoutingBucket("PreToolUse", [
+    setPromptBucket(runtime, "PreToolUse", [
       { ...judge, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
       stop,
     ]);
@@ -6371,7 +6389,7 @@ describe("prompt concurrency per event", () => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const runtime = createHooksRuntime();
     const prompts = promptChecks("PreToolUse", 16);
-    runtime.setRoutingBucket("PreToolUse", prompts);
+    setPromptBucket(runtime, "PreToolUse", prompts);
     const { ctx, pi, reports } = createPromptRegistry(piModel(true));
     const requests: ReturnType<typeof deferred<AssistantMessage>>[] = [];
     Object.assign(ctx.modelRegistry, {
@@ -6449,7 +6467,7 @@ describe("prompt concurrency per event", () => {
     // arrange
     const runtime = createHooksRuntime();
     const prompts = promptChecks("PreToolUse", 13);
-    runtime.setRoutingBucket("PreToolUse", prompts);
+    setPromptBucket(runtime, "PreToolUse", prompts);
     const provider = deferred<undefined>();
     const gate = deferred<HookExecResult>();
     const started: string[] = [];
@@ -6487,6 +6505,63 @@ describe("prompt concurrency per event", () => {
     assert.deepStrictEqual(timedOut, names.slice(0, 12));
     assert.deepStrictEqual(settled, names);
     assert.deepStrictEqual(started, names);
+  });
+
+  test("skips an old bucket's thirteen checks when dispatch starts after eviction", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/update");
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: (name) => {
+        const hooks = Array.from({ length: name === "old" ? 13 : 1 }, (_, index) => ({
+          type: "prompt",
+          prompt: `${name}-${index}`,
+        }));
+        return Promise.resolve(JSON.stringify({ hooks: { PreToolUse: [{ hooks }] } }));
+      },
+    });
+    for (const plugin of ["old", "unrelated"]) {
+      await routing.readAndCachePluginHooks({
+        scope: "user",
+        marketplace: "catalog",
+        plugin,
+        resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
+        hooksJsonPath: plugin,
+        cwd: ctx.cwd,
+        logPrefix: "install",
+        options: resolveOptions(undefined),
+      });
+    }
+
+    routing.rebuildRoutingTables();
+    const snapshot = runtime.getRoutingBucket("PreToolUse");
+    const started: string[] = [];
+
+    // act
+    routing.removePluginConfigFromCache("user", "catalog", "old");
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      snapshot,
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      (entry) => {
+        started.push(entry.pluginId);
+        return Promise.resolve({ kind: "block", reason: "checked" });
+      },
+    );
+
+    // assert
+    assert.strictEqual(snapshot.length, 14);
+    assert.deepStrictEqual(started, ["unrelated"]);
+    assert.deepStrictEqual(
+      outcomes.map(({ result }) => result),
+      [
+        ...Array.from({ length: 13 }, () => ({ kind: "noop" })),
+        { kind: "block", reason: "checked" },
+      ],
+    );
   });
 
   for (const change of ["remove", "replace", "update in progress"]) {
@@ -6586,7 +6661,7 @@ describe("prompt concurrency per event", () => {
     // arrange
     const prompts = promptChecks("PreToolUse", 16);
     const runtime = createHooksRuntime();
-    runtime.setRoutingBucket("PreToolUse", prompts);
+    setPromptBucket(runtime, "PreToolUse", prompts);
     const names = prompts.map(({ pluginId }) => pluginId);
     const started: string[] = [];
     const held = createHeldExecutor(started);
@@ -6641,7 +6716,7 @@ describe("prompt concurrency per event", () => {
   test("overlapping calls have independent limits and keep the first denial", async () => {
     // arrange
     const runtime = createHooksRuntime();
-    runtime.setRoutingBucket("PreToolUse", promptChecks("PreToolUse", 14));
+    setPromptBucket(runtime, "PreToolUse", promptChecks("PreToolUse", 14));
     const gate = deferred<undefined>();
     let started = 0;
     const execute: HookExecutor = async (entry) => {
@@ -6680,7 +6755,7 @@ describe("prompt concurrency per event", () => {
     test(`shares twelve slots across ${event} edit pairs`, async () => {
       // arrange
       const runtime = createHooksRuntime();
-      runtime.setRoutingBucket(event, promptChecks(event, 8));
+      setPromptBucket(runtime, event, promptChecks(event, 8));
       const ctx = createExtensionContext("/workspace/edit");
       const gate = deferred<undefined>();
       const started: string[] = [];
@@ -6720,6 +6795,7 @@ describe("prompt concurrency per event", () => {
       ...entry,
       scope: index === 0 ? "user" : "project",
     }));
+    setPromptBucket(runtime, "PreToolUse", entries);
     const started: string[] = [];
 
     // act
@@ -6768,7 +6844,7 @@ describe("prompt concurrency per event", () => {
         ...entry,
         scope: "project" as const,
       }));
-      runtime.setRoutingBucket("PreToolUse", entries);
+      setPromptBucket(runtime, "PreToolUse", entries);
       const gate = deferred<HookExecResult>();
       let started = 0;
       const execute: HookExecutor = () => {
@@ -6815,7 +6891,7 @@ describe("prompt concurrency per event", () => {
     // arrange
     const runtime = createHooksRuntime();
     const entries = promptChecks("PreToolUse", 14);
-    runtime.setRoutingBucket("PreToolUse", entries);
+    setPromptBucket(runtime, "PreToolUse", entries);
     const gate = deferred<HookExecResult>();
     let started = 0;
     const execute: HookExecutor = async (entry) => {
@@ -6864,7 +6940,7 @@ describe("failure notices of a multi-pair edit (D-PG5-12)", () => {
     const generation = runtime.advanceGeneration();
     const [judge, failed, guard] = routedEntries("PreToolUse", ["judge", "failed", "guard"]);
     assert.ok(judge && failed && guard);
-    runtime.setRoutingBucket("PreToolUse", [
+    setPromptBucket(runtime, "PreToolUse", [
       { ...judge, handlerDecl: { type: "prompt", prompt: "private-prompt $ARGUMENTS" } },
       failed,
       guard,

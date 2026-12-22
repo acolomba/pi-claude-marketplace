@@ -2696,12 +2696,18 @@ function promptBoundary(content: string): AgentBeforeSettleEvent {
   };
 }
 
-function promptEntry(lane: StopLane): RoutingEntry {
-  return {
+function registerPrompt(runtime: HooksRuntime, lane: StopLane): RoutingEntry {
+  const entry = {
     ...stopEntry("judge"),
     claudeEvent: lane.event,
     handlerDecl: { type: "prompt", prompt: "Check the result" },
   };
+  runtime.setParsedConfig(entry.pluginId, {
+    ...entry,
+    config: { [lane.event]: [{ hooks: [entry.handlerDecl] }] },
+    ifPredicates: new Map(),
+  });
+  return entry;
 }
 
 for (const lane of [STOP_LANE, CHILD_LANE]) {
@@ -2709,9 +2715,9 @@ for (const lane of [STOP_LANE, CHILD_LANE]) {
     // arrange
     const runtime = createHooksRuntime();
     const generation = runtime.currentGeneration();
-    const { pi } = makePi();
+    const { ctx, pi } = createPromptRegistry(piModel(false));
     const boundary = promptBoundary("private preview");
-    const prompt = promptEntry(lane);
+    const prompt = registerPrompt(runtime, lane);
     const command = { ...stopEntry("command"), claudeEvent: lane.event };
     const http = { ...command, handlerDecl: { type: "http", url: "http://local.test/" } };
     runtime.setRoutingBucket(lane.event, [command, prompt, http]);
@@ -2734,7 +2740,7 @@ for (const lane of [STOP_LANE, CHILD_LANE]) {
       generation,
       pi,
       executor,
-    )(boundary, emptyContext, lane);
+    )(boundary, ctx, lane);
 
     // assert
     assert.strictEqual(result, undefined);
@@ -2783,7 +2789,7 @@ for (const lane of [STOP_LANE, { ...CHILD_LANE, agentId: "session" }] as const) 
       }));
     }
 
-    runtime.setRoutingBucket(lane.event, [promptEntry(lane)]);
+    runtime.setRoutingBucket(lane.event, [registerPrompt(runtime, lane)]);
     const results: unknown[] = [];
     const requests: unknown[] = [];
 
@@ -2838,7 +2844,7 @@ for (const [label, answer, expected] of [
     const runtime = createHooksRuntime();
     const generation = runtime.currentGeneration();
     const { ctx, pi } = scriptedBoundary(answer);
-    runtime.setRoutingBucket("Stop", [promptEntry(STOP_LANE), stopEntry("sibling")]);
+    runtime.setRoutingBucket("Stop", [registerPrompt(runtime, STOP_LANE), stopEntry("sibling")]);
     const executor: HookExecutor = (entry, ...args) =>
       entry.handlerDecl.type === "prompt"
         ? dispatchPromptHook(entry, ...args)
@@ -2864,7 +2870,7 @@ test("shows a safe warning for a malformed answer without continuing Stop", asyn
   const generation = runtime.currentGeneration();
   const { ctx, pi } = scriptedBoundary("private answer");
   const host = makeContext();
-  runtime.setRoutingBucket("Stop", [promptEntry(STOP_LANE)]);
+  runtime.setRoutingBucket("Stop", [registerPrompt(runtime, STOP_LANE)]);
   agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
 
   // act
