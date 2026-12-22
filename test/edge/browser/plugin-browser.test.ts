@@ -1174,6 +1174,97 @@ test("names the only plugin and shows the complete source in Info", async () => 
   assert.ok(info.replaceAll("\n", "").includes(source));
 });
 
+test("pages the entire result and returns to Info on the refreshed disabled plugin", async () => {
+  // arrange
+  const notes = Array.from(
+    { length: 40 },
+    (_, index) => "Skipped dependency-" + String(index) + " (already installed)",
+  );
+  const view = setup(undefined, {
+    perform: () => Promise.resolve(outcome({ notes: [...notes, "⚠ Last warning"], reload: false })),
+    refresh: () => Promise.resolve([market([installed({ status: "disabled" })])]),
+  });
+
+  // act
+  const first = await view.press(enter, enter, enter);
+  const unchanged = view.key(enter);
+  const ignored = view.key("x");
+  const second = view.key(pageDown);
+  const previous = view.key(pageUp);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const last = view.key(end);
+  const top = view.key(home);
+  const restored = view.key(escape);
+  const info = await view.press(enter);
+
+  // assert
+  assert.match(first, /‹ Result\n✓ Installed fmt\./u);
+  assert.equal(first, unchanged);
+  assert.equal(first, ignored);
+  assert.match(second, /⚠ Last warning/u);
+  assert.equal(previous, first);
+  assert.match(last, /⚠ Last warning/u);
+  assert.match(last, /PgUp\/Dn page · Home\/End\nEsc back/u);
+  assert.match(top, /✓ Installed fmt\./u);
+  assert.doesNotMatch(top, /Last warning|Run \/reload/u);
+  assert.match(restored, /◍ disabled[\s\S]*❯ Info/u);
+  assert.match(info, /‹ Info[\s\S]*Status: disabled/u);
+  assert.doesNotMatch(restored + info, /✓ Installed|Last warning/u);
+  assert.deepStrictEqual(
+    view.calls.map((call) => call.action),
+    ["info", "info", "install"],
+  );
+  assert.ok(last.split("\n").every((line) => visibleWidth(line) < 60));
+});
+
+test("keeps an overflowing refusal read-only and restores the install action", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: () =>
+      Promise.resolve(
+        outcome({
+          success: false,
+          text: "Refused. " + "details ".repeat(80) + "Try again.",
+          reload: false,
+        }),
+      ),
+  });
+
+  // act
+  const refusal = await view.press(enter, enter, enter);
+  const afterEnter = view.key(enter);
+  const restored = view.key(escape);
+
+  // assert
+  assert.match(refusal, /‹ Result\n⊘ Refused\.[\s\S]*Try again\./u);
+  assert.equal(afterEnter, refusal);
+  assert.match(restored, /❯ Install/u);
+  assert.doesNotMatch(restored, /Refused|Run \/reload/u);
+});
+
+test("keeps the last warning and the refresh failure on one result page", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: () =>
+      Promise.resolve(outcome({ notes: Array<string>(30).fill("⚠ Read the instructions.") })),
+    refresh: () => Promise.reject(new Error("private")),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const first = await view.press(enter, enter, enter);
+  const last = view.key(end);
+  view.key(escape);
+
+  // assert
+  assert.match(first, /‹ Result\n✓ Installed fmt\./u);
+  assert.match(last, /⚠ Read the instructions\.[\s\S]*Could not refresh[\s\S]*Run \/reload/u);
+  assert.doesNotMatch(last, /private/u);
+  assert.equal(view.exits(), 1);
+});
+
 test("wraps a long result without repeating the success mark", async () => {
   // arrange
   const note = "This plugin needs another step before you can use it.";
