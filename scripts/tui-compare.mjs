@@ -2051,6 +2051,27 @@ if (mode === "--negative") {
     }
   });
 
+  test("scoped marketplace routes require every parent and the original scope", () => {
+    const scoped = cases.filter(({ id }) => id.startsWith("K10-"));
+    assert.deepEqual(
+      scoped.map(({ id }) => id),
+      ["K10-install", "K10-remove", "K10-refuse"],
+    );
+    for (const scenario of scoped) {
+      checkRoute(scenario);
+      const wrong = structuredClone(scenario);
+      wrong.fixture.markets[0].scope = "user";
+      assert.throws(() => checkRoute(wrong), /marketplace fixture/u);
+
+      const missing = structuredClone(scenario);
+      const route = missing.restored ?? missing;
+      route.events.splice(-3, 1);
+      assert.throws(() => checkRoute(missing), /missing transition/u);
+      route.events.splice(-2, 0, { name: "Enter", text: "\r" });
+      assert.throws(() => checkRoute(missing), /marketplace keys/u);
+    }
+  });
+
   test("every visual route has a complete replay matrix", () => {
     for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 9, M: 6 })) {
       for (let number = 1; number <= count; number++) {
