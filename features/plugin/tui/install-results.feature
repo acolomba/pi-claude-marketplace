@@ -569,6 +569,10 @@ Feature: Plugin TUI install results
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
     Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        |
       | app@tools |
@@ -736,6 +740,10 @@ Feature: Plugin TUI install results
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
     Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        |
       | app@tools |
@@ -993,9 +1001,12 @@ Feature: Plugin TUI install results
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
     Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id           |
-      | app@tools    |
       | lib-01@tools |
       | lib-02@tools |
       | lib-03@tools |
@@ -1007,6 +1018,7 @@ Feature: Plugin TUI install results
       | lib-09@tools |
       | lib-10@tools |
       | lib-11@tools |
+      | app@tools    |
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
       | app@tools    | 1.0.0   | true    |
@@ -1036,7 +1048,7 @@ Feature: Plugin TUI install results
       """
       ---
       name: app:helper
-      description: Helps with the task.
+      description: The first agent.
       aliases: pi-claude-marketplace-app-helper
       allowNestedSubagents: true
       systemPromptMode: replace
@@ -1047,13 +1059,13 @@ Feature: Plugin TUI install results
         generatedBy: pi-claude-marketplace
         sourcePlugin: app
         sourceAgent: helper
-        sourcePath: {home}/marketplaces/tools/plugins/app/agents/helper.md
+        sourcePath: {home}/marketplaces/tools/plugins/app/agents/first.md
         droppedFields: []
         droppedTools: []
         warnings: []
       ---
 
-      Help with the task.
+      The first agent.
       """
     Then the browser and typed installations match before and after reload
     When the user quits pi after browsing

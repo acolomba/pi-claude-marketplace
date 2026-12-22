@@ -577,6 +577,26 @@ test("returns to the selected marketplace catalog after installation", async () 
   );
 });
 
+test("appends a new installation after surviving names without reordering the catalog", async () => {
+  // arrange
+  const lib = installed({ name: "lib" });
+  const old = installed({ name: "old" });
+  const view = setup([market([plugin(), lib, old])], {
+    refresh: () => Promise.resolve([market([installed(), lib])]),
+  });
+
+  // act
+  await view.press(right, right, enter, enter, enter, enter, enter);
+  const catalog = view.key(escape);
+  const detail = view.key(escape);
+  const reopened = view.key(enter);
+
+  // assert
+  assert.match(detail, /Installed: +lib, fmt\n/u);
+  assert.match(catalog, /❯ ● fmt \(installed\)[\s\S]*● lib \(installed\)/u);
+  assert.equal(reopened, catalog);
+});
+
 test("drops the catalog when only a like-named marketplace in another scope survives", async () => {
   // arrange
   const user = market([installed({ scope: "user" })], { scope: "user" });
@@ -744,8 +764,7 @@ test("rebinds a retained installation and follows its marketplace through two re
   );
 });
 
-test("ignores a refreshed inspection after Back has opened another record", async () => {
-  // arrange
+async function delayedInstall(notes: readonly string[]) {
   const pending = delayedCommand();
   const lib = plugin({ name: "lib" });
   let refreshing = false;
@@ -754,7 +773,11 @@ test("ignores a refreshed inspection after Back has opened another record", asyn
       refreshing = true;
       return Promise.resolve([market([installed(), lib])]);
     },
-    perform: ({ plugin: name }) => {
+    perform: ({ plugin: name, action }) => {
+      if (action === "install") {
+        return Promise.resolve(outcome({ notes }));
+      }
+
       if (refreshing && name === "fmt") {
         return pending.promise;
       }
@@ -766,21 +789,211 @@ test("ignores a refreshed inspection after Back has opened another record", asyn
       );
     },
   });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const working = await view.press(right, right, enter, enter, enter, enter, enter);
+  assert.match(working, /Working…\nRun \/reload/u);
+  assert.doesNotMatch(working, /Installed fmt|Last warning/u);
+  assert.deepStrictEqual(
+    view.calls.map(({ action, scope }) => [action, scope]),
+    [
+      ["info", "project"],
+      ["info", "project"],
+      ["install", "project"],
+      ["info", "project"],
+    ],
+  );
+  async function finish() {
+    pending.resolve(outcome());
+    await setImmediate();
+  }
+
+  return { view, finish, pending };
+}
+
+const warning = "Running agents requires pi-subagents. Install pi-subagents to use them.";
+
+for (const [timing, before, after] of [
+  ["without navigation", [], []],
+  ["with Down during inspection", [down], []],
+  ["with Down before repaint", [], [down]],
+  ["with repeated keys", [down, up, enter, "\x1b[13;1:3u"], [enter, up]],
+] as const) {
+  test("keeps the two-line install notice " + timing, async () => {
+    // arrange
+    const { view, finish } = await delayedInstall([warning]);
+
+    // act
+    for (const input of before) {
+      view.browser.handleInput(input);
+    }
+
+    await finish();
+    for (const input of after) {
+      view.browser.handleInput(input);
+    }
+
+    const result = view.screen();
+    const next = view.key(up);
+
+    // assert
+    assert.match(result, /● installed[\s\S]*Scope: +project[\s\S]*❯ Info\n✓ Installed fmt\./u);
+    assert.ok(result.replaceAll("\n", " ").includes("✓ Installed fmt. " + warning), result);
+    assert.equal(result.split("Running agents").length, 2);
+    assert.match(next, /❯ Uninstall[\s\S]*Run \/reload/u);
+    assert.doesNotMatch(next, /Installed fmt|pi-subagents/u);
+    assert.equal(view.calls.length, 4);
+  });
+
+  test("keeps the paged install result " + timing, async () => {
+    // arrange
+    const notes = Array.from({ length: 16 }, (_, i) => "Skipped lib-" + String(i + 1));
+    const { view, finish } = await delayedInstall([...notes, "⚠ Last warning"]);
+
+    // act
+    for (const input of before) {
+      view.browser.handleInput(input);
+    }
+
+    await finish();
+    for (const input of after) {
+      view.browser.handleInput(input);
+    }
+
+    const result = view.screen();
+    const last = view.key(end);
+    const restored = view.key(escape);
+
+    // assert
+    assert.match(result, /‹ Result\n✓ Installed fmt\.[^\n]*\nSkipped lib-1\b/u);
+    assert.doesNotMatch(result, /Last warning/u);
+    assert.match(last, /Skipped lib-16[^\n]*\n⚠ Last warning[\s\S]*Run \/reload/u);
+    assert.match(restored, /‹ fmt\n[\s\S]*● installed[\s\S]*Scope: +project[\s\S]*❯ Info/u);
+    assert.doesNotMatch(restored, /Installed fmt|Last warning/u);
+    assert.equal(view.calls.length, 4);
+  });
+}
+
+test("keeps a refusal in the error color until navigation without adding a reload reminder", async () => {
+  // arrange
+  const view = setup(undefined, {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "install"
+          ? outcome({ success: false, reload: false, text: "Refused." })
+          : outcome(),
+      ),
+    theme: {
+      fg: (color, text) => (color === "error" ? "<error>" + text + "</error>" : text),
+      bold: (text) => text,
+      inverse: (text) => text,
+    },
+  });
+  await view.press(enter, enter);
 
   // act
-  const working = await view.press(right, right, enter, enter, enter, enter, enter);
-  const newer = await view.press(escape, down, enter);
-  pending.resolve(outcome());
+  view.browser.handleInput(enter);
   await setImmediate();
-  const settled = view.screen();
-  const catalog = view.key(escape);
+  view.browser.handleInput(down);
+  const first = view.screen();
+  const next = view.key(down);
 
   // assert
-  assert.match(working, /Working…/u);
-  assert.match(newer, /‹ lib/u);
-  assert.equal(settled, newer);
-  assert.match(catalog, /❯ ○ lib \(available\) {2}\[project\]/u);
+  assert.match(first, /❯ Install[\s\S]*<error>⊘ Refused\.<\/error>/u);
+  assert.match(next, /❯ Info/u);
+  assert.doesNotMatch(next, /Refused/u);
+  assert.doesNotMatch(first + next, /reload/u);
 });
+
+test("keeps feedback through undersized frames and a release key", async () => {
+  // arrange
+  const { view, finish } = await delayedInstall([warning]);
+
+  // act
+  view.terminal.columns = 59;
+  await finish();
+  const small = view.key(down);
+  view.terminal.columns = 60;
+  const restored = view.screen();
+  const release = view.key("\x1b[13;1:3u");
+
+  // assert
+  assert.match(small, /Resize/u);
+  assert.match(restored, /❯ Info\n✓ Installed fmt\./u);
+  assert.equal(release, restored);
+});
+
+for (const [reason, complete] of [
+  [
+    "success",
+    (pending: ReturnType<typeof delayedCommand>) => {
+      pending.resolve(outcome());
+    },
+  ],
+  [
+    "failure",
+    (pending: ReturnType<typeof delayedCommand>) => {
+      pending.reject(new Error("old read"));
+    },
+  ],
+] as const) {
+  test("preserves feedback on Back and ignores a superseded inspection " + reason, async () => {
+    // arrange
+    const { view, pending } = await delayedInstall(["⚠ Last warning"]);
+
+    // act
+    const returned = view.key(escape);
+    const newer = await view.press(down, enter);
+    const frames = view.frames();
+    complete(pending);
+    await setImmediate();
+    const settled = view.screen();
+    const paints = view.frames();
+    view.terminal.columns = 100;
+    const catalog = view.key(escape);
+
+    // assert
+    assert.match(returned, /‹ tools \[project\][\s\S]*✓ Installed fmt\. ⚠ Last warning/u);
+    assert.match(newer, /‹ lib/u);
+    assert.doesNotMatch(newer, /Installed fmt|Last warning/u);
+    assert.equal(settled, newer);
+    assert.equal(paints, frames);
+    assert.match(catalog, /❯ ○ lib \(available\) {2}\[project\]/u);
+  });
+}
+
+for (const [reason, exit, exits] of [
+  [
+    "interrupt",
+    (browser: PluginBrowser) => {
+      browser.handleInput("\x03");
+    },
+    1,
+  ],
+  [
+    "disposal",
+    (browser: PluginBrowser) => {
+      browser.dispose();
+    },
+    0,
+  ],
+] as const) {
+  test("ignores a refreshed inspection after " + reason, async () => {
+    // arrange
+    const { view, finish } = await delayedInstall([warning]);
+
+    // act
+    exit(view.browser);
+    const frames = view.frames();
+    await finish();
+
+    // assert
+    assert.equal(view.screen(), "");
+    assert.equal(view.frames(), frames);
+    assert.equal(view.exits(), exits);
+    assert.equal(view.calls.length, 4);
+  });
+}
 
 test("a failed marketplace refresh leaves no stale action on Back", async () => {
   // arrange
