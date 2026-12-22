@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { stripBom } from "../shared/bom.ts";
 
+import { recordAgentHook } from "./components/hooks/pi-subagents-need.ts";
 import { forkFrontmatterOf } from "./fork-plan.ts";
 import { httpHookHosts, type HooksResolution } from "./hooks-resolution.ts";
 import { discoverPluginSkills } from "./skill-discovery.ts";
@@ -63,6 +64,7 @@ export async function resolveSkillHooks(
       continue;
     }
 
+    recordAgentHook(resolution, parsed.value, "skillAgentHook");
     for (const host of httpHookHosts(parsed.value)) {
       hosts.add(host);
     }

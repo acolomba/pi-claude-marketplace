@@ -20,10 +20,11 @@ function hasAgentHook(config: HooksConfig | undefined): boolean {
 export function recordAgentHook(
   resolution: { agentHookFlags?: AgentHookFlags },
   config: HooksConfig | undefined,
+  source: keyof AgentHookFlags = "agentHook",
 ): void {
   if (hasAgentHook(config)) {
     const flags = resolution.agentHookFlags ?? {};
-    resolution.agentHookFlags = { ...flags, agentHook: true };
+    resolution.agentHookFlags = { ...flags, [source]: true };
   }
 }
 

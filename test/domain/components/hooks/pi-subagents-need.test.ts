@@ -10,6 +10,35 @@ const agent = { type: "agent", prompt: "Check the call." };
 const prompt = { type: "prompt", prompt: "Check the call." };
 const http = { type: "http", url: "http://localhost/check" };
 
+test("an eligible skill keeps its own marker when a later skill has no agent hook", () => {
+  // arrange
+  const resolution = {};
+  const first = { PreToolUse: [{ matcher: "Bash", hooks: [agent] }] };
+  const second = { PreToolUse: [{ matcher: "Bash", hooks: [prompt] }] };
+
+  // act
+  recordAgentHook(resolution, first, "skillAgentHook");
+  recordAgentHook(resolution, second, "skillAgentHook");
+
+  // assert
+  assert.deepStrictEqual(resolution, { agentHookFlags: { skillAgentHook: true } });
+});
+
+test("identical plugin and skill checks retain both requirements", () => {
+  // arrange
+  const resolution = {};
+  const config = { PreToolUse: [{ matcher: "Bash", hooks: [prompt, agent] }] };
+
+  // act
+  recordAgentHook(resolution, config);
+  recordAgentHook(resolution, config, "skillAgentHook");
+
+  // assert
+  assert.deepStrictEqual(resolution, {
+    agentHookFlags: { agentHook: true, skillAgentHook: true },
+  });
+});
+
 test("recording a plugin hook preserves the skill requirement", () => {
   // arrange
   const resolution = { agentHookFlags: { skillAgentHook: true } } as const;

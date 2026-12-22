@@ -65,6 +65,32 @@ test("collects only the distinct HTTP hosts of eligible skills and preserves plu
   });
 });
 
+test("excluded and mismatched skill checks leave the plugin requirement intact", async (t) => {
+  // arrange
+  const checks = [{ hooks: [{ type: "agent", prompt: "Check the call." }] }];
+  const plugin = await guardSkill(t, {
+    SessionStart: checks,
+    SubagentStart: checks,
+    SubagentStop: checks,
+    Notification: checks,
+    SessionEnd: checks,
+    Stop: [{ hooks: [{ type: "http", url: "http://localhost:8080/check" }] }],
+  });
+  plugin.resolution.agentHookFlags = { agentHook: true };
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    skillHttpHookHosts: ["localhost:8080"],
+    hookTypeMismatches: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
+  });
+});
+
 test("admits a skill prompt while omitting skipped events and reporting a mismatch", async (t) => {
   // arrange
   const prompt = { type: "prompt", prompt: "Check $ARGUMENTS" };
@@ -178,6 +204,10 @@ for (const { title, hooks } of [
   { title: "an admitted hook", hooks: { PreToolUse: groups } },
   { title: "an event never run from skills", hooks: { SessionStart: groups } },
   { title: "an unknown event", hooks: { NotAnEvent: groups } },
+  {
+    title: "an invalid agent hook",
+    hooks: { PreToolUse: [{ hooks: [{ type: "agent" }] }] },
+  },
   { title: "a non-mapping", hooks: "invalid" },
   { title: "no hooks", hooks: undefined },
 ]) {
