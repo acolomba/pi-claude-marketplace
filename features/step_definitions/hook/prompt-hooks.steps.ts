@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { runCommand } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { sessionFileWithPrompt, sessionsFolder } from "../../lib/saved-sessions.ts";
@@ -104,24 +105,62 @@ async function releaseOne(harness: string, lengths: ReadonlyMap<string, number>)
 // The admission check and turn settlement each have a separate deadline.
 const HELD_TURN_TIMEOUT_MS = 40_000;
 
+async function heldTurn(
+  world: ScenarioWorld,
+  prompt: string,
+  during: (harness: string, lengths: ReadonlyMap<string, number>) => Promise<void>,
+): Promise<void> {
+  const harness = world.profileHarness();
+  const start = await readTurnStart(world.pi, harness);
+  const { response } = await world.pi.request({ type: "prompt", message: prompt });
+  const disposition = promptDisposition(response);
+  try {
+    assert.strictEqual(disposition, "started", JSON.stringify(response));
+    await during(harness, start.lengths);
+  } finally {
+    await sendSignal(harness, "*");
+  }
+
+  world.recordTurn(await finishPromptTurn(world.pi, harness, prompt, disposition, start));
+}
+
 When(
   "the user prompts {string} and releases one of twelve checks before releasing the rest",
   { timeout: HELD_TURN_TIMEOUT_MS },
   async function (this: ScenarioWorld, prompt: string) {
-    const harness = this.profileHarness();
-    const start = await readTurnStart(this.pi, harness);
-    const { response } = await this.pi.request({ type: "prompt", message: prompt });
-    const disposition = promptDisposition(response);
-    try {
-      assert.strictEqual(disposition, "started", JSON.stringify(response));
-      await releaseOne(harness, start.lengths);
-    } finally {
-      await sendSignal(harness, "*");
-    }
-
-    this.recordTurn(await finishPromptTurn(this.pi, harness, prompt, disposition, start));
+    await heldTurn(this, prompt, releaseOne);
   },
 );
+
+When(
+  "the user prompts {string} and runs {string} while the first twelve checks wait",
+  { timeout: HELD_TURN_TIMEOUT_MS },
+  async function (this: ScenarioWorld, prompt: string, command: string) {
+    await heldTurn(this, prompt, async (harness, lengths) => {
+      await waitForLogLines(
+        harness,
+        lengths,
+        (logs) => events(logs).length >= 12,
+        "waiting for twelve checks",
+        10_000,
+      );
+      const result = await runCommand(this.pi, command);
+      assert.strictEqual(result.severity, "info");
+      assert.deepStrictEqual(
+        result.marketplaces.flatMap(({ plugins }) => plugins.map(({ status }) => status)),
+        ["uninstalled"],
+      );
+    });
+  },
+);
+
+Then("only the first twelve prompt checks receive a request", async function (this: ScenarioWorld) {
+  const calls = await readHookModelCalls(this.profileHarness());
+  assert.deepStrictEqual(
+    calls.map(({ model }) => model).sort(),
+    CHECKS.slice(0, 12).map((id) => `faux/${id}`),
+  );
+});
 
 Then(
   "all sixteen checks finish once with at most twelve outstanding",

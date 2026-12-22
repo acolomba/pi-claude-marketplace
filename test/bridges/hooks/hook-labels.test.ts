@@ -379,6 +379,7 @@ describe("hookFailureText", () => {
     ["provider-error", "The model request failed"],
     ["aborted", "The model request was canceled"],
     ["timeout", "The model request timed out"],
+    ["capacity", "Previous model requests are still running"],
     ["missing-text", "The model returned no text"],
     ["incomplete-text", "The model returned an incomplete answer"],
     ["invalid-json", "The answer was not valid JSON"],

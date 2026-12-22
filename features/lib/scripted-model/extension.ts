@@ -419,8 +419,8 @@ function fauxModels(harness: string): FauxModels | undefined {
 }
 
 // A checkpoint lets already admitted players enter before the scenario counts
-// them. Each reply waits only for its own release or the cleanup signal.
-async function holdReply(harness: string, model: string, signal?: AbortSignal): Promise<void> {
+// them. A held provider ignores abort until its release or the cleanup signal.
+async function holdReply(harness: string, model: string): Promise<void> {
   function record(event: string): void {
     appendFileSync(path.join(harness, HOOK_EVENTS), `${JSON.stringify([event, model])}\n`);
   }
@@ -431,7 +431,6 @@ async function holdReply(harness: string, model: string, signal?: AbortSignal): 
       harness,
       new Map(),
       (lines) => {
-        signal?.throwIfAborted();
         return (
           lines
             .get(HOOK_SIGNALS)
@@ -446,12 +445,11 @@ async function holdReply(harness: string, model: string, signal?: AbortSignal): 
 
   record("start");
   if (await instruction(true)) {
-    await setImmediate(undefined, { signal });
+    await setImmediate();
     record("check");
     await instruction(false);
   }
 
-  signal?.throwIfAborted();
   record("return");
 }
 
@@ -490,7 +488,7 @@ async function playNextStep(
 
   if ("reply" in step) {
     if (step.hold) {
-      await holdReply(harness, model, signal);
+      await holdReply(harness, model);
     }
 
     const message = fauxAssistantMessage([fauxText(step.reply)], {

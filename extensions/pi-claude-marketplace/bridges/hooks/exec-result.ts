@@ -72,6 +72,7 @@ export type PromptFailureCause =
   | "provider-error"
   | "aborted"
   | "timeout"
+  | "capacity"
   | "missing-text"
   | "incomplete-text"
   | "invalid-json"

@@ -80,6 +80,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 
+import { promptFailure } from "./dispatch-prompt.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -270,6 +271,103 @@ function matchingHooks(
 
 const MAX_CONCURRENT_PROMPTS = 12;
 
+function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
+  try {
+    if (
+      entry.scope === "project" &&
+      (!runtime.isProjectTrusted(ctx.cwd) || !ctx.isProjectTrusted())
+    ) {
+      return undefined;
+    }
+
+    return { signal: ctx.signal, session: ctx.sessionManager.getSessionId() };
+  } catch {
+    // Pi invalidates context getters on reload.
+    return undefined;
+  }
+}
+
+// A rebuild keeps each declaration object until its plugin or skill is
+// replaced. An update can also drop the cache entry before it rebuilds.
+function promptRegistration(runtime: HooksRuntime, entry: RoutingEntry) {
+  const { origin } = entry;
+  if (origin.kind === "skill") {
+    return () =>
+      Array.from(runtime.skillHookShares.values()).some((share) => share.start === origin.start);
+  }
+
+  const owner = Array.from(runtime.parsedConfigEntries()).find(([, plugin]) =>
+    plugin.config[entry.claudeEvent]?.some((group) => group.hooks.includes(entry.handlerDecl)),
+  );
+  return () =>
+    (owner === undefined || runtime.parsedConfigEntries().get(owner[0]) === owner[1]) &&
+    runtime
+      .getRoutingBucket(entry.claudeEvent)
+      .some((live) => live.handlerDecl === entry.handlerDecl);
+}
+
+// A deadline ends the wait for a verdict, but a provider can ignore abort.
+// Hold its slot until the request settles. Once every slot is overdue there
+// is no deadline left to wake the queue, so finish the waiters without a call.
+function promptSlots() {
+  const waiting: ((slot: ReturnType<typeof admitted> | undefined) => void)[] = [];
+  let running = 0;
+  let overdue = 0;
+
+  function release() {
+    const next = waiting.shift();
+    if (next === undefined) {
+      running--;
+    } else {
+      next(admitted());
+    }
+  }
+
+  function admitted() {
+    let pending = false;
+    let finished = false;
+    function settled() {
+      pending = false;
+      if (finished) {
+        overdue--;
+        release();
+      }
+    }
+
+    return {
+      trackPrompt: (request: Promise<unknown>) => {
+        pending = true;
+        void request.then(settled, settled);
+      },
+      finish() {
+        finished = true;
+        if (!pending) {
+          release();
+          return;
+        }
+
+        overdue++;
+        if (overdue === MAX_CONCURRENT_PROMPTS) {
+          for (const wake of waiting.splice(0)) {
+            wake(undefined);
+          }
+        }
+      },
+    };
+  }
+
+  return function reserve() {
+    if (running < MAX_CONCURRENT_PROMPTS) {
+      running++;
+      return admitted();
+    }
+
+    return new Promise<ReturnType<typeof admitted> | undefined>((resolve) => {
+      waiting.push(resolve);
+    });
+  };
+}
+
 // Every pair of a native edit shares the dispatch's HTTP policy and prompt slots.
 function eventExecutor(
   executor: HookExecutor,
@@ -278,8 +376,7 @@ function eventExecutor(
   pi: ExtensionAPI | undefined,
 ) {
   const generation = runtime.currentGeneration();
-  const waiting: (() => void)[] = [];
-  let running = 0;
+  const reserve = promptSlots();
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
     pending ??= readHttpPolicy(runtime, ctx.cwd);
@@ -287,33 +384,32 @@ function eventExecutor(
   }
 
   async function runPrompt(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
-    const { signal } = ctx;
-    if (running === MAX_CONCURRENT_PROMPTS) {
-      await new Promise<void>((resolve) => {
-        waiting.push(resolve);
-      });
-    } else {
-      running++;
+    const caller = promptCaller(runtime, entry, ctx);
+    if (!caller) {
+      return { kind: "noop" };
     }
 
+    const reservation = reserve();
+    const registered =
+      reservation instanceof Promise ? promptRegistration(runtime, entry) : undefined;
+    const slot = reservation instanceof Promise ? await reservation : reservation;
     try {
       if (
-        signal?.aborted ||
+        caller.signal?.aborted ||
         generation !== runtime.currentGeneration() ||
-        (entry.scope === "project" && !runtime.isProjectTrusted(ctx.cwd))
+        registered?.() === false ||
+        (registered && promptCaller(runtime, entry, ctx)?.session !== caller.session)
       ) {
         return { kind: "noop" };
       }
 
-      return await executor(entry, event, ctx, pi, runtime);
-    } finally {
-      // Hand the slot directly to the oldest waiter, even on rejection.
-      const next = waiting.shift();
-      if (next === undefined) {
-        running--;
-      } else {
-        next();
+      if (!slot) {
+        return promptFailure(entry, "capacity");
       }
+
+      return await executor({ ...entry, trackPrompt: slot.trackPrompt }, event, ctx, pi, runtime);
+    } finally {
+      slot?.finish();
     }
   }
 

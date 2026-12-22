@@ -58,6 +58,9 @@ function failure(entry: HookInvocation, cause: PromptFailureCause): HookExecResu
   return { kind: "noop", failure: { kind: "prompt", cause } };
 }
 
+/** The dispatch queue reports the same safe failures as a running hook. */
+export { failure as promptFailure };
+
 function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
   if (verdict.kind === "no-verdict") {
     return failure(entry, verdict.cause);
