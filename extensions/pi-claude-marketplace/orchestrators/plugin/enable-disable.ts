@@ -537,6 +537,7 @@ async function materializeEnableRoot(
       summary.stagedAgentNames.length,
       summary.hookEntries,
       summary.forkCount,
+      summary,
     ) && {
       stagedAgents: true,
     }),
@@ -1129,6 +1130,7 @@ function buildEnableCascadeMemberPhase(
             summary.stagedAgentNames.length,
             summary.hookEntries,
             summary.forkCount,
+            summary,
           ),
           ...stagedMcpSignal(summary.resolved),
         }),

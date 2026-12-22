@@ -5346,6 +5346,82 @@ for (const { label, matcher, notification } of [
   });
 }
 
+for (const { source, flags, piSubagentsLoaded } of [
+  { source: "a plugin hook", flags: { agentHook: true }, piSubagentsLoaded: false },
+  { source: "a skill hook", flags: { skillAgentHook: true }, piSubagentsLoaded: false },
+  {
+    source: "both agent hook sources",
+    flags: { agentHook: true, skillAgentHook: true },
+    piSubagentsLoaded: false,
+  },
+  { source: "a plugin hook", flags: { agentHook: true }, piSubagentsLoaded: true },
+] as const) {
+  test(`reports the install of ${source} with pi-subagents ${piSubagentsLoaded ? "loaded" : "unloaded"}`, async () => {
+    await withHermeticHome(async ({ installPlugin, transactionControl, root }) => {
+      // arrange
+      const cwd = await mkdtemp(path.join(root, "install-agent-hooks-"));
+      await seedPathMarketplaceWithPlugin({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "hello",
+        skills: [{ sourceName: "tool" }],
+      });
+      transactionControl.runPhases = <C>(phases: readonly Phase<C>[], context: C) => {
+        if (typeof context === "object" && context !== null && "resolved" in context) {
+          assert.ok(typeof context.resolved === "object" && context.resolved !== null);
+          Object.assign(
+            context.resolved,
+            flags,
+            "agentHook" in flags
+              ? {
+                  hooksValue: {
+                    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check" }] }],
+                  },
+                }
+              : {},
+          );
+        }
+
+        return runPhases(phases, context);
+      };
+
+      const { ctx, run, notifications } = makeCtx({ piSubagentsLoaded });
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        status: "installed",
+        version: "0.0.1",
+        resourcesChanged: true,
+        declaresAgents: true,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      });
+      assert.deepStrictEqual(notifications, [
+        piSubagentsLoaded
+          ? {
+              message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes",
+            }
+          : {
+              message:
+                "A plugin operation needs attention.\n\n● mp [project]\n  ● hello v0.0.1 (installed) {requires pi-subagents}\n\n/reload to pick up changes",
+              severity: "warning",
+            },
+      ]);
+    });
+  });
+}
+
 test("D-RG6-07: an install whose command forks carries the {requires pi-subagents} marker", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-fork-need-"));
