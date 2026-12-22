@@ -90,7 +90,10 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
+import {
+  type AgentHookFlags,
+  needsPiSubagents,
+} from "../../domain/components/hooks/pi-subagents-need.ts";
 import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
@@ -843,6 +846,22 @@ async function markUpdateInProgress(
 /** The persisted per-plugin install record the finalize window mutates. */
 type PluginStateRecord = PluginPreflight["record"];
 
+/** A successful bridge replaces only its own requirement, including on removal. */
+function replaceAgentHook(
+  record: PluginStateRecord,
+  source: keyof AgentHookFlags,
+  installable: MaterializablePlugin,
+  stagedCount: number,
+): void {
+  if (installable[source] === true && stagedCount > 0) {
+    record[source] = true;
+  } else if (source === "agentHook") {
+    delete record.agentHook;
+  } else {
+    delete record.skillAgentHook;
+  }
+}
+
 /** D-RG6-07: how many staged skills and commands of the new staging fork. */
 function stagedForkCount(handles: Pick<PrepHandles, "skills" | "commands">): number {
   return (handles.skills.result.forkCount ?? 0) + (handles.commands.result.forkCount ?? 0);
@@ -890,6 +909,7 @@ function applyPerBridgeResources(
 
   if (!failedPhases.has("skills")) {
     sRecord.resources.skills = handles.skills.result.recorded.map((r) => r.generatedName);
+    replaceAgentHook(sRecord, "skillAgentHook", installable, sRecord.resources.skills.length);
   }
 
   if (!failedPhases.has("commands")) {
@@ -924,6 +944,7 @@ function applyPerBridgeResources(
   if (hookEntries !== undefined) {
     sRecord.resources.hooks = installable.hooksValue === undefined ? [] : [plugin];
     sRecord.hookEntries = [...hookEntries];
+    replaceAgentHook(sRecord, "agentHook", installable, hookEntries.length);
   }
 
   // CR-03: the ONE arm whose failure branch is not a no-op, and the narrow half
@@ -1066,10 +1087,10 @@ async function refreshHooksCacheAfterUpdate(
  *    independent per-bridge gate is the load-bearing structural contract.
  *
  *    Bridge -> schema-field mapping (locked, per TR-03):
- *      skills    -> resources.skills
+ *      skills    -> resources.skills, skillAgentHook
  *      commands  -> resources.prompts   (asymmetric, schema-locked)
  *      agents    -> resources.agents
- *      hooks     -> resources.hooks, hookEntries
+ *      hooks     -> resources.hooks, hookEntries, agentHook
  *      mcp       -> resources.mcpServers
  *      workflows -> resources.workflows (keyed on the commit's own verdict)
  *
@@ -1094,12 +1115,12 @@ async function finalizeUpdateRecord(
   phase3aFailures: readonly Phase3Failure[],
   hookEntries: readonly HookSummaryEntry[] | undefined,
   workflows: WorkflowsCommitReport,
-): Promise<void> {
+): Promise<PluginStateRecord> {
   const { plugin, marketplace, locations } = args;
   const { installable } = preflight;
   const allSucceeded = phase3aFailures.length === 0;
 
-  await withStateGuard(
+  const committed = await withStateGuard(
     locations,
     (s) => {
       const sMp = ownValue(s.marketplaces, marketplace);
@@ -1140,6 +1161,7 @@ async function finalizeUpdateRecord(
       // D-PL7-08: a run that read the record during this run's window checks
       // ST-9 against this stamp, so it must differ from the mark's stamp.
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
+      return sRecord;
     },
     args.stateTransaction,
   );
@@ -1149,6 +1171,8 @@ async function finalizeUpdateRecord(
   if (allSucceeded) {
     await refreshHooksCacheAfterUpdate(args, installable);
   }
+
+  return committed;
 }
 
 /**
@@ -1444,6 +1468,7 @@ function composePhase3FailureOutcome(
   move: RevisionMove,
   mcpConfigNotices: readonly McpConfigNotice[],
   stagingWarnings: readonly StagingWarning[],
+  declaresAgents: boolean,
 ): UpdatePhase3FailedOutcome {
   const { plugin, marketplace } = args;
   // D-18-10: running `reinstall` again repairs a partial replace for either
@@ -1487,9 +1512,8 @@ function composePhase3FailureOutcome(
       msg: f.msg,
       ...(f.cleanupFailures !== undefined && { cleanupFailures: f.cleanupFailures }),
     })),
-    // declaresAgents / declaresMcp / declaresWorkflows are required; a
-    // `(failed)` row renders no soft-dep marker, so each is `false`.
-    declaresAgents: false,
+    // A failed row hides markers even when the saved files require pi-subagents.
+    declaresAgents,
     declaresMcp: false,
     declaresWorkflows: false,
     // NREG-01: absent when the MCP commit threw or reported nothing.
@@ -1636,8 +1660,9 @@ export async function swapPluginUpdate(
   // `msg` field carries the explicit `state finalize failed:` text so
   // operator diagnostics see the truthful cause. A dedicated
   // `phase: "finalize"` Phase3Failure member is deferred.
+  let effectiveRecord = preflight.record;
   try {
-    await finalizeUpdateRecord(
+    effectiveRecord = await finalizeUpdateRecord(
       args,
       preflight,
       handles,
@@ -1655,6 +1680,12 @@ export async function swapPluginUpdate(
 
   // ─── Phase 3b: aggregate error path with recovery hint, OR success ────────
 
+  const declaresAgents = needsPiSubagents(
+    effectiveRecord.resources.agents.length,
+    effectiveRecord.hookEntries,
+    effectiveRecord.forkCount ?? 0,
+    effectiveRecord,
+  );
   if (hasUpdatePhase3Failures(phase3aFailures)) {
     return composePhase3FailureOutcome(
       args,
@@ -1662,6 +1693,7 @@ export async function swapPluginUpdate(
       preflightMove(preflight),
       mcpConfigNotices,
       collectUpdateWarnings(handles),
+      declaresAgents,
     );
   }
 
@@ -1733,11 +1765,7 @@ export async function swapPluginUpdate(
     ...preflightMove(preflight),
     stagedAgentNames,
     stagedMcpServerNames,
-    declaresAgents: needsPiSubagents(
-      stagedAgentNames.length,
-      hookEntries,
-      stagedForkCount(handles),
-    ),
+    declaresAgents,
     declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers)),
     // D-10-17a: forwarded from the preflight by a plain assignment, never a
     // conditional spread -- the member is required, so its ABSENCE is

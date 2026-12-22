@@ -1034,6 +1034,133 @@ function skillsLedgerOptions(cwd: string): InstallLedgerOptions {
   };
 }
 
+function withResolvedHooks(
+  hooks: Pick<InstallLedgerSummary["resolved"], "agentHook" | "skillAgentHook" | "hooksValue">,
+): InstallLedgerTransaction {
+  return {
+    runPhases: <C>(phases: readonly Phase<C>[], ctx: C) => {
+      assert.ok(typeof ctx === "object" && ctx !== null && "resolved" in ctx);
+      assert.ok(typeof ctx.resolved === "object" && ctx.resolved !== null);
+      Object.assign(ctx.resolved, hooks);
+      return runPhases(phases, ctx);
+    },
+  };
+}
+
+function pluginAgentHook() {
+  return {
+    agentHook: true as const,
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check the call." }] }],
+    },
+  };
+}
+
+for (const { name, hooks, skills, pluginHook, skillHook } of [
+  {
+    name: "a plugin hook",
+    hooks: pluginAgentHook(),
+    skills: [],
+    pluginHook: true,
+    skillHook: false,
+  },
+  {
+    name: "a skill hook",
+    hooks: { skillAgentHook: true },
+    skills: ["scan"],
+    pluginHook: false,
+    skillHook: true,
+  },
+  {
+    name: "both hook sources",
+    hooks: { ...pluginAgentHook(), skillAgentHook: true },
+    skills: ["scan"],
+    pluginHook: true,
+    skillHook: true,
+  },
+  {
+    name: "neither source when staging is empty",
+    hooks: { agentHook: true, skillAgentHook: true },
+    skills: [],
+    pluginHook: false,
+    skillHook: false,
+  },
+] as const) {
+  test(`records the agent requirement for ${name}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-agent-hooks-");
+    const seeded = await seedPlugin(environment.cwd, { components: { skills } });
+
+    // act
+    const ledger = await runInstallLedger(
+      seeded.state,
+      locationsFor("project", environment.cwd),
+      skillsLedgerOptions(environment.cwd),
+      undefined,
+      withResolvedHooks(hooks),
+    );
+
+    // assert
+    assert.strictEqual(ledger.kind, "installed");
+    const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(record !== undefined);
+    for (const inventory of [record, ledger.summary]) {
+      assert.strictEqual(Object.hasOwn(inventory, "agentHook"), pluginHook);
+      assert.strictEqual(Object.hasOwn(inventory, "skillAgentHook"), skillHook);
+      assert.strictEqual(inventory.agentHook, pluginHook ? true : undefined);
+      assert.strictEqual(inventory.skillAgentHook, skillHook ? true : undefined);
+      assert.deepStrictEqual(
+        inventory.hookEntries,
+        pluginHook ? [{ event: "PreToolUse", matcher: "Bash" }] : [],
+      );
+    }
+
+    assert.strictEqual(Object.hasOwn(record, "forkCount"), false);
+    assert.strictEqual(ledger.summary.forkCount, 0);
+    assert.deepStrictEqual(installedPluginOutcome(ledger.summary, [], false), {
+      status: "installed",
+      version: "0.0.1",
+      declaresAgents: pluginHook || skillHook,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      resourcesChanged: skills.length > 0,
+    });
+  });
+}
+
+test("a failed install commit leaves the old record without either agent requirement", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-agent-hooks-rollback-");
+  const seeded = await seedPlugin(environment.cwd, {
+    preinstalled: true,
+    components: { skills: ["scan"] },
+  });
+  const plugins = seeded.state.marketplaces.marketplace?.plugins;
+  assert.ok(plugins !== undefined);
+  const previous = structuredClone(plugins);
+  Object.freeze(plugins);
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const install = runInstallLedger(
+    seeded.state,
+    locations,
+    { ...skillsLedgerOptions(environment.cwd), allowExistingRecord: true },
+    undefined,
+    withResolvedHooks({ ...pluginAgentHook(), skillAgentHook: true }),
+  );
+
+  // assert
+  await assert.rejects(install, /Cannot redefine property: empty/);
+  assert.deepStrictEqual(plugins, previous);
+  await assert.rejects(readFile(path.join(locations.skillsTargetDir, "empty-scan", "SKILL.md")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(readFile(path.join(locations.hooksDir, "empty", "hooks.json")), {
+    code: "ENOENT",
+  });
+});
+
 test("D-RG6-07: an install sums the fork counts of its skills and commands into the summary and the record", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-fork-count-");

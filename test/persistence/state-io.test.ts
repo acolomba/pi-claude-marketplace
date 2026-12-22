@@ -671,6 +671,10 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },
+  { name: "a false plugin agent hook flag", extra: { agentHook: false }, accepted: false },
+  { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
+  { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },
+  { name: "a string skill agent hook flag", extra: { skillAgentHook: "true" }, accepted: false },
 ]) {
   test(`validates ${name}`, async (t) => {
     // arrange
@@ -688,6 +692,37 @@ for (const { name, extra, accepted } of [
 
     // assert
     assert.strictEqual(loaded, accepted);
+  });
+}
+
+for (const { name, flags } of [
+  { name: "neither source", flags: {} },
+  { name: "only plugin hooks", flags: { agentHook: true } },
+  { name: "only skill hooks", flags: { skillAgentHook: true } },
+  { name: "both sources", flags: { agentHook: true, skillAgentHook: true } },
+]) {
+  test(`round-trips agent hook requirements for ${name} without rewriting on read`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-agent-hooks-");
+    const statePath = path.join(extensionRoot, "state.json");
+    const storedState = storedStateWithPluginKeys({
+      hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+      ...flags,
+    });
+    const storedBytes = JSON.stringify(storedState);
+    await writeFile(statePath, storedBytes);
+
+    // act
+    const loadedState = await loadState(extensionRoot);
+    const retainedBytes = await readFile(statePath, "utf8");
+    await saveState(extensionRoot, loadedState);
+    const savedState = await loadState(extensionRoot);
+
+    // assert
+    assert.strictEqual(STATE_SCHEMA_VERSION, 4);
+    assert.strictEqual(retainedBytes, storedBytes);
+    assert.deepStrictEqual(loadedState, storedState);
+    assert.deepStrictEqual(savedState, storedState);
   });
 }
 
