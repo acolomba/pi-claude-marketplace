@@ -779,6 +779,7 @@ function stageCatalog(frame, context, changes) {
       "C1",
       "C3",
       "K10-install",
+      "K10-reopen",
       "K10-remove",
       "K10-refuse-restored",
       "R14-control",
@@ -793,6 +794,8 @@ function stageCatalog(frame, context, changes) {
   for (const [line, row] of frame.rows.entries()) {
     if (
       (/^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) ||
+        (context.id === "K10-reopen" &&
+          /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(rowText(row))) ||
         (context.id === "R14-long" &&
           /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(rowText(row)))) &&
       context.phase < 4
@@ -1485,6 +1488,7 @@ const lengths = {
   K8: 5,
   K9: 10,
   "K10-install": 13,
+  "K10-reopen": 17,
   "K10-remove": 16,
   "K10-refuse": 8,
   M1: 8,
@@ -1637,7 +1641,7 @@ function checkInspectionRoute(id, events, fixture) {
 }
 
 function checkMarketplaceRoute({ id, events, fixture, restored }) {
-  const installed = id === "K10-remove" || id === "K10-refuse-restored";
+  const installed = id === "K10-remove" || id === "K10-refuse-restored" || id === "K10-reopen";
   assert.deepEqual(
     fixture,
     {
@@ -1651,7 +1655,15 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
         { name: "lint", market: "extras", version: "2.0.0" },
       ],
       installations: installed
-        ? [{ name: "app", market: "tools", scope: "project", local: false, enabled: true }]
+        ? [
+            {
+              name: id === "K10-reopen" ? "lib" : "app",
+              market: "tools",
+              scope: "project",
+              local: false,
+              enabled: true,
+            },
+          ]
         : [],
       declarations: [],
     },
@@ -1659,6 +1671,7 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
   );
   const suffix = {
     "K10-install": "Enter Enter Back Back Back Editor",
+    "K10-reopen": "Enter Enter Back Back Back Enter Enter Back Back Editor",
     "K10-remove": "End Up Enter Enter Right Enter Back Back Editor",
     "K10-refuse": "Enter",
     "K10-refuse-restored": "Back Back Back Editor",
@@ -2394,7 +2407,7 @@ if (mode === "--negative") {
     const scoped = cases.filter(({ id }) => id.startsWith("K10-"));
     assert.deepEqual(
       scoped.map(({ id }) => id),
-      ["K10-install", "K10-remove", "K10-refuse"],
+      ["K10-install", "K10-reopen", "K10-remove", "K10-refuse"],
     );
     for (const scenario of scoped) {
       checkRoute(scenario);

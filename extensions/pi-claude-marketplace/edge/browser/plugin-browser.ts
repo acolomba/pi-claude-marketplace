@@ -317,17 +317,23 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   };
 }
 
-// Preserve installation order on Back without moving any catalog rows.
+// Reconcile the summary independently of the catalog's alphabetical order.
 function marketPage(market: MarketplaceEntry, previous: readonly string[] = []): MarketPage {
   const additions = new Set(market.plugins.filter((p) => p.installed).map((p) => p.name));
   const retained = previous.filter((name) => additions.delete(name));
   return { kind: "market", market, installed: [...retained, ...additions] };
 }
 
-function sortedMarkets(markets: readonly MarketplaceEntry[]) {
-  return [...markets].sort(
+function marketKey(market: MarketplaceEntry) {
+  return market.scope + ":" + market.name;
+}
+
+function marketPages(markets: readonly MarketplaceEntry[], previous: readonly MarketPage[] = []) {
+  const installed = new Map(previous.map((page) => [marketKey(page.market), page.installed]));
+  const sorted = [...markets].sort(
     (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
   );
+  return sorted.map((market) => marketPage(market, installed.get(marketKey(market))));
 }
 
 function restoreSelection<T>(
@@ -350,6 +356,7 @@ export class PluginBrowser {
   readonly capturesViewportInput = true;
   private readonly options: PluginBrowserOptions;
   private markets: readonly MarketplaceEntry[];
+  private pages: readonly MarketPage[];
   private position = newPosition({ kind: "root" });
   private readonly stack: Position[] = [];
   private tab = 0;
@@ -371,6 +378,7 @@ export class PluginBrowser {
   constructor(options: PluginBrowserOptions) {
     this.options = options;
     this.markets = options.marketplaces;
+    this.pages = marketPages(this.markets);
   }
   invalidate(): void {
     // No cached lines. Pi supplies the current dimensions on its next render.
@@ -460,11 +468,11 @@ export class PluginBrowser {
       return currentRows(this.markets, this.tab === 1).map((p) => this.pluginItem(p));
     }
 
-    return sortedMarkets(this.markets).map((market) => ({
-      label: clean(market.name) + " [" + market.scope + "]",
-      description: clean(marketplaceDescription(market)),
+    return this.pages.map((page) => ({
+      label: clean(page.market.name) + " [" + page.market.scope + "]",
+      description: clean(marketplaceDescription(page.market)),
       run: () => {
-        this.push(marketPage(market));
+        this.push(page);
       },
     }));
   }
@@ -762,6 +770,7 @@ export class PluginBrowser {
       }
 
       this.markets = [];
+      this.pages = [];
       this.stack.length = 0;
       this.position = newPosition({
         kind: "document",
@@ -788,17 +797,16 @@ export class PluginBrowser {
     }
 
     const previous = catalog.page.market;
-    const markets = sortedMarkets(this.markets);
-    const market = restoreSelection(
+    const page = restoreSelection(
       root,
-      markets,
-      (m) => m.name === previous.name && m.scope === previous.scope,
+      this.pages,
+      ({ market }) => marketKey(market) === marketKey(previous),
     );
-    if (!market) {
+    if (!page) {
       return false;
     }
 
-    const page = marketPage(market, catalog.page.installed);
+    const { market } = page;
     this.push(page);
     this.push({ ...page, kind: "catalog" }, catalog.cursor);
     this.position.offset = catalog.offset;
@@ -823,6 +831,7 @@ export class PluginBrowser {
     const old = this.markets;
     this.items = [];
     this.markets = markets;
+    this.pages = marketPages(markets, this.pages);
     this.stack.length = 0;
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog, old) || previous?.page.kind !== "detail") {

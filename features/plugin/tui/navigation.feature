@@ -147,6 +147,192 @@ Feature: Plugin TUI navigation
       | app@tools |
     Then the browser and typed installations match before and after reload
 
+  Scenario: Installing from a marketplace keeps installation order after reopening
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | lint | 2.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      ○ lint (available)  @extras  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● lib (installed)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ extras [user]
+      1 available -- {home}/marketplaces/extras
+      tools [project]
+      2 available • 1 installed -- {home}/marketplaces/tools
+      1\u20132 of 2
+      """
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      extras [user]
+      1 available -- {home}/marketplaces/extras
+      ❯ tools [project]
+      2 available • 1 installed -- {home}/marketplaces/tools
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ○ app (available)  [project]
+      ● lib (installed)  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app.
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ● app (installed)  [project]
+      ● lib (installed)  [project]
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib, app
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      extras [user]
+      1 available -- {home}/marketplaces/extras
+      ❯ tools [project]
+      2 available • 2 installed -- {home}/marketplaces/tools
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib, app
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      Run /reload after closing.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ● app (installed)  [project]
+      ● lib (installed)  [project]
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib, app
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      extras [user]
+      1 available -- {home}/marketplaces/extras
+      ❯ tools [project]
+      2 available • 2 installed -- {home}/marketplaces/tools
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | lib@tools |
+      | app@tools |
+    Then the browser and typed installations match before and after reload
+
   Scenario: Removing from a marketplace returns to that catalog
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

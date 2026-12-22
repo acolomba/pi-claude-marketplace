@@ -572,6 +572,11 @@ cases.push(
   ),
   route("K10-install", scopedCatalog, scopedDetail + " Enter Enter Back Back Back Exit"),
   route(
+    "K10-reopen",
+    catalog(scopedMarkets, scopedOffers, [held(project, false, lib)]),
+    scopedDetail + " Enter Enter Back Back Back Enter Enter Back Back Exit",
+  ),
+  route(
     "K10-remove",
     scopedInstalled,
     scopedDetail + " End Up Enter Enter Right Enter Back Back Exit",
@@ -1207,6 +1212,11 @@ const branches = [
     "navigation",
     "Installing from a marketplace preserves every parent page",
     [["K10-install", [], 29, "lost focus"]],
+  ],
+  [
+    "navigation",
+    "Installing from a marketplace keeps installation order after reopening",
+    [["K10-reopen", [], 36, "sorted installations"]],
   ],
   [
     "navigation",

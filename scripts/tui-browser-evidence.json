@@ -93,6 +93,7 @@
   ["M5-form-false","adapter","a42f6faf0d8dab035d6308571171198f541d0f959814f0a95cbc5fb4ce0f28f4",23,"only the project \"Local\" declaration of \"app@tools\" changes to true","wrong plugin key","plugin/picker.steps.ts:669",31],
   ["M5-form-absent","adapter","0d245673a01f5d2c9e6e7cb2716c088f1eefda0dfa98ebf83aa951c881d8cae7",18,"the plugin browser shows these rows:","wrong configuration","plugin/picker.steps.ts:353",31],
   ["K10-install","adapter","20115894308092b3916fe7eac3d1baeb6df65990f8f7b112421ffc4c1f38f05b",29,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:353",40],
+  ["K10-reopen","adapter","69754593b2be6db89f2bbf6106b429b0b86344643c9c99303bb55b646a90b6fb",36,"the plugin browser shows these rows:","sorted installations","plugin/picker.steps.ts:364",49],
   ["K10-remove","adapter","8f5459e028510232972d8350178828026a8a1fa0995b43a563b34b1055b2fb6b",34,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:353",47],
   ["K10-refuse","adapter","ad137dc5f2deea307f236e37b4a45f6669cb21d4f0b81a07325b6291b4135d58",30,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:353",39],
   ["K6","adapter","8703f8e729e231e5987da25e0a697bc8195bbafe011017522aa8eb9d637ef808",8,"the plugin picker is closed without a duplicate notice","lingering overlay","plugin/picker.steps.ts:393",13],

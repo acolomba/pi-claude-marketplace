@@ -638,8 +638,11 @@ test("appends a new installation after surviving names without reordering the ca
   // arrange
   const lib = installed({ name: "lib" });
   const old = installed({ name: "old" });
-  const view = setup([market([plugin(), lib, old])], {
-    refresh: () => Promise.resolve([market([installed(), lib])]),
+  const user = market([installed({ scope: "user" }), installed({ name: "lib", scope: "user" })], {
+    scope: "user",
+  });
+  const view = setup([market([plugin(), lib, old]), user], {
+    refresh: () => Promise.resolve([user, market([installed(), lib])]),
   });
 
   // act
@@ -647,11 +650,19 @@ test("appends a new installation after surviving names without reordering the ca
   const catalog = view.key(escape);
   const detail = view.key(escape);
   const reopened = view.key(enter);
+  view.key(escape);
+  view.key(escape);
+  const returned = view.key(enter);
+  const returnedCatalog = view.key(enter);
+  const other = await view.press(escape, escape, down, enter);
 
   // assert
   assert.match(detail, /Installed: +lib, fmt\n/u);
   assert.match(catalog, /❯ ● fmt \(installed\)[\s\S]*● lib \(installed\)/u);
   assert.equal(reopened, catalog);
+  assert.equal(returned, detail);
+  assert.equal(returnedCatalog, catalog);
+  assert.match(other, /‹ tools \[user\][\s\S]*Installed: +fmt, lib\n/u);
 });
 
 test("drops the catalog when only a like-named marketplace in another scope survives", async () => {

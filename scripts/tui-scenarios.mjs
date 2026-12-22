@@ -950,6 +950,8 @@ function inspectionInput(app, fixture, isClosed) {
       assert.ok(isClosed());
       if (fixture.markets.length === 1) {
         assert.equal(checked, 6);
+      } else if (fixture.installations[0]?.name === "lib") {
+        assert.equal(checked, 16);
       } else {
         assert.equal(checked, fixture.installations.length ? 4 : 12);
       }
