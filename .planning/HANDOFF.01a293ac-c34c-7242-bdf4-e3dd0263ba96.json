@@ -1,0 +1,120 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-22T13:07:53.710Z",
+  "session_id": "01a293ac-c34c-7242-bdf4-e3dd0263ba96",
+  "role": null,
+  "role_id": null,
+  "phase": "13",
+  "phase_name": "Agent Hooks",
+  "phase_dir": ".planning/phases/13-agent-hooks",
+  "plan": 13,
+  "task": 3,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": 1,
+      "name": "Tool outcomes",
+      "status": "done",
+      "commit": "30457358"
+    },
+    {
+      "id": 2,
+      "name": "Submission and settlement",
+      "status": "done",
+      "commit": "e74d5b7a"
+    },
+    {
+      "id": 3,
+      "name": "Failure privacy",
+      "status": "in_progress",
+      "progress": "Staged, combined adapter passed 20 scenarios"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": 3,
+      "name": "13-13 task 3 is staged. Check .gsd/tdd-evidence/13-13/green3b.log for a completed adapter run after duplicate consolidation. Seven failure scenarios and 90 owner tests passed before consolidation. The final combined run passed 20 scenarios and 379 steps. Commit after normal checks.",
+      "status": "in_progress"
+    },
+    {
+      "id": 4,
+      "name": "13-14 task 3 is unstaged, including a new untracked feature. All 438 owner tests, eight offline scenarios, typecheck and feature checks passed. Run scoped pre-commit and Fallow, then commit both files. The opt-in observer in script.ts is committed.",
+      "status": "in_progress"
+    },
+    {
+      "id": 5,
+      "name": "13-15 task 2 is staged. Fix missing blank lines at agent-limits.steps.ts lines 293 and 373, restage and retry the normal commit hook. Focused checks passed including 406 dispatch tests and three limit scenarios. Task 3 still needs the peer budget and late response tests.",
+      "status": "in_progress"
+    },
+    {
+      "id": 6,
+      "name": "Complete each summary with Threat Flags. Execute 13-16 for the public install lifecycle, reviewing whether the temporary info resolver override is still needed. Merge verified work into features/runtime-gaps, run npm run check on the combined wave, then update shared records. Complete 13-17 docs, review, security, validation and independent verification. Phases 14 through 17 follow. Refresh stale verification for phases 1 and 5 through 12 before closure.",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Phase 6 terminal checks remain open for milestone closure",
+      "type": "human_action",
+      "workaround": "Independent of wave 6"
+    }
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {
+      "action": "Check Escape in Pi and decide on the foreground child marker and notice.",
+      "context": "06-UAT.md, deferred until closure",
+      "blocking": true
+    },
+    {
+      "action": "Review autonomous decisions in tmp/runtime-gaps-questionable-decisions.md.",
+      "context": "Includes D-RG13-01 through 04 and R1 through R5. Keep appending decisions.",
+      "blocking": false
+    }
+  ],
+  "decisions": [
+    {
+      "phase": "13",
+      "decision": "Share twelve checks per event and retain a slot for a silent cancelled child.",
+      "rationale": "Cancellation does not prove termination. Missing usage cannot be estimated."
+    },
+    {
+      "phase": "13",
+      "decision": "Test overlapping children within an event and simultaneous events separately.",
+      "rationale": "Pi serializes pre-tool callbacks. Dispatch tests cover concurrent events."
+    }
+  ],
+  "uncommitted_files": [],
+  "worktrees": [
+    {
+      "path": ".claude/worktrees/agent-judge13-13",
+      "branch": "agent-judge13-13",
+      "head": "e74d5b7a2716b49598cf66361957854b98981216",
+      "uncommitted_files": [
+        "A  features/hook/agent-failures.feature",
+        "M  features/step_definitions/hook/agent-outcomes.steps.ts"
+      ]
+    },
+    {
+      "path": ".claude/worktrees/agent-judge13-14",
+      "branch": "agent-judge13-14",
+      "head": "75e37cd48f48395d88e3931b9f5febf1d6dc9dec",
+      "uncommitted_files": [
+        " M features/step_definitions/hook/agent-isolation.steps.ts",
+        "?? features/hook/agent-offline.feature"
+      ]
+    },
+    {
+      "path": ".claude/worktrees/agent-judge13-15",
+      "branch": "agent-judge13-15",
+      "head": "1b33f2adb1158c230f8d4a16d2bad1cc2dff09cf",
+      "uncommitted_files": [
+        "A  features/hook/agent-limits.feature",
+        "M  features/step_definitions/hook/agent-limits.steps.ts"
+      ]
+    }
+  ],
+  "next_action": "Inspect git status and staged and unstaged diffs in all three existing worktrees based on 79f50090. Preserve edits. The 13-13 adapter log confirms all 20 scenarios and 379 steps passed. Commit task 3 after normal checks.",
+  "context_notes": "The user paused autonomous execution during wave 6. Resume these existing worktrees in place. All temporary negative controls were restored. None of the three plans has merged. Evidence lives under each worktree\u2019s .gsd/tdd-evidence/ directory."
+}
