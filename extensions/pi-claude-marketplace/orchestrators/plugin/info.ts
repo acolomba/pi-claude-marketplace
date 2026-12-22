@@ -41,7 +41,10 @@ import {
 } from "../../domain/component-paths.ts";
 import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
 import { isClaudeHookEvent } from "../../domain/components/hooks/claude-hook-events.ts";
-import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
+import {
+  type AgentHookFlags,
+  needsPiSubagents,
+} from "../../domain/components/hooks/pi-subagents-need.ts";
 import {
   hookSummaryEntriesFromPersisted,
   projectHookSummaryEntries,
@@ -238,6 +241,8 @@ export interface GetPluginInfoOptions {
  * directory entries so file-kind classification remains in this module.
  */
 export interface PluginInfoReader {
+  /** Resolves a local tree using the same path and cached Git context as the strict resolver. */
+  readonly resolvePlugin?: typeof resolveStrict;
   readonly readTextFile: (filePath: string) => Promise<string>;
   readonly listDirectory: (directoryPath: string) => Promise<readonly Dirent[]>;
   /** Follows symlinks; true only for a regular file. */
@@ -915,7 +920,7 @@ function parseLenientHooksJson(raw: string): unknown {
 }
 
 /** The hook fields of a resolved plugin, or of an info stand-in for one. */
-interface ResolvedHookFields {
+interface ResolvedHookFields extends AgentHookFlags {
   /** HSRC-05: carried by the materializable arms only. */
   readonly hooksValue?: MaterializablePlugin["hooksValue"];
   readonly skillHttpHookHosts?: readonly string[];
@@ -1055,6 +1060,7 @@ async function composeResolvedComponents(
   readonly mcpDependency: McpDependency | false;
   /** D-RG6-07: how many listed skills and commands fork, for the `requires:` line. */
   readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
 }> {
   const agents = componentNames(
     await discoverComponentFiles(reader, pluginRoot, resolved.componentPaths.agents, "agents"),
@@ -1107,6 +1113,7 @@ async function composeResolvedComponents(
     ],
     mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
     forkCount: await forkingFileCount(reader, [...skillFiles.values(), ...commandFiles.values()]),
+    agentHookFlags: agentHookFlagsOf(resolved),
   };
 }
 
@@ -1411,10 +1418,23 @@ interface CompanionNeeds {
   readonly mcpDependency: McpDependency | false;
   /** D-RG6-07: how many of the row's skills and commands fork. */
   readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
+}
+
+/** Keep the private requirements separate from the public event and matcher list. */
+function agentHookFlagsOf({ agentHook, skillAgentHook }: AgentHookFlags): AgentHookFlags {
+  return {
+    ...(agentHook === true && { agentHook }),
+    ...(skillAgentHook === true && { skillAgentHook }),
+  };
 }
 
 /** A row that composed no component: it needs no companion. */
-const NO_COMPANION_NEEDS: CompanionNeeds = { mcpDependency: false, forkCount: 0 };
+const NO_COMPANION_NEEDS: CompanionNeeds = {
+  mcpDependency: false,
+  forkCount: 0,
+  agentHookFlags: {},
+};
 
 /** D-P3-08: a row whose builder composed no MCP component. */
 function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
@@ -1792,6 +1812,7 @@ function wrapBlock(
     },
     mcpDependency: needs.mcpDependency,
     forkCount: needs.forkCount,
+    agentHookFlags: needs.agentHookFlags,
     ...(skipReason !== undefined && { skipReason }),
   };
 }
@@ -2085,6 +2106,7 @@ function recordInstalledRow(
     },
     mcpDependency: inventory.mcpDependency,
     forkCount: inventory.forkCount,
+    agentHookFlags: inventory.agentHookFlags,
   };
 }
 
@@ -2114,6 +2136,7 @@ interface RecordInventory {
    * (GEN-01).
    */
   readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
   /** D-PG10-06: the line that names the record's unset required options. */
   readonly notes: readonly string[];
 }
@@ -2171,6 +2194,7 @@ function composeRecordComponents(
     },
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
     forkCount: record.forkCount ?? 0,
+    agentHookFlags: agentHookFlagsOf(record),
     notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
   };
 }
@@ -2354,6 +2378,7 @@ async function buildNotInstallablePathRowFields(
       },
       mcpDependency: resolvedComponents.mcpDependency,
       forkCount: resolvedComponents.forkCount,
+      agentHookFlags: resolvedComponents.agentHookFlags,
     };
   } catch (err) {
     return {
@@ -2818,7 +2843,7 @@ async function installedGitFacts(
   const { reader, mpRecord } = opts;
   // MREC-04: the active implementation's view of the warm tree.
   const resolved = resolutionFor(
-    await resolveStrict(opts.entry, {
+    await (reader.resolvePlugin ?? resolveStrict)(opts.entry, {
       marketplaceRoot: mpRecord.marketplaceRoot,
       marketplaceName: mpRecord.name,
       marketplaceSource: mpRecord.source,
@@ -2962,7 +2987,7 @@ async function installedPathFacts(opts: {
   try {
     // MREC-04 / D-P3-05: the active implementation's view decides the row.
     const resolved = resolutionFor(
-      await resolveStrict(entry, {
+      await (reader.resolvePlugin ?? resolveStrict)(entry, {
         marketplaceRoot: mpRecord.marketplaceRoot,
         marketplaceName: mpRecord.name,
         marketplaceSource: mpRecord.source,
@@ -3067,7 +3092,7 @@ async function buildNotInstalledPathRow(
   const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
   const { mcpImplementation } = opts;
   try {
-    const { fields, mcpDependency, forkCount } = await buildNonInstallableRowFields(
+    const { fields, mcpDependency, forkCount, agentHookFlags } = await buildNonInstallableRowFields(
       reader,
       env,
       pluginName,
@@ -3086,6 +3111,7 @@ async function buildNotInstalledPathRow(
       },
       mcpDependency,
       forkCount,
+      agentHookFlags,
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
@@ -3201,7 +3227,10 @@ async function buildGitNotInstalledRow(opts: {
       };
       try {
         // MREC-04: the active implementation's view of the warm tree.
-        const resolved = resolutionFor(await resolveStrict(entry, ctx), mcpImplementation);
+        const resolved = resolutionFor(
+          await (reader.resolvePlugin ?? resolveStrict)(entry, ctx),
+          mcpImplementation,
+        );
         if (resolved.state !== "installable") {
           // `return await` so a `composeResolvedComponents` throw inside the helper
           // is caught by THIS try/catch and folds to the unreadable arm below.
@@ -3327,6 +3356,7 @@ async function buildWarmGitNonInstallableRow(
       },
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
+      agentHookFlags: composed.agentHookFlags,
     };
   } catch (err) {
     return withoutMcpDependency({
@@ -3405,7 +3435,7 @@ async function buildNotInstalledRow(opts: {
   try {
     // MREC-04: the active implementation's view decides the row.
     resolved = resolutionFor(
-      await resolveStrict(entry, {
+      await (reader.resolvePlugin ?? resolveStrict)(entry, {
         marketplaceRoot: mpRecord.marketplaceRoot,
         marketplaceName: mpRecord.name,
         marketplaceSource: mpRecord.source,
@@ -3569,6 +3599,7 @@ async function buildAvailableRow(opts: {
       },
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
+      agentHookFlags: composed.agentHookFlags,
     };
   } catch (err) {
     const reasons: readonly ContentReason[] = [narrowProbeError(err)];
@@ -3741,6 +3772,7 @@ function withCompanionRequirements(built: InfoBlock, softDeps: SoftDepStatus): I
       plugin.components.agents?.length ?? 0,
       plugin.components.hooks ?? [],
       built.forkCount,
+      built.agentHookFlags,
     ),
     built.mcpDependency,
     (plugin.components.workflows?.length ?? 0) > 0,

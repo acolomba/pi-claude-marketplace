@@ -43,6 +43,7 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { resolveStrict } from "../../../extensions/pi-claude-marketplace/domain/plugin-resolver.ts";
 import {
   githubSource,
   pathSource,
@@ -65,6 +66,7 @@ import {
   type ScopedLocations,
 } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -93,6 +95,7 @@ import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
   CloneTransport,
@@ -4862,6 +4865,18 @@ test("SURF-01 / D-63-04: available plugin (not-installed) with hooks/hooks.json 
 
 for (const { label, hooks, lines } of [
   {
+    label: "mismatched agent hook on SessionStart names no",
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+    },
+    lines: [
+      "    hooks:",
+      "      SessionStart",
+      '    note: hook on SessionStart of type "agent" will not run: ' +
+        "Claude Code does not run agent hooks on SessionStart",
+    ],
+  },
+  {
     label: "a SubagentStop hook names",
     hooks: { SubagentStop: [{ hooks: [{ type: "command", command: "echo x" }] }] },
     lines: ["    hooks:", "      SubagentStop", "    requires: pi-subagents (missing)"],
@@ -4910,6 +4925,14 @@ for (const { label, hooks, lines } of [
 
 for (const { label, files, lines } of [
   {
+    label: "skill with a skipped SessionStart agent hook names no",
+    files: {
+      "skills/scan/SKILL.md":
+        "---\nname: scan\nhooks:\n  SessionStart:\n    - hooks:\n        - type: agent\n          prompt: Check.\n---\nScan.\n",
+    },
+    lines: ["    skills: scan"],
+  },
+  {
     label: "a skill that forks names",
     files: { "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\n---\nScan.\n" },
     lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
@@ -4957,6 +4980,202 @@ for (const { label, files, lines } of [
           message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
             "\n",
           ),
+        },
+      ]);
+    });
+  });
+}
+
+function infoWithResolvedChecks(flags: AgentHookFlags) {
+  const reader: PluginInfoReader = {
+    ...NODE_READER,
+    async resolvePlugin(entry, context) {
+      const resolved = await resolveStrict(entry, context);
+      if (!resolved.installable) {
+        return resolved;
+      }
+
+      const hooksValue = {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Private check." }] }],
+      };
+      return { ...resolved, ...flags, ...(flags.agentHook === true && { hooksValue }) };
+    },
+  };
+  return withDefaultMcpStatus(
+    createGetPluginInfo(reader, {}, () => assert.fail("bare info opened a transport")),
+  );
+}
+
+for (const { label, cached, partial, flags, lines } of [
+  {
+    label: "an eligible skill without plugin hooks",
+    cached: false,
+    partial: false,
+    flags: { skillAgentHook: true },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a plugin check in a partially available directory",
+    cached: false,
+    partial: true,
+    flags: { agentHook: true },
+    lines: [
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-subagents (missing)",
+    ],
+  },
+  {
+    label: "both sources in a cached plugin",
+    cached: true,
+    partial: false,
+    flags: { agentHook: true, skillAgentHook: true },
+    lines: [
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-subagents (missing)",
+    ],
+  },
+  {
+    label: "a skill in a partially available cached plugin",
+    cached: true,
+    partial: true,
+    flags: { skillAgentHook: true },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+] as const) {
+  test(`info lists one companion for ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const cloneUrl = "https://example.com/watch";
+      const source = cached ? cloneUrl : "./watch";
+      const extra = partial ? { lspServers: { foo: {} } } : {};
+      const files = ["skills/scan/SKILL.md"];
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source, version: "1.0.0", ...extra }] },
+        installablePluginDirs: ["watch"],
+        componentFiles: { watch: files },
+      });
+      if (cached) {
+        await seedWarmMirror({
+          scope: "user",
+          cwd,
+          cloneUrl,
+          pluginJson: { name: "watch", ...extra },
+          componentFiles: files,
+        });
+      }
+
+      const info = infoWithResolvedChecks(flags);
+      const { ctx, run, notifications } = makeCtx();
+      const statePath = locationsFor("user", cwd).stateJsonPath;
+      const before = await readFile(statePath, "utf8");
+
+      // act
+      await info({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.strictEqual(await readFile(statePath, "utf8"), before);
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            partial
+              ? "  ⊖ watch v1.0.0 (partially-available) {lsp}"
+              : "  ○ watch v1.0.0 (available)",
+            ...lines,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, source, flags, loaded, lines } of [
+  {
+    label: "a stored plugin check",
+    source: "./watch",
+    flags: { agentHook: true },
+    loaded: false,
+    lines: ["    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a stored skill check with no cached copy",
+    source: "https://example.com/watch",
+    flags: { skillAgentHook: true },
+    loaded: false,
+    lines: ["    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "both checks with the companion loaded",
+    source: "./watch",
+    flags: { agentHook: true, skillAgentHook: true },
+    loaded: true,
+    lines: ["    requires: pi-subagents"],
+  },
+  {
+    label: "an earlier record before restaging",
+    source: "./watch",
+    flags: {},
+    loaded: false,
+    lines: [],
+  },
+] as const) {
+  test(`info uses the recorded requirements for ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source, version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"], hooks: ["watch"] },
+            hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+          },
+        },
+        installablePluginDirs: ["watch"],
+        componentFiles: { watch: ["skills/scan/SKILL.md"] },
+      });
+      const locations = locationsFor("user", cwd);
+      const state = await loadState(locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.watch;
+      assert.ok(record);
+      Object.assign(record, flags);
+      await saveState(locations.extensionRoot, state);
+      const info = infoWithResolvedChecks("agentHook" in flags ? {} : { agentHook: true });
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: loaded,
+        mcpImplementation: "none",
+        workflowEngineLoaded: false,
+      });
+      const before = await readFile(locations.stateJsonPath, "utf8");
+
+      // act
+      await info({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), before);
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● watch v1.0.0 (installed)",
+            "    hooks:",
+            "      PreToolUse(Bash)",
+            "    skills: watch-scan",
+            ...lines,
+          ].join("\n"),
         },
       ]);
     });
