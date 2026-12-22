@@ -35,6 +35,26 @@ const EM_DASH = "\u2014";
 const MISSING_STDERR = "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory";
 
 describe("hookDisplayName", () => {
+  test("keeps the reason for an agent denial separate from the rule", () => {
+    // arrange
+    const decl = {
+      type: "agent",
+      prompt: "private rule $ARGUMENTS",
+      command: "private child input",
+    };
+
+    // act
+    const name = hookDisplayName(decl);
+    const feedback = hookBlockingErrorText("PostToolUse:Bash", "Check the changes.", name, false);
+
+    // assert
+    assert.strictEqual(name, "agent hook");
+    assert.strictEqual(
+      feedback,
+      'PostToolUse:Bash hook blocking error from command: "agent hook": Check the changes.',
+    );
+  });
+
   for (const { name, decl, expected } of [
     {
       name: "the exact command",
@@ -374,6 +394,58 @@ describe("postCompactLineText", () => {
 });
 
 describe("hookFailureText", () => {
+  for (const [cause, reason] of [
+    ["unavailable-input", "The hook input was unavailable"],
+    ["unavailable-model", "No model is available"],
+    ["registration", "The agent could not be registered"],
+    ["guard", "The agent could not confirm its permissions"],
+    ["delegate", "The agent request failed"],
+    ["timeout", "The agent check timed out"],
+    ["capacity", "Previous checks are still running"],
+    ["tool-budget", "The agent reached its tool limit"],
+    ["missing-usage", "The agent did not report valid usage"],
+    ["invalid-fields", "The answer had invalid fields"],
+    ["missing-result", "The agent returned no result"],
+  ] as const) {
+    test(`reports an agent failure for ${cause} without exposing the child response`, () => {
+      // arrange
+      const hook = { ...FAILED_HOOK, command: "private rule $ARGUMENTS" };
+      const failure = {
+        kind: "agent",
+        cause,
+        error: "private peer error",
+        answer: "private child answer".repeat(50),
+        input: "private input",
+        file: "private file",
+        key: "private key",
+      } as const;
+
+      // act
+      const notice = hookFailureText("PreToolUse:Bash", failure, hook);
+
+      // assert
+      assert.strictEqual(
+        notice,
+        `PreToolUse:Bash hook error: demo@fixtures agent hook: ${reason}. The hook did not check this action.`,
+      );
+    });
+  }
+
+  test("redacts and bounds a long agent hook identity without losing the cause", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: `ghp_${"x".repeat(30)}`, marketplace: "m".repeat(300) };
+    const message = " agent hook: The agent check timed out. The hook did not check this action.";
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "agent", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `Stop hook error: ***@${"m".repeat(196 - message.length)}${message}`,
+    );
+  });
+
   for (const [cause, reason] of [
     ["unavailable-model", "No model is available"],
     ["provider-error", "The model request failed"],

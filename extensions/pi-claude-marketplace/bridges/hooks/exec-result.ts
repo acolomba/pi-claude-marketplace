@@ -79,6 +79,20 @@ export type PromptFailureCause =
   | "invalid-fields"
   | "unavailable-input";
 
+/** D-RG13-03: only the failure category can cross the child boundary. */
+export type AgentFailureCause =
+  | "unavailable-input"
+  | "unavailable-model"
+  | "registration"
+  | "guard"
+  | "delegate"
+  | "timeout"
+  | "capacity"
+  | "tool-budget"
+  | "missing-usage"
+  | "invalid-fields"
+  | "missing-result";
+
 /**
  * D-PG5-10: why a synchronous hook failed without blocking. `exit` holds the
  * stderr of an exit other than 0 and 2, as the hook wrote it;
@@ -93,7 +107,8 @@ export type HookFailure =
   | { readonly kind: "spawn"; readonly error: string }
   | { readonly kind: "run"; readonly error: string }
   | { readonly kind: "http"; readonly error: string }
-  | { readonly kind: "prompt"; readonly cause: PromptFailureCause };
+  | { readonly kind: "prompt"; readonly cause: PromptFailureCause }
+  | { readonly kind: "agent"; readonly cause: AgentFailureCause };
 
 /**
  * D-60-01: four-arm discriminated outcome type. Every wire-protocol parse
