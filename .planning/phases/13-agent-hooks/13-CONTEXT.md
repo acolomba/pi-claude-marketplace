@@ -48,6 +48,17 @@ The maintainer asked for an autonomous run, so the decision that the roadmap lea
 - A hook on `PreToolUse` while the model runs several tools at once: several delegations at the same time, and the limits of pi-subagents.
 - Whether the child-only entry of Phase 6 is of use here.
 
+### Rulings after the local probes
+
+These decisions remain pending maintainer review. See 13-RESEARCH.md for
+the measured limits and 13-UPSTREAM-PROBE.md for the upstream behavior.
+
+- **R1.** Use the Phase 12 model selection rule. The child uses a fresh context. Turn the supervisor bridge off. Disable nested delegation. Supply only the four read tools and the result tool.
+- **R2.** Amend NFR-5 before enabling any agent call. Preserve protected offline operations. Child calls can incur charges and expose the event, transcript and files readable outside the working directory. Document this limit. Apply current project trust, owner checks and inherited run restrictions. A missing guard must prevent access to tools that those restrictions forbid.
+- **R3.** Use the companion tool budget, observe overruns, cancel on timeout or overrun and reject a verdict with missing usage or more than 50 tool calls. Malformed calls can bypass the peer guard. Neither the timeout nor cancellation guarantees immediate termination. Draft the request for a hard bound locally.
+- **R4.** Share the per-event limit of twelve checks. Keep entitlement to run separate from the ability to accept a late result. Use safe failure messages without raw provider text. Verify existing child usage accounting before recording any usage in the parent.
+- **R5.** Track eligible agent hooks from both plugin and skill declarations independently of forked skills. Preserve earlier records and the public output schema. Exclude unsupported event pairs and hooks that never run from a skill.
+
 </decisions>
 
 <canonical_refs>
