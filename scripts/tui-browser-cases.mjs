@@ -1183,6 +1183,16 @@ const branches = [
   ],
   [
     "uninstall",
+    "Without inverse styling Cancel stays visible before Enter",
+    [["M3-plain-cancel", [], 35, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "Without inverse styling Uninstall becomes visible before removal",
+    [["M3-plain-confirm", [], 32, "lost sibling"]],
+  ],
+  [
+    "uninstall",
     "Left keeps Cancel selected at the removal question",
     [["M3-left", [], 21, "write on cancel"]],
   ],
