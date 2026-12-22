@@ -48,6 +48,7 @@ Feature: Hook prompt failures
     Examples:
       | answer                                   | stop   | error                           | warning                                 | cause           |
       | private-answer                           |        |                                 | The answer was not valid JSON           | invalid-json    |
+      | ```js\na\n```\n{"ok":false}\n```\nx\n``` |        |                                 | The answer was not valid JSON           | invalid-json    |
       | {"reason":"private-answer"}              |        |                                 | The answer had invalid fields           | invalid-fields  |
       | {"ok":"false","reason":"private-answer"} |        |                                 | The answer had invalid fields           | invalid-fields  |
       | \n                                       |        |                                 | The model returned no text              | missing-text    |
