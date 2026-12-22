@@ -2264,6 +2264,63 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
     ]);
   });
 
+  test("HEVT-07: a completed row retries a pending read that missed the session header", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const readHeaderId = t.mock.fn(readSessionHeaderId);
+    let release = (): void => undefined;
+    const pending = new Promise<undefined>((resolve) => {
+      release = () => {
+        resolve(undefined);
+      };
+    });
+    const reading = new Promise<void>((resolve) => {
+      readHeaderId.mock.mockImplementationOnce(() => {
+        resolve();
+        return pending;
+      });
+    });
+    const lifecycle = lifecycleOf(
+      childRuntime(),
+      host.pi,
+      executor,
+      OWN_TOOL,
+      undefined,
+      readHeaderId,
+    );
+    const running = lifecycle.onUpdate(
+      childrenUpdate("call-1", [
+        workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+      ]),
+      host.context,
+    );
+    await reading;
+
+    // act
+    const ended = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild("task-1", "completed", file)]),
+      host.context,
+    );
+    release();
+    await Promise.all([running, ended]);
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      { pluginId: "starter", event: START_EVENT },
+      {
+        pluginId: "stopper",
+        event: {
+          ...START_EVENT,
+          stop_hook_active: false,
+          agent_transcript_path: file,
+          last_assistant_message: "Secret answer.",
+        },
+      },
+    ]);
+  });
+
   test("HEVT-07: an end row whose session file holds no assistant message leaves the text and the error out", async (t) => {
     // arrange
     const directory = await sessionDirectory(t);

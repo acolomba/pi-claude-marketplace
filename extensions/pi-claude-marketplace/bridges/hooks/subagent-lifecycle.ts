@@ -654,6 +654,12 @@ export function createSubagentLifecycle(
       return;
     }
 
+    // An earlier read can miss the header. Let it release the claim so
+    // the end row can try again with the completed session file.
+    if (entry.starting !== undefined) {
+      await entry.starting;
+    }
+
     const agentId = await start(entry, toolCallId, ctx);
     const { agentType, sessionFile } = entry;
     if (
