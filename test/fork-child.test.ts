@@ -9,6 +9,7 @@ import {
   markForkBindingJudged,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import { createAgentGuard } from "../extensions/pi-claude-marketplace/orchestrators/fork/hook-guard.ts";
 
 import { toolInfo } from "./platform/pi-inventory-seed.ts";
 
@@ -433,6 +434,72 @@ test("NFR-2: a judge that throws refuses the call with the main session's text",
   });
   verify(pi);
 });
+
+test("a hook child confirms only its own launch and enforces a denied read", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  const acquire = createAgentGuard(() => ["Read"], { slot });
+  const first = acquire("pcm-judge-1", CTX);
+  const second = acquire("pcm-judge-2", CTX);
+  assert.ok(first && second);
+  assert.deepStrictEqual(first.tools, ["grep", "find", "ls"]);
+  assert.deepStrictEqual(first.excludeTools, ["read"]);
+  const child = loadChild(slot);
+  const read = toolCall("read", { path: "private.txt" });
+
+  // act
+  const before = await child.toolCall(read, CTX);
+  child.agentStart(startEvent('<active_agent name="wrong"/>\n\nCheck.'), CTX);
+  const wrong = await child.toolCall(read, CTX);
+  const unconfirmed = first.loaded();
+  child.agentStart(startEvent('<active_agent name="pcm-judge-1"/>\n\nCheck.'), CTX);
+  const denied = await child.toolCall(read, CTX);
+  const confirmed = first.loaded();
+  const other = second.loaded();
+  second.release();
+  const retained = first.loaded();
+  first.release();
+
+  // assert
+  assert.deepStrictEqual([before, wrong], [REFUSE_ALL, REFUSE_ALL]);
+  assert.deepStrictEqual(denied, {
+    block: true,
+    reason: "Permission to use Read has been denied.",
+  });
+  assert.deepStrictEqual(
+    [unconfirmed, confirmed, other, retained, first.loaded()],
+    [false, true, false, true, false],
+  );
+  verify(child.pi);
+});
+
+for (const { tool, input, denied } of [
+  { tool: "subagent", input: { agent: "explore", task: "Inspect." }, denied: "Agent" },
+  { tool: "workflow", input: { script: "await agent('Inspect.');" }, denied: "Workflow" },
+]) {
+  test(`a confirmed hook child refuses ${denied} even without inherited limits`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const slot = {};
+    const guard = createAgentGuard(() => [], { slot })(AGENT, CTX);
+    assert.ok(guard);
+    assert.deepStrictEqual(guard.tools, ["read", "grep", "find", "ls"]);
+    const child = loadChild(slot, [tool]);
+    child.agentStart(TAGGED, CTX);
+
+    // act
+    const refusal = await child.toolCall(toolCall(tool, input), CTX);
+
+    // assert
+    assert.strictEqual(guard.loaded(), true);
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Permission to use ${denied} has been denied.`,
+    });
+    verify(child.pi);
+  });
+}
 
 test("D-RG6-04: a child that read its launch marks it", (t) => {
   // arrange

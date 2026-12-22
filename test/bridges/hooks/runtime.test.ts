@@ -159,6 +159,42 @@ for (const { title, records, expected } of [
   });
 }
 
+test("an agent check belongs to one runtime generation", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const first = runtime.agentCheckSignal;
+  const other = createHooksRuntime();
+
+  // act
+  runtime.advanceGeneration();
+  const next = runtime.agentCheckSignal;
+  const renewed = !next.aborted;
+  runtime.cancelAgentChecks();
+
+  // assert
+  assert.strictEqual(first.aborted, true);
+  assert.notStrictEqual(first, next);
+  assert.strictEqual(renewed, true);
+  assert.strictEqual(next.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal, next);
+  assert.strictEqual(other.agentCheckSignal.aborted, false);
+});
+
+test("agent check options belong to the load that supplied them", () => {
+  // arrange
+  const acquireAgentGuard = () => undefined;
+
+  // act
+  const runtime = createHooksRuntime({ acquireAgentGuard });
+  const child = createHooksRuntime({ backgroundChild: true });
+
+  // assert
+  assert.strictEqual(runtime.acquireAgentGuard, acquireAgentGuard);
+  assert.strictEqual(runtime.backgroundChild, false);
+  assert.strictEqual(child.backgroundChild, true);
+  assert.strictEqual(child.acquireAgentGuard, undefined);
+});
+
 test("keeps every state family isolated between runtime instances", () => {
   // arrange
   const firstRuntime = createHooksRuntime();

@@ -1673,6 +1673,7 @@ function sessionShutdownCallback(
   runtime: HooksRuntime,
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
+    runtime.cancelAgentChecks();
     try {
       let mode: ExtensionMode;
       try {

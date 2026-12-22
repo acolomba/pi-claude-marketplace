@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { verify } from "strong-mock";
+
+import {
+  deleteForkLaunch,
+  forkLaunchLoaded,
+  markForkLaunchLoaded,
+  readForkLaunch,
+  setForkLaunch,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import { createAgentGuard } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/hook-guard.ts";
+import { projectContext, quietContext } from "../run-settings/tool-call-doubles.ts";
+
+const NAME = "pcm-judge-1";
+const MARKS = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
+const LAUNCHES = Symbol.for("pi-claude-marketplace.fork-launch.v1");
+
+for (const { rules, tools, excludeTools } of [
+  { rules: [], tools: ["read", "grep", "find", "ls"], excludeTools: [] },
+  { rules: ["Write"], tools: ["read", "grep", "find", "ls"], excludeTools: [] },
+  { rules: ["Read", "LS"], tools: ["grep", "find"], excludeTools: ["read", "ls"] },
+  { rules: ["Grep", "Glob", "LS"], tools: ["read"], excludeTools: ["grep", "find", "ls"] },
+  {
+    rules: ["Read", "Grep", "Glob", "LS"],
+    tools: [],
+    excludeTools: ["read", "grep", "find", "ls"],
+  },
+]) {
+  test(`a child without a loaded entry receives only the tools allowed by ${JSON.stringify(rules)}`, () => {
+    // arrange
+    const ctx = quietContext();
+    const acquire = createAgentGuard(() => rules, { slot: {} });
+
+    // act
+    const guard = acquire(NAME, ctx);
+
+    // assert
+    assert.deepStrictEqual(guard?.tools, tools);
+    assert.deepStrictEqual(guard?.excludeTools, excludeTools);
+    assert.strictEqual(guard?.loaded(), false);
+    verify(ctx);
+  });
+}
+
+test("a hook guard snapshots the active rules when the child launches", () => {
+  // arrange
+  const slot = {};
+  const limits: string[] = [];
+  const acquire = createAgentGuard(() => limits, { slot });
+  limits.push("Read");
+
+  // act
+  const guard = acquire(NAME, quietContext());
+  const current = guard?.current();
+  limits[0] = "Grep";
+
+  // assert
+  assert.ok(guard);
+  assert.deepStrictEqual(guard.tools, ["grep", "find", "ls"]);
+  assert.deepStrictEqual(guard.excludeTools, ["read"]);
+  assert.deepStrictEqual(guard.subagentOnlyExtensions, [
+    fileURLToPath(
+      new URL("../../../extensions/pi-claude-marketplace/fork-child.ts", import.meta.url),
+    ),
+  ]);
+  assert.strictEqual(current, true);
+  assert.strictEqual(guard.current(), false);
+  assert.deepStrictEqual(readForkLaunch(NAME, slot), {
+    kind: "launch",
+    launch: { rules: ["Read", "Agent", "Workflow"] },
+  });
+  assert.strictEqual(guard.loaded(), false);
+});
+
+test("a path-specific Read rule excludes every inspection tool before the guard loads", () => {
+  // arrange
+  const slot = {};
+  const acquire = createAgentGuard(() => ["Read(private/**)"], { slot });
+  const ctx = projectContext();
+
+  // act
+  const guard = acquire(NAME, ctx);
+
+  // assert
+  assert.deepStrictEqual(guard?.tools, []);
+  assert.deepStrictEqual(guard?.excludeTools, ["read", "grep", "find", "ls"]);
+  assert.strictEqual(guard?.loaded(), false);
+  verify(ctx);
+});
+
+test("a missing child entry prevents registration", () => {
+  // arrange
+  const slot = {};
+  const acquire = createAgentGuard(() => [], { slot, entryExists: () => false });
+
+  // act
+  const guard = acquire(NAME, quietContext());
+
+  // assert
+  assert.strictEqual(guard, undefined);
+  assert.deepStrictEqual(slot, {});
+});
+
+test("a duplicate hook launch cannot displace the first or claim its confirmation", () => {
+  // arrange
+  const slot = {};
+  const acquire = createAgentGuard(() => [], { slot });
+  const first = acquire(NAME, quietContext());
+
+  // act
+  const duplicate = acquire(NAME, quietContext());
+  markForkLaunchLoaded(NAME, slot);
+  const marked = acquire(NAME, quietContext());
+  const loaded = first?.loaded();
+  first?.release();
+  const next = acquire(NAME, quietContext());
+  first?.release();
+
+  // assert
+  assert.strictEqual(duplicate, undefined);
+  assert.strictEqual(marked, undefined);
+  assert.strictEqual(loaded, true);
+  assert.strictEqual(first?.current(), false);
+  assert.strictEqual(first?.loaded(), false);
+  assert.strictEqual(next?.current(), true);
+  assert.strictEqual(forkLaunchLoaded(NAME, slot), false);
+});
+
+test("a replaced registration invalidates the old guard without losing the replacement", () => {
+  // arrange
+  const slot = {};
+  const guard = createAgentGuard(() => [], { slot })(NAME, quietContext());
+  deleteForkLaunch(NAME, slot);
+  setForkLaunch(NAME, { rules: ["Read"] }, slot);
+  markForkLaunchLoaded(NAME, slot);
+
+  // act
+  const loaded = guard?.loaded();
+  guard?.release();
+
+  // assert
+  assert.strictEqual(loaded, false);
+  assert.deepStrictEqual(readForkLaunch(NAME, slot), {
+    kind: "launch",
+    launch: { rules: ["Read"] },
+  });
+  assert.strictEqual(forkLaunchLoaded(NAME, slot), true);
+});
+
+test("a guard stops trusting an unreadable run", () => {
+  // arrange
+  const rules = ["Grep"];
+  const guard = createAgentGuard(() => rules, { slot: {} })(NAME, quietContext());
+
+  // act
+  rules.push("");
+
+  // assert
+  assert.strictEqual(guard?.current(), false);
+});
+
+for (const [label, value] of [
+  ["missing", undefined],
+  ["non-text", [1]],
+  ["blank", [" "]],
+] as const) {
+  test(`a hook guard refuses a ${label} run limit`, () => {
+    // arrange
+    const slot = {};
+    // Simulate a damaged record across the run settings boundary.
+    const acquire = createAgentGuard(() => value as unknown as string[], { slot });
+
+    // act
+    const guard = acquire(NAME, quietContext());
+
+    // assert
+    assert.strictEqual(guard, undefined);
+    assert.deepStrictEqual(slot, {});
+  });
+}
+
+for (const [label, slot] of [
+  ["launch map", { [LAUNCHES]: 1 }],
+  ["mark set", { [MARKS]: {} }],
+  [
+    "throwing slot",
+    new Proxy(
+      {},
+      {
+        get(): never {
+          throw new Error("unreadable");
+        },
+      },
+    ),
+  ],
+] as const) {
+  test(`a hook guard refuses an unreadable registry with a bad ${label}`, () => {
+    // arrange
+    const acquire = createAgentGuard(() => [], { slot });
+
+    // act
+    const guard = acquire(NAME, quietContext());
+
+    // assert
+    assert.strictEqual(guard, undefined);
+  });
+}
+
+test("a failed registration read leaves no launch behind", () => {
+  // arrange
+  const registry = new Map<string, unknown>();
+  const slot = { [LAUNCHES]: registry };
+  const acquire = createAgentGuard(() => [], { slot });
+  Object.defineProperty(registry, "get", { value: () => undefined });
+
+  // act
+  const guard = acquire(NAME, quietContext());
+
+  // assert
+  assert.strictEqual(guard, undefined);
+  assert.strictEqual(registry.has(NAME), false);
+});
