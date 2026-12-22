@@ -125,3 +125,162 @@ Feature: Hook agent limits
       | 2    | tool result | bash returned: ok\n                                        |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the first 12 mixed checks each finish once with a peak of 12
+
+  Scenario: The fiftieth tool call can submit a verdict
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the project holds the file "proof.txt" with the text "evidence" for a tool hook
+    Given the agent hook "check" reads "proof.txt" 49 times and then refuses because "The evidence disagrees."
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | if            | timeout |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | Bash(touch *) | 45      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                           |
+      | 1    | user        | create the file                                                                |
+      | 2    | user        | create the file                                                                |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}                                     |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: The evidence disagrees. |
+    Then the hooks show the user no messages
+    Then the project has no file "blocked" after a tool hook
+    Then the agent hook "check" completes with 50 tool calls
+
+  Scenario: A check that exhausts its budget leaves the action unchecked
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the project holds the file "proof.txt" with the text "evidence" for a tool hook
+    Given the agent hook "check" reads "proof.txt" 50 times and then refuses because "The evidence disagrees."
+    Given the agent hook "next" reads "proof.txt" 1 time and then refuses because "The next check disagrees."
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | if            | timeout |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | Bash(echo *)  | 45      |
+      | next  | PreToolUse | Bash    | agent | [[next]] $ARGUMENTS  | Bash(touch *) | 45      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                   |
+      |       | bash | {"command":"echo ran >> marker && echo ok"} |
+      | Done. |      |                                             |
+      |       | bash | {"command":"touch blocked"}                 |
+      | Done. |      |                                             |
+    When the user prompts "write the marker"
+    Then the model receives these calls:
+      | call | role        | text                                                       |
+      | 1    | user        | write the marker                                           |
+      | 2    | user        | write the marker                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                        |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                        |
+      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the agent hook "check" is cancelled after 51 tool calls
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                             |
+      | 3    | user        | write the marker                                                                 |
+      | 3    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"}                       |
+      | 3    | tool result | bash returned: ok\n                                                              |
+      | 3    | assistant   | Done.                                                                            |
+      | 3    | user        | create the file                                                                  |
+      | 4    | user        | write the marker                                                                 |
+      | 4    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"}                       |
+      | 4    | tool result | bash returned: ok\n                                                              |
+      | 4    | assistant   | Done.                                                                            |
+      | 4    | user        | create the file                                                                  |
+      | 4    | assistant   | tool call bash {"command":"touch blocked"}                                       |
+      | 4    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: The next check disagrees. |
+    Then the hooks show the user no messages
+    Then the project has no file "blocked" after a tool hook
+    Then the agent hook "next" completes with 2 tool calls
+
+  Scenario: A malformed answer still counts toward the budget
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the project holds the file "proof.txt" with the text "evidence" for a tool hook
+    Given the agent hook "check" reads "proof.txt" 49 times, answers without the wrapper, and then refuses because "The evidence disagrees."
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | if            | timeout |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | Bash(echo *)  | 45      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                   |
+      |       | bash | {"command":"echo ran >> marker && echo ok"} |
+      | Done. |      |                                             |
+    When the user prompts "write the marker"
+    Then the model receives these calls:
+      | call | role        | text                                                       |
+      | 1    | user        | write the marker                                           |
+      | 2    | user        | write the marker                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                        |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                        |
+      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the agent hook "check" is cancelled after 51 tool calls
+
+  Scenario: A timed-out check cannot deny the next action
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi holds a late refusal from the agent hook "late" and an approval from the agent hook "next"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event      | matcher | type  | prompt              | if            | timeout |
+      | late | PreToolUse | Bash    | agent | [[late]] $ARGUMENTS | Bash(echo *)  | 6       |
+      | next | PreToolUse | Bash    | agent | [[next]] $ARGUMENTS | Bash(touch *) | 45      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                   |
+      |       | bash | {"command":"echo ran >> marker && echo ok"} |
+      |       | bash | {"command":"touch allowed"}                 |
+      | Done. |      |                                             |
+    When the user prompts "run both commands" and the late refusal arrives while the next check waits
+    Then the model receives these calls:
+      | call | role        | text                                                       |
+      | 1    | user        | run both commands                                          |
+      | 2    | user        | run both commands                                          |
+      | 2    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"} |
+      | 2    | tool result | bash returned: ok\n                                        |
+      | 3    | user        | run both commands                                          |
+      | 3    | assistant   | tool call bash {"command":"echo ran >> marker && echo ok"} |
+      | 3    | tool result | bash returned: ok\n                                        |
+      | 3    | assistant   | tool call bash {"command":"touch allowed"}                 |
+      | 3    | tool result | bash returned: (no output)                                 |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                 |
+      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent check timed out. The hook did not check this action. |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the project file "allowed" has the text "" after a tool hook
+    Then only the late check is cancelled and the next check completes

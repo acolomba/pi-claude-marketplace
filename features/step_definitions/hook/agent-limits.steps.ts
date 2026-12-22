@@ -3,12 +3,12 @@
 import assert from "node:assert/strict";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
-import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { sessionFileWithPrompt, sessionsFolder } from "../../lib/saved-sessions.ts";
-import { finishPromptTurn, readTurnStart } from "../../lib/scripted-model/rpc-turn.ts";
+import { readTurnStart, runPromptTurn } from "../../lib/scripted-model/rpc-turn.ts";
 import {
   readAgentActivity,
   readHookModelCalls,
@@ -19,6 +19,8 @@ import {
 } from "../../lib/scripted-model/script.ts";
 import { waitForLogLines } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
+
+import type { ScriptStep } from "../../lib/scripted-model/script.ts";
 
 Given(
   "pi saves the parent of an agent check with the model set {string}",
@@ -86,9 +88,50 @@ Given(
   },
 );
 
+// Each model call asks for one tool. The refusal is the last call.
+function refuseAfter(harness: string, key: string, calls: readonly ScriptStep[], reason: string) {
+  const refusal = { tool: "structured_output", arguments: { value: { ok: false, reason } } };
+  return writeAgentScript(harness, "faux/faux-1", key, [...calls, refusal]);
+}
+
+function readsOf(file: string, count: number): ScriptStep[] {
+  return Array.from({ length: count }, () => ({ tool: "read", arguments: { path: file } }));
+}
+
+Given(
+  "the agent hook {string} reads {string} {int} time(s) and then refuses because {string}",
+  async function (this: ScenarioWorld, key: string, file: string, count: number, reason: string) {
+    await refuseAfter(this.profileHarness(), key, readsOf(file, count), reason);
+  },
+);
+
+// The companion refuses an answer without its wrapper before its guard counts it.
+Given(
+  "the agent hook {string} reads {string} {int} times, answers without the wrapper, and then refuses because {string}",
+  async function (this: ScenarioWorld, key: string, file: string, count: number, reason: string) {
+    const malformed = { tool: "structured_output", arguments: { ok: false, reason } };
+    await refuseAfter(this.profileHarness(), key, [...readsOf(file, count), malformed], reason);
+  },
+);
+
+Given(
+  "pi holds a late refusal from the agent hook {string} and an approval from the agent hook {string}",
+  async function (this: ScenarioWorld, late: string, next: string) {
+    const harness = this.profileHarness();
+    this.onRelease(() => release(harness, "*"));
+    await holdAgent(harness, late, "faux/faux-1", "The late check disagrees.");
+    await holdAgent(harness, next, "faux/faux-1");
+    assert.deepStrictEqual(readAgentActivity(harness), { bus: [], calls: [] });
+  },
+);
+
 // The provider waits up to 15 seconds. Stop a missing delegation first.
 async function observe(harness: string, ready: (activity: Activity) => boolean, what: string) {
   await waitForLogLines(harness, new Map(), () => ready(readAgentActivity(harness)), what, 10_000);
+}
+
+function requestsOf({ bus }: Activity) {
+  return bus.filter(({ event }) => event === "request");
 }
 
 function replies({ bus }: Activity) {
@@ -114,26 +157,69 @@ async function reversePair(harness: string, offset: number) {
   }
 }
 
-// The held checks and Pi's normal settlement each have their own deadline.
-const PAIR_TIMEOUT_MS = 55_000;
+// The turn's own deadline bounds the held checks too.
+async function heldTurn(
+  world: ScenarioWorld,
+  prompt: string,
+  during: (harness: string) => Promise<void>,
+) {
+  const harness = world.profileHarness();
+  const start = await readTurnStart(world.pi, harness);
+  const [turn] = await Promise.all([
+    runPromptTurn(world.pi, harness, prompt, start),
+    during(harness).finally(() => release(harness, "*")),
+  ]);
+  world.recordTurn(turn);
+}
+
 When(
   "the user prompts {string} and releases each pair of agent checks in reverse order",
-  { timeout: PAIR_TIMEOUT_MS },
   async function (this: ScenarioWorld, prompt: string) {
-    const harness = this.profileHarness();
-    const start = await readTurnStart(this.pi, harness);
-    const { response } = await this.pi.request({ type: "prompt", message: prompt });
-    const disposition = promptDisposition(response);
-    try {
-      assert.strictEqual(disposition, "started");
+    await heldTurn(this, prompt, async (harness) => {
       await reversePair(harness, 0);
       await reversePair(harness, 2);
-    } finally {
-      await release(harness, "*");
-    }
+    });
+  },
+);
 
-    const turn = await finishPromptTurn(this.pi, harness, prompt, disposition, start);
-    this.recordTurn(turn);
+// The late provider ignores its cancellation until this release, so the
+// refusal reaches the companion after the deadline and before the next answer.
+async function releaseLate(harness: string) {
+  await observe(harness, ({ calls }) => calls.length >= 1, "missing late check");
+  await observe(
+    harness,
+    ({ bus }) => bus.some(({ event }) => event === "cancel"),
+    "missing cancellation",
+  );
+  await observe(harness, ({ calls }) => calls.length >= 2, "missing next check");
+  const [late, next] = requestsOf(readAgentActivity(harness));
+  assert.ok(late?.agent && next?.agent);
+  const player = `agent:${late.agent}`;
+  await release(harness, player);
+  const logs = await waitForLogLines(
+    harness,
+    new Map(),
+    (lines) =>
+      lines.get(HOOK_EVENTS)?.some((line) => isDeepStrictEqual(line, ["return", player])) ?? false,
+    "missing late refusal",
+    10_000,
+  );
+  assert.deepStrictEqual(logs.get(HOOK_EVENTS), [
+    ["start", player],
+    ["start", `agent:${next.agent}`],
+    ["return", player],
+  ]);
+  await observe(
+    harness,
+    (seen) => replies(seen).some((r) => r.requestId === late.requestId),
+    "missing late response",
+  );
+}
+
+When(
+  "the user prompts {string} and the late refusal arrives while the next check waits",
+  async function (this: ScenarioWorld, prompt: string) {
+    await heldTurn(this, prompt, releaseLate);
   },
 );
 
@@ -295,29 +381,39 @@ function checkCancellations(activity: Activity, expected: Activity["bus"]) {
   assert.deepStrictEqual(cancelled.map(ids).sort(), expected.map(ids).sort());
 }
 
+// Every model call of a child asks for one tool. A cancellation does not stop
+// a provider at once, so only the calls up to the expected count are compared.
+function checkChild(
+  activity: Activity,
+  request: Activity["bus"][number],
+  status: string,
+  count: number,
+) {
+  const { requestId, ownerRunId, nodeId, agent, model, key } = request;
+  assert.ok(requestId && ownerRunId && nodeId && agent && model && key);
+  const [reply, ...others] = replies(activity).filter((r) => r.requestId === requestId);
+  assert.ok(reply);
+  assert.deepStrictEqual(
+    [reply.ownerRunId, reply.nodeId, reply.agent, reply.status, others],
+    [ownerRunId, nodeId, agent, status, []],
+  );
+  const calls = activity.calls.filter((call) => call.tag === agent).slice(0, count);
+  assert.deepStrictEqual(
+    calls.map((c) => [c.key, c.model, c.index, c.overflow, c.wrapped, c.messages.length]),
+    Array.from({ length: count }, (_, i) => [key, model, i, false, true, 2 * i + 1]),
+  );
+  return reply;
+}
+
 function checkedChildren(activity: Activity, removed = false) {
-  const { bus, calls } = activity;
-  const requests = bus.filter(({ event }) => event === "request");
+  const requests = requestsOf(activity);
   checkCancellations(activity, removed ? requests : []);
   assert.strictEqual(replies(activity).length, requests.length);
-  assert.strictEqual(calls.length, requests.length);
+  assert.strictEqual(activity.calls.length, requests.length);
   assert.strictEqual(new Set(requests.map((r) => r.agent)).size, requests.length);
   assert.strictEqual(new Set(requests.map((r) => r.requestId)).size, requests.length);
   for (const request of requests) {
-    const { requestId, ownerRunId, nodeId, agent, model, key } = request;
-    assert.ok(requestId && ownerRunId && nodeId && agent && model && key);
-    const reply = replies(activity).find((r) => r.requestId === requestId);
-    assert.ok(reply);
-    assert.deepStrictEqual(
-      [reply.ownerRunId, reply.nodeId, reply.agent, reply.status],
-      [ownerRunId, nodeId, agent, removed ? "cancelled" : "completed"],
-    );
-    const child = calls.find((c) => c.tag === agent);
-    assert.ok(child);
-    assert.deepStrictEqual(
-      [child.key, child.model, child.index, child.overflow, child.wrapped],
-      [key, model, 0, false, true],
-    );
+    checkChild(activity, request, removed ? "cancelled" : "completed", 1);
   }
 
   return requests;
@@ -410,5 +506,66 @@ Then(
       return [call.key, payload.tool_input.command];
     });
     assert.deepStrictEqual([["rule", "command"], ...rows], table.raw());
+  },
+);
+
+// The turn can settle before the companion answers a cancelled request.
+async function finishedCheck(harness: string, key: string, status: string, count: number) {
+  await observe(
+    harness,
+    (seen) => replies(seen).length === requestsOf(seen).length,
+    `missing response for ${key}`,
+  );
+  const activity = readAgentActivity(harness);
+  const [request, ...others] = requestsOf(activity).filter((r) => r.key === key);
+  assert.ok(request);
+  assert.deepStrictEqual(others, []);
+  const reply = checkChild(activity, request, status, count);
+  assert.strictEqual(reply.usage?.toolCalls, count);
+  return { activity, request };
+}
+
+Then(
+  "the agent hook {string} completes with {int} tool calls",
+  async function (this: ScenarioWorld, key: string, count: number) {
+    const { activity, request } = await finishedCheck(
+      this.profileHarness(),
+      key,
+      "completed",
+      count,
+    );
+    const { requestId } = request;
+    assert.ok(!activity.bus.some((r) => r.event === "cancel" && r.requestId === requestId));
+    assert.strictEqual(activity.calls.filter((c) => c.tag === request.agent).length, count);
+  },
+);
+
+Then(
+  "the agent hook {string} is cancelled after {int} tool calls",
+  async function (this: ScenarioWorld, key: string, count: number) {
+    const { activity, request } = await finishedCheck(
+      this.profileHarness(),
+      key,
+      "cancelled",
+      count,
+    );
+    checkCancellations(activity, [request]);
+  },
+);
+
+Then(
+  "only the late check is cancelled and the next check completes",
+  function (this: ScenarioWorld) {
+    const activity = readAgentActivity(this.profileHarness());
+    const [late, next, ...others] = requestsOf(activity);
+    assert.ok(late && next);
+    assert.deepStrictEqual([late.key, next.key, others], ["late", "next", []]);
+    checkCancellations(activity, [late]);
+    checkChild(activity, late, "cancelled", 1);
+    checkChild(activity, next, "completed", 1);
+    assert.deepStrictEqual(
+      replies(activity).map((r) => r.requestId),
+      [late.requestId, next.requestId],
+    );
   },
 );
