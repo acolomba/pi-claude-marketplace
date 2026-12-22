@@ -1892,7 +1892,7 @@ if (mode === "--negative") {
     assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
   });
   test("every visual route has a complete replay matrix", () => {
-    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 10, K: 9, M: 6 })) {
+    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 9, M: 6 })) {
       for (let number = 1; number <= count; number++) {
         const route = group + number;
         const examples = cases.filter(({ id }) => id.split("-")[0] === route);
