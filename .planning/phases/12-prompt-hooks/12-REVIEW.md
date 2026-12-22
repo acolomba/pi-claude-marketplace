@@ -1,6 +1,6 @@
 ---
 phase: 12-prompt-hooks
-reviewed: 2026-12-22T05:46:55Z
+reviewed: 2026-12-22T06:16:25Z
 depth: standard
 files_reviewed: 60
 files_reviewed_list:
@@ -65,17 +65,17 @@ files_reviewed_list:
   - test/orchestrators/plugin/info.test.ts
   - test/platform/pi-api.test.ts
 findings:
-  critical: 6
-  warning: 1
+  critical: 2
+  warning: 0
   info: 0
-  total: 7
+  total: 2
   necessity: 0
 status: issues_found
 ---
 
 # Phase 12: Code Review Report
 
-**Reviewed:** 2026-12-22T05:46:55Z
+**Reviewed:** 2026-12-22T06:16:25Z
 
 **Depth:** standard
 
@@ -85,92 +85,55 @@ status: issues_found
 
 ## Summary
 
-Hold shipment. A queued hook can send data after removal, a project hook can run against Pi's current trust decision, and timed-out evaluations can leave more than 12 provider requests outstanding. I also found two verdict errors, a reload failure and a test that misses extra requests.
+Two blockers remain. An event arriving during an update can still send data to a removed hook. Indented fences can still turn prose into a denial.
 
-I reviewed the supplied paths from `c7984bcd` through `b7597798` against D-RG12-01 through D-RG12-05. I used a local registry double and isolated Pi homes on Node v26.15.1. No external model was called. The coordinator's `npm run check` passed at `a2a7e36d`. The comparison outside planning Markdown was empty. I did not repeat the full suite.
+This second review covers the original 60 paths from `c7984bcd` through `be2426ef`, including all 16 files changed since `19dd400c`. All 67 focused tests passed on Node v26.15.1. I used isolated Pi homes and local doubles. The coordinator owns the full check. Neither additional reproduction needed a model request.
 
 ## Structural Findings (fallow)
 
-The supplied audit used `261a45c0` through `b7597798`, a broader range than Phase 12. Filtering to the 60 paths leaves 32 complexity estimates (17 introduced, 7 worsened and 8 inherited) and 136 large functions. Fallow reported no dead code or duplicate groups. New prompt code includes `decide` at `extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts:61` and `transcript` at `extensions/pi-claude-marketplace/bridges/hooks/prompt-request.ts:61`, with cyclomatic complexity 11 and 10 respectively.
+The supplied audit spans `261a45c0` through `b7597798` and predates these fixes. Filtering it to the 60 paths gives 32 complexity estimates (17 introduced, 7 worsened and 8 inherited) and 136 large functions. Fallow reported no dead code or duplicate groups.
 
 ## Narrative Findings (AI reviewer)
 
+CR-02, CR-03, CR-04, CR-06 and WR-01 are resolved. The tests cover live project trust, outstanding calls and late usage, invalidated contexts, blank rules and the actual number of registry attempts. The original removal and fence examples now pass. The following variations still fail.
+
 ## Critical Issues
 
-### CR-01: A queued hook can send its first request after uninstall
+### CR-01: An event during an update starts hooks whose owner was already removed
 
 **Severity:** BLOCKER
 
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:289-308`
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:292-306,392-401`
 
-**Issue:** The queue checks generation, cancellation and cached trust. Removing a plugin and rebuilding its routes leaves the generation unchanged (`extensions/pi-claude-marketplace/bridges/hooks/event-router.ts:699-710`). Pi permits extension commands while streaming (`node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:1737-1745`). I held 12 calls from a bucket of 13, removed the plugin using `removePluginConfigFromCache`, rebuilt routes and verified the bucket was empty. Releasing the first calls still started the thirteenth request. This sends captured event data and incurs a new charge after removal.
+**Issue:** The updater removes the plugin from the cache before it awaits the staged path and replacement hooks. It rebuilds the routing table afterward (`extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts:1029-1042`). During that interval the old bucket remains visible. Immediate calls skip registration checks and a waiter accepts `owner === undefined`. Using the real router, I removed a plugin with 13 prompt rules before calling `collectBucketOutcomes`. With zero parsed configs, 12 executors started immediately and the thirteenth started when the first calls settled. The test at `test/bridges/hooks/dispatch.test.ts:6492-6566` removes the plugin after dispatch begins.
 
-**Fix:** Before starting a waiter, verify that the same plugin or skill registration is still active. Invalidate pending work for the removed or replaced registration without canceling unrelated plugins. Test removal and replacement while all 12 slots are busy, including a still-active control.
+**Fix:** Require a live registration for immediate and queued prompt starts. Check the declaration against its current plugin config or skill start. Remove stale entries from routing before the updater awaits new data. Add a test that starts dispatch after eviction and before rebuild, with an unrelated plugin that still runs.
 
-### CR-02: A cached trust grant overrides a current refusal from Pi
-
-**Severity:** BLOCKER
-
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts:179-195,228-245`
-
-**Issue:** Both the queue and executor consult only `runtime.isProjectTrusted`. That method compares the working directory with a cached path (`extensions/pi-claude-marketplace/bridges/hooks/runtime.ts:534-540`). Pi's context reads the mutable settings manager (`node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:2969`, `node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js:351-362`). With cached trust true and `ctx.isProjectTrusted()` false, a project hook still made one registry call and denied the tool. Revoking just the live grant during the call still applied the denial. The test at `test/bridges/hooks/dispatch-prompt.test.ts:311-326` updates the cache directly.
-
-**Fix:** Require both a trusted routing scope and current Pi trust before a project hook reads the registry, sends a request or applies a decision. Treat an unavailable context as stale. Test a live refusal with the cached grant unchanged, including queued and in-flight cases. Keep user hooks independent.
-
-### CR-03: Timeout releases capacity while the provider is still running
+### CR-05: Indented opening fences still expose prose as a verdict
 
 **Severity:** BLOCKER
 
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:308-317`
+**File:** `extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts:52-61`
 
-**Issue:** The slot belongs to the executor's deadline race. A timeout resolves that race while `streamSimple(...).result()` can remain pending (`extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts:233-254`). The installed stream wrapper forwards the underlying result even when the adapter ignores abort (`node_modules/@earendil-works/pi-ai/dist/api/lazy.js:25-38,45-66`). With 16 one-second hooks and an adapter that held all results, I counted 12 initial requests and 16 outstanding calls after the first deadlines, before any provider result. All 16 later reported usage. D-RG12-01 and `docs/hooks-compatibility.md:927-929` promise a limit of 12 per event.
+**Issue:** The scanner sees only delimiters at column one. In this reply it misses the indented JavaScript opener, pairs its closing line with the next bare opener and returns a parsed denial from the intervening prose.
 
-**Fix:** Track outstanding provider results separately from the wait for a verdict. Release provider capacity on settlement. If all capacity is held by expired calls, finish queued checks with safe no-verdict notices so an uncooperative provider cannot stall dispatch. Add a deferred-provider test covering peak outstanding calls, bounded completion and late accounting.
+~~~~text
+Example:
+  ```js
+  foo()
+```
+{"ok":false}
+```
+text
+```
+~~~~
 
-### CR-04: A stale Pi context can reject the entire hook batch
+A valid JSON block after a prose line with both delimiters indented two spaces returned `invalid-json`.
 
-**Severity:** BLOCKER
-
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts:167,180-195,243-257`
-
-**Issue:** Real reload invalidates the old runner (`node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:3157-3160`). Its context getters then throw (`node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/runner.js:489-499,649-652,677-680`). The old hooks runtime can still have its original generation. In a deferred call whose session-manager getter began throwing before reply, `ownsSession()` threw and the catch block called it again through `stale()`. The executor rejected, which rejects the batch's `Promise.all` at `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:340-353`. The reload test at `test/bridges/hooks/dispatch-prompt.test.ts:953-967` advances one runtime's generation, bypassing the throwing getter.
-
-**Fix:** Make the initial context reads and the subsequent ownership checks safe when Pi invalidates its context. Return a silent no-op and skip late feedback and accounting. Cover both a queued start and a pending reply with Pi-style throwing getters and an unchanged generation.
-
-### CR-05: The parser mistakes a closing fence for an opening fence
-
-**Severity:** BLOCKER
-
-**File:** `extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts:32-43`
-
-**Issue:** The multiline regex skips an unsupported opening fence but can treat its closing line as a bare opener. I supplied a JavaScript block, an unfenced `{"ok":false}` line and a separate bare block containing unrelated text. The reader returned the intervening line as a verdict. It can therefore stop a tool on prose. A JavaScript block followed directly by a valid JSON block instead returned `invalid-json`. The first eligible block should determine the result.
-
-**Fix:** Parse a whole JSON value first. Otherwise scan paired fences in order, skipping unsupported blocks as units, and parse only the first bare or JSON block. Test both combinations and preserve the existing rejection of a malformed first eligible answer.
-
-### CR-06: Blank rules install as supported but silently skip every check
-
-**Severity:** BLOCKER
-
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts:166-177`
-
-**Issue:** The schema accepts a string of spaces (`extensions/pi-claude-marketplace/domain/components/hooks/schema.ts:27-38,63`). I verified that the validator accepted a blank PreToolUse rule and the partition reported it as supported with no mismatch or drop. The executor returned a plain no-op with zero model calls and no failure. The user receives no indication that the installed rule never checks the action. D-RG12-04 requires a safe warning when a matched hook cannot supply a verdict.
-
-**Fix:** Keep blank rules offline. After checking event eligibility, trust and cancellation, report an `unavailable-input` failure for a blank rule. Change the blank case at `test/bridges/hooks/dispatch-prompt.test.ts:236-266` to verify no registry access, one diagnostic and one user notice. Cover a real installed declaration.
-
-## Warnings
-
-### WR-01: The provider failure test can miss a second registry call
-
-**Severity:** WARNING
-
-**File:** `test/bridges/hooks/prompt-registry.ts:44-47`
-
-**Issue:** The fake asserts before recording a second request. The executor catches the assertion as a provider error, which is exactly what `test/bridges/hooks/dispatch-prompt.test.ts:208-234` expects. A local double that attempted the registry twice recorded one call and returned the expected provider error. The synchronous throw case replaces the recorder entirely. Neither failure case asserts the actual number of attempts.
-
-**Fix:** Record each attempted call before returning or throwing. Assert exactly one attempt outside the executor after both failure cases. Use the same check in the virtual-route failure case so an unintended second, potentially billable call fails the test.
+**Fix:** Allow up to three leading spaces consistently when recognizing opening and closing fences. Pair unsupported blocks before selecting the first bare or JSON block. Test mixed indentation using the example above and a valid indented denial after prose.
 
 ---
 
-_Reviewed: 2026-12-22T05:46:55Z_
+_Reviewed: 2026-12-22T06:16:25Z_
 _Reviewer: gsd-code-reviewer_
 _Depth: standard_
