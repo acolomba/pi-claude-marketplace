@@ -19,6 +19,7 @@ import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-reque
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { dispatchHookExec } from "./dispatch-exec.ts";
+import { dispatchPromptHook } from "./dispatch-prompt.ts";
 import { dispatchHttpHook, type HookInvocation, type HttpPorts } from "./http-exec.ts";
 
 import type { RunnableHandlerType } from "../../domain/components/hooks/handler-types.ts";
@@ -63,7 +64,8 @@ const HTTP_PORTS: HttpPorts = {
   proxyEnv: process.env,
 };
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "prompt", HandlerSpec>> = {
+  prompt: { execute: dispatchPromptHook, dedupeKey: commandDedupeKey },
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
   http: {
     execute: dispatchHttpHook(HTTP_PORTS),
