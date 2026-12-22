@@ -21,8 +21,8 @@ import {
 } from "../../../shared/notification-dispatch.ts";
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
-import { redactCredentials } from "../../../shared/redact-credentials.ts";
 import { parseArgs } from "../../args.ts";
+import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import {
   PluginBrowser,
   type OfferCheck,
@@ -110,7 +110,7 @@ async function readScope(
           (ownValue(layers.other.marketplaces, name) ?? ownValue(layers.current.marketplaces, name))
             ?.autoupdate,
         ),
-        source: redactCredentials(identity),
+        source: marketplaceSource(source),
         installedCount: Object.keys(record.plugins).length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => ({

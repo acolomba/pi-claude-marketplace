@@ -1392,45 +1392,86 @@ test("keeps a silent handler from claiming activation", async (t) => {
   assert.doesNotMatch(lines, /✓ Installed|reload/u);
 });
 
-test("refuses an install when only the private source token changes", async (t) => {
-  // arrange
-  const cwd = await seedOffer(t);
-  const root = locationsFor("project", cwd).extensionRoot;
-  const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
-  const storeSource = (token: string) =>
-    mergeMarketplaceIntoState(root, "official", {
-      ...record,
-      source: { kind: "url", raw: "https://alice:demo@example.test/m?token=" + token },
+for (const [kind, raw, label] of [
+  [
+    "hosted",
+    "https://example.test/org's/catalog.json?token=demo",
+    "https://example.test/org's/catalog.json?token=***",
+  ],
+  ["url", "https://example.test/m?token=demo?private", "https://example.test/m?token=***"],
+  [
+    "url",
+    "https://a%40b:p%3Ass@example.test:8443/m?a=x=y&b=&a=z?private#ref=secret",
+    "https://***@example.test:8443/m?a=***&b=***&a=***#ref=***",
+  ],
+  ["unknown", "https://alice:secret@example.test/path", "[redacted source]"],
+] as const) {
+  test("shows only public marketplace fields for " + label, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    await mergeMarketplaceIntoState(locationsFor("project", cwd).extensionRoot, "official", {
+      ...marketplaceRecordIn(cwd, "official", twoEntryCatalog("official")),
+      source: { kind, raw },
     });
-  await storeSource("first");
-  const installs: string[] = [];
-  const browser = await mount(cwd, {
-    pluginInfo: inspect,
-    install(args) {
-      installs.push(args);
-      return Promise.resolve();
-    },
+    const browser = await mount(cwd);
+
+    // act
+    const list = browser.press(right, right);
+
+    // assert
+    assert.deepStrictEqual(list, [
+      "❯ official [project]",
+      "1 available -- " + label,
+      "1\u20131 of 1",
+    ]);
+    await browser.close();
   });
+}
 
-  // act
-  const list = browser.press(right, right);
-  browser.press("\x1b[D", "\x1b[D");
-  await browser.choose();
-  const form = await browser.choose();
-  await storeSource("second");
-  const refusal = await browser.choose();
+for (const prefix of ["", "same?"]) {
+  test(
+    "refuses an install when only the private source token changes after " + (prefix || "="),
+    async (t) => {
+      // arrange
+      const cwd = await seedOffer(t);
+      const root = locationsFor("project", cwd).extensionRoot;
+      const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+      const storeSource = (token: string) =>
+        mergeMarketplaceIntoState(root, "official", {
+          ...record,
+          source: { kind: "url", raw: "https://alice:demo@example.test/m?token=" + prefix + token },
+        });
+      await storeSource("first");
+      const installs: string[] = [];
+      const browser = await mount(cwd, {
+        pluginInfo: inspect,
+        install(args) {
+          installs.push(args);
+          return Promise.resolve();
+        },
+      });
 
-  // assert
-  assert.deepStrictEqual(list, [
-    "❯ official [project]",
-    "1 available -- https://***@example.test/m?token=***",
-    "1\u20131 of 1",
-  ]);
-  assert.match(form.join("\n"), /❯ Install/u);
-  assert.match(refusal.join("\n"), /The marketplace changed\. Check the offer again\./u);
-  assert.deepStrictEqual(installs, []);
-  await browser.close();
-});
+      // act
+      const list = browser.press(right, right);
+      browser.press("\x1b[D", "\x1b[D");
+      await browser.choose();
+      const form = await browser.choose();
+      await storeSource("second");
+      const refusal = await browser.choose();
+
+      // assert
+      assert.deepStrictEqual(list, [
+        "❯ official [project]",
+        "1 available -- https://***@example.test/m?token=***",
+        "1\u20131 of 1",
+      ]);
+      assert.match(form.join("\n"), /❯ Install/u);
+      assert.match(refusal.join("\n"), /The marketplace changed\. Check the offer again\./u);
+      assert.deepStrictEqual(installs, []);
+      await browser.close();
+    },
+  );
+}
 
 test("shows the active autoupdate setting on the marketplace page", async (t) => {
   // arrange
