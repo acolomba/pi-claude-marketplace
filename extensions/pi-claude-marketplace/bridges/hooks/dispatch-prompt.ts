@@ -164,7 +164,15 @@ export async function dispatchPromptHook(
   now: () => number = Date.now,
 ): Promise<HookExecResult> {
   const { prompt, type } = entry.handlerDecl;
-  const caller = ctx.signal;
+  let caller: AbortSignal | undefined;
+  let sessionId: string;
+  try {
+    caller = ctx.signal;
+    sessionId = ctx.sessionManager.getSessionId();
+  } catch {
+    return { kind: "noop" };
+  }
+
   if (
     !pi ||
     type !== "prompt" ||
@@ -177,13 +185,16 @@ export async function dispatchPromptHook(
   }
 
   const generation = runtime.currentGeneration();
-  const sessionId = ctx.sessionManager.getSessionId();
   function ownsSession(): boolean {
-    return (
-      generation === runtime.currentGeneration() &&
-      sessionId === ctx.sessionManager.getSessionId() &&
-      (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
-    );
+    try {
+      return (
+        generation === runtime.currentGeneration() &&
+        sessionId === ctx.sessionManager.getSessionId() &&
+        (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
+      );
+    } catch {
+      return false;
+    }
   }
 
   function stale(): boolean {

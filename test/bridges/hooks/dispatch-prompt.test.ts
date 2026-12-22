@@ -1073,6 +1073,79 @@ test("lets a child end on an impossible condition and uses its own provider", as
   );
 });
 
+for (const getter of ["signal", "sessionManager"] as const) {
+  test(`skips a queued prompt when Pi invalidates the ${getter} getter`, async (t) => {
+    // arrange
+    const { ctx, run, calls, reports } = setup();
+    const diagnostics = captureDebugLog(t);
+    const context = {
+      ...ctx,
+      get [getter](): never {
+        throw new Error("This extension ctx is stale");
+      },
+    };
+
+    // act
+    const decision = await run(ENTRY, context);
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(reports, []);
+    assert.deepStrictEqual(diagnostics, []);
+  });
+}
+
+test("ignores a pending denial and its usage when Pi invalidates the session", async (t) => {
+  // arrange
+  const { ctx, run, answer, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  let active = true;
+  const context = {
+    ...ctx,
+    get sessionManager() {
+      if (!active) {
+        throw new Error("This extension ctx is stale");
+      }
+
+      return ctx.sessionManager;
+    },
+  };
+
+  // act
+  const pending = run(ENTRY, context);
+  active = false;
+  answer.resolve(reply(DENY));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("skips a project hook if Pi cannot report live trust", async (t) => {
+  // arrange
+  const { ctx, run, runtime, calls } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  const context = {
+    ...ctx,
+    isProjectTrusted: () => {
+      throw new Error("This extension ctx is stale");
+    },
+  };
+
+  // act
+  const decision = await run({ ...ENTRY, scope: "project" }, context);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
 test("ignores a Stop reply after a reload", async () => {
   // arrange
   const { ctx, pi, runtime, answer, reports } = setup();
