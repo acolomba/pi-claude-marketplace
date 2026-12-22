@@ -1,57 +1,57 @@
 ---
 phase: 01-persistent-browser-and-first-install
-reviewed: 2026-12-22T04:56:56Z
+reviewed: 2026-12-22T18:55:50Z
 depth: standard
-files_reviewed: 27
+files_reviewed: 20
 files_reviewed_list:
   - docs/interactive-tui-harness.md
+  - extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts
   - extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts
   - extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts
-  - extensions/pi-claude-marketplace/edge/handlers/plugin/uninstall.ts
-  - extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts
-  - features/lib/browser-install.ts
   - features/lib/picker-inspection.ts
   - features/lib/plugin-picker.ts
   - features/plugin/tui/catalog-text.feature
-  - features/plugin/tui/install-configuration.feature
   - features/plugin/tui/install-results.feature
-  - features/plugin/tui/installed.feature
-  - features/plugin/tui/navigation.feature
   - features/plugin/tui/uninstall.feature
   - features/step_definitions/plugin/picker.steps.ts
   - scripts/tui-browser-cases.mjs
   - scripts/tui-browser-evidence.json
-  - scripts/tui-case-audit.mjs
   - scripts/tui-case-proof.mjs
   - scripts/tui-compare.mjs
   - scripts/tui-reference.mjs
   - scripts/tui-scenarios.mjs
   - test/architecture/plugin-picker.test.ts
+  - test/edge/browser/marketplace-source.test.ts
   - test/edge/browser/plugin-browser.test.ts
   - test/edge/handlers/plugin/browse.test.ts
-  - test/edge/handlers/plugin/uninstall.test.ts
-  - test/orchestrators/plugin/uninstall.test.ts
 findings:
-  critical: 4
-  warning: 1
+  critical: 2
+  warning: 2
   info: 0
-  total: 5
+  total: 4
   necessity: 0
 status: issues_found
 ---
 
 # Phase 1: Code Review Report
 
-**Reviewed:** 2026-12-22T04:56:56Z
+**Reviewed:** 2026-12-22T18:55:50Z
 **Depth:** standard
-**Files Reviewed:** 27
+**Files Reviewed:** 20
 **Status:** issues_found
 
 ## Summary
 
-I reviewed the 27 supplied files at `c19128e59` against the phase contracts, D-PBT-01 through D-PBT-05, the baseline and the 01-13 finding map. Four product defects remain. Marketplace text can disclose credentials or imitate a focused action, a pending read can swallow operation feedback, and a destructive choice can change without a visible cue. A separate harness defect affects replay of one family of failure folders.
+I reviewed the 20 supplied files at `fba6691af` against the phase contract and D-PBT-01 through D-PBT-06. Two product issues remain. A rejected source can disclose a credential in the opening error, and the Installed field changes order when the user reopens a marketplace. Two warnings concern the test harness. Neither warning establishes a product failure.
 
-The case audit passed. I ran focused local probes with synthetic catalog and operation data and used the recorded full check and paired sweep for broader coverage. I did not rerun those two gates. The recorded sweep matched 14,174 steps in 1,531 pairs against `a0b0e3cbf`. No finding claims a mismatch in those pairs. CR-17 also applies to the pin. I excluded the earlier terminal setup failure, approved hidden controls, deferred Prune, and the read-only result view allowed until Messages returns.
+I checked the previous findings separately.
+
+- **CR-14** Both valid punctuation examples now show `token=***`. The private source comparison still uses the original identity. CR-18 covers a different path that fails before label formatting.
+- **CR-15 and CR-16** At 60×20, a component probe quoted U+034F before the action glyph in the catalog, detail and form. Down during a held refresh and again before repaint preserved the success message, companion warning and Info focus. The R14-long production scenario also checks the final warning and return path.
+- **CR-17** With inverse disabled at 80×24, the component showed one marker in column 3, 13, 3 and 13 for the initial prompt, Right, Left and Right. Enter then dispatched Uninstall. The unchanged pin loses this cue. D-PBT-06 permits this difference.
+- **WR-02** The archived standalone replay of `K10-refuse-restored-60x20-dark-color` contains one passing folder with 11 matched steps. The selector registers the continuation for both exact and parent lookup and deduplicates mixed selections.
+
+I ran the recorded-case audit and checked the archived matrix, the four full production stream hashes and failure counts, and the candidate ledger against the committed ledger. The matrix contains 1,755 distinct passing folders and 16,586 matched transitions. The two fault streams contain 121 adapter and two builtin failures. Both clean streams have zero failures. I used the reported full check at `7e7da0419` and did not repeat that gate or the full sweep. The intervening changes were confined to planning records. The findings below do not dispute those recorded counts. I excluded approved hidden controls and the temporary full result view under D-PBT-05.
 
 ## Structural Findings (fallow)
 
@@ -63,45 +63,38 @@ The case audit passed. I ran focused local probes with synthetic catalog and ope
 
 ## Critical Issues
 
-### CR-14: Marketplace source redaction can disclose query credentials
+### CR-18: Opening the browser can print credentials from a rejected source
 
 **Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts:103-113`
-**Issue:** The browser passes a structured source identity to a redactor that scans prose. In a local probe, the source parser accepted `https://example.test/org's/catalog.json?token=demo`. After `sourceLogical` and `redactCredentials`, the entire URL including `demo` remained visible. The apostrophe ends the match before the query. A second input ending in `?token=demo?private` retained `?private` after masking. See `extensions/pi-claude-marketplace/shared/redact-credentials.ts:6-9,143,265-271`. Both marketplace detail and Info consume the display value in `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts:469-475,1179`.
-**Fix:** Format the source from its parsed fields. Mask user information and complete query values before rendering, and hide the source if safe formatting fails. Keep the original identity private for source comparisons. Add tests for both examples on every source display and check that changing a hidden credential still invalidates a stale selection.
+**File:** `extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts:460-475`
+**Issue:** A stored source can fail validation before `marketplaceSource` runs. The loader includes the raw source in its exception at `extensions/pi-claude-marketplace/persistence/state-io.ts:488-510`. The browser forwards the exception as the notification cause. I supplied a current-generation Project state in memory with a hosted record containing `https://example.test/org's/catalog?token=demo`. The missing `.json` suffix makes this an invalid hosted record. The real generation gate, browse handler, state reader and TUI notifier printed the full query, including `demo`, in the failure message. The prose redactor stops at the apostrophe. This happens before the overlay opens and requires no network access.
+**Fix:** Keep raw source values out of validation exceptions, or map source validation errors to a safe, scoped diagnostic before notification. Do not attach the original exception to a displayed cause chain. Cover invalid hosted and Git URL records through the public browse entry. Assert that neither the raw query nor the private suffix appears in terminal output and that the error still identifies the affected scope.
 
-### CR-15: An invisible prefix lets catalog prose imitate the focused action
-
-**Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts:149-165,1010-1029`
-**Issue:** `safeProse` skips whitespace and Unicode format characters before checking reserved glyphs. U+034F COMBINING GRAPHEME JOINER is a nonspacing mark and passes through. With the description `"\u034f❯ Install"`, the component rendered a second apparent focused Install action. In a headless terminal both arrows occupied column 3 and both rows measured 11 cells. The raw prefix assertion at `features/step_definitions/plugin/picker.steps.ts:337-342` misses the extra arrow. This violates PBC-06.
-**Fix:** Check the first visible glyph after wrapping each prose line. Include default-ignorable code points such as U+034F in the skipped prefix and quote any reserved marker. Exercise leading and wrapped cases in a 60×20 monochrome terminal and assert the positions of visible markers.
-
-### CR-16: Navigation during the post-install read discards unseen results
+### CR-19: Reopening a marketplace changes the order of installed plugins
 
 **Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts:728-740,832-835,854-863,1338-1349`
-**Issue:** A completed operation saves its summary and notes, then catalog reconciliation starts another inspection. Once writing finishes, the browser still shows Working… while that read is pending. A recognized key clears `notice` before the reading guard ignores navigation. I held the post-install inspection open after installing via Marketplaces, pressed Down and released the read. The updated detail and reload reminder appeared, but the success message and companion diagnostic never appeared. Long results also depend on that notice to open the full result view under D-PBT-05.
-**Fix:** Ignore navigation during a pending read before clearing feedback. Preserve Escape and stale-read handling. Keep a result until it has been presented. Extend `test/edge/browser/plugin-browser.test.ts:747-783` with a delayed read and a Down key for both a short notice and a long result. Assert that the full diagnostic survives in each case.
-
-### CR-17: Uninstall can become selected without any visible change
-
-**Severity:** BLOCKER
-**File:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts:877-881,1197-1207`
-**Issue:** The removal prompt uses inverse video as its only focus cue. In a PTY with `TERM=xterm-256color FORCE_COLOR=0` and Pi's actual inverse method, pressing Right produced a byte-identical frame showing `Cancel    Uninstall`. Enter then dispatched Uninstall to the simulated handler. The user can confirm removal without seeing that Cancel lost focus. This reproduces with TERM set and is independent of the earlier fixture issue. The pinned `terminal.mjs:46,3921-3923` shares this limitation.
-**Fix:** When inverse video leaves the label unchanged, add a visible selection marker or prevent confirmation until the choice can be displayed. Record the capability exception to the pin. Keep the existing display when inverse works. Add a PTY case with styling explicitly disabled that checks the selected label before and after Right, then verifies what Enter does for each choice.
+**File:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts:321-324,463-468,801-803,1207`
+**Issue:** Only the active page remembers installation order. Back through the catalog preserves the order, but leaving the marketplace discards that page. Reopening it rebuilds the names from the alphabetically sorted plugin rows supplied by `extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts:920-925`. I drove the production component and the unchanged `a0b0e3cbf` prototype at 100×32 with Project tools, lib installed and app available. After installing app via Marketplaces and pressing Escape twice, both showed `Installed: lib, app`. Escape to Marketplaces followed by Enter produced `app, lib` only on Pi. The pin reads the installation map at `.planning/spikes/029-plugin-browser-terminal/terminal.mjs:3661-3669`. This is an unapproved ordering mismatch under PBV-01. The installation itself was unchanged.
+**Fix:** Keep the order on the scoped marketplace snapshot or in browser session state keyed by marketplace and scope. Reconcile surviving names and additions on refresh independently of the catalog sort. Extend the return journey by leaving and reopening the marketplace. Check the order on both visits and keep the catalog focus and sort unchanged. The current owner test at `test/edge/browser/plugin-browser.test.ts:637-655` reopens the catalog from the retained page.
 
 ## Warnings
 
-### WR-02: Restored refusal folders cannot be replayed by name
+### WR-03: The paired apostrophe case exercises a different source kind
 
 **Severity:** WARNING
-**File:** `scripts/tui-compare.mjs:1593-1625`
-**Issue:** `docs/interactive-tui-harness.md:43` directs users to pass the failed folder name to `--case`. The selector searches the primary matrix and top-level cases before expanding the nested journey from `scripts/tui-browser-cases.mjs:507-514`. The matrix contains zero entries for `K10-refuse-restored`, so a recorded folder such as `K10-refuse-restored-60x20-dark-color` fails with “unknown case”. Running the parent still exercises the pair.
-**Fix:** Include expanded journeys in the folder lookup or resolve a restored folder to its parent with the same size, theme and color setting. Test that each folder name emitted into the matrix can be selected for replay without duplicating runs in a full sweep.
+**File:** `scripts/tui-reference.mjs:483-488`
+**Issue:** The paired launcher writes every stored source as `url`. For C8-apostrophe, `features/step_definitions/plugin/picker.steps.ts:93-100` writes `hosted` for the same raw address. The state reader explicitly preserves this distinction even for paths ending in `.json` at `extensions/pi-claude-marketplace/persistence/state-io.ts:484-505,524-527`. I confirmed both parser branches produce the same masked label today. A hosted-only rendering regression could therefore escape the paired comparison even though Cucumber exercises the hosted branch.
+**Fix:** Specify the stored kind in the fixture at `scripts/tui-browser-cases.mjs:150-160` and use it when seeding Pi. Verify the kind as well as the raw value against the scenario. Keep the pin limited to the independently specified display label. Preserve the distinct URL cases with Git references.
+
+### WR-04: The removal oracle treats plugin names containing Cancel as buttons
+
+**Severity:** WARNING
+**File:** `features/lib/plugin-picker.ts:136-151`
+**Issue:** The oracle passes every row containing `Cancel` to the strict button checker. A valid plugin named `CancelTools` puts that word in the prompt heading and the preview. Replaying a 60×20 frame with `‹ Uninstall CancelTools?` and a correct marked Cancel button caused the helper to reject the heading as an incorrectly formatted Uninstall button. The same frame with `fmt` passed. The reference check at `scripts/tui-scenarios.mjs:423-429` also uses a substring search. This produces a false failure for legitimate catalog data.
+**Fix:** Identify the button row by its full two-label layout or its prompt position before checking cells. Keep the duplicate-row, wrong-spacing, inverse and marker assertions. Add a frame with `CancelTools` in the heading and preview to the architecture tests.
 
 ---
 
-_Reviewed: 2026-12-22T04:56:56Z_
+_Reviewed: 2026-12-22T18:55:50Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

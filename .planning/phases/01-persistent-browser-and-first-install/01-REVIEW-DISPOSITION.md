@@ -3,6 +3,22 @@ phase: 01
 review: 01-REVIEW.md
 titles: json
 findings:
+  - id: CR-18
+    severity: critical
+    disposition: open
+    title: "Opening the browser can print credentials from a rejected source"
+  - id: CR-19
+    severity: critical
+    disposition: open
+    title: "Reopening a marketplace changes the order of installed plugins"
+  - id: WR-03
+    severity: warning
+    disposition: open
+    title: "The paired apostrophe case exercises a different source kind"
+  - id: WR-04
+    severity: warning
+    disposition: open
+    title: "The removal oracle treats plugin names containing Cancel as buttons"
   - id: CR-14
     severity: critical
     disposition: fixed
@@ -79,20 +95,24 @@ findings:
     severity: warning
     disposition: fixed
     title: "Long detail text silently displaces the component summary"
-open: 0
-total: 19
-recorded: 2026-12-22T04:57:27.264Z
+open: 4
+total: 23
+recorded: 2026-12-22T18:56:34.479Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-14 | critical | fixed | ea4e36781 |
-| CR-15 | critical | fixed | 5f4acf721 |
-| CR-16 | critical | fixed | 92b44a6b6 |
-| CR-17 | critical | fixed | 208f90725 |
-| WR-02 | warning | fixed | 1c2f0dce8 |
+| CR-18 | critical | open | - |
+| CR-19 | critical | open | - |
+| WR-03 | warning | open | - |
+| WR-04 | warning | open | - |
+| CR-14 | critical | fixed | ea4e36781 (not in the current review) |
+| CR-15 | critical | fixed | 5f4acf721 (not in the current review) |
+| CR-16 | critical | fixed | 92b44a6b6 (not in the current review) |
+| CR-17 | critical | fixed | 208f90725 (not in the current review) |
+| WR-02 | warning | fixed | 1c2f0dce8 (not in the current review) |
 | CR-01 | critical | fixed | cba9f5290 (not in the current review) |
 | CR-02 | critical | fixed | 817ece6d5, 7d4fe347c (not in the current review) |
 | CR-03 | critical | fixed | fb64764a8 (not in the current review) |
