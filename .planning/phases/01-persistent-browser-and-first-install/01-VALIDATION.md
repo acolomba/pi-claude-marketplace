@@ -1,8 +1,8 @@
 ---
 phase: "01"
 slug: persistent-browser-and-first-install
-status: partial
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-20"
 ---
@@ -22,10 +22,10 @@ Run an owner test or a focused scenario as behavior changes. Run the commit hook
 | Behavior | Requirement | Risk to detect | Automated command | Status |
 | --- | --- | --- | --- | --- |
 | Entry, refusal and exit | PBN-01, PBN-02, PBO-07 | No writes, late handlers or terminal output on refusal or dismissal | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` | Passed |
-| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Open · CR-14, CR-15 |
-| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` and repeat for `builtin` | Open · CR-16, CR-17 |
-| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and `node scripts/tui-compare.mjs --all` | Open · CR-17, WR-02 |
-| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Open · CR-14 through CR-17 |
+| Catalog and identity | PBC-01, PBC-06 | No escape sequences, spoofed actions or conflated scoped rows | `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` | Passed |
+| Install and refresh | PBO-01, PBL-02 | No duplicate dispatch, wrong scope, lost overrides or writes on cancel | `npm run test:cucumber:profile -- --profile adapter features/plugin/tui` and repeat for `builtin` | Passed |
+| Visual comparison | PBV-01 | Detect changes in real Pi against the pinned reference, retain failures | `npm run test:tui` and `node scripts/tui-compare.mjs --all` | Passed |
+| Behavioral coverage | PBV-02 | Assert real effects for each case, including negative outcomes | `npm run check` | Passed |
 
 ## Per-Task Verification Map
 
@@ -69,6 +69,18 @@ The linked plans list every command and the observable result that makes it fail
 | [01-13-01](01-13-PLAN.md) | 12 | Prove the entire changed target for both declaration directions | `node scripts/tui-scenarios.mjs '^A declaration-only install'` | [Passed](01-13-SUMMARY.md) |
 | [01-13-02](01-13-PLAN.md) | 12 | Demonstrate that preserved plugin keys cannot conceal a mutation | `node scripts/tui-compare.mjs --case R5-local,R5-base` | [Passed](01-13-SUMMARY.md) |
 | [01-13-03](01-13-PLAN.md) | 12 | Replay the final matrix and audit every production outcome on the same revision | `node scripts/tui-reference.mjs --probe` | [Passed](01-13-SUMMARY.md) |
+| [01-14-01](01-14-PLAN.md) | 13 | Protect each source display and refuse a stale offer | `node scripts/tui-scenarios.mjs '^(Marketplace source credentials\|Source Info keeps\|A hidden source change)'` | [Passed](01-14-SUMMARY.md) |
+| [01-14-02](01-14-PLAN.md) | 13 | Reserve the visible action and result columns on every wrap | `node scripts/tui-scenarios.mjs '^Catalog descriptions stay'` | [Passed](01-14-SUMMARY.md) |
+| [01-14-03](01-14-PLAN.md) | 13 | Prove that each catalog assertion detects a leak, stale acceptance or forged cell | `node scripts/tui-scenarios.mjs '^(Marketplace source credentials\|Source Info keeps\|A hidden source change\|Catalog descriptions stay)'` | [Passed](01-14-SUMMARY.md) |
+| [01-15-01](01-15-PLAN.md) | 14 | Drive a held post-install inspection from the scoped marketplace | `node scripts/tui-scenarios.mjs '^A delayed marketplace refresh shows the installation result'` | [Passed](01-15-SUMMARY.md) |
+| [01-15-02](01-15-PLAN.md) | 14 | Keep inline and paged feedback until Pi actually presents it | `node scripts/tui-scenarios.mjs '^(A delayed marketplace refresh\|Down during a marketplace refresh)'` | [Passed](01-15-SUMMARY.md) |
+| [01-15-03](01-15-PLAN.md) | 14 | Prove the held read, one installation and the final diagnostic | `node scripts/tui-scenarios.mjs '^(A delayed marketplace refresh\|Down during a marketplace refresh)'` | [Passed](01-15-SUMMARY.md) |
+| [01-16-01](01-16-PLAN.md) | 15 | Make an unstyled Project removal visibly selectable | `node scripts/tui-scenarios.mjs '^Without inverse styling'` | [Passed](01-16-SUMMARY.md) |
+| [01-16-02](01-16-PLAN.md) | 15 | Read the actual terminal choice while keeping styled checks strict | `node scripts/tui-scenarios.mjs '^Without inverse styling'` | [Passed](01-16-SUMMARY.md) |
+| [01-16-03](01-16-PLAN.md) | 15 | Bind each visible choice to its actual file effect | `node scripts/tui-scenarios.mjs '^(Without inverse styling\|Left keeps Cancel\|Repeated arrows\|Tab alternates\|Shift Tab alternates\|Removing one installed\|Removing a plugin leaves)'` | [Passed](01-16-SUMMARY.md) |
+| [01-17-01](01-17-PLAN.md) | 16 | Replay a restored refusal by exact archived folder name | `node scripts/tui-scenarios.mjs '^A refused marketplace action keeps the scoped Back path'` | [Passed](01-17-SUMMARY.md) |
+| [01-17-02](01-17-PLAN.md) | 16 | Pair the proven scenarios and verify the selected production evidence | `node scripts/tui-compare.mjs --self-test` | [Passed](01-17-SUMMARY.md) |
+| [01-17-03](01-17-PLAN.md) | 16 | Freeze the comparison and refresh the complete production proof ledger | `node scripts/tui-reference.mjs --probe` | [Passed](01-17-SUMMARY.md) |
 
 ## Wave 0 Requirements
 
@@ -80,9 +92,9 @@ None planned. Record any behavior that cannot be automated as a verification gap
 
 ## Validation Sign-Off
 
-- [ ] All tasks have executable checks and direct coverage.
+- [x] All tasks have executable checks and direct coverage.
 - [x] The scenario inventory matches both Cucumber profiles.
-- [ ] The independent comparison covers all required sizes and themes.
+- [x] The independent comparison covers all required sizes and themes.
 - [x] The merged tree passed the full check.
 
 ## Combined verification
@@ -102,8 +114,8 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 | PBC-01, PBC-06 | `browse.feature`, `catalog-text.feature` and `installed.feature` check scope, identity, terminal controls and raw targets. |
 | PBO-01, PBO-07 | `install-results.feature`, `terminal.feature`, `navigation.feature` and `uninstall.feature` check refresh, errors, duplicate input, dismissal, recovery and actual removal. |
 | PBL-02 | `install.feature`, `install-configuration.feature` and `install-scope.feature` compare scoped writes, activation and retained declarations with typed installs. |
-| PBV-01 | The pinned prototype passed 72 shared examples. All 1,531 runs covered the expected 14,174 transitions. Of those, 2,664 matched directly and 11,510 used only the [recorded adjustments](01-CASES.md). |
-| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 107 adapter examples, including 12 command-only cases, plus two builtin reruns. All 109 injected faults failed at the required assertions. Clean runs passed 2,219 steps. |
+| PBV-01 | The pin passed 86 shared examples. All 1,755 runs covered the expected 16,586 transitions. Of those, 3,040 matched directly and 13,546 used only [recorded adjustments](01-17-SUMMARY.md#adjustments-by-expiry). |
+| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 121 adapter examples including 12 command-only cases, plus two builtin reruns. All 123 injected faults failed at their assigned assertions. Clean runs passed 2,659 steps. |
 
 ## Validation Audit 2026-12-21
 
@@ -143,15 +155,15 @@ The [first review](01-REVIEW-BASELINE.md) identified 14 gaps. The [finding map](
 | Resolved | 14 |
 | Escalated | 0 |
 
-## Remaining checks after the second review
+## Coverage added after the second review
 
-The passing runs cover the inputs listed in the [case ledger](01-CASES.md). The [review](01-REVIEW.md) found four additional product cases and a replay defect.
+The [second review](01-REVIEW-FOLLOWUP.md) found four additional product cases and one replay defect. The [new case map](01-17-SUMMARY.md#reproduction-and-finding-map) ties each to its tests.
 
-- CR-14 needs hosted sources with an apostrophe in the path or another question mark in the query. Verify redaction and private source matching separately.
-- CR-15 needs visible cell checks for U+034F before a leading or wrapped focus marker.
-- CR-16 needs a keypress during the post-install lookup for both short and long results. Wait for the read to settle and check the full outcome.
-- CR-17 needs a PTY with styling forced off. Check both choices visually before testing which action Enter dispatches. The pin shares the defect.
-- WR-02 needs replay by the exact name of a restored refusal folder. The full sweep includes the journey through its parent.
+- CR-14 covers both punctuation cases across source views. Changing a private token still invalidates the action.
+- CR-15 compares visible columns for leading and wrapped U+034F prefixes and verifies adjacent cells.
+- CR-16 checks the order of commit, lock release, Down and read completion. Both the inline and paged results survive until displayed.
+- CR-17 checks visible focus with styling disabled on real terminals and verifies both file outcomes. D-PBT-06 allows a single marker cell when the pin loses its cue.
+- WR-02 now replays an exact restored folder once. Requesting it alongside its parent still produces one restored run.
 
 ## Validation Audit 2026-12-22
 
@@ -168,3 +180,13 @@ The passing runs cover the inputs listed in the [case ledger](01-CASES.md). The 
 - [01-15](01-15-SUMMARY.md) at `fe40e9de6`. The three held-read cases passed 181 steps, with one write and the last warning intact. Reverting the guard lost both outcomes. The first two gate runs failed in SessionEnd hooks and PTY resize respectively. The unchanged tree passed with TEST_CONCURRENCY=1 and the original timeouts. The merged `npm run check` passed. Cucumber adapter ran 2763 (2756 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 409 records.
 
 - [01-16](01-16-SUMMARY.md) at `c9308ea7c`. The unstyled marker follows the cursor in one existing cell. Cancel preserved both scopes. Explicit removal matched typed Project removal. All 165 control frames matched. Two gate attempts timed out on different examples. All 23 passed in serial groups, then the complete unchanged tree passed after load dropped. The merged `npm run check` passed. Cucumber adapter ran 2765 (2758 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 409 records.
+
+- [01-17](01-17-SUMMARY.md) at `7e7da0419`. Exact restored replay matched 11/11. All 1,755 folders ran once. The 16,586 transitions include 3,040 direct matches and 13,546 with approved adjustments. All 123 fault controls failed at the assigned assertions. The clean reruns passed 2,659 steps. The merged `npm run check` passed. Cucumber adapter ran 2765 (2758 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 409 records.
+
+## Validation Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Gaps found | 5 |
+| Resolved | 5 |
+| Escalated | 0 |

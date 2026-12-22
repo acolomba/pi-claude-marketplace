@@ -5,23 +5,23 @@ titles: json
 findings:
   - id: CR-14
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Marketplace source redaction can disclose query credentials"
   - id: CR-15
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "An invisible prefix lets catalog prose imitate the focused action"
   - id: CR-16
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Navigation during the post-install read discards unseen results"
   - id: CR-17
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Uninstall can become selected without any visible change"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Restored refusal folders cannot be replayed by name"
   - id: CR-01
     severity: critical
@@ -79,7 +79,7 @@ findings:
     severity: warning
     disposition: fixed
     title: "Long detail text silently displaces the component summary"
-open: 5
+open: 0
 total: 19
 recorded: 2026-12-22T04:57:27.264Z
 ---
@@ -88,11 +88,11 @@ recorded: 2026-12-22T04:57:27.264Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-14 | critical | open | - |
-| CR-15 | critical | open | - |
-| CR-16 | critical | open | - |
-| CR-17 | critical | open | - |
-| WR-02 | warning | open | - |
+| CR-14 | critical | fixed | ea4e36781 |
+| CR-15 | critical | fixed | 5f4acf721 |
+| CR-16 | critical | fixed | 92b44a6b6 |
+| CR-17 | critical | fixed | 208f90725 |
+| WR-02 | warning | fixed | 1c2f0dce8 |
 | CR-01 | critical | fixed | cba9f5290 (not in the current review) |
 | CR-02 | critical | fixed | 817ece6d5, 7d4fe347c (not in the current review) |
 | CR-03 | critical | fixed | fb64764a8 (not in the current review) |

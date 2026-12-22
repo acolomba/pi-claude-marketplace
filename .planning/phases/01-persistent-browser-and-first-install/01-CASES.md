@@ -381,42 +381,54 @@ The [merged checks](01-VALIDATION.md#gap-closure-checks) include all eight follo
 
 ## Current comparison after gap closure
 
-The [full replay](01-13-SUMMARY.md#frozen-replay) ran at `e70f04e65` with reference `a0b0e3cbf`. Only the proof ledger and planning documents changed afterward. The [finding map](01-13-SUMMARY.md#finding-and-threat-map) accounts for all 28 new visual cases and the longer routes. The reference passed 72 shared examples. Across 95 visual cases, 1,515 primary runs and 16 restored refusal runs covered 14,174 transitions. The independent count found 2,664 direct matches and 11,510 matches after the approved adjustments. No transition was missing or unexplained.
+The [first gap replay](01-13-SUMMARY.md#frozen-replay) matched 14,174 transitions across 95 visual cases. The [second replay](01-17-SUMMARY.md#frozen-replay-and-inventory-reconciliation) ran at `52b5a0697` with pin `a0b0e3cbf`. Only the proof ledger and planning documents changed afterward. The [finding map](01-17-SUMMARY.md#reproduction-and-finding-map) covers the 14 additional visual cases and replay by exact folder name.
 
-One transition can contain several adjustments. The 496 reference-only frames include 480 for turning off Prune and 16 for opening the long result. They do not add to the transition count. Retire the [temporary differences](01-13-SUMMARY.md#temporary-differences-and-expiry) as each control ships.
+The pin passed 86 shared examples. Across 109 visual cases, 1,739 primary runs and 16 restored refusal runs covered 16,586 transitions. The independent count found 3,040 direct matches and 13,546 matches after approved adjustments. No transition was missing or unexplained. Reference-only inputs account for 608 extra frames. They do not add to the transition count.
 
-| Expiry phase | Recorded changes |
+One frame can have several adjustments. Retire the [temporary differences](01-17-SUMMARY.md#adjustments-by-expiry) as each control ships. D-PBT-05 covers 32 long result runs until phase 3. D-PBT-06 applies only while the inverse style leaves the selected label unchanged.
+
+| Expiry phase or condition | Recorded changes |
 | --- | --- |
-| 2 | 25,348 |
-| 3 | 2,272 |
-| 4 | 9,313 |
-| 5 | 5,803 |
-| 6 | 4,624 |
-| 8 | 11,510 |
+| 2 | 29,760 |
+| 3 | 2,647 |
+| 4 | 10,933 |
+| 5 | 6,433 |
+| 6 | 6,280 |
+| 8 | 13,546 |
+| Inverse styling becomes effective | 80 |
 
 ## Current production proofs
 
-The [replay guide](../../../docs/interactive-tui-harness.md#check-production-outcomes) reproduces the four reports. The 107 adapter and two builtin examples each failed at the assigned assertion with the injected fault. The clean reruns passed 2,188 and 31 steps respectively. The [committed ledger](../../../scripts/tui-browser-evidence.json) matches the fresh candidate byte for byte.
+The [replay guide](../../../docs/interactive-tui-harness.md#check-production-outcomes) reproduces the four reports. All 121 adapter and two builtin examples failed at the assigned assertion with the injected fault. The clean reruns passed 2,628 and 31 steps respectively. The [committed ledger](../../../scripts/tui-browser-evidence.json) matches the fresh candidate byte for byte.
 
 | Case | Profile | Injected fault | Failed step | Assertion | Steps passed on rerun |
 | --- | --- | --- | --- | --- | --- |
-| E1 | adapter | lost row | 8 | `plugin/picker.steps.ts:249` | 13 |
-| E2 | adapter | lost row | 14 | `plugin/picker.steps.ts:249` | 19 |
-| E3 | adapter | lost row | 5 | `plugin/picker.steps.ts:249` | 10 |
-| E4 | adapter | lost row | 12 | `plugin/picker.steps.ts:249` | 19 |
-| C1 | adapter | order | 16 | `plugin/picker.steps.ts:249` | 26 |
-| C3 | adapter | order | 21 | `plugin/picker.steps.ts:249` | 25 |
-| C8-short | adapter | leaked source | 11 | `plugin/picker.steps.ts:351` | 17 |
-| C8-long | adapter | wrapped source leak | 18 | `plugin/picker.steps.ts:351` | 26 |
-| C9-start | adapter | forged action | 9 | `plugin/picker.steps.ts:337` | 17 |
-| C9-wrap | adapter | forged action | 9 | `plugin/picker.steps.ts:337` | 17 |
-| C9-feedback | adapter | forged result | 9 | `plugin/picker.steps.ts:337` | 17 |
-| C10 | adapter | missing components | 9 | `plugin/picker.steps.ts:249` | 15 |
-| C5 | adapter | forged success | 16 | `plugin/picker.steps.ts:360` | 22 |
+| E1 | adapter | lost row | 8 | `plugin/picker.steps.ts:353` | 13 |
+| E2 | adapter | lost row | 14 | `plugin/picker.steps.ts:353` | 19 |
+| E3 | adapter | lost row | 5 | `plugin/picker.steps.ts:353` | 10 |
+| E4 | adapter | lost row | 12 | `plugin/picker.steps.ts:353` | 19 |
+| C1 | adapter | order | 16 | `plugin/picker.steps.ts:353` | 26 |
+| C3 | adapter | order | 21 | `plugin/picker.steps.ts:353` | 25 |
+| C8-short | adapter | leaked source | 12 | `plugin/picker.steps.ts:486` | 18 |
+| C8-apostrophe | adapter | leaked token | 12 | `plugin/picker.steps.ts:486` | 18 |
+| C8-question | adapter | partial query leak | 9 | `plugin/picker.steps.ts:486` | 18 |
+| C8-long | adapter | wrapped source leak | 19 | `plugin/picker.steps.ts:486` | 28 |
+| C8-apostrophe-info | adapter | wrapped token leak | 19 | `plugin/picker.steps.ts:486` | 28 |
+| C8-question-info | adapter | wrapped query leak | 19 | `plugin/picker.steps.ts:486` | 28 |
+| C8-stale | adapter | stale acceptance | 15 | `plugin/picker.steps.ts:682` | 24 |
+| C9-start | adapter | forged action | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-wrap | adapter | forged action | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-feedback | adapter | forged result | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-join-start | adapter | forged action | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-join-wrap | adapter | forged action | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-join-ok | adapter | forged result | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C9-join-stop | adapter | forged result | 10 | `plugin/picker.steps.ts:465` | 18 |
+| C10 | adapter | missing components | 9 | `plugin/picker.steps.ts:353` | 15 |
+| C5 | adapter | forged success | 16 | `plugin/picker.steps.ts:495` | 22 |
 | C6 | adapter | missing skill | 22 | `plugin/installation.steps.ts:609` | 23 |
-| C7-empty | adapter | wrong description | 13 | `plugin/picker.steps.ts:391` | 19 |
-| C7-controls | adapter | wrong description | 13 | `plugin/picker.steps.ts:391` | 19 |
-| C7-wide | adapter | wrong description | 13 | `plugin/picker.steps.ts:391` | 19 |
+| C7-empty | adapter | wrong description | 13 | `plugin/picker.steps.ts:526` | 19 |
+| C7-controls | adapter | wrong description | 13 | `plugin/picker.steps.ts:526` | 19 |
+| C7-wide | adapter | wrong description | 13 | `plugin/picker.steps.ts:526` | 19 |
 | A1 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
 | A2 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
 | A3 | adapter | wrong message | 8 | `command.steps.ts:266` | 12 |
@@ -425,10 +437,10 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | A6-terminal-extra | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
 | A6-terminal-scope | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
 | A6-terminal-bogus | adapter | wrong usage | 8 | `command.steps.ts:384` | 12 |
-| A6-json-extra | adapter | wrong message | 8 | `plugin/picker.steps.ts:275` | 11 |
-| A6-json-bogus | adapter | wrong message | 8 | `plugin/picker.steps.ts:275` | 11 |
-| A6-print-extra | adapter | printed notice | 8 | `plugin/picker.steps.ts:269` | 11 |
-| A6-print-bogus | adapter | printed notice | 8 | `plugin/picker.steps.ts:269` | 11 |
+| A6-json-extra | adapter | wrong message | 8 | `plugin/picker.steps.ts:379` | 11 |
+| A6-json-bogus | adapter | wrong message | 8 | `plugin/picker.steps.ts:379` | 11 |
+| A6-print-extra | adapter | printed notice | 8 | `plugin/picker.steps.ts:373` | 11 |
+| A6-print-bogus | adapter | printed notice | 8 | `plugin/picker.steps.ts:373` | 11 |
 | I2-user-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
 | I2-user-local | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
 | I2-project-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
@@ -439,73 +451,78 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | I8-user-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
 | I8-project-base | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
 | I8-project-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
-| I9-user-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:249` | 16 |
-| I9-user-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:249` | 16 |
-| I9-project-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:249` | 16 |
-| I9-project-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:249` | 16 |
-| R5-local | adapter | lost adopted marketplace | 14 | `plugin/picker.steps.ts:710` | 16 |
-| R5-base | adapter | unexpected enabled field | 15 | `plugin/picker.steps.ts:710` | 17 |
-| R11-agent | adapter | lost result | 14 | `plugin/picker.steps.ts:521` | 21 |
+| I9-user-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:353` | 16 |
+| I9-user-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:353` | 16 |
+| I9-project-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:353` | 16 |
+| I9-project-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:353` | 16 |
+| R5-local | adapter | lost adopted marketplace | 14 | `plugin/picker.steps.ts:871` | 16 |
+| R5-base | adapter | unexpected enabled field | 15 | `plugin/picker.steps.ts:871` | 17 |
+| R11-agent | adapter | lost result | 14 | `plugin/picker.steps.ts:682` | 21 |
 | R12-disabled | adapter | unchanged enabled | 16 | `plugin/installation.steps.ts:526` | 27 |
-| R13-overflow | adapter | lost result | 31 | `plugin/picker.steps.ts:564` | 51 |
-| R2 | adapter | lost result | 10 | `plugin/picker.steps.ts:521` | 14 |
-| R3 | adapter | lost result | 11 | `plugin/picker.steps.ts:521` | 16 |
-| R4 | adapter | lost result | 9 | `plugin/picker.steps.ts:521` | 12 |
-| R10 | adapter | lost result | 10 | `plugin/picker.steps.ts:521` | 13 |
-| R7 | adapter | lost result | 9 | `plugin/picker.steps.ts:521` | 12 |
-| R9 | adapter | lost result | 10 | `plugin/picker.steps.ts:521` | 20 |
-| R6 | adapter | lost result | 8 | `plugin/picker.steps.ts:521` | 14 |
-| R8 | adapter | lost result | 9 | `plugin/picker.steps.ts:521` | 18 |
+| R13-overflow | adapter | lost result | 31 | `plugin/picker.steps.ts:725` | 51 |
+| R2 | adapter | lost result | 10 | `plugin/picker.steps.ts:682` | 14 |
+| R3 | adapter | lost result | 11 | `plugin/picker.steps.ts:682` | 16 |
+| R4 | adapter | lost result | 9 | `plugin/picker.steps.ts:682` | 12 |
+| R10 | adapter | lost result | 10 | `plugin/picker.steps.ts:682` | 13 |
+| R7 | adapter | lost result | 9 | `plugin/picker.steps.ts:682` | 12 |
+| R9 | adapter | lost result | 10 | `plugin/picker.steps.ts:682` | 20 |
+| R6 | adapter | lost result | 8 | `plugin/picker.steps.ts:682` | 14 |
+| R8 | adapter | lost result | 9 | `plugin/picker.steps.ts:682` | 18 |
+| R14-control | adapter | lost final warning | 28 | `plugin/picker.steps.ts:353` | 46 |
+| R14-short | adapter | lost final warning | 28 | `plugin/picker.steps.ts:353` | 46 |
+| R14-long | adapter | lost final warning | 45 | `plugin/picker.steps.ts:725` | 77 |
 | I3 | adapter | disabled | 16 | `plugin/installation.steps.ts:526` | 17 |
-| I4 | adapter | stale offer | 13 | `plugin/picker.steps.ts:249` | 19 |
-| I5 | adapter | wrong scope | 9 | `plugin/picker.steps.ts:249` | 16 |
+| I4 | adapter | stale offer | 13 | `plugin/picker.steps.ts:353` | 19 |
+| I5 | adapter | wrong scope | 9 | `plugin/picker.steps.ts:353` | 16 |
 | I7-user-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
 | I7-user-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
 | I7-project-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
 | I7-project-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
 | I1 | adapter | missing skill | 28 | `plugin/installation.steps.ts:609` | 38 |
-| R1 | adapter | double lock | 39 | `plugin/picker.steps.ts:235` | 39 |
-| K1 | adapter | write on cancel | 21 | `plugin/picker.steps.ts:468` | 21 |
-| I10 | adapter | absent server | 16 | `plugin/picker.steps.ts:403` | 17 |
-| K7 | adapter | double lock | 18 | `plugin/picker.steps.ts:235` | 18 |
-| C2 | adapter | stale offer | 17 | `plugin/picker.steps.ts:249` | 20 |
-| C4 | adapter | stale offer | 16 | `plugin/picker.steps.ts:249` | 21 |
-| M1 | adapter | order | 12 | `plugin/picker.steps.ts:249` | 17 |
+| R1 | adapter | double lock | 39 | `plugin/picker.steps.ts:339` | 39 |
+| K1 | adapter | write on cancel | 21 | `plugin/picker.steps.ts:603` | 21 |
+| I10 | adapter | absent server | 16 | `plugin/picker.steps.ts:538` | 17 |
+| K7 | adapter | double lock | 18 | `plugin/picker.steps.ts:339` | 18 |
+| C2 | adapter | stale offer | 17 | `plugin/picker.steps.ts:353` | 20 |
+| C4 | adapter | stale offer | 16 | `plugin/picker.steps.ts:353` | 21 |
+| M1 | adapter | order | 12 | `plugin/picker.steps.ts:353` | 17 |
 | M2 | adapter | unchanged enabled | 13 | `plugin/installation.steps.ts:526` | 21 |
 | M2-space | adapter | changed sibling | 12 | `plugin/installation.steps.ts:526` | 18 |
-| M5-space-true | adapter | wrong plugin key | 21 | `plugin/picker.steps.ts:508` | 28 |
+| M5-space-true | adapter | wrong plugin key | 21 | `plugin/picker.steps.ts:669` | 28 |
 | M5-space-false | adapter | disabled | 22 | `plugin/installation.steps.ts:526` | 28 |
-| M5-space-absent | adapter | wrote other layer | 21 | `plugin/picker.steps.ts:511` | 28 |
-| M5-form-true | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:249` | 31 |
-| M5-form-false | adapter | wrong plugin key | 23 | `plugin/picker.steps.ts:508` | 31 |
-| M5-form-absent | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:249` | 31 |
-| K10-install | adapter | lost focus | 29 | `plugin/picker.steps.ts:249` | 40 |
-| K10-remove | adapter | lost focus | 34 | `plugin/picker.steps.ts:249` | 47 |
-| K10-refuse | adapter | lost focus | 30 | `plugin/picker.steps.ts:249` | 39 |
-| K6 | adapter | lingering overlay | 8 | `plugin/picker.steps.ts:289` | 13 |
-| K8 | adapter | lingering overlay | 11 | `plugin/picker.steps.ts:289` | 13 |
-| K9 | adapter | lost result | 12 | `plugin/picker.steps.ts:521` | 21 |
-| K2 | adapter | write on cancel | 18 | `plugin/picker.steps.ts:468` | 18 |
-| K3 | adapter | lost focus | 14 | `plugin/picker.steps.ts:249` | 20 |
-| E5 | adapter | wrong width | 12 | `plugin/picker.steps.ts:243` | 15 |
-| K4-59x20 | adapter | lost focus | 15 | `plugin/picker.steps.ts:249` | 23 |
-| K4-60x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:249` | 23 |
-| K4-59x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:249` | 23 |
-| K4-59x20-Exit | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:289` | 19 |
-| K4-60x19-Interrupt | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:289` | 19 |
-| K5 | adapter | lost focus | 13 | `plugin/picker.steps.ts:249` | 21 |
-| R11-dependent | adapter | lost result | 14 | `plugin/picker.steps.ts:521` | 21 |
+| M5-space-absent | adapter | wrote other layer | 21 | `plugin/picker.steps.ts:672` | 28 |
+| M5-form-true | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:353` | 31 |
+| M5-form-false | adapter | wrong plugin key | 23 | `plugin/picker.steps.ts:669` | 31 |
+| M5-form-absent | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:353` | 31 |
+| K10-install | adapter | lost focus | 29 | `plugin/picker.steps.ts:353` | 40 |
+| K10-remove | adapter | lost focus | 34 | `plugin/picker.steps.ts:353` | 47 |
+| K10-refuse | adapter | lost focus | 30 | `plugin/picker.steps.ts:353` | 39 |
+| K6 | adapter | lingering overlay | 8 | `plugin/picker.steps.ts:393` | 13 |
+| K8 | adapter | lingering overlay | 11 | `plugin/picker.steps.ts:393` | 13 |
+| K9 | adapter | lost result | 12 | `plugin/picker.steps.ts:682` | 21 |
+| K2 | adapter | write on cancel | 18 | `plugin/picker.steps.ts:603` | 18 |
+| K3 | adapter | lost focus | 14 | `plugin/picker.steps.ts:353` | 20 |
+| E5 | adapter | wrong width | 12 | `plugin/picker.steps.ts:347` | 15 |
+| K4-59x20 | adapter | lost focus | 15 | `plugin/picker.steps.ts:353` | 23 |
+| K4-60x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:353` | 23 |
+| K4-59x19 | adapter | lost focus | 15 | `plugin/picker.steps.ts:353` | 23 |
+| K4-59x20-Exit | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:393` | 19 |
+| K4-60x19-Interrupt | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:393` | 19 |
+| K5 | adapter | lost focus | 13 | `plugin/picker.steps.ts:353` | 21 |
+| R11-dependent | adapter | lost result | 14 | `plugin/picker.steps.ts:682` | 21 |
 | M3 | adapter | write on cancel | 17 | `config.steps.ts:275` | 17 |
 | M3-confirm | adapter | lost sibling | 11 | `plugin/installation.steps.ts:526` | 12 |
 | M3-orphan | adapter | pruned dependency | 16 | `plugin/installation.steps.ts:526` | 22 |
-| M3-left | adapter | write on cancel | 21 | `plugin/picker.steps.ts:468` | 22 |
-| M6-base | adapter | false no change | 25 | `plugin/picker.steps.ts:249` | 32 |
-| M6-local | adapter | missing retention warning | 25 | `plugin/picker.steps.ts:249` | 32 |
-| M3-arrows | adapter | write on cancel | 27 | `plugin/picker.steps.ts:468` | 28 |
-| M3-tab | adapter | write on cancel | 23 | `plugin/picker.steps.ts:468` | 24 |
-| M3-reverse | adapter | write on cancel | 23 | `plugin/picker.steps.ts:468` | 24 |
-| M4-cancel | adapter | write on cancel | 27 | `plugin/picker.steps.ts:468` | 28 |
-| M4-retain | adapter | write on cancel | 43 | `plugin/picker.steps.ts:468` | 44 |
-| M4-delete | adapter | write on cancel | 41 | `plugin/picker.steps.ts:468` | 42 |
-| R6 | builtin | lost result | 8 | `plugin/picker.steps.ts:521` | 14 |
-| I10 | builtin | absent server | 16 | `plugin/picker.steps.ts:403` | 17 |
+| M3-plain-cancel | adapter | write on cancel | 35 | `plugin/picker.steps.ts:603` | 39 |
+| M3-plain-confirm | adapter | lost sibling | 32 | `plugin/picker.steps.ts:629` | 38 |
+| M3-left | adapter | write on cancel | 21 | `plugin/picker.steps.ts:603` | 22 |
+| M6-base | adapter | false no change | 25 | `plugin/picker.steps.ts:353` | 32 |
+| M6-local | adapter | missing retention warning | 25 | `plugin/picker.steps.ts:353` | 32 |
+| M3-arrows | adapter | write on cancel | 27 | `plugin/picker.steps.ts:603` | 28 |
+| M3-tab | adapter | write on cancel | 23 | `plugin/picker.steps.ts:603` | 24 |
+| M3-reverse | adapter | write on cancel | 23 | `plugin/picker.steps.ts:603` | 24 |
+| M4-cancel | adapter | write on cancel | 27 | `plugin/picker.steps.ts:603` | 28 |
+| M4-retain | adapter | write on cancel | 43 | `plugin/picker.steps.ts:603` | 44 |
+| M4-delete | adapter | write on cancel | 41 | `plugin/picker.steps.ts:603` | 42 |
+| R6 | builtin | lost result | 8 | `plugin/picker.steps.ts:682` | 14 |
+| I10 | builtin | absent server | 16 | `plugin/picker.steps.ts:538` | 17 |
