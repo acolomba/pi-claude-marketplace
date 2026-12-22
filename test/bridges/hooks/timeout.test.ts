@@ -643,11 +643,57 @@ test("HTYP-02: gives a background UserPromptSubmit agent hook its type default, 
   assert.strictEqual(timeoutSeconds, 60);
 });
 
-for (const { label, raw, shown } of [
-  { label: "zero", raw: 0, shown: "0" },
-  { label: "negative", raw: -1, shown: "-1" },
-  { label: "string", raw: "10", shown: '"10"' },
-  { label: "NaN", raw: Number.NaN, shown: "null" },
+for (const { handlerType, raw, seconds } of [
+  { handlerType: "prompt", raw: 0.125, seconds: 1 },
+  { handlerType: "prompt", raw: 1, seconds: 1 },
+  { handlerType: "prompt", raw: 1.25, seconds: 1.25 },
+  { handlerType: "command", raw: 0.125, seconds: 0.125 },
+  { handlerType: "http", raw: 0.125, seconds: 0.125 },
+] as const) {
+  test(`resolves a ${handlerType} timeout of ${raw}s to ${seconds}s`, () => {
+    // arrange
+    const options = {
+      handlerType,
+      raw,
+      event: "Stop",
+      pluginId: "check",
+      lane: "blocking",
+    } as const;
+
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
+
+    // assert
+    assert.strictEqual(timeoutSeconds, seconds);
+  });
+}
+
+test("caps a prompt timeout at SessionEnd without logging its value", (t) => {
+  // arrange
+  const lines = hookDebugLines(t);
+  const options = {
+    handlerType: "prompt",
+    raw: 7.125,
+    event: "SessionEnd",
+    pluginId: "check",
+    lane: "blocking",
+  } as const;
+
+  // act
+  const timeoutSeconds = resolveTimeoutSeconds(options);
+
+  // assert
+  assert.strictEqual(timeoutSeconds, 1.5);
+  assert.deepStrictEqual(lines, [
+    "[hooks] resolveTimeoutSeconds: prompt timeout on check/SessionEnd (blocking) exceeds the 1.5s SessionEnd budget; using the budget",
+  ]);
+});
+
+for (const { label, raw } of [
+  { label: "zero", raw: 0 },
+  { label: "negative", raw: -1 },
+  { label: "string", raw: "private prompt" },
+  { label: "NaN", raw: Number.NaN },
 ]) {
   test(`HTYP-02: defaults a declared ${label} timeout of a prompt hook to 30 seconds and reports it`, (t) => {
     // arrange
@@ -666,7 +712,7 @@ for (const { label, raw, shown } of [
     // assert
     assert.strictEqual(timeoutSeconds, 30);
     assert.deepStrictEqual(lines, [
-      `[hooks] resolveTimeoutSeconds: unusable timeout ${shown} on prompt-plugin/PreToolUse ` +
+      "[hooks] resolveTimeoutSeconds: unusable prompt timeout on prompt-plugin/PreToolUse " +
         "(blocking); using the 30s default",
     ]);
   });

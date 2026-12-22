@@ -90,6 +90,10 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Notification: undefined,
 };
 
+function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {
+  return handlerType === "prompt" ? "prompt timeout" : `timeout ${JSON.stringify(raw)}`;
+}
+
 /**
  * A declared turn-blocking SessionEnd value above the budget, capped at it
  * with a debug line (D-BG-604); any other value as declared.
@@ -99,13 +103,14 @@ function capSessionEndTimeout(
   event: BucketAEvent,
   pluginId: string,
   lane: "blocking" | "background",
+  handlerType: ClaudeHandlerType,
 ): number {
   if (lane !== "blocking" || event !== "SessionEnd" || seconds <= SESSION_END_BUDGET_SECONDS) {
     return seconds;
   }
 
   hookDebugLog(
-    `resolveTimeoutSeconds: timeout ${seconds} on ${pluginId}/${event} (${lane}) ` +
+    `resolveTimeoutSeconds: ${timeoutLabel(handlerType, seconds)} on ${pluginId}/${event} (${lane}) ` +
       `exceeds the ${SESSION_END_BUDGET_SECONDS}s SessionEnd budget; using the budget`,
   );
   return SESSION_END_BUDGET_SECONDS;
@@ -115,7 +120,8 @@ function capSessionEndTimeout(
  * Resolve a hook handler's timeout, in SECONDS.
  *
  * A positive, finite `raw` is the handler's own declared value, and it wins
- * over every default. Anything else -- absent, non-number, zero, negative,
+ * over every default. Prompt hooks get at least one second (D-RG12-01).
+ * Anything else -- absent, non-number, zero, negative,
  * non-finite -- yields the default, so malformed config degrades rather than
  * breaking dispatch. On the `blocking` lane the default is the event's
  * turn-blocking default when it has one, else the default of `handlerType`
@@ -131,7 +137,7 @@ function capSessionEndTimeout(
  * has no timer at all and does not reach this function (D-PG5-17).
  *
  * A value that was DECLARED but cannot be used emits a `hookDebugLog` line
- * naming it. Absence is not a degrade and stays quiet -- most handlers declare
+ * that omits the raw value for prompt hooks. Most handlers declare
  * no timeout at all. Note this fires per dispatch, not per config load, so a
  * handler with a bad value repeats the line on every dispatch it survives;
  * that is the site holding the plugin, event, and lane needed to attribute it.
@@ -150,7 +156,8 @@ export function resolveTimeoutSeconds(opts: {
 }): number {
   const { raw, event, pluginId, lane, handlerType } = opts;
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return capSessionEndTimeout(raw, event, pluginId, lane);
+    const seconds = handlerType === "prompt" ? Math.max(raw, 1) : raw;
+    return capSessionEndTimeout(seconds, event, pluginId, lane, handlerType);
   }
 
   const typeDefault = HANDLER_TYPE_DEFAULT_SECONDS[handlerType];
@@ -159,7 +166,7 @@ export function resolveTimeoutSeconds(opts: {
 
   if (raw !== undefined) {
     hookDebugLog(
-      `resolveTimeoutSeconds: unusable timeout ${JSON.stringify(raw)} on ` +
+      `resolveTimeoutSeconds: unusable ${timeoutLabel(handlerType, raw)} on ` +
         `${pluginId}/${event} (${lane}); using the ${fallback}s default`,
     );
   }
