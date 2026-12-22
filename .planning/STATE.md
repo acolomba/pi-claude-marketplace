@@ -5,17 +5,17 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 13
 current_phase_name: Agent Hooks
 status: executing
-stopped_at: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+stopped_at: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
 last_updated: "2026-12-22T16:28:35.000Z"
 last_activity: 2026-12-22
-last_activity_desc: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
-state_head: f92cc6c47f13e2712f75dd4e293b1a64e3bae97c
+last_activity_desc: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+state_head: 7881710c329c75b07a57b622e7d58a004b6edc58
 progress:
   total_phases: 17
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 137
   completed_plans: 137
-  percent: 65
+  percent: 71
 ---
 
 # Project State
@@ -33,10 +33,10 @@ component as a working Pi artifact.
 
 Phase: 13 — Agent Hooks
 Plan: 17 of 17
-Status: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
-Last activity: 2026-12-22 — All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+Status: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+Last activity: 2026-12-22 — Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
 
-Progress: [███████░░░] 65%
+Progress: [███████░░░] 71%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -442,14 +442,12 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| 6 | verification_stale | /gsd-execute-phase 06 |
+| 13 | human_needed | /gsd-verify-work 13 |
 
-Phase 6 (Forked Skills) is executed and is not marked complete. Both human
-checks in `.planning/phases/06-forked-skills/06-UAT.md` passed on 2026-12-22: a
-terminal scenario covers Escape, and the maintainer accepted that the child of a
-waiting fork has no marker and no notice. The verification report is stale,
-because later phases changed files that it covers. Run the verifier again after
-the review of Phase 13, with `/gsd-execute-phase 06`.
+Phase 13 (Agent Hooks) works, and its verification has one human item: whether
+`{requires pi-subagents}` without `--partial` counts as "reported as
+unsupported" (success criterion 3 and HTYP-06). HTYP-06 stays open until the
+maintainer answers.
 
 ## Known Risk Worth Revisiting
 
@@ -1744,7 +1742,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: All 17 plans of Phase 13 complete. Full check passed at f9dcd86e. Review, security and verification remain. Phase 6 needs its verifier to run again.
+Stopped at: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
 Resume file: None
 
 ### Phase 2 completion-helper notes

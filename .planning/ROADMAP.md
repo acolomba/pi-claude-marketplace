@@ -133,7 +133,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 3: Model Switch Hooks** - `PostModelSwitch` runs after Pi changes the model and its text reaches the next request; `PreModelSwitch` is a named Pi gap (completed 2026-12-15)
 - [x] **Phase 4: Subagent Hooks** - Tool hooks that name `Agent`, and the `SubagentStart` and `SubagentStop` events, run on pi-subagents runs (completed 2026-12-16)
 - [x] **Phase 5: Skill Effort and Tool Limits** - A skill's `effort` and `disallowed-tools` apply during its run and are restored on every way the run ends (completed 2026-12-17)
-- [ ] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit
+- [x] **Phase 6: Forked Skills** - A `context: fork` skill runs in a pi-subagents child, and a chain of children stops at a depth limit (completed 2026-12-22)
 - [x] **Phase 7: Skill and Command Model** - A typed skill or command with `model` runs on the mapped Pi model, if the maintainer accepts it (completed 2026-12-19)
 - [x] **Phase 8: Typed Command Refusal** - A typed call of a `user-invocable: false` command is refused, if the maintainer accepts it (completed 2026-12-19)
 - [x] **Phase 9: Idle Notification Hook** - A `Notification` hook for `idle_prompt` runs once after the idle delay, if the maintainer accepts it (completed 2026-12-19)
@@ -767,7 +767,7 @@ Plans:
 | 3. Model Switch Hooks | 9/9 | Complete    | 2026-12-15 |
 | 4. Subagent Hooks | 12/12 | Complete    | 2026-12-16 |
 | 5. Skill Effort and Tool Limits | 8/8 | Complete    | 2026-12-17 |
-| 6. Forked Skills | 10/10 | In Progress | - |
+| 6. Forked Skills | 10/10 | Complete    | 2026-12-22 |
 | 7. Skill and Command Model | 7/7 | Complete    | 2026-12-19 |
 | 8. Typed Command Refusal | 4/4 | Complete    | 2026-12-19 |
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
