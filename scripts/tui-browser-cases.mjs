@@ -227,6 +227,7 @@ const keys = {
   Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
   Secondary: { name: "Secondary button", text: "\x1b[<2;4;8M", unchanged: true },
   Ignore: { name: "Ignore Enter", text: "\r", unchanged: true },
+  Inspect: { name: "Inspect missing source", text: "\r" },
 };
 
 function route(id, fixture, sequence, productionOnly) {
@@ -433,7 +434,15 @@ cases.push(
   route("R6", siblings, form, "Write failure, rollback and second offer"),
   route("R7", repository, form, "Changed generation and refusal"),
   route("R8", repository, form, "Failed refresh after successful write"),
-  route("R9", repository, "X Enter", "Files removed during inspection"),
+  route(
+    "R9",
+    {
+      ...repository,
+      missingSource: { blocked: true, components: [], reasons: ["source missing"] },
+    },
+    "X Enter Inspect Ignore Back Back Exit",
+    "Only Pi loses the app directory before the install inspection.",
+  ),
   route(
     "R10",
     catalog([tools(project)], [app], [held(project)]),
@@ -486,9 +495,9 @@ cases.push(
   route("K8", repository, "X Exit B I Exit", "Host reload between browser instances"),
   route(
     "K9",
-    siblings,
-    "X Enter Back Down Enter Back Exit",
-    "Delay the first response until after Back",
+    catalog([tools(project)], [app, lib]),
+    "X Enter Back Down Enter End Enter Back Back Exit",
+    "Only Pi delays app until lib settles and waits for app before opening Info.",
   ),
   route(
     "M1",
@@ -838,7 +847,7 @@ const branches = [
   [
     "install-results",
     "An unavailable inspection replaces installation choices with Info",
-    [["R9", [], 9, "lost result"]],
+    [["R9", [], 10, "lost result"]],
   ],
   ["install-results", "A failed install leaves the browser usable", [["R6", [], 8, "lost result"]]],
   [
@@ -986,7 +995,7 @@ const branches = [
   [
     "navigation",
     "Returning before inspection finishes cannot replace a newer selection",
-    [["K9", [], 9, "lost result"]],
+    [["K9", [], 12, "lost result"]],
   ],
   [
     "navigation",

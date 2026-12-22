@@ -646,6 +646,59 @@ for (const reject of [false, true]) {
   }
 }
 
+for (const reject of [false, true]) {
+  test("keeps the newer detail after an earlier " + (reject ? "failure" : "success"), async () => {
+    // arrange
+    const app = delayedCommand();
+    const lib = delayedCommand();
+    const view = setup([market([plugin({ name: "app" }), plugin({ name: "lib", version: "2" })])], {
+      perform: (selection) => (selection.plugin === "app" ? app.promise : lib.promise),
+    });
+    view.key(enter);
+    view.key(escape);
+    view.key(down);
+    view.key(enter);
+    lib.resolve(
+      outcome({
+        info: { name: "lib", version: "2", status: "available", componentsResolved: false },
+      }),
+    );
+    await setImmediate();
+    const selected = view.screen();
+    const frames = view.frames();
+
+    // act
+    if (reject) {
+      app.reject(new Error("late failure"));
+    } else {
+      app.resolve(
+        outcome({ info: { name: "app", status: "available", componentsResolved: false } }),
+      );
+    }
+
+    await setImmediate();
+    const settled = view.screen();
+    const paints = view.frames();
+    const info = await view.press(end, enter);
+    const detail = view.key(escape);
+    const list = view.key(escape);
+    view.browser.dispose();
+
+    // assert
+    assert.match(selected, /‹ lib[\s\S]*❯ Install/u);
+    assert.equal(settled, selected);
+    assert.equal(paints, frames);
+    assert.match(info, /‹ Info\n○ lib@tools \[project\]\nVersion: 2\nStatus: available/u);
+    assert.match(detail, /‹ lib[\s\S]*❯ Info/u);
+    assert.match(list, /❯ ○ lib /u);
+    assert.equal(view.screen(), "");
+    assert.deepStrictEqual(view.calls, [
+      { action: "info", plugin: "app", scope: "project", marketplace: "tools" },
+      { action: "info", plugin: "lib", scope: "project", marketplace: "tools" },
+    ]);
+  });
+}
+
 test("preserves a scoped choice below the minimum size and ignores releases", async () => {
   // arrange
   const view = setup();

@@ -8,6 +8,7 @@ import {
   type PickerTerminal,
   pressPickerKey,
   removalChoice,
+  waitForInspectionCompletion,
   waitForPickerSettlement,
 } from "../../features/lib/plugin-picker.ts";
 
@@ -288,5 +289,118 @@ describe("waitForPickerSettlement", () => {
 
     // assert
     assert.deepStrictEqual(terminal.screenLines(), DETAILS);
+  });
+});
+
+describe("waitForInspectionCompletion", () => {
+  const second = "start 1\nstart 2\nsettle 2\n";
+  const both = second + "settle 1\n";
+  const focus = ["", "  Plugins  Browse", "", "  ❯ Info", "", "", "  Esc back"];
+  const info = [
+    "",
+    "  Plugins  Browse",
+    "",
+    "  ‹ Info",
+    "  ○ lib@tools [project]",
+    "",
+    "",
+    "  Esc back",
+  ];
+
+  for (const [reason, trace] of [
+    ["missing second completion", "start 1\nstart 2\n"],
+    ["unrelated completion", "start 1\nstart 2\nsettle 3\n"],
+    ["early first completion", "start 1\nsettle 1\n"],
+    ["ambiguous start", "start 1\nstart 2\nstart 3\n"],
+  ] as const) {
+    test("keeps the first read held on " + reason, async (t) => {
+      // arrange
+      const terminal = createFakeTerminal(DETAILS, []);
+      const release = t.mock.fn(() => Promise.resolve());
+
+      // act
+      const completion = waitForInspectionCompletion(
+        terminal,
+        () => Promise.resolve(trace),
+        release,
+        0,
+      );
+
+      // assert
+      await assert.rejects(completion, /Inspection observer expected/u);
+      assert.equal(release.mock.callCount(), 0);
+      assert.deepStrictEqual(terminal.inputs, []);
+    });
+  }
+
+  test("a prior ready frame and writer close cannot finish the first inspection", async (t) => {
+    // arrange
+    const terminal = createFakeTerminal(DETAILS, []);
+    const release = t.mock.fn(() => Promise.resolve());
+    await waitForPickerSettlement(terminal);
+
+    // act
+    const completion = waitForInspectionCompletion(
+      terminal,
+      () => Promise.resolve(second),
+      release,
+      0,
+    );
+
+    // assert
+    await assert.rejects(completion, /Inspection observer expected/u);
+    assert.equal(release.mock.callCount(), 1);
+    assert.deepStrictEqual(terminal.inputs, []);
+  });
+
+  test("requires a new document frame after the focus key", async () => {
+    // arrange
+    const terminal = createFakeTerminal(info, [{ lines: focus }, { lines: info, output: BEGIN }]);
+
+    let trace = second;
+
+    // act
+    const completion = waitForInspectionCompletion(
+      terminal,
+      () => Promise.resolve(trace),
+      () => {
+        trace = both;
+        return Promise.resolve();
+      },
+      0,
+    );
+
+    // assert
+    await assert.rejects(completion, /Info document timed out/u);
+    assert.deepStrictEqual(terminal.inputs, ["\x1b[F", "\r"]);
+  });
+
+  test("opens Info only after both reads settle and a fresh focus frame arrives", async () => {
+    // arrange
+    const terminal = createFakeTerminal(DETAILS, [
+      { lines: DETAILS },
+      { lines: focus },
+      { lines: info },
+    ]);
+    const observations: string[][] = [];
+    let trace = second;
+
+    // act
+    const order = await waitForInspectionCompletion(
+      terminal,
+      () => {
+        observations.push([...terminal.inputs]);
+        return Promise.resolve(trace);
+      },
+      () => {
+        trace = both;
+        return Promise.resolve();
+      },
+    );
+
+    // assert
+    assert.equal(order, both);
+    assert.deepStrictEqual(observations, [[], [], ["\x1b[F", "\r"]]);
+    assert.deepStrictEqual(terminal.screenLines(), info);
   });
 });
