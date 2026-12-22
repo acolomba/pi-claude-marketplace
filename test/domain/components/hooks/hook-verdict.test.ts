@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  readHookVerdict,
+  verdictOf,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts";
+
+describe("verdictOf", () => {
+  for (const value of [
+    null,
+    42,
+    [],
+    {},
+    { ok: "false" },
+    { ok: false, reason: null },
+    { ok: true, impossible: 0 },
+  ]) {
+    test(`rejects ${JSON.stringify(value)}`, () => {
+      // arrange
+      const expected = { kind: "no-verdict", cause: "invalid-fields" };
+
+      // act
+      const result = verdictOf(value);
+
+      // assert
+      assert.deepStrictEqual(result, expected);
+    });
+  }
+
+  test("keeps a denial with no reason and ignores extra fields", () => {
+    // arrange
+    const value = { ok: false, extra: true };
+
+    // act
+    const result = verdictOf(value);
+
+    // assert
+    assert.deepStrictEqual(result, {
+      kind: "verdict",
+      ok: false,
+      reason: undefined,
+      impossible: false,
+    });
+  });
+});
+
+describe("readHookVerdict", () => {
+  const value = { ok: true, reason: 'Use "quotes"\nand braces {}', impossible: true };
+  const json = JSON.stringify(value);
+  for (const [label, text] of [
+    ["whitespace", ` \n${json}\t`],
+    ["a bare fence", "```\n" + json + "\n```"],
+    [
+      "the first JSON fence surrounded by prose",
+      "Check\n```json\r\n" + json + "\r\n```\nextra\n```\n{}\n```",
+    ],
+  ] as const) {
+    test(`accepts ${label}`, () => {
+      // arrange
+      const expected = { kind: "parsed", value };
+
+      // act
+      const result = readHookVerdict(text);
+
+      // assert
+      assert.deepStrictEqual(result, expected);
+    });
+  }
+
+  for (const [label, text] of [
+    ["prose", `Answer: ${json}`],
+    ["malformed JSON", "{"],
+    ["an unsupported fence", "```js\n" + json + "\n```"],
+    ["an unfinished fence", "```json\n" + json],
+    ["a broken first answer", "```\nbad\n```\n```\n" + json + "\n```"],
+  ] as const) {
+    test(`rejects ${label}`, () => {
+      // arrange
+      const expected = { kind: "no-verdict", cause: "invalid-json" };
+
+      // act
+      const result = readHookVerdict(text);
+
+      // assert
+      assert.deepStrictEqual(result, expected);
+    });
+  }
+});
