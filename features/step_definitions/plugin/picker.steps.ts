@@ -267,6 +267,10 @@ Then("the plugin picker is closed without a duplicate notice", function (this: S
   checkPickerClosed(this.requireTuiSession());
 });
 
+When("the user presses enter on the read-only info page", async function (this: ScenarioWorld) {
+  await sendIgnoredInput(this.requireTuiSession(), "\r");
+});
+
 When("the terminal sends enter and up to the hidden form", async function (this: ScenarioWorld) {
   await sendIgnoredInput(this.requireTuiSession(), "\r\x1b[A");
 });

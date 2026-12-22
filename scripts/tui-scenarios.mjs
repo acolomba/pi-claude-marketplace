@@ -404,6 +404,16 @@ function resizeTerminal(size, text) {
 }
 
 function checkTerminal(app, size, text) {
+  if (text === 'the browser reports "Status: unavailable" and "⊘ source missing" without reload') {
+    const rows = sharedRows(app);
+    assert.ok(
+      rows.includes("Status: unavailable") && rows.includes("⊘ source missing"),
+      rows.join("\n"),
+    );
+    assert.doesNotMatch(rows.join("\n"), /reload|Install/u);
+    return true;
+  }
+
   if (text === 'the browser reports "❯ Install" and "Agents · supported" without reload') {
     const rows = sharedRows(app);
     for (const line of [
@@ -466,6 +476,7 @@ function checkTerminal(app, size, text) {
 
 function ignoredInput(app, text) {
   const inputs = {
+    "the user presses enter on the read-only info page": ["\r"],
     "the terminal sends enter and up to the hidden form": ["\r", "\x1b[A"],
     "the terminal sends an enter release and a secondary mouse button report": [
       "\x1b[13;1:3u",
@@ -561,6 +572,35 @@ function checkQuoted(app, text, argument) {
   return true;
 }
 
+function inspectionInput(app, fixture, isClosed) {
+  let missing;
+  return (text, sequence, checked) => {
+    if (text === 'the marketplace "tools" no longer holds the files of the plugin "app"') {
+      assert.equal(checked, 1);
+      const [offer] = app.plugins;
+      assert.equal(offer.name + "@" + offer.market, "app@tools");
+      assert.equal(offer.version, "1.0.0");
+      assert.equal(offer.scope, "project");
+      missing = { ...offer, blocked: true, components: [], reasons: ["source missing"] };
+      return true;
+    }
+
+    if (!sequence) {
+      return false;
+    }
+
+    pressKeys(app, referenceKeys(app, fixture, sequence), isClosed);
+    if (missing) {
+      assert.equal(sequence, "Enter");
+      assert.equal(app.page, "operation");
+      app.showInspection(missing);
+      missing = undefined;
+    }
+
+    return true;
+  };
+}
+
 async function replayEntry(Browser, fixture, size, steps, setup) {
   let closed = false;
   const app = new Browser(
@@ -578,6 +618,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
     const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
     const before = structuredClone([app.installations, app.declarations]);
     let checked = 0;
+    const input = inspectionInput(app, fixture, () => closed);
     for (const { text, argument } of steps) {
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
       const focus = /^the removal question highlights "(Cancel|Uninstall)"$/.exec(text);
@@ -587,8 +628,8 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
 
       if (resizeTerminal(size, text)) {
         app.render();
-      } else if (press) {
-        pressKeys(app, referenceKeys(app, fixture, press[1]), () => closed);
+      } else if (input(text, press?.[1], checked)) {
+        continue;
       } else if (focus) {
         assert.equal(closed, false);
         const choice = await removalChoice([
@@ -645,12 +686,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 65, "missing shared example");
+    assert.equal(selected.length, 66, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
