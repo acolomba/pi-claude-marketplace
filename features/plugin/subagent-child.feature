@@ -856,6 +856,65 @@ Feature: Plugin subagent child
       | main    | PreToolUse  | Write     | demo:second | second   | session file of main | main                   |
       | main    | PostToolUse | Write     | demo:second | second   | session file of main | main                   |
 
+  @mcp
+  Scenario: A background child receives its own prompt feedback and runs again
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name   | event        | matcher     | form | on reentry | output | type   | prompt                   |
+      | record | SubagentStop | demo:runner |      |            |        |        |                          |
+      | review | SubagentStop | demo:runner |      |            |        | prompt | [judge-child] $ARGUMENTS |
+    When pi-subagents launches a real background child with these prompt hook replies:
+      | reply                                  |
+      | {"ok":false,"reason":"Add a summary."} |
+      | {"ok":true,"reason":"Complete."}       |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:runner | background | complete | recorded       | first   |
+    Then the child and its prompt hook make these calls:
+      | model            | request      | stop hook active | feedback                                                        |
+      | scripted         | child        |                  |                                                                 |
+      | scripted         | child        |                  |                                                                 |
+      | claude-haiku-5-5 | SubagentStop | false            |                                                                 |
+      | scripted         | child        |                  | Stop hook feedback:\n[[judge-child] $ARGUMENTS]: Add a summary. |
+      | claude-haiku-5-5 | SubagentStop | true             |                                                                 |
+
+  @mcp
+  Scenario: An observed foreground child incurs no prompt evaluation
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name   | event        | matcher     | form | on reentry | output | type   | prompt                   |
+      | record | SubagentStop | demo:runner |      |            |        |        |                          |
+      | review | SubagentStop | demo:runner |      |            |        | prompt | [judge-child] $ARGUMENTS |
+    When pi-subagents launches a real foreground child with these prompt hook replies:
+      | reply |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state | runner process | session |
+      | demo:runner | foreground |       | none           | first   |
+    Then the child and its prompt hook make these calls:
+      | model    | request | stop hook active | feedback |
+      | scripted | child   |                  |          |
+      | scripted | child   |                  |          |
+
+  @mcp
+  Scenario: A child tool hook falls back to its own session model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type   | prompt           |
+      | guard | PreToolUse | Bash    | prompt | Check $ARGUMENTS |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the append section of pi's system prompt holds pi-subagents' tag for the agent 'demo:runner' and the body ''
+    Given pi runs with the scripted model and the mcp implementation as a pi-subagents background child
+    Given the scripted model plays these steps:
+      | reply                             | tool | arguments                   |
+      |                                   | bash | {"command":"touch blocked"} |
+      | {"ok":false,"reason":"No files."} |      |                             |
+    When the user prompts "create the file" in pi's startup session
+    Then the child and its tool hook use only the child session model
+    Then the prompt hook leaves this failed bash result "PreToolUse:Bash hook error: [Check $ARGUMENTS]: No files."
+    Then the project has no file "blocked" after a tool hook
+
   Scenario: Concurrent companion children keep separate hook identities
     When a pi-subagents runner process starts these child sessions of a plugin whose hooks record every event at once, prompts them all at once twice, and starts them again as new sessions:
       | agent      | mode    | body                         | fork cache key | tool calls |

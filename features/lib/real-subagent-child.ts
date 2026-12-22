@@ -28,8 +28,9 @@
  * 400 error `stub model error` for the task of an agent whose final model
  * call fails, so that child's run ends in an error. A marker is a
  * bracketed token looked up whole, so an agent whose name begins with
- * another agent's name never gets that agent's script. It keeps each
- * request's model, last user text, and tool names, never a system prompt
+ * another agent's name never gets that agent's script. A final marked
+ * condition selects a separate script for prompt hooks. It keeps each
+ * request's model, user texts, tool results and names, never a system prompt
  * or a header, and a run fails unless every request named a declared model.
  *
  * `runRealSubagentChild` has the main Pi's model call pi-subagents'
@@ -231,6 +232,8 @@ export interface RealChildFixtureOptions {
    * this run's plugin holds its rows after the fixture's own hooks.
    */
   readonly extraHooks?: readonly (readonly string[])[];
+  /** The replies to marked SubagentStop conditions, in order. */
+  readonly hookReplies?: readonly string[];
   /** Receives the run's idempotent release before anything starts. */
   readonly register?: (release: () => Promise<void>) => void;
   /** The plugin skills that fork, which the plugin holds beside its agents. */
@@ -309,6 +312,8 @@ export interface ConcurrentSessionObservation {
 
 /** What every run observed of its main Pi and its hooks. */
 export interface MainObservation {
+  /** All provider requests in arrival order, including unrecognized requests. */
+  readonly requests: readonly ProviderRequest[];
   /** The id of the session the main Pi started with, which the install's new session ended. */
   readonly startupSessionId: string;
   /** The id of the main Pi's session after the install's new session. */
@@ -367,8 +372,13 @@ interface ProviderRequestBody {
   readonly tools?: readonly { readonly function?: { readonly name?: string } }[];
 }
 
-interface ProviderRequest {
+/** What the loopback provider records, without headers or system prompts. */
+export interface ProviderRequest {
   readonly model: string | undefined;
+  /** A canary in the agent body detects a copied system prompt without retaining it. */
+  readonly hasChildSystemText: boolean;
+  /** The final condition of a prompt hook, separate from the quoted child task. */
+  readonly condition: string | undefined;
   /** Every user text of the request, in order. */
   readonly userTexts: readonly string[];
   /** The first marker of the last user text that holds one. */
@@ -436,10 +446,17 @@ function markedUserIndex(messages: readonly ProviderMessage[]): number {
 // What the provider keeps of a request body.
 function receivedRequest(body: ProviderRequestBody): ProviderRequest {
   const messages = body.messages ?? [];
-  const markedAt = markedUserIndex(messages);
+  const last = messages.at(-1);
+  const text = last?.role === "user" ? messageText(last.content) : "";
+  const condition = text.startsWith("Condition: [judge-child] ") ? text : undefined;
+  const markedAt = condition === undefined ? markedUserIndex(messages) : -1;
   const toolResults = messages.slice(markedAt + 1).filter((message) => message.role === "tool");
   return {
     model: body.model,
+    hasChildSystemText: messages.some((message) =>
+      messageText(message.content).includes("Child system canary."),
+    ),
+    condition,
     userTexts: messages
       .filter((message) => message.role === "user")
       .map((message) => messageText(message.content)),
@@ -479,10 +496,11 @@ function answer(
   model: string,
   step: ScriptedToolCall | undefined,
   callNumber: number,
+  content = "Done.",
 ): void {
   response.writeHead(200, { "content-type": "text/event-stream" });
   if (step === undefined) {
-    response.write(streamChunk(model, { role: "assistant", content: "Done." }, null));
+    response.write(streamChunk(model, { role: "assistant", content }, null));
     response.write(streamChunk(model, {}, "stop"));
   } else {
     const call = {
@@ -509,8 +527,10 @@ function answerError(response: ServerResponse): void {
 async function startProvider(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
   failing: ReadonlySet<string>,
+  hookReplies: readonly string[] = [],
 ): Promise<ScriptedProvider> {
   const requests: ProviderRequest[] = [];
+  let hookIndex = 0;
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     const parts: Buffer[] = [];
     request.on("data", (part: Buffer) => parts.push(part));
@@ -521,6 +541,17 @@ async function startProvider(
       if (body.model === undefined || !MODELS.includes(body.model)) {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ error: { message: `no model ${String(body.model)}` } }));
+        return;
+      }
+
+      if (received.condition !== undefined) {
+        const reply = hookReplies[hookIndex++];
+        if (reply === undefined) {
+          answerError(response);
+        } else {
+          answer(response, body.model, undefined, requests.length, reply);
+        }
+
         return;
       }
 
@@ -937,6 +968,7 @@ async function withMainRun<T>(
           .filter(({ finalCallFails }) => finalCallFails === true)
           .map(({ name }) => taskMarker(`${PLUGIN}:${name}`)),
       ),
+      options.hookReplies,
     );
     await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, [
       EXTENSION_ENTRY,
@@ -952,13 +984,19 @@ async function withMainRun<T>(
       session: { kind: "saved" },
     });
     const mainSession = await installPlugin(pi, fixture);
-    return await body({
+    const result = await body({
       fixture,
       provider,
       pi,
       mainSession,
       subagents,
     });
+    assert.strictEqual(
+      provider.requests.filter(({ condition }) => condition !== undefined).length,
+      options.hookReplies?.length ?? 0,
+      "the prompt hook used exactly its scripted replies",
+    );
+    return result;
   } finally {
     await release();
   }
@@ -1168,6 +1206,7 @@ async function observeMain(run: MainRun): Promise<MainObservation> {
     "every provider request named a declared model",
   );
   return {
+    requests: run.provider.requests,
     startupSessionId: run.mainSession.startupId,
     mainSessionId: run.mainSession.id,
     mainSessionFile: run.mainSession.file,
