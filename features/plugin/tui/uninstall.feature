@@ -320,7 +320,7 @@ Feature: Plugin TUI uninstall
       | file      | text       |
       | notes.txt | User notes |
     When the user quits pi after browsing
-    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+    Then the plugin picker attempts to lock the project scope 3 times during confirmation
     When the user runs "/claude:plugin list --installed"
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status    | reasons | scope | version |

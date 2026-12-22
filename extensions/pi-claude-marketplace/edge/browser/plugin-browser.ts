@@ -1216,14 +1216,19 @@ export class PluginBrowser {
         return this.form(page, space);
       case "remove": {
         const confirm = this.position.cursor === 1;
-        const theme = this.options.theme;
+        const button = (label: string, selected: boolean) => {
+          if (!selected) {
+            return " " + label;
+          }
+
+          const styled = this.options.theme.inverse(label);
+          return (styled === label ? "❯" : " ") + styled;
+        };
+
         return [
           ...this.removal(page, space - 2),
           "",
-          "   " +
-            (confirm ? " Cancel " : theme.inverse(" Cancel ")) +
-            "  " +
-            (confirm ? theme.inverse(" Uninstall ") : " Uninstall "),
+          "  " + button(" Cancel ", !confirm) + " " + button(" Uninstall ", confirm),
         ];
       }
     }

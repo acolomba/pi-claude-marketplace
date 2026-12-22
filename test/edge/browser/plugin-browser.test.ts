@@ -512,6 +512,63 @@ for (const { title, keys, choices } of [
   });
 }
 
+for (const styled of [false, true]) {
+  test(
+    styled
+      ? "keeps both padded removal choices in their original columns with inverse"
+      : "marks only the current removal choice when inverse leaves it unchanged",
+    async () => {
+      // arrange
+      const view = setup([market([installed()])], {
+        theme: {
+          fg: (_color, text) => text,
+          bold: (text) => text,
+          inverse: (text) => (styled ? "\x1b[7m" + text + "\x1b[0m" : text),
+        },
+      });
+      const cancel = styled ? "   \x1b[7m Cancel \x1b[0m   Uninstall " : "  ❯ Cancel    Uninstall ";
+      const uninstall = styled
+        ? "    Cancel   \x1b[7m Uninstall \x1b[0m"
+        : "    Cancel  ❯ Uninstall ";
+      const buttons = () =>
+        view.browser.render(view.terminal.columns).filter((line) => line.includes("Cancel"));
+      await view.press(right, enter, down, enter, enter);
+
+      // act
+      const frames = [buttons()];
+      for (const input of [left, right, right, left, "\t", "\x1b[Z", "\x1b[Z", "\t", right]) {
+        view.key(input);
+        frames.push(buttons());
+      }
+
+      view.terminal.columns = 60;
+      view.terminal.rows = 20;
+      const resized = buttons();
+      await view.press(escape, enter);
+
+      // assert
+      assert.deepStrictEqual(frames, [
+        [cancel],
+        [cancel],
+        [uninstall],
+        [uninstall],
+        [cancel],
+        [uninstall],
+        [cancel],
+        [uninstall],
+        [cancel],
+        [uninstall],
+      ]);
+      assert.deepStrictEqual(resized, [uninstall]);
+      assert.deepStrictEqual(buttons(), [cancel]);
+      assert.deepStrictEqual(
+        view.calls.map((call) => call.action),
+        ["info"],
+      );
+    },
+  );
+}
+
 test("defaults removal to Cancel and retains the other installation after confirmation", async () => {
   // arrange
   const user = market([installed({ scope: "user" })], { scope: "user" });
