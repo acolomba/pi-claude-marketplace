@@ -36,6 +36,7 @@ import { projectToolResult, projectUserText } from "../upstream/index.ts";
 export type ScriptStep =
   | {
       readonly reply: string;
+      readonly hold?: boolean;
       readonly stopReason?: "length";
       readonly delayMs?: number;
       readonly contextTokens?: number;
@@ -52,6 +53,10 @@ const CALLS_FILE = "model-calls.jsonl";
 const HOOK_SCRIPT_FILE = "hook-model-script.json";
 const HOOK_CALLS_FILE = "hook-model-calls.jsonl";
 
+/** The held replies and the scenario's instructions share the sandbox logs. */
+export const HOOK_EVENTS = "hook-events.jsonl";
+export const HOOK_SIGNALS = "hook-signals.jsonl";
+
 // A stalled reply must still finish within the harness's turn deadline.
 const MAX_DELAY_MS = 15_000;
 const DELAY = Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_DELAY_MS }));
@@ -62,6 +67,7 @@ const SCRIPT_VALIDATOR = Compile(
       Type.Object(
         {
           reply: Type.String(),
+          hold: Type.Optional(Type.Boolean()),
           delayMs: DELAY,
           stopReason: Type.Optional(Type.Literal("length")),
           contextTokens: Type.Optional(Type.Integer({ minimum: 1 })),
