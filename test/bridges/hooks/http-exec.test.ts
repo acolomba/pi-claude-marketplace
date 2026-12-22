@@ -1297,7 +1297,7 @@ for (const code of ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "CERT_HAS_EXPIRED
   });
 }
 
-test("serializes only the child stop payload even if an invocation carries history", async () => {
+test("serializes only the child stop payload and ignores model callbacks and history", async () => {
   // arrange
   const bodies: string[] = [];
   const event = {
@@ -1322,6 +1322,8 @@ test("serializes only the child stop payload even if an invocation carries histo
       claudeEvent: "SubagentStop",
       event,
       promptHistory: [{ role: "user", content: "private preview", timestamp: 0 }],
+      isCurrentRegistration: () => assert.fail("HTTP checked an agent registration"),
+      trackPrompt: () => assert.fail("HTTP requested a model slot"),
     },
   );
 
