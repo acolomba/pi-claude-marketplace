@@ -160,3 +160,7 @@ The passing runs cover the inputs listed in the [case ledger](01-CASES.md). The 
 | Gaps found | 5 |
 | Resolved | 0 |
 | Escalated | 5 |
+
+## Second gap closure checks
+
+- [01-14](01-14-SUMMARY.md) at `c9f8d51fb`. Four credential assertions failed on the original Pi. Marker checks measure visible terminal columns. All 14 injected faults failed at their assigned steps. The clean run passed 344 steps and all 81 pin examples passed. The merged `npm run check` passed. Cucumber adapter ran 2760 (2753 passed, 7 skipped), builtin ran 251 (251 passed). Direct coverage passed for 409 records.
