@@ -3,17 +3,15 @@ status: testing
 phase: 06-forked-skills
 source: [06-VERIFICATION.md]
 started: 2026-12-18T20:55:00Z
-updated: 2026-12-18T20:55:00Z
+updated: 2026-12-22T15:30:00Z
 ---
 
 ## Current Test
 
-number: 1
-name: Escape stops a waiting typed fork in a real Pi terminal
+number: 2
+name: Decide whether a waiting fork's child needs a marker and a notice
 expected: |
-  The footer shows `<skill> runs in a child. Press Escape to stop it.` One Escape ends the wait.
-  The conversation holds the typed line and `[Request interrupted by user]`. The footer status
-  goes away. Escape does its normal work again afterwards.
+  The maintainer accepts the difference, or asks for a marker and a notice in the waiting lane.
 awaiting: user response
 
 ## Tests
@@ -23,7 +21,7 @@ awaiting: user response
 steps: In a real Pi terminal with pi-subagents installed, install a plugin whose skill has `context: fork` and `background: false` and whose child runs for a while. Type the skill. Press Escape once while it waits.
 expected: The footer shows `<skill> runs in a child. Press Escape to stop it.` One Escape ends the wait. The conversation holds the typed line and `[Request interrupted by user]`. The footer status goes away. Escape does its normal work again afterwards.
 why_human: Only a fake terminal input proves the listener (`test/edge/fork-wait-ui.test.ts`). No scenario can drive terminal input over RPC.
-result: [pending]
+result: pass (automated at aa5929bd; no person ran it). `features/skill/fork.feature`, "Escape stops a waiting typed fork in the terminal and then works as before", drives Pi in a real pseudoterminal with each of the three forms of Escape that Pi accepts. The first run found that the wait ignored the Kitty protocol and modifyOtherKeys forms, and the commit fixes that.
 
 ### 2. Decide whether a waiting fork's child needs a marker and a notice
 
@@ -35,9 +33,9 @@ result: [pending]
 ## Summary
 
 total: 2
-passed: 0
+passed: 1
 issues: 0
-pending: 2
+pending: 1
 skipped: 0
 blocked: 0
 

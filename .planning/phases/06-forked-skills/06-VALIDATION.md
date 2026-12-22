@@ -74,7 +74,6 @@ Each behavior below has unit tests only. The reason is either a limit of Pi or o
 
 | Behavior | Task | Why no scenario | Unit tests |
 |----------|------|-----------------|------------|
-| Escape and the status line of a waiting typed fork | 06-07-T2 | the harness drives Pi over RPC and has no terminal input; RPC mode has no stop (R9) | `test/edge/fork-wait-ui.test.ts` |
 | The print-mode notice of a typed fork | 06-07-T1 | in `-p`, Pi gives an extension no output, so no scenario can read the notice (R7); the json message event is a scenario of 06-01 | `test/edge/fork-output.test.ts` |
 | A launch that pi-subagents refuses | 06-06-T1, 06-06-T2 | the stand-in answers every spawn with success; a refused launch ends through the failed-fork message that the child-error scenario of 06-01 shows | `test/orchestrators/fork/run-fork.test.ts`, `test/platform/subagent-bus.test.ts` |
 | A launch reply that never comes, and `session_shutdown` during a wait | 06-01-T2, 06-06-T2 | the wait then ends only at Escape or at the session's end, and a scenario can observe neither in RPC mode | `test/orchestrators/fork/run-fork.test.ts` |
@@ -99,11 +98,7 @@ No task installs a framework. The files below do not exist yet, and each lands w
 
 ## Manual-Only Verifications
 
-Every behavior of the phase has an automated test. One of them has no test against a real terminal, so the verification of the phase asks for one manual check (`06-UAT.md`, test 1).
-
-| Behavior | Requirement | Why Manual | Test Instructions |
-|----------|-------------|------------|-------------------|
-| A lone Escape stops a waiting typed fork in the terminal | FMRUN-04 | Unit tests drive a fake terminal input (`test/edge/fork-wait-ui.test.ts`); no scenario can send a key over RPC | In a real Pi terminal with pi-subagents, type a skill with `context: fork` and `background: false`, and press Escape once while it waits. The wait ends, the conversation holds `[Request interrupted by user]`, and the footer status goes away. |
+None. The terminal scenario of `features/skill/fork.feature`, "Escape stops a waiting typed fork in the terminal and then works as before", replaced the one manual check on 2026-12-22 (`06-UAT.md`, test 1).
 
 ---
 
