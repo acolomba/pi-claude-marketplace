@@ -91,7 +91,9 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
 };
 
 function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {
-  return handlerType === "prompt" ? "prompt timeout" : `timeout ${JSON.stringify(raw)}`;
+  return handlerType === "prompt" || handlerType === "agent"
+    ? `${handlerType} timeout`
+    : `timeout ${JSON.stringify(raw)}`;
 }
 
 /**
@@ -120,7 +122,8 @@ function capSessionEndTimeout(
  * Resolve a hook handler's timeout, in SECONDS.
  *
  * A positive, finite `raw` is the handler's own declared value, and it wins
- * over every default. Prompt hooks get at least one second (D-RG12-01).
+ * over every default. Prompt and agent hooks get at least one second
+ * (D-RG12-01, D-RG13-02). Agents keep their 60 seconds on UserPromptSubmit.
  * Anything else -- absent, non-number, zero, negative,
  * non-finite -- yields the default, so malformed config degrades rather than
  * breaking dispatch. On the `blocking` lane the default is the event's
@@ -137,7 +140,7 @@ function capSessionEndTimeout(
  * has no timer at all and does not reach this function (D-PG5-17).
  *
  * A value that was DECLARED but cannot be used emits a `hookDebugLog` line
- * that omits the raw value for prompt hooks. Most handlers declare
+ * that omits the raw value for prompt and agent hooks. Most handlers declare
  * no timeout at all. Note this fires per dispatch, not per config load, so a
  * handler with a bad value repeats the line on every dispatch it survives;
  * that is the site holding the plugin, event, and lane needed to attribute it.
@@ -156,13 +159,16 @@ export function resolveTimeoutSeconds(opts: {
 }): number {
   const { raw, event, pluginId, lane, handlerType } = opts;
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    const seconds = handlerType === "prompt" ? Math.max(raw, 1) : raw;
+    const seconds = handlerType === "prompt" || handlerType === "agent" ? Math.max(raw, 1) : raw;
     return capSessionEndTimeout(seconds, event, pluginId, lane, handlerType);
   }
 
   const typeDefault = HANDLER_TYPE_DEFAULT_SECONDS[handlerType];
-  const fallback =
-    lane === "blocking" ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? typeDefault) : typeDefault;
+  const useEventDefault =
+    lane === "blocking" && !(handlerType === "agent" && event === "UserPromptSubmit");
+  const fallback = useEventDefault
+    ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? typeDefault)
+    : typeDefault;
 
   if (raw !== undefined) {
     hookDebugLog(
