@@ -60,6 +60,50 @@ Pi leaves unused dependencies installed while the Prune option is hidden. The pi
 
 For each removal form, `N-expected.json` shows the initial checked value. `N-removal-0.json` through `N-removal-2.json` record the three inputs and resulting frames. The `removal` entry in `run.json` links each input to its before and after frames. Retire these extra keys when the option ships in Phase 5. Check both choices then, with Prune on by default.
 
+### Replay a changed case
+
+Use `--record-selected DIRECTORY ID,ID` while you work on one area. Give the checker a new directory and the exact case IDs, separated by commas without spaces. Run the shared steps on the pin first. Then run the same scenarios in Pi. These examples use the adapter profile. For a case that also runs under the builtin profile, collect both profiles in that directory.
+
+For R5, the pin checks the selected Project form. Only Pi can pause the configuration read and run a competing install. The Local test removes the adopted marketplace. The Base test adds an incorrect `enabled` value. Both faults keep `app@tools`. The clean run checks the entire target document and every other saved file.
+
+```sh
+ids=R5-local,R5-base
+names='^A declaration-only install'
+```
+
+For K9, use these values instead. Pi finishes the older inspection of `app` after the inspection of `lib`. Info must still show `lib`.
+
+```sh
+ids=K9
+names='^Returning before inspection finishes'
+```
+
+Run the following commands with the values for one area. The negative run must fail at the named outcome in each scenario.
+
+```sh
+export TMPDIR=$(realpath "${TMPDIR:-/tmp}")
+reports=$(mktemp -d "$TMPDIR/browser-selected.XXXXXX")
+node scripts/tui-scenarios.mjs "$names" || exit 1
+node scripts/tui-compare.mjs --case "$ids" || exit 1
+for color in red green; do
+  faults=0
+  if [ "$color" = red ]; then faults=1; fi
+  result=0
+  TUI_CASE_FAULTS=$faults npm run test:cucumber:profile -- --profile adapter features/plugin/tui \
+    --name "$names" --parallel 2 --import scripts/tui-case-proof.mjs \
+    --format "message:$reports/$color-adapter.ndjson" --format summary || result=$?
+  test "$result" = "$faults" || exit 1
+done
+node scripts/tui-browser-cases.mjs --record-selected "$reports" "$ids" > "$reports/candidate.json" || exit 1
+diff -u scripts/tui-browser-evidence.json "$reports/candidate.json"
+```
+
+Review the changed rows and the failures before you copy the candidate into the ledger. The checker keeps unselected rows only if their fingerprints still match. Run `node scripts/tui-browser-cases.mjs --audit-cases` after the update.
+
+### Repeat the full comparison
+
+Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+
 ## Check production outcomes
 
 Run `node scripts/tui-browser-cases.mjs --test-audit` to test the checker. Run `node scripts/tui-browser-cases.mjs --audit-cases` to check the parsed features and examples against the recorded proofs. To reproduce the proofs from fresh Cucumber messages, use the commands below. Each negative run must return 1. Each ordinary run must pass.
@@ -68,19 +112,29 @@ Run `node scripts/tui-browser-cases.mjs --test-audit` to test the checker. Run `
 export TMPDIR=$(realpath "${TMPDIR:-/tmp}")
 reports=$(mktemp -d "$TMPDIR/browser-cases.XXXXXX")
 for profile in adapter builtin; do
+  result=0
   TUI_CASE_FAULTS=1 npm run test:cucumber:profile -- --profile "$profile" features/plugin/tui \
     --parallel 2 --import scripts/tui-case-proof.mjs \
-    --format "message:$reports/red-$profile.ndjson" --format summary || test "$?" = 1 || exit 1
+    --format "message:$reports/red-$profile.ndjson" --format summary || result=$?
+  test "$result" = 1 || exit 1
   TUI_CASE_FAULTS=0 npm run test:cucumber:profile -- --profile "$profile" features/plugin/tui \
     --parallel 2 --import scripts/tui-case-proof.mjs \
     --format "message:$reports/green-$profile.ndjson" --format summary || exit 1
 done
-node scripts/tui-browser-cases.mjs --audit-cases "$reports"
+node scripts/tui-browser-cases.mjs --record-cases "$reports" > "$reports/candidate.json" || exit 1
+diff -u scripts/tui-browser-evidence.json "$reports/candidate.json"
 ```
 
 The optional Cucumber import records the active profile. In a negative run it changes one observed result in each disposable scenario after the real action. It can change a terminal row, a command result, the lock trace or a file in that scenario's home. The step's expectation stays fixed. The audit requires an assertion failure at that exact step, passing setup and cleanup, and a complete passing rerun. A timeout or skipped target fails the audit. The ordinary profiles run without this import.
 
 When a scenario changes, review the case ID, title, example values, target step and fault in `scripts/tui-browser-cases.mjs`. Run `node scripts/tui-browser-cases.mjs --record-cases "$reports"` to print a candidate for `scripts/tui-browser-evidence.json`. Review the failures before replacing the record. Each entry contains the ID, profile, fingerprint of the example and its steps, step number, expected observation, fault, assertion location and passing step count. Keep the raw messages for diagnosis.
+
+After you review and apply the candidate, run both checks in the same shell.
+
+```sh
+node scripts/tui-browser-cases.mjs --audit-cases "$reports"
+node scripts/tui-browser-cases.mjs --audit-cases
+```
 
 ## Agent controls
 
