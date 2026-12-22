@@ -453,6 +453,22 @@ function foldMutations(
   };
 }
 
+// Local rule for mixed hooks (D-RG12-04). The first block supplies the reason.
+// Any block on the same Pi call can end the turn, even on another edit pair.
+function withTurnTermination(
+  decision: HookExecResult,
+  outcomes: readonly BucketOutcome[],
+): HookExecResult {
+  if (
+    decision.kind === "block" &&
+    outcomes.some(({ result }) => result.kind === "block" && result.endsTurn === true)
+  ) {
+    return { ...decision, endsTurn: true };
+  }
+
+  return decision;
+}
+
 /**
  * D-CF5-09 / D-CF5-25: fold outcomes in routing order. Any `stop` wins and
  * the first one supplies its reason; else the first `block` blocks with its
@@ -466,7 +482,7 @@ function foldOutcomes(outcomes: readonly BucketOutcome[]): FoldedBucket {
     outcomes.find(({ result }) => result.kind === "block");
   if (decisive !== undefined) {
     return {
-      result: withContext(decisive.result, context),
+      result: withContext(withTurnTermination(decisive.result, outcomes), context),
       attributedTo: decisive.entry,
       outcomes,
     };
@@ -1294,7 +1310,8 @@ async function runEditPreflight(
     pairRuns.find(({ folded }) => folded.result.kind === "stop") ??
     pairRuns.find(({ folded }) => folded.result.kind === "block");
   if (decisive !== undefined) {
-    return adaptToolCallResult(decisive.folded.result, decisive.event, contextFor(decisive.folded));
+    const decision = withTurnTermination(decisive.folded.result, outcomes);
+    return adaptToolCallResult(decision, decisive.event, contextFor(decisive.folded));
   }
 
   const authorization = await authorizeEditPairs(

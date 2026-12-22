@@ -43,6 +43,12 @@ describe("hookDisplayName", () => {
     },
     { name: "no text for a missing command", decl: { type: "command" }, expected: "" },
     {
+      name: "the declared prompt with literal input markers",
+      decl: { type: "prompt", prompt: "Check $ARGUMENTS", command: "unused" },
+      expected: "Check $ARGUMENTS",
+    },
+    { name: "no text for a malformed prompt", decl: { type: "prompt", prompt: 1 }, expected: "" },
+    {
       name: "the HTTP path without credentials",
       decl: { type: "http", url: "https://name:pass@hooks.example/api/guard?trace=hidden#private" },
       expected: "https://hooks.example/api/guard",
@@ -368,6 +374,67 @@ describe("postCompactLineText", () => {
 });
 
 describe("hookFailureText", () => {
+  for (const [cause, reason] of [
+    ["unavailable-model", "No model is available"],
+    ["provider-error", "The model request failed"],
+    ["aborted", "The model request was canceled"],
+    ["timeout", "The model request timed out"],
+    ["missing-text", "The model returned no text"],
+    ["incomplete-text", "The model returned an incomplete answer"],
+    ["invalid-json", "The answer was not valid JSON"],
+    ["invalid-fields", "The answer had invalid fields"],
+    ["unavailable-input", "The hook input was unavailable"],
+  ] as const) {
+    test(`reports ${cause} without the prompt, input or model response`, () => {
+      // arrange
+      const hook = { ...FAILED_HOOK, command: "private-prompt $ARGUMENTS" };
+      const failure = {
+        kind: "prompt",
+        cause,
+        error: "private-provider-error",
+        answer: "private-answer",
+        input: "private-input",
+        key: "private-key",
+      } as const;
+
+      // act
+      const notice = hookFailureText("PreToolUse:Bash", failure, hook);
+
+      // assert
+      assert.strictEqual(
+        notice,
+        `PreToolUse:Bash hook error: demo@fixtures prompt hook: ${reason}. The hook did not check this action.`,
+      );
+    });
+  }
+
+  test("keeps the prompt failure cause after a long plugin name", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: "p".repeat(300) };
+    const message =
+      " prompt hook: The model request timed out. The hook did not check this action.";
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "prompt", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(notice, `Stop hook error: ${"p".repeat(200 - message.length)}${message}`);
+  });
+
+  test("redacts credentials in the plugin name before reporting a prompt failure", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: `ghp_${"x".repeat(30)}` };
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "prompt", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      "Stop hook error: ***@fixtures prompt hook: The model request timed out. The hook did not check this action.",
+    );
+  });
+
   test("limits an HTTP error without a URL to 200 characters", () => {
     // arrange
     const error = "x".repeat(201);

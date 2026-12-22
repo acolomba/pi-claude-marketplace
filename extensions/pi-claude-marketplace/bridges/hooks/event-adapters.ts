@@ -444,6 +444,7 @@ export async function adaptToolCallResult(
     case "block":
       return {
         block: true,
+        ...(result.endsTurn === true ? { terminate: true } : {}),
         reason: hookErrorText(
           hookEventLabel("PreToolUse", event.toolName),
           result.reason,

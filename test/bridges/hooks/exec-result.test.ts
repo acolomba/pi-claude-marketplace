@@ -7,6 +7,11 @@ void ({ kind: "noop" } satisfies HookExecResult);
 void ({ kind: "noop", suppressOutput: true } satisfies HookExecResult);
 
 void ({ kind: "block" } satisfies HookExecResult);
+void ({ kind: "block", endsTurn: true } satisfies HookExecResult);
+// @ts-expect-error only a block can request termination
+void ({ kind: "noop", endsTurn: true } satisfies HookExecResult);
+// @ts-expect-error a block that lets the turn continue omits the marker
+void ({ kind: "block", endsTurn: false } satisfies HookExecResult);
 void ({ kind: "block", reason: "operation refused" } satisfies HookExecResult);
 void ({ kind: "block", reason: "blocked by policy", fromStderr: true } satisfies HookExecResult);
 
@@ -71,6 +76,14 @@ void ({
   failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
 } satisfies HookExecResult);
 void ({ kind: "noop", failure: { kind: "run", error: "bad root" } } satisfies HookExecResult);
+void ({
+  kind: "noop",
+  failure: { kind: "prompt", cause: "invalid-json" },
+} satisfies HookExecResult);
+// @ts-expect-error prompt failures accept only known causes
+void ({ kind: "prompt", cause: "provider details" } satisfies HookFailure);
+// @ts-expect-error a prompt failure cannot carry a raw provider error
+void ({ kind: "prompt", cause: "provider-error", error: "private" } satisfies HookFailure);
 void ({ kind: "noop", failure: { kind: "http", error: "HTTP 500" } } satisfies HookExecResult);
 // @ts-expect-error an HTTP failure carries the error text
 void ({ kind: "http" } satisfies HookFailure);

@@ -273,6 +273,37 @@ function sendOverHeldSession(append: SessionAppend, start: SessionStartDispatch)
 }
 
 describe("adaptToolCallResult", () => {
+  for (const { name, marker, expected } of [
+    { name: "ends the turn", marker: { endsTurn: true }, expected: { terminate: true } },
+    { name: "lets the turn continue", marker: {}, expected: {} },
+  ] as const) {
+    test(`denies the tool with the literal prompt and ${name}`, async () => {
+      // arrange
+      const entry = {
+        ...guardEntry(),
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      };
+      const event = bashCall({ command: "private-input" });
+      const block = {
+        kind: "block",
+        fromStderr: true,
+        reason: "denied",
+        ...marker,
+      } satisfies HookExecResult;
+
+      // act
+      const decision = await adaptToolCallResult(block, event, adapterContext(entry));
+
+      // assert
+      assert.deepStrictEqual(decision, {
+        block: true,
+        reason: "PreToolUse:Bash hook error: [Check $ARGUMENTS]: denied",
+        ...expected,
+      });
+      assert.deepStrictEqual(event, bashCall({ command: "private-input" }));
+    });
+  }
+
   for (const mode of ["tui", "print", "json", "rpc"] as const) {
     test(`sends one private ignored-rewrite notice through ${mode}`, async () => {
       // arrange
@@ -1021,6 +1052,49 @@ describe("adaptToolCallResult", () => {
 });
 
 describe("adaptToolResultResult", () => {
+  for (const { claudeEvent, isError } of [
+    { claudeEvent: "PostToolUse", isError: false },
+    { claudeEvent: "PostToolUseFailure", isError: true },
+  ] as const) {
+    test(`appends prompt feedback to ${claudeEvent} and keeps the original result`, () => {
+      // arrange
+      const entry = {
+        ...guardEntry(),
+        claudeEvent,
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      };
+      const event = {
+        type: "tool_result",
+        toolName: "bash",
+        toolCallId: "call-prompt",
+        input: { command: "inspect" },
+        content: [{ type: "text", text: "original" }],
+        structuredContent: { report: "unchanged" },
+        details: undefined,
+        isError,
+      } satisfies ToolResultEvent;
+      const original = structuredClone(event);
+      const block = { kind: "block", reason: "review", fromStderr: true } satisfies HookExecResult;
+
+      // act
+      const patch = adaptToolResultResult(block, event, adapterContext(entry));
+
+      // assert
+      assert.deepStrictEqual(patch, {
+        content: [
+          { type: "text", text: "original" },
+          {
+            type: "text",
+            text: `${claudeEvent}:Bash hook blocking error from command: "Check $ARGUMENTS": [Check $ARGUMENTS]: review`,
+          },
+        ],
+        structuredContent: { report: "unchanged" },
+        isError,
+      });
+      assert.deepStrictEqual(event, original);
+    });
+  }
+
   test("names the blocking HTTP endpoint without exposing its credentials, query or fragment", () => {
     // arrange
     const context = adapterContext({
@@ -3110,6 +3184,32 @@ describe("stop notices (D-PG5-13)", () => {
       } as unknown as ExtensionAPI,
     };
   }
+
+  test("shows the prompt hook stop reason without displaying the submitted input", () => {
+    // arrange
+    const capture = createJsonCapture();
+    const context = {
+      ...noticeContext(capture),
+      attributedTo: {
+        ...guardEntry(),
+        claudeEvent: "UserPromptSubmit",
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      },
+    } satisfies HookAdapterContext;
+
+    // act
+    const decision = adaptInputResult(
+      { kind: "stop", stopReason: "denied" },
+      { ...PROMPT },
+      context,
+      "UserPromptSubmit",
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { action: "handled" });
+    assert.deepStrictEqual(capture.entries, [noticeEntry("Operation stopped by hook: denied")]);
+    capture.assertValid();
+  });
 
   for (const { name, stopReason, notice } of [
     { name: "its reason", stopReason: "not now", notice: "Operation stopped by hook: not now" },
