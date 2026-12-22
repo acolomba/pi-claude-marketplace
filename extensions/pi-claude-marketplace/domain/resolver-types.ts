@@ -218,6 +218,9 @@ interface MaterializableFields {
   // source, present when it holds at least one event. It is staged, never
   // saved in the installation record.
   hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
+  // Plugin and skill hooks can commit separately. Neither counts as a fork.
+  agentHook: Type.TOptional<Type.TLiteral<true>>;
+  skillAgentHook: Type.TOptional<Type.TLiteral<true>>;
   // Info reads only the hosts of eligible skill hooks. The record omits this list.
   skillHttpHookHosts: Type.TOptional<Type.TArray<Type.TString>>;
   // HSRC-05: the declared events of a plugin whose composed hooks stage

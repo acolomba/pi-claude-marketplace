@@ -189,6 +189,32 @@ test("preserves the rules and model of a prompt-only plugin beside a mismatch", 
   });
 });
 
+test("a mismatched agent beside a supported command adds no companion requirement", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
+  const hooks = {
+    ...supported,
+    SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: supported,
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
+  });
+});
+
 test("resolves an HTTP-only plugin with every handler field intact", async () => {
   // arrange
   const resolution = emptyResolution();

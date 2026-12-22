@@ -2,6 +2,32 @@ import { TOOL_EVENTS } from "../hook-events.ts";
 
 import { AGENT_MATCHER_NAMES, exactListMembers, parseMatcher } from "./matcher.ts";
 
+import type { HooksConfig } from "./schema.ts";
+
+/** Plugin and skill hooks commit independently. Only retained agent hooks count. */
+export interface AgentHookFlags {
+  readonly agentHook?: true;
+  readonly skillAgentHook?: true;
+}
+
+function hasAgentHook(config: HooksConfig | undefined): boolean {
+  return Object.values(config ?? {})
+    .flat()
+    .some((group) => group.hooks.some((handler) => handler.type === "agent"));
+}
+
+/** Records an agent hook before the event and matcher summary loses the handler type. */
+export function recordAgentHook(
+  resolution: { agentHookFlags?: AgentHookFlags },
+  config: HooksConfig | undefined,
+  source: keyof AgentHookFlags = "agentHook",
+): void {
+  if (hasAgentHook(config)) {
+    const flags = resolution.agentHookFlags ?? {};
+    resolution.agentHookFlags = { ...flags, [source]: true };
+  }
+}
+
 const SUBAGENT_EVENTS: ReadonlySet<string> = new Set(["SubagentStart", "SubagentStop"]);
 const TOOL_EVENT_NAMES: ReadonlySet<string> = new Set(TOOL_EVENTS);
 
@@ -45,7 +71,8 @@ function hookEntriesNeedPiSubagents(
  * HMAT-01 / HMAT-02: the `agents` dependency of a plugin, which names
  * pi-subagents: the plugin has an agent, a staged hook that runs only with
  * pi-subagents, or a staged skill or command whose frontmatter forks, which
- * runs in a pi-subagents child (D-RG6-07). `entries` is undefined when no
+ * runs in a pi-subagents child (D-RG6-07). The flags also count agent hooks
+ * from plugins and skills (D-RG13-04). `entries` is undefined when no
  * hooks commit ran, which staged no hook.
  */
 export function needsPiSubagents(
@@ -58,6 +85,13 @@ export function needsPiSubagents(
       }[]
     | undefined,
   forkCount: number,
+  flags?: AgentHookFlags,
 ): boolean {
-  return agentCount > 0 || forkCount > 0 || hookEntriesNeedPiSubagents(entries ?? []);
+  return (
+    agentCount > 0 ||
+    forkCount > 0 ||
+    flags?.agentHook === true ||
+    flags?.skillAgentHook === true ||
+    hookEntriesNeedPiSubagents(entries ?? [])
+  );
 }

@@ -1585,7 +1585,7 @@ describe("resolveStrict", () => {
     }
   });
 
-  test("HTYP-01: a partially-available plugin carries its type mismatches", async () => {
+  test("a partially available plugin reports an agent mismatch without a companion flag", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -1606,11 +1606,12 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "partially-available");
-    if (resolvedPlugin.state === "partially-available") {
-      assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
-        { event: "SessionStart", matcher: "", handlerType: "agent" },
-      ]);
-    }
+    assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
+      { event: "SessionStart", matcher: "", handlerType: "agent" },
+    ]);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "agentHook"), false);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "skillAgentHook"), false);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "agentHookFlags"), false);
   });
 
   test("HEVT-02 / D-RG3-02: a plugin whose PostModelSwitch matcher names no model resolves installable with its matcher mismatches", async () => {
