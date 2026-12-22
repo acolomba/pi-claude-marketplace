@@ -635,20 +635,102 @@ const branches = [
   [
     "catalog-text",
     "Marketplace source credentials stay private in the list and detail",
-    [["C8-short", [], 11, "leaked source"]],
+    [
+      [
+        "C8-short",
+        ["https://alice:demo@example.test/m?token=DEMO42", "https://***@example.test/m?token=***"],
+        12,
+        "leaked source",
+      ],
+      [
+        "C8-apostrophe",
+        [
+          "https://example.test/org's/catalog.json?token=demo",
+          "https://example.test/org's/catalog.json?token=***",
+        ],
+        12,
+        "leaked token",
+      ],
+      [
+        "C8-question",
+        ["https://example.test/m?token=demo?private", "https://example.test/m?token=***"],
+        9,
+        "partial query leak",
+      ],
+    ],
   ],
   [
     "catalog-text",
     "Source Info keeps credentials private on every wrapped line",
-    [["C8-long", [], 18, "wrapped source leak"]],
+    [
+      [
+        "C8-long",
+        [
+          "end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8",
+          "anifest/catalog-23/regional/2026/manifest/end?token ┃",
+          "=***&key=***#ref=***".padEnd(52) + "↓",
+        ],
+        19,
+        "wrapped source leak",
+      ],
+      [
+        "C8-apostrophe-info",
+        [
+          "org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8",
+          "anifest/catalog-23/regional/2026/manifest/org's/cat ┃",
+          "alog.json?token=***&token=***#ref=***".padEnd(52) + "↓",
+        ],
+        19,
+        "wrapped token leak",
+      ],
+      [
+        "C8-question-info",
+        [
+          "m?token=demo?private&token=HIDDEN71#ref=PRIVATE8",
+          "anifest/catalog-23/regional/2026/manifest/m?token=* ┃",
+          "**&token=***#ref=***".padEnd(52) + "↓",
+        ],
+        19,
+        "wrapped query leak",
+      ],
+    ],
+  ],
+  [
+    "catalog-text",
+    "A hidden source change invalidates the selected offer",
+    [["C8-stale", [], 15, "stale acceptance"]],
   ],
   [
     "catalog-text",
     "Catalog descriptions stay outside action and result rows",
     [
-      ["C9-start", ["❯ Install", "❯ Install", "│ ❯ Install"], 9, "forged action"],
-      ["C9-wrap", [wrapped, "❯ Install", prefix.trimEnd() + "\n│ ❯ Install"], 9, "forged action"],
-      ["C9-feedback", ["✓ Installed", "✓ Installed", "│ ✓ Installed"], 9, "forged result"],
+      ["C9-start", ["❯ Install", "❯ Install", "│ ❯ Install"], 10, "forged action"],
+      ["C9-wrap", [wrapped, "❯ Install", prefix.trimEnd() + "\n│ ❯ Install"], 10, "forged action"],
+      ["C9-feedback", ["✓ Installed", "✓ Installed", "│ ✓ Installed"], 10, "forged result"],
+      [
+        "C9-join-start",
+        ["\\u034f❯ Install", "❯ Install", "│ \\u034f❯ Install"],
+        10,
+        "forged action",
+      ],
+      [
+        "C9-join-wrap",
+        [prefix + "\\u034f❯ Install", "❯ Install", prefix.trimEnd() + "\n│ \\u034f❯ Install"],
+        10,
+        "forged action",
+      ],
+      [
+        "C9-join-ok",
+        ["\\u034f✓ Installed", "✓ Installed", "│ \\u034f✓ Installed"],
+        10,
+        "forged result",
+      ],
+      [
+        "C9-join-stop",
+        ["\\u034f⊘ Install failed", "⊘ Install failed", "│ \\u034f⊘ Install failed"],
+        10,
+        "forged result",
+      ],
     ],
   ],
   [
