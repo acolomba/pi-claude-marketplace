@@ -164,33 +164,39 @@ export async function dispatchPromptHook(
   now: () => number = Date.now,
 ): Promise<HookExecResult> {
   const { prompt, type } = entry.handlerDecl;
-  const caller = ctx.signal;
-  if (
-    !pi ||
-    type !== "prompt" ||
-    typeof prompt !== "string" ||
-    !prompt.trim() ||
-    classifyHandler(entry.claudeEvent, type) === "type-mismatch" ||
-    caller?.aborted
-  ) {
+  let caller: AbortSignal | undefined;
+  let sessionId: string;
+  try {
+    caller = ctx.signal;
+    sessionId = ctx.sessionManager.getSessionId();
+  } catch {
     return { kind: "noop" };
   }
 
   const generation = runtime.currentGeneration();
-  const sessionId = ctx.sessionManager.getSessionId();
   function ownsSession(): boolean {
-    return (
-      generation === runtime.currentGeneration() &&
-      sessionId === ctx.sessionManager.getSessionId() &&
-      (entry.scope === "user" || runtime.isProjectTrusted(ctx.cwd))
-    );
+    try {
+      return (
+        generation === runtime.currentGeneration() &&
+        sessionId === ctx.sessionManager.getSessionId() &&
+        (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
+      );
+    } catch {
+      return false;
+    }
   }
 
   function stale(): boolean {
     return caller?.aborted === true || !ownsSession();
   }
 
-  if (!ownsSession()) {
+  if (
+    !pi ||
+    type !== "prompt" ||
+    typeof prompt !== "string" ||
+    classifyHandler(entry.claudeEvent, type) === "type-mismatch" ||
+    stale()
+  ) {
     return { kind: "noop" };
   }
 
@@ -200,6 +206,10 @@ export async function dispatchPromptHook(
     const preview = historyFor(entry, identity, sessionId, event);
     if (preview.kind !== "ready") {
       return preview;
+    }
+
+    if (!prompt.trim()) {
+      return failure(entry, "unavailable-input");
     }
 
     const { history } = preview;
@@ -231,7 +241,7 @@ export async function dispatchPromptHook(
 
     cause = "provider-error";
     const result = await withHookDeadline(seconds, caller, async (signal) => {
-      const response = await ctx.modelRegistry
+      const pending = ctx.modelRegistry
         .streamSimple(model, request, {
           signal,
           timeoutMs: Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)),
@@ -240,6 +250,8 @@ export async function dispatchPromptHook(
           toolChoice: "none",
         })
         .result();
+      entry.trackPrompt?.(pending);
+      const response = await pending;
       // A cancelled stream can still report a charge after the deadline wins.
       if (ownsSession()) {
         recordUsage(pi, entry, model, response);

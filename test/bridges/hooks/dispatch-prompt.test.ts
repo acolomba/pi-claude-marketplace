@@ -75,6 +75,28 @@ function setup(model = piModel(true), all = [model], available = all) {
   return { ...registry, runtime, run };
 }
 
+test("tracks the provider result before it settles", async () => {
+  // arrange
+  const { run, answer } = setup();
+  const tracked: Promise<unknown>[] = [];
+
+  // act
+  const pending = run({
+    ...ENTRY,
+    trackPrompt: (promise) => {
+      tracked.push(promise);
+    },
+  });
+  const started = [...tracked];
+  answer.resolve(reply('{"ok":true}'));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(started, [answer.promise]);
+  assert.deepStrictEqual(tracked, [answer.promise]);
+});
+
 test("denies a tool call from a fenced verdict", async () => {
   // arrange
   const { answer, run, calls } = setup();
@@ -237,7 +259,6 @@ for (const [label, entry] of [
   ["an untrusted project", { ...ENTRY, scope: "project" }],
   ["a non-prompt hook", { ...ENTRY, handlerDecl: { type: "command", prompt: "Check" } }],
   ["a missing prompt", { ...ENTRY, handlerDecl: { type: "prompt" } }],
-  ["a blank prompt", { ...ENTRY, handlerDecl: { type: "prompt", prompt: " " } }],
   ["a startup hook", { ...ENTRY, claudeEvent: "SessionStart" }],
   ["a model restoration", { ...ENTRY, claudeEvent: "PostModelSwitch" }],
   ["a notification", { ...ENTRY, claudeEvent: "Notification" }],
@@ -264,6 +285,55 @@ for (const [label, entry] of [
     assert.deepStrictEqual(decision, { kind: "noop" });
   });
 }
+
+const BLANK_RULE = { ...ENTRY, handlerDecl: { type: "prompt", prompt: "   " } };
+
+for (const [label, entry, signal] of [
+  ["untrusted project", { ...BLANK_RULE, scope: "project" }, undefined],
+  ["unsupported event", { ...BLANK_RULE, claudeEvent: "SessionStart" }, undefined],
+  ["aborted request", BLANK_RULE, AbortSignal.abort()],
+] as const) {
+  test(`keeps a blank rule silent for an ${label}`, async (t) => {
+    // arrange
+    const { ctx, run, calls } = setup();
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const decision = await run(entry, { ...ctx, signal });
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(diagnostics, []);
+  });
+}
+
+test("reports a blank rule once without reading the registry", async (t) => {
+  // arrange
+  const { ctx, run, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  const reads: string[] = [];
+  const context = {
+    ...ctx,
+    get modelRegistry() {
+      reads.push("registry");
+      return ctx.modelRegistry;
+    },
+  };
+
+  // act
+  const decision = await run(BLANK_RULE, context);
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "unavailable-input" },
+  });
+  assert.deepStrictEqual(diagnostics, ["[hooks] prompt: policy/PreToolUse unavailable-input"]);
+  assert.deepStrictEqual(reads, []);
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(reports, []);
+});
 
 test("skips a missing Pi instance", async () => {
   // arrange
@@ -306,6 +376,107 @@ test("rechecks the generation after model lookup", async (t) => {
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.deepStrictEqual(calls, []);
+});
+
+test("skips registry access when live trust denies a cached project grant", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  const reads: string[] = [];
+  const context = {
+    ...ctx,
+    isProjectTrusted: () => false,
+    get modelRegistry() {
+      reads.push("registry");
+      return ctx.modelRegistry;
+    },
+  };
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run({ ...ENTRY, scope: "project" }, context);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(
+    { reads, calls, reports, diagnostics },
+    {
+      reads: [],
+      calls: [],
+      reports: [],
+      diagnostics: [],
+    },
+  );
+});
+
+test("checks live trust again after model lookup", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls } = setup();
+  runtime.recordProjectTrust(ctx.cwd, true);
+  let trusted = true;
+  t.mock.method(ctx.modelRegistry, "getAvailable", () => {
+    trusted = false;
+    return [ctx.model];
+  });
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run(
+    { ...ENTRY, scope: "project" },
+    {
+      ...ctx,
+      isProjectTrusted: () => trusted,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+});
+
+test("discards a pending denial and usage after Pi revokes live project trust", async (t) => {
+  // arrange
+  const { ctx, run, answer, runtime, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  let trusted = true;
+
+  // act
+  const pending = run(
+    { ...ENTRY, scope: "project" },
+    {
+      ...ctx,
+      isProjectTrusted: () => trusted,
+    },
+  );
+  trusted = false;
+  answer.resolve(reply(DENY));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("runs a user hook without live project trust", async () => {
+  // arrange
+  const { ctx, run, answer, calls } = setup();
+  answer.resolve(reply(DENY));
+
+  // act
+  const decision = await run(ENTRY, { ...ctx, isProjectTrusted: () => false });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: "secret",
+    fromStderr: true,
+    endsTurn: true,
+  });
+  assert.strictEqual(calls.length, 1);
 });
 
 test("ignores a denial after project trust is revoked", async () => {
@@ -948,6 +1119,79 @@ test("lets a child end on an impossible condition and uses its own provider", as
     last,
     /"session_id":"parent".*"hook_event_name":"SubagentStop".*"agent_id":"session"/,
   );
+});
+
+for (const getter of ["signal", "sessionManager"] as const) {
+  test(`skips a queued prompt when Pi invalidates the ${getter} getter`, async (t) => {
+    // arrange
+    const { ctx, run, calls, reports } = setup();
+    const diagnostics = captureDebugLog(t);
+    const context = {
+      ...ctx,
+      get [getter](): never {
+        throw new Error("This extension ctx is stale");
+      },
+    };
+
+    // act
+    const decision = await run(ENTRY, context);
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(reports, []);
+    assert.deepStrictEqual(diagnostics, []);
+  });
+}
+
+test("ignores a pending denial and its usage when Pi invalidates the session", async (t) => {
+  // arrange
+  const { ctx, run, answer, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  let active = true;
+  const context = {
+    ...ctx,
+    get sessionManager() {
+      if (!active) {
+        throw new Error("This extension ctx is stale");
+      }
+
+      return ctx.sessionManager;
+    },
+  };
+
+  // act
+  const pending = run(ENTRY, context);
+  active = false;
+  answer.resolve(reply(DENY));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("skips a project hook if Pi cannot report live trust", async (t) => {
+  // arrange
+  const { ctx, run, runtime, calls } = setup();
+  const diagnostics = captureDebugLog(t);
+  runtime.recordProjectTrust(ctx.cwd, true);
+  const context = {
+    ...ctx,
+    isProjectTrusted: () => {
+      throw new Error("This extension ctx is stale");
+    },
+  };
+
+  // act
+  const decision = await run({ ...ENTRY, scope: "project" }, context);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(diagnostics, []);
 });
 
 test("ignores a Stop reply after a reload", async () => {
