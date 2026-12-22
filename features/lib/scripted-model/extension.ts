@@ -57,7 +57,7 @@
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
@@ -69,9 +69,9 @@ import {
 import { Type } from "typebox";
 import { Compile } from "typebox/compile";
 
-import { harnessDirectory } from "../turn-records.ts";
+import { harnessDirectory, waitForLogLines } from "../turn-records.ts";
 
-import { nextModelStep } from "./script.ts";
+import { HOOK_EVENTS, HOOK_SIGNALS, nextModelStep } from "./script.ts";
 
 import type { ModelCall } from "./script.ts";
 import type {
@@ -418,6 +418,43 @@ function fauxModels(harness: string): FauxModels | undefined {
   };
 }
 
+// A checkpoint lets already admitted players enter before the scenario counts
+// them. Each reply waits only for its own release or the cleanup signal.
+async function holdReply(harness: string, model: string, signal?: AbortSignal): Promise<void> {
+  function record(event: string): void {
+    appendFileSync(path.join(harness, HOOK_EVENTS), `${JSON.stringify([event, model])}\n`);
+  }
+
+  const probe = `check:${model}`;
+  async function instruction(allowCheck: boolean): Promise<boolean> {
+    const logs = await waitForLogLines(
+      harness,
+      new Map(),
+      (lines) => {
+        signal?.throwIfAborted();
+        return (
+          lines
+            .get(HOOK_SIGNALS)
+            ?.some((key) => key === model || key === "*" || (allowCheck && key === probe)) ?? false
+        );
+      },
+      `no release for ${model}`,
+      15_000,
+    );
+    return logs.get(HOOK_SIGNALS)?.includes(probe) === true;
+  }
+
+  record("start");
+  if (await instruction(true)) {
+    await setImmediate(undefined, { signal });
+    record("check");
+    await instruction(false);
+  }
+
+  signal?.throwIfAborted();
+  record("return");
+}
+
 async function playNextStep(
   messages: readonly Message[],
   thinkingLevel: string,
@@ -452,6 +489,10 @@ async function playNextStep(
   }
 
   if ("reply" in step) {
+    if (step.hold) {
+      await holdReply(harness, model, signal);
+    }
+
     const message = fauxAssistantMessage([fauxText(step.reply)], {
       stopReason: step.stopReason ?? "stop",
     });
