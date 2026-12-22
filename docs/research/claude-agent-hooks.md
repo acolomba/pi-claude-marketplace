@@ -86,6 +86,10 @@ The four decisions below apply to HTYP-06. They describe the intended implementa
 
 The current seven eligible events are UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SubagentStop. Source and child restrictions still apply. The eight type mismatches are SessionStart, SessionEnd, PreCompact, PostCompact, StopFailure, PostModelSwitch, SubagentStart and Notification. The December 16 repository snapshot predated the eighth mismatch.
 
+## Local requests for pi-subagents
+
+The [delegation limits draft](../../.planning/upstream/pi-subagents-delegation-limits.md) covers turn counts, malformed calls, terminal usage and cancellation. The [hook lifecycle draft](../../.planning/upstream/pi-subagents-hook-lifecycle.md) covers guard readiness, scoped foreground hooks and background refusal. Both remain local under D-RG-02.
+
 ## Not verified
 
 The Claude runs did not establish a Stop denial or its 500-character repeat label, behavior on PostToolUseFailure, UserPromptExpansion or SubagentStop, or an actual transcript read. C1 checked aliases and explicit selection. It did not test an unavailable model or provider. P2 tested a direct cancel, leaving the full hook abort path open. First-child latency and adherence to the wrapper instruction on a real model remain unknown. The earlier zero-budget `block: "*"` attempt starved timers in a tight faux loop and was killed. P1 exercised a positive budget only.
