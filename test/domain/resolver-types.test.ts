@@ -109,6 +109,18 @@ void ({ ...installableExample, shadowedFolders: ["commands"] } satisfies Resolve
 void ({ ...partialExample, shadowedFolders: ["agents", "workflows"] } satisfies ResolvedPlugin);
 void ({ ...installableExample, skillHttpHookHosts: ["localhost:8080"] } satisfies ResolvedPlugin);
 void ({ ...partialExample, skillHttpHookHosts: ["localhost"] } satisfies ResolvedPlugin);
+void ({ ...installableExample, agentHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillAgentHook: true } satisfies ResolvedPlugin);
+void ({ ...installableExample, agentHook: true, skillAgentHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, agentHook: true, skillAgentHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error A missing plugin requirement has no key.
+void ({ ...installableExample, agentHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error A missing skill requirement has no key.
+void ({ ...partialExample, skillAgentHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no hook inventory.
+void ({ ...unavailableExample, agentHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no skill hook inventory.
+void ({ ...unavailableExample, skillAgentHook: true } satisfies ResolvedPlugin);
 // @ts-expect-error The list holds host names, never handler objects.
 void ({ ...partialExample, skillHttpHookHosts: [{ type: "http" }] } satisfies ResolvedPlugin);
 // D-CF1-06: the schema's folder kinds are exactly the component path kinds.
