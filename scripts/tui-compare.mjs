@@ -1999,6 +1999,25 @@ if (mode === "--negative") {
     );
   });
 
+  test("inspection routes keep the file change and second selection before Info", () => {
+    const blocked = cases.find((item) => item.id === "R9");
+    const delayed = cases.find((item) => item.id === "K9");
+    assert.deepEqual(
+      blocked.events.map((step) => step.name),
+      ["Browse", "Enter", "Inspect missing source", "Ignore Enter", "Back", "Back", "Editor"],
+    );
+    assert.deepEqual(
+      delayed.events.map((step) => step.name),
+      ["Browse", "Enter", "Back", "Down", "Enter", "End", "Enter", "Back", "Back", "Editor"],
+    );
+    for (const route of [blocked, delayed]) {
+      checkRoute(route);
+      const events = route.events.slice();
+      [events[2], events[3]] = [events[3], events[2]];
+      assert.throws(() => checkRoute({ ...route, events }), /inspection keys/u);
+    }
+  });
+
   test("every visual route has a complete replay matrix", () => {
     for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 9, M: 6 })) {
       for (let number = 1; number <= count; number++) {
