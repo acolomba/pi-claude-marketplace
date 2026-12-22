@@ -241,7 +241,7 @@ Feature: Plugin TUI install configuration
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When both scopes' declarations and staged files are remembered
+    When the user records both scopes before adding the declaration to "claude-plugins.local.json"
     When the pending browser read finishes
     Then the browser reports "Added the Local declaration" and "already installed in Base" without reload
     Then only "app@tools" and its source are added as needed to "claude-plugins.local.json" with the installation unchanged
@@ -278,7 +278,7 @@ Feature: Plugin TUI install configuration
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When both scopes' declarations and staged files are remembered
+    When the user records both scopes before adding the declaration to "claude-plugins.json"
     When the pending browser read finishes
     Then the browser reports "Added the Base declaration" and "already installed in Local" without reload
     Then only "app@tools" and its source are added as needed to "claude-plugins.json" with the installation unchanged

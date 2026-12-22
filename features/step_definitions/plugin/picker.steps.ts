@@ -30,7 +30,14 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
+interface DeclarationConfig {
+  readonly schemaVersion: number;
+  readonly marketplaces: Record<string, { source: string }>;
+  readonly plugins: Record<string, object>;
+}
+
 interface PickerWorld extends ScenarioWorld {
+  declaration?: { file: string; config: DeclarationConfig };
   resultStart?: string[];
   server?: boolean;
   checkInstall?: () => Promise<void>;
@@ -647,19 +654,63 @@ When("the pending browser read finishes", async function (this: PickerWorld) {
   await waitForPickerSettlement(this.requireTuiSession());
 });
 
+When(
+  "the user records both scopes before adding the declaration to {string}",
+  async function (this: PickerWorld, file: string) {
+    assert.ok(this.releaseRead);
+    const base = "claude-plugins.json";
+    const local = "claude-plugins.local.json";
+    assert.ok(file === base || file === local);
+    const { sandbox } = await this.oneShotPiLaunch();
+    this.saved = await savedFiles(sandbox);
+    const tools = { source: this.requirePublished("tools").root };
+    const other = this.saved.project.get(file === local ? base : local);
+    assert.ok(other);
+    assert.deepStrictEqual(JSON.parse(other), {
+      schemaVersion: 1,
+      marketplaces: { tools },
+      plugins: { "app@tools": {} },
+    });
+
+    const original = this.saved.project.get(file);
+    const target: DeclarationConfig =
+      original === undefined
+        ? { schemaVersion: 1, marketplaces: {}, plugins: {} }
+        : (JSON.parse(original) as DeclarationConfig);
+    assert.equal(target.schemaVersion, 1);
+    assert.ok(!Object.hasOwn(target.plugins, "app@tools"));
+    if (file === base) {
+      assert.ok(original);
+    }
+
+    if (original !== undefined) {
+      assert.equal(target.marketplaces.tools?.source, tools.source);
+      assert.deepStrictEqual(target.plugins["later@tools"], { enabled: false });
+    }
+
+    this.declaration = {
+      file,
+      config: {
+        ...target,
+        marketplaces: { tools, ...target.marketplaces },
+        plugins: { ...target.plugins, "app@tools": {} },
+      },
+    };
+  },
+);
+
 Then(
   'only "app@tools" and its source are added as needed to {string} with the installation unchanged',
   async function (this: PickerWorld, file: string) {
+    assert.ok(this.saved && this.declaration);
+    assert.equal(file, this.declaration.file);
     const after = await savedFiles((await this.oneShotPiLaunch()).sandbox);
-    assert.ok(this.saved);
-    assert.ok(after.project.get(file)?.includes("app@tools"));
-    const original = this.saved.project.get(file);
-    if (original === undefined) {
-      after.project.delete(file);
-    } else {
-      after.project.set(file, original);
-    }
+    const written = after.project.get(file);
+    assert.ok(written);
+    assert.deepStrictEqual(JSON.parse(written), this.declaration.config);
 
-    assert.deepStrictEqual(after, this.saved);
+    const project = new Map(this.saved.project);
+    project.set(file, written);
+    assert.deepStrictEqual(after, { user: this.saved.user, project });
   },
 );
