@@ -60,6 +60,7 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   EnableDisableTransaction,
@@ -5074,6 +5075,71 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
   });
 });
 
+function ledgerWithAgentHooks(plugin: string, flags: AgentHookFlags): typeof runInstallLedger {
+  return async (...args) => {
+    const ledger = await runInstallLedger(...args);
+    if (ledger.kind !== "installed" || ledger.summary.plugin !== plugin) {
+      return ledger;
+    }
+
+    return { ...ledger, summary: { ...ledger.summary, ...flags } };
+  };
+}
+
+test("enabling a partial plugin reports its skill agent hook separately from dropped hooks", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { statePath } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+      unsupportedKind: "lspServers",
+      hooksJson: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
+        ],
+      },
+      mcpServers: { server: { command: "node" } },
+    });
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger: ledgerWithAgentHooks("foo", { skillAgentHook: true }),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const request = {
+      ctx,
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      enable: true,
+      run: runWithNothingLoaded(),
+      notifications: { mode: "orchestrated" },
+    } as const;
+
+    // act
+    const enabled = await enable(request);
+    const committed = await readFile(statePath);
+    const repeated = await enable(request);
+
+    // assert
+    assert.deepStrictEqual(enabled, {
+      status: "enabled",
+      name: "foo",
+      version: "1.2.3",
+      unsupported: ["hooks", "lspServers"],
+      stagedAgents: true,
+      stagedMcpServers: { kind: "mcp", runEvery: "both" },
+    });
+    assert.deepStrictEqual(repeated, { name: "foo", status: "skipped", reason: "already enabled" });
+    assert.deepStrictEqual(await readFile(statePath), committed);
+    assert.deepStrictEqual(notifications, []);
+  });
+});
+
 test("orchestrated enable returns every live degradation and companion signal without writing config", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -6787,6 +6853,45 @@ test("D-P3-13 / D-MB-06: enabling a plugin under Pi's built-in MCP turns on its 
   });
 });
 
+test("enabling a dependency with a plugin agent hook marks only the dependency", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEnableCascadeFixture(home, { declareDependency: true, dependencyEnabled: false });
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger: ledgerWithAgentHooks("formatter", { agentHook: true }),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "official",
+      plugin: "helper",
+      run: runWithNothingLoaded(),
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● formatter@tools v2.1.0 (installed) {dependency enabled, requires pi-subagents}",
+          "  ● helper v1.0.0 (installed)",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("HMAT-01: enabling a plugin turns on a dependency whose only hook listens to SubagentStop and names pi-subagents on its row", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -8492,6 +8597,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
       { name: "b", version: "1.0.0", enabled: false },
     ]);
+    const stageDependency = ledgerWithAgentHooks("b", { skillAgentHook: true });
     const failure = new Error("a's own ledger failed");
     const transaction: EnableDisableTransaction = {
       ...REAL_ENABLE_DISABLE_TRANSACTION,
@@ -8500,7 +8606,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
           return rejectUnknown(failure);
         }
 
-        return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
+        return stageDependency(state, locations, options, capture);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(

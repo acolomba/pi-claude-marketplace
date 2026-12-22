@@ -527,6 +527,21 @@ const MEMBER_NEED_CASES: readonly {
     needs: { forkCount: 1 },
     needsNot: { forkCount: 0 },
   },
+  {
+    label: "a plugin agent hook requires pi-subagents only on its dependency row",
+    needs: { agentHook: true },
+    needsNot: {},
+  },
+  {
+    label: "a skill agent hook requires pi-subagents only on its dependency row",
+    needs: { skillAgentHook: true },
+    needsNot: {},
+  },
+  {
+    label: "two agent hook sources require pi-subagents once on their dependency row",
+    needs: { agentHook: true, skillAgentHook: true },
+    needsNot: {},
+  },
 ];
 
 for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
@@ -567,13 +582,34 @@ for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
 
     // assert
     assert.ok(cascade.kind === "installed");
-    assert.deepStrictEqual(
-      cascade.members.map(({ key, declaresAgents }) => ({ key, declaresAgents })),
-      [
-        { key: `bar@${MARKETPLACE}`, declaresAgents: true },
-        { key: `foo@${MARKETPLACE}`, declaresAgents: false },
-      ],
-    );
+    const common = {
+      marketplace: MARKETPLACE,
+      version: "0.0.1",
+      declaresMcp: false,
+      declaresWorkflows: false,
+      pluginRoot: path.join(environment.cwd, "unmaterialized"),
+      hasStagedHooks: false,
+      options: resolveOptions(undefined),
+      fellBackToCurrentCopy: false,
+      reEnabledFromRecord: false,
+    };
+    assert.deepStrictEqual(cascade.members, [
+      {
+        ...common,
+        key: `bar@${MARKETPLACE}`,
+        name: "bar",
+        requiredBy: `foo@${MARKETPLACE}`,
+        declaresAgents: true,
+      },
+      {
+        ...common,
+        key: `foo@${MARKETPLACE}`,
+        name: "foo",
+        requiredBy: undefined,
+        declaresAgents: false,
+      },
+    ]);
+    assert.strictEqual(cascade.root, fooSummary);
   });
 }
 

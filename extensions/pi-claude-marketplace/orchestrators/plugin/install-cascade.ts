@@ -1270,6 +1270,7 @@ function recordMaterializedMember(
       summary.stagedAgentNames.length,
       summary.hookEntries,
       summary.forkCount,
+      summary,
     ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
