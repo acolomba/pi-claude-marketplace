@@ -347,20 +347,83 @@ test("paginates long Info without displacing the install warning or buttons", as
   assert.match(start, /start content[\s\S]*↑↓ scroll/u);
 });
 
-test("rechecks an offer before presenting its install action", async () => {
-  // arrange
-  const view = setup(undefined, {
-    perform: () =>
-      Promise.resolve(
-        outcome({ info: { name: "fmt", status: "unavailable", componentsResolved: false } }),
-      ),
-  });
-  // act
-  const info = await view.press(enter, enter);
-  // assert
-  assert.match(info, /‹ Info/u);
-  assert.doesNotMatch(info, /❯ Install/u);
-});
+for (const { status, version, lines } of [
+  ...(["2", undefined] as const).map((version) => ({
+    status: "unavailable" as const,
+    version,
+    lines: [
+      "⊘ fmt@tools [project]",
+      "Version: " + (version ?? "unknown"),
+      "Status: unavailable",
+      "No description provided.",
+      "⊘ source missing",
+      "⊘ unsupported component",
+      "Some files skipped",
+      "│ ⊘ untrusted note",
+      "Partial cannot override this unavailable result.",
+    ],
+  })),
+  {
+    status: "remote",
+    version: undefined,
+    lines: [
+      "◌ fmt@tools [project]",
+      "Version: unknown",
+      "Status: remote",
+      "Remote description",
+      "Compatibility unknown until the source is fetched.",
+    ],
+  },
+  { status: "failed", version: undefined, lines: ["Inspection failed"] },
+] as const) {
+  test(
+    "replaces the install action with the fresh " +
+      status +
+      " inspection at version " +
+      (version ?? "unknown"),
+    async () => {
+      // arrange
+      let count = 0;
+      const view = setup(undefined, {
+        perform: () =>
+          Promise.resolve(
+            ++count === 1
+              ? outcome()
+              : outcome({
+                  text: "Inspection failed",
+                  info: {
+                    name: "fmt",
+                    status,
+                    componentsResolved: false,
+                    ...(version && { version }),
+                    ...(status === "remote" && { description: "Remote\ndescription" }),
+                    ...(status === "unavailable" && {
+                      reasons: ["source missing", "unsupported component"],
+                      notes: ["Some files\nskipped", "⊘ untrusted note"],
+                    }),
+                  },
+                }),
+          ),
+      });
+      const detail = await view.press(enter);
+      // act
+      const info = await view.press(enter);
+      const inert = view.key(enter);
+      const parent = view.key(escape);
+      const focused = view.key(end);
+      // assert
+      assert.ok(info.includes(["‹ Info", ...lines].join("\n")), info);
+      assert.doesNotMatch(info, /❯ Install|Status: available|Code formatter|reload/u);
+      assert.equal(inert, info);
+      assert.equal(parent, detail);
+      assert.match(focused, /❯ Info/u);
+      assert.deepStrictEqual(view.calls, [
+        { action: "info", plugin: "fmt", scope: "project", marketplace: "tools" },
+        { action: "info", plugin: "fmt", scope: "project", marketplace: "tools" },
+      ]);
+    },
+  );
+}
 
 for (const action of ["enable", "disable"] as const) {
   test("runs " + action + " on the original scoped declaration", async () => {
