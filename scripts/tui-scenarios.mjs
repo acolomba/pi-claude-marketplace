@@ -1097,7 +1097,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 86, "missing shared example");
+    assert.equal(selected.length, 87, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
