@@ -568,9 +568,9 @@ Plans:
   2. If accepted: with pi-subagents loaded, an `agent` hook runs its prompt as a child with a limited tool set, and the child's `{ok, reason, impossible}` answer acts for each event as in Claude Code.
   3. If accepted: without pi-subagents, the hook is reported as unsupported. The turn limit, and anything else that pi-subagents cannot give, is a named gap with a drafted request.
   4. If accepted: a child that a hook starts carries the HTYP-08 marker and cannot start children without limit, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 0/17 plans executed
+**Plans**: 1/17 plans executed
 
-- [ ] 13-01-PLAN.md — Network permissions, evidence and local requests (wave 1)
+- [x] 13-01-PLAN.md — Network permissions, evidence and local requests (wave 1)
 - [ ] 13-02-PLAN.md — Structured delegation through the event bus (wave 2)
 - [ ] 13-03-PLAN.md — Child permissions and session ownership (wave 2)
 - [ ] 13-04-PLAN.md — Failure notices and timeouts (wave 2)
@@ -774,7 +774,7 @@ Plans:
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
-| 13. Agent Hooks | 0/17 | Not started | - |
+| 13. Agent Hooks | 1/17 | In Progress | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/0 | Not started | - |
