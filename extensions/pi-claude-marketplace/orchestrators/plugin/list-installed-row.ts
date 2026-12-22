@@ -64,7 +64,14 @@ function dependenciesFromRecord(
   recorded: RecordedMcpServers,
 ): readonly Dependency[] {
   const dependencies: Dependency[] = [];
-  if (needsPiSubagents(record.resources.agents.length, record.hookEntries, record.forkCount ?? 0)) {
+  if (
+    needsPiSubagents(
+      record.resources.agents.length,
+      record.hookEntries,
+      record.forkCount ?? 0,
+      record,
+    )
+  ) {
     dependencies.push("agents");
   }
 

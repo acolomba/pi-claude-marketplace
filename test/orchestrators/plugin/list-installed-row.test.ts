@@ -165,6 +165,53 @@ test("composes a same-scope installed row with exact dependencies and descriptio
   });
 });
 
+for (const { label, scope, flags } of [
+  { label: "plugin", scope: "user", flags: { agentHook: true } },
+  { label: "skill", scope: "project", flags: { skillAgentHook: true } },
+  { label: "plugin and skill", scope: "user", flags: { agentHook: true, skillAgentHook: true } },
+] as const) {
+  test(`a ${scope} record with ${label} agent hooks lists agents once before MCP and workflows`, async (t) => {
+    // arrange
+    const environment = await installedEnvironment(t);
+    const record: PluginInstallRecord = {
+      ...pluginRecord(),
+      ...flags,
+      hookEntries: "agentHook" in flags ? [{ event: "PreToolUse", matcher: "Bash" }] : [],
+      resources: {
+        agents: [],
+        hooks: "agentHook" in flags ? ["alpha"] : [],
+        mcpServers: ["alpha-server"],
+        prompts: [],
+        skills: "skillAgentHook" in flags ? ["alpha-check"] : [],
+        workflows: ["alpha:greet"],
+      },
+    };
+    const before = structuredClone(record);
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: scope,
+      marketplaceScope: scope,
+      marketplace: environment.marketplaceFor(record, { scope }),
+      lookup: { kind: "declared", entry: manifestEntry() },
+    });
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies: ["agents", { kind: "mcp", runEvery: "adapter" }, "workflows"],
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+    assert.deepStrictEqual(record, before);
+  });
+}
+
 for (const { label, hookEntries, dependencies } of [
   {
     label: "a SubagentStop hook needs",
@@ -307,6 +354,7 @@ test("composes a disabled row before version drift and partial state", async (te
       unsupported: ["lspServers"],
     },
   });
+  record.agentHook = true;
 
   // act
   const row = await composeInstalledListRow({
@@ -1281,6 +1329,7 @@ test("D-P3-07: a partially-installed row carries only its MCP dependency, never 
     }),
     resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
     compatibilityBasis: "neutral",
+    skillAgentHook: true,
     mcpServerConfigs: [{ name: "tools", config: { command: "node" } }],
   };
 
