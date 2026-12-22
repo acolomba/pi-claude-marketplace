@@ -1804,7 +1804,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
     path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/index.ts"),
     "utf8",
   );
-  const runtimeConstructions = source.match(/createHooksRuntime\([^)]*\)/g) ?? [];
+  const runtimeConstructions = source.match(/buildRuntime\([^)]*\)/g) ?? [];
   const cacheConstructions = source.match(/createCompletionCache\(\)/g) ?? [];
   const routingConstructions =
     source.match(/createHooksRouting\(hooksRuntime, \{ readHooksJson \}\)/g) ?? [];
@@ -1825,7 +1825,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     runtimeConstructions.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      'createHooksRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, })',
+      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, })',
     ],
   );
   assert.deepStrictEqual(cacheConstructions, ["createCompletionCache()"]);

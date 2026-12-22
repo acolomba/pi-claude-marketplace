@@ -25,6 +25,7 @@ import {
   readForkBinding,
   withForkRules,
 } from "./orchestrators/fork/fork-launch.ts";
+import { createAgentGuard } from "./orchestrators/fork/hook-guard.ts";
 import { createForkRunner } from "./orchestrators/fork/run-fork.ts";
 import { createBackgroundGate } from "./orchestrators/marketplace/background-gate.ts";
 import { createBackgroundPass } from "./orchestrators/marketplace/background-pass.ts";
@@ -135,7 +136,10 @@ async function applyOptionVariablesWith(apply: () => Promise<void>): Promise<voi
 // for exactly this declaration: a sibling named export added to this file is
 // still reported, and an unrelated default elsewhere is still reported.
 // fallow-ignore-next-line unused-export -- package.json `pi.extensions` loads this default.
-export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Promise<void> {
+export default async function claudeMarketplaceExtension(
+  pi: ExtensionAPI,
+  buildRuntime = createHooksRuntime,
+): Promise<void> {
   // AVAR-03 / NFR-2: pi-mcp-adapter may load first and connect servers from its
   // own `session_start`, so the values must exist before this extension's
   // handlers run.
@@ -160,9 +164,21 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   const inheritedLimits = child
     ? withForkRules(readChildLimits(process.env), binding)
     : { kind: "none" as const };
+  // FMRUN-01: one run record per extension load. Creating it reads nothing
+  // from Pi. FMRUN-03: its session start heal registers before the hooks
+  // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a
+  // main Pi's record carries its limits to the background children it starts.
+  // D-RG7-05: one mark of the extension's own model switches per extension
+  // load, which the record holds while it switches the session's model, so
+  // its own model_select changes nothing.
+  const ownModelSwitches = createOwnModelSwitches();
+  const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
+  const acquireAgentGuard = child ? undefined : createAgentGuard(runRecord.limits);
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
-  const hooksRuntime = createHooksRuntime({
+  const hooksRuntime = buildRuntime({
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
+    backgroundChild: child,
+    acquireAgentGuard,
   });
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
   // D-RG10-01: a pi-subagents child starts no skill hook.
@@ -187,15 +203,6 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
-  // FMRUN-01: one run record per extension load. Creating it reads nothing
-  // from Pi. FMRUN-03: its session start heal registers before the hooks
-  // bridge, so the SessionStart hooks read the healed level. D-RG5-07: a
-  // main Pi's record carries its limits to the background children it starts.
-  // D-RG7-05: one mark of the extension's own model switches per extension
-  // load, which the record holds while it switches the session's model, so
-  // its own model_select changes nothing.
-  const ownModelSwitches = createOwnModelSwitches();
-  const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
