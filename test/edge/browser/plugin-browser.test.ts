@@ -592,6 +592,217 @@ test("drops the catalog when only a like-named marketplace in another scope surv
   assert.equal(view.exits(), 1);
 });
 
+test("keeps the scoped offer after a refused install to a missing destination", async () => {
+  // arrange
+  const user = market([plugin({ scope: "user" })], { scope: "user" });
+  const view = setup([user], {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "install"
+          ? outcome({ success: false, text: "Refused", reload: false })
+          : outcome(),
+      ),
+  });
+
+  // act
+  const refusal = await view.press(
+    right,
+    right,
+    enter,
+    enter,
+    enter,
+    enter,
+    home,
+    right,
+    end,
+    enter,
+  );
+  const catalog = view.key(escape);
+  const marketplace = view.key(escape);
+  const root = view.key(escape);
+  view.key(escape);
+
+  // assert
+  assert.equal(view.calls.find((call) => call.action === "install")?.scope, "project");
+  assert.match(refusal, /‹ fmt[\s\S]*❯ Install\nInfo\n⊘ Refused/u);
+  assert.match(catalog, /‹ tools \[user\]\n❯ ○ fmt \(available\) {2}\[user\]/u);
+  assert.match(marketplace, /❯ Browse plugins \(1\)/u);
+  assert.match(root, /❯ tools \[user\]/u);
+  assert.equal(view.exits(), 1);
+});
+
+for (const { title, before, after, selected } of [
+  {
+    title: "selects the replacement for the first plugin",
+    before: [],
+    after: [plugin({ name: "next" })],
+    selected: "❯ ○ next (available)  [project]",
+  },
+  {
+    title: "selects the previous last plugin after a scrolled catalog shrinks",
+    before: Array.from({ length: 36 }, (_, i) => plugin({ name: "p" + String(i) })),
+    after: [plugin({ name: "first" }), plugin({ name: "last" })],
+    selected: "❯ ○ last (available)  [project]",
+  },
+  {
+    title: "keeps Back available in an emptied catalog",
+    before: [],
+    after: [],
+    selected: "No plugins in this marketplace.",
+  },
+]) {
+  test(title, async () => {
+    // arrange
+    const view = setup([market([...before, installed()])], {
+      refresh: () => Promise.resolve([market(after)]),
+    });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    const start = await view.press(right, right, enter, enter, end);
+    view.terminal.columns = 100;
+    view.terminal.rows = 32;
+
+    // act
+    const list = await view.press(enter, down, enter, enter, right, enter);
+    const tools = view.key(escape);
+    const root = view.key(escape);
+    view.key(escape);
+
+    // assert
+    assert.match(start, /❯ ● fmt {2}\[project\]/u);
+    assert.ok(list.includes("‹ tools [project]") && list.includes(selected), list);
+    assert.match(list, /✓ Uninstalled fmt\./u);
+    assert.match(tools, /❯ Browse plugins/u);
+    assert.match(root, /❯ tools \[project\]/u);
+    assert.equal(view.exits(), 1);
+  });
+}
+
+test("rebinds a retained installation and follows its marketplace through two refreshes", async () => {
+  // arrange
+  const both = installed({ layer: "both" });
+  const sibling = market([installed({ scope: "user" })], { scope: "user" });
+  const other = market([], { name: "extras", scope: "user" });
+  const remaining = market([installed({ layer: "local", toggleLocal: true })]);
+  let refreshed = [other, remaining, sibling];
+  const view = setup([market([both]), sibling], {
+    refresh: () => Promise.resolve(refreshed),
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "uninstall"
+          ? outcome({
+              success: false,
+              declaration: "removed",
+              reload: false,
+              text: "Still installed",
+            })
+          : outcome(),
+      ),
+  });
+
+  // act
+  const retained = await view.press(
+    right,
+    right,
+    enter,
+    enter,
+    enter,
+    down,
+    enter,
+    end,
+    enter,
+    right,
+    enter,
+  );
+  const list = view.key(escape);
+  const tools = view.key(escape);
+  const root = view.key(escape);
+  refreshed = [
+    sibling,
+    market([installed({ status: "disabled", layer: "local", toggleLocal: true })]),
+  ];
+  const disabled = await view.press(enter, enter, enter, enter);
+  const updated = await view.press(escape, escape, escape);
+  const installedTab = view.key(left);
+
+  // assert
+  assert.match(retained, /❯ Uninstall[\s\S]*⊘ Still installed/u);
+  assert.match(list, /❯ ● fmt \(installed\) {2}\[project\]/u);
+  assert.match(tools, /‹ tools \[project\]/u);
+  assert.match(root, /extras \[user\][\s\S]*❯ tools \[project\]/u);
+  assert.match(disabled, /❯ Enable plugin/u);
+  assert.match(updated, /❯ tools \[project\][\s\S]*tools \[user\]/u);
+  assert.match(installedTab, /❯ ◍ fmt \(disabled\) {2}@tools {2}\[project\]/u);
+  assert.deepStrictEqual(
+    view.calls
+      .filter(({ action }) => action !== "info")
+      .map(({ action, scope, local }) => [action, scope, local]),
+    [
+      ["uninstall", "project", false],
+      ["disable", "project", true],
+    ],
+  );
+});
+
+test("ignores a refreshed inspection after Back has opened another record", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const lib = plugin({ name: "lib" });
+  let refreshing = false;
+  const view = setup([market([plugin(), lib])], {
+    refresh: () => {
+      refreshing = true;
+      return Promise.resolve([market([installed(), lib])]);
+    },
+    perform: ({ plugin: name }) => {
+      if (refreshing && name === "fmt") {
+        return pending.promise;
+      }
+
+      return Promise.resolve(
+        outcome({
+          info: { name, status: "available", componentsResolved: false },
+        }),
+      );
+    },
+  });
+
+  // act
+  const working = await view.press(right, right, enter, enter, enter, enter, enter);
+  const newer = await view.press(escape, down, enter);
+  pending.resolve(outcome());
+  await setImmediate();
+  const settled = view.screen();
+  const catalog = view.key(escape);
+
+  // assert
+  assert.match(working, /Working…/u);
+  assert.match(newer, /‹ lib/u);
+  assert.equal(settled, newer);
+  assert.match(catalog, /❯ ○ lib \(available\) {2}\[project\]/u);
+});
+
+test("a failed marketplace refresh leaves no stale action on Back", async () => {
+  // arrange
+  const view = setup([market([installed()])], {
+    refresh: () => Promise.reject(new Error("unavailable")),
+  });
+
+  // act
+  const message = await view.press(right, right, enter, enter, enter, enter);
+  const unchanged = view.key(enter);
+  view.key(escape);
+
+  // assert
+  assert.match(message, /Could not refresh the browser/u);
+  assert.equal(unchanged, message);
+  assert.equal(view.exits(), 1);
+  assert.deepStrictEqual(
+    view.calls.map(({ action }) => action),
+    ["info", "disable"],
+  );
+});
+
 test("retains the selected record across a change in sort order", async () => {
   // arrange
   const view = setup([market([installed()])], {

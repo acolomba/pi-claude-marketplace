@@ -813,7 +813,9 @@ export class PluginBrowser {
 
     const original = previous.page;
     const p = original.plugin;
-    const current = this.find(p, p.installed ? p.scope : selection.scope);
+    const keepOriginal = p.installed || !result.success;
+    const scope = keepOriginal ? p.scope : selection.scope;
+    const current = this.find(p, scope);
     if (!current || (selection.action === "uninstall" && !current.installed)) {
       return;
     }
@@ -831,7 +833,7 @@ export class PluginBrowser {
     if (catalog) {
       this.inspect(current, show);
     } else {
-      show({ ...(p.installed ? original : inspected), plugin: current });
+      show({ ...(keepOriginal ? original : inspected), plugin: current });
     }
   }
   private undersized(): boolean {
