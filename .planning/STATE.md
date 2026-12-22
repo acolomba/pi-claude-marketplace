@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Next restore the marketplace path and selection after a plugin action in 01-12.
-last_updated: "2026-12-22T01:52:52.555344+00:00"
+stopped_at: Next verify complete declaration files and rerun the phase-wide comparisons and production controls in 01-13.
+last_updated: "2026-12-22T03:28:56.823349+00:00"
 last_activity: 2026-12-21
-last_activity_desc: Verified current blocked offer details and out-of-order inspection results
-state_head: ebf55615e85c90efbdcd4e0c9910637e1fe26374
+last_activity_desc: Verified scoped marketplace return paths after install, refusal and removal
+state_head: 814796f4586bb18d3e35aa9a36440d8ad15d31eb
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 13
-  completed_plans: 11
-  percent: 85
+  completed_plans: 12
+  percent: 92
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Persistent Browser and First Install) — EXECUTING
-Plan: 12 of 13
+Plan: 13 of 13
 Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-21 — Verified current blocked offer details and out-of-order inspection results
+Last activity: 2026-12-21 — Verified scoped marketplace return paths after install, refusal and removal
 
-Progress: [████████░░] 85% of Phase 1, verification open
+Progress: [█████████░] 92% of Phase 1, verification open
 
 ## Earlier Milestone Notes
 
@@ -969,7 +969,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-20T21:12:21.000Z
-Stopped at: Next restore the marketplace path and selection after a plugin action in 01-12.
+Stopped at: Next verify complete declaration files and rerun the phase-wide comparisons and production controls in 01-13.
 Resume file: None
 
 ### Phase 2 completion-helper notes
