@@ -66,6 +66,18 @@ export interface PostCompactRun {
   readonly output: string;
 }
 
+/** D-RG12-04: a prompt failure identifies the cause without exposing provider text. */
+export type PromptFailureCause =
+  | "unavailable-model"
+  | "provider-error"
+  | "aborted"
+  | "timeout"
+  | "missing-text"
+  | "incomplete-text"
+  | "invalid-json"
+  | "invalid-fields"
+  | "unavailable-input";
+
 /**
  * D-PG5-10: why a synchronous hook failed without blocking. `exit` holds the
  * stderr of an exit other than 0 and 2, as the hook wrote it;
@@ -79,7 +91,8 @@ export type HookFailure =
   | { readonly kind: "missing-script"; readonly stderr: string }
   | { readonly kind: "spawn"; readonly error: string }
   | { readonly kind: "run"; readonly error: string }
-  | { readonly kind: "http"; readonly error: string };
+  | { readonly kind: "http"; readonly error: string }
+  | { readonly kind: "prompt"; readonly cause: PromptFailureCause };
 
 /**
  * D-60-01: four-arm discriminated outcome type. Every wire-protocol parse
@@ -101,6 +114,8 @@ export type HookExecResult =
       kind: "block";
       reason?: string;
       fromStderr?: true;
+      /** Requests that Pi end the turn after denying this tool call. */
+      readonly endsTurn?: true;
       /** D-PG6-20: the hook's `hookSpecificOutput.suppressOriginalPrompt: true`. */
       suppressOriginalPrompt?: true;
       additionalContext?: string;

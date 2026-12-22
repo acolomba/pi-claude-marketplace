@@ -31,7 +31,7 @@ import { safeUrlForm } from "../../shared/redact-credentials.ts";
 
 import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { HookFailure } from "./exec-result.ts";
+import type { HookFailure, PromptFailureCause } from "./exec-result.ts";
 
 // Claude Code's reason for a block that names none: an exit 2 with no stderr,
 // and a block or deny decision with no reason.
@@ -76,8 +76,12 @@ export function redactHttpHookText(text: string, url: unknown): string {
   );
 }
 
-/** Names a hook by its declared command or its URL without credentials. */
+/** Names a hook by its command, unexpanded prompt or URL without credentials. */
 export function hookDisplayName(decl: HookHandlerEntry): string {
+  if (decl.type === "prompt") {
+    return typeof decl.prompt === "string" ? decl.prompt : "";
+  }
+
   if (decl.type !== "http") {
     return decl.command ?? "";
   }
@@ -224,11 +228,23 @@ function failureLine(text: string): string {
   return line.length > FAILURE_LINE_LIMIT ? `${line.slice(0, FAILURE_LINE_LIMIT)}…` : line;
 }
 
+const PROMPT_FAILURES: Record<PromptFailureCause, string> = {
+  "unavailable-model": "No model is available",
+  "provider-error": "The model request failed",
+  aborted: "The model request was canceled",
+  timeout: "The model request timed out",
+  "missing-text": "The model returned no text",
+  "incomplete-text": "The model returned an incomplete answer",
+  "invalid-json": "The answer was not valid JSON",
+  "invalid-fields": "The answer had invalid fields",
+  "unavailable-input": "The hook input was unavailable",
+};
+
 // D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
 function failureMessage(
   failure: Exclude<HookFailure, { kind: "missing-script" }>,
-  url: unknown,
+  hook: FailedHook,
 ): string {
   switch (failure.kind) {
     case "exit": {
@@ -241,7 +257,13 @@ function failureMessage(
     case "run":
       return `Failed to run: ${failure.error}`;
     case "http":
-      return redactHttpHookText(failure.error, url);
+      return redactHttpHookText(failure.error, hook.url);
+    case "prompt": {
+      // Leave room for the cause even when the plugin name is long.
+      const plugin = redactShownText(`${hook.plugin}@${hook.marketplace}`);
+      const message = ` prompt hook: ${PROMPT_FAILURES[failure.cause]}. The hook did not check this action.`;
+      return plugin.slice(0, FAILURE_LINE_LIMIT - message.length) + message;
+    }
   }
 }
 
@@ -280,7 +302,7 @@ export function hookFailureText(label: string, failure: HookFailure, hook: Faile
     return `${label} hook error: ${missingScriptMessage(failure.stderr, hook)}`;
   }
 
-  return `${label} hook error: ${failureLine(failureMessage(failure, hook.url))}`;
+  return `${label} hook error: ${failureLine(failureMessage(failure, hook))}`;
 }
 
 /**
