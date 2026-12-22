@@ -125,6 +125,25 @@ export type SkillHookChange = {
  * first runtime's routes, settle state, children, or persistence ordering.
  */
 export interface HooksRuntime {
+  readonly backgroundChild: boolean;
+  /** One foreground agent check, from registration to release (D-RG13-01). */
+  readonly acquireAgentGuard:
+    | ((
+        name: string,
+        ctx: ExtensionContext,
+      ) =>
+        | {
+            readonly tools: readonly string[];
+            readonly excludeTools: readonly string[];
+            readonly subagentOnlyExtensions: readonly string[];
+            readonly current: () => boolean;
+            readonly loaded: () => boolean;
+            readonly release: () => void;
+          }
+        | undefined)
+    | undefined;
+  readonly agentCheckSignal: AbortSignal;
+  readonly cancelAgentChecks: () => void;
   readonly currentGeneration: () => number;
   readonly advanceGeneration: () => number;
   readonly setParsedConfig: (key: string, entry: CacheEntry) => void;
@@ -402,7 +421,13 @@ function createContextBuffer<T extends { readonly context: string }>(): ContextB
  */
 export function createHooksRuntime({
   claudeAgent,
-}: { readonly claudeAgent?: string | undefined } = {}): HooksRuntime {
+  backgroundChild = false,
+  acquireAgentGuard,
+}: {
+  readonly claudeAgent?: string | undefined;
+  readonly backgroundChild?: boolean;
+  readonly acquireAgentGuard?: HooksRuntime["acquireAgentGuard"];
+} = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();
   let skillHookListener: ((change: SkillHookChange) => void) | undefined;
@@ -413,6 +438,7 @@ export function createHooksRuntime({
   const childOwners = new Map<string, ChildJournalOwner>();
   const pidTableOperations = new Map<string, Promise<void>>();
   let generation = 0;
+  let agentChecks = new AbortController();
   let trustedProject: string | undefined;
   const mcpServers = new Map<Scope, readonly McpServerEntry[]>();
   // D-CF5-13: a prompt's context belongs to the turn of that prompt. A
@@ -465,13 +491,27 @@ export function createHooksRuntime({
     finishStopSequence();
   }
 
+  function renewAgentChecks(): void {
+    agentChecks.abort();
+    agentChecks = new AbortController();
+  }
+
   return {
+    backgroundChild,
+    acquireAgentGuard,
+    get agentCheckSignal(): AbortSignal {
+      return agentChecks.signal;
+    },
+    cancelAgentChecks(): void {
+      agentChecks.abort();
+    },
     currentGeneration(): number {
       return generation;
     },
 
     advanceGeneration(): number {
       generation += 1;
+      renewAgentChecks();
       return generation;
     },
 
@@ -701,6 +741,7 @@ export function createHooksRuntime({
     },
 
     startSession(manager, reason): void {
+      renewAgentChecks();
       const previous = reloadTurns.get(manager);
       reloadTurns.delete(manager);
       sessionHadTurn = reason === "reload" && previous === manager.getSessionId();

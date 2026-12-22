@@ -6672,6 +6672,75 @@ for (const { reason, mode, expectedReason } of [
   });
 }
 
+test("reload aborts an agent check before reading the mode and the next session renews it", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-agent-reload-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  const signal = runtime.agentCheckSignal;
+  const context = makeContext(root, root);
+  const observations: boolean[] = [];
+  const observed = new Proxy(context, {
+    get(target, property, receiver): unknown {
+      if (property === "mode") {
+        observations.push(signal.aborted);
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  await registeredHandler(registrations, "session_shutdown")(
+    { type: "session_shutdown", reason: "reload" },
+    observed,
+  );
+  const closed = runtime.agentCheckSignal;
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "reload" },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(observations, [true]);
+  assert.strictEqual(closed, signal);
+  assert.strictEqual(closed.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal.aborted, false);
+});
+
+test("stale callbacks cannot cancel or renew an agent check", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-agent-stale-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  const hydration = createHooksHydration(runtime, EMPTY_STATE_READER);
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const staleStart = registeredHandler(registrations, "session_start");
+  const staleShutdown = registeredHandler(registrations, "session_shutdown");
+  const stale = new Proxy(makeContext(root, root), {
+    get(): never {
+      throw new Error("stale context");
+    },
+  });
+  const previous = runtime.agentCheckSignal;
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const current = runtime.agentCheckSignal;
+  const quit = { type: "session_shutdown", reason: "quit" } as const;
+
+  // act
+  await staleShutdown(quit, stale);
+  const stillLive = !current.aborted;
+  await registeredHandler(registrations, "session_shutdown", 1)(quit, stale);
+  await staleStart({ type: "session_start", reason: "startup" }, stale);
+
+  // assert
+  assert.strictEqual(previous.aborted, true);
+  assert.strictEqual(stillLive, true);
+  assert.strictEqual(current.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal, current);
+});
+
 test("session_shutdown on Pi reload runs no SessionEnd (D-CF5-03)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-session-end-reload-");
@@ -8520,6 +8589,7 @@ test(
     ]);
     process.env.PI_SUBAGENT_CHILD = "1";
     const shutdown = registeredHandler(registrations, "session_shutdown");
+    const signal = runtime.agentCheckSignal;
 
     await shutdown({ type: "session_shutdown", reason: "reload" }, makeContext(root, root));
     await shutdown({ type: "session_shutdown", reason: "quit" }, makeContext(root, root));
@@ -8531,6 +8601,8 @@ test(
     await shutdown({ type: "session_shutdown", reason: "quit" }, rejectedContext);
 
     assert.strictEqual(shutdownCalls, 4);
+    assert.strictEqual(signal.aborted, true);
+    assert.strictEqual(runtime.agentCheckSignal, signal);
     assert.deepStrictEqual(dispatched, []);
   },
 );
