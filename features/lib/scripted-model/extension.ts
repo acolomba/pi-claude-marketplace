@@ -6,12 +6,12 @@
  * A profile Pi loads this file with `--extension`. Each call reads the script
  * from the harness directory of `$HOME`, takes the step whose index is the
  * line count of the call log, and appends the call to the log whole: the
- * system prompt, the tools, the thinking level, and every message. The model keeps no count in
+ * system prompt, the tools, the thinking level, and every message. An armed
+ * hook model counts its own calls in a separate log. The model keeps no count in
  * memory, so a child agent's Pi, which shares the sandbox home, plays the
  * same script. A call past the end of the script is logged with
- * `overflow: true` and fails: there is no fallback reply. Two processes that
- * call at the same moment would read the same count and take the same step,
- * so a scenario must not make concurrent model calls.
+ * `overflow: true` and fails. Calls in one Pi reserve their steps synchronously.
+ * Different Pi processes must still take turns when sharing a script.
  *
  * An error step ends its call with stop reason `error` and the step's message,
  * which the faux core streams as an error event (D-BG-06). A profile Pi turns
@@ -55,9 +55,9 @@
  * without a key (D-RG7-03). No request reaches that provider.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
@@ -71,7 +71,7 @@ import { Compile } from "typebox/compile";
 
 import { harnessDirectory } from "../turn-records.ts";
 
-import { modelCallsPath, readModelCalls, readModelScript } from "./script.ts";
+import { nextModelStep } from "./script.ts";
 
 import type { ModelCall } from "./script.ts";
 import type {
@@ -422,10 +422,10 @@ async function playNextStep(
   messages: readonly Message[],
   thinkingLevel: string,
   model: string,
+  signal?: AbortSignal,
 ): Promise<AssistantMessage> {
   const harness = harnessDirectory(process.env.HOME ?? "");
-  const [script, calls] = await Promise.all([readModelScript(harness), readModelCalls(harness)]);
-  const index = calls.length;
+  const { file, script, index } = nextModelStep(harness, model);
   const step = script[index];
   const call: ModelCall = {
     index,
@@ -436,11 +436,15 @@ async function playNextStep(
     model,
     messages: [...messages],
   };
-  await appendFile(modelCallsPath(harness), `${JSON.stringify(call)}\n`);
+  appendFileSync(file, `${JSON.stringify(call)}\n`);
   if (step === undefined) {
     throw new Error(
       `scripted model: call ${index + 1} has no step; the script has ${script.length}`,
     );
+  }
+
+  if ("delayMs" in step) {
+    await delay(step.delayMs, undefined, { signal });
   }
 
   if ("error" in step) {
@@ -470,27 +474,28 @@ export default function scriptedModel(pi: ExtensionAPI): void {
   const harness = harnessDirectory(process.env.HOME ?? "");
   const models = fauxModels(harness);
   const faux = createFauxCore(models === undefined ? {} : { models: [...models.definitions] });
-  // The faux provider takes one queued response per call. The player queues
-  // itself again on every call, so the queue never runs dry and the script
-  // alone decides what the model answers.
   // Pi passes no reasoning option for the thinking level `off`. The call log
   // names the model that Pi called (FMRUN-05).
   const player: FauxResponseFactory = (context, options, _state, model) => {
-    faux.appendResponses([player]);
     return playNextStep(
       context.messages,
       options?.reasoning ?? "off",
       `${model.provider}/${model.id}`,
+      options?.signal,
     );
   };
 
-  faux.setResponses([player]);
   const reasoning = existsSync(reasoningModelPath(harness));
   const streamSimple: Parameters<ExtensionAPI["registerProvider"]>[1]["streamSimple"] = (
     model,
     context,
     options,
-  ) => withContextUsage(faux.streamSimple(model, context, options));
+  ) => {
+    // The faux core shifts the response now and invokes the player later.
+    faux.appendResponses([player]);
+    return withContextUsage(faux.streamSimple(model, context, options));
+  };
+
   // A new session keeps the selected model only when Pi already counts its
   // provider as configured. A provider registered with a literal key counts
   // at once; one whose key only resolves at request time counts only after an

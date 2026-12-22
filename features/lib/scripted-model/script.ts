@@ -6,7 +6,8 @@
  * agent, which shares that home, reads the same script and the same log, and
  * the `Before()` that empties the sandbox resets them. The script is one JSON
  * array of steps. The call log holds one JSON line per model call; its line
- * count is the index of the next step, so the model keeps no count in memory.
+ * count is the index of the next step. Explicit hook models share a separate
+ * log and each advances only by its own calls.
  * A call past the end of the script is logged with `overflow: true`.
  *
  * A step is a reply, a tool call, or an error that ends the call with stop
@@ -16,6 +17,7 @@
  * compaction (D-BG-07, HKRL-03).
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -35,6 +37,7 @@ export type ScriptStep =
   | {
       readonly reply: string;
       readonly stopReason?: "length";
+      readonly delayMs?: number;
       readonly contextTokens?: number;
     }
   | {
@@ -42,10 +45,16 @@ export type ScriptStep =
       readonly arguments: Readonly<Record<string, unknown>>;
       readonly contextTokens?: number;
     }
-  | { readonly error: string };
+  | { readonly error: string; readonly delayMs?: number };
 
 const SCRIPT_FILE = "model-script.json";
 const CALLS_FILE = "model-calls.jsonl";
+const HOOK_SCRIPT_FILE = "hook-model-script.json";
+const HOOK_CALLS_FILE = "hook-model-calls.jsonl";
+
+// A stalled reply must still finish within the harness's turn deadline.
+const MAX_DELAY_MS = 15_000;
+const DELAY = Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_DELAY_MS }));
 
 const SCRIPT_VALIDATOR = Compile(
   Type.Array(
@@ -53,6 +62,7 @@ const SCRIPT_VALIDATOR = Compile(
       Type.Object(
         {
           reply: Type.String(),
+          delayMs: DELAY,
           stopReason: Type.Optional(Type.Literal("length")),
           contextTokens: Type.Optional(Type.Integer({ minimum: 1 })),
         },
@@ -66,7 +76,7 @@ const SCRIPT_VALIDATOR = Compile(
         },
         { additionalProperties: false },
       ),
-      Type.Object({ error: Type.String() }, { additionalProperties: false }),
+      Type.Object({ error: Type.String(), delayMs: DELAY }, { additionalProperties: false }),
     ]),
   ),
 );
@@ -96,6 +106,7 @@ const SCRIPT_COLUMNS: ReadonlySet<string> = new Set([
   "error",
   "stop reason",
   "context tokens",
+  "delay ms",
 ]);
 
 // The columns that each name a kind of step; a row sets exactly one.
@@ -115,8 +126,8 @@ function modelScriptPath(harness: string): string {
 }
 
 /** Returns the path of the call log in the harness directory `harness`. */
-export function modelCallsPath(harness: string): string {
-  return path.join(harness, CALLS_FILE);
+function modelCallsPath(harness: string, hook = false): string {
+  return path.join(harness, hook ? HOOK_CALLS_FILE : CALLS_FILE);
 }
 
 function checkScriptHeader(header: readonly string[]): void {
@@ -171,9 +182,23 @@ function stepContextTokens(text: string, row: number): { contextTokens?: number 
   return { contextTokens: tokens };
 }
 
+function stepDelay(cell: Cell, row: number): { delayMs?: number } {
+  const text = cell("delay ms");
+  if (text === "") {
+    return {};
+  }
+
+  if (!/^[1-9]\d*$/u.test(text) || Number(text) > MAX_DELAY_MS) {
+    throw new Error(`model script row ${row} needs a delay of 1 to ${MAX_DELAY_MS} ms`);
+  }
+
+  return { delayMs: Number(text) };
+}
+
 function replyStep(cell: Cell, row: number): ScriptStep {
   return {
     reply: cell("reply"),
+    ...stepDelay(cell, row),
     ...replyStopReason(cell("stop reason"), row),
     ...stepContextTokens(cell("context tokens"), row),
   };
@@ -199,6 +224,7 @@ function checkRowColumns(cell: Cell, kind: (typeof STEP_KINDS)[number], row: num
   }
 
   const misplaced = [
+    ...(kind === "tool" ? ["delay ms"] : []),
     ...(kind === "reply" ? [] : REPLY_ONLY_COLUMNS),
     ...(kind === "error" ? RESPONSE_ONLY_COLUMNS : []),
   ].filter((column) => cell(column) !== "");
@@ -232,7 +258,7 @@ function parseScriptRow(
     case "tool":
       return toolStep(cell, row);
     case "error":
-      return { error: cell("error") };
+      return { error: cell("error"), ...stepDelay(cell, row) };
   }
 }
 
@@ -266,11 +292,10 @@ export async function writeModelScript(
  */
 export async function readModelScript(harness: string): Promise<ScriptStep[]> {
   const text = await readTextIfPresent(modelScriptPath(harness));
-  if (text === undefined) {
-    return [];
-  }
+  return text === undefined ? [] : checkedScript(JSON.parse(text));
+}
 
-  const parsed: unknown = JSON.parse(text);
+function checkedScript(parsed: unknown): ScriptStep[] {
   if (!SCRIPT_VALIDATOR.Check(parsed)) {
     throw new Error(`invalid model script: ${JSON.stringify(SCRIPT_VALIDATOR.Errors(parsed))}`);
   }
@@ -293,8 +318,66 @@ function checkCall(record: unknown): ModelCall {
  */
 export async function readModelCalls(harness: string): Promise<ModelCall[]> {
   const text = await readTextIfPresent(modelCallsPath(harness));
+  return checkedCalls(text);
+}
+
+function checkedCalls(text: string | undefined): ModelCall[] {
   const lines = (text ?? "").split("\n").filter((line) => line !== "");
   return lines.map((line): ModelCall => checkCall(JSON.parse(line)));
+}
+
+function hookScripts(harness: string): Map<string, ScriptStep[]> {
+  const file = path.join(harness, HOOK_SCRIPT_FILE);
+  if (!existsSync(file)) {
+    return new Map();
+  }
+
+  const scripts: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) {
+    throw new Error("expected hook scripts keyed by provider/model");
+  }
+
+  return new Map(Object.entries(scripts).map(([model, steps]) => [model, checkedScript(steps)]));
+}
+
+/** Arms one exact faux model without replacing the other models' scripts. */
+export async function writeHookModelScript(
+  harness: string,
+  model: string,
+  steps: readonly ScriptStep[],
+): Promise<void> {
+  const scripts = hookScripts(harness);
+  if (!/^faux\/[a-zA-Z0-9._-]+$/u.test(model) || scripts.has(model) || steps.length === 0) {
+    throw new Error(`expected a nonempty script for a new faux model: ${model}`);
+  }
+
+  scripts.set(model, checkedScript(steps));
+  await writeFile(
+    path.join(harness, HOOK_SCRIPT_FILE),
+    JSON.stringify(Object.fromEntries(scripts)),
+  );
+}
+
+/** Returns all calls across the armed models, including overflows. */
+export async function readHookModelCalls(harness: string): Promise<ModelCall[]> {
+  return checkedCalls(await readTextIfPresent(modelCallsPath(harness, true)));
+}
+
+/** Selects the script and index for a synchronous read and append in the provider. */
+export function nextModelStep(
+  harness: string,
+  model: string,
+): { file: string; script: ScriptStep[]; index: number } {
+  const armed = hookScripts(harness).get(model);
+  const file = modelCallsPath(harness, armed !== undefined);
+  const calls = existsSync(file) ? checkedCalls(readFileSync(file, "utf8")) : [];
+  if (armed !== undefined) {
+    return { file, script: armed, index: calls.filter((call) => call.model === model).length };
+  }
+
+  const source = modelScriptPath(harness);
+  const script = existsSync(source) ? checkedScript(JSON.parse(readFileSync(source, "utf8"))) : [];
+  return { file, script, index: calls.length };
 }
 
 /**

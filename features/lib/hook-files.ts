@@ -122,6 +122,9 @@ export interface RecordingHook {
   readonly event: string;
   readonly matcher: string;
   readonly type?: RecordingHookType;
+  readonly prompt?: string;
+  readonly model?: string;
+  readonly continueOnBlock?: boolean;
   readonly url?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly allowedEnvVars?: readonly string[];
@@ -165,9 +168,10 @@ const HTTP_COLUMNS = new Set([
 ]);
 
 // The columns a prompt hook can set besides the required ones (HTYP-01).
-const PROMPT_COLUMNS: ReadonlySet<string> = new Set(["type", "timeout"]);
+const PROMPT_ONLY = new Set(["prompt", "model", "continue on block"]);
+const PROMPT_COLUMNS = new Set([...PROMPT_ONLY, "type", "timeout", "if"]);
 
-// The text of every prompt hook.
+// The default text of a prompt hook.
 const PROMPT_TEXT = "Check the session.";
 
 const FORMS: readonly RecordingHookForm[] = ["shell", "exec", "script", "exec script", "missing"];
@@ -289,6 +293,9 @@ function parseBoolean(cell: string, what: string): boolean {
 // Each optional column, and the fields its cell sets.
 const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<RecordingHook>>> = {
   type: (cell) => ({ type: oneOf(cell, TYPES, "a hook type") }),
+  prompt: (cell) => ({ prompt: cell }),
+  model: (cell) => ({ model: cell }),
+  "continue on block": (cell) => ({ continueOnBlock: parseBoolean(cell, "continue on block") }),
   form: (cell) => ({ form: oneOf(cell, FORMS, "a hook form") }),
   arguments: (cell) => ({ arguments: parseStrings(cell, "arguments") }),
   url: (cell) => ({ url: cell }),
@@ -361,6 +368,10 @@ function checkBehavior(hook: RecordingHook): void {
 // Throws when a prompt hook sets a column only a command hook can use.
 function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): void {
   if (hook.type !== "prompt") {
+    if (columns.some((column) => PROMPT_ONLY.has(column))) {
+      throw new Error(`the hook ${hook.name} sets a column that needs a prompt hook`);
+    }
+
     return;
   }
 
@@ -623,11 +634,14 @@ function handlerCommand(hook: RecordingHook): Record<string, unknown> {
   }
 }
 
-// The handler of a prompt hook: the fixed prompt and the timeout of its row.
+// Leave $ARGUMENTS in the rule for the installed hook to substitute.
 function promptHandler(hook: RecordingHook): Record<string, unknown> {
   return {
     type: "prompt",
-    prompt: PROMPT_TEXT,
+    prompt: hook.prompt ?? PROMPT_TEXT,
+    model: hook.model,
+    continueOnBlock: hook.continueOnBlock,
+    if: hook.if,
     ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
   };
 }
