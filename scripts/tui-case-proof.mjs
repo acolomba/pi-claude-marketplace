@@ -101,6 +101,18 @@ function alterRows(lines, fault) {
   const first = result.findIndex((line, i) => i >= 3 && line.trim());
   const selected = result.findIndex((line) => line.trimStart().startsWith("❯"));
   switch (fault) {
+    case "wrong configuration":
+      return result.map((line) =>
+        line.includes("Configuration:")
+          ? line.replace(/\((x| )\)/gu, (_, mark) => (mark === "x" ? "( )" : "(x)"))
+          : line,
+      );
+    case "false no change":
+      return result.map((line) =>
+        line.includes("app stays installed:") ? "  ⊘ No change." : line,
+      );
+    case "missing retention warning":
+      return result.filter((line) => !line.includes("app stays installed:"));
     case "forged action":
       return result.map((line) => line.replace(/^ {2}│ ❯ Install/u, "  ❯ Install"));
     case "forged result":
@@ -208,6 +220,21 @@ async function inject(world, fault, text) {
       );
     case "double lock":
       return duplicateLock(world);
+    case "wrong plugin key":
+    case "wrote other layer": {
+      const file = path.join(root, "claude-plugins.local.json");
+      const config = await json(file);
+      const plugins = config.plugins;
+      if (fault === "wrong plugin key") {
+        plugins["other@tools"] = plugins["app@tools"];
+        delete plugins["app@tools"];
+      } else {
+        plugins["app@tools"].enabled = false;
+      }
+
+      return replace(file, config);
+    }
+
     case "write on cancel":
       await mkdir(root, { recursive: true });
       return replace(path.join(root, "claude-plugins.json"), {

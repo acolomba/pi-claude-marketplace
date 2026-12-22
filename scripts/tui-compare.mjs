@@ -359,7 +359,7 @@ function omitRow(frame, line, due, context, changes) {
   // Move surviving actions up, stopping before feedback and the footer.
   const stop = frame.rows.findIndex(
     (row, index) =>
-      index > y && (index === frame.rows.length - 3 || rowText(row).startsWith("  ✓ ")),
+      index > y && (index === frame.rows.length - 3 || /^ {2}[✓⊘] /u.test(rowText(row))),
   );
   if (stop <= y) {
     return;
@@ -1258,10 +1258,60 @@ const removalKeys = new Map([
   ],
 ]);
 
-function checkRoute({ id, events }) {
+function checkLayeredRoute(id, events, fixture) {
+  const [group, path, value] = id.split("-");
+  const enabledLayers = { base: true };
+  if (value !== "absent") {
+    enabledLayers.local = value !== "false";
+  }
+
+  assert.deepEqual(fixture.installations, [
+    {
+      name: "app",
+      market: "tools",
+      scope: "project",
+      local: false,
+      layers: ["base", "local"],
+      enabledLayers,
+      enabled: value !== "false",
+    },
+  ]);
+  const right = "\x1b[C";
+  const enter = "\r";
+  const end = "\x1b[F";
+  const back = "\x1b";
+  const toggle = path === "space" ? [" "] : [enter, enter, back, enter, end, enter, back];
+  const remove = [
+    enter,
+    end,
+    "\x1b[A",
+    enter,
+    ...(path === "local" ? [right] : []),
+    end,
+    enter,
+    right,
+    enter,
+    back,
+  ];
+  assert.deepEqual(
+    events.slice(1).map((step) => step.text),
+    [right, ...(group === "M5" ? toggle : remove), back],
+    id,
+  );
+  assert.ok(
+    events.at(-1).exit && events.slice(1, -1).every((step) => !step.exit && !step.unchanged),
+    id,
+  );
+}
+
+function checkRoute({ id, events, fixture }) {
   assert.equal(events.length, lengths[id], "missing transition in " + id);
   assert.ok(events[0].open, "missing browser entry");
   const choices = removalKeys.get(id);
+  if (/^M[56]-/u.test(id)) {
+    checkLayeredRoute(id, events, fixture);
+  }
+
   if (id.startsWith("M4-")) {
     const layered = id !== "M4-delete";
     assert.deepEqual(
@@ -1765,6 +1815,18 @@ if (mode === "--negative") {
       waitForQuiet: async () => undefined,
     };
     await send(terminal, { kind: "input", text: "\r" });
+  });
+  test("hiding an action leaves the retention warning on its original row", async () => {
+    const warning = "  ⊘ app stays installed: uninstall it from Local too.";
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      { kind: "output", text: "\x1b[10;1H    Reinstall\r\n  ❯ Uninstall\x1b[17;1H" + warning },
+    ]);
+    const original = structuredClone(frame.rows[16]);
+    omitRow(frame, "    Reinstall", 5, { phase: 1 }, []);
+    assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
+    assert.equal(rowText(original), warning);
+    assert.deepEqual(frame.rows[16], original);
   });
   test("missing cases, sizes, appearances and transitions fail the sweep", () => {
     const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
