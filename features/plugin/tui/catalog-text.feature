@@ -3,21 +3,24 @@ Feature: Plugin TUI catalog text
   Catalog text must fit the screen and preserve the identity of each action.
   Local plugin manifests supply long names, wide characters and control sequences.
 
-  Scenario: Marketplace source credentials stay private in the list and detail
+  Scenario Outline: Marketplace source credentials stay private in the list and detail
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the project scope
-    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/m?token=DEMO42"
+    Given the marketplace "tools" has the stored project source "<source>"
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | spare | sentinel | false |
     Given both scopes' declarations and staged files are remembered
-    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 120 columns wide
     When the user presses "Right Right" in the plugin browser
     Then the terminal has exposed no source credentials
     Then the plugin browser shows these rows:
       """
       ❯ tools [project]
-      1 available -- https://***@example.test/m?token=***
+      1 available -- <display>
       1\u20131 of 1
       """
     When the user presses "Enter" in the plugin browser
@@ -25,7 +28,7 @@ Feature: Plugin TUI catalog text
     Then the plugin browser shows these rows:
       """
       ‹ tools [project]
-      Source:      https://***@example.test/m?token=***
+      Source:      <display>
       Available:   1 plugin
       Installed:   none
       Autoupdate:  off
@@ -37,13 +40,22 @@ Feature: Plugin TUI catalog text
     Then both scopes' declarations and staged files are unchanged
     Then the git host receives no request
 
-  Scenario: Source Info keeps credentials private on every wrapped line
+    Examples:
+      | source | display |
+      | https://alice:demo@example.test/m?token=DEMO42 | https://***@example.test/m?token=*** |
+      | https://example.test/org's/catalog.json?token=demo | https://example.test/org's/catalog.json?token=*** |
+      | https://example.test/m?token=demo?private | https://example.test/m?token=*** |
+
+  Scenario Outline: Source Info keeps credentials private on every wrapped line
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app | 1.0.0 |
     Given the marketplace "tools" is added to the project scope
-    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/catalog-01/regional/2026/manifest/catalog-02/regional/2026/manifest/catalog-03/regional/2026/manifest/catalog-04/regional/2026/manifest/catalog-05/regional/2026/manifest/catalog-06/regional/2026/manifest/catalog-07/regional/2026/manifest/catalog-08/regional/2026/manifest/catalog-09/regional/2026/manifest/catalog-10/regional/2026/manifest/catalog-11/regional/2026/manifest/catalog-12/regional/2026/manifest/catalog-13/regional/2026/manifest/catalog-14/regional/2026/manifest/catalog-15/regional/2026/manifest/catalog-16/regional/2026/manifest/catalog-17/regional/2026/manifest/catalog-18/regional/2026/manifest/catalog-19/regional/2026/manifest/catalog-20/regional/2026/manifest/catalog-21/regional/2026/manifest/catalog-22/regional/2026/manifest/catalog-23/regional/2026/manifest/end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8"
+    Given the marketplace "tools" has the stored project source "https://alice:demo@example.test/catalog-01/regional/2026/manifest/catalog-02/regional/2026/manifest/catalog-03/regional/2026/manifest/catalog-04/regional/2026/manifest/catalog-05/regional/2026/manifest/catalog-06/regional/2026/manifest/catalog-07/regional/2026/manifest/catalog-08/regional/2026/manifest/catalog-09/regional/2026/manifest/catalog-10/regional/2026/manifest/catalog-11/regional/2026/manifest/catalog-12/regional/2026/manifest/catalog-13/regional/2026/manifest/catalog-14/regional/2026/manifest/catalog-15/regional/2026/manifest/catalog-16/regional/2026/manifest/catalog-17/regional/2026/manifest/catalog-18/regional/2026/manifest/catalog-19/regional/2026/manifest/catalog-20/regional/2026/manifest/catalog-21/regional/2026/manifest/catalog-22/regional/2026/manifest/catalog-23/regional/2026/manifest/<source tail>"
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | spare | sentinel | false |
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 60 columns and 20 rows
@@ -67,7 +79,7 @@ Feature: Plugin TUI catalog text
       ❯ Browse plugins (1)
       Info
       """
-    When the user presses "End Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
     Then the plugin browser shows these rows:
       """
@@ -101,11 +113,12 @@ Feature: Plugin TUI catalog text
       8/regional/2026/manifest/catalog-19/regional/2026/m ┃
       anifest/catalog-20/regional/2026/manifest/catalog-2 ┃
       1/regional/2026/manifest/catalog-22/regional/2026/m ┃
-      anifest/catalog-23/regional/2026/manifest/end?token ┃
-      =***&key=***#ref=***                                ↓
+      <penultimate line>
+      <last line>
       8\u201319 of 19
       """
     When the user presses "Escape" in the plugin browser
+    Then the terminal has exposed no source credentials
     Then the plugin browser shows these rows:
       """
       ‹ tools [project]
@@ -119,6 +132,62 @@ Feature: Plugin TUI catalog text
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials
     Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+    Then the git host receives no request
+
+    Examples:
+      | source tail | penultimate line | last line |
+      | end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/end?token ┃ | =***&key=***#ref=***                                ↓ |
+      | org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/org's/cat ┃ | alog.json?token=***&token=***#ref=***               ↓ |
+      | m?token=demo?private&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/m?token=* ┃ | **&token=***#ref=***                                ↓ |
+
+  Scenario: A hidden source change invalidates the selected offer
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app | 1.0.0 |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the stored project source "https://example.test/m?token=demo?private"
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | spare | sentinel | false |
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 120 columns wide
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    Then the terminal has exposed no source credentials
+    Then both scopes' declarations and staged files are unchanged
+    When the stored project source token of "tools" changes from "demo?private" to "demo?replacement"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ The marketplace changed. Check the offer again." and "❯ Install" without reload
+    Then the terminal has exposed no source credentials
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the terminal has exposed no source credentials
     Then both scopes' declarations and staged files are unchanged
     Then the git host receives no request
 
@@ -137,6 +206,9 @@ Feature: Plugin TUI catalog text
       }
       """
     Given the marketplace "tools" is added to the project scope
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | spare | sentinel | false |
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 60 columns and 20 rows
@@ -186,6 +258,10 @@ Feature: Plugin TUI catalog text
       | ❯ Install | ❯ Install | │ ❯ Install |
       | 123456789012345678901234567890123456789012345678901       ❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ ❯ Install |
       | ✓ Installed | ✓ Installed | │ ✓ Installed |
+      | \u034f❯ Install | ❯ Install | │ \u034f❯ Install |
+      | 123456789012345678901234567890123456789012345678901       \u034f❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ \u034f❯ Install |
+      | \u034f✓ Installed | ✓ Installed | │ \u034f✓ Installed |
+      | \u034f⊘ Install failed | ⊘ Install failed | │ \u034f⊘ Install failed |
 
   Scenario: Long descriptions leave room for the component summary
     Given the marketplace "tools" is published as a dir source

@@ -61,12 +61,52 @@ async function renderOutput(terminal: xterm.Terminal, events: readonly TuiEvent[
   await flush();
 }
 
-/** Reads the two buttons from the final screen, including differential style updates. */
-export async function removalChoice(events: readonly TuiEvent[]): Promise<string> {
+async function readPickerFrame<T>(
+  events: readonly TuiEvent[],
+  read: (terminal: xterm.Terminal) => T,
+): Promise<T> {
   assert.equal(events[0]?.kind, "resize");
   const terminal = new xterm.Terminal({ allowProposedApi: true });
   try {
     await renderOutput(terminal, events);
+    return read(terminal);
+  } finally {
+    terminal.dispose();
+  }
+}
+
+export interface PickerMarker {
+  readonly row: number;
+  readonly column: number;
+  readonly glyph: string;
+}
+
+/** Returns one-based cell positions, including wide cells before each marker. */
+export function pickerMarkers(events: readonly TuiEvent[]): Promise<PickerMarker[]> {
+  return readPickerFrame(events, (terminal) => {
+    const buffer = terminal.buffer.active;
+    const markers: PickerMarker[] = [];
+    for (let y = 0; y < terminal.rows; y++) {
+      const line = buffer.getLine(buffer.baseY + y);
+      assert.ok(line);
+      for (let x = 0; x < terminal.cols; x++) {
+        const cell = line.getCell(x);
+        assert.ok(cell);
+        // A combining mark belongs to the preceding cell, not its own column.
+        const glyph = cell.getChars().charAt(0);
+        if (cell.getWidth() && /[❯✓⊘│]/u.test(glyph)) {
+          markers.push({ row: y + 1, column: x + 1, glyph });
+        }
+      }
+    }
+
+    return markers;
+  });
+}
+
+/** Reads the two buttons from the final screen, including differential style updates. */
+export function removalChoice(events: readonly TuiEvent[]): Promise<string> {
+  return readPickerFrame(events, (terminal) => {
     const buffer = terminal.buffer.active;
     const choices: string[] = [];
     for (let row = 0; row < terminal.rows; row++) {
@@ -95,9 +135,7 @@ export async function removalChoice(events: readonly TuiEvent[]): Promise<string
     assert.equal(choices.length, 1, "expected exactly one highlighted removal choice");
     assert.ok(choices[0]);
     return choices[0];
-  } finally {
-    terminal.dispose();
-  }
+  });
 }
 
 function isBrowser(lines: readonly string[]): boolean {

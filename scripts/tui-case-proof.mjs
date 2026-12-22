@@ -131,10 +131,6 @@ function alterRows(lines, fault) {
       );
     case "missing retention warning":
       return result.filter((line) => !line.includes("app stays installed:"));
-    case "forged action":
-      return result.map((line) => line.replace(/^ {2}│ ❯ Install/u, "  ❯ Install"));
-    case "forged result":
-      return result.map((line) => line.replace(/^ {2}│ ✓ Installed/u, "  ✓ Installed"));
     case "missing components":
       return result.map((line) => line.replace(/^ {2}Components: Skills/u, ""));
     case "lost row":
@@ -178,18 +174,44 @@ function alterRows(lines, fault) {
   return result;
 }
 
-function alterTerminal(tui, fault, text) {
+const sourceLeaks = new Map([
+  ["leaked source", ["alice:demo@"]],
+  ["leaked token", ["demo"]],
+  ["partial query leak", ["private"]],
+  ["wrapped source leak", ["PRIV\r\n", "    ATE8"]],
+  ["wrapped token leak", ["de ┃\r\n", "    mo"]],
+  ["wrapped query leak", ["pri ┃\r\n", "    vate"]],
+]);
+
+function forgeMarker(frame, fault, observe) {
+  const marker = fault === "forged action" ? /^ {2}│ \u034f?❯/u : /^ {2}│ \u034f?[✓⊘]/u;
+  const row = frame.lines.findIndex((line) => marker.test(line));
+  assert.ok(row >= 0, "missing quoted catalog marker");
+  const before = frame.lines[row];
+  // Preserve the combining mark. Replace just the quote and its space so
+  // the first visible glyph lands in the action column on terminal replay.
+  const after = before.replace(/^ {2}│ /u, "  ");
+  observe(before, after);
+  const text = "\x1b[" + (row + 1) + ";1H\x1b[2K" + after;
+  return { ...frame, events: [...frame.events, { kind: "output", text }] };
+}
+
+function alterTerminal(tui, fault, text, observe) {
   const snapshot = tui.snapshot.bind(tui);
-  if (fault === "leaked source" || fault === "wrapped source leak") {
-    const parts = fault === "leaked source" ? ["alice:demo@"] : ["PRIV\r\n", "    ATE8"];
+  const parts = sourceLeaks.get(fault);
+  if (parts) {
     tui.snapshot = async () => {
       const frame = await snapshot();
-      return {
-        ...frame,
-        events: [...frame.events, ...parts.map((text) => ({ kind: "output", text }))],
-      };
+      const events = [...frame.events, ...parts.map((text) => ({ kind: "output", text }))];
+      observe(frame.events.slice(-1), events.slice(frame.events.length - 1));
+      return { ...frame, events };
     };
 
+    return;
+  }
+
+  if (fault === "forged action" || fault === "forged result") {
+    tui.snapshot = async () => forgeMarker(await snapshot(), fault, observe);
     return;
   }
 
@@ -207,6 +229,20 @@ function alterTerminal(tui, fault, text) {
   }
 
   const read = tui.screenLines.bind(tui);
+  if (fault === "stale acceptance") {
+    const [, refusal] = text.split('"');
+    tui.screenLines = () => {
+      const lines = read();
+      const row = lines.findIndex((line) => line.includes(refusal));
+      assert.ok(row >= 0, "missing stale offer refusal");
+      const accepted = lines[row].replace(refusal, "✓ Installed app. Run /reload after closing.");
+      observe(lines[row], accepted);
+      return lines.with(row, accepted);
+    };
+
+    return;
+  }
+
   if (fault === "lost result") {
     const [, result] = text.split('"');
     tui.screenLines = () => read().map((line) => line.replace(result, ""));
@@ -273,7 +309,13 @@ async function inject(world, fault, text) {
       const tui = world.requireTuiSession();
       const { snapshot, screenLines } = tui;
       world[restore] = () => Object.assign(tui, { snapshot, screenLines });
-      return alterTerminal(tui, fault, text);
+      return alterTerminal(tui, fault, text, (before, after) => {
+        assert.notDeepEqual(before, after, fault);
+        world.attach(
+          JSON.stringify({ before, after }),
+          "application/vnd.pi.browser-observation+json",
+        );
+      });
     }
   }
 }
