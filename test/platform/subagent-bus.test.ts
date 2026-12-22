@@ -1397,3 +1397,153 @@ test("D-RG6-02: a closed watch removes its listener and calls no end", () => {
   assert.strictEqual(ends, 0);
   assert.strictEqual(bus.listenerCount("subagent:async-complete"), 0);
 });
+
+const STRUCTURED = {
+  ...DELEGATION,
+  kind: "structured",
+  model: "provider/selected",
+  timeoutMs: 15_000,
+  schema: { type: "object", properties: { ok: { type: "boolean" } } },
+} as const;
+
+const USAGE = {
+  input: 17,
+  output: 4,
+  cacheRead: 5,
+  cacheWrite: 6,
+  cost: 0.125,
+  turns: 2,
+  toolCalls: 2,
+  durationMs: 100,
+};
+
+test("HTYP-06: a structured delegation returns the inner value and terminal usage", async () => {
+  // arrange
+  const value = { ok: false, reason: "Run the checks." };
+  const bus = createSubagentBusFake({
+    answer: "terminal",
+    terminal: {
+      status: "completed",
+      runId: "run-9",
+      model: "provider/effective",
+      usage: { ...USAGE, extra: "private" },
+      result: { kind: "structured", value },
+    },
+  });
+
+  // act
+  const delegation = delegate(bus, STRUCTURED);
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  assert.deepStrictEqual(await delegation.response, {
+    status: "completed",
+    text: "",
+    error: undefined,
+    runId: "run-9",
+    value,
+    model: "provider/effective",
+    usage: USAGE,
+  });
+  assert.deepStrictEqual(
+    bus.emitted.map(({ channel }) => channel),
+    [REQUEST, RESPONSE],
+  );
+  assert.deepStrictEqual(bus.emitted.slice(0, 1), [
+    {
+      channel: REQUEST,
+      data: {
+        ...DELEGATION,
+        context: "fresh",
+        intercomBridge: { mode: "off" },
+        model: STRUCTURED.model,
+        timeoutMs: 15_000,
+        toolBudget: { hard: 50, block: "*" },
+        result: { kind: "structured", schema: STRUCTURED.schema },
+      },
+    },
+  ]);
+});
+
+for (const [label, result] of [
+  ["absent", undefined],
+  ["hostile", throwingField({ kind: "structured" }, "value")],
+  ["text", { kind: "text", text: '{"ok":false}' }],
+] as const) {
+  test(`HTYP-06: a failed check retains its usage when the result is ${label}`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({
+      answer: "terminal",
+      terminal: { status: "failed", usage: USAGE, result, error: "private" },
+    });
+
+    // act
+    const delegation = delegate(bus, STRUCTURED);
+
+    // assert
+    assert.strictEqual(delegation.kind, "answered");
+    assert.deepStrictEqual(await delegation.response, {
+      status: "failed",
+      text: "",
+      error: undefined,
+      runId: undefined,
+      model: undefined,
+      usage: USAGE,
+      value: undefined,
+    });
+  });
+}
+
+for (const [label, usage] of [
+  ["missing", undefined],
+  ["incomplete", { toolCalls: 1 }],
+  ["nonfinite", { ...USAGE, cost: Infinity }],
+  ["fractional", { ...USAGE, turns: 2.5 }],
+  ["unsafe", { ...USAGE, input: 2 ** 53 }],
+  ["negative", { ...USAGE, output: -1 }],
+  ["hostile", throwingField(USAGE, "cacheRead")],
+] as const) {
+  test(`HTYP-06: usage stays unknown when the terminal report is ${label}`, async () => {
+    // arrange
+    const bus = createSubagentBusFake({
+      answer: "terminal",
+      terminal: { status: "duplicate_node", usage },
+    });
+
+    // act
+    const delegation = delegate(bus, STRUCTURED);
+
+    // assert
+    assert.strictEqual(delegation.kind, "answered");
+    const response = await delegation.response;
+    assert.strictEqual(response.status, "duplicate_node");
+    assert.strictEqual(response.usage, undefined);
+  });
+}
+
+test("HTYP-06: a malformed terminal cannot displace a report of zero usage", async () => {
+  // arrange
+  const bus = createSubagentBusFake({ answer: "started" });
+  const usage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0,
+    turns: 0,
+    toolCalls: 0,
+    durationMs: 0,
+  };
+  const delegation = delegate(bus, STRUCTURED);
+
+  // act
+  bus.emitRaw(RESPONSE, { ...IDS, status: "invalid" });
+  bus.emitRaw(RESPONSE, throwingField(IDS, "status"));
+  bus.respond("r-1", { status: "invalid_request", usage });
+
+  // assert
+  assert.strictEqual(delegation.kind, "answered");
+  const response = await delegation.response;
+  assert.strictEqual(response.status, "invalid_request");
+  assert.deepStrictEqual(response.usage, usage);
+});
