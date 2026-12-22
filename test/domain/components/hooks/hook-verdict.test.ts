@@ -51,6 +51,7 @@ describe("readHookVerdict", () => {
   for (const [label, text] of [
     ["whitespace", ` \n${json}\t`],
     ["a bare fence", "```\n" + json + "\n```"],
+    ["a JSON fence after a JavaScript block", "```js\nignore()\n```\n```JSON\n" + json + "\n```"],
     [
       "the first JSON fence surrounded by prose",
       "Check\n```json\r\n" + json + "\r\n```\nextra\n```\n{}\n```",
@@ -72,6 +73,8 @@ describe("readHookVerdict", () => {
     ["prose", `Answer: ${json}`],
     ["malformed JSON", "{"],
     ["an unsupported fence", "```js\n" + json + "\n```"],
+    ["a JSON opener inside an unsupported block", "```js\n```json\n" + json + "\n```"],
+    ["JSON between two blocks", '```js\nignore()\n```\n{"ok":false}\n```\ntext\n```'],
     ["an unfinished fence", "```json\n" + json],
     ["a broken first answer", "```\nbad\n```\n```\n" + json + "\n```"],
   ] as const) {

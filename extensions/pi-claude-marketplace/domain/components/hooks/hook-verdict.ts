@@ -29,17 +29,38 @@ export function verdictOf(value: unknown): HookVerdict {
   return { kind: "verdict", ok: value.ok, reason, impossible };
 }
 
-/** Read a complete JSON value or the first bare or JSON code fence. */
+function parseJson(text: string): ReturnType<typeof readHookVerdict> {
+  try {
+    return { kind: "parsed", value: JSON.parse(text) as unknown };
+  } catch {
+    return { kind: "no-verdict", cause: "invalid-json" };
+  }
+}
+
+/** Reads a complete JSON value or the first bare or JSON code block. */
 export function readHookVerdict(
   text: string,
 ):
   | { readonly kind: "parsed"; readonly value: unknown }
   | { readonly kind: "no-verdict"; readonly cause: "invalid-json" } {
   const trimmed = text.trim();
-  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/im.exec(trimmed);
-  try {
-    return { kind: "parsed", value: JSON.parse(fenced?.[1] ?? trimmed) as unknown };
-  } catch {
-    return { kind: "no-verdict", cause: "invalid-json" };
+  const whole = parseJson(trimmed);
+  if (whole.kind === "parsed") {
+    return whole;
   }
+
+  let opening: RegExpExecArray | undefined;
+  for (const fence of trimmed.matchAll(/^```[^\r\n]*/gm)) {
+    if (opening === undefined) {
+      opening = fence;
+    } else if (/^```[ \t]*$/.test(fence[0])) {
+      if (/^```(?:json)?[ \t]*$/i.test(opening[0])) {
+        return parseJson(trimmed.slice(opening.index + opening[0].length, fence.index));
+      }
+
+      opening = undefined;
+    }
+  }
+
+  return whole;
 }
