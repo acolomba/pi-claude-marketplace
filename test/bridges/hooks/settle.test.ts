@@ -2678,3 +2678,78 @@ test("HEVT-06: the SubagentStop notices carry the label of the child's agent typ
   ]);
   host.capture.assertValid();
 });
+
+function promptBoundary(content: string): AgentBeforeSettleEvent {
+  return {
+    ...boundaryEvent,
+    context: {
+      llmMessages: [{ role: "user", content, timestamp: 42 }],
+      contextEntries: [],
+      contextMessages: [],
+      pendingMessages: [],
+      canContinue: true,
+    },
+  };
+}
+
+function promptEntry(lane: StopLane): RoutingEntry {
+  return {
+    ...stopEntry("judge"),
+    claudeEvent: lane.event,
+    handlerDecl: { type: "prompt", prompt: "Check the result" },
+  };
+}
+
+for (const lane of [STOP_LANE, CHILD_LANE]) {
+  test(`passes the ${lane.event} preview only to the matching prompt`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const { pi } = makePi();
+    const boundary = promptBoundary("private preview");
+    const prompt = promptEntry(lane);
+    const command = { ...stopEntry("command"), claudeEvent: lane.event };
+    const http = { ...command, handlerDecl: { type: "http", url: "http://local.test/" } };
+    runtime.setRoutingBucket(lane.event, [command, prompt, http]);
+    const observed: unknown[] = [];
+    const executor: HookExecutor = (entry, event) => {
+      observed.push({
+        handler: entry.handlerDecl.type,
+        event,
+        history: entry.promptHistory,
+        policy: typeof entry.readHttpLists,
+      });
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+    // act
+    const result = await beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(boundary, emptyContext, lane);
+
+    // assert
+    assert.strictEqual(result, undefined);
+    const event = {
+      last_assistant_message: "done",
+      stop_hook_active: false,
+      ...(lane.event === "Stop"
+        ? {}
+        : {
+            agent_id: lane.agentId,
+            agent_type: lane.agentType,
+            agent_transcript_path: lane.agentTranscriptPath,
+          }),
+    };
+    assert.deepStrictEqual(observed, [
+      { handler: "command", event, history: undefined, policy: "undefined" },
+      { handler: "prompt", event, history: boundary.context.llmMessages, policy: "undefined" },
+      { handler: "http", event, history: undefined, policy: "function" },
+    ]);
+    assert.ok(!("promptHistory" in prompt));
+  });
+}

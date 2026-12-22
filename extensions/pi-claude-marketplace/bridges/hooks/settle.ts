@@ -53,6 +53,7 @@ import {
   matcherFiresOnClosedSetValue,
   showHookNotice,
 } from "./dispatch.ts";
+import { routeHookHandler } from "./handler-router.ts";
 import {
   blockMessage,
   hookDisplayName,
@@ -241,7 +242,7 @@ export function beforeSettleHandlerFor(
     try {
       const continuation = await runStopBoundary(
         runtime,
-        { last, lane },
+        { last, lane, history: () => event.context.llmMessages },
         capturedGeneration,
         ctx,
         pi,
@@ -509,6 +510,7 @@ function holdStopReason(
 interface StopEnding {
   readonly last: AssistantMessage;
   readonly lane: StopLane;
+  readonly history: () => AgentBeforeSettleEvent["context"]["llmMessages"];
 }
 
 // The event the lane's hooks get. STOP-07: the next payload after a bridge
@@ -581,7 +583,7 @@ async function runStopBucket(
   ctx: ExtensionContext,
   pi: ExtensionAPI,
   run: NotificationRun,
-  executor?: HookExecutor,
+  executor: HookExecutor = routeHookHandler,
 ): Promise<StopContinuation | undefined> {
   const { lane } = ending;
   const bucket = runtime.getRoutingBucket(lane.event);
@@ -596,7 +598,11 @@ async function runStopBucket(
     ctx,
     pi,
     laneFires(lane),
-    executor,
+    (entry, event, context, api, owner) => {
+      const invocation =
+        entry.handlerDecl.type === "prompt" ? { ...entry, promptHistory: ending.history() } : entry;
+      return executor(invocation, event, context, api, owner);
+    },
   );
 
   // A /reload while the bucket's hooks were running advanced the generation and reset

@@ -24,7 +24,11 @@ import { normalizeClaudeStdout } from "./wire-protocol.ts";
 
 import type { HttpHookLists } from "../../persistence/config-merge.ts";
 import type { HttpHookRequest, HttpHookReply } from "../../platform/http-hook-request.ts";
-import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
+import type {
+  AgentBeforeSettleEvent,
+  ExtensionAPI,
+  ExtensionContext,
+} from "../../platform/pi-api.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
@@ -32,6 +36,8 @@ import type { HooksRuntime } from "./runtime.ts";
 /** A dispatch can share one settings read without changing the routing entry. */
 export interface HookInvocation extends RoutingEntry {
   readonly readHttpLists?: () => Promise<HttpHookLists>;
+  /** Only the acting session's prompt can inspect this pre-filter boundary preview. */
+  readonly promptHistory?: Readonly<AgentBeforeSettleEvent["context"]["llmMessages"]>;
 }
 
 /** Reads the settings for a single HTTP dispatch, including only a trusted project. */

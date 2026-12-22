@@ -1296,3 +1296,47 @@ for (const code of ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "CERT_HAS_EXPIRED
     });
   });
 }
+
+test("serializes only the child stop payload even if an invocation carries history", async () => {
+  // arrange
+  const bodies: string[] = [];
+  const event = {
+    agent_id: "child",
+    agent_type: "editor",
+    stop_hook_active: true,
+    last_assistant_message: "ready",
+    agent_transcript_path: "/session/child.jsonl",
+  };
+
+  // act
+  const result = await dispatch(
+    "http://local.test/",
+    (request) => {
+      bodies.push(request.body);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "SubagentStop",
+      event,
+      promptHistory: [{ role: "user", content: "private preview", timestamp: 0 }],
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop" });
+  assert.deepStrictEqual(
+    bodies.map((body) => JSON.parse(body) as unknown),
+    [
+      {
+        ...event,
+        hook_event_name: "SubagentStop",
+        session_id: "session",
+        transcript_path: "",
+        cwd: "/project",
+      },
+    ],
+  );
+});
