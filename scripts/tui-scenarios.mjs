@@ -313,17 +313,74 @@ function sharedRows(app) {
   );
 }
 
-async function replay(Browser, scenario) {
-  const { steps } = scenario;
-  const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
-  assert.ok(first >= 0);
-  const setup = steps.slice(0, first);
+const delayedInstalls = new Set(["A delayed marketplace refresh shows the installation result"]);
+
+async function replayDelayed(Browser, fixture, size, steps, setup) {
+  assert.deepEqual(fixture.markets, [
+    { name: "tools", scope: "project" },
+    { name: "spare", scope: "user" },
+  ]);
+  assert.deepEqual(fixture.installations, []);
+  assert.deepEqual(fixture.plugins, [
+    {
+      name: "app",
+      version: "1.0.0",
+      market: "tools",
+      components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
+    },
+  ]);
+  const submit = steps.findIndex(
+    (s) => s.text === "the user confirms the installation and waits for the marketplace refresh",
+  );
+  assert.ok(submit > 0);
+  const press = (keys) => ({ text: 'the user presses "' + keys + '" in the plugin browser' });
+  // The pin installs synchronously and has no companion probe. Check its actual
+  // success and refreshed page, then replay every Back step from that page.
+  const rows = steps[submit + 1].argument.docString.content.split("\n");
+  assert.equal(
+    rows.at(-2),
+    "✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.",
+  );
+  rows[rows.length - 2] = "✓ Installed app.";
+  const closed = steps.findIndex(
+    (s) => s.text === "the plugin picker is closed without a duplicate notice",
+  );
+  assert.ok(closed > submit);
+  const route = [
+    ...steps.slice(0, submit),
+    press("Enter"),
+    {
+      text: "the plugin browser shows these rows:",
+      argument: { docString: { content: rows.join("\n") } },
+    },
+    ...steps.slice(submit + 2, closed + 1),
+  ];
+  assert.equal(await replayEntry(Browser, fixture, size, route, setup), 12);
+}
+
+function initialSize(setup) {
   const size = { columns: 120, rows: 40 };
   for (const { text } of setup) {
     resizeTerminal(size, text);
   }
 
+  return size;
+}
+
+async function replay(Browser, scenario) {
+  const { steps } = scenario;
+  const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
+  assert.ok(first >= 0);
+  const setup = steps.slice(0, first);
+  const size = initialSize(setup);
   const fixture = fixtureFor(setup);
+  if (delayedInstalls.has(scenario.name)) {
+    size.columns = 240;
+    assert.ok(steps[first].text.endsWith(", 240 columns wide"));
+    await replayDelayed(Browser, fixture, size, steps.slice(first + 1), setup);
+    return;
+  }
+
   if (scenario.name.startsWith("A refused marketplace")) {
     const competition = steps.findIndex((s) => s.text === competingInstall);
     assert.ok(competition > first);
@@ -836,12 +893,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 81, "missing shared example");
+    assert.equal(selected.length, 82, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {

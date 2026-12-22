@@ -434,3 +434,170 @@ Feature: Plugin TUI install results
     Then the browser reports "app (installed)" and "[project]" without reload
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A delayed marketplace refresh shows the installation result
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the agent "helper" described as "Helps with the task." with this body:
+      """
+      Help with the task.
+      """
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the terminal delays the marketplace refresh after installation
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ spare [user]
+      0 available -- {home}/marketplaces/spare
+      tools [project]
+      1 available -- {home}/marketplaces/tools
+      1\u20132 of 2
+      """
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      spare [user]
+      0 available -- {home}/marketplaces/spare
+      ❯ tools [project]
+      1 available -- {home}/marketplaces/tools
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ○ app (available)  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills, Agents
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      Agents · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user confirms the installation and waits for the marketplace refresh
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills, Agents
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ● app (installed)  [project]
+      1\u20131 of 1   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   1 plugin
+      Installed:   app
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      spare [user]
+      0 available -- {home}/marketplaces/spare
+      ❯ tools [project]
+      1 available • 1 installed -- {home}/marketplaces/tools
+      1\u20132 of 2   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-app-helper.md" with this text:
+      """
+      ---
+      name: app:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-app-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: app
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/tools/plugins/app/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Help with the task.
+      """
+    Then the browser and typed installations match before and after reload
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
