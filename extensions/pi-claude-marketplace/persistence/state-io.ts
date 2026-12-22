@@ -113,6 +113,10 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // Absent when none forks. A record written before it has none and shows no
   // fork marker until a reinstall or an update writes it.
   forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  // The hooks and skills bridges can commit independently. Each records
+  // whether its staged files contain a runnable agent hook.
+  agentHook: Type.Optional(Type.Literal(true)),
+  skillAgentHook: Type.Optional(Type.Literal(true)),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
   // declares no supported hook, and a record without it fails validation
