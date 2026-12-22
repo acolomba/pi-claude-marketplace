@@ -221,13 +221,30 @@ Feature: Plugin TUI install configuration
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds no plugins
     When the user presses "Enter Enter Home Right End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: ( ) Base  (x) Local
+      ❯ Install
+      """
     When the user confirms while the configuration read is pending
     When the user has run "/claude:plugin install app@tools --scope project"
-    When both scopes' declarations and staged files are remembered
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user records both scopes before adding the declaration to "claude-plugins.local.json"
     When the pending browser read finishes
     Then the browser reports "Added the Local declaration" and "already installed in Base" without reload
-    Then the existing project installation gains only the "claude-plugins.local.json" declaration
+    Then only "app@tools" and its source are added as needed to "claude-plugins.local.json" with the installation unchanged
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
@@ -237,13 +254,33 @@ Feature: Plugin TUI install configuration
       | name | version |
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | later  | false   |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds no plugins
     When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
     When the user confirms while the configuration read is pending
     When the user has run "/claude:plugin install app@tools --scope project --local"
-    When both scopes' declarations and staged files are remembered
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user records both scopes before adding the declaration to "claude-plugins.json"
     When the pending browser read finishes
     Then the browser reports "Added the Base declaration" and "already installed in Local" without reload
-    Then the existing project installation gains only the "claude-plugins.json" declaration
+    Then only "app@tools" and its source are added as needed to "claude-plugins.json" with the installation unchanged
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
