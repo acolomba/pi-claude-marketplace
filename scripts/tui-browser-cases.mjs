@@ -946,6 +946,21 @@ const branches = [
     "A long installation result keeps its last warning reachable",
     [["R13-overflow", [], 31, "lost result"]],
   ],
+  [
+    "install-results",
+    "A delayed marketplace refresh shows the installation result",
+    [["R14-control", [], 28, "lost final warning"]],
+  ],
+  [
+    "install-results",
+    "Down during a marketplace refresh preserves the short result",
+    [["R14-short", [], 28, "lost final warning"]],
+  ],
+  [
+    "install-results",
+    "Down during a marketplace refresh preserves the last warning",
+    [["R14-long", [], 45, "lost final warning"]],
+  ],
   ["install-results", "A no-op never reports a new installation", [["R10", [], 10, "lost result"]]],
   [
     "install-results",
