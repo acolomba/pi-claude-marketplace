@@ -297,7 +297,17 @@ function modelCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionC
 
 // A captured bucket can outlive its owner. Rebuilds preserve the declaration
 // object of each installed plugin and the start number of each active skill.
+// A skill's share, not the bucket, decides for its hooks: one check's success
+// takes a `once` hook out of the bucket while another check of it still runs
+// and can refuse (D-RG10-03).
 function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
+  const { origin } = entry;
+  if (origin.kind === "skill") {
+    return Array.from(runtime.skillHookShares.values()).some(
+      (share) => share.start === origin.start,
+    );
+  }
+
   if (
     entry.handlerDecl.type === "agent" &&
     !runtime
@@ -305,13 +315,6 @@ function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
       .some((live) => live.handlerDecl === entry.handlerDecl)
   ) {
     return false;
-  }
-
-  const { origin } = entry;
-  if (origin.kind === "skill") {
-    return Array.from(runtime.skillHookShares.values()).some(
-      (share) => share.start === origin.start,
-    );
   }
 
   return Array.from(runtime.parsedConfigEntries().values()).some(
@@ -324,7 +327,9 @@ function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
 }
 
 // A deadline ends the wait for a verdict, but a provider or child can ignore
-// abort. Hold its slot until the request settles. Once every slot is overdue there
+// abort. A prompt check holds its slot until its request settles. An agent check
+// that is cancelled here closes its response listener, so it holds its slot for
+// the rest of the event. Once every slot is overdue there
 // is no deadline left to wake the queue, so finish the waiters without a call.
 function modelSlots() {
   const waiting: ((slot: ReturnType<typeof admitted> | undefined) => void)[] = [];

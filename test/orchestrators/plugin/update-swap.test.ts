@@ -3285,11 +3285,11 @@ for (const { name, previous, candidate, blocked, expected } of [
     expected: ["agentHook", "skillAgentHook"],
   },
   {
-    name: "clears the old plugin check without claiming the failed skill",
+    name: "clears the old plugin check and counts the new skill check when the skills commit fails",
     previous: { agentHook: true },
     candidate: { skillAgentHook: true },
     blocked: "skills",
-    expected: [],
+    expected: ["skillAgentHook"],
   },
   {
     name: "clears the old skill check without claiming the failed hooks",

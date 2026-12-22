@@ -381,6 +381,50 @@ Feature: Hook agent install
     Then the project has no file "blocked" after a tool hook
     Then the hooks show the user no messages
 
+  Scenario: A check that a skill runs once still refuses the second replacement of an edit
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the project holds the file "document.txt" with the text "first second" for a tool hook
+    Given the agent hook "allow" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments             |
+      |       | structured_output | {"value":{"ok":true}} |
+    Given the agent hook "deny" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                        |
+      |       | read              | {"path":"document.txt"}                          |
+      |       | read              | {"path":"document.txt"}                          |
+      |       | read              | {"path":"document.txt"}                          |
+      |       | read              | {"path":"document.txt"}                          |
+      |       | structured_output | {"value":{"ok":false,"reason":"Keep the word."}} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Follows a rule.
+      hooks: {"PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "agent", "prompt": "Check $ARGUMENTS", "model": "faux/faux-1", "once": true}]}]}
+      ---
+
+      Follow the rule.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                                      |
+      |       | edit | {"path":"document.txt","edits":[{"oldText":"first","newText":"one [[allow]]"},{"oldText":"second","newText":"two [[deny]]"}]} |
+      | Done. |      |                                                                                                                                |
+    When the user prompts "/skill:demo-guard"
+    Then the installed agent checks have these outcomes:
+      | check | model       | outcome   | child calls |
+      | allow | faux/faux-1 | completed | 1           |
+      | deny  | faux/faux-1 | completed | 5           |
+    Then the project file "document.txt" has the text "first second" after a tool hook
+    Then the hooks show the user no messages
+
   Scenario: A check that the plugin and its skill both declare asks one child
     Given pi runs with the scripted model and these companions:
       | companion    |

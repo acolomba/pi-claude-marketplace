@@ -910,6 +910,9 @@ function applyPerBridgeResources(
   if (!failedPhases.has("skills")) {
     sRecord.resources.skills = handles.skills.result.recorded.map((r) => r.generatedName);
     replaceAgentHook(sRecord, "skillAgentHook", installable, sRecord.resources.skills.length);
+  } else if (installable.skillAgentHook === true && handles.skills.result.recorded.length > 0) {
+    // A failed commit can leave new skill files live, as for the fork count below.
+    sRecord.skillAgentHook = true;
   }
 
   if (!failedPhases.has("commands")) {

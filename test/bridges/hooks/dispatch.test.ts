@@ -4735,6 +4735,81 @@ describe("once hooks of a skill (D-RG10-03)", () => {
     assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
   });
 
+  test("D-RG10-03: a once agent hook that one check spends keeps the refusal of a check still running", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const agents = runtime.getRoutingBucket("PreToolUse").map((entry) => ({
+      ...entry,
+      rawMatcher: "Edit",
+      matcher: { kind: "match-all" as const },
+      handlerDecl: { type: "agent", prompt: "Check once", once: true },
+    }));
+    runtime.setRoutingBucket("PreToolUse", agents.slice(0, 1));
+    const refusal = deferred<HookExecResult>();
+    const authority: unknown[] = [];
+    let checks = 0;
+    const run = preToolUseHandler(runtime, async (entry) => {
+      checks += 1;
+      if (checks === 1) {
+        return { kind: "noop", succeeded: true };
+      }
+
+      const result = await refusal.promise;
+      authority.push(entry.isCurrentRegistration?.());
+      return result;
+    });
+
+    // act
+    const pending = run({
+      type: "tool_call",
+      toolCallId: "edit-1",
+      toolName: "edit",
+      input: {
+        path: "notes.txt",
+        edits: [
+          { oldText: "first", newText: "one" },
+          { oldText: "second", newText: "two" },
+        ],
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const spent = spentSlots(runtime);
+    refusal.resolve({ kind: "block", reason: "denied" });
+    const decision = await pending;
+
+    // assert
+    assert.strictEqual(checks, 2);
+    assert.deepStrictEqual(spent, [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(authority, [true]);
+    assert.deepStrictEqual(decision, {
+      block: true,
+      reason: "PreToolUse:Edit hook error: denied",
+    });
+  });
+
+  test("D-RG10-03: a dropped skill ends its agent check that is still running", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      runtime.getRoutingBucket("PreToolUse").map((entry) => ({
+        ...entry,
+        handlerDecl: { type: "agent", prompt: "Check once", once: true },
+      })),
+    );
+    const refusal = deferred<HookExecResult>();
+    const run = preToolUseHandler(runtime, () => refusal.promise);
+
+    // act
+    const pending = run(createToolCallEvent());
+    runtime.skillHookShares.clear();
+    refusal.resolve({ kind: "block", reason: "denied" });
+    const decision = await pending;
+
+    // assert
+    assert.strictEqual(decision, undefined);
+  });
+
   test("D-CF5-10: dedupe records each skill copy with once on the merged entry, the first copy included", async () => {
     // arrange
     const runtime = createHooksRuntime();
