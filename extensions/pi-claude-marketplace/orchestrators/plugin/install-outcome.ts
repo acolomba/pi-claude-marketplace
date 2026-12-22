@@ -103,7 +103,10 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
+import {
+  type AgentHookFlags,
+  needsPiSubagents,
+} from "../../domain/components/hooks/pi-subagents-need.ts";
 import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
@@ -365,7 +368,7 @@ export interface AgentForeignFailureRow {
 }
 
 /** Readonly facts exposed after a completed ledger run. */
-export interface InstallLedgerSummary {
+export interface InstallLedgerSummary extends AgentHookFlags {
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -477,6 +480,7 @@ interface InstallLedgerContext {
   // materialized, carried to the state phase for the record's `hookEntries`.
   // Stays empty when the resolver advertises no hooks config (GEN-05).
   hookEntries: readonly HookSummaryEntry[];
+  agentHookFlags: AgentHookFlags;
   // D-RG6-07: the fork counts of the skills and commands phases, summed,
   // carried to the state phase for the record's `forkCount`.
   forkCount: number;
@@ -1121,6 +1125,7 @@ function toInstallLedgerSummary(
     stagedMcpServerNames: context.stagedMcpServerNames,
     stagedWorkflowNames: context.stagedWorkflowNames,
     hookEntries: context.hookEntries,
+    ...context.agentHookFlags,
     forkCount: context.forkCount,
     bridgeWarnings: context.bridgeWarnings,
     discoveryWarnings: context.discoveryWarnings,
@@ -1264,6 +1269,7 @@ async function runInstallLedgerBody(
     pluginDataDir,
     hooksFileWritten: false,
     hookEntries: [],
+    agentHookFlags: {},
     forkCount: 0,
     stagedSkillNames: [],
     stagedSkillRecords: [],
@@ -1325,6 +1331,10 @@ async function runInstallLedgerBody(
       collectStagingWarnings(installCtx, prep.result.warnings);
 
       const leak = await commitPreparedSkills(opts.removalOps, prep);
+      if (installCtx.resolved.skillAgentHook === true && installCtx.stagedSkillNames.length > 0) {
+        installCtx.agentHookFlags = { ...installCtx.agentHookFlags, skillAgentHook: true };
+      }
+
       if (leak !== undefined) {
         installCtx.bridgeWarnings.push(hygieneWarning(leak));
       }
@@ -1483,6 +1493,10 @@ async function runInstallLedgerBody(
         namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;
+      if (installCtx.resolved.agentHook === true) {
+        installCtx.agentHookFlags = { ...installCtx.agentHookFlags, agentHook: true };
+      }
+
       // D-100-01 / D-100-02 / ENBL-11: describe the hooks this install
       // materialized. `hooksValue` is already the supported subset, so the
       // projection is byte-parity with the hooks line `info` renders.
@@ -1686,6 +1700,7 @@ async function runInstallLedgerBody(
         // a later `info` need not read the config back off disk. Empty when
         // the plugin declares no hooks config (GEN-05).
         hookEntries: [...installCtx.hookEntries],
+        ...installCtx.agentHookFlags,
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its
@@ -1840,6 +1855,7 @@ export function installedPluginOutcome(
       summary.stagedAgentNames.length,
       summary.hookEntries,
       summary.forkCount,
+      summary,
     ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
