@@ -42,8 +42,8 @@ export function createPromptRegistry(
     getAvailable: () => [...available],
     getAll: () => [...all],
     streamSimple(...args: Call) {
-      assert.strictEqual(calls.length, 0, "unexpected second request");
       calls.push(args);
+      assert.strictEqual(calls.length, 1, "unexpected second request");
       return { result: () => answer.promise };
     },
   };

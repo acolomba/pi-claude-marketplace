@@ -208,11 +208,12 @@ for (const [label, message, cause] of [
 for (const mode of ["throw", "reject"]) {
   test(`handles a provider ${mode} without retrying or exposing details`, async (t) => {
     // arrange
-    const { run, answer, ctx, reports } = setup();
+    const { run, answer, ctx, reports, calls } = setup();
     const diagnostics = captureDebugLog(t);
     const error = new Error("secret");
     if (mode === "throw") {
-      t.mock.method(ctx.modelRegistry, "streamSimple", () => {
+      t.mock.method(ctx.modelRegistry, "streamSimple", (...args: (typeof calls)[number]) => {
+        calls.push(args);
         throw error;
       });
     } else {
@@ -228,6 +229,7 @@ for (const mode of ["throw", "reject"]) {
       failure: { kind: "prompt", cause: "provider-error" },
     });
     assert.deepStrictEqual(reports, []);
+    assert.strictEqual(calls.length, 1);
     assert.strictEqual(diagnostics.length, 1);
     assert.doesNotMatch(diagnostics.join(""), /secret/);
   });
@@ -437,10 +439,8 @@ test("does not switch to the session model after a virtual route fails", async (
     kind: "noop",
     failure: { kind: "prompt", cause: "provider-error" },
   });
-  assert.deepStrictEqual(
-    calls.map(([selected]) => selected),
-    [route],
-  );
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0]?.[0], route);
 });
 
 test("records the routed model and original billed error exactly once", async () => {
