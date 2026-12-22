@@ -24,7 +24,7 @@ const REMOVAL = [
   "",
   "  Plugins  Installed",
   "",
-  "  Cancel    Uninstall",
+  "    Cancel    Uninstall",
   "",
   "",
   "Tab/←→ choose · Esc back",
@@ -51,7 +51,7 @@ function createFakeTerminal(initial: readonly string[], redraws: Redraw[]) {
         lines,
         events: [
           { kind: "resize" as const, columns: 60, rows: 20 },
-          { kind: "output" as const, text: "\x1b[7m Cancel \x1b[0m   Uninstall " },
+          { kind: "output" as const, text: "   \x1b[7m Cancel \x1b[0m   Uninstall " },
         ],
       }),
     typeText(text: string) {
@@ -248,10 +248,28 @@ describe("pressPickerKey", () => {
 });
 
 describe("removalChoice", () => {
+  for (const [defect, text] of [
+    ["a missing selection", "    Cancel    Uninstall "],
+    ["two selected labels", "   \x1b[7m Cancel \x1b[0m  \x1b[7m Uninstall \x1b[0m"],
+    ["a marker instead of inverse", "  ❯ Cancel    Uninstall "],
+    ["a marker alongside inverse", "  ❯\x1b[7m Cancel \x1b[0m   Uninstall "],
+  ] as const) {
+    test("rejects " + defect + " in a styled prompt", async () => {
+      // act & assert
+      await assert.rejects(
+        removalChoice([
+          { kind: "resize", columns: 80, rows: 24 },
+          { kind: "output", text },
+        ]),
+        assert.AssertionError,
+      );
+    });
+  }
+
   test("reads the latest style even when the labels stay in place", async () => {
     // arrange
-    const initial = "\x1b[7m Cancel \x1b[0m   Uninstall ";
-    const moved = "\r Cancel   \x1b[7m Uninstall \x1b[0m";
+    const initial = "   \x1b[7m Cancel \x1b[0m   Uninstall ";
+    const moved = "\r    Cancel   \x1b[7m Uninstall \x1b[0m";
 
     // act
     const choice = await removalChoice([
@@ -267,7 +285,7 @@ describe("removalChoice", () => {
 
   test("rejects a single missing inverse cell", async () => {
     // arrange
-    const text = "\x1b[7m Cance\x1b[0ml\x1b[7m \x1b[0m   Uninstall ";
+    const text = "   \x1b[7m Cance\x1b[0ml\x1b[7m \x1b[0m   Uninstall ";
 
     // act & assert
     await assert.rejects(
