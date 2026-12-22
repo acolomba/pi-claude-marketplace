@@ -387,6 +387,7 @@ export async function promoteDependencyRecord(
         record.resources.agents.length,
         record.hookEntries,
         record.forkCount ?? 0,
+        record,
       ),
       declaresMcp: await readRecordMcpDependency(
         recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
@@ -406,6 +407,7 @@ export async function promoteDependencyRecord(
       summary.stagedAgentNames.length,
       summary.hookEntries,
       summary.forkCount,
+      summary,
     ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
@@ -1090,6 +1092,7 @@ export function declaredRowOutcome(args: {
       record.resources.agents.length,
       record.hookEntries,
       record.forkCount ?? 0,
+      record,
     ),
     declaresMcp: args.mcpDependency,
     declaresWorkflows: record.resources.workflows.length > 0,

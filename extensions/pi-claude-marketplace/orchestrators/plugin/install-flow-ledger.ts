@@ -460,6 +460,7 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     installCtx.stagedAgentNames.length,
     installCtx.hookEntries,
     installCtx.forkCount,
+    installCtx,
   );
   const declaresMcp = mcpDependencyOf(Object.values(installCtx.resolved.declaredMcpServers));
   const declaresWorkflows = installCtx.stagedWorkflowNames.length > 0;
