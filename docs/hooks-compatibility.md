@@ -920,11 +920,11 @@ For those two events Pi sends a history message first and the condition with eve
 
 The preview omits the session system prompt, hidden reasoning, tool definitions, provider metadata and authentication details. Secrets in visible text and tool data can still reach the provider. A child sends its own history. Its event JSON can still identify the parent session. A missing or empty preview prevents the call.
 
-A timeout, provider error, missing model or unusable answer gives no verdict. Pi rejects incomplete replies, plain prose, tool calls, missing `ok` and invalid field types. The action proceeds or the session settles. Pi shows the event, plugin and cause, then `The hook did not check this action.` The debug log also names the failure. Neither diagnostic quotes the answer or provider error. A later failure gives another notice.
+A blank rule makes no model call. It gives no verdict, as does a timeout, provider error, missing model or unusable answer. Pi rejects incomplete replies, plain prose, tool calls, missing `ok` and invalid field types. The action proceeds or the session settles. Pi shows the event, plugin and cause, then `The hook did not check this action.` The debug log also names the failure. Neither diagnostic quotes the answer or provider error. A later failure gives another notice.
 
 ### Timing and retries
 
-Pi starts at most 12 prompt evaluations at once per event, across all pairs of an Edit. A waiting hook starts its timeout when a slot opens. The default is 30 seconds with a one-second minimum. The output limit is 4,096 tokens or the lower model limit (D-RG12-01).
+Pi starts at most 12 prompt evaluations at once per event, across all pairs of an Edit. A waiting hook starts its timeout when a slot opens. A timed-out request still occupies its slot until the provider finishes. If all 12 slots hold timed-out requests, Pi skips the waiting checks and reports that the previous requests are still running. The default is 30 seconds with a one-second minimum. The output limit is 4,096 tokens or the lower model limit (D-RG12-01).
 
 Tool events share Pi's cancellation signal. Escape cannot cancel the evaluation during prompt submission, expansion or either stop event because Pi supplies no signal there. The deadline still applies. Pi ignores late verdicts even if a provider continues working.
 
