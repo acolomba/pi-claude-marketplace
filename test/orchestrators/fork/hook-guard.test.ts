@@ -18,6 +18,33 @@ const NAME = "pcm-judge-1";
 const MARKS = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 const LAUNCHES = Symbol.for("pi-claude-marketplace.fork-launch.v1");
 
+for (const { rules, tools, excludeTools } of [
+  { rules: [], tools: ["read", "grep", "find", "ls"], excludeTools: [] },
+  { rules: ["Write"], tools: ["read", "grep", "find", "ls"], excludeTools: [] },
+  { rules: ["Read", "LS"], tools: ["grep", "find"], excludeTools: ["read", "ls"] },
+  { rules: ["Grep", "Glob", "LS"], tools: ["read"], excludeTools: ["grep", "find", "ls"] },
+  {
+    rules: ["Read", "Grep", "Glob", "LS"],
+    tools: [],
+    excludeTools: ["read", "grep", "find", "ls"],
+  },
+]) {
+  test(`a child without a loaded entry receives only the tools allowed by ${JSON.stringify(rules)}`, () => {
+    // arrange
+    const ctx = quietContext();
+    const acquire = createAgentGuard(() => rules, { slot: {} });
+
+    // act
+    const guard = acquire(NAME, ctx);
+
+    // assert
+    assert.deepStrictEqual(guard?.tools, tools);
+    assert.deepStrictEqual(guard?.excludeTools, excludeTools);
+    assert.strictEqual(guard?.loaded(), false);
+    verify(ctx);
+  });
+}
+
 test("a hook guard snapshots the active rules when the child launches", () => {
   // arrange
   const slot = {};

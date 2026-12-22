@@ -60,6 +60,7 @@ import test, { type TestContext } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { It, mock, UnexpectedProperty, verify, when } from "strong-mock";
 
+import { createHooksRuntime } from "../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import claudeMarketplaceExtension from "../extensions/pi-claude-marketplace/index.ts";
 import * as entryModule from "../extensions/pi-claude-marketplace/index.ts";
 import {
@@ -459,6 +460,7 @@ async function loadExtension(
     readonly inventoryError?: Error;
   },
   trustReads = TRUST_READS_PER_DISCOVER * probes,
+  buildRuntime?: typeof createHooksRuntime,
 ): Promise<LoadedExtension> {
   const boundary = createNotificationBoundary(emissions, cwd, modeReads);
   // T-02-17: the untrusted case states its own expectation.
@@ -790,7 +792,7 @@ async function loadExtension(
     .thenReturn()
     .times(1);
 
-  await claudeMarketplaceExtension(pi);
+  await claudeMarketplaceExtension(pi, buildRuntime);
 
   const discover = discoverListener.value;
   const bridgeSessionStart = bridgeSessionStartListener.value;
@@ -3297,7 +3299,7 @@ for (const { label, child } of [
   test(`D-RG10-01: a staged skill read ${label}`, async (t) => {
     // arrange
     const { cwd } = await createHermeticScope(t, "child-skill-hooks");
-    setEnvForCase(t, { PI_SUBAGENT_CHILD: child });
+    setEnvForCase(t, { PI_SUBAGENT_CHILD: child, PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: undefined });
     const skill = "hook-owner-review";
     await seedBlockingHookPlugin(cwd, [skill]);
     const file = path.join(
@@ -3316,12 +3318,25 @@ for (const { label, child } of [
       pluginData: path.join(cwd, "data"),
       hooks,
     };
-    const text = `---\nname: ${skill}\npi-claude-marketplace: ${JSON.stringify(record)}\n---\nReview.`;
+    const text = `---\nname: ${skill}\ndisallowed-tools: Read\npi-claude-marketplace: ${JSON.stringify(record)}\n---\nReview.`;
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, text);
-    const { pi, skillRead, bridgeSessionStart, verifyBoundary } = await loadExtension(0, 0);
+    const buildRuntime = t.mock.fn(createHooksRuntime);
+    const { pi, skillRead, bridgeSessionStart, verifyBoundary } = await loadExtension(
+      0,
+      0,
+      undefined,
+      0,
+      undefined,
+      0,
+      buildRuntime,
+    );
+    const runtime = buildRuntime.mock.calls[0]?.result;
+    assert.ok(runtime);
     const ctx = hookContext(cwd, "skill-session");
     await bridgeSessionStart({ type: "session_start", reason: "startup" }, ctx);
+    const before = runtime.acquireAgentGuard?.("pcm-judge-before", ctx);
+    t.after(() => before?.release());
     when(() => pi.getCommands())
       .thenReturn([
         {
@@ -3333,7 +3348,7 @@ for (const { label, child } of [
       .times(1);
     when(() => pi.getThinkingLevel())
       .thenReturn("high")
-      .times(1);
+      .times(2);
     const listener = skillRead.value;
     assert.ok(listener !== undefined, "the factory registered no skill read listener");
     const entry = It.willCapture("skill hook start");
@@ -3356,8 +3371,19 @@ for (const { label, child } of [
       },
       ctx,
     );
+    const after = runtime.acquireAgentGuard?.("pcm-judge-after", ctx);
+    t.after(() => after?.release());
+    restoreEnv("PI_SUBAGENT_CHILD", undefined);
 
     // assert
+    assert.strictEqual(runtime.backgroundChild, child === "1");
+    assert.deepStrictEqual(
+      before?.tools,
+      child === "1" ? undefined : ["read", "grep", "find", "ls"],
+    );
+    assert.strictEqual(before?.current(), child === "1" ? undefined : false);
+    assert.deepStrictEqual(after?.tools, child === "1" ? undefined : ["grep", "find", "ls"]);
+    assert.strictEqual(after?.current(), child === "1" ? undefined : true);
     assert.deepStrictEqual(
       entry.value,
       child === "1"
