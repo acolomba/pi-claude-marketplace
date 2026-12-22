@@ -1,9 +1,9 @@
 ---
 phase: "13"
 slug: "agent-hooks"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-22"
 ---
 
@@ -35,10 +35,10 @@ Use the existing Node runner with isolated Pi home, plus Cucumber `adapter` and 
 
 ## Sign-off
 
-- [ ] Each task has an automated or justified manual check.
-- [ ] The test harness checks tool isolation and stale ownership.
-- [ ] Each wave passes the combined npm run check.
-- [ ] HTYP-06 has recorded evidence and documented companion limits.
+- [x] Each task has an automated or justified manual check.
+- [x] The test harness checks tool isolation and stale ownership.
+- [x] Each wave passes the combined npm run check.
+- [x] HTYP-06 has recorded evidence and documented companion limits.
 
 ## Task checks
 
@@ -61,3 +61,18 @@ Each link includes the command and the condition that fails the check.
 - [Usage and concurrent limits](13-15-PLAN.md) covers tasks 1, 2, 3.
 - [Companion markers and recovery](13-16-PLAN.md) covers tasks 1, 2, 3.
 - [Compatibility guide and evidence](13-17-PLAN.md) covers tasks 1, 2.
+
+## Final evidence
+
+- `agent-hooks.feature`, `agent-outcomes.feature` and `agent-failures.feature`
+  cover checks, denials on all six events, the Stop cap, Escape in the terminal
+  and failed checks.
+- `agent-isolation.feature` and `agent-offline.feature` cover the child's tools,
+  background children and offline commands.
+- `agent-limits.feature` and `agent-usage.feature` cover the 12 slots, the call
+  budget, the deadline and the usage record.
+- `agent-install.feature` covers the companion marker, recovery and the
+  `--partial` rule for `SubagentStop`.
+- Each wave passed the combined check (STATE.md history). The final
+  `npm run check` exited 0 at 7881710c with 3,181 adapter and 262 builtin
+  scenarios. The code did not change after it.

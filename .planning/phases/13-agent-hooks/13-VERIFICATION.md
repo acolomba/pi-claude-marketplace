@@ -1,8 +1,8 @@
 ---
 phase: 13-agent-hooks
 verified: 2026-12-22T18:12:40Z
-status: human_needed
-score: 20/21 must-haves verified
+status: passed
+score: 21/21 must-haves verified
 covered_files:
   - .planning/codebase/ARCHITECTURE.md
   - .planning/codebase/INTEGRATIONS.md
@@ -150,7 +150,12 @@ covered_files:
   - test/platform/subagent-bus.test.ts
 covered_digest: "v4:sha256:7e0f986a19abf7abc72ea0bcadb40739e897d17cbb964388fbdce571f18868a4"
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
+overrides:
+  - must_have: "Without pi-subagents, the hook is reported as unsupported"
+    reason: "The maintainer accepts that the {requires pi-subagents} marker reports it and that the hook is skipped without forcing --partial (D-RG13-04). The criterion and HTYP-06 now say so."
+    accepted_by: "acolomba"
+    accepted_at: "2026-12-22T18:15:14Z"
 re_verification:
   previous_status: gaps_found
   previous_score: 19/21
@@ -158,17 +163,13 @@ re_verification:
     - "SC4: each behavior has a cucumber scenario that fails without the change"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Decide whether the {requires pi-subagents} marker satisfies 'the hook is reported as unsupported' in success criterion 3 and HTYP-06."
-    expected: "Either the maintainer accepts the marker and D-RG13-04, and the criterion text or an override records that, or the phase changes the report."
-    why_human: "The code does what D-RG13-04 records, but the criterion uses a word that the project gives another meaning. D-RG13-04 was settled autonomously and awaits the maintainer's review."
 ---
 
 # Phase 13: Agent Hooks Verification Report
 
 **Phase goal:** If the maintainer accepts it, an `agent` hook runs its prompt as a pi-subagents child with a limited tool set, and its answer acts as a `prompt` hook's answer does.
 **Verified:** 2026-12-22T18:12:40Z, at `7881710c`
-**Status:** human_needed
+**Status:** passed, 21/21, after the maintainer answered the one human item on 2026-12-22. The text below is the verifier's report from before that answer.
 **Re-verification:** Yes, after the gap closure in `7881710c`. The first verification was at `d25d62d1`
 
 The feature works. Agent hooks run on six events, their answers act as designed, and the child is held to its limits. The gap in success criterion 4 is closed: two new scenarios cover the `Stop` denial and Escape, and both fail without the behavior. One item stays open. The maintainer must decide whether the code meets the wording of criterion 3.

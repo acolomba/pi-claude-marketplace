@@ -5,17 +5,17 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 13
 current_phase_name: Agent Hooks
 status: executing
-stopped_at: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+stopped_at: Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
 last_updated: "2026-12-22T16:28:35.000Z"
 last_activity: 2026-12-22
-last_activity_desc: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+last_activity_desc: Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
 state_head: 7881710c329c75b07a57b622e7d58a004b6edc58
 progress:
   total_phases: 17
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 137
   completed_plans: 137
-  percent: 71
+  percent: 76
 ---
 
 # Project State
@@ -33,10 +33,10 @@ component as a working Pi artifact.
 
 Phase: 13 — Agent Hooks
 Plan: 17 of 17
-Status: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
-Last activity: 2026-12-22 — Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+Status: Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
+Last activity: 2026-12-22 — Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
 
-Progress: [███████░░░] 71%
+Progress: [████████░░] 76%
 
 
 ### system-git Phase 1 (Harness on System Git): records for Phase 3
@@ -442,12 +442,7 @@ acknowledged, 17 carried forward, and the phase-25 table conversion.
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| 13 | human_needed | /gsd-verify-work 13 |
-
-Phase 13 (Agent Hooks) works, and its verification has one human item: whether
-`{requires pi-subagents}` without `--partial` counts as "reported as
-unsupported" (success criterion 3 and HTYP-06). HTYP-06 stays open until the
-maintainer answers.
+| - | none | - |
 
 ## Known Risk Worth Revisiting
 
@@ -1742,7 +1737,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 6 closed. Phase 13 verified 20 of 21 at 7881710c, where the full check passed. Its one open item is the wording of success criterion 3, which waits for the maintainer.
+Stopped at: Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
 Resume file: None
 
 ### Phase 2 completion-helper notes

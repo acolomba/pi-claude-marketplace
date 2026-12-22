@@ -140,7 +140,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 10: Skill Frontmatter Hooks** - A skill's own `hooks` become active when the skill is invoked, if the maintainer accepts it (completed 2026-12-21)
 - [x] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it (completed 2026-12-21)
 - [x] **Phase 12: Prompt Hooks** - A `prompt` hook asks a model and acts on its answer, if the maintainer accepts it (completed 2026-12-22)
-- [ ] **Phase 13: Agent Hooks** - An `agent` hook runs as a pi-subagents child and acts on its answer, if the maintainer accepts it
+- [x] **Phase 13: Agent Hooks** - An `agent` hook runs as a pi-subagents child and acts on its answer, if the maintainer accepts it (completed 2026-12-22)
 - [ ] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap
 - [ ] **Phase 15: Agent Memory, Turns, and Isolation** - An agent's `memory`, `maxTurns`, and `isolation` each close in the state the evidence gives
 - [ ] **Phase 16: Hooks for a Typed Shell Line** - Evidence settles whether a `!` line runs tool hooks, and the extension does the same
@@ -566,7 +566,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The decision is recorded with an ID before the plan, and HTYP-06 closes in one of the three states of REQUIREMENTS.md.
   2. If accepted: with pi-subagents loaded, an `agent` hook runs its prompt as a child with a limited tool set, and the child's `{ok, reason, impossible}` answer acts for each event as in Claude Code.
-  3. If accepted: without pi-subagents, the hook is reported as unsupported. The turn limit, and anything else that pi-subagents cannot give, is a named gap with a drafted request.
+  3. If accepted: without pi-subagents, the plugin's row says `{requires pi-subagents}`, the plugin installs without `--partial`, and the hook is skipped (D-RG13-04, wording accepted by the maintainer on 2026-12-22). The turn limit, and anything else that pi-subagents cannot give, is a named gap with a drafted request.
   4. If accepted: a child that a hook starts carries the HTYP-08 marker and cannot start children without limit, and each behavior has a cucumber scenario that fails without the change.
 **Plans**: 17/17 plans executed
 
@@ -774,7 +774,7 @@ Plans:
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
-| 13. Agent Hooks | 17/17 | In Progress | - |
+| 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/0 | Not started | - |
