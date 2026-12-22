@@ -46,11 +46,55 @@ Feature: Plugin TUI navigation
     Given the marketplace "tools" is added to the project scope
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      ○ lib (available)  @tools  [project]
+      1\u20132 of 2
+      """
     When the user confirms while the catalog read is pending
     When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
     When the pending browser read finishes
-    Then the browser reports "‹ lib" and "❯ Install" without reload
-    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
+    Then the browser reports "○ lib@tools [project]" and "Version: 1.0.0" without reload
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ○ lib@tools [project]
+      Version: 1.0.0
+      Status: available
+      No description provided.
+      Skills · supported
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      Install
+      ❯ Info
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ○ app (available)  @tools  [project]
+      ❯ ○ lib (available)  @tools  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
     Then both scopes' declarations and staged files are unchanged
