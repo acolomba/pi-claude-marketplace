@@ -100,6 +100,70 @@ function mainSession(sessionFile: string | undefined): {
 
 const NOTICE: HookExecResult = { kind: "noop", systemMessage: "Checked the files." };
 
+for (const { title, current, onlyPrompt } of [
+  {
+    title: "runs only matching command and HTTP hooks for a finished child",
+    current: true,
+    onlyPrompt: false,
+  },
+  {
+    title: "keeps prompt checks out of a stale child observation",
+    current: false,
+    onlyPrompt: false,
+  },
+  {
+    title: "skips the executor for a prompt-only child observation",
+    current: true,
+    onlyPrompt: true,
+  },
+]) {
+  test(title, async () => {
+    // arrange
+    const runtime = runtimeOf({ SubagentStop: ["command", "prompt", "http", "other"] });
+    const [command, prompt, http, other] = runtime.getRoutingBucket("SubagentStop");
+    assert.ok(command && prompt && http && other);
+    const check = {
+      ...prompt,
+      scope: "user",
+      handlerDecl: { type: "prompt", prompt: "Check the child" },
+    } as const;
+    runtime.setRoutingBucket(
+      "SubagentStop",
+      onlyPrompt
+        ? [check]
+        : [
+            command,
+            check,
+            { ...http, handlerDecl: { type: "http", url: "http://local.test/check" } },
+            { ...other, rawMatcher: "Plan", matcher: parseNameMatcher("Plan") },
+          ],
+    );
+    const { executor, observed } = hookRecorder({ http: NOTICE });
+    const session = mainSession(undefined);
+
+    // act
+    await runObservedSubagentStop(
+      runtime,
+      session.pi,
+      session.ctx,
+      executor,
+      { ...FORK, transcriptPath: undefined, finalOutput: "Done." },
+      () => current,
+      "fork 1a2b3c4d-request",
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      observed.map(({ pluginId }) => pluginId),
+      onlyPrompt ? [] : ["command", "http"],
+    );
+    assert.deepStrictEqual(
+      session.shown(),
+      current && !onlyPrompt ? ["SubagentStop:Explore says: Checked the files."] : [],
+    );
+  });
+}
+
 test("HEVT-06: an observed stop runs SubagentStop with the child's fields and stop_hook_active false", async () => {
   // arrange
   const { executor, observed } = hookRecorder();
