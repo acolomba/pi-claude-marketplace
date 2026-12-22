@@ -716,7 +716,7 @@ function shiftDescription(frame, line, context, changes) {
 }
 
 function stageCatalog(frame, context, changes) {
-  if (!["C1", "C3"].includes(context.id)) {
+  if (!["C1", "C3", "K10-install", "K10-remove", "K10-refuse-restored"].includes(context.id)) {
     return;
   }
 
@@ -859,7 +859,7 @@ function staged(expected, context) {
   const frame = structuredClone(expected);
   const changes = [];
   if (
-    cases.some(({ id }) => id === context.id) &&
+    cases.some(({ id, restored }) => id === context.id || restored?.id === context.id) &&
     frame.columns >= 60 &&
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
@@ -1080,6 +1080,34 @@ async function resultDocument(folder, scenario, index, pair, host, original, rep
   return frame.normalized;
 }
 
+function needsRemovalControls(scenario, index, frames) {
+  if (scenario.id === "K10-remove") {
+    // Only the prescribed scoped path, including the optional size recovery.
+    const form = scenario.events.length - 7;
+    if (index !== form) {
+      return false;
+    }
+
+    const catalog = frames[index - 4].raw.rows.map(rowText);
+    const detail = frames[index - 1].raw.rows.map(rowText);
+    assert.equal(catalog[3], "  ‹ tools [project]");
+    assert.equal(detail[3], "  ‹ app");
+    assert.ok(detail.some((line) => /^ +Marketplace: +tools$/u.test(line)));
+    assert.ok(detail.some((line) => /^ +Scope: +project$/u.test(line)));
+    assert.ok(detail.includes("  ❯ Uninstall"));
+    assert.equal(scenario.events[index].text, "\r");
+    return true;
+  }
+
+  return (
+    (scenario.id.startsWith("M3") ||
+      scenario.id === "M4-delete" ||
+      scenario.id === "R11-dependent") &&
+    scenario.events[index].name === "Enter" &&
+    scenario.events[index - 1].name === "Up"
+  );
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -1106,13 +1134,7 @@ async function live(folder, scenario, pair, report) {
       record(actual, step, index, false, rightHost),
     ]);
     await pairEvidence(folder, index, a, b);
-    if (
-      (scenario.id.startsWith("M3") ||
-        scenario.id === "M4-delete" ||
-        scenario.id === "R11-dependent") &&
-      step.name === "Enter" &&
-      scenario.events[index - 1].name === "Up"
-    ) {
+    if (needsRemovalControls(scenario, index, left)) {
       assert.equal(checkTransition(a, step, index, true), undefined);
       const end = await removalStops(folder, scenario, index, pair, leftHost, a, report);
       a.normalized = end.normalized;
@@ -1269,6 +1291,9 @@ const lengths = {
   K7: 3,
   K8: 5,
   K9: 10,
+  "K10-install": 13,
+  "K10-remove": 16,
+  "K10-refuse": 8,
   M1: 8,
   M2: 7,
   "M2-space": 5,
@@ -1409,9 +1434,66 @@ function checkInspectionRoute(id, events, fixture) {
   assert.ok(events.at(-1).exit);
 }
 
-function checkRoute({ id, events, fixture }) {
+function checkMarketplaceRoute({ id, events, fixture, restored }) {
+  const installed = id === "K10-remove" || id === "K10-refuse-restored";
+  assert.deepEqual(
+    fixture,
+    {
+      markets: [
+        { name: "tools", scope: "project", local: false },
+        { name: "extras", scope: "user", local: false },
+      ],
+      plugins: [
+        { name: "app", market: "tools", version: "1.0.0" },
+        { name: "lib", market: "tools", version: "1.0.0" },
+        { name: "lint", market: "extras", version: "2.0.0" },
+      ],
+      installations: installed
+        ? [{ name: "app", market: "tools", scope: "project", local: false, enabled: true }]
+        : [],
+      declarations: [],
+    },
+    "marketplace fixture for " + id,
+  );
+  const suffix = {
+    "K10-install": "Enter Enter Back Back Back Editor",
+    "K10-remove": "End Up Enter Enter Right Enter Back Back Editor",
+    "K10-refuse": "Enter",
+    "K10-refuse-restored": "Back Back Back Editor",
+  };
+  const inputs = {
+    Browse: "/claude:plugin browse",
+    Right: "\x1b[C",
+    Down: "\x1b[B",
+    Enter: "\r",
+    Up: "\x1b[A",
+    End: "\x1b[F",
+    Back: "\x1b",
+    Editor: "\x1b",
+  };
+  const order = "Browse Right Right Down Enter Enter Enter " + suffix[id];
+  assert.deepEqual(
+    events.map((e) => [e.name, e.open ?? e.text, !!e.exit, !!e.unchanged]),
+    order.split(" ").map((name) => [name, inputs[name], name === "Editor", false]),
+    "marketplace keys for " + id,
+  );
+  if (id === "K10-refuse") {
+    assert.equal(restored?.id, "K10-refuse-restored");
+    assert.equal(restored.events.length, 11, "missing transition after refusal");
+    checkMarketplaceRoute(restored);
+  } else {
+    assert.equal(restored, undefined);
+  }
+}
+
+function checkRoute(scenario) {
+  const { id, events, fixture } = scenario;
   assert.equal(events.length, lengths[id], "missing transition in " + id);
   assert.ok(events[0].open, "missing browser entry");
+  if (id.startsWith("K10-")) {
+    checkMarketplaceRoute(scenario);
+  }
+
   if (id === "R9" || id === "K9") {
     checkInspectionRoute(id, events, fixture);
   }
@@ -1525,9 +1607,19 @@ async function runCases(root, source, id) {
           return journeys(scenario, false).next().value;
         });
 
+  // A refusal cannot be submitted on the pin. Start both terminals anew
+  // with the competing record. Each pair has its own inputs and counts.
+  const runs = selected.flatMap((scenario) => {
+    if (!scenario.restored) {
+      return [scenario];
+    }
+
+    const { columns, rows, theme, noColor, restored } = scenario;
+    return [scenario, { ...restored, columns, rows, theme, noColor }];
+  });
   assert.ok(selected.length, "unknown or empty browser case selection");
   const phase = await currentPhase();
-  const results = selected.map((scenario) => ({
+  const results = runs.map((scenario) => ({
     folder: cellId(scenario),
     planned: scenario.events.length,
     status: "pending",
@@ -1535,7 +1627,7 @@ async function runCases(root, source, id) {
   const report = { pin: source.pin, production: source.production, phase, results };
   await save(root, "matrix", report);
   const run = async (index) => {
-    const scenario = selected[index];
+    const scenario = runs[index];
     const result = await runLive(root, source, { ...scenario, phase });
     results[index].status = result.failure ? "failed" : "passed";
     results[index].failure = result.failure;
@@ -1544,8 +1636,8 @@ async function runCases(root, source, id) {
 
   // Keep running independent pairs even if an earlier pair diverges. Save
   // progress between batches so interrupted sweeps cannot look complete.
-  for (let start = 0; start < selected.length; start += 32) {
-    const group = selected.slice(start, start + 32);
+  for (let start = 0; start < runs.length; start += 32) {
+    const group = runs.slice(start, start + 32);
     await runGroup(
       group.map((_, i) => start + i),
       run,
@@ -2051,8 +2143,29 @@ if (mode === "--negative") {
     }
   });
 
+  test("scoped marketplace routes require every parent and the original scope", () => {
+    const scoped = cases.filter(({ id }) => id.startsWith("K10-"));
+    assert.deepEqual(
+      scoped.map(({ id }) => id),
+      ["K10-install", "K10-remove", "K10-refuse"],
+    );
+    for (const scenario of scoped) {
+      checkRoute(scenario);
+      const wrong = structuredClone(scenario);
+      wrong.fixture.markets[0].scope = "user";
+      assert.throws(() => checkRoute(wrong), /marketplace fixture/u);
+
+      const missing = structuredClone(scenario);
+      const route = missing.restored ?? missing;
+      route.events.splice(-3, 1);
+      assert.throws(() => checkRoute(missing), /missing transition/u);
+      route.events.splice(-2, 0, { name: "Enter", text: "\r" });
+      assert.throws(() => checkRoute(missing), /marketplace keys/u);
+    }
+  });
+
   test("every visual route has a complete replay matrix", () => {
-    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 9, M: 6 })) {
+    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 10, M: 6 })) {
       for (let number = 1; number <= count; number++) {
         const route = group + number;
         const examples = cases.filter(({ id }) => id.split("-")[0] === route);

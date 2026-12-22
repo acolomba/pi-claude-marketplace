@@ -177,6 +177,11 @@ const retain = "X I Enter End Up Enter Down Enter";
 const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
+const scopedMarkets = [tools(project), { name: "extras", scope: user, local: false }];
+const scopedOffers = [app, lib, { name: "lint", market: "extras", version: "2.0.0" }];
+const scopedCatalog = catalog(scopedMarkets, scopedOffers);
+const scopedInstalled = catalog(scopedMarkets, scopedOffers, [held(project)]);
+const scopedDetail = "X Right Right Down Enter Enter Enter";
 const dependent = catalog(
   [tools(user)],
   [{ ...app, dependencies: ["lib@tools"] }, lib],
@@ -492,6 +497,21 @@ cases.push(
     form,
     "Interrupt during a real pending operation and verify once on return",
   ),
+  route("K10-install", scopedCatalog, scopedDetail + " Enter Enter Back Back Back Exit"),
+  route(
+    "K10-remove",
+    scopedInstalled,
+    scopedDetail + " End Up Enter Enter Right Enter Back Back Exit",
+  ),
+  {
+    ...route(
+      "K10-refuse",
+      scopedCatalog,
+      scopedDetail + " Enter",
+      "Only Pi races a second install and reports refusal. Compare Back in a separately seeded pair.",
+    ),
+    restored: route("K10-refuse-restored", scopedInstalled, scopedDetail + " Back Back Back Exit"),
+  },
   route("K8", repository, "X Exit B I Exit", "Host reload between browser instances"),
   route(
     "K9",
@@ -1001,6 +1021,21 @@ const branches = [
     "navigation",
     "Cancelling on the first screen leaves both scopes unchanged",
     [["K2", [], 18, "write on cancel"]],
+  ],
+  [
+    "navigation",
+    "Installing from a marketplace preserves every parent page",
+    [["K10-install", [], 29, "lost focus"]],
+  ],
+  [
+    "navigation",
+    "Removing from a marketplace returns to that catalog",
+    [["K10-remove", [], 34, "lost focus"]],
+  ],
+  [
+    "navigation",
+    "A refused marketplace action keeps the scoped Back path",
+    [["K10-refuse", [], 30, "lost focus"]],
   ],
   ["navigation", "Returning from Info preserves the selected row", [["K3", [], 14, "lost focus"]]],
   [

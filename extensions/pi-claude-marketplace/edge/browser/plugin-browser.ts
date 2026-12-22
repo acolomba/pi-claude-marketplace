@@ -308,6 +308,23 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   };
 }
 
+function sortedMarkets(markets: readonly MarketplaceEntry[]) {
+  return [...markets].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
+  );
+}
+
+function restoreSelection<T>(
+  position: Position,
+  rows: readonly T[],
+  matches: (row: T) => boolean,
+): T | undefined {
+  const index = rows.findIndex(matches);
+  position.cursor = index < 0 ? Math.max(0, Math.min(position.cursor, rows.length - 1)) : index;
+  position.offset = Math.min(position.offset, position.cursor);
+  return rows[index];
+}
+
 function newPosition(page: Page, cursor = 0): Position {
   return { page, cursor, offset: 0 };
 }
@@ -427,15 +444,13 @@ export class PluginBrowser {
       return currentRows(this.markets, this.tab === 1).map((p) => this.pluginItem(p));
     }
 
-    return [...this.markets]
-      .sort((a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope))
-      .map((market) => ({
-        label: clean(market.name) + " [" + market.scope + "]",
-        description: clean(marketplaceDescription(market)),
-        run: () => {
-          this.push({ kind: "market", market });
-        },
-      }));
+    return sortedMarkets(this.markets).map((market) => ({
+      label: clean(market.name) + " [" + market.scope + "]",
+      description: clean(marketplaceDescription(market)),
+      run: () => {
+        this.push({ kind: "market", market });
+      },
+    }));
   }
   private marketItems(market: MarketplaceEntry): Item[] {
     const items: Item[] = [
@@ -739,49 +754,87 @@ export class PluginBrowser {
       this.notice = [];
     }
   }
+  private restoreList(
+    root: Position,
+    catalog: Position | undefined,
+    old: readonly MarketplaceEntry[],
+  ): boolean {
+    if (catalog?.page.kind !== "catalog") {
+      const installed = this.tab === 1;
+      const selected = at(currentRows(old, installed), root.cursor);
+      restoreSelection(
+        root,
+        currentRows(this.markets, installed),
+        (p) => same(p, selected) && p.scope === selected.scope,
+      );
+      return true;
+    }
+
+    const previous = catalog.page.market;
+    const markets = sortedMarkets(this.markets);
+    const market = restoreSelection(
+      root,
+      markets,
+      (m) => m.name === previous.name && m.scope === previous.scope,
+    );
+    if (!market) {
+      return false;
+    }
+
+    this.push({ kind: "market", market });
+    this.push({ kind: "catalog", market }, catalog.cursor);
+    this.position.offset = catalog.offset;
+    const selected = at(previous.plugins, catalog.cursor);
+    return (
+      restoreSelection(
+        this.position,
+        market.plugins,
+        (p) => same(p, selected) && p.scope === selected.scope,
+      ) !== undefined
+    );
+  }
   private reconcile(
     markets: readonly MarketplaceEntry[],
     selection: PickerResult,
     result: BrowserResult,
     inspected: Detail,
   ): void {
-    const previous =
-      this.page.kind === "detail"
-        ? this.position
-        : this.stack.find((entry) => entry.page.kind === "detail");
-    const root = at(this.stack, 0);
-    const before = currentRows(this.markets, this.tab === 1)[root.cursor];
+    const route = [...this.stack, this.position];
+    const previous = route.find(({ page }) => page.kind === "detail");
+    const catalog = route.find(({ page }) => page.kind === "catalog");
+    const old = this.markets;
     this.items = [];
     this.markets = markets;
     this.stack.length = 0;
-    this.position = root;
-    const after = currentRows(markets, this.tab === 1);
-    const index = after.findIndex(
-      (p) => before !== undefined && same(p, before) && p.scope === before.scope,
-    );
-    if (index >= 0) {
-      root.cursor = index;
-    }
-
-    if (previous?.page.kind !== "detail") {
+    this.position = at(route, 0);
+    if (!this.restoreList(this.position, catalog, old) || previous?.page.kind !== "detail") {
       return;
     }
 
     const original = previous.page;
     const p = original.plugin;
-    const current = this.find(p, p.installed ? p.scope : selection.scope);
+    const keepOriginal = p.installed || !result.success;
+    const scope = keepOriginal ? p.scope : selection.scope;
+    const current = this.find(p, scope);
     if (!current || (selection.action === "uninstall" && !current.installed)) {
       return;
     }
 
-    const detail = { ...(p.installed ? original : inspected), plugin: current };
-    const cursor = result.declaration === "removed" ? previous.cursor : 0;
-    this.push(
-      detail,
-      result.success && selection.action === "install"
-        ? this.detailItems(detail).length - 1
-        : cursor,
-    );
+    const show = (detail: Detail) => {
+      const cursor = result.declaration === "removed" ? previous.cursor : 0;
+      const focus =
+        result.success && selection.action === "install"
+          ? this.detailItems(detail).length - 1
+          : cursor;
+      this.position = newPosition(detail, focus);
+    };
+
+    this.push({ kind: "document", lines: [] });
+    if (catalog) {
+      this.inspect(current, show);
+    } else {
+      show({ ...(keepOriginal ? original : inspected), plugin: current });
+    }
   }
   private undersized(): boolean {
     const { terminal } = this.options.tui;
