@@ -648,7 +648,7 @@ When("the pending browser read finishes", async function (this: PickerWorld) {
 });
 
 Then(
-  "the existing project installation gains only the {string} declaration",
+  'only "app@tools" and its source are added as needed to {string} with the installation unchanged',
   async function (this: PickerWorld, file: string) {
     const after = await savedFiles((await this.oneShotPiLaunch()).sandbox);
     assert.ok(this.saved);

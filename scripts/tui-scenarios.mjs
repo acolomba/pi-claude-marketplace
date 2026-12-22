@@ -545,6 +545,12 @@ function ignoredInput(app, text) {
 }
 
 function productionBoundary(fixture, setup, text, keys, checked) {
+  if (text === "the user confirms while the configuration read is pending") {
+    assert.equal(checked, 1, "check the selected install form before the competing command");
+    assert.deepEqual(fixture.installations, []);
+    return true;
+  }
+
   if (text === 'the browser reports "✓ Installed app." and "‹ Result" with reload') {
     assert.equal(checked, 3);
     const dependencies = fixture.plugins[0].dependencies;
@@ -779,12 +785,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 70, "missing shared example");
+    assert.equal(selected.length, 72, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
