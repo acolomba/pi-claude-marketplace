@@ -31,6 +31,9 @@ import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+
+import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type {
   CompositeDispatchEvent,
@@ -52,6 +55,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
+  AssistantMessage,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
@@ -6362,6 +6366,129 @@ function promptChecks(event: BucketAEvent, count: number): RoutingEntry[] {
 }
 
 describe("prompt concurrency per event", () => {
+  test("finishes at the deadline with twelve providers still running and records late charges", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const runtime = createHooksRuntime();
+    const prompts = promptChecks("PreToolUse", 16);
+    runtime.setRoutingBucket("PreToolUse", prompts);
+    const { ctx, pi, reports } = createPromptRegistry(piModel(true));
+    const requests: ReturnType<typeof deferred<AssistantMessage>>[] = [];
+    Object.assign(ctx.modelRegistry, {
+      streamSimple() {
+        const request = deferred<AssistantMessage>();
+        requests.push(request);
+        return { result: () => request.promise };
+      },
+    });
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      prompts,
+      createToolCallEvent(),
+      ctx,
+      pi,
+      () => true,
+    );
+    const initial = requests.length;
+    t.mock.timers.tick(30_000);
+    await settleStartedHooks();
+    const outstanding = requests.length;
+    const beforeReplies = await Promise.race([pending, Promise.resolve(undefined)]);
+    const earlyCharges = [...reports];
+    const usage = {
+      input: 1,
+      output: 2,
+      cacheRead: 3,
+      cacheWrite: 4,
+      totalTokens: 10,
+      cost: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 },
+    };
+    for (const request of requests) {
+      request.resolve({
+        role: "assistant",
+        content: [{ type: "text", text: '{"ok":false}' }],
+        stopReason: "stop",
+        model: "faux-1",
+        api: "faux",
+        provider: "faux",
+        timestamp: 1,
+        usage,
+      });
+    }
+
+    await settleStartedHooks();
+
+    // assert
+    assert.deepStrictEqual(
+      { initial, outstanding, final: requests.length },
+      { initial: 12, outstanding: 12, final: 12 },
+    );
+    assert.deepStrictEqual(
+      beforeReplies?.map(({ result }) => result),
+      prompts.map((_, index) => ({
+        kind: "noop",
+        failure: { kind: "prompt", cause: index < 12 ? "timeout" : "capacity" },
+      })),
+    );
+    assert.deepStrictEqual(earlyCharges, []);
+    assert.deepStrictEqual(
+      reports,
+      prompts.slice(0, 12).map(({ pluginId }) => ({
+        kind: "claude_hook",
+        provider: "faux",
+        model: "faux-1",
+        usage,
+        note: `prompt hook ${pluginId}/PreToolUse`,
+      })),
+    );
+  });
+
+  test("admits a waiter when an overdue provider settles before the other checks finish", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const prompts = promptChecks("PreToolUse", 13);
+    runtime.setRoutingBucket("PreToolUse", prompts);
+    const provider = deferred<undefined>();
+    const gate = deferred<HookExecResult>();
+    const started: string[] = [];
+    const execute: HookExecutor = (entry) => {
+      started.push(entry.pluginId);
+      if (entry.pluginId === "check-0") {
+        entry.trackPrompt?.(provider.promise);
+        return Promise.resolve({ kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
+      }
+
+      entry.trackPrompt?.(Promise.resolve());
+      return gate.promise;
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      prompts,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/bucket"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await settleStartedHooks();
+    const timedOut = [...started];
+    provider.resolve(undefined);
+    await settleStartedHooks();
+    const settled = [...started];
+    gate.resolve({ kind: "noop" });
+    await pending;
+
+    // assert
+    const names = prompts.map(({ pluginId }) => pluginId);
+    assert.deepStrictEqual(timedOut, names.slice(0, 12));
+    assert.deepStrictEqual(settled, names);
+    assert.deepStrictEqual(started, names);
+  });
+
   for (const change of ["remove", "replace", "update in progress"]) {
     test(`keeps only unrelated waiters on plugin and skill ${change}`, async () => {
       // arrange

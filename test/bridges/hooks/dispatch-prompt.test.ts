@@ -75,6 +75,28 @@ function setup(model = piModel(true), all = [model], available = all) {
   return { ...registry, runtime, run };
 }
 
+test("tracks the provider result before it settles", async () => {
+  // arrange
+  const { run, answer } = setup();
+  const tracked: Promise<unknown>[] = [];
+
+  // act
+  const pending = run({
+    ...ENTRY,
+    trackPrompt: (promise) => {
+      tracked.push(promise);
+    },
+  });
+  const started = [...tracked];
+  answer.resolve(reply('{"ok":true}'));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(started, [answer.promise]);
+  assert.deepStrictEqual(tracked, [answer.promise]);
+});
+
 test("denies a tool call from a fenced verdict", async () => {
   // arrange
   const { answer, run, calls } = setup();

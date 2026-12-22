@@ -80,6 +80,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 
+import { promptFailure } from "./dispatch-prompt.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -305,6 +306,68 @@ function promptRegistration(runtime: HooksRuntime, entry: RoutingEntry) {
       .some((live) => live.handlerDecl === entry.handlerDecl);
 }
 
+// A deadline ends the wait for a verdict, but a provider can ignore abort.
+// Hold its slot until the request settles. Once every slot is overdue there
+// is no deadline left to wake the queue, so finish the waiters without a call.
+function promptSlots() {
+  const waiting: ((slot: ReturnType<typeof admitted> | undefined) => void)[] = [];
+  let running = 0;
+  let overdue = 0;
+
+  function release() {
+    const next = waiting.shift();
+    if (next === undefined) {
+      running--;
+    } else {
+      next(admitted());
+    }
+  }
+
+  function admitted() {
+    let pending = false;
+    let finished = false;
+    function settled() {
+      pending = false;
+      if (finished) {
+        overdue--;
+        release();
+      }
+    }
+
+    return {
+      trackPrompt: (request: Promise<unknown>) => {
+        pending = true;
+        void request.then(settled, settled);
+      },
+      finish() {
+        finished = true;
+        if (!pending) {
+          release();
+          return;
+        }
+
+        overdue++;
+        if (overdue === MAX_CONCURRENT_PROMPTS) {
+          for (const wake of waiting.splice(0)) {
+            wake(undefined);
+          }
+        }
+      },
+    };
+  }
+
+  return function reserve() {
+    if (running < MAX_CONCURRENT_PROMPTS) {
+      running++;
+      return admitted();
+    }
+
+    return new Promise<ReturnType<typeof admitted> | undefined>((resolve) => {
+      waiting.push(resolve);
+    });
+  };
+}
+
 // Every pair of a native edit shares the dispatch's HTTP policy and prompt slots.
 function eventExecutor(
   executor: HookExecutor,
@@ -313,8 +376,7 @@ function eventExecutor(
   pi: ExtensionAPI | undefined,
 ) {
   const generation = runtime.currentGeneration();
-  const waiting: (() => void)[] = [];
-  let running = 0;
+  const reserve = promptSlots();
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
     pending ??= readHttpPolicy(runtime, ctx.cwd);
@@ -327,16 +389,10 @@ function eventExecutor(
       return { kind: "noop" };
     }
 
-    let registered: (() => boolean) | undefined;
-    if (running === MAX_CONCURRENT_PROMPTS) {
-      registered = promptRegistration(runtime, entry);
-      await new Promise<void>((resolve) => {
-        waiting.push(resolve);
-      });
-    } else {
-      running++;
-    }
-
+    const reservation = reserve();
+    const registered =
+      reservation instanceof Promise ? promptRegistration(runtime, entry) : undefined;
+    const slot = reservation instanceof Promise ? await reservation : reservation;
     try {
       if (
         caller.signal?.aborted ||
@@ -347,15 +403,13 @@ function eventExecutor(
         return { kind: "noop" };
       }
 
-      return await executor(entry, event, ctx, pi, runtime);
-    } finally {
-      // Hand the slot directly to the oldest waiter, even on rejection.
-      const next = waiting.shift();
-      if (next === undefined) {
-        running--;
-      } else {
-        next();
+      if (!slot) {
+        return promptFailure(entry, "capacity");
       }
+
+      return await executor({ ...entry, trackPrompt: slot.trackPrompt }, event, ctx, pi, runtime);
+    } finally {
+      slot?.finish();
     }
   }
 

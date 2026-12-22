@@ -58,6 +58,9 @@ function failure(entry: HookInvocation, cause: PromptFailureCause): HookExecResu
   return { kind: "noop", failure: { kind: "prompt", cause } };
 }
 
+/** The dispatch queue reports the same safe failures as a running hook. */
+export { failure as promptFailure };
+
 function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
   if (verdict.kind === "no-verdict") {
     return failure(entry, verdict.cause);
@@ -231,7 +234,7 @@ export async function dispatchPromptHook(
 
     cause = "provider-error";
     const result = await withHookDeadline(seconds, caller, async (signal) => {
-      const response = await ctx.modelRegistry
+      const pending = ctx.modelRegistry
         .streamSimple(model, request, {
           signal,
           timeoutMs: Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)),
@@ -240,6 +243,8 @@ export async function dispatchPromptHook(
           toolChoice: "none",
         })
         .result();
+      entry.trackPrompt?.(pending);
+      const response = await pending;
       // A cancelled stream can still report a charge after the deadline wins.
       if (ownsSession()) {
         recordUsage(pi, entry, model, response);
