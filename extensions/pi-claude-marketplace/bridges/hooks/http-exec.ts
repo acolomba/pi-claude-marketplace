@@ -40,6 +40,8 @@ export interface HookInvocation extends RoutingEntry {
   readonly promptHistory?: Readonly<AgentBeforeSettleEvent["context"]["llmMessages"]>;
   /** Holds the provider slot until the result settles, even after the deadline. */
   readonly trackPrompt?: (pending: Promise<unknown>) => void;
+  /** Whether the agent may still start or return a verdict for this dispatch. */
+  readonly isCurrentRegistration?: () => boolean;
 }
 
 /** Reads the settings for a single HTTP dispatch, including only a trusted project. */

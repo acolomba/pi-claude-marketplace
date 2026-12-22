@@ -28,8 +28,8 @@
 //     `resolvedSource`; a copy keeps the first copy's position and takes the
 //     last copy's handler fields. The same hook in two plugins runs twice.
 //   - parallel run (D-CF5-09, superseding DISP-04's sequential fan-out):
-//     every hook sees the same event. Only prompt hooks wait for a free
-//     slot when twelve are already running (D-RG12-01).
+//     every hook sees the same event. Prompt and agent checks share twelve
+//     slots across all edit pairs (D-RG12-01, D-RG13-01).
 //   - fold in routing order, whatever order the hooks finish in: any `stop`
 //     wins (the first supplies the reason); else the first `block`; else the
 //     first `ask`; else an allow or a plain mutation, with the last input
@@ -245,9 +245,9 @@ function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
 }
 
 function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRoutingEntry {
-  // A prompt's live registration and trust checks belong to the winning copy.
+  // A model check's registration and trust belong to the winning copy.
   const merged =
-    entry.handlerDecl.type === "prompt"
+    entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent"
       ? entry
       : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
   const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
@@ -275,8 +275,8 @@ function matchingHooks(
 
 const MAX_CONCURRENT_PROMPTS = 12;
 
-function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
-  if (!promptRegistered(runtime, entry)) {
+function modelCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
+  if (!modelRegistered(runtime, entry)) {
     return undefined;
   }
 
@@ -297,7 +297,16 @@ function promptCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: Extension
 
 // A captured bucket can outlive its owner. Rebuilds preserve the declaration
 // object of each installed plugin and the start number of each active skill.
-function promptRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
+function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
+  if (
+    entry.handlerDecl.type === "agent" &&
+    !runtime
+      .getRoutingBucket(entry.claudeEvent)
+      .some((live) => live.handlerDecl === entry.handlerDecl)
+  ) {
+    return false;
+  }
+
   const { origin } = entry;
   if (origin.kind === "skill") {
     return Array.from(runtime.skillHookShares.values()).some(
@@ -376,7 +385,7 @@ function promptSlots() {
   };
 }
 
-// Every pair of a native edit shares the dispatch's HTTP policy and prompt slots.
+// Every pair of a native edit shares the dispatch's HTTP policy and model slots.
 function eventExecutor(
   executor: HookExecutor,
   runtime: HooksRuntime,
@@ -385,27 +394,37 @@ function eventExecutor(
 ) {
   const generation = runtime.currentGeneration();
   const reserve = promptSlots();
+  let reportedBackground = false;
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
     pending ??= readHttpPolicy(runtime, ctx.cwd);
     return pending;
   }
 
-  async function runPrompt(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
-    const caller = promptCaller(runtime, entry, ctx);
-    if (!caller) {
+  async function runModel(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
+    const agent = entry.handlerDecl.type === "agent";
+    const lifetime = agent ? runtime.agentCheckSignal : undefined;
+    const caller = modelCaller(runtime, entry, ctx);
+    if (
+      !caller ||
+      caller.signal?.aborted ||
+      lifetime?.aborted ||
+      generation !== runtime.currentGeneration()
+    ) {
       return { kind: "noop" };
     }
+
+    const isCurrentRegistration = () =>
+      !caller.signal?.aborted &&
+      !lifetime?.aborted &&
+      generation === runtime.currentGeneration() &&
+      modelCaller(runtime, entry, ctx)?.session === caller.session;
 
     const reservation = reserve();
     const queued = reservation instanceof Promise;
     const slot = queued ? await reservation : reservation;
     try {
-      if (
-        caller.signal?.aborted ||
-        generation !== runtime.currentGeneration() ||
-        (queued && promptCaller(runtime, entry, ctx)?.session !== caller.session)
-      ) {
+      if (queued && !isCurrentRegistration()) {
         return { kind: "noop" };
       }
 
@@ -413,15 +432,36 @@ function eventExecutor(
         return promptFailure(entry, "capacity");
       }
 
-      return await executor({ ...entry, trackPrompt: slot.trackPrompt }, event, ctx, pi, runtime);
+      const invocation = { ...entry, trackPrompt: slot.trackPrompt };
+      if (!agent) {
+        return await executor(invocation, event, ctx, pi, runtime);
+      }
+
+      const decision = await executor(
+        { ...invocation, isCurrentRegistration },
+        event,
+        ctx,
+        pi,
+        runtime,
+      );
+      return isCurrentRegistration() ? decision : { kind: "noop" };
     } finally {
       slot?.finish();
     }
   }
 
   return (entry: RoutingEntry, event: unknown) => {
-    if (entry.handlerDecl.type === "prompt") {
-      return runPrompt(entry, event);
+    if (entry.handlerDecl.type === "agent" && runtime.backgroundChild) {
+      if (!reportedBackground) {
+        hookDebugLog("agent: skipped check in a background child");
+        reportedBackground = true;
+      }
+
+      return Promise.resolve<HookExecResult>({ kind: "noop" });
+    }
+
+    if (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent") {
+      return runModel(entry, event);
     }
 
     const invocation = entry.handlerDecl.type === "http" ? { ...entry, readHttpLists } : entry;
