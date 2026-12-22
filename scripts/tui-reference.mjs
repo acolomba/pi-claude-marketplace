@@ -192,6 +192,66 @@ export function seed(app, fixture) {
   }
 }
 
+// Only the command outcome is a fixture. The pin owns the operation, focus,
+// installed detail, Info, document layout and every subsequent key.
+export const openResult = { name: "Open result fixture", text: "\x1b[24~" };
+function seedResult(app, { plugins, installations }, theme) {
+  const [target, second] = plugins;
+  const agent = target?.agents;
+  const disabled = target?.defaultEnabled === false;
+  const removal = second?.dependencies?.[0] === "app";
+  if (!agent && !disabled && !removal) {
+    return;
+  }
+
+  const requires = "Running agents requires pi-subagents. Install pi-subagents to use them.";
+  const headline = removal ? "Uninstalled app." : "Installed app.";
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, ...args) => {
+    assert.equal(text, headline);
+    assert.equal(error, false);
+    let note = requires;
+    if (disabled) {
+      for (const records of [app.installations, app.declarations]) {
+        records.get("app@tools:project").enabled = false;
+      }
+
+      app.reloadScopes.delete("project");
+      app.detail.plugin.enabled = false;
+      note = "This plugin installs disabled. Choose Enable plugin to use its components.";
+    } else if (removal) {
+      note = "dependents unsatisfied required by lib@tools";
+    }
+
+    const result = headline + " " + note;
+    if (agent?.length === 2) {
+      const notes = [
+        requires,
+        ...installations.map((p) => "Skipped " + p.name + "@tools (already installed)"),
+        '⚠ Plugin "app" [project] installed; 1 declared component has a note.',
+        'agent source "helper" at "[redacted path]',
+      ];
+      seedOverflow(app, [theme.fg("accent", "✓ " + headline), ...notes]);
+      notify(["See Messages.", headline, ...notes].join(" "), false, ...args);
+    } else {
+      notify(result, false, ...args);
+    }
+  };
+}
+
+// A reference-only input opens the pin's own read-only document after the
+// terminal has recorded its original two-row feedback. Pi never receives it.
+function seedOverflow(app, paragraphs) {
+  const input = app.handleInput.bind(app);
+  app.handleInput = (data) => {
+    assert.equal(data, openResult.text);
+    app.handleInput = input;
+    app.dismissNotice();
+    app.go("document", { title: "Result", paragraphs });
+    app.redraw();
+  };
+}
+
 // Pi loads this entry only in the reference child. Resolve the renderer from
 // that child's private archive, never through the working copy.
 export default async function registerReference(pi) {
@@ -217,6 +277,7 @@ export default async function registerReference(pi) {
             themePalette(theme),
           );
           seed(app, fixture);
+          seedResult(app, fixture, theme);
           return app;
         },
         { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
@@ -326,6 +387,27 @@ async function checkPluginLayers(root, read, { layers, enabledLayers }, home) {
   }
 }
 
+async function publishComponents(folder, plugin) {
+  const root = path.join(folder, "plugins", plugin.name);
+  for (const agent of plugin.agents ?? []) {
+    const description = agent === "helper" ? "Helps with the task." : "The " + agent + " agent.";
+    const body = agent === "helper" ? "Help with the task." : description;
+    const directory = path.join(root, "agents");
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      path.join(directory, agent + ".md"),
+      "---\nname: helper\ndescription: " + description + "\n---\n\n" + body + "\n",
+    );
+  }
+
+  if (plugin.defaultEnabled === false) {
+    const file = path.join(folder, ".claude-plugin", "marketplace.json");
+    const manifest = JSON.parse(await readFile(file, "utf8"));
+    manifest.plugins.find((p) => p.name === plugin.name).defaultEnabled = false;
+    await writeFile(file, JSON.stringify(manifest));
+  }
+}
+
 async function setup({ tui, sandbox }, fixture) {
   async function command(line, result, market, scope) {
     const label = market + " [" + scope + "]";
@@ -357,6 +439,7 @@ async function setup({ tui, sandbox }, fixture) {
       path.join(folder, ".claude-plugin", "marketplace.json"),
     );
     for (const plugin of plugins) {
+      await publishComponents(folder, plugin);
       if (plugin.components?.some((component) => component.kind === "MCP servers")) {
         const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
         await writeFile(
@@ -402,7 +485,16 @@ async function installFixtures(installations, command, sandbox, flags) {
     }
 
     const target = record.name + "@" + record.market + flags(record);
-    await command("install " + target, "(installed)", record.market, record.scope);
+    const result = installations.some(
+      (other) =>
+        other !== record &&
+        other.market === record.market &&
+        other.scope === record.scope &&
+        !other.autoInstalled,
+    )
+      ? record.name + " v1.0.0 (installed)"
+      : "(installed)";
+    await command("install " + target, result, record.market, record.scope);
     if (record.layers) {
       await setupLayerFixture(command, sandbox, record, target);
     }

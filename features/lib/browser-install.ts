@@ -186,6 +186,7 @@ export async function typedInstallation(
   config: string,
   version: string,
   server: boolean,
+  enabled: boolean,
 ): Promise<() => Promise<void>> {
   assert.ok(scope === "user" || scope === "project");
   assert.ok(config === base || config === local);
@@ -205,7 +206,7 @@ export async function typedInstallation(
   const flags = (scope === "user" ? "" : " --scope project") + (config === local ? " --local" : "");
   const mark = typed.markOutput();
   typed.sendLine("/claude:plugin install " + id + flags);
-  await typed.waitForTextAfter("(installed)", mark, 15000);
+  await typed.waitForTextAfter(enabled ? "(installed)" : "(disabled)", mark, 15000);
   const expected = await savedFiles(target);
   const file = storage + "/resources/skills/" + name + "-skill/SKILL.md";
   const active = before[other].has(file);
@@ -213,7 +214,7 @@ export async function typedInstallation(
   async function activate(tui: PiTuiSession, home: string) {
     await checkRegistry(tui, profile, name, active);
     await tui.reload();
-    await checkRegistry(tui, profile, name, true);
+    await checkRegistry(tui, profile, name, active || enabled);
     if (server) {
       await callStub(tui, profile, home);
     }
@@ -234,10 +235,8 @@ export async function typedInstallation(
       pluginRoot: path.join(sandbox.home, "marketplaces", directory, "plugins", name),
       pluginData: path.join(roots(sandbox)[scope], storage, "data", market, name),
     };
-    assert.equal(
-      after[scope].get(file),
-      `---\nname: ${name}-skill\ndescription: A skill of ${name} ${version}.\npi-claude-marketplace: ${JSON.stringify(metadata)}\n---\n\nVersion ${version}.\n`,
-    );
+    const skill = `---\nname: ${name}-skill\ndescription: A skill of ${name} ${version}.\npi-claude-marketplace: ${JSON.stringify(metadata)}\n---\n\nVersion ${version}.\n`;
+    assert.equal(after[scope].get(file), enabled ? skill : undefined);
     for (const side of [scope, other] as const) {
       assert.deepStrictEqual(
         normalized(after[side], sandbox, target),

@@ -51,7 +51,7 @@ function readOffer(offers, name, step) {
       name,
       table(step).map(({ dependencies, ...plugin }) => ({
         ...plugin,
-        dependencies: dependencies ? [dependencies + "@" + name] : [],
+        dependencies: dependencies ? dependencies.split(", ").map((id) => id + "@" + name) : [],
       })),
     );
   }
@@ -60,12 +60,22 @@ function readOffer(offers, name, step) {
     const { plugins } = JSON.parse(step.argument.docString.content);
     offers.set(
       name,
-      plugins.map(({ name, version, description }) => ({
+      plugins.map(({ name, version, description, defaultEnabled }) => ({
         name,
         version,
-        description: referenceDescription(description),
+        description: referenceDescription(description ?? ""),
+        ...(defaultEnabled === false && { defaultEnabled }),
       })),
     );
+  }
+
+  const agent =
+    /^the published plugin "app" of the marketplace "tools" has (the agent|two agents named) "helper"/.test(
+      text,
+    );
+  if (agent) {
+    const app = offers.get("tools").find((p) => p.name === "app");
+    app.components = ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" }));
   }
 
   const mcp =
@@ -182,7 +192,13 @@ function fixtureFor(steps) {
     for (const dependency of offer.dependencies ?? []) {
       const lib = fixture.plugins.find((p) => p.name + "@" + p.market === dependency);
       assert.ok(lib, dependency);
-      fixture.installations.push({ ...record, name: lib.name, autoInstalled: true });
+      if (
+        !fixture.installations.some(
+          (p) => p.name === lib.name && p.scope === record.scope && p.market === lib.market,
+        )
+      ) {
+        fixture.installations.push({ ...record, name: lib.name, autoInstalled: true });
+      }
     }
   }
 
@@ -388,6 +404,22 @@ function resizeTerminal(size, text) {
 }
 
 function checkTerminal(app, size, text) {
+  if (text === 'the browser reports "❯ Install" and "Agents · supported" without reload') {
+    const rows = sharedRows(app);
+    for (const line of [
+      "❯ Install",
+      "Agents · supported",
+      "Skills · supported",
+      "Scope: Project (this repository)",
+      "Configuration: (x) Base  ( ) Local",
+    ]) {
+      assert.ok(rows.includes(line), rows.join("\n"));
+    }
+
+    assert.ok(!app.notice);
+    return true;
+  }
+
   const dimensions = /the plugin picker terminal is (\d+) columns by (\d+) rows/.exec(text);
   if (dimensions) {
     assert.deepEqual([size.columns, size.rows], dimensions.slice(1).map(Number));
@@ -454,6 +486,34 @@ function ignoredInput(app, text) {
 }
 
 function productionBoundary(fixture, setup, text, keys, checked) {
+  if (text === 'the browser reports "✓ Installed app." and "‹ Result" with reload') {
+    assert.equal(checked, 3);
+    const dependencies = fixture.plugins[0].dependencies;
+    assert.equal(dependencies.length, 11);
+    assert.deepEqual(
+      fixture.installations.map((p) => p.name + "@" + p.market),
+      dependencies,
+    );
+    return true;
+  }
+
+  // The simulated operation has neither a companion probe nor dependent diagnostics.
+  if (
+    text.startsWith('the browser reports "requires pi-subagents"') ||
+    text.startsWith('the browser reports "required by lib@tools"')
+  ) {
+    assert.equal(checked, 1);
+    return true;
+  }
+
+  if (
+    fixture.plugins.some((p) => p.defaultEnabled === false) &&
+    text.startsWith("the installation record of the project scope holds")
+  ) {
+    assert.equal(checked, 1);
+    return true;
+  }
+
   if (text === dropLocal || text === addLocal) {
     assert.equal(checked, 3, "check the form, disclosure and Cancel before the competing command");
     return true;
@@ -562,7 +622,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
       } else {
         assert.match(
           text,
-          /^(the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+          /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
         );
       }
     }
@@ -585,12 +645,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 61, "missing shared example");
+    assert.equal(selected.length, 65, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {

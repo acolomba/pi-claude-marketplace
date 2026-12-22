@@ -29,6 +29,7 @@ import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 interface PickerWorld extends ScenarioWorld {
+  resultStart?: string[];
   server?: boolean;
   checkInstall?: () => Promise<void>;
   saved?: Awaited<ReturnType<typeof savedFiles>>;
@@ -401,7 +402,16 @@ When(
       file,
       version,
       this.server === true,
+      true,
     );
+  },
+);
+
+When(
+  "the user installs {string} version {string} in the {word} scope in {string} in a separate home expecting a disabled install",
+  { timeout: 90000 },
+  async function (this: PickerWorld, id: string, version: string, scope: string, file: string) {
+    this.checkInstall = await typedInstallation(this, id, scope, file, version, false, false);
   },
 );
 
@@ -410,6 +420,10 @@ Then(
   { timeout: 60000 },
   async function (this: PickerWorld) {
     assert.ok(this.checkInstall);
+    if (this.confirmation) {
+      this.confirmation = { ...this.confirmation, end: traceTime() };
+    }
+
     await this.checkInstall();
   },
 );
@@ -484,6 +498,45 @@ Then(
     if (mode === "without") {
       assert.doesNotMatch(text, /✓ Installed|✓ Disabled/u);
     }
+  },
+);
+
+When("the user reads to the end of the installation result", async function (this: PickerWorld) {
+  const tui = this.requireTuiSession();
+  this.resultStart = currentPickerScreen(tui);
+  await pressPickerKey(tui, "End");
+});
+
+function resultPage(rows: string[]) {
+  assert.equal(rows[0], "‹ Result");
+  const range = /^(\d+)\u2013(\d+) of (\d+) {3}Run \/reload after closing\.$/u.exec(
+    rows.at(-1) ?? "",
+  );
+  assert.ok(range, rows.join("\n"));
+  const lines = rows.slice(1, -1).map((line) => line.replace(/\s+[↑↓│┃]$/u, ""));
+  const first = Number(range[1]);
+  const last = Number(range[2]);
+  assert.equal(lines.length, last - first + 1);
+  return { lines, first, last, total: Number(range[3]) };
+}
+
+Then(
+  "the last warning about {string} completes this installation result:",
+  function (this: PickerWorld, warning: string, expected: string) {
+    assert.ok(this.resultStart);
+    const start = resultPage(this.resultStart);
+    const end = resultPage(currentPickerScreen(this.requireTuiSession()));
+    assert.equal(start.first, 1);
+    assert.equal(start.total, end.total);
+    assert.equal(end.last, end.total);
+    assert.ok(end.first > 1 && end.first <= start.lines.length);
+    const prefix = start.lines.slice(0, end.first - 1);
+    assert.deepStrictEqual(
+      start.lines.slice(prefix.length),
+      end.lines.slice(0, start.lines.length - prefix.length),
+    );
+    assert.ok(end.lines.at(-1)?.includes(warning), end.lines.join("\n"));
+    assert.equal([...prefix, ...end.lines].join(" "), expected.replaceAll("\n", " "));
   },
 );
 

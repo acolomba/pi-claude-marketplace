@@ -108,7 +108,7 @@ type Page =
   | { kind: "market" | "catalog"; market: MarketplaceEntry }
   | Detail
   | Form
-  | { kind: "document"; lines: string[] };
+  | { kind: "document"; lines: string[]; result?: boolean };
 interface Position {
   readonly page: Page;
   cursor: number;
@@ -298,7 +298,7 @@ export class PluginBrowser {
   private reading = false;
   private writing = false;
   private pending: Promise<void> | undefined;
-  private notice = "";
+  private notice: string[] = [];
   private reload = false;
   private items: Item[] = [];
   private capacity = 1;
@@ -676,7 +676,10 @@ export class PluginBrowser {
     const summary = result.success
       ? "✓ " + past[operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
       : prefix + clean(result.text);
-    this.notice = [summary, ...(result.notes ?? []).map(clean)].join(" ");
+    const notes = (result.notes ?? []).flatMap((note) =>
+      note.split("\n").map(clean).filter(Boolean),
+    );
+    this.notice = [summary, ...notes];
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
@@ -691,9 +694,10 @@ export class PluginBrowser {
       this.stack.length = 0;
       this.position = newPosition({
         kind: "document",
-        lines: [this.notice, "Could not refresh the browser. Close it and try again."],
+        result: true,
+        lines: [...this.notice, "Could not refresh the browser. Close it and try again."],
       });
-      this.notice = "";
+      this.notice = [];
     }
   }
   private reconcile(
@@ -759,7 +763,7 @@ export class PluginBrowser {
       return;
     }
 
-    this.notice = "";
+    this.notice = [];
     if (key === "escape") {
       this.back();
     } else if (!this.reading) {
@@ -816,8 +820,8 @@ export class PluginBrowser {
     const deltas: Record<string, number> = {
       down: 1,
       up: -1,
-      pagedown: step,
-      pageup: -step,
+      pageDown: step,
+      pageUp: -step,
       home: -Infinity,
       end: Infinity,
     };
@@ -865,7 +869,7 @@ export class PluginBrowser {
   private title(page: Exclude<Page, { kind: "root" }>): string {
     switch (page.kind) {
       case "document":
-        return "Info";
+        return page.result ? "Result" : "Info";
       case "detail":
         return clean(page.plugin.name);
       case "market":
@@ -1037,8 +1041,16 @@ export class PluginBrowser {
 
     return this.document(lines, room);
   }
-  private document(lines: string[], room: number): string[] {
-    const rows = lines.flatMap((line) => proseRows(line, this.width - 9));
+  private document(lines: string[], room: number, result = false): string[] {
+    const width = this.width - 9;
+    const rows = lines.flatMap((line, index) => {
+      if (result && index === 0) {
+        const color = line.startsWith("✓") ? "accent" : "error";
+        return wrapTextWithAnsi(line, width).map((row) => this.options.theme.fg(color, row));
+      }
+
+      return proseRows(line, width);
+    });
     this.documentEnd = Math.max(0, rows.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
@@ -1064,7 +1076,7 @@ export class PluginBrowser {
       case "catalog":
         return this.list(space);
       case "document":
-        return this.document(page.lines.map(clean), space);
+        return this.document(page.lines.map(clean), space, page.result);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market": {
@@ -1236,11 +1248,19 @@ export class PluginBrowser {
       return ["  Working…"];
     }
 
-    if (this.notice) {
-      const color = this.notice.startsWith("✓") ? "accent" : "error";
-      return wrapTextWithAnsi(this.notice.slice(2), this.width - 5).map(
+    if (this.notice.length) {
+      const text = this.notice.join(" ");
+      const wrapped = wrapTextWithAnsi(text.slice(2), this.width - 5);
+      if (wrapped.length > 2) {
+        this.push({ kind: "document", result: true, lines: this.notice });
+        this.notice = [];
+        return [""];
+      }
+
+      const color = text.startsWith("✓") ? "accent" : "error";
+      return wrapped.map(
         (line, i) =>
-          "  " + this.options.theme.fg(color, (i === 0 ? this.notice.slice(0, 2) : "  ") + line),
+          "  " + this.options.theme.fg(color, (i === 0 ? text.slice(0, 2) : "  ") + line),
       );
     }
 
@@ -1279,6 +1299,7 @@ export class PluginBrowser {
         .map((line) => cut(line, width));
     }
 
+    const notices = this.feedback().slice(0, Math.min(6, height - 17));
     const page = this.page;
     const lines = this.header();
     if (page.kind !== "root") {
@@ -1293,8 +1314,6 @@ export class PluginBrowser {
     this.items = this.actions(page);
     this.capacity = this.items.length;
     this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
-    const notices = this.feedback().slice(0, Math.min(6, height - 17));
-
     const bottom = height - notices.length - 3;
     lines.push(...this.body(page, bottom - lines.length));
     while (lines.length < bottom) {

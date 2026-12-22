@@ -14,7 +14,13 @@ import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 
 import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
-import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
+import {
+  checkRemovalForm,
+  openResult,
+  removalPath,
+  withPair,
+  withReference,
+} from "./tui-reference.mjs";
 
 const deadline = 15_000;
 // Enter can apply a real installation before the terminal has a result.
@@ -504,12 +510,20 @@ function revealLongOffer(frame, context, changes) {
   );
 }
 
+function agentForm(rows, context) {
+  return (
+    ["R11-agent", "R13-overflow"].includes(context.id) &&
+    rowText(rows[7]) === "    Agents · supported"
+  );
+}
+
 function revealDescription(frame, context, changes) {
   revealLongOffer(frame, context, changes);
   const rows = frame.rows;
   const wrapped = context.id === "C9-wrap";
-  const at = wrapped ? 8 : 7;
-  const rangeText = wrapped ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
+  const extended = wrapped || agentForm(rows, context);
+  const at = extended ? 8 : 7;
+  const rangeText = extended ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
   if (
     context.phase >= 4 ||
     frame.columns !== 60 ||
@@ -564,13 +578,14 @@ function revealDescription(frame, context, changes) {
 
 function spaceAboveWarning(frame, context, changes) {
   const wrapped = context.id === "C9-wrap" && rowText(frame.rows[8]) === "    │ ❯ Install";
-  const at = wrapped ? 9 : 8;
+  const extended = wrapped || agentForm(frame.rows, context);
+  const at = extended ? 9 : 8;
   if (
     context.phase < 4 &&
     ((frame.columns === 60 && frame.rows.length === 20) ||
       (frame.columns === 61 &&
         frame.rows.length === 21 &&
-        (wrapped ||
+        (extended ||
           /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
             rowText(frame.rows[11]),
           )))) &&
@@ -728,15 +743,20 @@ function stageCatalog(frame, context, changes) {
 
 function stageDetails(frame, context, changes) {
   const rows = frame.rows;
+  const companion =
+    context.id === "R11-agent" &&
+    rowText(rows[8]) === "  Installed components: Skills, Agents" &&
+    rowText(rows[15]) === "  ✓ Installed app. Running agents requires pi-subagents.";
   if (
     frame.columns === 60 &&
     rows.length === 20 &&
     context.phase < 5 &&
-    /^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
     changes.some((c) => c.control === "Reinstall") &&
-    rows.some((row) => /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u.test(rowText(row)))
+    (companion ||
+      (/^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
+        rows.some((row) => /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u.test(rowText(row)))))
   ) {
-    const [free] = rows.splice(15, 1);
+    const [free] = rows.splice(companion ? 14 : 15, 1);
     assert.equal(rowText(free), "");
     rows.splice(8, 0, free);
     changes.push({
@@ -745,7 +765,7 @@ function stageDetails(frame, context, changes) {
       due: 5,
       control: "Reinstall (component spacing)",
       row: 9,
-      through: 16,
+      through: companion ? 15 : 16,
       shiftRows: 1,
     });
   }
@@ -863,7 +883,7 @@ function staged(expected, context) {
 
 function hasCue(frame) {
   // A read-only document has a Back heading, and no selectable row.
-  if (frame.rows.some((row) => rowText(row) === "  ‹ Info")) {
+  if (frame.rows.some((row) => ["  ‹ Info", "  ‹ Result"].includes(rowText(row)))) {
     return true;
   }
 
@@ -1018,6 +1038,48 @@ async function removalStops(folder, scenario, index, pair, host, original, repor
   assert.fail("missing Uninstall destination");
 }
 
+function checkResultPrompt(scenario, index, lines, decisionRow) {
+  assert.equal(scenario.id, "R13-overflow");
+  assert.ok(scenario.phase < 3, "expired D-PBT-05");
+  assert.ok(
+    decisionRow?.includes("Temporary exception to D-PBT-01 for overflow only."),
+    "missing D-PBT-05",
+  );
+  assert.deepEqual(
+    scenario.events.slice(index - 2).map((step) => step.text),
+    ["\r", "\r", "\r", "\x1b[F", "\x1b", "\r", "\x1b", "\x1b", "\x1b"],
+    "wrong result keys",
+  );
+  assert.ok(
+    lines.at(-5).startsWith("  ✓ See Messages. Installed app. Running agents"),
+    "unexpected result prompt",
+  );
+  assert.ok(lines.at(-4).trim(), "missing second result row");
+  assert.ok(lines.includes("  ❯ Info"), "missing restored selection");
+}
+
+async function resultDocument(folder, scenario, index, pair, host, original, report) {
+  const project = await readFile(new URL("../.planning/PROJECT.md", import.meta.url), "utf8");
+  const decisionRow = project
+    .split("\n")
+    .find((line) => line.startsWith("| **D-PBT-05 (plugin-browser-tui)**"));
+  checkResultPrompt(scenario, index, original.raw.rows.map(rowText), decisionRow);
+  assert.equal(checkTransition(original, scenario.events[index], index, true), undefined);
+  const frame = await record(pair.expected, openResult, index, true, host);
+  await save(folder, index + "-document", frame);
+  assert.equal(checkTransition(frame, openResult, index, true), undefined);
+  assert.ok(frame.raw.rows.map(rowText).includes("  ‹ Result"));
+  report.result = {
+    index,
+    decision: "D-PBT-05",
+    due: 3,
+    before: index + "-expected",
+    input: frame.input,
+    after: index + "-document",
+  };
+  return frame.normalized;
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -1038,13 +1100,19 @@ async function live(folder, scenario, pair, report) {
     ]);
     await pairEvidence(folder, index, a, b);
     if (
-      (scenario.id.startsWith("M3") || scenario.id === "M4-delete") &&
+      (scenario.id.startsWith("M3") ||
+        scenario.id === "M4-delete" ||
+        scenario.id === "R11-dependent") &&
       step.name === "Enter" &&
       scenario.events[index - 1].name === "Up"
     ) {
       assert.equal(checkTransition(a, step, index, true), undefined);
       const end = await removalStops(folder, scenario, index, pair, leftHost, a, report);
       a.normalized = end.normalized;
+    }
+
+    if (scenario.id === "R13-overflow" && scenario.events[index + 1]?.name === "End") {
+      a.normalized = await resultDocument(folder, scenario, index, pair, leftHost, a, report);
     }
 
     left.push(a);
@@ -1079,7 +1147,11 @@ function environment(scenario) {
 async function runLive(root, source, scenario) {
   // The entire Source document fits on the taller screens. End must then
   // preserve every cell on both sides, including focus and the scroll bar.
-  if (scenario.id === "C8-long" && scenario.columns >= 79) {
+  // The companion warning needs one extra row at 79 columns.
+  if (
+    (scenario.id === "C8-long" && scenario.columns >= 79) ||
+    (scenario.id === "R13-overflow" && scenario.columns >= 80)
+  ) {
     const events = scenario.events.map((step) =>
       step.name === "End" ? { ...step, unchanged: true } : step,
     );
@@ -1173,6 +1245,10 @@ const lengths = {
   R8: 3,
   R9: 2,
   R10: 3,
+  "R11-agent": 8,
+  "R11-dependent": 10,
+  "R12-disabled": 8,
+  "R13-overflow": 10,
   K1: 8,
   K2: 2,
   K3: 8,
@@ -1891,8 +1967,40 @@ if (mode === "--negative") {
     );
     assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
   });
+  test("only the approved overflow may open the result document before Phase 3", () => {
+    const scenario = { ...cases.find((c) => c.id === "R13-overflow"), phase: 1 };
+    const prompt = [
+      "  ❯ Info",
+      "  ✓ See Messages. Installed app. Running agents requires",
+      "    pi-subagents…",
+      "",
+      "",
+      "",
+    ];
+    const approval = "Temporary exception to D-PBT-01 for overflow only.";
+    checkResultPrompt(scenario, 3, prompt, approval);
+    assert.throws(() => checkResultPrompt(scenario, 3, prompt), /missing D-PBT-05/);
+    assert.throws(
+      () => checkResultPrompt({ ...scenario, phase: 3 }, 3, prompt, approval),
+      /expired/,
+    );
+    assert.throws(
+      () => checkResultPrompt({ ...scenario, id: "R11-agent" }, 3, prompt, approval),
+      /R11-agent/,
+    );
+    assert.throws(() => checkResultPrompt(scenario, 4, prompt, approval), /wrong result keys/);
+    assert.throws(
+      () => checkResultPrompt(scenario, 3, prompt.with(1, "  ✓ Installed app."), approval),
+      /unexpected result prompt/,
+    );
+    assert.throws(
+      () => checkResultPrompt(scenario, 3, prompt.with(0, "  ❯ Disable plugin"), approval),
+      /missing restored selection/,
+    );
+  });
+
   test("every visual route has a complete replay matrix", () => {
-    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 10, K: 9, M: 6 })) {
+    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 9, M: 6 })) {
       for (let number = 1; number <= count; number++) {
         const route = group + number;
         const examples = cases.filter(({ id }) => id.split("-")[0] === route);
