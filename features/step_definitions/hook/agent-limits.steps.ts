@@ -1,12 +1,23 @@
 /** @fileoverview Steps for a saved parent, overlapping checks and child budgets. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
+import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { sessionFileWithPrompt, sessionsFolder } from "../../lib/saved-sessions.ts";
-import { readAgentActivity, readHookModelCalls } from "../../lib/scripted-model/script.ts";
+import { finishPromptTurn, readTurnStart } from "../../lib/scripted-model/rpc-turn.ts";
+import {
+  readAgentActivity,
+  readHookModelCalls,
+  HOOK_SIGNALS,
+  HOOK_EVENTS,
+  writeAgentScript,
+  writeHookModelScript,
+} from "../../lib/scripted-model/script.ts";
+import { waitForLogLines } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
@@ -19,6 +30,110 @@ Given(
       models: set === "family" ? ["claude-haiku-5-5", "claude-opus-5-5"] : [],
       session: "saved",
     });
+  },
+);
+
+const BATCH = Array.from({ length: 16 }, (_, i) => ({ id: `rule${i + 1}`, agent: i % 4 === 1 }));
+
+function release(harness: string, key: string) {
+  return appendFile(path.join(harness, HOOK_SIGNALS), JSON.stringify(key) + "\n");
+}
+
+function holdAgent(harness: string, key: string, model: string, reason?: string) {
+  const value = reason ? { ok: false, reason } : { ok: true };
+  return writeAgentScript(harness, model, key, [
+    { tool: "structured_output", arguments: { value }, hold: true },
+  ]);
+}
+
+Given(
+  "pi holds the replies for twelve prompt checks and four agent checks",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: ["pi-subagents"],
+      models: BATCH.map(({ id }) => id),
+    });
+    const harness = this.profileHarness();
+    this.onRelease(() => release(harness, "*"));
+    for (const { id, agent } of BATCH) {
+      const model = `faux/${id}`;
+      if (agent) {
+        await holdAgent(harness, id, model);
+      } else {
+        await writeHookModelScript(harness, model, [{ reply: '{"ok":true}', hold: true }]);
+      }
+    }
+
+    assert.deepStrictEqual(readAgentActivity(harness), { bus: [], calls: [] });
+    assert.deepStrictEqual(await readHookModelCalls(harness), []);
+  },
+);
+
+Given(
+  'pi holds two agent checks for each command and the first check refuses "touch blocked"',
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: ["pi-subagents"] });
+    const harness = this.profileHarness();
+    this.onRelease(() => release(harness, "*"));
+    await holdAgent(harness, "first", "faux/faux-1", "First command refused.");
+    for (const key of ["second", "third", "fourth"]) {
+      await holdAgent(harness, key, "faux/faux-1");
+    }
+
+    assert.deepStrictEqual(readAgentActivity(harness), { bus: [], calls: [] });
+  },
+);
+
+// The provider waits up to 15 seconds. Stop a missing delegation first.
+async function observe(harness: string, ready: (activity: Activity) => boolean, what: string) {
+  await waitForLogLines(harness, new Map(), () => ready(readAgentActivity(harness)), what, 10_000);
+}
+
+function replies({ bus }: Activity) {
+  return bus.filter(({ event }) => event === "response");
+}
+
+// Pi awaits the preflight for each tool. Within each preflight the siblings
+// overlap. Wait for a terminal response before releasing the earlier request.
+async function reversePair(harness: string, offset: number) {
+  await observe(harness, ({ calls }) => calls.length >= offset + 2, "missing pair");
+  const activity = readAgentActivity(harness);
+  const pair = activity.bus.filter(({ event }) => event === "request").slice(offset);
+  assert.strictEqual(pair.length, 2);
+  assert.strictEqual(replies(activity).length, offset);
+  for (const request of pair.reverse()) {
+    assert.ok(request.agent);
+    await release(harness, `agent:${request.agent}`);
+    await observe(
+      harness,
+      (active) => replies(active).some((r) => r.requestId === request.requestId),
+      "missing response",
+    );
+  }
+}
+
+// The held checks and Pi's normal settlement each have their own deadline.
+const PAIR_TIMEOUT_MS = 55_000;
+When(
+  "the user prompts {string} and releases each pair of agent checks in reverse order",
+  { timeout: PAIR_TIMEOUT_MS },
+  async function (this: ScenarioWorld, prompt: string) {
+    const harness = this.profileHarness();
+    const start = await readTurnStart(this.pi, harness);
+    const { response } = await this.pi.request({ type: "prompt", message: prompt });
+    const disposition = promptDisposition(response);
+    try {
+      assert.strictEqual(disposition, "started");
+      await reversePair(harness, 0);
+      await reversePair(harness, 2);
+    } finally {
+      await release(harness, "*");
+    }
+
+    const turn = await finishPromptTurn(this.pi, harness, prompt, disposition, start);
+    this.recordTurn(turn);
   },
 );
 
@@ -168,5 +283,132 @@ Then(
       ),
       expected,
     );
+  },
+);
+
+function checkCancellations(activity: Activity, expected: Activity["bus"]) {
+  function ids({ requestId, ownerRunId, nodeId }: Activity["bus"][number]) {
+    return JSON.stringify([requestId, ownerRunId, nodeId]);
+  }
+
+  const cancelled = activity.bus.filter(({ event }) => event === "cancel");
+  assert.deepStrictEqual(cancelled.map(ids).sort(), expected.map(ids).sort());
+}
+
+function checkedChildren(activity: Activity, removed = false) {
+  const { bus, calls } = activity;
+  const requests = bus.filter(({ event }) => event === "request");
+  checkCancellations(activity, removed ? requests : []);
+  assert.strictEqual(replies(activity).length, requests.length);
+  assert.strictEqual(calls.length, requests.length);
+  assert.strictEqual(new Set(requests.map((r) => r.agent)).size, requests.length);
+  assert.strictEqual(new Set(requests.map((r) => r.requestId)).size, requests.length);
+  for (const request of requests) {
+    const { requestId, ownerRunId, nodeId, agent, model, key } = request;
+    assert.ok(requestId && ownerRunId && nodeId && agent && model && key);
+    const reply = replies(activity).find((r) => r.requestId === requestId);
+    assert.ok(reply);
+    assert.deepStrictEqual(
+      [reply.ownerRunId, reply.nodeId, reply.agent, reply.status],
+      [ownerRunId, nodeId, agent, removed ? "cancelled" : "completed"],
+    );
+    const child = calls.find((c) => c.tag === agent);
+    assert.ok(child);
+    assert.deepStrictEqual(
+      [child.key, child.model, child.index, child.overflow, child.wrapped],
+      [key, model, 0, false, true],
+    );
+  }
+
+  return requests;
+}
+
+function peaks(history: readonly unknown[], keys: string[], count: number) {
+  const active = new Set<string>();
+  const started: string[] = [];
+  const returned: string[] = [];
+  let peak = 0;
+  const checkpoints: number[] = [];
+  for (const item of history) {
+    assert.ok(Array.isArray(item) && item.length === 2);
+    const [event, key] = item as unknown[];
+    assert.ok(typeof key === "string");
+    switch (event) {
+      case "start":
+        active.add(key);
+        started.push(key);
+        peak = Math.max(peak, active.size);
+        break;
+      case "return":
+        assert.ok(active.delete(key));
+        returned.push(key);
+        break;
+      default:
+        assert.strictEqual(event, "check");
+        assert.ok(active.has(key));
+        checkpoints.push(active.size);
+    }
+  }
+
+  assert.deepStrictEqual(started.sort(), keys.sort());
+  assert.deepStrictEqual(returned.sort(), keys);
+  assert.deepStrictEqual(
+    { peak, checkpoints },
+    { peak: 12, checkpoints: count === 16 ? [12] : [] },
+  );
+}
+
+Then(
+  "the first {int} mixed checks each finish once with a peak of 12",
+  async function (this: ScenarioWorld, count: number) {
+    const harness = this.profileHarness();
+    const selected = BATCH.slice(0, count);
+    const removed = count === 12;
+    if (removed) {
+      await observe(
+        harness,
+        (seen) => replies(seen).length >= 3,
+        "missing responses after removal",
+      );
+    }
+
+    const activity = readAgentActivity(harness);
+    const requests = checkedChildren(activity, removed);
+    assert.deepStrictEqual(
+      requests.map((r) => [r.key, r.model]),
+      selected.filter((r) => r.agent).map(({ id }) => [id, `faux/${id}`]),
+    );
+    const prompts = await readHookModelCalls(harness);
+    assert.deepStrictEqual(
+      prompts.map((r) => [r.model, r.index, r.overflow]).sort(),
+      selected
+        .filter((r) => !r.agent)
+        .map(({ id }) => [`faux/${id}`, 0, false])
+        .sort(),
+    );
+    const keys = [...requests.map((r) => `agent:${r.agent}`), ...prompts.map((r) => r.model)];
+    peaks(this.requireTurn().logs.get(HOOK_EVENTS) ?? [], keys, count);
+  },
+);
+
+Then(
+  "the four agent replies arrive in this order:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const activity = readAgentActivity(this.profileHarness());
+    const requests = checkedChildren(activity);
+    assert.deepStrictEqual(
+      requests.map((r) => r.key),
+      ["first", "second", "third", "fourth"],
+    );
+    const rows = replies(activity).map((reply) => {
+      const call = activity.calls.find((c) => c.tag === reply.agent);
+      const message = call?.messages[0]?.[1];
+      assert.ok(call && message);
+      const payload = JSON.parse(message.slice(message.indexOf("{"))) as {
+        tool_input: { command: string };
+      };
+      return [call.key, payload.tool_input.command];
+    });
+    assert.deepStrictEqual([["rule", "command"], ...rows], table.raw());
   },
 );
