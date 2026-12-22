@@ -20,6 +20,7 @@ import {
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
 import { ownValue } from "../../../shared/own-key.ts";
+import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { redactCredentials } from "../../../shared/redact-credentials.ts";
 import { parseArgs } from "../../args.ts";
 import {
@@ -263,10 +264,42 @@ function describeMember({ row, marketplace }: ActionRow): string {
   return row.status === "skipped" ? "Skipped " + name + reason : name + " " + row.status + reason;
 }
 
-function actionNotes(items: readonly TuiPresentation[]): string[] {
-  return items.flatMap(({ presentation, text, severity }) => {
+function targetNotes(row: ResolvedRow): string[] {
+  if (row.status === "skipped") {
+    // The declaration headline already names the surviving layer.
+    return [];
+  }
+
+  const notes: string[] = row.reasons.map((reason) => {
+    if (reason === "requires pi-subagents") {
+      return "Running agents requires pi-subagents. Install pi-subagents to use them.";
+    }
+
+    return reason === "installs disabled" ? "This plugin installs disabled." : reason;
+  });
+
+  // The uninstall producer supplies a public dependent list in the first link.
+  const remedy = row.failure?.cause?.causeChain[0];
+  if (remedy && row.reasons.includes("dependents unsatisfied")) {
+    notes.push(redactShownText(remedy));
+  }
+
+  if (row.hint === "enable") {
+    notes.push("Choose Enable plugin to use its components.");
+  }
+
+  return notes;
+}
+
+function actionFacts(items: readonly TuiPresentation[]): (ActionRow | string)[] {
+  return items.flatMap<ActionRow | string>(({ presentation, text, severity }) => {
     if (presentation.kind === "cascade") {
-      return presentation.advisories ?? [];
+      const members = presentation.envelope.noOp
+        ? []
+        : presentation.marketplaces.flatMap((block) =>
+            block.plugins.map((row) => ({ marketplace: block.name, scope: block.scope, row })),
+          );
+      return [...members, ...(presentation.advisories ?? [])];
     }
 
     if (!text) {
@@ -274,6 +307,16 @@ function actionNotes(items: readonly TuiPresentation[]): string[] {
     }
 
     return [severity === "warning" ? "⚠ " + text : text];
+  });
+}
+
+function actionNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
+  return facts.flatMap((fact) => {
+    if (typeof fact === "string") {
+      return [fact];
+    }
+
+    return fact === target ? targetNotes(fact.row) : [describeMember(fact)];
   });
 }
 
@@ -303,18 +346,13 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
     return fallback;
   }
 
-  const rows = items.flatMap(({ presentation }) =>
-    presentation.kind === "cascade" && !presentation.envelope.noOp
-      ? presentation.marketplaces.flatMap((block) =>
-          block.plugins.map((row) => ({ marketplace: block.name, scope: block.scope, row })),
-        )
-      : [],
-  );
-  const target = rows.find(
-    ({ marketplace, scope, row }) =>
-      marketplace === selection.marketplace &&
-      scope === selection.scope &&
-      row.name === selection.plugin,
+  const facts = actionFacts(items);
+  const target = facts.find(
+    (fact): fact is ActionRow =>
+      typeof fact !== "string" &&
+      fact.marketplace === selection.marketplace &&
+      fact.scope === selection.scope &&
+      fact.row.name === selection.plugin,
   );
   if (!target) {
     return fallback;
@@ -324,7 +362,7 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
   if (row.status === "skipped") {
     const declaration = declarationNotice(target, selection);
     if (declaration) {
-      return { ...fallback, ...declaration, notes: actionNotes(items) };
+      return { ...fallback, ...declaration, notes: actionNotes(facts, target) };
     }
 
     return { ...fallback, text: "No change. " + text };
@@ -337,13 +375,15 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
     };
   }
 
-  if (appliedStatus[selection.action] !== row.status) {
+  const installedDisabled =
+    selection.action === "install" &&
+    row.status === "disabled" &&
+    row.reasons.includes("installs disabled");
+  if (!installedDisabled && appliedStatus[selection.action] !== row.status) {
     return fallback;
   }
 
-  const notes = rows.filter((entry) => entry !== target).map(describeMember);
-  notes.push(...actionNotes(items));
-  return { ...fallback, success: true, notes };
+  return { ...fallback, success: true, notes: actionNotes(facts, target) };
 }
 
 async function checkTarget(

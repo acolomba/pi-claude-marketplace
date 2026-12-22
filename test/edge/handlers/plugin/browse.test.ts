@@ -1119,6 +1119,179 @@ for (const [row, message] of [
   });
 }
 
+for (const [name, scope, reason, committed] of [
+  ["alpha", "project", "installs disabled", true],
+  ["other", "project", "installs disabled", false],
+  ["alpha", "user", "installs disabled", false],
+  ["alpha", "project", "not in manifest", false],
+] as const) {
+  test(`checks a disabled install of ${name} in ${scope} with reason ${reason}`, async (t) => {
+    // arrange
+    const install: SubcommandHandler = (_args, ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [
+          {
+            name: "official",
+            scope,
+            plugins: [
+              {
+                name,
+                status: "disabled",
+                reasons: [reason],
+                enableHint: true,
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      });
+      return Promise.resolve();
+    };
+
+    // act
+    const lines = await confirmWith(t, install);
+
+    // assert
+    if (committed) {
+      assert.match(
+        lines,
+        /✓ Installed alpha\. This plugin installs disabled\. Choose Enable plugin to use its components\./u,
+      );
+    } else {
+      assert.doesNotMatch(lines, /✓ Installed/u);
+    }
+
+    assert.doesNotMatch(lines, /Run \/reload/u);
+  });
+}
+
+test("keeps the reload request and member order when the target installs disabled", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    notify(ctx, run, {
+      marketplaces: [
+        {
+          name: "official",
+          scope: "project",
+          plugins: [
+            {
+              name: "lib",
+              status: "installed",
+              severity: "info",
+              needsReload: true,
+              dependencies: [],
+            },
+            {
+              name: "alpha",
+              status: "disabled",
+              reasons: ["installs disabled"],
+              severity: "info",
+              needsReload: false,
+            },
+          ],
+        },
+      ],
+      advisories: ["Check the catalog."],
+    });
+    notifyDiagnostic(ctx, run, "Warning", ["Skipped packages"]);
+    return Promise.resolve();
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+
+  // assert
+  assert.match(
+    lines,
+    /✓ Installed alpha\. lib@official installed This plugin installs disabled\. Check the catalog\. ⚠ Warning.*Skipped packages.*Run \/reload/u,
+  );
+});
+
+test("keeps companion requirements and diagnostics in capture order", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    notifyDiagnostic(ctx, run, "Before", ["Inspect the offer"]);
+    notify(ctx, run, {
+      marketplaces: [
+        {
+          name: "official",
+          scope: "project",
+          plugins: [
+            {
+              name: "alpha",
+              status: "installed",
+              severity: "warning",
+              needsReload: true,
+              dependencies: ["agents"],
+            },
+            { name: "lib", status: "skipped", reasons: ["already installed"] },
+          ],
+        },
+      ],
+      advisories: ["First advisory", "Second advisory"],
+    });
+    notifyDiagnostic(ctx, run, "After", ["Inspect the files"]);
+    return Promise.resolve();
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+
+  // assert
+  assert.match(
+    lines,
+    /✓ Installed alpha\. ⚠ Before.*Inspect the offer.*requires pi-subagents.*Install pi-subagents.*Skipped lib@official.*First advisory Second advisory ⚠ After.*Inspect the files/u,
+  );
+  assert.equal(lines.split("✓ Installed").length, 2);
+});
+
+test("names dependents once without revealing nested removal errors", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "dependents");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    uninstall: (_args, ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "project",
+            plugins: [
+              {
+                name: "alpha",
+                status: "uninstalled",
+                reasons: ["dependents unsatisfied"],
+                cause: new Error("required by lib@official", {
+                  cause: new Error("/private/token"),
+                }),
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+  browser.press(down, enter, enter, right);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(
+    rows.join(" "),
+    /✓ Uninstalled alpha\. dependents unsatisfied.*required by lib@official/u,
+  );
+  assert.doesNotMatch(rows.join(" "), /private|token|causeChain|Error:/u);
+  await browser.close();
+});
+
 test("keeps skipped dependencies, changed dependencies and diagnostics beside one success", async (t) => {
   // arrange
   const install: SubcommandHandler = (_args, ctx, run) => {
