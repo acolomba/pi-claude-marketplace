@@ -64,8 +64,18 @@ const HTTP_PORTS: HttpPorts = {
   proxyEnv: process.env,
 };
 
-const HANDLER_SPECS: Readonly<Record<RunnableHandlerType | "prompt", HandlerSpec>> = {
-  prompt: { execute: dispatchPromptHook, dedupeKey: commandDedupeKey },
+const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
+  prompt: {
+    execute: dispatchPromptHook,
+    dedupeKey: ({ resolvedSource, handlerDecl }) =>
+      JSON.stringify([
+        resolvedSource,
+        handlerDecl.type,
+        handlerDecl.prompt,
+        handlerDecl.model ?? null,
+        handlerDecl.if ?? "",
+      ]),
+  },
   command: { execute: dispatchHookExec, dedupeKey: commandDedupeKey },
   http: {
     execute: dispatchHttpHook(HTTP_PORTS),

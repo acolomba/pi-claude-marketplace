@@ -19,6 +19,9 @@ import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { makeCtx } from "../../platform/mock-pi.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+
+import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -78,6 +81,41 @@ function observeHookDebug(t: TestContext): () => string[] {
 }
 
 describe("routeHookHandler", () => {
+  test("returns the session registry's prompt denial when no executor is given", async () => {
+    // arrange
+    const { ctx, pi, answer, calls } = createPromptRegistry(piModel(false));
+    const entry = routingEntry("guard", { type: "prompt", prompt: "Check $ARGUMENTS" });
+    answer.resolve({
+      role: "assistant",
+      content: [{ type: "text", text: '{"ok":false,"reason":"denied"}' }],
+      stopReason: "stop",
+      model: "faux-1",
+      api: "faux",
+      provider: "faux",
+      timestamp: 1,
+      usage: {
+        input: 1,
+        output: 2,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 3,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    });
+
+    // act
+    const routed = await routeHookHandler(entry, toolCallEvent(), ctx, pi, createHooksRuntime());
+
+    // assert
+    assert.deepStrictEqual(routed, {
+      kind: "block",
+      reason: "denied",
+      fromStderr: true,
+      endsTurn: true,
+    });
+    assert.strictEqual(calls.length, 1);
+  });
+
   test("returns the HTTP endpoint's decision when no executor is given", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "router-http-");
@@ -136,6 +174,7 @@ describe("routeHookHandler", () => {
       const routed = await routeHookHandler(entry, event, ctx, pi, runtime, {
         command,
         http: () => assert.fail("unexpected HTTP dispatch"),
+        prompt: () => assert.fail("unexpected prompt dispatch"),
       });
 
       // assert
@@ -163,11 +202,14 @@ describe("routeHookHandler", () => {
       const executors = {
         command: recordAs("command"),
         http: recordAs("http"),
+        prompt: recordAs("prompt"),
       } satisfies Record<RunnableHandlerType, HandlerExecutor>;
-      const entry = routingEntry(
-        "typed-plugin",
-        type === "command" ? { type, command: "guard" } : { type, url: "http://127.0.0.1/" },
-      );
+      const declarations = {
+        command: { type: "command", command: "guard" },
+        http: { type: "http", url: "http://127.0.0.1/" },
+        prompt: { type: "prompt", prompt: "Check" },
+      };
+      const entry = routingEntry("typed-plugin", declarations[type]);
 
       // act
       await routeHookHandler(
@@ -187,7 +229,7 @@ describe("routeHookHandler", () => {
   test("HTYP-01: runs no executor for a hook of a type it cannot run and logs the type", async (t) => {
     // arrange
     const readDiagnostics = observeHookDebug(t);
-    const entry = routingEntry("prompt-plugin", { type: "prompt", prompt: "Is this safe?" });
+    const entry = routingEntry("tool-plugin", { type: "mcp_tool", server: "tools", tool: "check" });
     const ctx = mock<ExtensionContext>({ name: "ctx" });
     const command = t.mock.fn<HandlerExecutor>(() => Promise.resolve({ kind: "noop" }));
 
@@ -198,13 +240,17 @@ describe("routeHookHandler", () => {
       ctx,
       undefined,
       createHooksRuntime(),
-      { command, http: () => assert.fail("unexpected HTTP dispatch") },
+      {
+        command,
+        http: () => assert.fail("unexpected HTTP dispatch"),
+        prompt: () => assert.fail("unexpected prompt dispatch"),
+      },
     );
 
     // assert
     assert.deepStrictEqual(routed, { kind: "noop" });
     assert.deepStrictEqual(readDiagnostics(), [
-      '[hooks] routeHookHandler: no executor for handler type "prompt" on prompt-plugin/PreToolUse; skipping',
+      '[hooks] routeHookHandler: no executor for handler type "mcp_tool" on tool-plugin/PreToolUse; skipping',
     ]);
     assert.strictEqual(command.mock.callCount(), 0);
     verify(ctx);
@@ -237,6 +283,38 @@ describe("routeHookHandler", () => {
 });
 
 describe("hookDedupeKey", () => {
+  for (const { plugin, fields, key } of [
+    { plugin: "demo", fields: {}, key: '["/plugins/demo","prompt","Check",null,""]' },
+    {
+      plugin: "demo",
+      fields: { timeout: 1, continueOnBlock: true },
+      key: '["/plugins/demo","prompt","Check",null,""]',
+    },
+    { plugin: "other", fields: {}, key: '["/plugins/other","prompt","Check",null,""]' },
+    { plugin: "demo", fields: { prompt: "Ask" }, key: '["/plugins/demo","prompt","Ask",null,""]' },
+    {
+      plugin: "demo",
+      fields: { model: "faux/guard" },
+      key: '["/plugins/demo","prompt","Check","faux/guard",""]',
+    },
+    {
+      plugin: "demo",
+      fields: { if: "Bash(ls)" },
+      key: '["/plugins/demo","prompt","Check",null,"Bash(ls)"]',
+    },
+  ]) {
+    test(`keys the prompt of ${plugin} with ${JSON.stringify(fields)} by root, rule, model and condition`, () => {
+      // arrange
+      const entry = routingEntry(plugin, { type: "prompt", prompt: "Check", ...fields });
+
+      // act
+      const dedupeKey = hookDedupeKey(entry);
+
+      // assert
+      assert.strictEqual(dedupeKey, key);
+    });
+  }
+
   for (const { fields, key } of [
     { fields: {}, key: '["/plugins/demo","http","http://LOCALHOST:80/guard?q=%41",""]' },
     {
@@ -313,12 +391,12 @@ describe("hookDedupeKey", () => {
 
   test("HTYP-01: keys a hook of a type with no executor by its type, apart from command hooks", () => {
     // arrange
-    const entry = routingEntry("demo", { type: "prompt", prompt: "Is this safe?" });
+    const entry = routingEntry("demo", { type: "mcp_tool", server: "tools", tool: "check" });
 
     // act
     const dedupeKey = hookDedupeKey(entry);
 
     // assert
-    assert.strictEqual(dedupeKey, '["/plugins/demo","prompt","bash",null,null,""]');
+    assert.strictEqual(dedupeKey, '["/plugins/demo","mcp_tool","bash",null,null,""]');
   });
 });
