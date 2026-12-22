@@ -320,6 +320,7 @@ async function terminal(root, options, run) {
     variables: {
       TERM: "xterm-256color",
       COLORTERM: "truecolor",
+      ...(options.unstyled && { FORCE_COLOR: "0" }),
       ...(options.noColor && { NO_COLOR: "1" }),
     },
     columns: options.columns,

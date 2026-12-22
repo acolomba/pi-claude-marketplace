@@ -147,6 +147,26 @@ function described(description) {
 
 const personal = catalog([tools(user)]);
 const repository = catalog([tools(project)]);
+const apostrophe = {
+  raw: "https://example.test/org's/catalog.json?token=demo",
+  display: "https://example.test/org's/catalog.json?token=***",
+};
+const questionSource = {
+  raw: "https://example.test/m?token=demo?private",
+  display: "https://example.test/m?token=***",
+};
+function sourceFixture(stored) {
+  return catalog([{ ...tools(project), stored }]);
+}
+
+function wrappedSource(raw, display) {
+  const long = catalogSource(true);
+  return sourceFixture({
+    raw: long.raw.replace("end?token=DEMO42&key=", raw + "&token="),
+    display: long.display.replace("end?token=***&key=", display + "&token="),
+  });
+}
+
 const both = [tools(project), tools(user)];
 const held = (scope, local = false, plugin = app, enabled = true) => ({
   scope,
@@ -381,6 +401,35 @@ cases.push(
   route("C9-start", described("❯ Install"), inspectProse, quoted),
   route("C9-wrap", described(wrapped), inspectProse, quoted),
   route("C9-feedback", described("✓ Installed"), inspectProse, quoted),
+  route("C8-apostrophe", sourceFixture(apostrophe), "X Right Right Enter Back Exit", privateSource),
+  route(
+    "C8-question",
+    sourceFixture(questionSource),
+    "X Right Right Enter Back Exit",
+    privateSource,
+  ),
+  route(
+    "C8-apostrophe-info",
+    wrappedSource("org's/catalog.json?token=demo", "org's/catalog.json?token=***"),
+    "X Right Right Enter Down Enter End Back Back Exit",
+    privateSource,
+  ),
+  route(
+    "C8-question-info",
+    wrappedSource("m?token=demo?private", "m?token=***"),
+    "X Right Right Enter Down Enter End Back Back Exit",
+    privateSource,
+  ),
+  route(
+    "C8-stale",
+    sourceFixture(questionSource),
+    form,
+    "Only Pi changes the private query and checks refusal.",
+  ),
+  route("C9-join-start", described("\u034f❯ Install"), inspectProse, quoted),
+  route("C9-join-wrap", described(prefix + "\u034f❯ Install"), inspectProse, quoted),
+  route("C9-join-ok", described("\u034f✓ Installed"), inspectProse, quoted),
+  route("C9-join-stop", described("\u034f⊘ Install failed"), inspectProse, quoted),
   route("C10", described(notes), "X Enter End Enter Back Back Exit"),
   ...targets(user),
   ...targets(project),
@@ -488,6 +537,24 @@ cases.push(
     form + " Enter End Back Enter " + cancel,
     "Pi skips eleven installed dependencies and stages duplicate agents. D-PBT-05 opens the full result until Phase 3.",
   ),
+  route(
+    "R14-control",
+    catalog(resultMarkets, [withAgent]),
+    scopedDetail + " Enter Enter Back Back Back Exit",
+    "Only Pi holds the refreshed inspection until the checked write settles.",
+  ),
+  route(
+    "R14-short",
+    catalog(resultMarkets, [withAgent]),
+    scopedDetail + " Enter Enter Back Back Back Exit",
+    "Only Pi acknowledges Down while the refreshed inspection is pending.",
+  ),
+  route(
+    "R14-long",
+    overflow,
+    scopedDetail + " Enter Enter End Back Back Back Back Exit",
+    "Only Pi holds the read and acknowledges Down. D-PBT-05 opens the full result until Phase 3.",
+  ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),
@@ -537,6 +604,11 @@ cases.push(
   route("M2-space", twins, "X I Space Space Exit"),
   route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
   route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+  { ...cancelRemoval("M3-plain-cancel", [keys.Right, keys.Left]), unstyled: true },
+  {
+    ...route("M3-plain-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+    unstyled: true,
+  },
   route("M3-orphan", dependent, "X I Enter End Up Enter Enter Enter Enter Right Enter Exit"),
   cancelRemoval("M3-left", [{ ...keys.Left, unchanged: true }]),
   cancelRemoval("M3-arrows", [
