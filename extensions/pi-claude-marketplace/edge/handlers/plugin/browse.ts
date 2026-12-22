@@ -120,7 +120,7 @@ async function readScope(
           version: row.version,
           description: row.description,
           installed: Object.hasOwn(record.plugins, row.name),
-          layer: pluginLayer(layers, row.name + "@" + name),
+          ...pluginLayer(layers, row.name + "@" + name),
         })),
       };
       identities.set(entry, identity);
@@ -131,11 +131,15 @@ async function readScope(
 
 function pluginLayer({ current, other }: Layers, key: string) {
   const base = ownValue(current.plugins, key) !== undefined;
-  if (ownValue(other.plugins, key) !== undefined) {
-    return base ? "both" : "local";
+  const local = ownValue(other.plugins, key);
+  if (local !== undefined) {
+    return {
+      layer: base ? "both" : "local",
+      toggleLocal: !base || (Object.hasOwn(local, "enabled") && local.enabled !== undefined),
+    } as const;
   }
 
-  return base ? "base" : "none";
+  return { layer: base ? "base" : "none", toggleLocal: false } as const;
 }
 
 /**
@@ -220,7 +224,26 @@ interface ActionRow {
   readonly row: ResolvedRow;
 }
 
-function declarationNotice({ row, scope }: ActionRow): string | undefined {
+function declarationNotice({ row, scope }: ActionRow, selection: PickerResult) {
+  if (selection.action === "uninstall") {
+    const reason = selection.local
+      ? "still installed in base layer"
+      : "still installed in local layer";
+    if (!row.reasons.includes(reason)) {
+      return undefined;
+    }
+
+    const layer = selection.local ? "Base" : "Local";
+    return {
+      declaration: "removed",
+      text: `${row.name} stays installed: uninstall it from ${layer} too.`,
+    } as const;
+  }
+
+  if (selection.action !== "install") {
+    return undefined;
+  }
+
   const base = row.reasons.includes("already installed in base layer");
   if (!base && !row.reasons.includes("already installed in local layer")) {
     return undefined;
@@ -228,7 +251,10 @@ function declarationNotice({ row, scope }: ActionRow): string | undefined {
 
   const added = base ? "Local" : "Base";
   const existing = base ? "Base" : "Local";
-  return `Added the ${added} declaration for ${row.name} [${scope}], already installed in ${existing}.`;
+  return {
+    declaration: "added",
+    text: `Added the ${added} declaration for ${row.name} [${scope}], already installed in ${existing}.`,
+  } as const;
 }
 
 function describeMember({ row, marketplace }: ActionRow): string {
@@ -296,9 +322,9 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
 
   const { row } = target;
   if (row.status === "skipped") {
-    const declaration = declarationNotice(target);
+    const declaration = declarationNotice(target, selection);
     if (declaration) {
-      return { ...fallback, text: declaration, notes: actionNotes(items), declaration: true };
+      return { ...fallback, ...declaration, notes: actionNotes(items) };
     }
 
     return { ...fallback, text: "No change. " + text };

@@ -162,6 +162,17 @@ function removalFixture(layers) {
 }
 
 const layered = removalFixture(["base", "local"]);
+function layeredApp(local) {
+  const fixture = removalFixture(["base", "local"]);
+  const [record] = fixture.installations;
+  record.enabledLayers = local === undefined ? { base: true } : { base: true, local };
+  record.enabled = local ?? true;
+  return fixture;
+}
+
+const toggleForm = "X I Enter Enter Back Enter End Enter Back Exit";
+const removal = "X I Enter End Up Enter ";
+const confirmed = "End Enter Right Enter Back Exit";
 const retain = "X I Enter End Up Enter Down Enter";
 const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
@@ -457,6 +468,14 @@ cases.push(
   cancelRemoval("M4-cancel", [{ ...keys.Left, unchanged: true }], layered, retain),
   route("M4-retain", layered, retain, race),
   route("M4-delete", removalFixture(["base"]), "X I Enter End Up Enter Enter", race),
+  route("M5-space-true", layeredApp(true), "X I Space Exit"),
+  route("M5-space-false", layeredApp(false), "X I Space Exit"),
+  route("M5-space-absent", layeredApp(), "X I Space Exit"),
+  route("M5-form-true", layeredApp(true), toggleForm),
+  route("M5-form-false", layeredApp(false), toggleForm),
+  route("M5-form-absent", layeredApp(), toggleForm),
+  route("M6-base", layeredApp(true), removal + confirmed),
+  route("M6-local", layeredApp(true), removal + "Right " + confirmed),
 );
 
 const viewports = [
@@ -982,6 +1001,112 @@ const branches = [
     "uninstall",
     "Uninstall stops when another session adds a retaining layer",
     [["M4-delete", [], 41, "write on cancel"]],
+  ],
+  [
+    "installed",
+    "Space changes the configuration that controls the plugin",
+    [
+      [
+        "M5-space-true",
+        [
+          "true",
+          "enable",
+          "true",
+          "Disable",
+          "Local",
+          "false",
+          "● app (installed)",
+          "◍ app (disabled)",
+        ],
+        21,
+        "wrong plugin key",
+      ],
+      [
+        "M5-space-false",
+        [
+          "false",
+          "disable",
+          "false",
+          "Enable",
+          "Local",
+          "true",
+          "◍ app (disabled)",
+          "● app (installed)",
+        ],
+        22,
+        "disabled",
+      ],
+      [
+        "M5-space-absent",
+        ["", "enable", "true", "Disable", "Base", "false", "● app (installed)", "◍ app (disabled)"],
+        21,
+        "wrote other layer",
+      ],
+    ],
+  ],
+  [
+    "installed",
+    "The toggle form starts on the controlling configuration",
+    [
+      [
+        "M5-form-true",
+        [
+          "true",
+          "enable",
+          "true",
+          "Disable",
+          "Local",
+          "false",
+          "( ) Base  (x) Local",
+          "◍ disabled",
+          "Enable",
+        ],
+        18,
+        "wrong configuration",
+      ],
+      [
+        "M5-form-false",
+        [
+          "false",
+          "disable",
+          "false",
+          "Enable",
+          "Local",
+          "true",
+          "( ) Base  (x) Local",
+          "● installed",
+          "Disable",
+        ],
+        23,
+        "wrong plugin key",
+      ],
+      [
+        "M5-form-absent",
+        [
+          "",
+          "enable",
+          "true",
+          "Disable",
+          "Base",
+          "false",
+          "(x) Base  ( ) Local",
+          "◍ disabled",
+          "Enable",
+        ],
+        18,
+        "wrong configuration",
+      ],
+    ],
+  ],
+  [
+    "uninstall",
+    "Removing Base keeps the Local installation",
+    [["M6-base", [], 25, "false no change"]],
+  ],
+  [
+    "uninstall",
+    "Removing Local keeps the Base installation",
+    [["M6-local", [], 25, "missing retention warning"]],
   ],
 ];
 

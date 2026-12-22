@@ -43,6 +43,7 @@ export interface PluginEntry {
   readonly marketplace: string;
   readonly scope: Scope;
   readonly layer: keyof typeof layerLabels;
+  readonly toggleLocal: boolean;
   readonly version: string | undefined;
   readonly description: string | undefined;
   readonly status: keyof typeof marks;
@@ -64,7 +65,7 @@ export interface BrowserResult {
   readonly success: boolean;
   readonly reload: boolean;
   readonly notes?: readonly string[];
-  readonly declaration?: boolean;
+  readonly declaration?: "added" | "removed";
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -218,6 +219,14 @@ function offer(p: PluginEntry): boolean {
 
 function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
+}
+
+function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
+  if (operation === "enable" || operation === "disable") {
+    return plugin.toggleLocal;
+  }
+
+  return operation === "uninstall" && plugin.layer === "local";
 }
 
 function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
@@ -483,7 +492,7 @@ export class PluginBrowser {
           scopes,
           operation,
           detail,
-          local: operation !== "install" && detail.plugin.layer === "local",
+          local: initialLocal(detail.plugin, operation),
         };
         if (operation === "install") {
           this.inspectOffer(form);
@@ -631,6 +640,15 @@ export class PluginBrowser {
       }
     });
   }
+  private resultTarget({ detail, operation, scope, local }: Form): string {
+    if (detail.plugin.layer === "both" && (operation === "disable" || operation === "enable")) {
+      return local ? " in Local" : " in Base";
+    }
+
+    const other = this.find(detail.plugin, scope === "project" ? "user" : "project");
+    const preposition = operation === "uninstall" ? " from " : " in ";
+    return other?.installed ? preposition + caption(scope) + " scope" : "";
+  }
   private async mutate(selection: PickerResult, form: Form): Promise<void> {
     const { operation, detail } = form;
     const check =
@@ -654,18 +672,15 @@ export class PluginBrowser {
     }
 
     this.reload ||= result.reload;
-    const other = this.find(detail.plugin, selection.scope === "project" ? "user" : "project");
-    const preposition = operation === "uninstall" ? " from " : " in ";
-    const where = other?.installed ? preposition + caption(selection.scope) + " scope" : "";
-    const prefix = result.declaration ? "✓ " : "⊘ ";
+    const prefix = result.declaration === "added" ? "✓ " : "⊘ ";
     const summary = result.success
-      ? "✓ " + past[operation] + " " + clean(selection.plugin) + where + "."
+      ? "✓ " + past[operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
       : prefix + clean(result.text);
     this.notice = [summary, ...(result.notes ?? []).map(clean)].join(" ");
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
-        this.reconcile(markets, selection, result.success, detail);
+        this.reconcile(markets, selection, result, detail);
       }
     } catch {
       if (!this.isOpen()) {
@@ -684,13 +699,13 @@ export class PluginBrowser {
   private reconcile(
     markets: readonly MarketplaceEntry[],
     selection: PickerResult,
-    success: boolean,
+    result: BrowserResult,
     inspected: Detail,
   ): void {
-    const original =
+    const previous =
       this.page.kind === "detail"
-        ? this.page
-        : this.stack.find((entry) => entry.page.kind === "detail")?.page;
+        ? this.position
+        : this.stack.find((entry) => entry.page.kind === "detail");
     const root = at(this.stack, 0);
     const before = currentRows(this.markets, this.tab === 1)[root.cursor];
     this.items = [];
@@ -705,10 +720,11 @@ export class PluginBrowser {
       root.cursor = index;
     }
 
-    if (original?.kind !== "detail") {
+    if (previous?.page.kind !== "detail") {
       return;
     }
 
+    const original = previous.page;
     const p = original.plugin;
     const current = this.find(p, p.installed ? p.scope : selection.scope);
     if (!current || (selection.action === "uninstall" && !current.installed)) {
@@ -716,9 +732,12 @@ export class PluginBrowser {
     }
 
     const detail = { ...(p.installed ? original : inspected), plugin: current };
+    const cursor = result.declaration === "removed" ? previous.cursor : 0;
     this.push(
       detail,
-      success && selection.action === "install" ? this.detailItems(detail).length - 1 : 0,
+      result.success && selection.action === "install"
+        ? this.detailItems(detail).length - 1
+        : cursor,
     );
   }
   private undersized(): boolean {
@@ -787,7 +806,7 @@ export class PluginBrowser {
         operation: p.status === "disabled" ? "enable" : "disable",
         scope: p.scope,
         scopes: [p.scope],
-        local: p.layer === "local",
+        local: p.toggleLocal,
       });
     });
   }

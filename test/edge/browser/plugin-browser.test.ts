@@ -36,6 +36,7 @@ function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
     installed: false,
     scope: "project",
     layer: "none",
+    toggleLocal: false,
     ...overrides,
   };
 }
@@ -367,6 +368,7 @@ for (const action of ["enable", "disable"] as const) {
     const p = installed({
       status: action === "enable" ? "disabled" : "installed",
       layer: "local",
+      toggleLocal: true,
     });
     const view = setup([market([p])]);
     // act
@@ -942,7 +944,7 @@ test("reports a declaration change without suggesting activation", async () => {
           ? outcome()
           : outcome({
               success: false,
-              declaration: true,
+              declaration: "added",
               reload: false,
               text: "Added the Local declaration.",
             }),
@@ -984,6 +986,78 @@ for (const fails of [true, false]) {
     },
   );
 }
+
+for (const [toggleLocal, layer, radio] of [
+  [true, "Local", "( ) Base  (x) Local"],
+  [false, "Base", "(x) Base  ( ) Local"],
+] as const) {
+  test("Space and the form both target " + layer + " for the focused scope", async () => {
+    // arrange
+    const project = installed({ layer: "both", toggleLocal });
+    const user = installed({ scope: "user", layer: "both", toggleLocal: !toggleLocal });
+    const view = setup([market([user], { scope: "user" }), market([project])]);
+    const selection = {
+      action: "disable",
+      marketplace: "tools",
+      plugin: "fmt",
+      scope: "project",
+      local: toggleLocal,
+    };
+
+    // act
+    const feedback = await view.press(right, " ");
+    const form = await view.press(enter, enter);
+    const changed = await view.press(right, end, enter);
+
+    // assert
+    assert.ok(feedback.includes("✓ Disabled fmt in " + layer + "."), feedback);
+    assert.ok(form.includes("❯ Configuration: " + radio), form);
+    assert.ok(
+      changed.includes("✓ Disabled fmt in " + (toggleLocal ? "Base" : "Local") + "."),
+      changed,
+    );
+    assert.deepStrictEqual(
+      view.calls.filter((c) => c.action !== "info"),
+      [selection, { ...selection, local: !toggleLocal }],
+    );
+  });
+}
+
+test("a retained removal keeps focus and an earlier reload reminder", async () => {
+  // arrange
+  const both = installed({ layer: "both", toggleLocal: true });
+  const view = setup([market([both])], {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "uninstall"
+          ? outcome({
+              success: false,
+              declaration: "removed",
+              reload: false,
+              text: "fmt stays installed: uninstall it from Local too.",
+            })
+          : outcome(),
+      ),
+    refresh: () =>
+      Promise.resolve([
+        market([
+          view.calls.at(-1)?.action === "uninstall"
+            ? installed({ layer: "local", toggleLocal: true })
+            : both,
+        ]),
+      ]),
+  });
+  await view.press(right, " ", enter, down, enter, down, enter, right);
+
+  // act
+  const detail = await view.press(enter);
+
+  // assert
+  assert.match(
+    detail,
+    /Scope: +project \(Local\)[\s\S]*❯ Uninstall[\s\S]*⊘ fmt stays installed: uninstall it from Local too\.[\s\S]*Run \/reload after closing\./u,
+  );
+});
 
 test("selects the Local declaration when both configurations declare an installation", async () => {
   // arrange

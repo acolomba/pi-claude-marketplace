@@ -298,3 +298,134 @@ Feature: Plugin TUI installed
       | app@tools | 1.0.0 | true |
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario Outline: Space changes the configuration that controls the plugin
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the staged project app skill is remembered
+    Given the user has run "/claude:plugin <prepare> app@tools --scope project --local"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | later  | false   |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | <local> |
+      | tools       | other  | true    |
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | <active> |
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ <before>  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user starts tracing the confirmation
+    When the user presses "Space" in the plugin browser
+    Then only the project "<layer>" declaration of "app@tools" changes to <enabled>
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled   |
+      | app@tools | 1.0.0   | <enabled> |
+    Then the plugin browser shows these rows:
+      """
+      ❯ <after>  @tools  [project]
+      ✓ <action>d app in <layer>.
+      1\u20131 of 1   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+    Examples:
+      | local | prepare | active | action  | layer | enabled | before            | after             |
+      | true  | enable  | true   | Disable | Local | false   | ● app (installed) | ◍ app (disabled)  |
+      | false | disable | false  | Enable  | Local | true    | ◍ app (disabled)  | ● app (installed) |
+      |       | enable  | true   | Disable | Base  | false   | ● app (installed) | ◍ app (disabled)  |
+
+  Scenario Outline: The toggle form starts on the controlling configuration
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the staged project app skill is remembered
+    Given the user has run "/claude:plugin <prepare> app@tools --scope project --local"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | later  | false   |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | <local> |
+      | tools       | other  | true    |
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Keep me"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | <active> |
+    When the user presses "Right Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ <action> · app
+      Scope: Project (this repository)
+      ❯ Configuration: <choice>
+      <action>
+      """
+    When the user presses "Escape" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    When the user starts tracing the confirmation
+    When the user presses "Enter End Enter" in the plugin browser
+    Then only the project "<layer>" declaration of "app@tools" changes to <enabled>
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled   |
+      | app@tools | 1.0.0   | <enabled> |
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       <status>
+      Marketplace:  tools
+      Scope:        project (Base, Local)
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ <next> plugin
+      Uninstall
+      Info
+      ✓ <action>d app in <layer>.
+      Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text    |
+      | notes.txt | Keep me |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+    Examples:
+      | local | prepare | active | action  | layer | enabled | choice               | status      | next    |
+      | true  | enable  | true   | Disable | Local | false   | ( ) Base  (x) Local  | ◍ disabled  | Enable  |
+      | false | disable | false  | Enable  | Local | true    | ( ) Base  (x) Local  | ● installed | Disable |
+      |       | enable  | true   | Disable | Base  | false   | (x) Base  ( ) Local  | ◍ disabled  | Enable  |

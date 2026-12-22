@@ -32,6 +32,7 @@ interface PickerWorld extends ScenarioWorld {
   server?: boolean;
   checkInstall?: () => Promise<void>;
   saved?: Awaited<ReturnType<typeof savedFiles>>;
+  installedSkill?: string;
   releaseRead?: () => Promise<void>;
   repair?: () => Promise<void>;
   previousInvocationId?: string;
@@ -119,6 +120,17 @@ When("the user repairs the unreadable configuration", async function (this: Pick
   await this.repair();
 });
 
+Given("the staged project app skill is remembered", async function (this: PickerWorld) {
+  this.installedSkill = await readFile(
+    path.join(
+      this.scopeRoot("project"),
+      "pi-claude-marketplace/resources/skills/app-skill/SKILL.md",
+    ),
+    "utf8",
+  );
+  assert.match(this.installedSkill, /name: app-skill/u);
+});
+
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable(
     "NODE_OPTIONS",
@@ -139,6 +151,10 @@ When(
     await openPickerInTerminal(this, command, columns);
   },
 );
+
+When("the user starts tracing the confirmation", function (this: PickerWorld) {
+  this.confirmation = { start: traceTime(), end: Infinity };
+});
 
 When(
   "the user presses {string} in the plugin browser",
@@ -410,6 +426,49 @@ Then(
   async function (this: PickerWorld) {
     assert.ok(this.saved);
     assert.deepStrictEqual(await savedFiles((await this.oneShotPiLaunch()).sandbox), this.saved);
+  },
+);
+
+Then(
+  "only the project {string} declaration of {string} changes to {word}",
+  async function (this: PickerWorld, layer: string, id: string, change: string) {
+    assert.ok(this.confirmation);
+    this.confirmation = { start: this.confirmation.start, end: traceTime() };
+    assert.ok(this.saved);
+    assert.ok(layer === "Base" || layer === "Local");
+    assert.ok(change === "true" || change === "false" || change === "removed");
+    const { sandbox } = await this.oneShotPiLaunch();
+    const actual = await savedFiles(sandbox);
+    const expected = structuredClone(this.saved);
+    const file = layer === "Base" ? "claude-plugins.json" : "claude-plugins.local.json";
+    const original = expected.project.get(file);
+    const written = actual.project.get(file);
+    assert.ok(original && written);
+    const config = JSON.parse(original) as { plugins: Record<string, object> };
+    assert.ok(Object.hasOwn(config.plugins, id));
+    if (change === "removed") {
+      assert.ok(Reflect.deleteProperty(config.plugins, id));
+    } else {
+      config.plugins[id] = { enabled: change === "true" };
+      // The installation record is checked separately, including the effective value.
+      for (const files of [actual.project, expected.project]) {
+        assert.ok(files.delete("pi-claude-marketplace/state.json"));
+      }
+
+      const skill = "pi-claude-marketplace/resources/skills/app-skill/SKILL.md";
+      if (change === "true") {
+        assert.ok(!expected.project.has(skill));
+        assert.ok(this.installedSkill);
+        expected.project.set(skill, this.installedSkill);
+      } else {
+        assert.ok(expected.project.delete(skill));
+      }
+    }
+
+    assert.deepStrictEqual(JSON.parse(written), config);
+    actual.project.delete(file);
+    expected.project.delete(file);
+    assert.deepStrictEqual(actual, expected);
   },
 );
 

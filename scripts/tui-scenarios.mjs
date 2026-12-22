@@ -125,6 +125,32 @@ function readMarketplace(fixture, offers, name, step) {
   }
 }
 
+function readEnabledLayers(fixture, step) {
+  const config = /^a config in scope project and layer (base|local), with these plugins:$/u.exec(
+    step.text,
+  );
+  if (!config || fixture.installations.length === 0) {
+    return;
+  }
+
+  const [record] = fixture.installations;
+  assert.equal(fixture.installations.length, 1);
+  assert.deepEqual(record.layers, ["base", "local"]);
+  const [app, sibling] = table(step);
+  const base = config[1] === "base";
+  assert.deepEqual(sibling, {
+    marketplace: "tools",
+    plugin: base ? "later" : "other",
+    enabled: base ? "false" : "true",
+  });
+  assert.equal(app.plugin + "@" + app.marketplace, record.name + "@" + record.market);
+  assert.match(app.enabled, base ? /^true$/ : /^(true|false)?$/);
+  record.enabledLayers ??= {};
+  if (app.enabled !== "") {
+    record.enabledLayers[config[1]] = app.enabled === "true";
+  }
+}
+
 function fixtureFor(steps) {
   const fixture = {
     markets: [],
@@ -139,6 +165,7 @@ function fixtureFor(steps) {
     const [, name] = text.match(/^the marketplace "([^"]+)"/) ?? [];
     readOffer(offers, name, step);
     readMarketplace(fixture, offers, name, step);
+    readEnabledLayers(fixture, step);
     const command =
       /^the user has run "\/claude:plugin (install|disable) (\S+)@(\S+) --scope (user|project)(.*?)"$/.exec(
         text,
@@ -487,6 +514,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
   try {
     seed(app, fixture);
     app.render();
+    const layered = fixture.installations[0]?.enabledLayers;
     const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
     const before = structuredClone([app.installations, app.declarations]);
     let checked = 0;
@@ -525,6 +553,8 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
         checked++;
       } else if (text === "the plugin picker is closed without a duplicate notice") {
         assert.ok(closed);
+      } else if (layered) {
+        checkLayerChange(app, text, argument, before);
       } else if (cancellation) {
         checkCancellation(app, text, argument, before);
       } else if (fixture.installations.some((p) => p.autoInstalled)) {
@@ -555,12 +585,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 53, "missing shared example");
+    assert.equal(selected.length, 61, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
@@ -641,6 +671,43 @@ function pressKeys(app, sequence, isClosed) {
         }
       }
     }
+  }
+}
+
+function checkLayerChange(app, text, argument, before) {
+  const change =
+    /^only the project "(Base|Local)" declaration of "app@tools" changes to (true|false|removed)$/u.exec(
+      text,
+    );
+  if (change) {
+    const layer = change[1].toLowerCase();
+    const id = "app@tools:project";
+    const expected = { ...before[0].get(id).enabledLayers };
+    const removed = change[2] === "removed";
+    if (removed) {
+      assert.ok(Reflect.deleteProperty(expected, layer));
+    } else {
+      expected[layer] = change[2] === "true";
+    }
+
+    for (const records of [app.installations, app.declarations]) {
+      const record = records.get(id);
+      assert.deepEqual(
+        record.layers,
+        ["base", "local"].filter((key) => !removed || key !== layer),
+      );
+      assert.deepEqual(record.enabledLayers, expected);
+      assert.equal(record.enabled, removed || change[2] === "true");
+    }
+  } else if (
+    ![
+      "the user starts tracing the confirmation",
+      "the user quits pi after browsing",
+      "the plugin picker attempts to lock the project scope 1 time during confirmation",
+      'the staged project skill of "app" is unchanged',
+    ].includes(text)
+  ) {
+    checkCancellation(app, text, argument, before);
   }
 }
 

@@ -733,6 +733,43 @@ for (const both of [false, true]) {
   );
 }
 
+for (const [local, choice] of [
+  [{ enabled: true }, "( ) Base  (x) Local"],
+  [{ enabled: false }, "( ) Base  (x) Local"],
+  [{}, "(x) Base  ( ) Local"],
+] as const) {
+  test(
+    "selects the controlling project declaration for Local " + JSON.stringify(local),
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "toggle");
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+      const project = locationsFor("project", cwd);
+      const user = locationsFor("user", cwd);
+      const config = (entry: object) => JSON.stringify({ plugins: { "alpha@official": entry } });
+      await mkdir(user.extensionRoot, { recursive: true });
+      await writeFile(user.localConfigJsonPath, config({ enabled: true }));
+      await writeFile(project.baseConfigJsonPath, config({ enabled: true }));
+      await writeFile(project.localConfigJsonPath, config(local));
+      const browser = await mount(cwd, { pluginInfo: inspect });
+      browser.press(right);
+      await browser.choose();
+
+      // act
+      const rows = await browser.choose();
+
+      // assert
+      assert.deepStrictEqual(rows, [
+        "‹ Disable · alpha",
+        "Scope: Project (this repository)",
+        "❯ Configuration: " + choice,
+        "Disable",
+      ]);
+      await browser.close();
+    },
+  );
+}
+
 test("identifies a marketplace declared in both layers independently of its plugins", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "market-layers");
@@ -809,6 +846,97 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     await browser.close();
   });
 }
+
+for (const [keys, reason, notice] of [
+  [[], "still installed in local layer", "⊘ alpha stays installed: uninstall it from Local too."],
+  [
+    [right],
+    "still installed in base layer",
+    "⊘ alpha stays installed: uninstall it from Base too.",
+  ],
+  [[], "still installed in base layer", "⊘ No change."],
+  [[], "already installed in base layer", "⊘ No change."],
+] as const) {
+  test(
+    "checks the confirmed removal against " + reason + (keys.length ? " from Local" : " from Base"),
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "retain");
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+      const paths = locationsFor("project", cwd);
+      const config = JSON.stringify({ plugins: { "alpha@official": {} } });
+      await writeFile(paths.baseConfigJsonPath, config);
+      await writeFile(paths.localConfigJsonPath, config);
+      const browser = await mount(cwd, {
+        pluginInfo: inspect,
+        uninstall: (_args, ctx, run) => {
+          notify(ctx, run, {
+            marketplaces: [
+              {
+                name: "official",
+                scope: "project",
+                plugins: [
+                  {
+                    name: "alpha",
+                    status: "skipped",
+                    reasons: [reason],
+                    severity: "warning",
+                    needsReload: false,
+                  },
+                ],
+              },
+            ],
+          });
+          return Promise.resolve();
+        },
+      });
+      browser.press(right);
+      await browser.choose();
+      browser.press(down, enter, ...keys, down, enter, right);
+
+      // act
+      const rows = await browser.choose();
+
+      // assert
+      assert.ok(rows.join(" ").includes(notice), rows.join("\n"));
+      assert.doesNotMatch(rows.join(" "), /reload|✓/u);
+      await browser.close();
+    },
+  );
+}
+
+test("a skipped disable cannot claim a declaration was added", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "skip-disable");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    disable: (_args, ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "project",
+            plugins: [
+              { name: "alpha", status: "skipped", reasons: ["already installed in base layer"] },
+            ],
+          },
+        ],
+      });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(rows.join(" "), /⊘ No change\./u);
+  assert.doesNotMatch(rows.join(" "), /Added|reload/u);
+  await browser.close();
+});
 
 test("keeps command ownership of a failed install after dismissal", async (t) => {
   // arrange
