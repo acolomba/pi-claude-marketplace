@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SessionManager } from "@earendil-works/pi-coding-agent";
-
 import { dispatchPromptHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -10,14 +8,12 @@ import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/br
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
-import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
+import { createPromptRegistry } from "./prompt-registry.ts";
+
 import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
-import type {
-  AssistantMessage,
-  ExtensionContext,
-} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AssistantMessage } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const EVENT = {
   type: "tool_call",
@@ -61,39 +57,16 @@ function reply(text: string, overrides: Partial<AssistantMessage> = {}): Assista
   };
 }
 
-type Call = Parameters<ExtensionContext["modelRegistry"]["streamSimple"]>;
-
-function setup(model = piModel(true)) {
-  let resolve!: (message: AssistantMessage) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<AssistantMessage>((accept, fail) => {
-    resolve = accept;
-    reject = fail;
-  });
-  const answer = { resolve, reject, promise };
-  const calls: Call[] = [];
-  const registry = {
-    getAvailable: () => [model],
-    getAll: () => [model],
-    streamSimple(...args: Call) {
-      calls.push(args);
-      return { result: () => answer.promise };
-    },
-  };
-  const ctx: ExtensionContext = {
-    ...makeCtx("/project").ctx,
-    sessionManager: SessionManager.inMemory("/project", { id: "session" }),
-    model,
-    // Pi owns the private registry state. Only the snapshot and stream are available here.
-    modelRegistry: registry as unknown as ExtensionContext["modelRegistry"],
-  };
+function setup(model = piModel(true), all = [model], available = all) {
+  const registry = createPromptRegistry(model, all, available);
+  const { ctx, pi } = registry;
   const runtime = createHooksRuntime();
-  const { pi } = makeMockPi([]);
+
   function run(entry = ENTRY, context = ctx) {
     return dispatchPromptHook(entry, EVENT, context, pi, runtime);
   }
 
-  return { ctx, pi, calls, answer, runtime, run };
+  return { ...registry, runtime, run };
 }
 
 test("denies a tool call from a fenced verdict", async () => {
@@ -383,4 +356,75 @@ test("bounds a provider that ignores the deadline", async (t) => {
   assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
   assert.strictEqual(calls[0]?.[2]?.signal?.aborted, true);
   assert.strictEqual(calls[0]?.[2]?.maxTokens, 4096);
+});
+
+test("chooses a local Haiku for the child session", async (t) => {
+  // arrange
+  const child = { ...piModel(true), provider: "child" };
+  const haiku = { ...child, id: "claude-haiku-5-5", maxTokens: 512 };
+  const rootHaiku = { ...haiku, provider: "root" };
+  const { run, ctx, calls, answer, runtime } = setup(child, [rootHaiku, child, haiku]);
+  t.mock.method(runtime, "childIdentityFor", () => ({
+    kind: "known",
+    agentType: "worker",
+    childId: "session",
+    root: { sessionId: "root-id", transcriptPath: "/root/session" },
+  }));
+  answer.resolve(reply('{"ok":true}'));
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(
+    calls.map(([model]) => [model.provider, model.id]),
+    [["child", "claude-haiku-5-5"]],
+  );
+  assert.strictEqual(calls[0]?.[2]?.maxTokens, 512);
+  const content = calls[0]?.[1].messages[0]?.content;
+  assert.ok(typeof content === "string");
+  assert.match(content, /"session_id":"root-id".*"agent_id":"session"/);
+  assert.strictEqual(ctx.model, child);
+});
+
+test("sends nothing when the session provider has no configured models", async (t) => {
+  // arrange
+  const model = piModel(false);
+  const { run, calls, reports } = setup(model, [model], []);
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const result = await run();
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "unavailable-model" },
+  });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(reports, []);
+  assert.strictEqual(diagnostics.length, 1);
+});
+
+test("does not switch to the session model after a virtual route fails", async () => {
+  // arrange
+  const model = piModel(false);
+  const route = { ...model, id: "router", provider: "virtual", api: "pi-virtual" };
+  const { run, answer, calls } = setup(model, [model, route]);
+  const handlerDecl = { ...ENTRY.handlerDecl, model: "virtual/router" };
+  answer.resolve(reply(DENY, { stopReason: "error", errorMessage: "private" }));
+
+  // act
+  const result = await run({ ...ENTRY, handlerDecl });
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "provider-error" },
+  });
+  assert.deepStrictEqual(
+    calls.map(([selected]) => selected),
+    [route],
+  );
 });

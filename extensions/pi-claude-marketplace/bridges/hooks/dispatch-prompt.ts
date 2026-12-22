@@ -7,6 +7,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { withHookDeadline } from "./abort.ts";
+import { selectPromptModel } from "./hook-model.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { serializeWithTruncation } from "./spawn-helpers.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
@@ -122,14 +123,7 @@ export async function dispatchPromptHook(
 
   let cause: PromptFailureCause = "unavailable-model";
   try {
-    const session = ctx.model;
-    const model =
-      session &&
-      ctx.modelRegistry
-        .getAvailable()
-        .find(
-          (candidate) => candidate.provider === session.provider && candidate.id === session.id,
-        );
+    const model = selectPromptModel(entry.handlerDecl.model, ctx);
     if (!model) {
       return failure(entry, cause);
     }
