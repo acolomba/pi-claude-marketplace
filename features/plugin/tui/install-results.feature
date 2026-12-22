@@ -136,6 +136,106 @@ Feature: Plugin TUI install results
     When the user quits pi after browsing
     Then the plugin picker attempts to lock the project scope 1 time during confirmation
 
+  Scenario: A long installation result keeps its last warning reachable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | app    | 1.0.0   | lib-01, lib-02, lib-03, lib-04, lib-05, lib-06, lib-07, lib-08, lib-09, lib-10, lib-11 |
+      | lib-01 | 1.0.0   |              |
+      | lib-02 | 1.0.0   |              |
+      | lib-03 | 1.0.0   |              |
+      | lib-04 | 1.0.0   |              |
+      | lib-05 | 1.0.0   |              |
+      | lib-06 | 1.0.0   |              |
+      | lib-07 | 1.0.0   |              |
+      | lib-08 | 1.0.0   |              |
+      | lib-09 | 1.0.0   |              |
+      | lib-10 | 1.0.0   |              |
+      | lib-11 | 1.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has two agents named "helper"
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the user has run "/claude:plugin install lib-01@tools --scope project"
+    Given the user has run "/claude:plugin install lib-02@tools --scope project"
+    Given the user has run "/claude:plugin install lib-03@tools --scope project"
+    Given the user has run "/claude:plugin install lib-04@tools --scope project"
+    Given the user has run "/claude:plugin install lib-05@tools --scope project"
+    Given the user has run "/claude:plugin install lib-06@tools --scope project"
+    Given the user has run "/claude:plugin install lib-07@tools --scope project"
+    Given the user has run "/claude:plugin install lib-08@tools --scope project"
+    Given the user has run "/claude:plugin install lib-09@tools --scope project"
+    Given the user has run "/claude:plugin install lib-10@tools --scope project"
+    Given the user has run "/claude:plugin install lib-11@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
+    Given the browser terminal loads the plugin registry probe
+    When the user installs "app@tools" version "1.0.0" in the project scope in "claude-plugins.json" in a separate home
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the plugin picker terminal is 60 columns by 20 rows
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "❯ Install" and "Agents · supported" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Installed app." and "‹ Result" with reload
+    When the user reads to the end of the installation result
+    Then the last warning about "agent source" completes this installation result:
+      """
+      ✓ Installed app.
+      Running agents requires pi-subagents. Install pi-subagents to use them.
+      Skipped lib-01@tools (already installed)
+      Skipped lib-02@tools (already installed)
+      Skipped lib-03@tools (already installed)
+      Skipped lib-04@tools (already installed)
+      Skipped lib-05@tools (already installed)
+      Skipped lib-06@tools (already installed)
+      Skipped lib-07@tools (already installed)
+      Skipped lib-08@tools (already installed)
+      Skipped lib-09@tools (already installed)
+      Skipped lib-10@tools (already installed)
+      Skipped lib-11@tools (already installed)
+      ⚠ Plugin "app" [project] installed; 1 declared component has a note.
+      agent source "helper" at "[redacted path]
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the browser reports "❯ Info" and "Installed components: Skills, Agents" with reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "‹ Info" and "● app@tools [project]" with reload
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | lib-01@tools | 1.0.0   | true    |
+      | lib-02@tools | 1.0.0   | true    |
+      | lib-03@tools | 1.0.0   | true    |
+      | lib-04@tools | 1.0.0   | true    |
+      | lib-05@tools | 1.0.0   | true    |
+      | lib-06@tools | 1.0.0   | true    |
+      | lib-07@tools | 1.0.0   | true    |
+      | lib-08@tools | 1.0.0   | true    |
+      | lib-09@tools | 1.0.0   | true    |
+      | lib-10@tools | 1.0.0   | true    |
+      | lib-11@tools | 1.0.0   | true    |
+    Then the staged project skill of "lib-01" is unchanged
+    Then the staged project skill of "lib-02" is unchanged
+    Then the staged project skill of "lib-03" is unchanged
+    Then the staged project skill of "lib-04" is unchanged
+    Then the staged project skill of "lib-05" is unchanged
+    Then the staged project skill of "lib-06" is unchanged
+    Then the staged project skill of "lib-07" is unchanged
+    Then the staged project skill of "lib-08" is unchanged
+    Then the staged project skill of "lib-09" is unchanged
+    Then the staged project skill of "lib-10" is unchanged
+    Then the staged project skill of "lib-11" is unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the browser and typed installations match before and after reload
+
   Scenario: An install warning stays with the installed plugin
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
