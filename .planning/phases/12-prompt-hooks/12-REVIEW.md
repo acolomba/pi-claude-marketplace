@@ -1,8 +1,8 @@
 ---
 phase: 12-prompt-hooks
-reviewed: 2026-12-22T06:16:25Z
+reviewed: 2026-12-22T06:52:04Z
 depth: standard
-files_reviewed: 60
+files_reviewed: 62
 files_reviewed_list:
   - docs/hooks-compatibility.md
   - docs/research/claude-prompt-hooks.md
@@ -21,6 +21,7 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/bridges/hooks/timeout.ts
   - extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts
   - extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
   - extensions/pi-claude-marketplace/platform/pi-api.ts
   - features/hook/handler-types.feature
   - features/hook/prompt-failures.feature
@@ -63,77 +64,55 @@ files_reviewed_list:
   - test/domain/hooks-resolution.test.ts
   - test/domain/skill-hooks-resolution.test.ts
   - test/orchestrators/plugin/info.test.ts
+  - test/orchestrators/plugin/update-swap.test.ts
   - test/platform/pi-api.test.ts
 findings:
-  critical: 2
+  critical: 1
   warning: 0
   info: 0
-  total: 2
+  total: 1
   necessity: 0
 status: issues_found
 ---
 
 # Phase 12: Code Review Report
 
-**Reviewed:** 2026-12-22T06:16:25Z
+**Reviewed:** 2026-12-22T06:52:04Z
 
 **Depth:** standard
 
-**Files Reviewed:** 60
+**Files Reviewed:** 62
 
 **Status:** issues_found
 
 ## Summary
 
-Two blockers remain. An event arriving during an update can still send data to a removed hook. Indented fences can still turn prose into a denial.
+The two previous blockers are resolved. One new regression blocks shipment. Installing the same local plugin in both scopes can silently disable its prompt check.
 
-This second review covers the original 60 paths from `c7984bcd` through `be2426ef`, including all 16 files changed since `19dd400c`. All 67 focused tests passed on Node v26.15.1. I used isolated Pi homes and local doubles. The coordinator owns the full check. Neither additional reproduction needed a model request.
+This third review covers the 62 supplied paths through `8b90b890`, including all ten files changed since `5a86dd65`. All 95 focused tests passed. I used isolated Pi homes and local doubles. The coordinator runs the full check. No external provider was called.
 
 ## Structural Findings (fallow)
 
-The supplied audit spans `261a45c0` through `b7597798` and predates these fixes. Filtering it to the 60 paths gives 32 complexity estimates (17 introduced, 7 worsened and 8 inherited) and 136 large functions. Fallow reported no dead code or duplicate groups.
+The supplied audit spans `261a45c0` through `b7597798` and predates these fixes. Filtering it to the 62 paths gives 34 complexity estimates (18 introduced, 7 worsened and 9 inherited) and 154 large functions. Fallow reported no dead code or duplicate groups.
 
 ## Narrative Findings (AI reviewer)
 
-CR-02, CR-03, CR-04, CR-06 and WR-01 are resolved. The tests cover live project trust, outstanding calls and late usage, invalidated contexts, blank rules and the actual number of registry attempts. The original removal and fence examples now pass. The following variations still fail.
+CR-01 is resolved for removed registrations. The updater drops obsolete routes before reading replacements. Immediate and queued starts reject stale registrations. CR-05 is resolved for the supported triple-backtick fences. The parser accepts indented JSON and rejects the denial between the JavaScript and bare blocks. The earlier trust, timeout, usage, stale context, blank rule and retry tests still pass.
 
 ## Critical Issues
 
-### CR-01: An event during an update starts hooks whose owner was already removed
+### CR-07: Deduplication combines different owners and skips a live prompt
 
 **Severity:** BLOCKER
 
-**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:292-306,392-401`
+**File:** `extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts:247-250,296-310`
 
-**Issue:** The updater removes the plugin from the cache before it awaits the staged path and replacement hooks. It rebuilds the routing table afterward (`extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts:1029-1042`). During that interval the old bucket remains visible. Immediate calls skip registration checks and a waiter accepts `owner === undefined`. Using the real router, I removed a plugin with 13 prompt rules before calling `collectBucketOutcomes`. With zero parsed configs, 12 executors started immediately and the thirteenth started when the first calls settled. The test at `test/bridges/hooks/dispatch.test.ts:6492-6566` removes the plugin after dispatch begins.
+**Issue:** A directory marketplace can provide the same plugin root to both scopes (`features/plugin/info.feature:7-16`). The prompt key merges those copies (`extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts:68-78`). The merged entry keeps the first scope and the last declaration. The new registration check requires that declaration object to belong to the first scope. Each scope parsed its own copy, so the check silently fails. I used `createHooksRouting` to load identical PreToolUse prompts in a trusted project and the user scope at `/plugins/target`. Each scope alone started one executor and blocked. Passing both together to `collectBucketOutcomes` started zero executors and returned one `noop`. D-CF5-10 requires one run.
 
-**Fix:** Require a live registration for immediate and queued prompt starts. Check the declaration against its current plugin config or skill start. Remove stale entries from routing before the updater awaits new data. Add a test that starts dispatch after eviction and before rebuild, with an unrelated plugin that still runs.
-
-### CR-05: Indented opening fences still expose prose as a verdict
-
-**Severity:** BLOCKER
-
-**File:** `extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts:52-61`
-
-**Issue:** The scanner sees only delimiters at column one. In this reply it misses the indented JavaScript opener, pairs its closing line with the next bare opener and returns a parsed denial from the intervening prose.
-
-~~~~text
-Example:
-  ```js
-  foo()
-```
-{"ok":false}
-```
-text
-```
-~~~~
-
-A valid JSON block after a prose line with both delimiters indented two spaces returned `invalid-json`.
-
-**Fix:** Allow up to three leading spaces consistently when recognizing opening and closing fences. Pair unsupported blocks before selecting the first bare or JSON block. Test mixed indentation using the example above and a valid indented denial after prose.
+**Fix:** Keep the winning prompt declaration and its owner together. Use the last matching routing entry for the prompt while preserving the first Map position and accumulated `onceCopies`. Keep registration and trust checks on the winning owner. Test two independently parsed copies at one root, including a queued check where the winner is replaced before admission.
 
 ---
 
-_Reviewed: 2026-12-22T06:16:25Z_
+_Reviewed: 2026-12-22T06:52:04Z_
 _Reviewer: gsd-code-reviewer_
 _Depth: standard_
