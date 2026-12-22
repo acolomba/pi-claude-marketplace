@@ -4024,6 +4024,129 @@ describe("parallel run and routing-order fold", () => {
 });
 
 describe("hook dedupe (D-CF5-10)", () => {
+  async function sharedPrompt() {
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/shared");
+    runtime.recordProjectTrust(ctx.cwd, true);
+    Object.assign(ctx, { isProjectTrusted: () => true });
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () =>
+        Promise.resolve(
+          JSON.stringify({
+            hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "Check" }] }] },
+          }),
+        ),
+    });
+    async function register(scope: RoutingEntry["scope"]) {
+      await routing.readAndCachePluginHooks({
+        scope,
+        marketplace: "catalog",
+        plugin: "target",
+        resolvedSource: asAbsolutePluginRoot("/plugins/target"),
+        hooksJsonPath: scope,
+        cwd: ctx.cwd,
+        logPrefix: "install",
+        options: resolveOptions(undefined),
+      });
+      routing.rebuildRoutingTables();
+    }
+
+    await register("project");
+    await register("user");
+    const [project, user] = runtime.getRoutingBucket("PreToolUse");
+    assert.ok(project?.scope === "project" && user?.scope === "user");
+    assert.notStrictEqual(project.handlerDecl, user.handlerDecl);
+    return { runtime, ctx, routing, register, project, user };
+  }
+
+  test("runs the last prompt owner once at the first position and checks its trust", async () => {
+    // arrange
+    const { runtime, ctx, project, user } = await sharedPrompt();
+    const [between] = preToolUseEntries(["between"]);
+    assert.ok(between);
+    const started: string[] = [];
+    const block = { kind: "block", reason: "checked" } as const;
+    function collect(bucket: RoutingEntry[]) {
+      return collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(`${entry.scope}/${entry.pluginId}`);
+          return Promise.resolve(block);
+        },
+      );
+    }
+
+    // act
+    const projectOnly = await collect([project]);
+    const userOnly = await collect([user]);
+    const both = await collect([project, between, user]);
+    Object.assign(ctx, { isProjectTrusted: () => false });
+    const trusted = await collect([project, user]);
+    const refused = await collect([user, project]);
+
+    // assert
+    assert.deepStrictEqual(projectOnly, [{ entry: project, result: block }]);
+    assert.deepStrictEqual(userOnly, [{ entry: user, result: block }]);
+    assert.deepStrictEqual(both, [
+      { entry: user, result: block },
+      { entry: between, result: block },
+    ]);
+    assert.deepStrictEqual(trusted, userOnly);
+    assert.deepStrictEqual(refused, [{ entry: project, result: { kind: "noop" } }]);
+    assert.deepStrictEqual(started, [
+      "project/target",
+      "user/target",
+      "user/target",
+      "user/between",
+      "user/target",
+    ]);
+  });
+
+  for (const replaced of ["project", "user"] as const) {
+    test(`checks the queued prompt's winning owner after replacement in the ${replaced} scope`, async () => {
+      // arrange
+      const { runtime, ctx, routing, register, user } = await sharedPrompt();
+      const busy = promptChecks("PreToolUse", 12);
+      setPromptBucket(runtime, "PreToolUse", busy);
+      routing.rebuildRoutingTables();
+      const gate = deferred<HookExecResult>();
+      const started: string[] = [];
+      const block = { kind: "block", reason: "checked" } as const;
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(`${entry.scope}/${entry.pluginId}`);
+          return gate.promise;
+        },
+      );
+      const initial = [...started];
+      routing.removePluginConfigFromCache(replaced, "catalog", "target");
+      await register(replaced);
+      gate.resolve(block);
+      const outcomes = await pending;
+
+      // assert
+      const first = busy.map((entry) => `user/${entry.pluginId}`).sort();
+      assert.deepStrictEqual(initial, first);
+      assert.deepStrictEqual(started, replaced === "user" ? first : [...first, "user/target"]);
+      assert.deepStrictEqual(outcomes.slice(12), [
+        { entry: user, result: replaced === "user" ? { kind: "noop" } : block },
+      ]);
+    });
+  }
+
   test("keeps the first HTTP position with the last skill fields and a separate plugin root", async () => {
     // arrange
     const runtime = createHooksRuntime();

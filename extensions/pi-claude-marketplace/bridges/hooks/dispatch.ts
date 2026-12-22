@@ -245,7 +245,11 @@ function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
 }
 
 function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRoutingEntry {
-  const merged = { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
+  // A prompt's live registration and trust checks belong to the winning copy.
+  const merged =
+    entry.handlerDecl.type === "prompt"
+      ? entry
+      : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
   const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
   return onceCopies.length === 0 ? merged : { ...merged, onceCopies };
 }
