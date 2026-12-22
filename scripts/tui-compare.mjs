@@ -512,15 +512,20 @@ function revealLongOffer(frame, context, changes) {
 
 function agentForm(rows, context) {
   return (
-    ["R11-agent", "R13-overflow"].includes(context.id) &&
+    ["R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"].includes(context.id) &&
     rowText(rows[7]) === "    Agents · supported"
   );
 }
 
+const continuation = {
+  "C9-wrap": "│ ❯ Install",
+  "C9-join-wrap": "│ \u034f❯ Install",
+};
+
 function revealDescription(frame, context, changes) {
   revealLongOffer(frame, context, changes);
   const rows = frame.rows;
-  const wrapped = context.id === "C9-wrap";
+  const wrapped = continuation[context.id];
   const extended = wrapped || agentForm(rows, context);
   const at = extended ? 8 : 7;
   const rangeText = extended ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
@@ -543,7 +548,7 @@ function revealDescription(frame, context, changes) {
   // Take the continuation from the pinned detail immediately before the form.
   const cells = Array(60).fill(blank);
   if (wrapped) {
-    assert.equal(rowText(context.description), "  │ ❯ Install");
+    assert.equal(rowText(context.description), "  " + wrapped);
     cells.splice(2, 58, ...context.description.cells.slice(0, -2));
   } else {
     const text = "    No description provided.";
@@ -577,7 +582,8 @@ function revealDescription(frame, context, changes) {
 }
 
 function spaceAboveWarning(frame, context, changes) {
-  const wrapped = context.id === "C9-wrap" && rowText(frame.rows[8]) === "    │ ❯ Install";
+  const quote = continuation[context.id];
+  const wrapped = quote && rowText(frame.rows[8]) === "    " + quote;
   const extended = wrapped || agentForm(frame.rows, context);
   const at = extended ? 9 : 8;
   if (
@@ -715,14 +721,80 @@ function shiftDescription(frame, line, context, changes) {
   });
 }
 
-function stageCatalog(frame, context, changes) {
-  if (!["C1", "C3", "K10-install", "K10-remove", "K10-refuse-restored"].includes(context.id)) {
+// At minimum height the search row displaces the last library on the pin.
+// Check the complete rail before returning that row to the scoped catalog.
+function revealLibrary({ columns, rows }, context, changes) {
+  if (
+    context.id !== "R14-long" ||
+    columns !== 60 ||
+    rows.length !== 20 ||
+    context.phase >= 2 ||
+    rowText(rows[3]) !== "  ‹ tools [project]" ||
+    !changes.some(({ control }) => control === "⌕ Search plugins…")
+  ) {
     return;
   }
 
+  assert.ok([11, 17].includes(context.index));
+  const reload = context.index === 17 ? "   Changes applied. Reload now ^R" : "";
+  assert.equal(rowText(rows[17]), "  1\u201311 of 12" + reload);
+  assert.equal(rowText(rows[15]), "");
+  const removed = [..."↑┃┃┃┃┃┃┃┃│↓"].map((glyph, index) => {
+    const row = rows[4 + index];
+    const cell = row.cells[56];
+    assert.equal(cell[0], glyph, "unexpected catalog scrollbar");
+    row.cells[56] = blank;
+    return cell;
+  });
+  assert.equal(rowText(rows[14]), "        ● lib-10  [project]");
+  const last = structuredClone(rows[14]);
+  last.cells[15][0] = "1";
+  assert.equal(rowText(last), "        ● lib-11  [project]");
+  rows[15] = last;
+  rows[17].cells[5][0] = "2";
+  assert.equal(rowText(rows[17]), "  1\u201312 of 12" + reload);
+  const hint = applyControl(
+    { columns, rows },
+    { due: 2, label: "Catalog paging", find: "PgUp/Dn · ", line: -1, before: "Esc back" },
+    context,
+  );
+  assert.ok(hint);
+  changes.push(
+    {
+      ...context,
+      decision,
+      control: "Search row (last library)",
+      due: 2,
+      row: 16,
+      removed,
+      inserted: structuredClone(last),
+    },
+    hint,
+  );
+}
+
+function stageCatalog(frame, context, changes) {
+  if (
+    ![
+      "C1",
+      "C3",
+      "K10-install",
+      "K10-remove",
+      "K10-refuse-restored",
+      "R14-control",
+      "R14-short",
+      "R14-long",
+    ].includes(context.id)
+  ) {
+    return;
+  }
+
+  revealLibrary(frame, context, changes);
   for (const [line, row] of frame.rows.entries()) {
     if (
-      /^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) &&
+      (/^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) ||
+        (context.id === "R14-long" &&
+          /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(rowText(row)))) &&
       context.phase < 4
     ) {
       const removed = row.cells.splice(4, 4);
@@ -744,7 +816,7 @@ function stageCatalog(frame, context, changes) {
 function stageDetails(frame, context, changes) {
   const rows = frame.rows;
   const companion =
-    context.id === "R11-agent" &&
+    ["R11-agent", "R14-control", "R14-short"].includes(context.id) &&
     rowText(rows[8]) === "  Installed components: Skills, Agents" &&
     rowText(rows[15]) === "  ✓ Installed app. Running agents requires pi-subagents.";
   if (
@@ -881,7 +953,74 @@ function staged(expected, context) {
   return { frame, changes };
 }
 
-function hasCue(frame) {
+function plainRemoval({ id, unstyled }) {
+  return unstyled === true && (id === "M3-plain-cancel" || id === "M3-plain-confirm");
+}
+
+// Only the reference stays visually unchanged when the invisible selection
+// moves. Its next Enter must still reach the prescribed destination.
+function plainColumn(scenario, index, step) {
+  if (!plainRemoval(scenario)) {
+    return undefined;
+  }
+
+  const position = index - (scenario.columns === 60 ? 12 : 6);
+  const input = ["\r", "\x1b[C", ...(scenario.id === "M3-plain-cancel" ? ["\x1b[D"] : [])][
+    position
+  ];
+  if (!input || input !== step.text) {
+    return undefined;
+  }
+
+  return position === 1 ? 12 : 2;
+}
+
+function referenceStep(scenario, index, step) {
+  return plainColumn(scenario, index, step) !== undefined && step.text !== "\r"
+    ? { ...step, unchanged: true }
+    : step;
+}
+
+function markPlainChoice(frame, column, changes) {
+  const lines = frame.rows.map(rowText);
+  const row = lines.indexOf("    Cancel    Uninstall");
+  const cells = frame.rows[row]?.cells;
+  if (
+    lines[3] !== "  ‹ Uninstall app?" ||
+    lines.slice(4, 6).find(Boolean) !== "    Project / Base · app" ||
+    !cells ||
+    !cells.slice(0, 24).every((cell) => equal(cell.slice(1), blank.slice(1))) ||
+    !equal(cells[column], blank)
+  ) {
+    return false;
+  }
+
+  const marker = ["❯", ...blank.slice(1)];
+  changes.push({
+    decision: "D-PBT-06",
+    control: "Unstyled removal choice",
+    row: row + 1,
+    column: column + 1,
+    removed: [cells[column]],
+    inserted: [marker],
+    due: "effective inverse",
+  });
+  cells[column] = marker;
+  return true;
+}
+
+function hasCue(frame, context) {
+  // These journeys start with both copies installed. No offer can have
+  // focus. Each host still shows the empty state and the tab keys.
+  if (
+    plainRemoval(context) &&
+    (context.index === 0 || context.step.restore === 0) &&
+    frame.rows.some((row) => rowText(row).startsWith("    No plugins to install.")) &&
+    /^ {2}← ?→ tabs · Esc close/u.test(rowText(frame.rows.at(-1)))
+  ) {
+    return true;
+  }
+
   // A read-only document has a Back heading, and no selectable row.
   if (frame.rows.some((row) => ["  ‹ Info", "  ‹ Result"].includes(rowText(row)))) {
     return true;
@@ -896,14 +1035,22 @@ function hasCue(frame) {
 
 function compareCells(expected, actual, context) {
   const rawDifference = difference(expected, actual);
-  const candidate = rawDifference ? staged(expected, context) : { frame: expected, changes: [] };
+  const column = plainColumn(context, context.index, context.step);
+  const candidate =
+    rawDifference || column !== undefined
+      ? staged(expected, context)
+      : { frame: expected, changes: [] };
+  const marked =
+    column !== undefined && markPlainChoice(candidate.frame, column, candidate.changes);
   const stagedDifference = difference(candidate.frame, actual);
   const monochrome = difference(
     projection(stagedDifference ? expected : candidate.frame),
     projection(actual),
   );
   const needsCue = !context.step.exit && expected.columns >= 60 && expected.rows.length >= 20;
-  const cueLost = needsCue && (!hasCue(expected) || !hasCue(actual));
+  const cueLost =
+    needsCue &&
+    ((column !== undefined ? !marked : !hasCue(expected, context)) || !hasCue(actual, context));
   const cueFailure = cueLost ? { kind: "no non-color cue" } : undefined;
   return {
     rawDifference,
@@ -975,16 +1122,17 @@ function compareStep(scenario, index, left, right) {
   const expected = left[index];
   const actual = right[index];
   const previous = step.restore ?? index - 1;
+  const pinned = referenceStep(scenario, index, step);
   const failure =
-    checkTransition(expected, step, index, true) ??
+    checkTransition(expected, pinned, index, true) ??
     checkTransition(actual, step, index, false) ??
-    checkMovement(expected, left[previous], step) ??
+    checkMovement(expected, left[previous], pinned) ??
     checkMovement(actual, right[previous], step);
   if (failure) {
     return { failure };
   }
 
-  const descriptionRow = { C6: 8, "C9-wrap": 9 }[scenario.id];
+  const descriptionRow = { C6: 8, "C9-wrap": 9, "C9-join-wrap": 9 }[scenario.id];
   const context = {
     id: scenario.id,
     index,
@@ -992,6 +1140,8 @@ function compareStep(scenario, index, left, right) {
     phase: scenario.phase,
     theme: scenario.theme,
     noColor: !!scenario.noColor,
+    unstyled: !!scenario.unstyled,
+    columns: scenario.columns,
     size: sizeKey(expected.snapshot),
     description: left[index - 1]?.normalized.rows[descriptionRow],
   };
@@ -1038,8 +1188,10 @@ async function removalStops(folder, scenario, index, pair, host, original, repor
   assert.fail("missing Uninstall destination");
 }
 
+const overflowCases = new Set(["R13-overflow", "R14-long"]);
+
 function checkResultPrompt(scenario, index, lines, decisionRow) {
-  assert.equal(scenario.id, "R13-overflow");
+  assert.ok(overflowCases.has(scenario.id), "unexpected overflow route " + scenario.id);
   assert.ok(scenario.phase < 3, "expired D-PBT-05");
   assert.ok(
     decisionRow?.includes("Temporary exception to D-PBT-01 for overflow only."),
@@ -1047,7 +1199,17 @@ function checkResultPrompt(scenario, index, lines, decisionRow) {
   );
   assert.deepEqual(
     scenario.events.slice(index - 2).map((step) => step.text),
-    ["\r", "\r", "\r", "\x1b[F", "\x1b", "\r", "\x1b", "\x1b", "\x1b"],
+    [
+      "\r",
+      "\r",
+      "\r",
+      "\x1b[F",
+      "\x1b",
+      scenario.id === "R14-long" ? "\x1b" : "\r",
+      "\x1b",
+      "\x1b",
+      "\x1b",
+    ],
     "wrong result keys",
   );
   assert.ok(
@@ -1108,6 +1270,21 @@ function needsRemovalControls(scenario, index, frames) {
   );
 }
 
+function checkPlainDestination(scenario, index, lines) {
+  if (!plainRemoval(scenario)) {
+    return;
+  }
+
+  const remaining = scenario.events.length - index - 1;
+  if (scenario.id === "M3-plain-confirm" && remaining === 1) {
+    assert.ok(lines.includes("  ✓ Uninstalled app from Project scope."));
+  }
+
+  if (scenario.id === "M3-plain-cancel" && remaining === 3) {
+    assert.equal(lines[3], "  ‹ Uninstall · app");
+  }
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -1130,7 +1307,7 @@ async function live(folder, scenario, pair, report) {
     }
 
     const [a, b] = await Promise.all([
-      record(expected, step, index, true, leftHost),
+      record(expected, referenceStep(scenario, index, step), index, true, leftHost),
       record(actual, step, index, false, rightHost),
     ]);
     await pairEvidence(folder, index, a, b);
@@ -1140,12 +1317,14 @@ async function live(folder, scenario, pair, report) {
       a.normalized = end.normalized;
     }
 
-    if (scenario.id === "R13-overflow" && scenario.events[index + 1]?.name === "End") {
+    if (overflowCases.has(scenario.id) && scenario.events[index + 1]?.name === "End") {
       a.normalized = await resultDocument(folder, scenario, index, pair, leftHost, a, report);
     }
 
     left.push(a);
     right.push(b);
+    checkPlainDestination(scenario, index, a.snapshot.lines);
+
     const result = compareStep(scenario, index, left, right);
     report.transitions.push({ index, step, ...result });
     if (result.failure) {
@@ -1166,6 +1345,7 @@ function environment(scenario) {
     pty: "python3",
     TERM: "xterm-256color",
     COLORTERM: "truecolor",
+    FORCE_COLOR: scenario.unstyled ? "0" : null,
     NO_COLOR: scenario.noColor ? "1" : null,
     theme: scenario.theme,
     projection: "foreground and background removed, attributes retained",
@@ -1178,8 +1358,9 @@ async function runLive(root, source, scenario) {
   // preserve every cell on both sides, including focus and the scroll bar.
   // The companion warning needs one extra row at 79 columns.
   if (
-    (scenario.id === "C8-long" && scenario.columns >= 79) ||
-    (scenario.id === "R13-overflow" && scenario.columns >= 80)
+    (["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
+      scenario.columns >= 79) ||
+    (overflowCases.has(scenario.id) && scenario.columns >= 80)
   ) {
     const events = scenario.events.map((step) =>
       step.name === "End" ? { ...step, unchanged: true } : step,
@@ -1252,6 +1433,15 @@ const lengths = {
   "C7-wide": 4,
   "C8-short": 6,
   "C8-long": 10,
+  "C8-apostrophe": 6,
+  "C8-question": 6,
+  "C8-apostrophe-info": 10,
+  "C8-question-info": 10,
+  "C8-stale": 3,
+  "C9-join-start": 9,
+  "C9-join-wrap": 9,
+  "C9-join-ok": 9,
+  "C9-join-stop": 9,
   "C9-start": 9,
   "C9-wrap": 9,
   "C9-feedback": 9,
@@ -1278,6 +1468,9 @@ const lengths = {
   "R11-dependent": 10,
   "R12-disabled": 8,
   "R13-overflow": 10,
+  "R14-control": 13,
+  "R14-short": 13,
+  "R14-long": 15,
   K1: 8,
   K2: 2,
   K3: 8,
@@ -1299,6 +1492,8 @@ const lengths = {
   "M2-space": 5,
   M3: 11,
   "M3-confirm": 10,
+  "M3-plain-cancel": 13,
+  "M3-plain-confirm": 10,
   "M3-orphan": 12,
   "M3-left": 12,
   "M3-arrows": 15,
@@ -1340,6 +1535,13 @@ function cellId(scenario) {
 // Independently pin the choices between the preview and the return to the form.
 // Each fixed selection has a separate input and a decisive key immediately after it.
 const removalKeys = new Map([
+  [
+    "M3-plain-cancel",
+    [
+      ["\x1b[C", false],
+      ["\x1b[D", false],
+    ],
+  ],
   ["M3-left", [["\x1b[D", true]]],
   [
     "M3-arrows",
@@ -1486,8 +1688,38 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
   }
 }
 
+function checkPlainRoute(scenario) {
+  const { id, events, fixture } = scenario;
+  const plain = id === "M3-plain-cancel" || id === "M3-plain-confirm";
+  assert.equal(!!scenario.unstyled, plain, "wrong styling capability");
+  if (plain) {
+    const confirm = id === "M3-plain-confirm";
+    assert.deepEqual(fixture, cases.find((item) => item.id === "M3").fixture);
+    assert.equal(events[0].open, "/claude:plugin browse");
+    assert.ok(events.at(-1).exit && !events.some((event) => event.unchanged));
+    assert.deepEqual(
+      events.slice(1).map((e) => e.text),
+      [
+        "\x1b[C",
+        "\r",
+        "\x1b[F",
+        "\x1b[A",
+        "\r",
+        "\r",
+        "\x1b[C",
+        ...(confirm ? [] : ["\x1b[D"]),
+        "\r",
+        ...(confirm ? [] : ["\x1b", "\x1b"]),
+        "\x1b",
+      ],
+      "wrong removal keys",
+    );
+  }
+}
+
 function checkRoute(scenario) {
   const { id, events, fixture } = scenario;
+  checkPlainRoute(scenario);
   assert.equal(events.length, lengths[id], "missing transition in " + id);
   assert.ok(events[0].open, "missing browser entry");
   if (id.startsWith("K10-")) {
@@ -1590,34 +1822,49 @@ async function runGroup(queue, run) {
   );
 }
 
+function replaySelector(matrix) {
+  const folders = new Map();
+  const defaults = new Map(
+    cases.map((item) => [item.id, cellId(journeys(item, false).next().value)]),
+  );
+  function register(cell, group) {
+    const key = cellId(cell);
+    assert.ok(!folders.has(key) && !defaults.has(key), "duplicate browser folder " + key);
+    folders.set(key, group);
+  }
+
+  for (const cell of matrix) {
+    const group = [cell];
+    register(cell, group);
+    // The competing install is real only in Pi. Both restored hosts
+    // start independently with that installation already present.
+    if (cell.restored) {
+      const { columns, rows, theme, noColor, restored } = cell;
+      const sibling = { ...restored, columns, rows, theme, noColor };
+      group.push(sibling);
+      register(sibling, [sibling]);
+    }
+  }
+
+  return (id) => {
+    const selected = new Set();
+    for (const name of id === undefined ? folders.keys() : id.split(",")) {
+      const group = folders.get(defaults.get(name) ?? name);
+      assert.ok(group, "unknown case " + name);
+      for (const cell of group) {
+        selected.add(cell);
+      }
+    }
+
+    assert.ok(selected.size, "empty browser case selection");
+    return [...selected];
+  };
+}
+
 async function runCases(root, source, id) {
   const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
   checkMatrix(cases, matrix);
-  const selected =
-    id === undefined
-      ? matrix
-      : id.split(",").map((name) => {
-          const cell = matrix.find((c) => cellId(c) === name);
-          if (cell) {
-            return cell;
-          }
-
-          const scenario = cases.find((c) => c.id === name);
-          assert.ok(scenario, "unknown case " + name);
-          return journeys(scenario, false).next().value;
-        });
-
-  // A refusal cannot be submitted on the pin. Start both terminals anew
-  // with the competing record. Each pair has its own inputs and counts.
-  const runs = selected.flatMap((scenario) => {
-    if (!scenario.restored) {
-      return [scenario];
-    }
-
-    const { columns, rows, theme, noColor, restored } = scenario;
-    return [scenario, { ...restored, columns, rows, theme, noColor }];
-  });
-  assert.ok(selected.length, "unknown or empty browser case selection");
+  const runs = replaySelector(matrix)(id);
   const phase = await currentPhase();
   const results = runs.map((scenario) => ({
     folder: cellId(scenario),
@@ -1963,10 +2210,10 @@ async function selfTest(folder, source, context) {
 
 const [mode, id, extra] = process.argv.slice(2);
 assert.ok(
-  !extra &&
+  extra === undefined &&
     ((mode === "--negative" && ["focus", "control", "missing-transition"].includes(id)) ||
       (mode === "--case" && id) ||
-      (!id && ["--self-test", "--all"].includes(mode))),
+      (id === undefined && ["--self-test", "--all"].includes(mode))),
   "Use --self-test, --case ID, --all or --negative focus|control|missing-transition",
 );
 const folder = await mkdtemp(path.join(tmpdir(), "pi-tui-compare-"));
@@ -2164,8 +2411,227 @@ if (mode === "--negative") {
     }
   });
 
+  test("private source and joined description routes keep every input and cell", async () => {
+    const short = ["C8-apostrophe", "C8-question"];
+    const info = short.map((id) => id + "-info");
+    const joined = ["C9-join-start", "C9-join-wrap", "C9-join-ok", "C9-join-stop"];
+    const required = [...short, ...info, "C8-stale", ...joined];
+    const routes = cases.filter(({ id }) => required.includes(id));
+    assert.deepEqual(routes.map(({ id }) => id).sort(), required.sort());
+    for (const route of routes) {
+      const keys = route.events.slice(1).map((event) => event.text);
+      if (short.includes(route.id)) {
+        assert.deepEqual(keys, ["\x1b[C", "\x1b[C", "\r", "\x1b", "\x1b"]);
+      } else if (info.includes(route.id)) {
+        assert.deepEqual(keys, [
+          "\x1b[C",
+          "\x1b[C",
+          "\r",
+          "\x1b[B",
+          "\r",
+          "\x1b[F",
+          "\x1b",
+          "\x1b",
+          "\x1b",
+        ]);
+        assert.throws(
+          () => checkRoute({ ...route, events: route.events.toSpliced(5, 1) }),
+          /missing transition/u,
+        );
+      } else if (route.id === "C8-stale") {
+        assert.deepEqual(keys, ["\r", "\r"]);
+      } else {
+        assert.deepEqual(keys, ["\r", "\r", "\x1b", "\x1b[F", "\r", "\x1b", "\x1b", "\x1b"]);
+      }
+
+      checkRoute(route);
+    }
+
+    for (const [id, text, mutation] of [
+      ["C8-question-info", "m?token=***", "m?token=***?private"],
+      ["C9-join-wrap", "│ \u034f❯ Install", "\u034f❯ Install"],
+      ["C9-join-stop", "│ \u034f⊘ Install failed", "│ \u034f⊘ Install failed!"],
+    ]) {
+      const frame = (value) =>
+        replay([
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text: "\x1b[4;1H  ‹ Info\x1b[9;3H" + value },
+        ]);
+      const expected = await frame(text);
+      const context = { id, step: {}, phase: 1 };
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      assert.equal(compareCells(expected, await frame(mutation), context).failure?.kind, "cell");
+    }
+  });
+  test("scoped results retain the last warning and the path back through tools", async () => {
+    const routes = cases.filter(({ id }) => id.startsWith("R14-"));
+    assert.deepEqual(
+      routes.map(({ id }) => id),
+      ["R14-control", "R14-short", "R14-long"],
+    );
+    for (const route of routes) {
+      checkRoute(route);
+      const long = route.id === "R14-long";
+      const fixture = cases.find(({ id }) => id === (long ? "R13-overflow" : "R11-agent")).fixture;
+      assert.deepEqual(route.fixture, fixture);
+      assert.deepEqual(
+        route.events.slice(1).map((e) => e.text),
+        [
+          "\x1b[C",
+          "\x1b[C",
+          "\x1b[B",
+          "\r",
+          "\r",
+          "\r",
+          "\r",
+          "\r",
+          ...(long ? ["\x1b[F", "\x1b"] : []),
+          "\x1b",
+          "\x1b",
+          "\x1b",
+          "\x1b",
+        ],
+      );
+    }
+
+    const scenario = { ...routes[2], phase: 1 };
+    const approval = "Temporary exception to D-PBT-01 for overflow only.";
+    const prompt = [
+      "  ❯ Info",
+      "  ✓ See Messages. Installed app. Running agents requires",
+      "    pi-subagents…",
+      "",
+      "",
+      "",
+    ];
+    checkResultPrompt(scenario, 8, prompt, approval);
+    const missing = scenario.events.toSpliced(9, 1);
+    assert.throws(
+      () => checkResultPrompt({ ...scenario, events: missing }, 8, prompt, approval),
+      /wrong result keys/u,
+    );
+    assert.throws(
+      () => checkResultPrompt({ ...routes[1], phase: 1 }, 8, prompt, approval),
+      /R14-short/u,
+    );
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text: '\x1b[4;1H  ‹ Result\x1b[16;5Hagent source "helper" at "[redacted path]',
+      },
+    ]);
+    for (const column of [3, 4]) {
+      const altered = structuredClone(frame);
+      altered.rows[15].cells[column][0] = column === 4 ? " " : "a";
+      const { failure } = compareCells(frame, altered, { id: scenario.id, step: {}, phase: 1 });
+      assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
+    }
+  });
+  test("only the plain removal prompt can replace the selected space", async () => {
+    const routes = cases.filter(({ id }) => id.startsWith("M3-plain-"));
+    assert.deepEqual(
+      routes.map(({ id }) => id),
+      ["M3-plain-cancel", "M3-plain-confirm"],
+    );
+    for (const route of routes) {
+      checkRoute(route);
+      assert.equal(environment(route).FORCE_COLOR, "0");
+      assert.throws(() => checkRoute({ ...route, unstyled: false }), /capability/u);
+      const wrong = route.events.with(7, { name: "Right", text: "\x1b[D" });
+      assert.throws(() => checkRoute({ ...route, events: wrong }), /removal keys/u);
+    }
+
+    const choice = "    Cancel    Uninstall ";
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text:
+          "\x1b[2;1H  Plugins  Installed\x1b[4;1H  ‹ Uninstall app?\x1b[5;1H    Project / Base · app\x1b[15;1H" +
+          choice,
+      },
+    ]);
+    const cancel = structuredClone(frame);
+    cancel.rows[14].cells[2][0] = "❯";
+    const context = {
+      id: routes[0].id,
+      phase: 1,
+      step: routes[0].events[6],
+      index: 6,
+      unstyled: true,
+    };
+    assert.equal(compareCells(frame, cancel, context).failure, undefined);
+    assert.ok(compareCells(frame, frame, context).failure);
+    for (const override of [{ id: "M3" }, { unstyled: false }, { index: 7 }, { index: 5 }]) {
+      assert.ok(compareCells(frame, cancel, { ...context, ...override }).failure);
+    }
+
+    const arrow = referenceStep(routes[0], 7, routes[0].events[7]);
+    const record = {
+      index: 7,
+      input: inputFor(arrow, true),
+      start: 0,
+      raw: frame,
+      snapshot: { columns: 60, rows: 20, events: [] },
+    };
+    assert.equal(checkTransition(record, arrow, 7, true).kind, "input order");
+    record.snapshot.events.push(record.input);
+    assert.equal(checkTransition(record, arrow, 7, true), undefined);
+    assert.equal(checkTransition(record, routes[0].events[7], 7, false).kind, "stale frame");
+    const styled = structuredClone(frame);
+    styled.rows[14].cells[4][2] = "Inverse";
+    assert.ok(compareCells(styled, cancel, context).failure);
+    for (const column of [3, 12]) {
+      const extra = structuredClone(cancel);
+      extra.rows[14].cells[column][0] = "❯";
+      assert.equal(compareCells(frame, extra, context).failure?.column, column + 1);
+    }
+  });
+  test("each archived folder replays its own fixture, keys and terminal", () => {
+    const primary = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    checkMatrix(cases, primary);
+    const select = replaySelector(primary);
+    const parent = "K10-refuse-60x20-dark-color";
+    const restored = "K10-refuse-restored-60x20-dark-color";
+    assert.deepEqual(select(restored).map(cellId), [restored]);
+    assert.deepEqual(select(parent + "," + restored).map(cellId), [parent, restored]);
+    assert.deepEqual(select("K10-refuse").map(cellId), [
+      "K10-refuse-120x40-dark-color",
+      "K10-refuse-restored-120x40-dark-color",
+    ]);
+    assert.deepEqual(select("K4-59x19," + restored).map(cellId), [
+      "K4-59x19-60x20-dark-color",
+      restored,
+    ]);
+    for (const name of ["", " ", ",", parent + ",", "K10-refuse-restored", "../" + restored]) {
+      assert.throws(() => select(name), /unknown|empty/u);
+    }
+
+    assert.throws(() => replaySelector([...primary, primary[0]]), /duplicate/u);
+    const expected = [];
+    const refusal = cases.find((item) => item.id === "K10-refuse");
+    for (const cell of primary) {
+      const group = [cell];
+      if (cell.id === refusal.id) {
+        const { columns, rows, theme, noColor } = cell;
+        const sibling = { ...refusal.restored, columns, rows, theme, noColor };
+        checkMarketplaceRoute(sibling);
+        group.push(sibling);
+        assert.deepEqual(select(cellId(sibling)), [sibling]);
+      }
+
+      assert.deepEqual(select(cellId(cell)), group);
+      expected.push(...group);
+    }
+
+    assert.equal(expected.length, primary.length + 16);
+    assert.equal(new Set(expected.map(cellId)).size, expected.length);
+    assert.deepEqual(select(), expected);
+  });
+
   test("every visual route has a complete replay matrix", () => {
-    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 13, K: 10, M: 6 })) {
+    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 14, K: 10, M: 6 })) {
       for (let number = 1; number <= count; number++) {
         const route = group + number;
         const examples = cases.filter(({ id }) => id.split("-")[0] === route);
