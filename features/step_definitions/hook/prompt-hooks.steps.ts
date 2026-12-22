@@ -62,6 +62,7 @@ Then(
         [...fields, "system", system],
         ...callMessageRows([call]).map(([, role, text]) => {
           const projected = projectTokens("text", text, this.tokens)
+            .replace(/"duration_ms":\d+(?=\}$)/u, '"duration_ms":{milliseconds}')
             .replaceAll(/"session_id":"[0-9a-f-]{36}"/gu, '"session_id":"{session id}"')
             .replaceAll(/"tool_use_id":"(tool:[^"]+)"/gu, (_match: string, id: string) => {
               const token = ids.get(id) ?? `{tool use ${ids.size + 1}}`;
