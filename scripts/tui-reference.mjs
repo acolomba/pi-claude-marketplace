@@ -195,7 +195,22 @@ export function seed(app, fixture) {
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
 export const openResult = { name: "Open result fixture", text: "\x1b[24~" };
-function seedResult(app, { plugins, installations }, theme) {
+function seedResult(app, { plugins, installations, missingSource }, theme) {
+  if (missingSource) {
+    // Preserve the available detail and its Back target. Only the inspection
+    // receives the new data. The archived browser builds the document.
+    const open = app.openOperation.bind(app);
+    app.openOperation = (operation, subject) => {
+      assert.equal(operation, "install");
+      assert.equal(subject.name + "@" + subject.market, "app@tools");
+      assert.equal(subject.scope, "project");
+      open(operation, subject);
+      app.showInspection({ ...subject, ...missingSource });
+    };
+
+    return;
+  }
+
   const [target, second] = plugins;
   const agent = target?.agents;
   const disabled = target?.defaultEnabled === false;

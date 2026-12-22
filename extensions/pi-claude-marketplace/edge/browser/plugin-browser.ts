@@ -103,12 +103,13 @@ type Form = {
   | { readonly kind: "form" }
   | { readonly kind: "remove"; readonly expectedRemoval: RemovalExpectation }
 );
+type DocumentLine = string | { readonly inspection: string };
 type Page =
   | { kind: "root" }
   | { kind: "market" | "catalog"; market: MarketplaceEntry }
   | Detail
   | Form
-  | { kind: "document"; lines: string[]; result?: boolean };
+  | { kind: "document"; lines: DocumentLine[]; result?: boolean };
 interface Position {
   readonly page: Page;
   cursor: number;
@@ -150,9 +151,15 @@ function safeProse(line: string): string {
   return /^[\s\p{Cf}]*[❯✓⊘]/u.test(line) ? "│ " + line : line;
 }
 
-function proseRows(text: string, width: number): string[] {
-  return wrapTextWithAnsi(text, width).flatMap((line) => {
-    const quoted = safeProse(line);
+function cleanLine(line: DocumentLine): DocumentLine {
+  return typeof line === "string" ? clean(line) : line;
+}
+
+function proseRows(value: DocumentLine, width: number): string[] {
+  const marked = typeof value !== "string";
+  const text = marked ? value.inspection : value;
+  return wrapTextWithAnsi(text, width).flatMap((line, index) => {
+    const quoted = marked && index === 0 ? line : safeProse(line);
     if (quoted !== line && visibleWidth(quoted) > width) {
       return wrapTextWithAnsi(line, width - 2).map(safeProse);
     }
@@ -186,12 +193,21 @@ function id(p: PluginEntry): string {
   return clean(p.name) + "@" + clean(p.marketplace);
 }
 
-function infoRows({ plugin: p, info }: Detail, install: boolean): string[] {
+function infoRows(
+  { plugin: p, info }: Detail,
+  mode: "info" | "install" | "blocked",
+): DocumentLine[] {
   const version = "Version: " + clean(p.version ?? "unknown");
   const state = "Status: " + status(p);
   const title = marks[p.status] + " " + id(p);
   const description = clean(info.description ?? p.description ?? "") || "No description provided.";
-  const support = kinds(info).map((kind) => kind + " · supported");
+  const support: DocumentLine[] = kinds(info).map((kind) => kind + " · supported");
+  if (mode === "blocked") {
+    for (const reason of info.reasons ?? []) {
+      support.push({ inspection: "⊘ " + clean(reason) });
+    }
+  }
+
   for (const note of info.notes ?? []) {
     support.push(clean(note));
   }
@@ -200,9 +216,22 @@ function infoRows({ plugin: p, info }: Detail, install: boolean): string[] {
     support.push("Compatibility unknown until the source is fetched.");
   }
 
-  return install
-    ? [title, state + " · " + version, ...support, description]
-    : [title + " [" + p.scope + "]", version, state, description, ...support];
+  if (mode === "blocked" && p.status === "unavailable") {
+    support.push("Partial cannot override this unavailable result.");
+  }
+
+  if (mode === "install") {
+    return [title, state + " · " + version, ...support, description];
+  }
+
+  const header = title + " [" + p.scope + "]";
+  return [
+    mode === "blocked" ? { inspection: header } : header,
+    version,
+    state,
+    description,
+    ...support,
+  ];
 }
 
 function sortedPlugins(a: PluginEntry, b: PluginEntry): number {
@@ -476,7 +505,7 @@ export class PluginBrowser {
     items.push({
       label: "Info",
       run: () => {
-        this.push({ kind: "document", lines: infoRows(detail, false) });
+        this.push({ kind: "document", lines: infoRows(detail, "info") });
       },
     });
     return items;
@@ -514,8 +543,18 @@ export class PluginBrowser {
     this.inspect(
       source,
       (detail) => {
-        if (detail.info.status !== "available") {
-          this.position = newPosition({ kind: "document", lines: infoRows(detail, false) });
+        const { info } = detail;
+        if (info.status !== "available") {
+          assert.ok(info.status !== "failed");
+          const plugin = {
+            ...source,
+            status: info.status,
+            scope: info.scope ?? source.scope,
+            version: info.version,
+            description: info.description,
+          };
+          const lines = infoRows({ ...detail, plugin }, "blocked");
+          this.position = newPosition({ kind: "document", lines });
           return;
         }
 
@@ -945,8 +984,8 @@ export class PluginBrowser {
 
     return [...lines, ""];
   }
-  private installInfo(lines: string[], room: number): string[] {
-    const all = lines.flatMap((line) => proseRows(clean(line), this.width - 7));
+  private installInfo(lines: DocumentLine[], room: number): string[] {
+    const all = lines.flatMap((line) => proseRows(cleanLine(line), this.width - 7));
     this.documentEnd = Math.max(0, all.length - room);
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
@@ -987,7 +1026,7 @@ export class PluginBrowser {
       "",
     ];
     const space = room - trust.length - fixed.length - buttons.length;
-    const lines = this.installInfo(infoRows(form.detail, true), space);
+    const lines = this.installInfo(infoRows(form.detail, "install"), space);
     if (lines.length < space) {
       lines.push("");
     }
@@ -1041,10 +1080,10 @@ export class PluginBrowser {
 
     return this.document(lines, room);
   }
-  private document(lines: string[], room: number, result = false): string[] {
+  private document(lines: DocumentLine[], room: number, result = false): string[] {
     const width = this.width - 9;
     const rows = lines.flatMap((line, index) => {
-      if (result && index === 0) {
+      if (result && index === 0 && typeof line === "string") {
         const color = line.startsWith("✓") ? "accent" : "error";
         return wrapTextWithAnsi(line, width).map((row) => this.options.theme.fg(color, row));
       }
@@ -1076,7 +1115,7 @@ export class PluginBrowser {
       case "catalog":
         return this.list(space);
       case "document":
-        return this.document(page.lines.map(clean), space, page.result);
+        return this.document(page.lines.map(cleanLine), space, page.result);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market": {

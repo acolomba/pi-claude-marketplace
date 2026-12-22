@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -11,8 +11,10 @@ import { Given, Then, When } from "@cucumber/cucumber";
 import { savedFiles, typedInstallation } from "../../lib/browser-install.ts";
 import { readMarketplaceRecord, rewriteMarketplaceRecord } from "../../lib/installation-record.ts";
 import { writeMarketplace } from "../../lib/path-marketplace.ts";
+import { inspectionObserver } from "../../lib/picker-inspection.ts";
 import {
   holdPickerRead,
+  waitForInspectionCompletion,
   waitForPickerSettlement,
   traceTime,
   pressPickerKey,
@@ -35,6 +37,7 @@ interface PickerWorld extends ScenarioWorld {
   saved?: Awaited<ReturnType<typeof savedFiles>>;
   installedSkill?: string;
   releaseRead?: () => Promise<void>;
+  readInspections?: () => Promise<string>;
   repair?: () => Promise<void>;
   previousInvocationId?: string;
   confirmation?: Awaited<ReturnType<typeof confirmPickerTwice>>;
@@ -130,6 +133,18 @@ Given("the staged project app skill is remembered", async function (this: Picker
     "utf8",
   );
   assert.match(this.installedSkill, /name: app-skill/u);
+});
+
+Given("the terminal records when plugin inspections finish", async function (this: PickerWorld) {
+  const directory = await mkdtemp(path.join(this.tokens.projectDir, "picker-"));
+  this.onRelease(async () => {
+    await rm(directory, { recursive: true, force: true });
+    assert.equal(existsSync(directory), false);
+  });
+  const marker = path.join(directory, "order");
+  await writeFile(marker, "");
+  this.readInspections = () => readFile(marker, "utf8");
+  this.setTuiVariable("NODE_OPTIONS", inspectionObserver(directory));
 });
 
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
@@ -265,6 +280,10 @@ Then(
 
 Then("the plugin picker is closed without a duplicate notice", function (this: ScenarioWorld) {
   checkPickerClosed(this.requireTuiSession());
+});
+
+When("the user presses enter on the read-only info page", async function (this: ScenarioWorld) {
+  await sendIgnoredInput(this.requireTuiSession(), "\r");
 });
 
 When("the terminal sends enter and up to the hidden form", async function (this: ScenarioWorld) {
@@ -589,12 +608,34 @@ When(
     );
     this.releaseRead = release;
     this.onRelease(async () => this.releaseRead?.());
+    if (this.readInspections) {
+      assert.equal(await this.readInspections(), "start 1\n", "expected only the held inspection");
+    }
+
     if (kind === "companion") {
       assert.ok(
         existsSync(path.join(this.scopeRoot("project"), "pi-claude-marketplace", ".state-lock")),
         "the installer owns the project lock",
       );
     }
+  },
+);
+
+When(
+  'the first inspection finishes after the second and the user presses "End Enter"',
+  async function (this: PickerWorld) {
+    const tui = this.requireTuiSession();
+    const read = this.readInspections;
+    const release = this.releaseRead;
+    assert.ok(read && release);
+    const order = await waitForInspectionCompletion(tui, read, async () => {
+      delete this.releaseRead;
+      await release();
+    });
+    this.attach(
+      JSON.stringify({ order, keys: ["End", "Enter"], frame: tui.screenLines() }),
+      "application/json",
+    );
   },
 );
 

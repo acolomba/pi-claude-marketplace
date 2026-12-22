@@ -336,10 +336,58 @@ Feature: Plugin TUI install results
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
     When the marketplace "tools" no longer holds the files of the plugin "app"
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "‹ Info" and "app" without reload
-    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the browser reports "Status: unavailable" and "⊘ source missing" without reload
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ⊘ app@tools [project]
+      Version: 1.0.0
+      Status: unavailable
+      No description provided.
+      ⊘ source missing
+      Partial cannot override this unavailable result.
+      """
+    When the user presses enter on the read-only info page
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ⊘ app@tools [project]
+      Version: 1.0.0
+      Status: unavailable
+      No description provided.
+      ⊘ source missing
+      Partial cannot override this unavailable result.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then both scopes' declarations and staged files are unchanged
 

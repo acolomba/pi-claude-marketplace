@@ -1,7 +1,7 @@
 /** @fileoverview Compare two real Pi terminals, preserving the events and cells of each step. */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -1094,6 +1094,13 @@ async function live(folder, scenario, pair, report) {
   const left = [];
   const right = [];
   for (const [index, step] of scenario.events.entries()) {
+    if (step.name === "Inspect missing source") {
+      assert.equal(scenario.id, "R9");
+      assert.ok(actual.tui.screenLines().some((line) => line.trim() === "‹ app"));
+      const app = path.join(actual.sandbox.home, "marketplaces", "tools", "plugins", "app");
+      await rename(app, app + ".removed");
+    }
+
     const [a, b] = await Promise.all([
       record(expected, step, index, true, leftHost),
       record(actual, step, index, false, rightHost),
@@ -1243,7 +1250,7 @@ const lengths = {
   R6: 3,
   R7: 3,
   R8: 3,
-  R9: 2,
+  R9: 7,
   R10: 3,
   "R11-agent": 8,
   "R11-dependent": 10,
@@ -1261,7 +1268,7 @@ const lengths = {
   K6: 6,
   K7: 3,
   K8: 5,
-  K9: 7,
+  K9: 10,
   M1: 8,
   M2: 7,
   "M2-space": 5,
@@ -1380,9 +1387,35 @@ function checkLayeredRoute(id, events, fixture) {
   );
 }
 
+function checkInspectionRoute(id, events, fixture) {
+  assert.deepEqual(fixture.markets, [{ name: "tools", scope: "project", local: false }]);
+  const names = id === "R9" ? ["app"] : ["app", "lib"];
+  assert.deepEqual(
+    fixture.plugins,
+    names.map((name) => ({ name, market: "tools", version: "1.0.0" })),
+  );
+  const back = "\x1b";
+  const inputs =
+    id === "R9"
+      ? ["\r", "\r", "\r", back, back, back]
+      : ["\r", back, "\x1b[B", "\r", "\x1b[F", "\r", back, back, back];
+  assert.deepEqual(
+    events
+      .slice(1)
+      .map((step) => [step.text, !!step.unchanged, step.name === "Inspect missing source"]),
+    inputs.map((text, i) => [text, id === "R9" && i === 2, id === "R9" && i === 1]),
+    "inspection keys for " + id,
+  );
+  assert.ok(events.at(-1).exit);
+}
+
 function checkRoute({ id, events, fixture }) {
   assert.equal(events.length, lengths[id], "missing transition in " + id);
   assert.ok(events[0].open, "missing browser entry");
+  if (id === "R9" || id === "K9") {
+    checkInspectionRoute(id, events, fixture);
+  }
+
   const choices = removalKeys.get(id);
   if (/^M[56]-/u.test(id)) {
     checkLayeredRoute(id, events, fixture);
@@ -1997,6 +2030,25 @@ if (mode === "--negative") {
       () => checkResultPrompt(scenario, 3, prompt.with(0, "  ❯ Disable plugin"), approval),
       /missing restored selection/,
     );
+  });
+
+  test("inspection routes keep the file change and second selection before Info", () => {
+    const blocked = cases.find((item) => item.id === "R9");
+    const delayed = cases.find((item) => item.id === "K9");
+    assert.deepEqual(
+      blocked.events.map((step) => step.name),
+      ["Browse", "Enter", "Inspect missing source", "Ignore Enter", "Back", "Back", "Editor"],
+    );
+    assert.deepEqual(
+      delayed.events.map((step) => step.name),
+      ["Browse", "Enter", "Back", "Down", "Enter", "End", "Enter", "Back", "Back", "Editor"],
+    );
+    for (const route of [blocked, delayed]) {
+      checkRoute(route);
+      const events = route.events.slice();
+      [events[2], events[3]] = [events[3], events[2]];
+      assert.throws(() => checkRoute({ ...route, events }), /inspection keys/u);
+    }
   });
 
   test("every visual route has a complete replay matrix", () => {
