@@ -420,13 +420,149 @@ function initialSize(setup) {
   return size;
 }
 
-async function replay(Browser, scenario) {
+function checkPinChoice(app, rows, label, plain, first) {
+  assert.equal(app.page, "removal");
+  assert.equal(app.confirmRemoval, label === "Uninstall");
+  const buttons = rows.filter((row) => stripVTControlCharacters(row).includes("Cancel"));
+  const selected = (word) =>
+    plain || word !== label ? " " + word + " " : "\x1b[7m " + word + " \x1b[0m";
+  assert.deepEqual(buttons, ["   " + selected("Cancel") + "  " + selected("Uninstall")]);
+  // The original loses the cue. Moving must leave even the raw frame identical.
+  if (plain && first) {
+    assert.deepEqual(rows, first);
+  }
+}
+
+function checkChoiceStep(app, text, argument, expected, closed) {
+  if (argument?.docString) {
+    const rows = sharedRows(app);
+    if (text === "the removal question shows these rows above the choices:") {
+      assert.equal(rows.pop(), "Cancel    Uninstall");
+    }
+
+    assert.deepEqual(rows, argument.docString.content.replaceAll("\\u2013", "\u2013").split("\n"));
+  } else if (text.startsWith("the installation record of ")) {
+    checkCancellation(app, text, argument, expected);
+  } else if (text.startsWith('the "claude-plugins.local.json" file of the ')) {
+    assert.ok([...app.installations.values()].every((p) => !p.local));
+  } else if (text === "the user starts tracing the confirmation") {
+    assert.deepEqual([app.installations, app.declarations], expected);
+  } else {
+    assert.equal(text, "the plugin picker is closed without a duplicate notice");
+    assert.ok(closed);
+  }
+}
+
+async function replayChoice(Browser, fixture, size, steps, palette, confirm) {
+  const plain = palette !== undefined;
+  const frames = [];
+  let closed = false;
+  const app = new Browser(
+    undefined,
+    () => {
+      closed = true;
+    },
+    () => size,
+    "empty",
+    palette,
+  );
+  const record = (input) =>
+    frames.push({
+      input,
+      rows: app.render(),
+      installed: [...app.installations.keys()],
+      page: app.page,
+    });
+  const labels = [];
+  let first;
+  try {
+    seed(app, fixture);
+    record("Open");
+    const expected = structuredClone([app.installations, app.declarations]);
+    for (const { text, argument } of steps) {
+      const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
+      const mark = /^the removal question marks "(Cancel|Uninstall)"$/.exec(text);
+      if (press) {
+        pressKeys(app, press[1], () => closed, record);
+      } else if (mark) {
+        const rows = app.render();
+        checkPinChoice(app, rows, mark[1], plain, first);
+        first ??= rows;
+        labels.push(mark[1]);
+      } else {
+        checkChoiceStep(app, text, argument, expected, closed);
+      }
+    }
+
+    assert.deepEqual(labels, confirm ? ["Cancel", "Uninstall"] : ["Cancel", "Uninstall", "Cancel"]);
+    assert.ok(closed);
+    if (confirm) {
+      for (const map of expected) {
+        assert.ok(map.delete("app@tools:project"));
+      }
+    }
+
+    assert.deepEqual([app.installations, app.declarations], expected);
+  } finally {
+    app.dispose();
+    const folder = await mkdtemp(path.join(tmpdir(), "pi-removal-"));
+    const file = path.join(folder, plain ? "plain.json" : "styled.json");
+    await writeFile(file, JSON.stringify({ fixture, size, frames, labels, closed }) + "\n", {
+      mode: 0o600,
+    });
+    process.stdout.write("Removal " + (confirm ? "Uninstall" : "Cancel") + ": " + file + "\n");
+  }
+}
+
+async function replay(Browser, scenario, ansiPalette) {
   const { steps } = scenario;
   const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
   assert.ok(first >= 0);
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
   const fixture = fixtureFor(setup);
+  if (scenario.name.startsWith("Without inverse styling")) {
+    assert.equal(
+      steps[first].text,
+      'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
+    );
+    assert.ok(setup.some(({ text }) => text === "the terminal has inverse styling disabled"));
+    assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
+    assert.deepEqual(
+      fixture.installations,
+      ["user", "project"].map((scope) => ({
+        name: "app",
+        market: "tools",
+        scope,
+        layers: ["base"],
+        local: false,
+        enabled: true,
+      })),
+    );
+    // The editor command, lock trace and both saved footprints belong to Pi alone.
+    const end = steps.findIndex(
+      (s) => s.text === "the plugin picker is closed without a duplicate notice",
+    );
+    assert.ok(end > first);
+    const route = steps.slice(first + 1, end + 1);
+    const confirm = scenario.name.endsWith("before removal");
+    await replayChoice(Browser, fixture, size, route, undefined, confirm);
+    await replayChoice(
+      Browser,
+      fixture,
+      size,
+      route,
+      { ...ansiPalette(), inverse: (text) => text },
+      confirm,
+    );
+    return;
+  }
+
+  return replayScenario(Browser, scenario, fixture, setup, first, size);
+}
+
+async function replayScenario(Browser, scenario, fixture, setup, first, size) {
+  const { steps } = scenario;
   if (delayedInstalls.has(scenario.name)) {
     size.columns = 240;
     assert.ok(steps[first].text.endsWith(", 240 columns wide"));
@@ -946,20 +1082,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(Without inverse styling|Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 84, "missing shared example");
+    assert.equal(selected.length, 86, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {
     const url = path.join(root, pin, ".planning/spikes/029-plugin-browser-terminal/terminal.mjs");
-    const { BrowserPrototype } = await import(pathToFileURL(url).href);
+    const { BrowserPrototype, ansiPalette } = await import(pathToFileURL(url).href);
     for (const scenario of selected) {
       await test([scenario.name, ...scenario.example].join(" "), () =>
-        replay(BrowserPrototype, scenario),
+        replay(BrowserPrototype, scenario, ansiPalette),
       );
     }
   });
@@ -1013,11 +1149,12 @@ function referenceKeys(app, fixture, sequence) {
   return sequence;
 }
 
-function pressKeys(app, sequence, isClosed) {
+function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
     assert.ok(!isClosed() && Object.hasOwn(keys, key), key);
     app.handleInput(keys[key]);
     app.render();
+    record?.(key);
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
       assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);
       assert.equal(key, "Enter");
@@ -1029,6 +1166,7 @@ function pressKeys(app, sequence, isClosed) {
         );
         if (step.text) {
           app.handleInput(step.text);
+          record?.(step.name);
         }
       }
     }
