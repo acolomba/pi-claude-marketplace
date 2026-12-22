@@ -17,6 +17,8 @@ import {
   waitForInspectionCompletion,
   waitForPickerSettlement,
   traceTime,
+  pickerMarkers,
+  type PickerMarker,
   pressPickerKey,
   removalChoice,
   sendIgnoredInput,
@@ -348,18 +350,39 @@ Then(
 
 Then(
   "the plugin browser quotes {string} in these rows:",
-  function (this: ScenarioWorld, marker: string, expected: string) {
+  async function (this: ScenarioWorld, marker: string, expected: string) {
     const tui = this.requireTuiSession();
-    const rows = expected.replaceAll("\\n", "\n").split("\n");
-    const lines = tui.screenLines().map((line) => line.trimEnd());
+    const rows = expected.replaceAll("\\n", "\n").replaceAll("\\u034f", "\u034f").split("\n");
     const detail = rows[0] === "‹ app";
-    const index = rows.indexOf("│ " + marker);
-    assert.ok(index > 0);
-    assert.equal(lines[3 + index + Number(detail)], (detail ? "  │ " : "    │ ") + marker);
+    const index = rows.findIndex((line) => line.startsWith("│ "));
+    const quoted = rows[index];
+    assert.ok(quoted && index >= 4);
+    assert.equal(quoted.slice(2).replace(/^\u034f/u, ""), marker);
+    const { manifestPath } = this.requirePublished("tools");
+    const { plugins } = JSON.parse(await readFile(manifestPath, "utf8")) as {
+      plugins: { description: string }[];
+    };
     assert.deepStrictEqual(
-      lines.filter((line) => /^ {2}[❯✓⊘]/u.test(line)),
-      rows[0] === "‹ Info" ? [] : ["  ❯ Install"],
+      plugins.map((p) => p.description),
+      [[...rows.slice(4, index), quoted.slice(2)].join("       ")],
     );
+
+    await waitForPickerSettlement(tui);
+    const { events, lines } = await tui.snapshot();
+    const row = 4 + index + Number(detail);
+    const column = detail ? 3 : 5;
+    const markers: PickerMarker[] = [
+      { row, column, glyph: "│" },
+      { row, column: column + 2, glyph: marker.charAt(0) },
+    ];
+    if (rows[0] !== "‹ Info") {
+      const focus = rows.indexOf("❯ Install");
+      assert.ok(focus > index);
+      markers.push({ row: focus + (detail ? 7 : 6), column: 3, glyph: "❯" });
+    }
+
+    assert.deepStrictEqual(await pickerMarkers(events), markers);
+    assert.equal(lines[row - 1]?.trimEnd(), " ".repeat(column - 1) + quoted);
     assert.deepStrictEqual(currentPickerScreen(tui), rows);
   },
 );

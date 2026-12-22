@@ -206,6 +206,9 @@ Feature: Plugin TUI catalog text
       }
       """
     Given the marketplace "tools" is added to the project scope
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | spare | sentinel | false |
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 60 columns and 20 rows
@@ -255,6 +258,10 @@ Feature: Plugin TUI catalog text
       | ❯ Install | ❯ Install | │ ❯ Install |
       | 123456789012345678901234567890123456789012345678901       ❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ ❯ Install |
       | ✓ Installed | ✓ Installed | │ ✓ Installed |
+      | \u034f❯ Install | ❯ Install | │ \u034f❯ Install |
+      | 123456789012345678901234567890123456789012345678901       \u034f❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ \u034f❯ Install |
+      | \u034f✓ Installed | ✓ Installed | │ \u034f✓ Installed |
+      | \u034f⊘ Install failed | ⊘ Install failed | │ \u034f⊘ Install failed |
 
   Scenario: Long descriptions leave room for the component summary
     Given the marketplace "tools" is published as a dir source

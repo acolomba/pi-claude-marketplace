@@ -656,7 +656,10 @@ function checkQuoted(app, text, argument) {
     return false;
   }
 
-  const expected = argument.docString.content.replaceAll("\\n", "\n").split("\n");
+  const expected = argument.docString.content
+    .replaceAll("\\n", "\n")
+    .replaceAll("\\u034f", "\u034f")
+    .split("\n");
   const rows = sharedRows(app);
   if (rows.at(-1) === "Info 1\u20134 of 5") {
     // Two extra toggles leave only four lines for the offer. Read the fifth too.
@@ -838,7 +841,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 77, "missing shared example");
+    assert.equal(selected.length, 81, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {

@@ -128,6 +128,12 @@ export function referenceDescription(description, columns = 60) {
       return "│ ❯ Install";
     case "✓ Installed":
       return "│ ✓ Installed";
+    case "\u034f❯ Install":
+    case "\u034f✓ Installed":
+    case "\u034f⊘ Install failed":
+      return "│ " + description;
+    case prefix + "\u034f❯ Install":
+      return columns <= 61 ? prefix + "│ \u034f❯ Install" : description;
     case wrapped:
       return columns <= 61 ? prefix + "│ ❯ Install" : description;
     default:
