@@ -5361,7 +5361,7 @@ unrestricted and exclusion-only children. The local fix passed real-child
 controls. On 2026-11-13, published pi-subagents 0.88.1 was adopted for the
 suite and local launcher. Six launch checks and three actual detached-child
 controls pass; the two positive ambient checks fail on 0.88.0 with all four
-explicit controls passing. The [quick-task summary](quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
+explicit controls passing. The [quick-task summary](milestones/scope-isolation-quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
 records the package and run evidence. PG-MCP-02 is complete after the merged-tree check. `npm run check` passed (exit 0) at `2db3b81a9cc97098bee6bc744d451aeab4fe9fad`, Node v26.13.0; log: `/tmp/subagents0881-root-check.log`. The
 [retired seed](seeds/SEED-261112-81c-adopt-pi-subagents-ambient-mcp-fix.md)
 has no release trigger. AGTLONGNAME-01 remains a separate explicit-grant
@@ -5706,3 +5706,43 @@ Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each cata
 ## NESTEDROOT-01: a user root inside the project's extension root
 
 Noted 2026-12-18 (scope-isolation, D-SI-01). The Pi agent folder can sit inside `<cwd>/.pi/pi-claude-marketplace/`, the project's extension root, for example through `PI_CODING_AGENT_DIR`. The two scope roots are then two folders and not one store, so the scope-roots check answers `distinct` and lets every command through, and a project `reset` deletes the extension root with the user scope inside it. Claude Code 2.1.352 does nothing here: it has no alias guard at all (`.planning/phases/01-identical-scope-roots/01-UPSTREAM.md`). The work: decide whether the check also refuses a user root inside the project's extension root, and test it with a nested agent folder.
+
+## HOSTCHECK-01: checks that need another system or a real account
+
+Noted 2026-12-22, from the open entries of `.planning/WINDOWS.md`, which are waived to this entry. Automated tests with stand-ins cover each behavior, so nothing here is a known defect. Each check was put off to the pull request of the system-git milestone (#342), which merged without a record that anyone ran it.
+
+Windows, with Git for Windows:
+
+- The git process module: the message for a missing git, the lookup rules, no credential window, no console window, and no process left after a helper hangs. Run the same check on macOS (WINDOWS #120).
+- The neutral directory, `GIT_ALLOW_PROTOCOL`, and the lookup when a real path cannot be read (WINDOWS #121).
+- Symbolic links in a copy of an old clone, where `core.symlinks` is unset (WINDOWS #122).
+- A marketplace checkout or a plugin mirror that another process holds open (WINDOWS #124, #125).
+- The SSH-first install of a GitHub plugin, the `ssh -G` check through git's own `sh`, and the retry over the other transport (WINDOWS #128).
+- The install of a plugin with submodules, and the add of a marketplace with submodules (WINDOWS #147).
+
+A real account or host:
+
+- A private GitHub clone that `gh` or Git Credential Manager answers with no prompt, and the `gh auth login` remedy followed by a successful retry (WINDOWS #140, #141).
+- The messages of a real OpenSSH for a changed host key and an unknown host key, compared with our remedies (WINDOWS #142).
+- A marketplace on github.com pinned to a commit: add, update, and apply with a changed id (WINDOWS #145).
+- A GitHub plugin with submodules on the same host and on another host, over SSH and HTTPS (WINDOWS #146).
+
+Other:
+
+- zizmor's online audits of the workflow files. The pre-commit hook and the Lint workflow run zizmor offline, because neither gives it a GitHub token (WINDOWS #117).
+- A person who reads Spanish reads the text that system-git added to `README.es.md` (WINDOWS #149).
+
+**When to pick up:** when a Windows or macOS machine is available, or when a user reports a problem in one of these areas.
+
+## SSHDEBUGLINE-01: the "SSH configured for GitHub" debug line prints when no probe ran
+
+Noted 2026-12-22, from WINDOWS #126 (system-git). `cloneOverGitHubTransports` in `orchestrators/github-transport.ts` picks the line from the clone note `via-ssh`. A GitHub URL that the user wrote in its ssh form has the same note and runs no probe, so the line claims a check that did not happen. Only the debug log shows it. The work: let the transport plan say that the probe chose SSH, and key the line on that.
+
+## PARITYREVIEW-01: review items that parity-gaps left for the maintainer
+
+Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, which holds the full text under "Closeouts and phase records". No other backlog entry carries these items. Check each against the current code before you act on it.
+
+- `07/`: UF-07-02 (a deny rule is lost when an anchor sits on a repeated key), AR-07-04, the quoted-deny change `5d985107`, and the retry residual of D-PG7-02.
+- `09/`: UF-09-01 (the scan for `CLAUDE_` variables takes quadratic time; low).
+- `10/`: D-PG10-04 "Open /plugin manage" (IN-04), AR-10-01 and AR-10-02, the WR-01 residual, the fixture edit in `features/lib/mcp-configuration.ts`, and IN-01 to IN-08.
+- `11/`: the CommonMark verification override and the 14 judgment-tier prohibitions, the WR-01 rule for a frontmatter `name` that is blank, a list, or a mapping, and IN-01 to IN-05, IN-08, IN-09, and IN-11.
