@@ -1591,33 +1591,41 @@ async function runGroup(queue, run) {
 }
 
 function replaySelector(matrix) {
+  const folders = new Map();
+  const defaults = new Map(
+    cases.map((item) => [item.id, cellId(journeys(item, false).next().value)]),
+  );
+  function register(cell, group) {
+    const key = cellId(cell);
+    assert.ok(!folders.has(key) && !defaults.has(key), "duplicate browser folder " + key);
+    folders.set(key, group);
+  }
+
+  for (const cell of matrix) {
+    const group = [cell];
+    register(cell, group);
+    // The competing install is real only in Pi. Both restored hosts
+    // start independently with that installation already present.
+    if (cell.restored) {
+      const { columns, rows, theme, noColor, restored } = cell;
+      const sibling = { ...restored, columns, rows, theme, noColor };
+      group.push(sibling);
+      register(sibling, [sibling]);
+    }
+  }
+
   return (id) => {
-    const selected =
-      id === undefined
-        ? matrix
-        : id.split(",").map((name) => {
-            const cell = matrix.find((c) => cellId(c) === name);
-            if (cell) {
-              return cell;
-            }
-
-            const scenario = cases.find((c) => c.id === name);
-            assert.ok(scenario, "unknown case " + name);
-            return journeys(scenario, false).next().value;
-          });
-
-    // A refusal cannot be submitted on the pin. Start both terminals anew
-    // with the competing record. Each pair has its own inputs and counts.
-    const runs = selected.flatMap((scenario) => {
-      if (!scenario.restored) {
-        return [scenario];
+    const selected = new Set();
+    for (const name of id === undefined ? folders.keys() : id.split(",")) {
+      const group = folders.get(defaults.get(name) ?? name);
+      assert.ok(group, "unknown case " + name);
+      for (const cell of group) {
+        selected.add(cell);
       }
+    }
 
-      const { columns, rows, theme, noColor, restored } = scenario;
-      return [scenario, { ...restored, columns, rows, theme, noColor }];
-    });
-    assert.ok(selected.length, "unknown or empty browser case selection");
-    return runs;
+    assert.ok(selected.size, "empty browser case selection");
+    return [...selected];
   };
 }
 
@@ -1970,10 +1978,10 @@ async function selfTest(folder, source, context) {
 
 const [mode, id, extra] = process.argv.slice(2);
 assert.ok(
-  !extra &&
+  extra === undefined &&
     ((mode === "--negative" && ["focus", "control", "missing-transition"].includes(id)) ||
       (mode === "--case" && id) ||
-      (!id && ["--self-test", "--all"].includes(mode))),
+      (id === undefined && ["--self-test", "--all"].includes(mode))),
   "Use --self-test, --case ID, --all or --negative focus|control|missing-transition",
 );
 const folder = await mkdtemp(path.join(tmpdir(), "pi-tui-compare-"));

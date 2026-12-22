@@ -44,6 +44,18 @@ The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start 
 
 After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
 
+### Replay a restored refusal
+
+To replay only the restored 60×20 dark terminal with color, run this command.
+
+```sh
+node scripts/tui-compare.mjs --case K10-refuse-restored-60x20-dark-color
+```
+
+The old selector reported `unknown case K10-refuse-restored-60x20-dark-color`. Make sure that `matrix.json` now lists one folder with status `passed` and 11 planned and matched steps. In `run.json`, both terminals start with `app@tools` installed in Project. The last four inputs go back three times and return to the editor.
+
+To run both parts, use `--case K10-refuse` or the full name of the parent folder. The first pair stops at the install form. Only the Pi scenario runs a competing install and checks the refusal. A fresh pair starts with the resulting installation at the same size, theme and color setting. If a comma-separated list also names that restored folder, it runs once.
+
 ### Check what Uninstall keeps
 
 Run these commands in order. The first runs the shared scenario on the pin and prints the path to `checked.json`. That separate control records the default preview, keys, raw rows and simulated removal of both Project plugins. The second command checks real Pi files. The third compares both terminals, including Cancel and a second visit to the preview.
@@ -59,6 +71,8 @@ The fixture installs `app@tools` in both scopes. Only the dependency on `lib` in
 Pi leaves unused dependencies installed while the Prune option is hidden. The pin starts with Prune checked. Only on the reference, Down moves from Keep data to Prune, Space clears it and Down selects Uninstall. The driver checks the full Project/Base form before each key and checks the destination before Enter. Both sides then receive the same keys. The comparison uses the actual unchecked preview and result. It never substitutes preview text.
 
 For each removal form, `N-expected.json` shows the initial checked value. `N-removal-0.json` through `N-removal-2.json` record the three inputs and resulting frames. The `removal` entry in `run.json` links each input to its before and after frames. Retire these extra keys when the option ships in Phase 5. Check both choices then, with Prune on by default.
+
+To test a terminal without inverse styling, run `node scripts/tui-compare.mjs --case M3-plain-cancel,M3-plain-confirm`. Both hosts use `FORCE_COLOR=0` and `TERM=xterm-256color`. The ordinary monochrome comparison keeps inverse styling. On the plain prompt, the pin shows identical choices after each arrow key. Pi replaces one space with `❯` at column 3 for Cancel or column 13 for Uninstall. This is the only prompt difference that D-PBT-06 allows. Compare the raw frames before Enter and the destination after Enter. Left must restore Cancel.
 
 ### Replay a changed case
 
