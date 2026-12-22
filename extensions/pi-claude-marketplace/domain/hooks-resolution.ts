@@ -1,5 +1,6 @@
 import { hookDebugLog } from "../shared/debug-log.ts";
 
+import { type AgentHookFlags, recordAgentHook } from "./components/hooks/pi-subagents-need.ts";
 import { composeHooks, type ComposedHooks } from "./hooks-composition.ts";
 
 import type { ComponentPathResolution } from "./component-paths.ts";
@@ -20,6 +21,7 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    * reinstall stage this value.
    */
   hooksValue?: HooksConfig;
+  agentHookFlags?: AgentHookFlags;
   /** Info lists these hosts separately from the hooks that the plugin stages. */
   skillHttpHookHosts?: string[];
   /**
@@ -126,6 +128,7 @@ function recordHooksConfig(
 
   resolution.supported.push("hooks");
   resolution.hooksValue = hooks.value;
+  recordAgentHook(resolution, hooks.value);
   if (hasOrphanRewake(hooks.value)) {
     resolution.orphanRewake = true;
   }

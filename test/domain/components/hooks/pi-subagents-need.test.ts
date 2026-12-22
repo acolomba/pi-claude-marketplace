@@ -1,7 +1,78 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { needsPiSubagents } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import {
+  needsPiSubagents,
+  recordAgentHook,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+
+const agent = { type: "agent", prompt: "Check the call." };
+const prompt = { type: "prompt", prompt: "Check the call." };
+const http = { type: "http", url: "http://localhost/check" };
+
+test("recording a plugin hook preserves the skill requirement", () => {
+  // arrange
+  const resolution = { agentHookFlags: { skillAgentHook: true } } as const;
+
+  // act
+  recordAgentHook(resolution, { Stop: [{ hooks: [agent] }] });
+
+  // assert
+  assert.deepStrictEqual(resolution, {
+    agentHookFlags: { agentHook: true, skillAgentHook: true },
+  });
+});
+
+for (const { label, config, expected } of [
+  { label: "no hooks", config: undefined, expected: {} },
+  {
+    label: "a prompt and HTTP hook",
+    config: { PreToolUse: [{ matcher: "Bash", hooks: [prompt, http] }] },
+    expected: {},
+  },
+  {
+    label: "an agent hook alone",
+    config: { PreToolUse: [{ matcher: "Bash", hooks: [agent] }] },
+    expected: { agentHookFlags: { agentHook: true } },
+  },
+  {
+    label: "an agent hook sharing a group with a prompt on a later event",
+    config: {
+      Stop: [{ hooks: [http] }],
+      PreToolUse: [{ matcher: "Bash", hooks: [prompt, agent] }],
+    },
+    expected: { agentHookFlags: { agentHook: true } },
+  },
+]) {
+  test(`records the plugin requirement for ${label}`, () => {
+    // arrange
+    const resolution = {};
+
+    // act
+    recordAgentHook(resolution, config);
+
+    // assert
+    assert.deepStrictEqual(resolution, expected);
+  });
+}
+
+for (const { label, flags, expected } of [
+  { label: "neither source", flags: {}, expected: false },
+  { label: "plugin only", flags: { agentHook: true }, expected: true },
+  { label: "skill only", flags: { skillAgentHook: true }, expected: true },
+  { label: "both sources", flags: { agentHook: true, skillAgentHook: true }, expected: true },
+] as const) {
+  test(`pi-subagents requirement for a Bash group with an agent hook from ${label}`, () => {
+    // arrange
+    const entries = [{ event: "PreToolUse", matcher: "Bash" }];
+
+    // act
+    const needed = needsPiSubagents(0, entries, 0, flags);
+
+    // assert
+    assert.strictEqual(needed, expected);
+  });
+}
 
 for (const { label, entry } of [
   { label: "a SubagentStart hook with no matcher", entry: { event: "SubagentStart" } },
