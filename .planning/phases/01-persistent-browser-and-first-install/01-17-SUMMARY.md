@@ -41,62 +41,94 @@ coverage:
     description: "Bare and explicit entry keep empty and populated browsers usable."
     requirement: PBN-01
     verification:
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --all (E1-E5)", status: pass}
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --all (E1-E5)"
+        status: pass
     human_judgment: false
   - id: D2
     description: "Admission and guidance use the selected transport in all 12 command examples."
     requirement: PBN-02
     verification:
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (A1-A6)", status: pass}
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (A1-A6)"
+        status: pass
     human_judgment: false
   - id: D3
     description: "Catalog and restored marketplace details preserve the intended scope."
     requirement: PBC-01
     verification:
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --all (C, I7, K10)", status: pass}
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --all (C, I7, K10)"
+        status: pass
     human_judgment: false
   - id: D4
     description: "Source credentials stay hidden and joined marks remain quoted description text."
     requirement: PBC-06
     verification:
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (C5-C10)", status: pass}
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --all (C8, C9)", status: pass}
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (C5-C10)"
+        status: pass
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --all (C8, C9)"
+        status: pass
     human_judgment: false
   - id: D5
     description: "Confirmation, final diagnostics and restored selection survive refresh and style loss."
     requirement: PBO-01
     verification:
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --all (R, M, K10)", status: pass}
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (R14, M3)", status: pass}
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --all (R, M, K10)"
+        status: pass
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (R14, M3)"
+        status: pass
     human_judgment: false
   - id: D6
     description: "Escape, interruption, reload and late input preserve the editor and scoped return path."
     requirement: PBO-07
     verification:
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (K, R14)", status: pass}
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (K, R14)"
+        status: pass
     human_judgment: false
   - id: D7
     description: "Real installs preserve scope, declarations, resource files and activation."
     requirement: PBL-02
     verification:
-      - {kind: automated_ui, ref: "npm run test:tui", status: pass}
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (I, R5, R14)", status: pass}
+      - kind: automated_ui
+        ref: "npm run test:tui"
+        status: pass
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports (I, R5, R14)"
+        status: pass
     human_judgment: false
   - id: D8
     description: "Every archived folder resolves and every paired transition matches."
     requirement: PBV-01
     verification:
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --case K10-refuse-restored-60x20-dark-color", status: pass}
-      - {kind: automated_ui, ref: "node scripts/tui-compare.mjs --all", status: pass}
-      - {kind: unit, ref: "node scripts/tui-compare.mjs --self-test", status: pass}
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --case K10-refuse-restored-60x20-dark-color"
+        status: pass
+      - kind: automated_ui
+        ref: "node scripts/tui-compare.mjs --all"
+        status: pass
+      - kind: unit
+        ref: "node scripts/tui-compare.mjs --self-test"
+        status: pass
     human_judgment: false
   - id: D9
     description: "All 123 profile assignments fail at their assigned assertion and pass cleanly."
     requirement: PBV-02
     verification:
-      - {kind: integration, ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports", status: pass}
-      - {kind: unit, ref: "node scripts/tui-browser-cases.mjs --test-audit", status: pass}
-      - {kind: other, ref: "node scripts/tui-browser-cases.mjs --audit-cases", status: pass}
+      - kind: integration
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases $reports"
+        status: pass
+      - kind: unit
+        ref: "node scripts/tui-browser-cases.mjs --test-audit"
+        status: pass
+      - kind: other
+        ref: "node scripts/tui-browser-cases.mjs --audit-cases"
+        status: pass
     human_judgment: false
 duration: 1h 36m
 completed: 2026-12-22
