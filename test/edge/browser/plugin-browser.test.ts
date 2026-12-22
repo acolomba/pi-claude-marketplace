@@ -546,6 +546,52 @@ test("offers the Project destination on a User installation", async () => {
   assert.match(detail, /Install in Project/u);
 });
 
+test("returns to the selected marketplace catalog after installation", async () => {
+  // arrange
+  const extras = market([], { name: "extras", scope: "user" });
+  const lib = plugin({ name: "lib" });
+  const view = setup([market([plugin(), lib]), extras], {
+    refresh: () => Promise.resolve([market([lib, installed()], { source: "/fresh" }), extras]),
+  });
+
+  // act
+  const installedPage = await view.press(right, right, down, enter, enter, enter, enter, enter);
+  const info = view.key(enter);
+  const detail = view.key(escape);
+  const catalog = view.key(escape);
+  const tools = view.key(escape);
+  const root = view.key(escape);
+  view.key(escape);
+
+  // assert
+  assert.match(installedPage, /❯ Info\n✓ Installed fmt\./u);
+  assert.match(info, /‹ Info\n● fmt@tools \[project\]/u);
+  assert.match(detail, /❯ Info/u);
+  assert.match(catalog, /‹ tools \[project\][\s\S]*❯ ● fmt \(installed\) {2}\[project\]/u);
+  assert.match(tools, /Source: +\/fresh[\s\S]*Installed: +fmt[\s\S]*❯ Browse plugins \(2\)/u);
+  assert.match(root, /❯ tools \[project\]\n2 available • 1 installed -- \/fresh/u);
+  assert.equal(view.exits(), 1);
+  assert.deepStrictEqual(
+    view.calls.filter((call) => call.action !== "info"),
+    [{ action: "install", plugin: "fmt", marketplace: "tools", scope: "project", local: false }],
+  );
+});
+
+test("drops the catalog when only a like-named marketplace in another scope survives", async () => {
+  // arrange
+  const user = market([installed({ scope: "user" })], { scope: "user" });
+  const view = setup([market(), user], { refresh: () => Promise.resolve([user]) });
+
+  // act
+  const root = await view.press(right, right, enter, enter, enter, enter, enter);
+  view.key(escape);
+
+  // assert
+  assert.match(root, /❯ tools \[user\]/u);
+  assert.doesNotMatch(root, /‹ tools|‹ fmt/u);
+  assert.equal(view.exits(), 1);
+});
+
 test("retains the selected record across a change in sort order", async () => {
   // arrange
   const view = setup([market([installed()])], {
