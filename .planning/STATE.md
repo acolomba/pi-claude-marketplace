@@ -5,11 +5,11 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Reverify the nine phase requirements after the second gap closure pass.
-last_updated: "2026-12-22T18:50:23.706685+00:00"
+stopped_at: Phase 1 verification found CR-20 in the initial Installed summary.
+last_updated: "2026-12-22T20:31:02.936926+00:00"
 last_activity: 2026-12-22
-last_activity_desc: Verified restored replay, all terminal comparisons and both production profiles
-state_head: 7e7da04192f280143a8c6adae5a729d7e4f1b860
+last_activity_desc: Verified the review fixes and isolated the fresh browser ordering difference
+state_head: 0adea56d63413f5c9a3d29112301dffa6b13561f
 progress:
   total_phases: 8
   completed_phases: 0
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 01 (Persistent Browser and First Install) — EXECUTING
 Plan: 17 of 17
-Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-22 — Verified restored replay, all terminal comparisons and both production profiles
+Status: Phase 1 verification found one remaining prototype difference
+Last activity: 2026-12-22 — Verified the review fixes and isolated the fresh browser ordering difference
 
 Progress: [██████████] 100% of Phase 1, verification open
 
@@ -693,9 +693,9 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms 27 of 33 must-haves. The local installation and return to browsing work. All 13 plans passed the merged check. The full comparison covered 14,174 transitions and both production profiles rejected all 109 injected faults.
+The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms 31 of 33 must-haves. All 17 plans and the [review fixes](phases/01-persistent-browser-and-first-install/01-REVIEW-FIX.md) passed the combined check at `a01fe7156`. The 1,771 registered comparisons matched 16,876 transitions. Both production profiles caught all 126 injected faults, then passed cleanly.
 
-The [second review](phases/01-persistent-browser-and-first-install/01-REVIEW.md) found four uncovered cases. Address source redaction, invisible catalog prefixes, feedback lost during a pending read, and invisible Uninstall focus without styling. The prototype shares the focus defect. WR-02 affects replay by folder name. Keep the source pin and approved exceptions in place. Continue one area at a time with the shared scenarios first, then prove Pi effects.
+CR-20 accounts for both misses. A new browser lists the installed names alphabetically on the marketplace page. The saved Project order and the reference both show lib before app. Reentering the same marketplace in one open browser works. The missing case needs a fresh browser with both plugins already installed. Keep the catalog sorted independently. Run the shared scenario on the pin, reproduce the difference in Pi, then check the visible order and unchanged files.
 
 ### Historical verification from October 2026
 
@@ -967,8 +967,8 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 
 ## Session Continuity
 
-Last session: 2026-12-22T05:04:27.418216+00:00
-Stopped at: Reverify the nine phase requirements after the second gap closure pass.
+Last session: 2026-12-22T20:31:02.936926+00:00
+Stopped at: Phase 1 verification found CR-20 in the initial Installed summary.
 Resume file: .planning/phases/01-persistent-browser-and-first-install/01-VERIFICATION.md
 
 ### Phase 2 completion-helper notes
