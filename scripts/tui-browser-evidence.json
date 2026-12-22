@@ -25,6 +25,8 @@
   ["C7-empty","adapter","9aa6ab1e904d8c803652a4298ebae8b2b925094a1734656382e37ab853d40c1a",13,"the browser shows its wide header and the \"empty\" description","wrong description","plugin/picker.steps.ts:526",19],
   ["C7-controls","adapter","887a6e5805f796e2d590def793c2fc4a2119f82453f622e6f19fdf7bdb6b3cae",13,"the browser shows its wide header and the \"empty\" description","wrong description","plugin/picker.steps.ts:526",19],
   ["C7-wide","adapter","7252df6dfae8b56b5754ff0aa477800be0c17d49b492a649674cb4b60d338016",13,"the browser shows its wide header and the \"東京 é 👩‍💻\" description","wrong description","plugin/picker.steps.ts:526",19],
+  ["A7-hosted","adapter","c7ca7f8a15a9258bcc6148678dc98d27c2c0e37a72337350aac3a1159696ce56",6,"the terminal has exposed no source credentials","leaked token","plugin/picker.steps.ts:497",10],
+  ["A7-url","adapter","752feb10d1ff15c1493377d415eb95b70bbdd8b4b1bab579767aaa97801334bc",6,"the terminal has exposed no source credentials","partial query leak","plugin/picker.steps.ts:497",10],
   ["A1","adapter","20c9f8666f9932fc95acaeecaaf347d620121afdd09c252969d7d896870e1e8c",8,"the result has these fields:","wrong message","command.steps.ts:266",12],
   ["A2","adapter","81326edacbe7a98f2692e05c79bf6ade128bd3656edaedfb32ebad0498fa9e9d",8,"the result has these fields:","wrong message","command.steps.ts:266",12],
   ["A3","adapter","8ec6d416068fd3f02d20eb3e575ca094de42c413f48e09b2e4295b8b10da5aa2",8,"the result has these fields:","wrong message","command.steps.ts:266",12],

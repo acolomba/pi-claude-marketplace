@@ -113,6 +113,8 @@ function checkInventory(visual, rows, examples) {
       "A6-json-bogus",
       "A6-print-extra",
       "A6-print-bogus",
+      "A7-hosted",
+      "A7-url",
     ],
     "admission cases",
   );

@@ -766,7 +766,7 @@ describe("registerListMarketplacesTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load marketplace list: state.json marketplace "list-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load marketplace list: state.json marketplace "list-mp" has an invalid url source',
         },
       ],
       isError: true,
@@ -1990,7 +1990,7 @@ describe("registerListPluginsTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load plugin list: state.json marketplace "payload-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load plugin list: state.json marketplace "payload-mp" has an invalid url source',
         },
       ],
       isError: true,
@@ -2046,7 +2046,7 @@ describe("registerListPluginsTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load plugin list: state.json marketplace "lookup-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load plugin list: state.json marketplace "lookup-mp" has an invalid url source',
         },
       ],
       isError: true,

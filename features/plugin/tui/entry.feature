@@ -3,6 +3,44 @@ Feature: Plugin TUI entry
   Both ways to open the browser require an interactive terminal and no arguments.
   Isolated Pi sessions exercise the terminal, RPC, JSON and print modes.
 
+  Scenario: Browse hides an invalid project hosted source
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the stored hosted source "https://example.test/org's/catalog?token=demo" in the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user runs "/claude:plugin browse" in pi's terminal
+    Then the terminal has exposed no source credentials
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A plugin operation has failed.
+
+      ● (browse) [project]
+        ⊘ (browse) (failed)
+          cause: Invalid marketplace source in state.json.
+      """
+    Then the plugin picker is closed without a duplicate notice
+    Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
+
+  Scenario: Browse hides an invalid user url source
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" has the stored url source "ftp://example.test/org's/catalog.git?token=private" in the user scope
+    Given both scopes' declarations and staged files are remembered
+    When the user runs "/claude:plugin browse" in pi's terminal
+    Then the terminal has exposed no source credentials
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A plugin operation has failed.
+
+      ● (browse) [user]
+        ⊘ (browse) (failed)
+          cause: Invalid marketplace source in state.json.
+      """
+    Then the plugin picker is closed without a duplicate notice
+    Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
+
   Scenario: Browsing outside the terminal UI is refused with a pointer to list
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the user scope

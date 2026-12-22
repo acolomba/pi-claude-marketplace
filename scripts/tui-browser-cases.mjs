@@ -821,6 +821,12 @@ const branches = [
     [["A2", [], 8, "wrong message"]],
   ],
   ["entry", "Browse with an argument is rejected", [["A3", [], 8, "wrong message"]]],
+  [
+    "entry",
+    "Browse hides an invalid project hosted source",
+    [["A7-hosted", [], 6, "leaked token"]],
+  ],
+  ["entry", "Browse hides an invalid user url source", [["A7-url", [], 6, "partial query leak"]]],
   ["entry", "JSON mode directs both browser commands to list", [["A4", [], 15, "wrong message"]]],
   ["entry", "Print mode leaves both browser commands silent", [["A5", [], 13, "printed notice"]]],
   [

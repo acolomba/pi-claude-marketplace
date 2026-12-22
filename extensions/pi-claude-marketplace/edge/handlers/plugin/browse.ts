@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
 import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
+  invalidStoredSourceScope,
   loadVisibleMarketplaces,
   recordedManifestPath,
 } from "../../../orchestrators/marketplace/shared.ts";
@@ -460,17 +461,18 @@ export function makeBrowseHandler(
     let marketplaces;
     try {
       marketplaces = await refresh();
-    } catch (err) {
+    } catch (error: unknown) {
+      const scope = invalidStoredSourceScope(cwd, error);
       const failedRow: PluginFailedMessage = {
         status: "failed",
         name: "(browse)",
         reasons: [],
-        cause: err as Error,
+        cause: scope ? new Error("Invalid marketplace source in state.json.") : (error as Error),
         severity: "error",
         needsReload: false,
       };
       notify(ctx, run, {
-        marketplaces: [{ name: "(browse)", scope: "user", plugins: [failedRow] }],
+        marketplaces: [{ name: "(browse)", scope: scope ?? "user", plugins: [failedRow] }],
       });
       return;
     }

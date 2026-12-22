@@ -10,6 +10,7 @@ import {
   DEFAULT_STATE,
   type DisabledPluginRecord,
   type ExtensionState,
+  InvalidStoredSourceError,
   type PluginInstallRecord,
   isRecordedButDisabled,
   loadState,
@@ -1358,13 +1359,12 @@ for (const { name, source, expectedMessage } of [
   {
     name: "a URL record whose raw value is a GitHub shorthand",
     source: { kind: "url", raw: "acme/catalog" },
-    expectedMessage: 'state.json marketplace "catalog" has an invalid url source: acme/catalog',
+    expectedMessage: 'state.json marketplace "catalog" has an invalid url source',
   },
   {
     name: "a hosted record whose raw value is a Git URL",
     source: { kind: "hosted", raw: "https://h.example/repo.git" },
-    expectedMessage:
-      'state.json marketplace "catalog" has an invalid hosted source: https://h.example/repo.git',
+    expectedMessage: 'state.json marketplace "catalog" has an invalid hosted source',
   },
   {
     name: "a path record without a raw string",
@@ -1399,6 +1399,14 @@ for (const { name, source, expectedMessage } of [
       () => loadState(extensionRoot),
       (error: unknown) => {
         assert.ok(error instanceof Error);
+        if (
+          expectedMessage.includes("invalid url source") ||
+          expectedMessage.includes("invalid hosted source")
+        ) {
+          assert.ok(error instanceof InvalidStoredSourceError);
+          assert.equal(error.extensionRoot, extensionRoot);
+        }
+
         assert.deepStrictEqual(
           { name: error.name, message: error.message, cause: error.cause },
           { name: "Error", message: expectedMessage, cause: undefined },

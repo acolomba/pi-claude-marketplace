@@ -17,6 +17,7 @@ import {
   crossScopeFlag,
   foldUnstageNotices,
   fsErrnoReason,
+  invalidStoredSourceScope,
   marketplaceFailureRows,
   marketplaceInOtherScope,
   marketplaceNotAddedMessage,
@@ -28,6 +29,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  InvalidStoredSourceError,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -1583,6 +1585,26 @@ test("crossScopeFlag claims nothing when both scopes miss", async (t) => {
 
   // assert
   assert.deepStrictEqual(flag, {});
+});
+
+test("identifies the rejected source by its state root across both list reads", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "source-scope-");
+  const project = new InvalidStoredSourceError(
+    locationsFor("project", cwd).extensionRoot,
+    "tools",
+    "hosted",
+  );
+  const user = new InvalidStoredSourceError(
+    locationsFor("user", cwd).extensionRoot,
+    "tools",
+    "url",
+  );
+
+  // act & assert
+  assert.equal(invalidStoredSourceScope(cwd, project), "project");
+  assert.equal(invalidStoredSourceScope(cwd, user), "user");
+  assert.equal(invalidStoredSourceScope(cwd, new Error(project.message)), undefined);
 });
 
 test("loadVisibleMarketplaces preserves input record order in one selected scope", async (t) => {

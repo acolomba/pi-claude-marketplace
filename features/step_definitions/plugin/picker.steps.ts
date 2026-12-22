@@ -89,14 +89,25 @@ async function openPickerInTerminal(
   await openPicker(tui, expandTokens(command, world.tokens));
 }
 
+async function storeSource(root: string, name: string, kind: string, raw: string) {
+  const source = { kind, raw };
+  await rewriteMarketplaceRecord(root, name, (record) => ({ ...record, source }));
+  assert.deepStrictEqual((await readMarketplaceRecord(root, name)).source, source);
+}
+
+Given(
+  "the marketplace {string} has the stored {word} source {string} in the {word} scope",
+  async function (this: ScenarioWorld, name: string, kind: string, raw: string, scope: string) {
+    await storeSource(this.scopeRoot(scope), name, kind, raw);
+  },
+);
+
 Given(
   "the marketplace {string} has the stored project source {string}",
   async function (this: ScenarioWorld, name: string, raw: string) {
     const root = this.scopeRoot("project");
     const kind = raw.includes(".json?") && !raw.includes("#") ? "hosted" : "url";
-    const source = { kind, raw };
-    await rewriteMarketplaceRecord(root, name, (record) => ({ ...record, source }));
-    assert.deepStrictEqual((await readMarketplaceRecord(root, name)).source, source);
+    await storeSource(root, name, kind, raw);
   },
 );
 

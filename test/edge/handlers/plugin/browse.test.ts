@@ -11,6 +11,7 @@ import {
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   createCompletionCache,
   type CompletionCache,
@@ -296,21 +297,16 @@ for (const { args, message } of [
   });
 }
 
-test("TUI mode when loadMarketplaceEntries throws emits structured failure notification", async (t) => {
+async function openingError(cwd: string) {
   // arrange
   const run = runWithNothingLoaded();
-  const scope = await createHermeticScope(t, "load-err");
-  const locations = locationsFor("project", scope.cwd);
-  await mkdir(locations.extensionRoot, { recursive: true });
-  await writeFile(path.join(locations.extensionRoot, "state.json"), "invalid json");
-
   const { handlers } = createMockActionHandlers();
   const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(2);
-  when(() => ctx.cwd).thenReturn(scope.cwd);
+  when(() => ctx.cwd).thenReturn(cwd);
   when(() => ctx.ui).thenReturn(ui);
   const capturedNotify = It.willCapture<string>();
   when(() => {
@@ -325,11 +321,48 @@ test("TUI mode when loadMarketplaceEntries throws emits structured failure notif
   await browseHandler("", ctx, run);
 
   // assert
-  assert.ok(capturedNotify.value?.includes("(browse)"));
-  assert.ok(capturedNotify.value?.includes("cause:"));
   verify(ctx);
   verify(ui);
+  assert.ok(capturedNotify.value);
+  return capturedNotify.value;
+}
+
+test("TUI mode when loadMarketplaceEntries throws emits structured failure notification", async (t) => {
+  const { cwd } = await createHermeticScope(t, "load-err");
+  const { extensionRoot } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(path.join(extensionRoot, "state.json"), "invalid json");
+
+  const message = await openingError(cwd);
+
+  assert.ok(message.includes("(browse)"));
+  assert.ok(message.includes("cause:"));
 });
+
+for (const [scope, kind, raw] of [
+  ["project", "hosted", "https://example.test/org's/catalog?token=demo"],
+  ["user", "url", "ftp://example.test/org's/catalog.git?token=private"],
+] as const) {
+  test(`reports the ${scope} scope without showing the rejected ${kind} source`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "source");
+    const { extensionRoot } = locationsFor(scope, cwd);
+    const tools = { ...marketplaceRecordIn(cwd, "tools", "{}"), scope, source: { kind, raw } };
+    await mkdir(extensionRoot, { recursive: true });
+    await writeFile(
+      path.join(extensionRoot, "state.json"),
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { tools } }),
+    );
+
+    // act
+    const message = await openingError(cwd);
+
+    // assert
+    assert.doesNotMatch(message, /example\.test|token=|demo|private/u);
+    assert.ok(message.includes(`(browse) [${scope}]`), message);
+    assert.ok(message.includes("Invalid marketplace source in state.json."), message);
+  });
+}
 
 function deferred<T>() {
   let resolve!: (response: T) => void;
