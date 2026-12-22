@@ -25,6 +25,7 @@ import {
   type PickerMarker,
   pressPickerKey,
   removalChoice,
+  type RemovalCue,
   sendIgnoredInput,
   checkPickerClosed,
   confirmPickerTwice,
@@ -43,6 +44,7 @@ interface DeclarationConfig {
 }
 
 interface PickerWorld extends ScenarioWorld {
+  removalCue?: RemovalCue;
   declaration?: { file: string; config: DeclarationConfig };
   resultStart?: string[];
   server?: boolean;
@@ -189,7 +191,8 @@ Given("the terminal records when plugin inspections finish", async function (thi
   this.setTuiVariable("NODE_OPTIONS", inspectionObserver(await recordInspections.call(this)));
 });
 
-Given("the terminal has inverse styling disabled", function (this: ScenarioWorld) {
+Given("the terminal has inverse styling disabled", function (this: PickerWorld) {
+  this.removalCue = "marker";
   this.setTuiVariable("FORCE_COLOR", "0");
 });
 
@@ -266,11 +269,11 @@ When("the user starts tracing the confirmation", function (this: PickerWorld) {
 
 When(
   "the user presses {string} in the plugin browser",
-  async function (this: ScenarioWorld, keys: string) {
+  async function (this: PickerWorld, keys: string) {
     for (const key of keys.split(" ")) {
       // Each key acts on the frame left by its predecessor.
 
-      await pressPickerKey(this.requireTuiSession(), key);
+      await pressPickerKey(this.requireTuiSession(), key, this.removalCue);
     }
   },
 );
@@ -285,13 +288,10 @@ Then(
   },
 );
 
-Then("the removal question marks {string}", async function (this: ScenarioWorld, label: string) {
-  const { lines } = await this.requireTuiSession().snapshot();
-  assert.ok(label === "Cancel" || label === "Uninstall");
-  assert.deepStrictEqual(
-    lines.filter((line) => line.includes("Cancel")),
-    [label === "Cancel" ? "  ❯ Cancel    Uninstall" : "    Cancel  ❯ Uninstall"],
-  );
+Then("the removal question marks {string}", async function (this: PickerWorld, label: string) {
+  assert.equal(this.removalCue, "marker");
+  const frame = await this.requireTuiSession().snapshot();
+  assert.equal(await removalChoice(frame.events, this.removalCue), label);
 });
 
 Then(
