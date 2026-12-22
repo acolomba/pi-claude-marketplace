@@ -985,6 +985,8 @@ The child runs in the foreground through pi-subagents 0.89.2 or later, and the e
 
 The child starts with no conversation history, project instructions or skills. Its system prompt names the event and the path of the session transcript, if the session has one. The child can read that file. It also reads the event data and the files as evidence that it must not trust.
 
+The permission rules of pi-subagents also apply to the child. With the rule `ask` for a tool, pi-subagents asks its watchdog model to approve each call of that tool. This adds a model call and can refuse the read. No scenario covers this case.
+
 If a skill or command limits its tools with `disallowed-tools`, the child has the same limits. A rule for a whole tool removes only that tool. For example, `disallowed-tools: Read` leaves `grep`, which can still show file contents. A path rule such as `Read(./secrets.txt)` removes every inspection tool that it can match. If Pi cannot confirm the limits, the check gives no verdict.
 
 The plugin's hooks do not run on the child's own tool calls. In Claude Code, command hooks of the main session saw those calls. The child runs neither subagent event and starts no second check. A drafted request to pi-subagents covers the [hook lifecycle](../.planning/upstream/pi-subagents-hook-lifecycle.md). It is not sent.
