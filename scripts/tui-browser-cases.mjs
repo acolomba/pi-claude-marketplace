@@ -185,6 +185,25 @@ const dependent = catalog(
     { ...held(scope, false, lib), autoInstalled: true },
   ]),
 );
+const resultMarkets = [tools(project), { name: "spare", scope: user }];
+const withAgent = {
+  ...app,
+  components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
+  agents: ["helper"],
+};
+const libraries = Array.from({ length: 11 }, (_, i) => ({
+  ...lib,
+  name: "lib-" + String(i + 1).padStart(2, "0"),
+}));
+const overflow = catalog(
+  resultMarkets,
+  [
+    { ...withAgent, agents: ["first", "second"], dependencies: libraries.map((p) => p.name) },
+    ...libraries,
+  ],
+  libraries.map((plugin) => held(project, false, plugin)),
+);
+
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -420,6 +439,34 @@ cases.push(
     catalog([tools(project)], [app], [held(project)]),
     "X I Enter",
     "Competing disable and no-op",
+  ),
+  route(
+    "R11-agent",
+    catalog(resultMarkets, [withAgent]),
+    form + " Enter Enter " + cancel,
+    "Pi stages helper and reports the missing pi-subagents companion after confirmation.",
+  ),
+  route(
+    "R11-dependent",
+    catalog(
+      resultMarkets,
+      [app, { ...lib, dependencies: ["app"] }],
+      [held(project), held(project, false, lib)],
+    ),
+    removal + "Enter Right Enter Exit",
+    "Pi removes app, leaves lib installed and reports its unsatisfied dependency.",
+  ),
+  route(
+    "R12-disabled",
+    catalog(resultMarkets, [{ ...app, defaultEnabled: false }]),
+    form + " Enter Enter " + cancel,
+    "Pi resolves defaultEnabled on confirmation and verifies one disabled write and no activation after reload.",
+  ),
+  route(
+    "R13-overflow",
+    overflow,
+    form + " Enter End Back Enter " + cancel,
+    "Pi skips eleven installed dependencies and stages duplicate agents. D-PBT-05 opens the full result until Phase 3.",
   ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
@@ -761,6 +808,26 @@ const branches = [
     "install-results",
     "A concurrent install in the same layer is refused without another write",
     [["R4", [], 9, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A successful install reports its missing agent companion",
+    [["R11-agent", [], 14, "lost result"]],
+  ],
+  [
+    "uninstall",
+    "Removing a required plugin names its dependents",
+    [["R11-dependent", [], 14, "lost result"]],
+  ],
+  [
+    "install-results",
+    "A plugin that installs disabled stays disabled on another Enter",
+    [["R12-disabled", [], 16, "unchanged enabled"]],
+  ],
+  [
+    "install-results",
+    "A long installation result keeps its last warning reachable",
+    [["R13-overflow", [], 31, "lost result"]],
   ],
   ["install-results", "A no-op never reports a new installation", [["R10", [], 10, "lost result"]]],
   [
