@@ -111,7 +111,7 @@ no cases unmapped at milestone close.
   4. Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks.
   5. Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario.
 
-**Plans**: 13/13 plans executed in 12 waves
+**Plans**: 13/17 plans executed in 12 of 16 waves
 **UI hint**: yes
 
 Plans:
@@ -151,6 +151,18 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 01-13-PLAN.md — Check complete configuration effects and repeat the independent comparison and production audit.
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 01-14-PLAN.md — Mask complete marketplace credentials and keep invisible prefixes out of action and result columns.
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 01-15-PLAN.md — Preserve short and long install results when a key arrives during the refreshed inspection.
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 01-16-PLAN.md — Mark the selected Uninstall choice when inverse styling has no effect and verify both outcomes.
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 01-17-PLAN.md — Replay restored refusal folders by name, register the new paired journeys and audit the full comparison and production outcomes.
 
 The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md) links decisions, scenarios and prototype journeys.
 
@@ -268,7 +280,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Persistent Browser and First Install | 13/13 | In Progress | - |
+| 1. Persistent Browser and First Install | 13/17 | In Progress | - |
 | 2. Search and Navigation | 0/TBD | Not started | - |
 | 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |

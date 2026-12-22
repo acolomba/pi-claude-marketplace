@@ -8,6 +8,8 @@
 
 Open an empty or populated browser in Pi. Browse offline offers, distinguish scoped installations and install one local plugin into a chosen scope and layer. Return to the updated browser. Keep both invocation forms and all refusal paths. Project decisions D-PBT-01 and D-PBT-02 govern the interaction and its verification. Establish independent visual and behavioral verification.
 
+D-PBT-06 covers the gap where inverse styling leaves both Uninstall choices visually identical. Add a visible marker only in that case. Preserve the pinned interaction everywhere else.
+
 </domain>
 
 <decisions>
