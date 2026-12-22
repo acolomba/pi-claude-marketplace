@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { dispatchPromptHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
@@ -63,7 +65,7 @@ function setup(model = piModel(true), all = [model], available = all) {
   const runtime = createHooksRuntime();
 
   function run(entry = ENTRY, context = ctx) {
-    return dispatchPromptHook(entry, EVENT, context, pi, runtime);
+    return dispatchPromptHook(entry, EVENT, context, pi, runtime, () => 1234);
   }
 
   return { ...registry, runtime, run };
@@ -98,9 +100,8 @@ const JSON_INPUT = JSON.stringify({
   tool_use_id: EVENT.toolCallId,
 });
 
-test("sends one tool-free request with literal input and accepts combined text", async (t) => {
+test("sends one tool-free request with literal input and accepts combined text", async () => {
   // arrange
-  t.mock.timers.enable({ apis: ["Date"], now: 1234 });
   const { run, answer, calls, ctx } = setup();
   answer.resolve(
     reply("", {
@@ -203,7 +204,7 @@ for (const [label, message, cause] of [
 for (const mode of ["throw", "reject"]) {
   test(`handles a provider ${mode} without retrying or exposing details`, async (t) => {
     // arrange
-    const { run, answer, ctx } = setup();
+    const { run, answer, ctx, reports } = setup();
     const diagnostics = captureDebugLog(t);
     const error = new Error("secret");
     if (mode === "throw") {
@@ -222,6 +223,7 @@ for (const mode of ["throw", "reject"]) {
       kind: "noop",
       failure: { kind: "prompt", cause: "provider-error" },
     });
+    assert.deepStrictEqual(reports, []);
     assert.strictEqual(diagnostics.length, 1);
     assert.doesNotMatch(diagnostics.join(""), /secret/);
   });
@@ -297,7 +299,7 @@ test("rechecks the generation after model lookup", async (t) => {
 
 test("ignores a denial after project trust is revoked", async () => {
   // arrange
-  const { runtime, run, answer, ctx, calls } = setup();
+  const { runtime, run, answer, ctx, calls, reports } = setup();
   runtime.recordProjectTrust(ctx.cwd, true);
 
   // act
@@ -309,6 +311,7 @@ test("ignores a denial after project trust is revoked", async () => {
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(reports, []);
 });
 
 test("ignores a rejection after the generation changes", async (t) => {
@@ -427,4 +430,254 @@ test("does not switch to the session model after a virtual route fails", async (
     calls.map(([selected]) => selected),
     [route],
   );
+});
+
+test("records the routed model and original billed error exactly once", async () => {
+  // arrange
+  const route = { ...piModel(true), api: "pi-virtual", provider: "virtual", id: "router" };
+  const { answer, run, reports, calls } = setup(route);
+  const response = reply("secret", {
+    stopReason: "error",
+    provider: "routed",
+    model: "provider-model",
+    errorMessage: "private",
+  });
+  answer.resolve(response);
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "provider-error" },
+  });
+  assert.deepStrictEqual(reports, [
+    {
+      kind: "claude_hook",
+      provider: "routed",
+      model: "provider-model",
+      usage: response.usage,
+      note: "prompt hook policy/PreToolUse",
+    },
+  ]);
+  assert.strictEqual(calls.length, 1);
+});
+
+for (const [label, text] of [
+  ["success", '{"ok":true}'],
+  ["invalid", "secret"],
+  ["empty", ""],
+] as const) {
+  test(`records a zero usage report for a ${label} response with no identity`, async () => {
+    // arrange
+    const { answer, run, reports } = setup();
+    const response = reply(text, {
+      provider: "",
+      model: "",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    });
+    answer.resolve(response);
+
+    // act
+    await run({ ...ENTRY, pluginId: "policy\n/private/secret" });
+
+    // assert
+    assert.deepStrictEqual(reports, [
+      {
+        kind: "claude_hook",
+        provider: "faux",
+        model: "faux-1",
+        usage: response.usage,
+        note: "prompt hook plugin/PreToolUse",
+      },
+    ]);
+  });
+}
+
+test("keeps a denial when accounting fails", async (t) => {
+  // arrange
+  const { answer, run, calls, pi } = setup();
+  const diagnostics = captureDebugLog(t);
+  const attempts: unknown[] = [];
+  t.mock.method(pi, "appendUsage", (report: unknown) => {
+    attempts.push(report);
+    throw new Error("private");
+  });
+  answer.resolve(reply('{"ok":false}'));
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    fromStderr: true,
+    endsTurn: true,
+    reason: "The hook gave no reason.",
+  });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(attempts.length, 1);
+  assert.strictEqual(diagnostics.length, 1);
+  assert.match(diagnostics.join(""), /usage/);
+  assert.doesNotMatch(diagnostics.join(""), /private/);
+});
+
+test("accepts an answer without inventing missing usage", async () => {
+  // arrange
+  const { answer, run, reports } = setup();
+  const response = reply('{"ok":true}');
+  Reflect.deleteProperty(response, "usage");
+  answer.resolve(response);
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(reports, []);
+});
+
+test("does not read the registry for an already aborted caller", async () => {
+  // arrange
+  const { ctx, run, calls, reports } = setup();
+
+  // act
+  const decision = await run(ENTRY, {
+    ...ctx,
+    signal: AbortSignal.abort(),
+    get modelRegistry(): never {
+      return assert.fail("unexpected registry access");
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(reports, []);
+});
+
+test("releases the joined signal and clears the timer on success", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { ctx, run, answer, calls } = setup();
+  const controller = new AbortController();
+  const entry = { ...ENTRY, handlerDecl: { ...ENTRY.handlerDecl, timeout: 1.25 } };
+  answer.resolve(reply('{"ok":true}'));
+
+  // act
+  const decision = await run(entry, { ...ctx, signal: controller.signal });
+  t.mock.timers.tick(1250);
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(getEventListeners(controller.signal, "abort"), []);
+  assert.strictEqual(calls[0]?.[2]?.signal?.aborted, false);
+  assert.strictEqual(calls[0]?.[2]?.timeoutMs, 1250);
+});
+
+test("charges a late result once without applying its denial", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const diagnostics = captureDebugLog(t);
+  const { run, answer, reports, calls } = setup();
+  const entry = { ...ENTRY, handlerDecl: { ...ENTRY.handlerDecl, timeout: Number.MAX_VALUE } };
+
+  // act
+  const pending = run(entry);
+  t.mock.timers.tick(2147483647);
+  const decision = await pending;
+  const countAtTimeout = reports.length;
+  answer.resolve(reply(DENY));
+  await nextTurn();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
+  assert.strictEqual(countAtTimeout, 0);
+  assert.strictEqual(reports.length, 1);
+  assert.strictEqual(diagnostics.length, 1);
+  assert.doesNotMatch(diagnostics.join(""), /secret/);
+  assert.strictEqual(calls[0]?.[2]?.timeoutMs, 2147483647);
+});
+
+test("does not charge a replacement session for a late result", async (t) => {
+  // arrange
+  const { ctx, run, answer, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  const controller = new AbortController();
+
+  // act
+  const pending = run(ENTRY, { ...ctx, signal: controller.signal });
+  controller.abort();
+  const decision = await pending;
+  t.mock.method(ctx.sessionManager, "getSessionId", () => "next");
+  answer.resolve(reply("secret"));
+  await nextTurn();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("ignores a late provider rejection after cancellation", async (t) => {
+  // arrange
+  const { ctx, run, answer, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  const controller = new AbortController();
+
+  // act
+  const pending = run(ENTRY, { ...ctx, signal: controller.signal });
+  controller.abort();
+  const decision = await pending;
+  answer.reject(new Error("secret"));
+  await nextTurn();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("skips an input that cannot be serialized", async (t) => {
+  // arrange
+  const { ctx, pi, runtime, calls, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+  const event = { ...EVENT, toolName: "custom", input: { value: 1n } };
+
+  // act
+  const decision = await dispatchPromptHook(ENTRY, event, ctx, pi, runtime);
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "unavailable-input" },
+  });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(reports, []);
+  assert.strictEqual(diagnostics.length, 1);
+});
+
+test("drops a returned report from an earlier generation", async (t) => {
+  // arrange
+  const { run, answer, runtime, reports } = setup();
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const pending = run();
+  runtime.advanceGeneration();
+  answer.resolve(reply(DENY));
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(reports, []);
+  assert.deepStrictEqual(diagnostics, []);
 });

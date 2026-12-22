@@ -171,6 +171,9 @@ void (true satisfies Same<
 void (true satisfies Same<PiBoundary.ExtensionAPI, Peer.ExtensionAPI>);
 void (true satisfies Same<PiBoundary.ExtensionCommandContext, Peer.ExtensionCommandContext>);
 void (true satisfies Same<PiBoundary.ExtensionContext, Peer.ExtensionContext>);
+type RegistryStream = Peer.ExtensionContext["modelRegistry"]["streamSimple"];
+void (true satisfies Same<PiBoundary.PiSimpleRequest, Parameters<RegistryStream>>);
+void (true satisfies Same<PiBoundary.PiSimpleResult, PiBoundary.AssistantMessage>);
 void (true satisfies Same<PiBoundary.InputEvent, Peer.InputEvent>);
 void (true satisfies Same<PiBoundary.InputEventResult, Peer.InputEventResult>);
 void (true satisfies Same<PiBoundary.SessionBeforeCompactEvent, Peer.SessionBeforeCompactEvent>);

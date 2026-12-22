@@ -4,7 +4,6 @@ import {
   type HookVerdict,
 } from "../../domain/components/hooks/hook-verdict.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { withHookDeadline } from "./abort.ts";
 import { selectPromptModel } from "./hook-model.ts";
@@ -13,7 +12,12 @@ import { serializeWithTruncation } from "./spawn-helpers.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 
-import type { AssistantMessage, ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
+import type {
+  PiSimpleRequest,
+  PiSimpleResult,
+  ExtensionAPI,
+  ExtensionContext,
+} from "../../platform/pi-api.ts";
 import type { HookExecResult, PromptFailureCause } from "./exec-result.ts";
 import type { HookInvocation } from "./http-exec.ts";
 import type { HooksRuntime } from "./runtime.ts";
@@ -34,8 +38,37 @@ function promptInput(prompt: string, json: string): string {
   return substitutions > 0 ? content : `${content}\n\nARGUMENTS: ${json}`;
 }
 
+function hookLabel(entry: HookInvocation): string {
+  const plugin = /^[a-zA-Z0-9._-]{1,128}$/.test(entry.pluginId) ? entry.pluginId : "plugin";
+  return `${plugin}/${entry.claudeEvent}`;
+}
+
+function recordUsage(
+  pi: ExtensionAPI,
+  entry: HookInvocation,
+  model: PiSimpleRequest[0],
+  response: Partial<PiSimpleResult>,
+): void {
+  if (!response.usage) {
+    return;
+  }
+
+  const label = hookLabel(entry);
+  try {
+    pi.appendUsage({
+      kind: "claude_hook",
+      provider: response.provider?.trim() ? response.provider : model.provider,
+      model: response.model?.trim() ? response.model : model.id,
+      usage: response.usage,
+      note: `prompt hook ${label}`,
+    });
+  } catch {
+    hookDebugLog(`prompt: ${label} could not record usage`);
+  }
+}
+
 function failure(entry: HookInvocation, cause: PromptFailureCause): HookExecResult {
-  hookDebugLog(`prompt: ${redactShownText(entry.pluginId)}/${entry.claudeEvent} ${cause}`);
+  hookDebugLog(`prompt: ${hookLabel(entry)} ${cause}`);
   return { kind: "noop", failure: { kind: "prompt", cause } };
 }
 
@@ -56,7 +89,7 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
   };
 }
 
-function readReply(entry: HookInvocation, response: AssistantMessage): HookExecResult {
+function readReply(entry: HookInvocation, response: PiSimpleResult): HookExecResult {
   if (response.stopReason === "aborted") {
     return failure(entry, "aborted");
   }
@@ -92,6 +125,7 @@ export async function dispatchPromptHook(
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
   runtime: HooksRuntime,
+  now: () => number = Date.now,
 ): Promise<HookExecResult> {
   const { prompt, type } = entry.handlerDecl;
   const caller = ctx.signal;
@@ -108,16 +142,19 @@ export async function dispatchPromptHook(
 
   const generation = runtime.currentGeneration();
   const sessionId = ctx.sessionManager.getSessionId();
-  function stale(): boolean {
+  function ownsSession(): boolean {
     return (
-      generation !== runtime.currentGeneration() ||
-      sessionId !== ctx.sessionManager.getSessionId() ||
-      (entry.scope === "project" && !runtime.isProjectTrusted(ctx.cwd)) ||
-      caller?.aborted === true
+      generation === runtime.currentGeneration() &&
+      sessionId === ctx.sessionManager.getSessionId() &&
+      (entry.scope === "user" || runtime.isProjectTrusted(ctx.cwd))
     );
   }
 
-  if (stale()) {
+  function stale(): boolean {
+    return caller?.aborted === true || !ownsSession();
+  }
+
+  if (!ownsSession()) {
     return { kind: "noop" };
   }
 
@@ -147,13 +184,13 @@ export async function dispatchPromptHook(
     }
 
     cause = "provider-error";
-    const result = await withHookDeadline(seconds, caller, (signal) =>
-      ctx.modelRegistry
+    const result = await withHookDeadline(seconds, caller, async (signal) => {
+      const response = await ctx.modelRegistry
         .streamSimple(
           model,
           {
             systemPrompt: SYSTEM,
-            messages: [{ role: "user", content, timestamp: Date.now() }],
+            messages: [{ role: "user", content, timestamp: now() }],
           },
           {
             signal,
@@ -163,8 +200,14 @@ export async function dispatchPromptHook(
             toolChoice: "none",
           },
         )
-        .result(),
-    );
+        .result();
+      // A cancelled stream can still report a charge after the deadline wins.
+      if (ownsSession()) {
+        recordUsage(pi, entry, model, response);
+      }
+
+      return response;
+    });
     if (result === "cancelled" || stale()) {
       return { kind: "noop" };
     }

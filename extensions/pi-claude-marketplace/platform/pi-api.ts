@@ -98,6 +98,14 @@ export type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 /** Pi's model, derived from its context because the root omits the alias. */
 export type PiModel = NonNullable<ExtensionContext["model"]>;
 
+/** The registry's model, context and options for one tool-free prompt. */
+export type PiSimpleRequest = Parameters<ExtensionContext["modelRegistry"]["streamSimple"]>;
+
+/** The final provider response, including any usage Pi reports on failure. */
+export type PiSimpleResult = Awaited<
+  ReturnType<ReturnType<ExtensionContext["modelRegistry"]["streamSimple"]>["result"]>
+>;
+
 /** Pi's thinking levels, lowest first, as pi-ai orders them. */
 const THINKING_LEVELS: readonly ThinkingLevel[] = [
   "off",
