@@ -273,7 +273,7 @@ function matchingHooks(
   );
 }
 
-const MAX_CONCURRENT_PROMPTS = 12;
+const MAX_CONCURRENT_MODEL_CHECKS = 12;
 
 function modelCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
   if (!modelRegistered(runtime, entry)) {
@@ -323,10 +323,10 @@ function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
   );
 }
 
-// A deadline ends the wait for a verdict, but a provider can ignore abort.
-// Hold its slot until the request settles. Once every slot is overdue there
+// A deadline ends the wait for a verdict, but a provider or child can ignore
+// abort. Hold its slot until the request settles. Once every slot is overdue there
 // is no deadline left to wake the queue, so finish the waiters without a call.
-function promptSlots() {
+function modelSlots() {
   const waiting: ((slot: ReturnType<typeof admitted> | undefined) => void)[] = [];
   let running = 0;
   let overdue = 0;
@@ -364,7 +364,7 @@ function promptSlots() {
         }
 
         overdue++;
-        if (overdue === MAX_CONCURRENT_PROMPTS) {
+        if (overdue === MAX_CONCURRENT_MODEL_CHECKS) {
           for (const wake of waiting.splice(0)) {
             wake(undefined);
           }
@@ -374,7 +374,7 @@ function promptSlots() {
   }
 
   return function reserve() {
-    if (running < MAX_CONCURRENT_PROMPTS) {
+    if (running < MAX_CONCURRENT_MODEL_CHECKS) {
       running++;
       return admitted();
     }
@@ -393,7 +393,7 @@ function eventExecutor(
   pi: ExtensionAPI | undefined,
 ) {
   const generation = runtime.currentGeneration();
-  const reserve = promptSlots();
+  const reserve = modelSlots();
   let reportedBackground = false;
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
@@ -429,6 +429,11 @@ function eventExecutor(
       }
 
       if (!slot) {
+        if (agent) {
+          hookDebugLog("agent: capacity");
+          return { kind: "noop", failure: { kind: "agent", cause: "capacity" } };
+        }
+
         return promptFailure(entry, "capacity");
       }
 
