@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildPromptRequest } from "../../../extensions/pi-claude-marketplace/bridges/hooks/prompt-request.ts";
+import {
+  buildPromptRequest,
+  promptInput,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/prompt-request.ts";
 
 import type {
   AgentBeforeSettleEvent,
@@ -27,8 +30,10 @@ for (const [label, prompt, content] of [
 
     // act
     const request = buildPromptRequest(prompt, JSON_INPUT, timestamp);
+    const task = promptInput(prompt, JSON_INPUT);
 
     // assert
+    assert.strictEqual(task, content);
     assert.deepStrictEqual(request, {
       systemPrompt: request.systemPrompt,
       messages: [{ role: "user", content, timestamp }],
