@@ -1590,34 +1590,41 @@ async function runGroup(queue, run) {
   );
 }
 
+function replaySelector(matrix) {
+  return (id) => {
+    const selected =
+      id === undefined
+        ? matrix
+        : id.split(",").map((name) => {
+            const cell = matrix.find((c) => cellId(c) === name);
+            if (cell) {
+              return cell;
+            }
+
+            const scenario = cases.find((c) => c.id === name);
+            assert.ok(scenario, "unknown case " + name);
+            return journeys(scenario, false).next().value;
+          });
+
+    // A refusal cannot be submitted on the pin. Start both terminals anew
+    // with the competing record. Each pair has its own inputs and counts.
+    const runs = selected.flatMap((scenario) => {
+      if (!scenario.restored) {
+        return [scenario];
+      }
+
+      const { columns, rows, theme, noColor, restored } = scenario;
+      return [scenario, { ...restored, columns, rows, theme, noColor }];
+    });
+    assert.ok(selected.length, "unknown or empty browser case selection");
+    return runs;
+  };
+}
+
 async function runCases(root, source, id) {
   const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
   checkMatrix(cases, matrix);
-  const selected =
-    id === undefined
-      ? matrix
-      : id.split(",").map((name) => {
-          const cell = matrix.find((c) => cellId(c) === name);
-          if (cell) {
-            return cell;
-          }
-
-          const scenario = cases.find((c) => c.id === name);
-          assert.ok(scenario, "unknown case " + name);
-          return journeys(scenario, false).next().value;
-        });
-
-  // A refusal cannot be submitted on the pin. Start both terminals anew
-  // with the competing record. Each pair has its own inputs and counts.
-  const runs = selected.flatMap((scenario) => {
-    if (!scenario.restored) {
-      return [scenario];
-    }
-
-    const { columns, rows, theme, noColor, restored } = scenario;
-    return [scenario, { ...restored, columns, rows, theme, noColor }];
-  });
-  assert.ok(selected.length, "unknown or empty browser case selection");
+  const runs = replaySelector(matrix)(id);
   const phase = await currentPhase();
   const results = runs.map((scenario) => ({
     folder: cellId(scenario),
@@ -2162,6 +2169,48 @@ if (mode === "--negative") {
       route.events.splice(-2, 0, { name: "Enter", text: "\r" });
       assert.throws(() => checkRoute(missing), /marketplace keys/u);
     }
+  });
+
+  test("each archived folder replays its own fixture, keys and terminal", () => {
+    const primary = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    checkMatrix(cases, primary);
+    const select = replaySelector(primary);
+    const parent = "K10-refuse-60x20-dark-color";
+    const restored = "K10-refuse-restored-60x20-dark-color";
+    assert.deepEqual(select(restored).map(cellId), [restored]);
+    assert.deepEqual(select(parent + "," + restored).map(cellId), [parent, restored]);
+    assert.deepEqual(select("K10-refuse").map(cellId), [
+      "K10-refuse-120x40-dark-color",
+      "K10-refuse-restored-120x40-dark-color",
+    ]);
+    assert.deepEqual(select("K4-59x19," + restored).map(cellId), [
+      "K4-59x19-60x20-dark-color",
+      restored,
+    ]);
+    for (const name of ["", " ", ",", parent + ",", "K10-refuse-restored", "../" + restored]) {
+      assert.throws(() => select(name), /unknown|empty/u);
+    }
+
+    assert.throws(() => replaySelector([...primary, primary[0]]), /duplicate/u);
+    const expected = [];
+    const refusal = cases.find((item) => item.id === "K10-refuse");
+    for (const cell of primary) {
+      const group = [cell];
+      if (cell.id === refusal.id) {
+        const { columns, rows, theme, noColor } = cell;
+        const sibling = { ...refusal.restored, columns, rows, theme, noColor };
+        checkMarketplaceRoute(sibling);
+        group.push(sibling);
+        assert.deepEqual(select(cellId(sibling)), [sibling]);
+      }
+
+      assert.deepEqual(select(cellId(cell)), group);
+      expected.push(...group);
+    }
+
+    assert.equal(expected.length, primary.length + 16);
+    assert.equal(new Set(expected.map(cellId)).size, expected.length);
+    assert.deepEqual(select(), expected);
   });
 
   test("every visual route has a complete replay matrix", () => {
