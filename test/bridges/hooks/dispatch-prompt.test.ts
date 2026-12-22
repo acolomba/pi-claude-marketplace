@@ -732,6 +732,7 @@ for (const [claudeEvent, event] of [
       const entry = {
         ...ENTRY,
         claudeEvent,
+        promptHistory: [{ role: "user", content: "hidden history", timestamp: 1 }] as const,
         handlerDecl: { type: "prompt", prompt: "$ARGUMENTS", onFailure: "block", async: true },
       };
       answer.resolve(reply(text));
@@ -817,3 +818,166 @@ for (const claudeEvent of ["PostToolUse", "PostToolUseFailure"] as const) {
     });
   }
 }
+
+const STOP_EVENT = { last_assistant_message: "done", stop_hook_active: false };
+const HISTORY = [{ role: "user", content: "visible turn", timestamp: 0 }] as const;
+
+test("continues Stop when a condition still needs work", async () => {
+  // arrange
+  const { answer, ctx, pi, runtime, calls } = setup();
+  const entry = { ...ENTRY, claudeEvent: "Stop", promptHistory: HISTORY } as const;
+  answer.resolve(reply('{"ok":false,"reason":"review"}'));
+
+  // act
+  const result = await dispatchPromptHook(entry, STOP_EVENT, ctx, pi, runtime);
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "block", fromStderr: true, reason: "review" });
+  const messages = calls[0]?.[1].messages;
+  assert.strictEqual(messages?.length, 2);
+  assert.match(JSON.stringify(messages[0]), /visible turn/);
+  const last = messages[1]?.content;
+  assert.ok(typeof last === "string");
+  assert.match(last, /Condition: Check .*"hook_event_name":"Stop"/);
+  assert.match(last, /"stop_hook_active":false/);
+});
+
+const CHILD_STOP_EVENT = {
+  ...STOP_EVENT,
+  agent_id: "session",
+  agent_type: "reviewer",
+  agent_transcript_path: "/unused/child.jsonl",
+};
+const CHILD_IDENTITY = { kind: "known", childId: "session", agentType: "reviewer" } as const;
+
+for (const [label, claudeEvent, event, identity] of [
+  ["an observed child", "SubagentStop", CHILD_STOP_EVENT, { kind: "main" }],
+  ["a child with no identity", "SubagentStop", CHILD_STOP_EVENT, { kind: "unavailable" }],
+  ["a stale child", "SubagentStop", CHILD_STOP_EVENT, { ...CHILD_IDENTITY, childId: "old" }],
+  [
+    "an unrelated child",
+    "SubagentStop",
+    { ...CHILD_STOP_EVENT, agent_id: "other" },
+    CHILD_IDENTITY,
+  ],
+  [
+    "a different agent",
+    "SubagentStop",
+    { ...CHILD_STOP_EVENT, agent_type: "other" },
+    CHILD_IDENTITY,
+  ],
+  ["a main stop in a child", "Stop", STOP_EVENT, CHILD_IDENTITY],
+] as const) {
+  test(`skips ${label} before model selection`, async (t) => {
+    // arrange
+    const { ctx, pi, runtime, calls } = setup();
+    t.mock.method(runtime, "childIdentityFor", () => identity);
+    const context = {
+      ...ctx,
+      get modelRegistry(): never {
+        return assert.fail("unexpected registry access");
+      },
+    };
+
+    // act
+    const result = await dispatchPromptHook(
+      { ...ENTRY, claudeEvent, promptHistory: HISTORY },
+      event,
+      context,
+      pi,
+      runtime,
+    );
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "noop" });
+    assert.deepStrictEqual(calls, []);
+  });
+}
+
+test("reports missing Stop evidence without reading a transcript or sending a request", async (t) => {
+  // arrange
+  const { ctx, pi, runtime, calls } = setup();
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const result = await dispatchPromptHook(
+    { ...ENTRY, claudeEvent: "Stop" },
+    STOP_EVENT,
+    ctx,
+    pi,
+    runtime,
+  );
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "noop",
+    failure: { kind: "prompt", cause: "unavailable-input" },
+  });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(diagnostics.length, 1);
+});
+
+test("lets a child end on an impossible condition and uses its own provider", async (t) => {
+  // arrange
+  const { ctx, pi, runtime, answer, calls } = setup({
+    ...piModel(false),
+    provider: "child-provider",
+  });
+  t.mock.method(runtime, "childIdentityFor", () => ({
+    ...CHILD_IDENTITY,
+    root: { sessionId: "parent", transcriptPath: "/unused/parent.jsonl" },
+  }));
+  const entry = { ...ENTRY, claudeEvent: "SubagentStop", promptHistory: HISTORY } as const;
+  answer.resolve(reply('{"ok":false,"reason":"private","impossible":true}'));
+
+  // act
+  const result = await dispatchPromptHook(entry, CHILD_STOP_EVENT, ctx, pi, runtime);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "stop",
+    stopReason: "The prompt hook condition is impossible.",
+  });
+  assert.strictEqual(calls[0]?.[0].provider, "child-provider");
+  const messages = calls[0]?.[1].messages;
+  assert.strictEqual(messages?.length, 2);
+  assert.doesNotMatch(JSON.stringify(messages[0]), /parent/);
+  const last = messages[1]?.content;
+  assert.ok(typeof last === "string");
+  assert.match(
+    last,
+    /"session_id":"parent".*"hook_event_name":"SubagentStop".*"agent_id":"session"/,
+  );
+});
+
+test("ignores a Stop reply after a reload", async () => {
+  // arrange
+  const { ctx, pi, runtime, answer, reports } = setup();
+  const entry = { ...ENTRY, claudeEvent: "Stop", promptHistory: HISTORY } as const;
+
+  // act
+  const pending = dispatchPromptHook(entry, STOP_EVENT, ctx, pi, runtime);
+  runtime.advanceGeneration();
+  answer.resolve(reply(DENY));
+  const result = await pending;
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop" });
+  assert.deepStrictEqual(reports, []);
+});
+
+test("bounds a Stop without an Escape signal at its own deadline", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { ctx, pi, runtime, calls } = setup();
+  const entry = { ...ENTRY, claudeEvent: "Stop", promptHistory: HISTORY } as const;
+
+  // act
+  const pending = dispatchPromptHook(entry, STOP_EVENT, { ...ctx, signal: undefined }, pi, runtime);
+  t.mock.timers.tick(30000);
+  const result = await pending;
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
+  assert.strictEqual(calls[0]?.[2]?.signal?.aborted, true);
+});

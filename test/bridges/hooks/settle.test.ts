@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { dispatchPromptHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import {
   PLUGIN_HOOK_ORIGIN,
@@ -22,6 +23,9 @@ import {
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+
+import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
@@ -2753,3 +2757,130 @@ for (const lane of [STOP_LANE, CHILD_LANE]) {
     assert.ok(!("promptHistory" in prompt));
   });
 }
+
+function scriptedBoundary(text: string, provider = "main") {
+  const model = { ...piModel(false), provider };
+  const registry = createPromptRegistry(model);
+  const ending = agentEnd("stop").messages.at(-1);
+  assert.ok(ending?.role === "assistant");
+  registry.answer.resolve({ ...ending, content: [{ type: "text", text }] });
+  return registry;
+}
+
+for (const lane of [STOP_LANE, { ...CHILD_LANE, agentId: "session" }] as const) {
+  test(`delivers eight ${lane.event} prompt blocks and overrides the ninth`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const host = makeContext();
+    const provider = lane.event === "Stop" ? "main" : "child";
+    if (lane.event === "SubagentStop") {
+      t.mock.method(runtime, "childIdentityFor", () => ({
+        kind: "known",
+        agentType: lane.agentType,
+        childId: lane.agentId,
+        root: { sessionId: "parent", transcriptPath: "/unused/root.jsonl" },
+      }));
+    }
+
+    runtime.setRoutingBucket(lane.event, [promptEntry(lane)]);
+    const results: unknown[] = [];
+    const requests: unknown[] = [];
+
+    // act
+    for (let index = 0; index < 9; index++) {
+      const { ctx, pi, calls } = scriptedBoundary('{"ok":false,"reason":"try again"}', provider);
+      const boundary = promptBoundary(`turn ${index}`);
+      agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+      const settle = beforeSettleHandlerFor(runtime, generation, pi, dispatchPromptHook);
+      results.push(await settle(boundary, { ...ctx, ...host.ctx }, lane));
+      const call = calls[0];
+      assert.ok(call);
+      const [selected, request] = call;
+      const last = request.messages.at(-1)?.content;
+      assert.ok(typeof last === "string");
+      requests.push([
+        selected.provider,
+        request.messages[0]?.content,
+        last.includes('"stop_hook_active":true'),
+      ]);
+    }
+
+    // assert
+    assert.deepStrictEqual(results, [
+      ...Array.from({ length: 8 }, () => continuation("judge", "[Check the result]: try again")),
+      undefined,
+    ]);
+    assert.deepStrictEqual(
+      requests,
+      Array.from({ length: 9 }, (_, index) => [
+        provider,
+        JSON.stringify({ role: "user", content: `turn ${index}` }),
+        index > 0,
+      ]),
+    );
+    assert.strictEqual(host.notified.length, 1);
+    assert.match(host.notified[0]?.text ?? "", /override cap reached/);
+  });
+}
+
+for (const [label, answer, expected] of [
+  ["met", '{"ok":true}', continuation("sibling", "command feedback")],
+  [
+    "unmet",
+    '{"ok":false}',
+    continuation("judge", "[Check the result]: The hook gave no reason.", "command feedback"),
+  ],
+  ["impossible", '{"ok":false,"impossible":true}', undefined],
+] as const) {
+  test(`combines a command block with the ${label} Stop condition`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const { ctx, pi } = scriptedBoundary(answer);
+    runtime.setRoutingBucket("Stop", [promptEntry(STOP_LANE), stopEntry("sibling")]);
+    const executor: HookExecutor = (entry, ...args) =>
+      entry.handlerDecl.type === "prompt"
+        ? dispatchPromptHook(entry, ...args)
+        : Promise.resolve({ kind: "block", reason: "command feedback" });
+    agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+    // act
+    const result = await beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(promptBoundary("visible"), ctx, STOP_LANE);
+
+    // assert
+    assert.deepStrictEqual(result, expected);
+  });
+}
+
+test("shows a safe warning for a malformed answer without continuing Stop", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const generation = runtime.currentGeneration();
+  const { ctx, pi } = scriptedBoundary("private answer");
+  const host = makeContext();
+  runtime.setRoutingBucket("Stop", [promptEntry(STOP_LANE)]);
+  agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+  // act
+  const result = await beforeSettleHandlerFor(
+    runtime,
+    generation,
+    pi,
+    dispatchPromptHook,
+  )(promptBoundary("private turn"), { ...ctx, ...host.ctx }, STOP_LANE);
+
+  // assert
+  assert.strictEqual(result, undefined);
+  assert.strictEqual(host.notified.length, 1);
+  assert.match(
+    host.notified[0]?.text ?? "",
+    /judge@catalog prompt hook: The answer was not valid JSON/,
+  );
+  assert.doesNotMatch(JSON.stringify(host.notified), /private/);
+});

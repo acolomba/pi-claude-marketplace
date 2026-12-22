@@ -22,7 +22,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { HookExecResult, PromptFailureCause } from "./exec-result.ts";
 import type { HookInvocation } from "./http-exec.ts";
-import type { HooksRuntime } from "./runtime.ts";
+import type { ChildIdentity, HooksRuntime } from "./runtime.ts";
 
 function hookLabel(entry: HookInvocation): string {
   const plugin = /^[a-zA-Z0-9._-]{1,128}$/.test(entry.pluginId) ? entry.pluginId : "plugin";
@@ -68,6 +68,13 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
   }
 
   const reason = verdict.reason ?? "The hook gave no reason.";
+  if (
+    (entry.claudeEvent === "Stop" || entry.claudeEvent === "SubagentStop") &&
+    verdict.impossible
+  ) {
+    return { kind: "stop", stopReason: "The prompt hook condition is impossible." };
+  }
+
   if (entry.claudeEvent === "UserPromptSubmit" || entry.claudeEvent === "UserPromptExpansion") {
     return { kind: "stop", stopReason: reason };
   }
@@ -111,6 +118,42 @@ function readReply(entry: HookInvocation, response: PiSimpleResult): HookExecRes
   return decide(entry, parsed.kind === "parsed" ? verdictOf(parsed.value) : parsed);
 }
 
+function actingChild(identity: ChildIdentity, sessionId: string, event: unknown): boolean {
+  return (
+    identity.kind === "known" &&
+    identity.childId === sessionId &&
+    typeof event === "object" &&
+    event !== null &&
+    "agent_id" in event &&
+    event.agent_id === sessionId &&
+    "agent_type" in event &&
+    event.agent_type === identity.agentType
+  );
+}
+
+function historyFor(
+  entry: HookInvocation,
+  identity: ChildIdentity,
+  sessionId: string,
+  event: unknown,
+): { kind: "ready"; history?: NonNullable<HookInvocation["promptHistory"]> } | HookExecResult {
+  if (entry.claudeEvent !== "Stop" && entry.claudeEvent !== "SubagentStop") {
+    return { kind: "ready" };
+  }
+
+  const active =
+    entry.claudeEvent === "Stop"
+      ? identity.kind === "main"
+      : actingChild(identity, sessionId, event);
+  if (!active) {
+    return { kind: "noop" };
+  }
+
+  return entry.promptHistory?.length
+    ? { kind: "ready", history: entry.promptHistory }
+    : failure(entry, "unavailable-input");
+}
+
 /** D-RG12-01: run one matched prompt under its session and caller deadline. */
 export async function dispatchPromptHook(
   entry: HookInvocation,
@@ -128,8 +171,6 @@ export async function dispatchPromptHook(
     typeof prompt !== "string" ||
     !prompt.trim() ||
     classifyHandler(entry.claudeEvent, type) === "type-mismatch" ||
-    entry.claudeEvent === "Stop" ||
-    entry.claudeEvent === "SubagentStop" ||
     caller?.aborted
   ) {
     return { kind: "noop" };
@@ -153,20 +194,29 @@ export async function dispatchPromptHook(
     return { kind: "noop" };
   }
 
-  let cause: PromptFailureCause = "unavailable-model";
+  let cause: PromptFailureCause = "unavailable-input";
   try {
+    const identity = runtime.childIdentityFor(sessionId);
+    const preview = historyFor(entry, identity, sessionId, event);
+    if (preview.kind !== "ready") {
+      return preview;
+    }
+
+    const { history } = preview;
+    cause = "unavailable-model";
     const model = selectPromptModel(entry.handlerDecl.model, ctx);
     if (!model) {
       return failure(entry, cause);
     }
 
     cause = "unavailable-input";
-    const identity = runtime.childIdentityFor(sessionId);
+    const maxTokens = model.maxTokens > 0 ? Math.min(4096, model.maxTokens) : 4096;
     const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
     const request = buildPromptRequest(
       prompt,
       serializeWithTruncation(buildPayload(entry.claudeEvent, event, context)),
       now(),
+      history && { history, contextWindow: model.contextWindow, maxTokens },
     );
     const seconds = resolveTimeoutSeconds({
       raw: entry.handlerDecl.timeout,
@@ -186,7 +236,7 @@ export async function dispatchPromptHook(
           signal,
           timeoutMs: Math.min(2 ** 31 - 1, Math.ceil(seconds * 1000)),
           maxRetries: 10,
-          maxTokens: model.maxTokens > 0 ? Math.min(4096, model.maxTokens) : 4096,
+          maxTokens,
           toolChoice: "none",
         })
         .result();
