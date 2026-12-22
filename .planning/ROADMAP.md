@@ -538,7 +538,7 @@ Plans:
   2. If accepted: a `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to the model that the recorded rule picks, in a main session and in a pi-subagents child.
   3. If accepted: `ok: false` acts for each event as in Claude Code, `continueOnBlock` included, and a malformed answer acts as the evidence shows.
   4. If accepted: each behavior has a cucumber scenario on a scripted model that fails without the change.
-**Plans**: 6/13 plans executed
+**Plans**: 7/13 plans executed
 
 - [x] 12-01-PLAN.md — Record the model request policy and upstream observations (wave 1)
 - [x] 12-02-PLAN.md — Enforce the Pi model registry boundary (wave 2)
@@ -546,7 +546,7 @@ Plans:
 - [x] 12-04-PLAN.md — Isolate scripted calls and preserve mismatch coverage (wave 2)
 - [x] 12-05-PLAN.md — Limit concurrent calls and skip observer-only children (wave 3)
 - [x] 12-06-PLAN.md — Select models and record bounded calls and usage (wave 3)
-- [ ] 12-07-PLAN.md — Select Stop history and apply event verdicts (wave 4)
+- [x] 12-07-PLAN.md — Select Stop history and apply event verdicts (wave 4)
 - [ ] 12-08-PLAN.md — Enable prompt hooks and verify installation and recovery (wave 5)
 - [ ] 12-09-PLAN.md — Test tool denials, model choice, usage and concurrency (wave 6)
 - [ ] 12-10-PLAN.md — Test prompt and tool result outcomes (wave 6)
@@ -755,7 +755,7 @@ Plans:
 | 9. Idle Notification Hook | 7/7 | Complete    | 2026-12-19 |
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
-| 12. Prompt Hooks | 6/13 | In Progress | - |
+| 12. Prompt Hooks | 7/13 | In Progress | - |
 | 13. Agent Hooks | 0/0 | Not started | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
