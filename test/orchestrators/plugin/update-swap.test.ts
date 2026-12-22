@@ -1076,6 +1076,8 @@ test("GEN-05: an all-success swap to a version that declares nothing saves a rec
   assert.ok(seeded !== undefined);
   Object.assign(seeded, {
     hookEntries: [{ event: "Stop" }],
+    agentHook: true,
+    skillAgentHook: true,
     mcpServerConfigs: PREVIOUS_MCP_SERVER_CONFIGS,
     mcpBundle: true,
     userConfig: { mode: MODE_OPTION },
@@ -1091,6 +1093,7 @@ test("GEN-05: an all-success swap to a version that declares nothing saves a rec
   // assert
   const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(outcome.partition, "updated");
+  assert.strictEqual(outcome.declaresAgents, false);
   assert.deepStrictEqual(record, {
     version: "2.0.0",
     resolvedSource: path.join(marketplaceRoot, "plugins", "hello"),
@@ -1923,7 +1926,7 @@ test("D-PL1-14: a phase-3 failure puts every handle's warnings on its failed out
     ],
     reasons: ["rollback partial"],
     phaseFailures: [{ phase: "workflows", msg: refusal }],
-    declaresAgents: false,
+    declaresAgents: true,
     declaresMcp: false,
     declaresWorkflows: false,
     stagingWarnings: bothHalvesWarnings(skillsDir),
@@ -3245,6 +3248,129 @@ for (const { situation, resources, spec, expectedOutcome } of [
   });
 }
 
+for (const { name, previous, candidate, blocked, expected } of [
+  {
+    name: "adds a plugin check without changing the event or matcher",
+    previous: {},
+    candidate: { agentHook: true },
+    blocked: undefined,
+    expected: ["agentHook"],
+  },
+  {
+    name: "moves the check from the plugin to a skill",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: undefined,
+    expected: ["skillAgentHook"],
+  },
+  {
+    name: "removes the final skill check",
+    previous: { skillAgentHook: true },
+    candidate: {},
+    blocked: undefined,
+    expected: [],
+  },
+  {
+    name: "keeps the previous skill check when only the hooks commit succeeds",
+    previous: { skillAgentHook: true },
+    candidate: { agentHook: true },
+    blocked: "skills",
+    expected: ["agentHook", "skillAgentHook"],
+  },
+  {
+    name: "keeps the previous plugin check when only the skills commit succeeds",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: "hooks",
+    expected: ["agentHook", "skillAgentHook"],
+  },
+  {
+    name: "clears the old plugin check without claiming the failed skill",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: "skills",
+    expected: [],
+  },
+  {
+    name: "clears the old skill check without claiming the failed hooks",
+    previous: { skillAgentHook: true },
+    candidate: { agentHook: true },
+    blocked: "hooks",
+    expected: [],
+  },
+  {
+    name: "reports the preflight check when the final save fails",
+    previous: { agentHook: true },
+    candidate: {},
+    blocked: "state",
+    expected: ["agentHook"],
+  },
+] as const) {
+  test(`a swap ${name}`, async (t) => {
+    // arrange
+    const cwd = await seedResourcesUpdate(
+      t,
+      { ...NO_RESOURCES, hooks: ["hello"] },
+      { version: "2.0.0", hasSkill: true },
+    );
+    const args = cascadeSwapArgs(cwd);
+    const { locations } = args;
+    const state = await loadState(locations.extensionRoot);
+    const record = state.marketplaces.mp?.plugins.hello;
+    assert.ok(record);
+    const hookEntries = [{ event: "PreToolUse", matcher: "Bash" }];
+    Object.assign(record, previous, { hookEntries });
+    await saveState(locations.extensionRoot, state);
+    const preflight = await preflightOf(args);
+    const handler =
+      "agentHook" in candidate
+        ? { type: "agent", prompt: "Check the call." }
+        : { type: "command", command: "echo guard" };
+    const installable = {
+      ...preflight.installable,
+      ...candidate,
+      hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
+    };
+    if (blocked === "skills") {
+      await mkdir(locations.skillsTargetDir, { recursive: true });
+      await writeFile(path.join(locations.skillsTargetDir, "hello-tool"), "occupied");
+    } else if (blocked === "hooks") {
+      await mkdir(locations.hooksDir, { recursive: true });
+      await writeFile(path.join(locations.hooksDir, "hello"), "occupied");
+    }
+
+    const transaction =
+      blocked === "state" ? { stateTransaction: { saveState: refuseFinalizeSave() } } : {};
+
+    // act
+    const outcome = await swapPluginUpdate(
+      { ...args, ...transaction },
+      { ...preflight, installable },
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, blocked === undefined ? "updated" : "failed");
+    if (blocked === "hooks" || blocked === "skills") {
+      assert.ok("phaseFailures" in outcome);
+      assert.deepStrictEqual(
+        outcome.phaseFailures.map((failure) => failure.phase),
+        [blocked],
+      );
+    }
+
+    const saved = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.ok(saved);
+    assert.deepStrictEqual(saved.hookEntries, hookEntries);
+    assert.strictEqual(Object.hasOwn(saved, "forkCount"), false);
+    assert.deepStrictEqual(
+      ["agentHook", "skillAgentHook"].filter((key) => Object.hasOwn(saved, key)),
+      expected,
+    );
+    assert.strictEqual(outcome.declaresAgents, expected.length > 0);
+  });
+}
+
 for (const { label, previousEntries, hooks, declaresAgents } of [
   {
     label:
@@ -3755,7 +3881,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     ],
     reasons: ["rollback partial"],
     phaseFailures: [{ phase: "workflows", msg: refusal }],
-    declaresAgents: false,
+    declaresAgents: true,
     declaresMcp: false,
     declaresWorkflows: false,
   });
