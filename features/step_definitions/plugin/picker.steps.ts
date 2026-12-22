@@ -25,6 +25,7 @@ import {
   type PickerMarker,
   pressPickerKey,
   removalChoice,
+  type RemovalCue,
   sendIgnoredInput,
   checkPickerClosed,
   confirmPickerTwice,
@@ -43,6 +44,7 @@ interface DeclarationConfig {
 }
 
 interface PickerWorld extends ScenarioWorld {
+  removalCue?: RemovalCue;
   declaration?: { file: string; config: DeclarationConfig };
   resultStart?: string[];
   server?: boolean;
@@ -189,6 +191,11 @@ Given("the terminal records when plugin inspections finish", async function (thi
   this.setTuiVariable("NODE_OPTIONS", inspectionObserver(await recordInspections.call(this)));
 });
 
+Given("the terminal has inverse styling disabled", function (this: PickerWorld) {
+  this.removalCue = "marker";
+  this.setTuiVariable("FORCE_COLOR", "0");
+});
+
 Given("pi traces plugin picker file operations", function (this: ScenarioWorld) {
   this.setTuiVariable("NODE_OPTIONS", fileTrace);
 });
@@ -262,14 +269,30 @@ When("the user starts tracing the confirmation", function (this: PickerWorld) {
 
 When(
   "the user presses {string} in the plugin browser",
-  async function (this: ScenarioWorld, keys: string) {
+  async function (this: PickerWorld, keys: string) {
     for (const key of keys.split(" ")) {
       // Each key acts on the frame left by its predecessor.
 
-      await pressPickerKey(this.requireTuiSession(), key);
+      await pressPickerKey(this.requireTuiSession(), key, this.removalCue);
     }
   },
 );
+
+Then(
+  "the removal question shows these rows above the choices:",
+  function (this: ScenarioWorld, expected: string) {
+    assert.deepStrictEqual(
+      currentPickerScreen(this.requireTuiSession()).slice(0, -1),
+      expected.split("\n"),
+    );
+  },
+);
+
+Then("the removal question marks {string}", async function (this: PickerWorld, label: string) {
+  assert.equal(this.removalCue, "marker");
+  const frame = await this.requireTuiSession().snapshot();
+  assert.equal(await removalChoice(frame.events, this.removalCue), label);
+});
 
 Then(
   "the removal question highlights {string}",
@@ -578,6 +601,32 @@ Then(
   async function (this: PickerWorld) {
     assert.ok(this.saved);
     assert.deepStrictEqual(await savedFiles((await this.oneShotPiLaunch()).sandbox), this.saved);
+  },
+);
+
+Then(
+  'only the project installation of "app@tools" and its base declaration and skill are removed',
+  async function (this: PickerWorld) {
+    assert.ok(this.saved);
+    const actual = await savedFiles((await this.oneShotPiLaunch()).sandbox);
+    const expected = structuredClone(this.saved);
+    const base = "claude-plugins.json";
+    const state = "pi-claude-marketplace/state.json";
+    const original = expected.project.get(base);
+    const record = expected.project.get(state);
+    assert.ok(original && record);
+    const config = JSON.parse(original) as DeclarationConfig;
+    const installed = JSON.parse(record) as {
+      marketplaces: { tools: { plugins: Record<string, unknown> } };
+    };
+    assert.ok(Object.hasOwn(config.plugins, "app@tools"));
+    assert.ok(Object.hasOwn(installed.marketplaces.tools.plugins, "app"));
+    assert.ok(Reflect.deleteProperty(config.plugins, "app@tools"));
+    assert.ok(Reflect.deleteProperty(installed.marketplaces.tools.plugins, "app"));
+    expected.project.set(base, JSON.stringify(config, null, 2) + "\n");
+    expected.project.set(state, JSON.stringify(installed, null, 2) + "\n");
+    assert.ok(expected.project.delete("pi-claude-marketplace/resources/skills/app-skill/SKILL.md"));
+    assert.deepStrictEqual(actual, expected);
   },
 );
 

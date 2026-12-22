@@ -104,31 +104,48 @@ export function pickerMarkers(events: readonly TuiEvent[]): Promise<PickerMarker
   });
 }
 
+/** The terminal capability selected before opening Pi. */
+export type RemovalCue = "inverse" | "marker";
+
+function readButtons(line: xterm.IBufferLine, cue: RemovalCue): string {
+  const text = line.translateToString();
+  const cancel = cue === "marker" ? text.startsWith("  ❯") : Boolean(line.getCell(3)?.isInverse());
+  const label = cancel ? "Cancel" : "Uninstall";
+  if (cue === "marker") {
+    assert.equal(
+      text,
+      (cancel ? "  ❯ Cancel    Uninstall" : "    Cancel  ❯ Uninstall").padEnd(line.length),
+    );
+  } else {
+    assert.equal(text, "    Cancel    Uninstall".padEnd(line.length));
+  }
+
+  // Inverse includes exactly one space on each side of the selected word.
+  const start = text.indexOf(label) - 1;
+  for (let column = 0; column < line.length; column++) {
+    const cell = line.getCell(column);
+    assert.ok(cell);
+    const inverse = cue === "inverse" && column >= start && column < start + label.length + 2;
+    assert.equal(Boolean(cell.isInverse()), inverse, "partial focus on " + label);
+    assert.ok(inverse ? !cell.isInvisible() : cell.isAttributeDefault());
+  }
+
+  return label;
+}
+
 /** Reads the two buttons from the final screen, including differential style updates. */
-export function removalChoice(events: readonly TuiEvent[]): Promise<string> {
+export function removalChoice(
+  events: readonly TuiEvent[],
+  cue: RemovalCue = "inverse",
+): Promise<string> {
   return readPickerFrame(events, (terminal) => {
     const buffer = terminal.buffer.active;
     const choices: string[] = [];
     for (let row = 0; row < terminal.rows; row++) {
       const line = buffer.getLine(buffer.baseY + row);
       assert.ok(line);
-      const text = line.translateToString();
-      if (text.trim() !== "Cancel    Uninstall") {
-        continue;
-      }
-
-      for (const label of ["Cancel", "Uninstall"]) {
-        const start = text.indexOf(label) - 1;
-        const firstCell = line.getCell(start);
-        assert.ok(firstCell);
-        const inverse: number = firstCell.isInverse();
-        for (let i = 1; i < label.length + 2; i++) {
-          assert.equal(line.getCell(start + i)?.isInverse(), inverse, "partial focus on " + label);
-        }
-
-        if (inverse) {
-          choices.push(label);
-        }
+      if (line.translateToString().includes("Cancel")) {
+        choices.push(readButtons(line, cue));
       }
     }
 
@@ -171,7 +188,7 @@ async function send(
   input: string,
   description: string,
   ready: (lines: readonly string[]) => boolean,
-  fixedChoice?: string,
+  fixedChoice?: { label: string; cue: RemovalCue },
 ): Promise<void> {
   const mark = tui.markOutput();
   tui.typeText(input);
@@ -179,7 +196,10 @@ async function send(
     // Pi can suppress an identical redraw. The next key must prove the destination.
     await tui.waitForQuiet(150, deadline);
     if (tui.markOutput() === mark) {
-      assert.equal(await removalChoice((await tui.snapshot()).events), fixedChoice);
+      assert.equal(
+        await removalChoice((await tui.snapshot()).events, fixedChoice.cue),
+        fixedChoice.label,
+      );
     }
   }
 
@@ -208,7 +228,11 @@ function canKeepText(key: string, lines: readonly string[]): boolean {
 }
 
 /** Waits for a browser redraw or a return to the editor after a key. */
-export async function pressPickerKey(tui: PickerTerminal, key: string): Promise<void> {
+export async function pressPickerKey(
+  tui: PickerTerminal,
+  key: string,
+  cue: RemovalCue = "inverse",
+): Promise<void> {
   assert.ok(Object.hasOwn(keys, key), key);
   const before = tui.screenLines();
   const sameText = canKeepText(key, before);
@@ -225,7 +249,7 @@ export async function pressPickerKey(tui: PickerTerminal, key: string): Promise<
 
       return readyBrowser(lines) && (!isDeepStrictEqual(lines, before) || sameText);
     },
-    sameText && arrow ? destination : undefined,
+    sameText && arrow ? { label: destination, cue } : undefined,
   );
 }
 

@@ -170,6 +170,162 @@ Feature: Plugin TUI uninstall
       | skill | app-skill |
       | skill | lib-skill |
 
+  Scenario: Without inverse styling Cancel stays visible before Enter
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the user scope holds the file "notes.txt" with the text "User notes"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Project notes"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    Given the terminal has inverse styling disabled
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the user scope does not exist
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the removal question shows these rows above the choices:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      """
+    Then the removal question marks "Cancel"
+    When the user presses "Right" in the plugin browser
+    Then the removal question marks "Uninstall"
+    When the user presses "Left" in the plugin browser
+    Then the removal question marks "Cancel"
+    When the user starts tracing the confirmation
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then both scopes' declarations and staged files are unchanged
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text          |
+      | notes.txt | Project notes |
+    Then the data directory of "app@tools" in the user scope holds these files:
+      | file      | text       |
+      | notes.txt | User notes |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 0 times during confirmation
+
+  Scenario: Without inverse styling Uninstall becomes visible before removal
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the user scope holds the file "notes.txt" with the text "User notes"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Project notes"
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    Given the terminal has inverse styling disabled
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the user scope does not exist
+    Then the "claude-plugins.local.json" file of the project scope does not exist
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● app (installed)  @tools  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ Uninstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the removal question shows these rows above the choices:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      """
+    Then the removal question marks "Cancel"
+    When the user presses "Right" in the plugin browser
+    Then the removal question marks "Uninstall"
+    When the user starts tracing the confirmation
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [user]
+      ✓ Uninstalled app from Project scope.
+      1\u20131 of 1   Run /reload after closing.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then only the project installation of "app@tools" and its base declaration and skill are removed
+    Then the uninstall has removed the data directory of "app@tools" from the project scope
+    Then the data directory of "app@tools" in the user scope holds these files:
+      | file      | text       |
+      | notes.txt | User notes |
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 3 times during confirmation
+    When the user runs "/claude:plugin list --installed"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope | version |
+      | tools            | user              | app@tools | app  | installed |         | user  | 1.0.0   |
+
   Scenario: Left keeps Cancel selected at the removal question
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

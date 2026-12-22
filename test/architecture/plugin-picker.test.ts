@@ -24,7 +24,7 @@ const REMOVAL = [
   "",
   "  Plugins  Installed",
   "",
-  "  Cancel    Uninstall",
+  "    Cancel    Uninstall",
   "",
   "",
   "Tab/←→ choose · Esc back",
@@ -35,7 +35,11 @@ interface Redraw {
   readonly output?: string;
 }
 
-function createFakeTerminal(initial: readonly string[], redraws: Redraw[]) {
+function createFakeTerminal(
+  initial: readonly string[],
+  redraws: Redraw[],
+  buttons = "   \x1b[7m Cancel \x1b[0m   Uninstall ",
+) {
   let lines = initial;
   let output = BEGIN + END;
   const inputs: string[] = [];
@@ -51,7 +55,7 @@ function createFakeTerminal(initial: readonly string[], redraws: Redraw[]) {
         lines,
         events: [
           { kind: "resize" as const, columns: 60, rows: 20 },
-          { kind: "output" as const, text: "\x1b[7m Cancel \x1b[0m   Uninstall " },
+          { kind: "output" as const, text: buttons },
         ],
       }),
     typeText(text: string) {
@@ -188,6 +192,22 @@ describe("pressPickerKey", () => {
     await assert.rejects(pressPickerKey(terminal, "Enter"), /timed out/);
   });
 
+  test("checks the actual marker when a fixed direction causes no repaint", async () => {
+    // arrange
+    const terminal = createFakeTerminal(REMOVAL, [], "    Cancel  ❯ Uninstall ");
+
+    // act
+    await pressPickerKey(terminal, "Right", "marker");
+
+    // assert
+    assert.deepStrictEqual(terminal.inputs, ["\x1b[C"]);
+    await assert.rejects(pressPickerKey(terminal, "Left", "marker"), {
+      name: "AssertionError",
+      actual: "Uninstall",
+      expected: "Cancel",
+    });
+  });
+
   test("rejects a stale Cancel selection after Right", async () => {
     // arrange
     const terminal = createFakeTerminal(REMOVAL, []);
@@ -248,10 +268,92 @@ describe("pressPickerKey", () => {
 });
 
 describe("removalChoice", () => {
+  test("rejects an inverse span shifted one column to the right", async () => {
+    // arrange
+    const text = "    \x1b[7m Cancel \x1b[0m   Uninstall ";
+
+    // act & assert
+    await assert.rejects(
+      removalChoice([
+        { kind: "resize", columns: 80, rows: 24 },
+        { kind: "output", text },
+      ]),
+      assert.AssertionError,
+    );
+  });
+
+  test("reads the marked choice after a resize and a partial repaint", async () => {
+    // arrange
+    const initial = [
+      { kind: "resize", columns: 60, rows: 20 },
+      { kind: "output", text: "  ❯ Cancel    Uninstall " },
+    ] as const;
+
+    // act
+    const cancel = await removalChoice(initial, "marker");
+    const uninstall = await removalChoice(
+      [
+        ...initial,
+        { kind: "resize", columns: 80, rows: 24 },
+        { kind: "input", text: "\x1b[C" },
+        { kind: "output", text: "\r   \x1b[9C❯" },
+      ],
+      "marker",
+    );
+
+    // assert
+    assert.equal(cancel, "Cancel");
+    assert.equal(uninstall, "Uninstall");
+  });
+
+  for (const [defect, text] of [
+    ["a missing marker", "    Cancel    Uninstall "],
+    ["two markers", "  ❯ Cancel  ❯ Uninstall "],
+    ["a shifted marker", "   ❯Cancel    Uninstall "],
+    ["a shifted neighbor", "  ❯ Cancel     Uninstall "],
+    ["a trailing cell", "  ❯ Cancel    Uninstall !"],
+    ["a hidden marker", "  \x1b[8m❯\x1b[0m Cancel    Uninstall "],
+    ["an inverse marker", "  \x1b[7m❯\x1b[0m Cancel    Uninstall "],
+    ["an inverse neighbor", "  ❯ Cancel   \x1b[7m Uninstall \x1b[0m"],
+    ["two rows", "  ❯ Cancel    Uninstall \r\n    Cancel  ❯ Uninstall "],
+  ] as const) {
+    test("rejects " + defect + " in a plain prompt", async () => {
+      // act & assert
+      await assert.rejects(
+        removalChoice(
+          [
+            { kind: "resize", columns: 60, rows: 20 },
+            { kind: "output", text },
+          ],
+          "marker",
+        ),
+        assert.AssertionError,
+      );
+    });
+  }
+
+  for (const [defect, text] of [
+    ["a missing selection", "    Cancel    Uninstall "],
+    ["two selected labels", "   \x1b[7m Cancel \x1b[0m  \x1b[7m Uninstall \x1b[0m"],
+    ["a marker instead of inverse", "  ❯ Cancel    Uninstall "],
+    ["a marker alongside inverse", "  ❯\x1b[7m Cancel \x1b[0m   Uninstall "],
+  ] as const) {
+    test("rejects " + defect + " in a styled prompt", async () => {
+      // act & assert
+      await assert.rejects(
+        removalChoice([
+          { kind: "resize", columns: 80, rows: 24 },
+          { kind: "output", text },
+        ]),
+        assert.AssertionError,
+      );
+    });
+  }
+
   test("reads the latest style even when the labels stay in place", async () => {
     // arrange
-    const initial = "\x1b[7m Cancel \x1b[0m   Uninstall ";
-    const moved = "\r Cancel   \x1b[7m Uninstall \x1b[0m";
+    const initial = "   \x1b[7m Cancel \x1b[0m   Uninstall ";
+    const moved = "\r    Cancel   \x1b[7m Uninstall \x1b[0m";
 
     // act
     const choice = await removalChoice([
@@ -267,7 +369,7 @@ describe("removalChoice", () => {
 
   test("rejects a single missing inverse cell", async () => {
     // arrange
-    const text = "\x1b[7m Cance\x1b[0ml\x1b[7m \x1b[0m   Uninstall ";
+    const text = "   \x1b[7m Cance\x1b[0ml\x1b[7m \x1b[0m   Uninstall ";
 
     // act & assert
     await assert.rejects(

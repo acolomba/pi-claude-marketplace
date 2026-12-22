@@ -33,12 +33,17 @@ Before(function ({ pickle }) {
 });
 
 BeforeStep(async function ({ pickle, pickleStep }) {
-  const { step, fault } = this[branch];
+  const { id, step, fault } = this[branch];
   if (!faults || pickle.steps[step - 1].id !== pickleStep.id) {
     return;
   }
 
-  await inject(this, fault, pickleStep.text);
+  if (id === "M3-plain-cancel" || id === "M3-plain-confirm") {
+    await changeRemovalFootprint(this, fault);
+  } else {
+    await inject(this, fault, pickleStep.text);
+  }
+
   this.attach(fault, "text/vnd.pi.browser-fault");
 });
 
@@ -92,6 +97,36 @@ async function changeDeclaration(root, text, fault) {
   }
 
   await replace(target, { ...config, plugins: {} });
+}
+
+// Both assertions compare complete maps. Corrupt one file that must still
+// match its saved bytes, after the editor has run the installed list.
+async function changeRemovalFootprint(world, fault) {
+  const cancel = fault === "write on cancel";
+  assert.ok(cancel || fault === "lost sibling");
+  const scope = cancel ? "project" : "user";
+  const file = cancel ? "claude-plugins.json" : "pi-claude-marketplace/state.json";
+  const target = path.join(world.scopeRoot(scope), file);
+  const original = await readFile(target, "utf8");
+  assert.equal(original, world.saved[scope].get(file));
+  const document = JSON.parse(original);
+  const plugins = cancel ? document.plugins : document.marketplaces.tools.plugins;
+  const before = Object.keys(plugins);
+  assert.deepEqual(before, [cancel ? "app@tools" : "app"]);
+  if (cancel) {
+    plugins["unexpected@tools"] = {};
+  } else {
+    delete plugins.app;
+  }
+
+  await replace(target, document);
+  assert.deepEqual(await json(target), document);
+  const after = Object.keys(plugins);
+  assert.notDeepEqual(before, after);
+  world.attach(
+    JSON.stringify({ scope, file, before, after }),
+    "application/vnd.pi.browser-observation+json",
+  );
 }
 
 async function changeRecord(root, fault) {
