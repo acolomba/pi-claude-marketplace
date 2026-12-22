@@ -429,7 +429,9 @@ function initialSize(setup) {
 function checkPinChoice(app, rows, label, plain, first) {
   assert.equal(app.page, "removal");
   assert.equal(app.confirmRemoval, label === "Uninstall");
-  const buttons = rows.filter((row) => stripVTControlCharacters(row).includes("Cancel"));
+  const buttons = rows.filter((row) =>
+    /^ +Cancel +Uninstall *$/u.test(stripVTControlCharacters(row)),
+  );
   const selected = (word) =>
     plain || word !== label ? " " + word + " " : "\x1b[7m " + word + " \x1b[0m";
   assert.deepEqual(buttons, ["   " + selected("Cancel") + "  " + selected("Uninstall")]);

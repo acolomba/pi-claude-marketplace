@@ -268,6 +268,34 @@ describe("pressPickerKey", () => {
 });
 
 describe("removalChoice", () => {
+  for (const [cue, buttons, expected] of [
+    ["marker", "  ❯ Cancel    Uninstall ", "Cancel"],
+    ["inverse", "    Cancel   \x1b[7m Uninstall \x1b[0m", "Uninstall"],
+  ] as const) {
+    test(`reads the ${cue} choice when CancelTools appears in the heading and preview`, async () => {
+      // arrange
+      const text = [
+        "  ‹ Uninstall CancelTools?",
+        "  Project / Base · CancelTools",
+        "  Will uninstall:",
+        "    CancelTools@tools",
+        buttons,
+      ].join("\r\n");
+
+      // act
+      const choice = await removalChoice(
+        [
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text },
+        ],
+        cue,
+      );
+
+      // assert
+      assert.equal(choice, expected);
+    });
+  }
+
   test("rejects an inverse span shifted one column to the right", async () => {
     // arrange
     const text = "    \x1b[7m Cancel \x1b[0m   Uninstall ";

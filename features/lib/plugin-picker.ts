@@ -133,6 +133,11 @@ function readButtons(line: xterm.IBufferLine, cue: RemovalCue): string {
   return label;
 }
 
+/** Locate the labels before checking exact spacing and selection styling. */
+function isRemovalButtonRow(text: string): boolean {
+  return /^[ ❯]*Cancel[ ❯]+Uninstall *$/u.test(text);
+}
+
 /** Reads the two buttons from the final screen, including differential style updates. */
 export function removalChoice(
   events: readonly TuiEvent[],
@@ -144,7 +149,7 @@ export function removalChoice(
     for (let row = 0; row < terminal.rows; row++) {
       const line = buffer.getLine(buffer.baseY + row);
       assert.ok(line);
-      if (line.translateToString().includes("Cancel")) {
+      if (isRemovalButtonRow(line.translateToString())) {
         choices.push(readButtons(line, cue));
       }
     }
