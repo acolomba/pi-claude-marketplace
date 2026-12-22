@@ -611,6 +611,9 @@ Feature: Marketplace autoupdate
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | false      |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
 
   Scenario: Disabling autoupdate for every marketplace with --local changes only the local config
     Given the marketplace "tools" is published as a dir source
