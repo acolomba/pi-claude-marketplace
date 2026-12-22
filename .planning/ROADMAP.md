@@ -568,7 +568,7 @@ Plans:
   2. If accepted: with pi-subagents loaded, an `agent` hook runs its prompt as a child with a limited tool set, and the child's `{ok, reason, impossible}` answer acts for each event as in Claude Code.
   3. If accepted: without pi-subagents, the hook is reported as unsupported. The turn limit, and anything else that pi-subagents cannot give, is a named gap with a drafted request.
   4. If accepted: a child that a hook starts carries the HTYP-08 marker and cannot start children without limit, and each behavior has a cucumber scenario that fails without the change.
-**Plans**: 12/17 plans executed
+**Plans**: 16/17 plans executed
 
 - [x] 13-01-PLAN.md — Network permissions, evidence and local requests (wave 1)
 - [x] 13-02-PLAN.md — Structured delegation through the event bus (wave 2)
@@ -582,10 +582,10 @@ Plans:
 - [x] 13-10-PLAN.md — Install and enable reports (wave 4)
 - [x] 13-11-PLAN.md — List and info (wave 4)
 - [x] 13-12-PLAN.md — Enable agent hooks and verify denial (wave 5)
-- [ ] 13-13-PLAN.md — Input, post-tool and Stop outcomes (wave 6)
-- [ ] 13-14-PLAN.md — Child isolation and offline sessions (wave 6)
-- [ ] 13-15-PLAN.md — Usage and concurrent limits (wave 6)
-- [ ] 13-16-PLAN.md — Companion markers and recovery (wave 6)
+- [x] 13-13-PLAN.md — Input, post-tool and Stop outcomes (wave 6)
+- [x] 13-14-PLAN.md — Child isolation and offline sessions (wave 6)
+- [x] 13-15-PLAN.md — Usage and concurrent limits (wave 6)
+- [x] 13-16-PLAN.md — Companion markers and recovery (wave 6)
 - [ ] 13-17-PLAN.md — Compatibility guide and evidence (wave 7)
 
 #### Phase 14: MCP Tool Hooks
@@ -774,7 +774,7 @@ Plans:
 | 10. Skill Frontmatter Hooks | 15/15 | Complete    | 2026-12-21 |
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
-| 13. Agent Hooks | 12/17 | In Progress | - |
+| 13. Agent Hooks | 16/17 | In Progress | - |
 | 14. MCP Tool Hooks | 0/0 | Not started | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/0 | Not started | - |
