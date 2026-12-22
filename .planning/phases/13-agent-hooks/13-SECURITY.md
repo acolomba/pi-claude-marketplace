@@ -93,7 +93,7 @@ These are recorded in the guide or in `.planning/PROJECT.md:2952-2955`. No threa
 10. **Parent hooks:** the plugin's hooks do not see the child's tool calls (992).
 11. **Permission watchdog:** an `ask` rule in pi-subagents adds a model call. No scenario covers it (988).
 12. **Held slots:** a stopped check keeps its slot for the rest of the event (1026).
-13. **`Stop` denial:** no scenario covers an agent hook that denies `Stop` (1019). The cap of eight is tested without regard to hook type.
+13. **`Stop` denial:** closed after the audit. "Denials on Stop continue the run eight times before the ninth is overridden" in `features/hook/agent-outcomes.feature` covers the denial and the cap.
 14. **WR-01:** fixed after the audit. The maintainer decided that an agent hook on `SubagentStop` is unsupported and needs `--partial`.
 
 ## Unregistered attack surface

@@ -324,3 +324,75 @@ Feature: Hook agent outcomes
     Then pi reports a bash success after the agent check and replies "Done."
     Then the prompt hook models receive no calls
     Then the hooks show the user no messages
+
+  Scenario: Denials on Stop continue the run eight times before the ninth is overridden
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event | matcher | type  | prompt               | model       | timeout | continue on block |
+      | check | Stop  |         | agent | [[check]] $ARGUMENTS | faux/faux-1 | 30      |                   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                     |
+      |       | structured_output | {"value":{"ok":false,"reason":"Try again."}} |
+    Given the scripted model plays these steps:
+      | reply    |
+      | Draft 1. |
+      | Draft 2. |
+      | Draft 3. |
+      | Draft 4. |
+      | Draft 5. |
+      | Draft 6. |
+      | Draft 7. |
+      | Draft 8. |
+      | Draft 9. |
+    When the user prompts "finish the report" and the stop hooks continue the run
+    Then the agent hook "check" checks these replies and returns this feedback:
+      | reply    | stop hook active | feedback                                      |
+      | Draft 1. | false            | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 2. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 3. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 4. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 5. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 6. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 7. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 8. | true             | Stop hook feedback:\n[agent hook]: Try again. |
+      | Draft 9. | true             |                                               |
+    Then pi returns these model replies:
+      | reply    |
+      | Draft 1. |
+      | Draft 2. |
+      | Draft 3. |
+      | Draft 4. |
+      | Draft 5. |
+      | Draft 6. |
+      | Draft 7. |
+      | Draft 8. |
+      | Draft 9. |
+    Then the stop override cap notice count is 1
+
+  Scenario: Escape in the terminal cancels a running check and the action
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | model       | timeout | continue on block |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | faux/faux-1 | 60      |                   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply           | delay ms |
+      | Still checking. | 15000    |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                          |
+      |       | bash | {"command":"printf ran >> marker"} |
+    Given pi's terminal loads pi-subagents
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "run the action" in pi's terminal and the agent check starts
+    When the user presses escape, which pi's terminal sends as "ESC"
+    Then pi's terminal comes to show "aborted"
+    Then the agent hook "check" is cancelled after 0 tool calls
+    Then the project has no file "marker" after a tool hook

@@ -1011,14 +1011,14 @@ Pi records the total that the child reports as one `claude_hook` entry in the se
 
 The answer needs a boolean `ok`. It can include a string `reason` and a boolean `impossible`. `ok: true` permits the action. For `ok: false` without a reason, Pi uses `The hook gave no reason.` Pi ignores `impossible`, so the denial still applies. `continueOnBlock` has no effect, because the turn always continues after a denied tool call.
 
-| Event                 | What Pi does with `ok: false` (D-RG13-03)                                                                                                          |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UserPromptSubmit`    | Stops the prompt before the main request. You see `Operation stopped by hook: <reason>`.                                                           |
-| `UserPromptExpansion` | Stops the typed command or skill before expansion and shows the same notice.                                                                       |
-| `PreToolUse`          | Denies the call. The model reads `[agent hook]: <reason>` and the turn continues.                                                                  |
-| `PostToolUse`         | Keeps the result and adds `[agent hook]: <reason>` for the model.                                                                                  |
-| `PostToolUseFailure`  | Keeps the error and its failure status and adds the same feedback.                                                                                 |
-| `Stop`                | Returns `[agent hook]: <reason>` to the main model and continues the run, at most eight times. The scenarios cover only an approval on this event. |
+| Event                 | What Pi does with `ok: false` (D-RG13-03)                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| `UserPromptSubmit`    | Stops the prompt before the main request. You see `Operation stopped by hook: <reason>`.       |
+| `UserPromptExpansion` | Stops the typed command or skill before expansion and shows the same notice.                   |
+| `PreToolUse`          | Denies the call. The model reads `[agent hook]: <reason>` and the turn continues.              |
+| `PostToolUse`         | Keeps the result and adds `[agent hook]: <reason>` for the model.                              |
+| `PostToolUseFailure`  | Keeps the error and its failure status and adds the same feedback.                             |
+| `Stop`                | Returns `[agent hook]: <reason>` to the main model and continues the run, at most eight times. |
 
 If another hook on the same event gives a stricter answer, that answer decides. For example, a prompt hook can still end the turn.
 
@@ -1040,7 +1040,7 @@ An agent hook installs without `--partial`, except on `SubagentStop`. While pi-s
 
 If an older `--partial` installation omitted an agent hook, `list`, `info` and `/reload` do not restore it. Run `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names. `/claude:plugin update demo@fixtures` also restores the hook when the marketplace has a new version. Then run `/reload`.
 
-The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature), [outcomes](../features/hook/agent-outcomes.feature), [failures](../features/hook/agent-failures.feature), [limits](../features/hook/agent-limits.feature), [isolation](../features/hook/agent-isolation.feature), [charges](../features/hook/agent-usage.feature), [installation and recovery](../features/hook/agent-install.feature) and [offline commands](../features/hook/agent-offline.feature). The [unverified cases](research/claude-agent-hooks.md#not-verified) include a denial on `Stop` and the latency of real models.
+The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature), [outcomes](../features/hook/agent-outcomes.feature), [failures](../features/hook/agent-failures.feature), [limits](../features/hook/agent-limits.feature), [isolation](../features/hook/agent-isolation.feature), [charges](../features/hook/agent-usage.feature), [installation and recovery](../features/hook/agent-install.feature) and [offline commands](../features/hook/agent-offline.feature). The [unverified cases](research/claude-agent-hooks.md#not-verified) include the latency of real models.
 
 ## Handler fields
 

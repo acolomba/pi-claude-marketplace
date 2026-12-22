@@ -223,6 +223,19 @@ When(
   },
 );
 
+When(
+  "the user types {string} in pi's terminal and the agent check starts",
+  { timeout: 30_000 },
+  async function (this: ScenarioWorld, line: string) {
+    this.requireTuiSession().sendLine(line);
+    await observe(
+      this.profileHarness(),
+      ({ calls }) => calls.length === 1,
+      "missing terminal check",
+    );
+  },
+);
+
 interface Counters {
   readonly input: number;
   readonly output: number;

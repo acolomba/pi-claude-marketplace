@@ -26,7 +26,7 @@ created: "2026-12-18"
 | plugin frontmatter to the fork | `context`, `agent`, and `background` choose where the body runs, and under which agent. | Field values, the shown `context` value |
 | a generated agent file to the per-fork copy | A file in the agents directory becomes a runtime definition. | Frontmatter fields, body |
 | a fork's end to the main session's hooks | Hook commands of installed plugins get the fork's fields. | Agent id and type, last message, transcript path |
-| the terminal to the Escape listener | Other components read the same keys. | The lone Escape byte |
+| the terminal to the Escape listener | Other components read the same keys. | A lone Escape in the three forms a terminal sends |
 | a project's `state.json` to the readers of `forkCount` | A repository can commit a project record. | `forkCount` |
 | probe notes to a public document | Notes from a developer machine become published text. | Paths, replaced by placeholders |
 

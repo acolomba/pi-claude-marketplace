@@ -11,7 +11,11 @@ import {
 } from "../../lib/pi-launch-environment.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { latestSessionFile, sessionsFolder } from "../../lib/saved-sessions.ts";
-import { modelCallsOf, readAgentActivity } from "../../lib/scripted-model/script.ts";
+import {
+  callMessageRows,
+  modelCallsOf,
+  readAgentActivity,
+} from "../../lib/scripted-model/script.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
@@ -173,3 +177,48 @@ Then("the agent check asks the model again with the file result", function (this
   const { calls } = readAgentActivity(this.profileHarness());
   assert.ok(calls.some(({ messages }) => messages.some(([role]) => role === "tool result")));
 });
+
+// Each stop asks one new child, whose only message is the rule with the event
+// JSON. The next main call holds every earlier reply and its feedback.
+Then(
+  "the agent hook {string} checks these replies and returns this feedback:",
+  function (this: ScenarioWorld, key: string, table: DataTable) {
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["reply", "stop hook active", "feedback"]);
+    const turn = this.requireTurn();
+    const { calls } = readAgentActivity(this.profileHarness());
+    assert.strictEqual(new Set(calls.map(({ tag }) => tag)).size, rows.length);
+    assert.deepStrictEqual(
+      calls.map((call) => [
+        call.key,
+        call.messages.map(([role, text]) => [
+          role,
+          projectTokens("text", text, this.tokens).replace(
+            /"session_id":"[0-9a-f-]{36}"/u,
+            '"session_id":"{session id}"',
+          ),
+        ]),
+      ]),
+      rows.map(([reply, active]) => {
+        const event = JSON.stringify({
+          session_id: "{session id}",
+          transcript_path: "",
+          cwd: "{project dir}",
+          hook_event_name: "Stop",
+          last_assistant_message: reply,
+          stop_hook_active: active === "true",
+        });
+        return [key, [["user", `task [[${key}]] ${event}`]]];
+      }),
+    );
+
+    const conversation = [["user", turn.prompt]];
+    const expected = rows.map(([reply = "", , feedback = ""], index) => {
+      const call = conversation.map((message) => [String(index + 1), ...message]);
+      conversation.push(["assistant", reply], ["user", feedback]);
+      return call;
+    });
+    assert.deepStrictEqual(callMessageRows(modelCallsOf(turn.logs)), expected.flat());
+    this.markTurnCompared();
+  },
+);
