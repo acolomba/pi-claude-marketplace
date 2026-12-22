@@ -29,9 +29,9 @@ describe("partitionHooks", () => {
   test("keeps HTTP and command handlers in order across an unsupported sibling", () => {
     // arrange
     const http = { type: "http", url: "http://127.0.0.1/check" };
-    const prompt = { type: "prompt", prompt: "Check the command." };
+    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
     const command = { type: "command", command: "check" };
-    const config = { PreToolUse: [{ matcher: "Bash", hooks: [http, prompt, command] }] };
+    const config = { PreToolUse: [{ matcher: "Bash", hooks: [http, unsupported, command] }] };
 
     // act
     const partition = partitionHooks(config);
@@ -39,7 +39,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: { PreToolUse: [{ matcher: "Bash", hooks: [http, command] }] },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "prompt" }],
+      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
       mismatched: [],
     });
   });
@@ -519,8 +519,8 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "mcp_tool", server: "tools", tool: "one" },
-            { type: "prompt", prompt: "two" },
+            { type: "agent", prompt: "one" },
+            { type: "mcp_tool", server: "tools", tool: "two" },
           ],
         },
       ],
@@ -533,8 +533,8 @@ describe("partitionHooks", () => {
     assert.deepStrictEqual(partition, {
       supported: {},
       dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "agent" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
       ],
       mismatched: [],
     });
@@ -621,9 +621,9 @@ describe("partitionHooks", () => {
         {
           matcher: "Edit",
           hooks: [
-            { type: "mcp_tool", server: "tools", tool: "drop-first" },
+            { type: "agent", prompt: "drop-first" },
             { type: "command", command: "keep" },
-            { type: "prompt", prompt: "drop-second" },
+            { type: "mcp_tool", server: "tools", tool: "drop-second" },
           ],
         },
         { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
@@ -646,8 +646,8 @@ describe("partitionHooks", () => {
       },
       dropped: [
         { kind: "event", event: "PermissionRequest" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "agent" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
       ],

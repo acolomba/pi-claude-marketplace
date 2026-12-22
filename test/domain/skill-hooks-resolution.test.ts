@@ -106,7 +106,7 @@ test("keeps plugin drops and appends the skill's unsupported handler and invalid
   // arrange
   const plugin = await guardSkill(t, {
     PreToolUse: [
-      { hooks: [{ type: "prompt", prompt: "check" }] },
+      { hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
       { matcher: "[", hooks: [command] },
     ],
   });
@@ -121,7 +121,7 @@ test("keeps plugin drops and appends the skill's unsupported handler and invalid
   assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
   assert.deepStrictEqual(plugin.resolution.droppedHooks, [
     { kind: "event", event: "PermissionRequest" },
-    { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "prompt" },
+    { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "mcp_tool" },
     { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
   ]);
 });

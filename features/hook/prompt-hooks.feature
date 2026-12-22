@@ -1,0 +1,67 @@
+Feature: Hook prompt hooks
+
+  A prompt hook can ask a separate model to check an event.
+  Two local scripted models stand in for the session and hook models.
+
+  Scenario: Each scripted model consumes its own replies
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the scripted model plays these steps:
+      | reply          |
+      | First answer.  |
+      | Second answer. |
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply        |
+      | Hook answer. |
+    When the user prompts "hello"
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+    Then pi returns these model replies:
+      | reply         |
+      | First answer. |
+    When the user switches the model to "claude-haiku-5-5" and prompts "check"
+    Then the prompt hook models receive these calls:
+      | model                 | index | overflow | thinking | tools           | role      | text             |
+      | faux/claude-haiku-5-5 | 0     | false    | off      | {session tools} | system    | {session prompt} |
+      | faux/claude-haiku-5-5 | 0     | false    | off      | {session tools} | user      | hello            |
+      | faux/claude-haiku-5-5 | 0     | false    | off      | {session tools} | assistant | First answer.    |
+      | faux/claude-haiku-5-5 | 0     | false    | off      | {session tools} | user      | check            |
+    Then pi returns these model replies:
+      | reply        |
+      | Hook answer. |
+    When the user switches the model to "faux-1" and prompts "finish"
+    Then the model receives these calls:
+      | call | role      | text          |
+      | 2    | user      | hello         |
+      | 2    | assistant | First answer. |
+      | 2    | user      | check         |
+      | 2    | assistant | Hook answer.  |
+      | 2    | user      | finish        |
+    Then pi returns these model replies:
+      | reply          |
+      | Second answer. |
+
+  Scenario: A SessionStart prompt hook reports a mismatch without calling its model
+    Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply                               |
+      | {"ok":false,"reason":"Unexpected."} |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher | type   | prompt            | model                 |
+      | check | SessionStart | *       | prompt | Check $ARGUMENTS. | faux/claude-haiku-5-5 |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons            | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | hook type mismatch | project | 1.0.0   |
+    When the user reloads pi
+    Then the session reports no results
+    Then the prompt hook models receive no calls

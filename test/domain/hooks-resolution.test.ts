@@ -977,7 +977,9 @@ test("appends HTTP to the file's commands and separates drops from session start
   const handler = { type: "http", url: "http://127.0.0.1/check" };
   const hooks = {
     SessionStart: [{ hooks: [handler] }],
-    PreToolUse: [{ matcher: "Bash", hooks: [handler, { type: "prompt", prompt: "Check." }] }],
+    PreToolUse: [
+      { matcher: "Bash", hooks: [handler, { type: "mcp_tool", server: "tools", tool: "check" }] },
+    ],
   };
   const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
 
@@ -995,7 +997,7 @@ test("appends HTTP to the file's commands and separates drops from session start
     notes: [],
     hooksValue: { PreToolUse: [CONVENTION_GROUP, { matcher: "Bash", hooks: [handler] }] },
     droppedHooks: [
-      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "prompt" },
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
     ],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
   });
