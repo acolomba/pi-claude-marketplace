@@ -5,17 +5,17 @@ milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
 status: executing
-stopped_at: Next preserve results during the refreshed inspection in 01-15.
-last_updated: "2026-12-22T14:21:52.553798+00:00"
+stopped_at: Next verify both Uninstall choices without inverse styling in 01-16.
+last_updated: "2026-12-22T15:30:18.560189+00:00"
 last_activity: 2026-12-22
-last_activity_desc: Verified marketplace source privacy and catalog marker placement
-state_head: c9f8d51fb91139868656292bbfcdba0e963b8b23
+last_activity_desc: Verified feedback through a pending read and the first repaint
+state_head: fe40e9de62e5ce1a68eb96fd216233b5952204b4
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 17
-  completed_plans: 14
-  percent: 82
+  completed_plans: 15
+  percent: 88
 ---
 
 # Project State
@@ -32,11 +32,11 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (Persistent Browser and First Install) — EXECUTING
-Plan: 15 of 17
+Plan: 16 of 17
 Status: Closing Phase 1 verification gaps
-Last activity: 2026-12-22 — Verified marketplace source privacy and catalog marker placement
+Last activity: 2026-12-22 — Verified feedback through a pending read and the first repaint
 
-Progress: [████████░░] 82% of Phase 1, verification open
+Progress: [█████████░] 88% of Phase 1, verification open
 
 ## Earlier Milestone Notes
 
@@ -968,7 +968,7 @@ Full log: PROJECT.md Key Decisions (D-MB-01..29, D-P3, D-P5 rows pending the use
 ## Session Continuity
 
 Last session: 2026-12-22T05:04:27.418216+00:00
-Stopped at: Next preserve results during the refreshed inspection in 01-15.
+Stopped at: Next verify both Uninstall choices without inverse styling in 01-16.
 Resume file: .planning/phases/01-persistent-browser-and-first-install/01-VERIFICATION.md
 
 ### Phase 2 completion-helper notes
