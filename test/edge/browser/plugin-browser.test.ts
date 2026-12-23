@@ -26,7 +26,9 @@ const enter = "\r",
   pageDown = "\x1b[6~",
   pageUp = "\x1b[5~",
   cutToStart = "\x15",
-  restore = "\x19";
+  restore = "\x19",
+  scopeKey = "\x13",
+  filtersKey = "\x06";
 
 function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
@@ -2710,7 +2712,10 @@ test("an empty field over a list with nothing to install leads back to the list"
   const list = view.key(escape);
 
   // assert
-  assert.match(field, /❯ ⌕ Search plugins…\nNo plugins to install\. See Installed\./u);
+  assert.match(
+    field,
+    /❯ ⌕ Search plugins…\nNo plugins to install\. Ctrl\+F shows installed and unavailable plugins\./u,
+  );
   assert.match(field, /Type to search · ← → tabs\nEsc back$/u);
   assert.equal(fieldRow(list), "⌕ Search plugins…");
   assert.equal(view.exits(), 0);
@@ -2748,5 +2753,449 @@ for (const { size, count } of [
     assert.ok(last.includes("\u2013" + String(hits) + " of " + String(hits)), last);
     assert.match(String(focusedRow(first)), /lib-0001/u);
     assert.equal(/[│┃]/u.test(last), hits > page);
+  });
+}
+
+/** Both scopes record `tools`, and each offers its own `fmt`. */
+function bothScopes() {
+  const user = { scope: "user" } as const;
+  return [
+    market([plugin({ name: "app" }), plugin()]),
+    market([plugin(user), plugin({ ...user, name: "lint" })], user),
+  ];
+}
+
+const scopeRow = (screen: string) => screen.split("\n").find((row) => row.startsWith("Scope ^S:"));
+
+test("TUI-S32: Ctrl+S steps through the scopes and wraps, on a list and in a field", () => {
+  // arrange
+  const view = setup(bothScopes());
+  const steps = () => [scopeKey, scopeKey, scopeKey].map((input) => view.key(input));
+
+  // act
+  const onList = steps();
+  view.key("f");
+  view.key("m");
+  view.key(left);
+  const inField = steps();
+  const typed = view.key("x");
+
+  // assert
+  const expected = [
+    "Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F",
+    "Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
+  ];
+  assert.deepStrictEqual(onList.map(scopeRow), expected);
+  assert.deepStrictEqual(inField.map(scopeRow), expected);
+  assert.deepStrictEqual(inField.map(fieldRow), Array(3).fill("❯ ⌕ fm"));
+  assert.equal(fieldRow(typed), "❯ ⌕ fxm");
+});
+
+test("PBN-05: a scope change moves the marker from a hidden record to the row in its place", () => {
+  // arrange
+  const view = setup(bothScopes());
+  view.key(down);
+  const onUser = view.key(down);
+
+  // act
+  const project = view.key(scopeKey);
+  const user = view.key(scopeKey);
+
+  // assert
+  assert.equal(focusedRow(onUser), "❯ ○ fmt (available)  @tools  [user]");
+  assert.equal(focusedRow(project), "❯ ○ fmt (available)  @tools  [project]");
+  assert.match(project, /1\u20132 of 2/u);
+  assert.equal(focusedRow(user), "❯ ○ lint (available)  @tools  [user]");
+});
+
+for (const { title, keys, scope } of [
+  { title: "on a list", keys: [down, down, scopeKey, enter], scope: "project" },
+  { title: "in a field", keys: ["f", "m", "t", scopeKey, scopeKey, enter, enter], scope: "user" },
+] as const) {
+  test("PBN-05: keys in one burst with Ctrl+S act on the shown record, " + title, async () => {
+    // arrange
+    const view = setup(bothScopes(), { perform: answer });
+    view.screen();
+
+    // act
+    for (const input of keys) {
+      view.browser.handleInput(input);
+    }
+
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(view.calls, [
+      { action: "info", plugin: "fmt", marketplace: "tools", scope },
+    ]);
+  });
+}
+
+test("PBC-03: keys in one burst with Ctrl+F change the filters and not the list", () => {
+  // arrange
+  const view = setup([market([plugin(), installed({ name: "held" })])]);
+  view.screen();
+
+  // act
+  for (const input of [filtersKey, " ", down, enter, escape]) {
+    view.browser.handleInput(input);
+  }
+
+  const list = view.screen();
+
+  // assert
+  assert.deepStrictEqual(view.calls, []);
+  assert.match(list, /Filters \(2\) \^F/u);
+  assert.equal(focusedRow(list), "❯ ● held (installed)  @tools  [project]");
+  assert.match(list, /1\u20131 of 1/u);
+});
+
+test("TUI-S40: a tab without records and a nested page have no controls and ignore their keys", async () => {
+  // arrange
+  const view = setup([names("app")]);
+  const pages = [view.key(right)];
+  pages.push(view.key(right));
+  for (let depth = 0; depth < 2; depth++) {
+    pages.push(await view.press(enter));
+  }
+
+  // act
+  const changed = [scopeKey, filtersKey].map((input) => view.key(input));
+  view.key(escape);
+  view.key(escape);
+  view.key(left);
+  const onEmptyTab = [scopeKey, filtersKey].map((input) => view.key(input));
+
+  // assert
+  assert.deepStrictEqual(pages.map(scopeRow), [
+    undefined,
+    "Scope ^S: (x) All  ( ) Project  ( ) User",
+    undefined,
+    undefined,
+  ]);
+  assert.deepStrictEqual(changed, [pages[3], pages[3]]);
+  assert.deepStrictEqual(onEmptyTab, [pages[0], pages[0]]);
+});
+
+test("Ctrl+F moves the caret in a field that has no Filters control", () => {
+  // arrange
+  const view = setup([names("app")]);
+  view.key(right);
+  view.key(right);
+  for (const input of ["a", "b", home]) {
+    view.key(input);
+  }
+
+  // act
+  view.key(filtersKey);
+  const marketplaces = view.key("x");
+  view.key(escape);
+  view.key(escape);
+  view.key(right);
+  const filters = view.key(filtersKey);
+  for (const input of ["a", "b", home, filtersKey]) {
+    view.key(input);
+  }
+
+  const checklist = view.key("x");
+
+  // assert
+  assert.equal(fieldRow(marketplaces), "❯ ⌕ axb");
+  assert.equal(fieldRow(filters), "⌕ Search marketplaces…");
+  assert.equal(fieldRow(checklist), "❯ ⌕ axb");
+});
+
+for (const { columns, rows } of [
+  { columns: 60, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User", "    Filters (1) ^F"] },
+  { columns: 61, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User", "    Filters (1) ^F"] },
+  { columns: 62, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F"] },
+]) {
+  test("PBN-08: a control that does not fit wraps whole at " + String(columns) + " columns", () => {
+    // arrange
+    const plugins = Array.from({ length: 8 }, (_, i) =>
+      plugin({ name: "a" + String(i), description: undefined }),
+    );
+    const view = setup([market(plugins)]);
+    view.terminal.columns = columns;
+    view.terminal.rows = 20;
+
+    // act
+    for (const input of [filtersKey, " ", escape]) {
+      view.key(input);
+    }
+
+    const lines = view.browser.render(columns);
+
+    // assert
+    assert.deepStrictEqual(lines.slice(3, 3 + rows.length), rows);
+    assert.equal(lines[3 + rows.length], "    ⌕ Search plugins…");
+    assert.equal(lines.filter((line) => /[❯ ] ○ a\d/u.test(line)).length, 8);
+    assert.equal(lines.length, 20);
+  });
+}
+
+for (const { columns, hints } of [
+  {
+    columns: 80,
+    hints: [
+      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc back",
+      "Type to search · ↓ / Enter filters | Esc results",
+      "Type to search · ← → caret · ↓ / Enter filters | Esc clear",
+      "Type to search · ← → caret · ↓ / Enter results | Esc clear",
+      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc clear search",
+      "↑ ↓ navigate · Enter select · type to search marketplaces | Esc clear search",
+      "Ctrl+F filters | ← → tabs · Esc close",
+      "Type to search · ← → caret | Esc clear",
+      "Ctrl+F filters | ← → tabs · Esc clear search",
+      "type to search | ← → tabs · Esc clear search",
+    ],
+  },
+  {
+    columns: 60,
+    hints: [
+      "↑↓ move · Space toggle · type to search | Esc back",
+      "Type to search · ↓ / Enter filters | Esc results",
+      "Type to search · ← → caret · ↓ / Enter filters | Esc clear",
+      "Type to search · ← → caret · ↓ / Enter results | Esc clear",
+      "↑↓ move · Space toggle · type to search | Esc clear",
+      "↑↓ move · Enter select · type to search | Esc clear",
+      "Ctrl+F filters | ←→ tabs · Esc close",
+      "Type to search · ← → caret | Esc clear",
+      "Ctrl+F filters | ←→ tabs · Esc clear",
+      "type to search | ←→ tabs · Esc clear",
+    ],
+  },
+]) {
+  test(
+    "names the keys of Filters and of an emptied Browse at " + String(columns) + " columns",
+    () => {
+      // arrange
+      const view = setup([market([plugin({ name: "app" })])]);
+      view.terminal.columns = columns;
+      const hint = (screen: string) => screen.split("\n").slice(-2).join(" | ");
+      const last = (...inputs: string[]) =>
+        hint(String(inputs.map((input) => view.key(input)).at(-1)));
+
+      // act
+      const shown = [
+        last(filtersKey),
+        last("/"),
+        last("z"),
+        last(escape, "t"),
+        last(enter),
+        last(up),
+        last(enter, escape, escape),
+        last("a"),
+        last(enter),
+        last(filtersKey, end, " ", escape, "z", enter),
+      ];
+
+      // assert
+      assert.deepStrictEqual(shown, hints);
+    },
+  );
+}
+
+test("Up from the first box returns to the search of the marketplaces", () => {
+  // arrange
+  const view = setup([market(), market([], { name: "more" })]);
+  view.key(filtersKey);
+  for (const input of ["m", "o", enter]) {
+    view.key(input);
+  }
+
+  // act
+  const box = focusedRow(view.screen());
+  const steps = [home, up, up].map((input) => focusedRow(view.key(input)));
+
+  // assert
+  assert.equal(box, "❯ [x] more [project]");
+  assert.deepStrictEqual(steps, ["❯ [ ] Installed", "❯ ⌕ mo", "❯ ⌕ mo"]);
+});
+
+test("clearing the search of Filters keeps the marker on its box", () => {
+  // arrange
+  const view = setup([market(), market([], { name: "more", source: "/more" })]);
+  for (const input of [filtersKey, "t", enter]) {
+    view.key(input);
+  }
+
+  // act
+  const cleared = view.key(escape);
+
+  // assert
+  assert.equal(focusedRow(cleared), "❯ [x] tools [project]");
+  assert.match(cleared, /\[x\] more \[project\]/u);
+});
+
+test("scrolls a long checklist and names its range", () => {
+  // arrange
+  const many = Array.from({ length: 20 }, (_, i) =>
+    market([], { name: "m" + String(i + 1).padStart(2, "0") }),
+  );
+  const view = setup([market(), ...many]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const top = view.key(filtersKey);
+  const bottom = view.key(end);
+  const page = view.key(pageUp);
+  const again = view.key(home);
+
+  // assert
+  assert.match(top, /Filters\n⌕ [^\n]+\nStatus +↑\n❯ \[ \] Installed +┃/u);
+  assert.match(top, /1\u201311 of 30\n[^\n]+\nPgUp\/Dn · Esc back$/u);
+  assert.match(bottom, /❯ \[x\] tools \[project\] +↓\n20\u201330 of 30/u);
+  assert.match(String(focusedRow(page)), /^❯ \[x\] m10 \[project\]/u);
+  assert.equal(again, top);
+});
+
+test("T-02-08: a marketplace name cannot copy a heading, a box or a bulk row", () => {
+  // arrange
+  const hostile = [
+    "Status",
+    "[x] Installed",
+    "Select all marketplaces",
+    "a\u001b[2J\nb\u202e",
+    "z".repeat(80),
+  ];
+  const view = setup([market(), ...hostile.map((name) => market([], { name }))]);
+  view.terminal.columns = 60;
+
+  // act
+  const rows = stripVTControlCharacters(view.key(filtersKey)).split("\n");
+  view.key(end);
+  view.key(up);
+  const used = view.key(" ");
+  const list = view.key(escape);
+
+  // assert
+  assert.deepStrictEqual(rows.slice(rows.indexOf("Marketplaces")).slice(0, 9), [
+    "Marketplaces",
+    "Select all marketplaces",
+    "Clear marketplace selection",
+    "[x] [x] Installed [project]",
+    "[x] a [2J b [project]",
+    "[x] Select all marketplaces [project]",
+    "[x] Status [project]",
+    "[x] tools [project]",
+    "[x] " + "z".repeat(36) + "… [project]",
+  ]);
+  assert.equal(focusedRow(used), "❯ [ ] tools [project]");
+  assert.match(list, /No plugins match the filters\. Ctrl\+F changes them\./u);
+});
+
+test("wraps the sentence of a long checklist search under its heading", () => {
+  // arrange
+  const view = setup();
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  view.key(filtersKey);
+
+  // act
+  const found = view.key("\x1b[200~" + "x".repeat(40) + " " + "y".repeat(10) + "\x1b[201~");
+  const list = view.key(enter);
+
+  // assert
+  assert.match(found, /yyyyyyyyyy\u201d\. Esc clears the[\s\S]*search\./u);
+  assert.equal(focusedRow(list), "❯ [ ] Installed");
+  assert.equal(view.browser.render(60).length, 20);
+});
+
+test("PBC-03: an emptied list gives the marker back to its plugin", () => {
+  // arrange
+  const view = setup([names("app", "fmt", "lib")]);
+  view.key(down);
+  const uncheck = [filtersKey, end, " ", escape];
+  for (const input of uncheck) {
+    view.key(input);
+  }
+
+  // act
+  const empty = view.key(down);
+  for (const input of uncheck) {
+    view.key(input);
+  }
+
+  // assert
+  assert.match(empty, /No plugins match the filters/u);
+  assert.equal(focusedRow(empty), undefined);
+  assert.equal(focusedRow(view.screen()), "❯ ○ fmt (available)  @tools  [project]");
+});
+
+for (const { status, title } of [
+  { status: "installed", title: "● installed" },
+  { status: "unavailable", title: "⊘ unavailable" },
+] as const) {
+  test(
+    "a shown " + status + " plugin opens the same page from Browse as from its catalog",
+    async () => {
+      // arrange
+      const held =
+        status === "installed" ? installed({ name: "app" }) : plugin({ name: "app", status });
+      const view = setup([market([held])], { perform: answer });
+      for (const input of [filtersKey, " ", down, down, " ", escape]) {
+        view.key(input);
+      }
+
+      // act
+      const fromBrowse = await view.press(enter);
+      await view.press(escape, right, right, enter, enter);
+      const fromCatalog = await view.press(enter);
+
+      // assert
+      assert.ok(fromBrowse.includes(title), fromBrowse);
+      assert.deepStrictEqual(fromBrowse.split("\n").slice(3), fromCatalog.split("\n").slice(3));
+    },
+  );
+}
+
+test("a marketplace that a refresh adds starts checked", async () => {
+  // arrange
+  const after = [
+    names("app"),
+    market([plugin({ name: "new", marketplace: "added" })], { name: "added" }),
+  ];
+  const view = setup([names("app")], { perform: answer, refresh: () => Promise.resolve(after) });
+  for (const input of [filtersKey, end, " ", escape, right, right]) {
+    view.key(input);
+  }
+
+  await view.press(enter, enter, enter, enter, enter);
+  for (let depth = 0; depth < 3; depth++) {
+    view.key(escape);
+  }
+
+  view.key(right);
+
+  // act
+  const list = view.screen();
+  const filters = view.key(filtersKey);
+
+  // assert
+  assert.match(list, /❯ ○ new \(available\) {2}@added {2}\[project\]\n[^\n]+\n1\u20131 of 1/u);
+  assert.match(filters, /\[x\] added \[project\]\n\[ \] tools \[project\]/u);
+});
+
+for (const { title, tab: keys } of [
+  { title: "Browse", tab: [] },
+  { title: "Marketplaces", tab: [right, right] },
+]) {
+  test("TUI-S27: " + title + " names a scope without a marketplace and its way out", () => {
+    // arrange
+    const view = setup([names("app")]);
+    for (const input of keys) {
+      view.key(input);
+    }
+
+    // act
+    const [project, user] = [scopeKey, scopeKey].map((input) => view.key(input));
+
+    // assert
+    assert.match(String(project), /1\u20131 of 1/u);
+    assert.match(String(user), /No marketplaces in User scope\. Ctrl\+S shows the other scope\./u);
+    assert.equal(focusedRow(String(user)), undefined);
   });
 }

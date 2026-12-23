@@ -14,6 +14,11 @@ export function clean(value: string): string {
   return plain(value).trim();
 }
 
+/** Starts a word of the browser's own text with a capital letter. */
+export function caption(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 /** Shortens text to a number of terminal cells and shows the cut. */
 export function cut(value: string, width: number): string {
   return truncateToWidth(value, width, "…");

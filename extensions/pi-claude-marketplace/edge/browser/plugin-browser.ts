@@ -5,8 +5,8 @@ import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendi
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
-import { createBrowserList, emptyText } from "./browser-list.ts";
-import { clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { createBrowserList, emptyText, firstFilters, nearestAction } from "./browser-list.ts";
+import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
 
@@ -14,7 +14,14 @@ import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { BrowserList, ListEntry, MarketPage } from "./browser-list.ts";
+import type {
+  BrowserList,
+  FilterRow,
+  Filters,
+  ListEntry,
+  MarketPage,
+  ScopeChoice,
+} from "./browser-list.ts";
 import type { DocumentLine } from "./browser-text.ts";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
@@ -107,12 +114,13 @@ type Form = {
 );
 type Page =
   | { kind: "root" }
+  | { kind: "filters" }
   | MarketPage
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry; query: string }
   | Detail
   | Form
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
-type ListRecord = PluginEntry | MarketPage;
+type ListRecord = PluginEntry | MarketPage | FilterRow;
 interface Position {
   readonly page: Page;
   cursor: number;
@@ -128,7 +136,14 @@ interface Item {
   readonly run: () => void;
   readonly choice?: boolean;
 }
+/** A control above the list. Its key works on the list and in the search field (TUI-S32). */
+interface Control {
+  readonly label: string;
+  readonly key: string;
+  readonly run: () => void;
+}
 const tabs = ["Browse", "Installed", "Marketplaces"];
+const scopeChoices = ["all", "project", "user"] as const;
 const tabSteps: Record<string, number> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
@@ -147,10 +162,6 @@ function at<T>(items: readonly T[], index: number): T {
 
 function same(a: PluginEntry, b: PluginEntry): boolean {
   return a.name === b.name && a.marketplace === b.marketplace;
-}
-
-function caption(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function kinds(info: PluginInfoRow): string[] {
@@ -267,7 +278,11 @@ function newPosition(page: Page, cursor = 0): Position {
 }
 
 function isMarket(record: ListRecord): record is MarketPage {
-  return "kind" in record;
+  return "kind" in record && record.kind === "market";
+}
+
+function isFilter(record: ListRecord): record is FilterRow {
+  return "kind" in record && record.kind === "filter";
 }
 
 /** The control callbacks hold raw scoped records, never labels recovered from cells. */
@@ -281,6 +296,10 @@ export class PluginBrowser {
   private tab = 0;
   /** The search of each tab. */
   private queries = tabs.map(() => "");
+  private readonly scopes = tabs.map((): ScopeChoice => "all");
+  private filters: Filters = firstFilters;
+  /** The search of the marketplaces in Filters. */
+  private checklistQuery = "";
   private readonly ring = new CutRing();
   private readonly editor = new SearchEditor(this.ring);
   private editing = false;
@@ -379,17 +398,17 @@ export class PluginBrowser {
   private entries(): readonly ListEntry<ListRecord>[] {
     const pos = this.position;
     const { page } = pos;
-    if (page.kind !== "root" && page.kind !== "catalog") {
-      return [];
-    }
-
     let entries: readonly ListEntry<ListRecord>[];
     if (page.kind === "catalog") {
       entries = this.lists.catalog(page, page.query);
+    } else if (page.kind === "filters") {
+      entries = this.lists.checklist(this.query, this.filters);
+    } else if (page.kind !== "root") {
+      return [];
     } else if (this.tab === 2) {
-      entries = this.lists.marketplaces(this.query);
+      entries = this.lists.marketplaces(this.query, this.scope);
     } else {
-      entries = this.lists.plugins({ installed: this.tab === 1, query: this.query });
+      entries = this.lists.plugins({ installed: this.tab === 1, ...this.view });
     }
 
     // TUI-S46: focus follows the item. Its neighbor takes the place of one that is gone.
@@ -406,9 +425,20 @@ export class PluginBrowser {
   private count(): number {
     return this.items.length + this.position.shown.length;
   }
-  private focus(index: number): void {
+  private focus(index: number, delta = 0): void {
     const pos = this.position;
-    pos.cursor = Math.max(0, Math.min(this.count() - 1, index));
+    const last = this.count() - 1;
+    // An emptied list keeps its place for the time when its entries come back (PBC-03).
+    if (last < 0) {
+      return;
+    }
+
+    const next = Math.max(0, Math.min(last, index));
+    const from = Math.min(last, pos.cursor);
+    pos.cursor =
+      pos.page.kind === "filters"
+        ? nearestAction(this.lists.checklist(this.query, this.filters), next, from, delta)
+        : next;
     pos.id = pos.shown[pos.cursor]?.id;
   }
   private hasRecords(tab: number): boolean {
@@ -421,7 +451,7 @@ export class PluginBrowser {
     const { page } = this;
     return page.kind === "catalog"
       ? page.market.plugins.length > 0
-      : page.kind === "root" && this.hasRecords(this.tab);
+      : page.kind === "filters" || (page.kind === "root" && this.hasRecords(this.tab));
   }
   /** The search of the current list, or an empty text on every other page. */
   private get query(): string {
@@ -430,12 +460,24 @@ export class PluginBrowser {
       return page.query;
     }
 
+    if (page.kind === "filters") {
+      return this.checklistQuery;
+    }
+
     return page.kind === "root" ? at(this.queries, this.tab) : "";
+  }
+  private get scope(): ScopeChoice {
+    return at(this.scopes, this.tab);
+  }
+  private get view() {
+    return { query: this.query, scope: this.scope, filters: this.filters };
   }
   private search(query: string): void {
     const { page } = this;
     if (page.kind === "catalog") {
       page.query = query;
+    } else if (page.kind === "filters") {
+      this.checklistQuery = query;
     } else {
       this.queries[this.tab] = query;
     }
@@ -448,7 +490,45 @@ export class PluginBrowser {
     this.position.cursor = 0;
     this.position.id = undefined;
   }
-  private open(record: ListRecord): void {
+  /** TUI-S40: a tab without a record has nothing to narrow, so it has no control. */
+  private controls(): Control[] {
+    if (this.page.kind !== "root" || !this.hasRecords(this.tab)) {
+      return [];
+    }
+
+    const { scope } = this;
+    const options = scopeChoices.map((name) => choice(caption(name), name === scope)).join("  ");
+    const controls: Control[] = [
+      {
+        label: "Scope " + this.muted("^S") + ": " + options,
+        key: "ctrl+s",
+        run: () => {
+          this.chooseScope(at(scopeChoices, (scopeChoices.indexOf(scope) + 1) % 3));
+        },
+      },
+    ];
+    if (this.tab === 0) {
+      const active = this.lists.activeFilters(this.filters);
+      controls.push({
+        label: "Filters " + (active ? "(" + String(active) + ") " : "") + this.muted("^F"),
+        key: "ctrl+f",
+        run: () => {
+          this.editing = false;
+          this.push({ kind: "filters" });
+        },
+      });
+    }
+
+    return controls;
+  }
+  private chooseScope(scope: ScopeChoice): void {
+    this.scopes[this.tab] = scope;
+    this.position.offset = 0;
+    if (this.editing) {
+      this.searchTyped();
+    }
+  }
+  private open(record: PluginEntry | MarketPage): void {
     if (isMarket(record)) {
       this.push(record);
       return;
@@ -658,6 +738,7 @@ export class PluginBrowser {
       case "market":
         return this.marketItems(page);
       case "root":
+      case "filters":
       case "catalog":
       case "document":
         return [];
@@ -766,7 +847,7 @@ export class PluginBrowser {
       return true;
     }
 
-    const entry = this.lists.marketplaces(this.query).find(({ id }) => id === root.id);
+    const entry = this.lists.marketplaces(this.query, this.scope).find(({ id }) => id === root.id);
     if (!entry) {
       return false;
     }
@@ -864,8 +945,11 @@ export class PluginBrowser {
       this.notice = undefined;
     }
 
+    const control = this.controls().find((c) => c.key === key);
     if (key === "escape") {
       this.escape();
+    } else if (control) {
+      control.run();
     } else if (this.editing) {
       this.edit(data, key);
     } else if (!this.startSearch(data) && key !== undefined) {
@@ -888,11 +972,19 @@ export class PluginBrowser {
     const step = tabSteps[key ?? ""];
     if (key === "enter" || key === "down") {
       this.editing = false;
+      if (this.page.kind === "filters") {
+        this.focus(this.firstMatch());
+      }
     } else if (step !== undefined && this.page.kind === "root" && !this.editor.text) {
       this.switchTab(step);
     } else if (this.editor.handle(data)) {
       this.searchTyped();
     }
+  }
+  /** The first marketplace that the search of Filters found, or no index. */
+  private firstMatch(): number {
+    const rows = this.entries();
+    return this.query ? rows.findIndex(({ record }) => isFilter(record) && !!record.scopes) : -1;
   }
   /** TUI-S34: text typed on a list starts a new search, and a slash starts an empty one. */
   private startSearch(data: string): boolean {
@@ -923,23 +1015,39 @@ export class PluginBrowser {
       pos.cursor = key === "left" ? 0 : 1;
     } else if (pos.page.kind === "remove" && step !== undefined) {
       pos.cursor = 1 - pos.cursor;
-    } else if (key === "up" && pos.cursor === 0 && this.hasField()) {
+    } else if (key === "up" && this.isAtTop() && this.hasField()) {
       this.editor.open(this.query);
       this.editing = true;
     } else {
       this.select(key, horizontal);
     }
   }
+  /** Whether no row above the cursor can take it. In Filters a heading stands on top. */
+  private isAtTop(): boolean {
+    const { cursor, page } = this.position;
+    return !this.entries().length || cursor === (page.kind === "filters" ? 1 : 0);
+  }
   private select(key: string, horizontal: boolean): void {
     const pos = this.position;
     const record = this.entries()[pos.cursor]?.record;
     const item = this.items[pos.cursor];
-    if (record && key === "enter") {
+    if (record && isFilter(record)) {
+      this.selectFilter(record, key);
+    } else if (record && key === "enter") {
       this.open(record);
     } else if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
       item?.run();
     } else if (key === "space" && this.tab === 1 && record && !isMarket(record)) {
       this.toggle(record);
+    } else {
+      this.move(key);
+    }
+  }
+  private selectFilter(row: FilterRow, key: string): void {
+    const used = key === "enter" || (key === "space" && row.checked !== undefined);
+    const filters = used ? row.use?.() : undefined;
+    if (filters) {
+      this.filters = filters;
     } else {
       this.move(key);
     }
@@ -976,7 +1084,7 @@ export class PluginBrowser {
     ) {
       pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
     } else {
-      this.focus(pos.cursor + delta);
+      this.focus(pos.cursor + delta, delta);
     }
   }
 
@@ -1011,6 +1119,8 @@ export class PluginBrowser {
   }
   private title(page: Exclude<Page, { kind: "root" }>): string {
     switch (page.kind) {
+      case "filters":
+        return "Filters";
       case "document":
         return page.result ? "Result" : "Info";
       case "detail":
@@ -1225,6 +1335,7 @@ export class PluginBrowser {
   private body(page: Page, space: number): string[] {
     switch (page.kind) {
       case "root":
+      case "filters":
       case "catalog":
         return this.list(space);
       case "document":
@@ -1269,21 +1380,41 @@ export class PluginBrowser {
   }
 
   private empty(): string {
+    const { query, scope } = this;
     if (this.page.kind === "catalog") {
-      return emptyText("catalog", this.query);
+      return emptyText({ place: "catalog", query });
     }
 
     if (this.tab === 1) {
-      return emptyText("installed", this.query);
+      return emptyText({ place: "installed", query, scope });
     }
 
+    const unrecorded = scope !== "all" && !this.markets.some((m) => m.scope === scope);
     if (this.tab === 2 || !this.markets.length) {
-      return emptyText("marketplaces", this.query);
+      return emptyText({ place: "marketplaces", query, scope, unrecorded });
     }
 
     return this.hasField()
-      ? emptyText("browse", this.query)
+      ? emptyText({ place: "browse", query, scope, unrecorded, filtered: this.isFiltered() })
       : "No plugins in your marketplaces. See Installed.";
+  }
+  /** Whether the filters hide every plugin of Browse, also without the search. */
+  private isFiltered(): boolean {
+    return this.lists.filtersHideAll(this.view);
+  }
+  /** Draws the controls. One that does not fit starts the next row, whole. */
+  private controlRows(): string[] {
+    const rows: string[] = [];
+    for (const { label } of this.controls()) {
+      const row = rows.at(-1);
+      if (row !== undefined && visibleWidth(row) + 3 + visibleWidth(label) <= this.width - 1) {
+        rows[rows.length - 1] = row + "   " + label;
+      } else {
+        rows.push("    " + label);
+      }
+    }
+
+    return rows;
   }
   private field(): string[] {
     if (!this.hasField()) {
@@ -1292,14 +1423,35 @@ export class PluginBrowser {
 
     const { theme } = this.options;
     const nouns = ["plugins", "installed plugins", "marketplaces"];
-    const hint = "Search " + (this.page.kind === "root" ? at(nouns, this.tab) : "plugins") + "…";
+    const place = this.page.kind === "filters" ? 2 : this.tab;
+    const hint = "Search " + (this.page.kind === "catalog" ? "plugins" : at(nouns, place)) + "…";
     return [
       this.editing
         ? "  " + this.accent("❯ ⌕ ") + this.editor.render(this.width - 7, theme, hint)
         : "    " + this.muted("⌕ ") + (plain(this.query) || this.muted(hint)),
     ];
   }
+  private filterLines(row: FilterRow, selected: boolean): string[] {
+    const { label, checked, scopes } = row;
+    if (row.heading) {
+      return ["    " + this.options.theme.bold(label)];
+    }
+
+    if (!row.use) {
+      return proseRows(label, this.width - 9).map((line) => "    " + this.muted(line));
+    }
+
+    const mark = checked ? "[x] " : "[ ] ";
+    const box = checked === undefined ? "" : mark;
+    const tail = scopes ? " [" + scopes.join(", ") + "]" : "";
+    const text = box + cut(clean(label), this.width - 9 - visibleWidth(box + tail)) + tail;
+    return [selected ? "  " + this.accent("❯ " + text) : "    " + text];
+  }
   private entryLines({ record, tall }: ListEntry<ListRecord>, selected: boolean): string[] {
+    if (isFilter(record)) {
+      return this.filterLines(record, selected);
+    }
+
     const prefix = selected ? "  " + this.accent("❯ ") : "    ";
     const focus = (text: string) => (selected ? this.accent(text) : text);
     const lines: string[] = [];
@@ -1323,7 +1475,7 @@ export class PluginBrowser {
   }
   private list(space: number): string[] {
     const entries = this.entries();
-    const lines = this.field();
+    const lines = [...this.controlRows(), ...this.field()];
     if (lines.length && this.height >= 24) {
       lines.push("");
     }
@@ -1338,14 +1490,19 @@ export class PluginBrowser {
     const room = pos.tall ? free - (free % 2) : free;
     const { offset, end, lastOffset } = windowOf({
       length: entries.length,
-      heightAt: (index) => (at(entries, index).tall ? 2 : 1),
+      heightAt: (index) => this.heightOf(at(entries, index)),
       room,
       cursor: pos.cursor,
-      offset: pos.offset,
+      // The heading above the first box of Filters shows with that box.
+      offset: this.isAtTop() ? 0 : pos.offset,
     });
     pos.offset = offset;
     this.capacity = end - offset;
-    this.range = rangeText(offset, end, entries.length);
+    // Filters holds choices and no data, so its range shows only when the page scrolls.
+    if (this.page.kind !== "filters" || this.capacity < entries.length) {
+      this.range = rangeText(offset, end, entries.length);
+    }
+
     const rows = entries
       .slice(offset, end)
       .flatMap((entry, index) =>
@@ -1359,7 +1516,13 @@ export class PluginBrowser {
     const thumb = thumbOf({ room, shown: this.capacity, total, offset, lastOffset });
     return [...lines, ...this.withScrollbar(rows, room, thumb)];
   }
-  private toggleHint(record: ListRecord): string {
+  // Only the sentence of a search that found no marketplace can take more rows.
+  private heightOf(entry: ListEntry<ListRecord>): number {
+    return isFilter(entry.record)
+      ? this.filterLines(entry.record, false).length
+      : 1 + Number(entry.tall);
+  }
+  private toggleHint(record: PluginEntry | MarketPage): string {
     if (this.tab !== 1 || isMarket(record)) {
       return "";
     }
@@ -1374,11 +1537,31 @@ export class PluginBrowser {
       hints.push(tabHint);
     }
 
-    if (this.position.shown.length) {
+    if (this.page.kind === "filters" && this.firstMatch() < 0) {
+      hints.push("↓ / Enter filters");
+    } else if (this.position.shown.length) {
       hints.push("↓ / Enter results");
     }
 
     return hints.join(" · ");
+  }
+  /** Names the key that can bring rows back to an empty list. */
+  private emptyHint(): string {
+    if (!this.hasField()) {
+      return "";
+    }
+
+    const filters = this.page.kind === "root" && this.tab === 0;
+    return filters && (!this.query || this.isFiltered()) ? "Ctrl+F filters" : "type to search";
+  }
+  private recordHint(record: ListRecord, wide: boolean): string {
+    const search = " · type to search";
+    if (isFilter(record)) {
+      const use = record.checked === undefined ? "Enter select" : "Space toggle";
+      return " · " + use + search + (wide ? " marketplaces" : "");
+    }
+
+    return this.toggleHint(record) + " · Enter " + (wide ? "details" : "open") + search;
   }
   private hint(): string {
     const wide = this.width >= 70;
@@ -1390,14 +1573,13 @@ export class PluginBrowser {
     const pos = this.position;
     const record = pos.shown[pos.cursor]?.record;
     if (record) {
-      const open = wide ? "details" : "open";
-      return arrows + this.toggleHint(record) + " · Enter " + open + " · type to search";
+      return arrows + this.recordHint(record, wide);
     }
 
     const current = this.items[pos.cursor];
     if (!current || this.page.kind === "remove") {
       if (!this.infoSize) {
-        return this.query && "type to search";
+        return this.emptyHint();
       }
 
       return wide

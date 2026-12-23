@@ -1,12 +1,45 @@
-/** @fileoverview Searches, orders and keeps the entries of each list until the browser reads the catalogs again. */
+/** @fileoverview Searches, filters, orders and keeps the entries of each list until the browser reads the catalogs again. */
 import { compareSearchHits, rankMatch } from "../../domain/search-match.ts";
 import { compareByNameThenScope, compareNames } from "../../shared/compare-name-scope.ts";
 import { tokenizeArgs } from "../args.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
-import { clean, plain } from "./browser-text.ts";
+import { caption, clean, plain } from "./browser-text.ts";
 
+import type { Scope } from "../../shared/types.ts";
 import type { MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
+
+/** The scopes that a tab can show. */
+export type ScopeChoice = "all" | Scope;
+
+/** The statuses that Filters can show or hide, in the order of their boxes. */
+const statusFilters = ["installed", "available", "unavailable", "partial", "remote"] as const;
+export type StatusFilter = (typeof statusFilters)[number];
+
+/** What Browse shows. A change makes a new value. */
+export interface Filters {
+  readonly shown: ReadonlySet<StatusFilter>;
+  /** The marketplaces without a check, so one that appears later starts checked. */
+  readonly off: ReadonlySet<string>;
+}
+
+/** The filters of a browser that was just opened (TUI-S25). */
+export const firstFilters: Filters = {
+  shown: new Set(["available", "partial", "remote"]),
+  off: new Set(),
+};
+
+/** One row of the Filters page. */
+export interface FilterRow {
+  readonly kind: "filter";
+  readonly label: string;
+  readonly heading: boolean;
+  readonly checked?: boolean;
+  /** The scopes that record the marketplace of this box. */
+  readonly scopes?: readonly Scope[];
+  /** Returns the filters after this row was used. The cursor skips a row without it. */
+  readonly use?: () => Filters;
+}
 
 /** One marketplace with the names of its installed plugins. */
 export interface MarketPage {
@@ -27,21 +60,38 @@ export interface ListEntry<T> {
 export interface ListView {
   readonly installed: boolean;
   readonly query: string;
+  readonly scope: ScopeChoice;
+  /** Only the offers of Browse depend on them. */
+  readonly filters: Filters;
 }
 
 /** Each call with the same input as the last one for its list returns the same array. */
 export interface BrowserList {
   plugins(view: ListView): readonly ListEntry<PluginEntry>[];
   catalog(page: Pick<MarketPage, "market">, query: string): readonly ListEntry<PluginEntry>[];
-  marketplaces(query: string): readonly ListEntry<MarketPage>[];
+  marketplaces(query: string, scope: ScopeChoice): readonly ListEntry<MarketPage>[];
+  /** The rows of Filters. The query searches the marketplaces and leaves the statuses alone. */
+  checklist(query: string, filters: Filters): readonly ListEntry<FilterRow>[];
+  /** Counts what differs from the first view: each status, and one for the marketplaces. */
+  activeFilters(filters: Filters): number;
+  /** Says whether changed filters leave no plugin in a scope, with any search. */
+  filtersHideAll(view: Pick<ListView, "scope" | "filters">): boolean;
 }
 
 function comparePlugins(a: PluginEntry, b: PluginEntry): number {
   return compareByNameThenScope(a, b) || compareNames(a.marketplace, b.marketplace);
 }
 
-function isOffer(plugin: PluginEntry): boolean {
-  return ["available", "partially-available", "remote"].includes(plugin.status);
+function filterOf(plugin: PluginEntry): StatusFilter | undefined {
+  const status = plugin.status === "partially-available" ? "partial" : plugin.status;
+  return plugin.installed ? "installed" : statusFilters.find((name) => name === status);
+}
+
+function inScope(
+  markets: readonly MarketplaceEntry[],
+  scope: ScopeChoice,
+): readonly MarketplaceEntry[] {
+  return scope === "all" ? markets : markets.filter((market) => market.scope === scope);
 }
 
 // The typed search command splits its terms the same way.
@@ -80,11 +130,118 @@ function installedPlugins(markets: readonly MarketplaceEntry[]): PluginEntry[] {
   return markets.flatMap((m) => m.plugins).filter((p) => p.installed);
 }
 
-function offeredPlugins(markets: readonly MarketplaceEntry[]): PluginEntry[] {
+// Every installation in the shown scopes has its own row, and it hides the offers of its plugin.
+function browsedPlugins(
+  markets: readonly MarketplaceEntry[],
+  { shown, off }: Filters,
+): PluginEntry[] {
   const plugins = markets.flatMap((m) => m.plugins);
   const key = (p: PluginEntry) => JSON.stringify([p.name, p.marketplace]);
   const taken = new Set(plugins.filter((p) => p.installed).map(key));
-  return plugins.filter((p) => isOffer(p) && !taken.has(key(p)));
+  return plugins.filter((p) => {
+    const filter = filterOf(p);
+    return (
+      filter !== undefined &&
+      shown.has(filter) &&
+      !off.has(p.marketplace) &&
+      (p.installed || !taken.has(key(p)))
+    );
+  });
+}
+
+/** Adds the value to a copy of the set, or removes it when the set has it. */
+function toggled<T>(set: ReadonlySet<T>, value: T): Set<T> {
+  const next = new Set(set);
+  if (!next.delete(value)) {
+    next.add(value);
+  }
+
+  return next;
+}
+
+function filterRow(id: string, row: Omit<FilterRow, "kind" | "heading">): ListEntry<FilterRow> {
+  return { id, record: { kind: "filter", heading: false, ...row }, tall: false };
+}
+
+function heading(label: string): ListEntry<FilterRow> {
+  return { id: label, record: { kind: "filter", label, heading: true }, tall: false };
+}
+
+function statusRows(filters: Filters): ListEntry<FilterRow>[] {
+  return statusFilters.map((status) =>
+    filterRow(status, {
+      label: caption(status),
+      checked: filters.shown.has(status),
+      use: () => ({ ...filters, shown: toggled(filters.shown, status) }),
+    }),
+  );
+}
+
+// Browse filters by name, so a name in both scopes has one box (TUI-S101).
+function marketRows(
+  markets: readonly MarketplaceEntry[],
+  query: string,
+  filters: Filters,
+): ListEntry<FilterRow>[] {
+  const terms = searchTerms(query);
+  const matches = new Set<string>();
+  const scopes = new Map<string, Scope[]>();
+  for (const market of [...markets].sort(compareByNameThenScope)) {
+    scopes.set(market.name, [...(scopes.get(market.name) ?? []), market.scope]);
+    if (isMarketMatch(market, terms)) {
+      matches.add(market.name);
+    }
+  }
+
+  if (!matches.size) {
+    return [filterRow("no match", { label: emptyText({ place: "marketplaces", query }) })];
+  }
+
+  const { off } = filters;
+  const names = [...scopes.keys()];
+  const bulk = (label: string, changes: boolean, next: ReadonlySet<string>) =>
+    filterRow(label, { label, ...(changes && { use: () => ({ ...filters, off: next }) }) });
+  return [
+    bulk(
+      "Select all marketplaces",
+      names.some((name) => off.has(name)),
+      new Set(),
+    ),
+    bulk("Clear marketplace selection", !names.every((name) => off.has(name)), new Set(names)),
+    ...[...scopes]
+      .filter(([name]) => matches.has(name))
+      .map(([name, held]) =>
+        filterRow(JSON.stringify([name]), {
+          label: name,
+          checked: !off.has(name),
+          scopes: held,
+          use: () => ({ ...filters, off: toggled(off, name) }),
+        }),
+      ),
+  ];
+}
+
+/**
+ * Finds the row nearest to `index` that does something (TUI-S40). A move with
+ * `delta` never leaves `from` in the other direction.
+ */
+export function nearestAction(
+  rows: readonly ListEntry<FilterRow>[],
+  index: number,
+  from: number,
+  delta: number,
+): number {
+  let nearest = from;
+  let distance = Infinity;
+  for (const [i, { record }] of rows.entries()) {
+    const ahead = delta === 0 || Math.sign(i - from) === Math.sign(delta);
+    if (record.use && ahead && Math.abs(i - index) < distance) {
+      nearest = i;
+      distance = Math.abs(i - index);
+    }
+  }
+
+  return nearest;
 }
 
 function marketEntries(
@@ -109,54 +266,102 @@ function marketEntries(
     }));
 }
 
-type Search<T> = (query: string) => readonly ListEntry<T>[];
-
-function keepLast<T>(build: Search<T>): Search<T> {
-  let last: { readonly query: string; readonly entries: readonly ListEntry<T>[] } | undefined;
-  return (query) => {
-    if (last?.query !== query) {
-      last = { query, entries: build(query) };
+function keepLast<A extends readonly unknown[], T>(build: (...input: A) => T): (...input: A) => T {
+  let last: { readonly input: A; readonly built: T } | undefined;
+  return (...input) => {
+    if (!last?.input.every((value, index) => value === input[index])) {
+      last = { input, built: build(...input) };
     }
 
-    return last.entries;
+    return last.built;
   };
 }
 
 /** Builds each list of these marketplaces at its first use. The records are the originals. */
 export function createBrowserList(markets: readonly MarketplaceEntry[]): BrowserList {
-  const offered = keepLast((query) => pluginEntries(offeredPlugins(markets), query));
-  const installed = keepLast((query) => pluginEntries(installedPlugins(markets), query));
-  const marketplaces = keepLast((query) => marketEntries(markets, query));
-  const catalogs = new Map<MarketplaceEntry, Search<PluginEntry>>();
+  const browsed = keepLast((scope: ScopeChoice, filters: Filters) =>
+    browsedPlugins(inScope(markets, scope), filters),
+  );
+  const offered = keepLast((query: string, scope: ScopeChoice, filters: Filters) =>
+    pluginEntries(browsed(scope, filters), query),
+  );
+  const installed = keepLast((query: string, scope: ScopeChoice) =>
+    pluginEntries(installedPlugins(inScope(markets, scope)), query),
+  );
+  const catalogs = new Map<
+    MarketplaceEntry,
+    (query: string) => readonly ListEntry<PluginEntry>[]
+  >();
+  const activeFilters = ({ shown, off }: Filters) =>
+    statusFilters.filter((status) => shown.has(status) !== firstFilters.shown.has(status)).length +
+    Number(markets.some(({ name }) => off.has(name)));
   return {
-    plugins: (view) => (view.installed ? installed : offered)(view.query),
+    plugins: ({ query, scope, filters, ...view }) =>
+      view.installed ? installed(query, scope) : offered(query, scope, filters),
     catalog({ market }, query) {
       const search =
-        catalogs.get(market) ?? keepLast((text) => pluginEntries(market.plugins, text));
+        catalogs.get(market) ?? keepLast((text: string) => pluginEntries(market.plugins, text));
       catalogs.set(market, search);
       return search(query);
     },
-    marketplaces,
+    marketplaces: keepLast((query, scope) => marketEntries(inScope(markets, scope), query)),
+    checklist: keepLast((query, filters) => [
+      heading("Status"),
+      ...statusRows(filters),
+      heading("Marketplaces"),
+      ...marketRows(markets, query, filters),
+    ]),
+    activeFilters,
+    filtersHideAll: ({ scope, filters }) =>
+      activeFilters(filters) > 0 && !browsed(scope, filters).length,
   };
 }
 
-const emptyLists = {
-  browse: { noun: "plugins", sentence: "No plugins to install. See Installed." },
-  installed: {
-    noun: "installed plugins",
-    sentence: "No plugins installed. Install one from Browse.",
-  },
-  marketplaces: {
-    noun: "marketplaces",
-    sentence: "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>",
-  },
-  catalog: { noun: "plugins", sentence: "No plugins in this marketplace." },
+/** An empty list and what can have emptied it. */
+export interface EmptyList {
+  readonly place: "browse" | "installed" | "marketplaces" | "catalog";
+  readonly query: string;
+  /** The chosen scope, where the page has a Scope control. */
+  readonly scope?: ScopeChoice;
+  /** Whether the filters hide every plugin, also without the search. */
+  readonly filtered?: boolean;
+  /** Whether no marketplace is in the chosen scope. */
+  readonly unrecorded?: boolean;
+}
+
+const nouns = {
+  browse: "plugins",
+  installed: "installed plugins",
+  marketplaces: "marketplaces",
+  catalog: "plugins",
 };
 
-/** Says what is empty and what helps. A search that found nothing is quoted. */
-export function emptyText(place: keyof typeof emptyLists, query: string): string {
-  const { noun, sentence } = emptyLists[place];
-  return query
-    ? "No " + noun + " match \u201c" + plain(query) + "\u201d. Esc clears the search."
-    : sentence;
+/** Says what is empty, what emptied it and what helps. A search that found nothing is quoted. */
+export function emptyText(list: EmptyList): string {
+  const { place, query, scope = "all" } = list;
+  const where = scope === "all" ? "" : " in " + caption(scope) + " scope";
+  if (list.filtered) {
+    return "No plugins match the filters" + where + ". Ctrl+F changes them.";
+  }
+
+  if (query) {
+    const quoted = "\u201c" + plain(query) + "\u201d";
+    return "No " + nouns[place] + " match " + quoted + where + ". Esc clears the search.";
+  }
+
+  if (place === "catalog") {
+    return "No plugins in this marketplace.";
+  }
+
+  if (place === "installed") {
+    return "No plugins installed" + where + ". Install one from Browse.";
+  }
+
+  if (list.unrecorded) {
+    return "No marketplaces" + where + ". Ctrl+S shows the other scope.";
+  }
+
+  return place === "browse"
+    ? "No plugins to install" + where + ". Ctrl+F shows installed and unavailable plugins."
+    : "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>";
 }

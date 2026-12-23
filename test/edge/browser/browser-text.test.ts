@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  caption,
   clean,
   cleanLine,
   cut,
@@ -26,6 +27,14 @@ describe("clean", () => {
       assert.equal(drawn, cleaned);
     });
   }
+});
+
+test("caption changes only the first letter", () => {
+  // act
+  const words = ["user", "all Done", ""].map(caption);
+
+  // assert
+  assert.deepStrictEqual(words, ["User", "All Done", ""]);
 });
 
 test("plain keeps the length and the outer spaces of a text", () => {
